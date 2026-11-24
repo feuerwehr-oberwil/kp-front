@@ -1,17 +1,16 @@
 // «Üben»: the practice Einsatz's seed and the way out of it – the parts of lib/practice that need
 // the copy, the station config and the device prefs, kept out of practiceMode so that the entry
-// chunk (main.tsx · the seam) stays lean. Used by App (open) and the drill card (leave).
+// chunk (main.tsx · the seam) stays lean. Used by App (open) and the Übungsplatz card (leave).
 
 import { appConfig } from '../../config/appConfig'
 import type { IncidentFull } from '../api/incidents'
 import { deploymentDefaultCenter } from '../deploymentConfig'
 import { loadPrefs, savePrefs } from '../prefs'
-import { siteScene } from '../ueben/site'
 import { ensurePracticeIncident } from './localServer'
 import { practiceId, setPracticeMode } from './practiceMode'
 
-/** The seed meta of a fresh practice Einsatz: an Übung, «Übungsplatz», at the station centre
- *  (the site of lib/ueben/site is laid out around it). */
+/** The seed meta of a fresh practice Einsatz: an Übung, «Übungsplatz», at the station centre –
+ *  where its Einsatzort pin stands. */
 export function practiceSeedMeta(id: string, now = new Date()): IncidentFull {
   const center = deploymentDefaultCenter()
   const iso = now.toISOString()
@@ -50,17 +49,16 @@ export function practiceSeedMeta(id: string, now = new Date()): IncidentFull {
   }
 }
 
-/** «Übung verlassen»: practice mode off, the practice Einsatz forgotten as the one to reopen, and
- *  a fresh boot onto home – the sync engines of the practice Einsatz end with the page. The
- *  practice Einsatz itself stays on the device for the next drill. */
+/** «Übungsplatz verlassen»: practice mode off, the practice Einsatz forgotten as the one to
+ *  reopen, and a fresh boot onto home – the sync engines of the practice Einsatz end with the
+ *  page. The practice Einsatz itself stays on the device, as it was left, for the next «Üben». */
 export function leavePractice(): void {
   setPracticeMode(false)
   savePrefs({ ...loadPrefs(), incidentId: undefined })
   window.location.assign('/')
 }
 
-/** This device's practice Einsatz, created with the practice site on first use (lib/ueben/site). */
+/** This device's practice Einsatz, created empty on first use. */
 export function openPracticeIncident(): Promise<IncidentFull> {
-  const seed = practiceSeedMeta(practiceId())
-  return ensurePracticeIncident(seed, seed.lng != null && seed.lat != null ? siteScene([seed.lng, seed.lat]) : undefined)
+  return ensurePracticeIncident(practiceSeedMeta(practiceId()))
 }

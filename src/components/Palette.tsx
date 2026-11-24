@@ -51,7 +51,7 @@ interface PaletteTool { id: string; icon: string; label: string; sep?: boolean; 
 /** a tool in the sheet: the same cell a symbol gets, wearing the glyph its rail tile wears */
 function ToolCell({ tool, onPick }: { tool: PaletteTool; onPick: (id: string) => void }) {
   return (
-    // `data-tool` / `data-sym`: the anchors «Üben»'s «Zeigen» rings (lib/ueben)
+    // `data-tool` / `data-sym`: the anchors the scripted «Üben» recordings tap
     <button className="sym-cell sym-cell-tool" title={tool.label} onClick={() => onPick(tool.id)} draggable={false} data-tool={tool.id}>
       <span className="sym-cell-in">
         <span className="sym-tool-glyph"><Icon id={tool.icon} /></span>

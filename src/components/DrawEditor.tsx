@@ -402,7 +402,7 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
               // four pictures, and the hold that names them is taught nowhere – a tap to find out is
               // safe, a pick undoes
               // `data-field` (here, on «Schlauch», «Leitung Nr.», «Verbindung lösen» and «Entfernen»):
-              // the anchors «Üben»'s «Zeigen» rings (lib/ueben) – here the ONE option to
+              // the anchors the scripted «Üben» recordings tap – here the ONE option to
               // tap (Segmented · data-value), on the reverse below its button
               <div className="de-row" data-field="lineEnd"><span>{appConfig.copy.drawingEditor.ending}<b className="de-pick">{endingName(endingOf(drawing))}</b></span>
                 <Segmented

@@ -16,8 +16,8 @@
 // config, live in lib/practice/practiceSeed; the fake server is loaded on the first practice
 // request (installFetch).
 //
-// The mode flag (`kp.practice.on`) says whether App boots INTO the practice Einsatz: a drill
-// started from the «Üben» sheet sets it, «Übung verlassen» (practiceSeed · leavePractice) clears it. `?ueben=1`
+// The mode flag (`kp.practice.on`) says whether App boots INTO the practice Einsatz: «Üben» in a
+// menu sets it, «Übungsplatz verlassen» (practiceSeed · leavePractice) clears it. `?ueben=1`
 // / `?ueben=0` sets it from the address (readPracticeParam, called once from main.tsx) – the e2e
 // and proof scripts' entry.
 

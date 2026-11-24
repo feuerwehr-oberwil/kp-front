@@ -40,7 +40,7 @@ export type HomeActions = {
   onObjectVisits?: () => void
   onSettings: () => void
   onHelp: () => void
-  /** «Üben» – the drills on the practice Einsatz (lib/ueben); absent for a link session */
+  /** «Üben» – this device's Übungsplatz (lib/practice); absent for a link session */
   onUeben?: () => void
   onInstall?: () => void
   onLogout: () => void

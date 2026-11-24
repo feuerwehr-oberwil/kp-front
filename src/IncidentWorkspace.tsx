@@ -192,10 +192,8 @@ import { usePresentation } from './workspace/usePresentation'
 import { isFollower } from './lib/presentation'
 import { MapRings, PresentationPill } from './components/Presentation'
 import { isPracticeIncident } from './lib/practice/practiceMode'
-import type { TryTarget } from './lib/ueben/tryOut'
-
-// «Üben»'s task card (components/ueben/UebenRunner): its own chunk, loaded on the practice Einsatz only
-const UebenRunner = lazy(() => import('./components/ueben/UebenRunner'))
+// «Üben»'s card (components/ueben/UebenCard): its own chunk, loaded on the practice Einsatz only
+const UebenCard = lazy(() => import('./components/ueben/UebenCard'))
 
 /** How long an edit has to sit still before it earns a Verlauf row. Long enough that a sentence
  *  being typed is ONE edit, short enough that reading the Verlauf a moment later already shows
@@ -251,9 +249,9 @@ interface WorkspaceProps {
   onOpenObjectVisits?: (objectId?: string | null) => void
   /** opens «Karte & Objekte» over this Einsatz (App · enterKarte); undefined = a link session */
   onOpenKarte?: () => void
-  /** the Hilfe's «Ausprobieren»: the Übungsplatz on a section's surface (App · tryOnPractice);
-   *  undefined = a link session */
-  onTryPractice?: (target: TryTarget) => void
+  /** «Üben» in the Einsatz menu: this device's practice Einsatz (App · openPractice); undefined =
+   *  a link session */
+  onUeben?: () => void
   /** another surface («Karte & Objekte», the Objektbesuche) is in front of this Einsatz: it stays
    *  MOUNTED — its state, sync and live poll, and above all its Atemschutz alarm — but renders
    *  only the headless hosts and the alarm rows (see the `covered` return below) */
@@ -302,7 +300,7 @@ interface WorkspaceProps {
 
 export function IncidentWorkspace({
   incidentMeta, incidents, workspace, sync, forceReadOnly, tabLockLost, onTakeOverTab, onCompleteRapport, abschlussRef,
-  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onTryPractice, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
+  onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onUeben, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
   covered = false, onUncover, needsReview, onReviewDone, reviewedLocallyAt, onEditMeta, lifecycleElsewhere, openCover, onOpenCoverDone,
 }: WorkspaceProps) {
   const { user, logout, asLink, isEl, linkRefused, roleReadOnly, isEditor, linkScoped } = useSessionRole(incidentMeta)
@@ -3222,7 +3220,7 @@ export function IncidentWorkspace({
         setPanel, setTruppFocus, mapUI, replayActive, gpsStale, gpsAgeMs, share, onShareChangeName,
         onBackFromArchive, onReactivateActive, isPhone, phoneTools, planFit, incidents, syncStatus, journal,
         auditDelivery, closedRefusedUnexported, baseSyncStatus, lastSyncedAt, user, setSettingsOpen,
-        onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, activeObjectId, canEditMeta, onEditMeta,
+        onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onUeben, activeObjectId, canEditMeta, onEditMeta,
         onOpenDivera, menuAlarms, menuFolded, confirmAndComplete, abschlussMissing, canShareLink, setShareLink,
         setHelpOpen, setInstallGuideOpen, syncNow, media, logout, settingsOpen,
         helpOpen, installGuideOpen, offlineReadyOpen, shareLink,
@@ -3430,7 +3428,7 @@ export function IncidentWorkspace({
         />
       )}
       <WorkspaceSheets {...{
-        helpOpen, setHelpOpen, onTryPractice, shareLink, incidentMeta, setShareLink, setAtemschutzLinkOn, installGuideOpen,
+        helpOpen, setHelpOpen, shareLink, incidentMeta, setShareLink, setAtemschutzLinkOn, installGuideOpen,
         setInstallGuideOpen, offlineReadyOpen, setOfflineReadyOpen, offlineProbeUrls, sym, backendPlans,
         manualObject, liveWeather, personnel, syncStatus, lastSyncedAt, downloadOffline,
         reloadPersonnel, cancelOffline, offlineProgress, settingsOpen, feedbackOpen, sharePick, shareParent,
@@ -3479,24 +3477,11 @@ export function IncidentWorkspace({
           className="file-picker" tabIndex={-1} onChange={onQuickPhotoPicked} />
       )}
 
-      {/* «Üben»: the step's card on the practice Einsatz (lib/practice), and nowhere else. A step's
-          start and «Lösung» are one `commit` each, so ↶ takes them back. */}
+      {/* «Üben»: the practice Einsatz's own card (lib/practice), and nowhere else – it steps
+          aside while the palette is up */}
       {practice && !replayActive && (
         <Suspense fallback={null}>
-          <UebenRunner
-            doc={doc}
-            einsatzort={incidentView.center}
-            ui={{ phone: isPhone, mode, paletteOpen, tool, pending, selectedId, selectedDrawingId }}
-            detailOpen={!!selectedId || !!selectedDrawingId}
-            closeDetail={() => { setSelectedId(null); setSelectedDrawingId(null) }}
-            mapRef={mapRef}
-            commit={commit}
-            go={(t) => {
-              if (t === 'verlauf') { setJournalOpen(true); return }
-              if (t !== mode) clearMapUi()
-              setMode(t)
-            }}
-          />
+          <UebenCard hidden={paletteOpen} />
         </Suspense>
       )}
 

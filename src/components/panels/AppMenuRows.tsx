@@ -105,7 +105,7 @@ export function AppMenuRows({
    *  «Auf diesem Gerät». */
   onDevice?: () => void
   onHelp: () => void
-  /** «Üben» – opens the drills' sheet (lib/ueben); absent for a link session */
+  /** «Üben» – opens this device's Übungsplatz (lib/practice); absent for a link session */
   onUeben?: () => void
   onInstall?: () => void
   onLogout?: () => void

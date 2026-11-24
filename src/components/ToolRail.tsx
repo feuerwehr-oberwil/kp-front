@@ -131,7 +131,7 @@ export function ToolRail({ primary, tools, active, open = false, onPick, toolRef
         title={shown.label}
         aria-label={shown.label}
         aria-pressed={on}
-        // the tool's id – the anchor «Üben»'s «Zeigen» rings (lib/ueben), not an e2e hook
+        // the tool's id – the anchor the scripted «Üben» recordings tap
         data-tool={t.id}
         onClick={() => onPick(target)}
       >
