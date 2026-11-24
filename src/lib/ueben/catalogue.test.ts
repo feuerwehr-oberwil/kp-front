@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_STEPS, ALL_TOPICS, nextTopic, placeOf, stepAfter, stepCopy, stepsOf, topicCopy, topicProgress, TOPICS, type StepId } from './catalogue'
+import type { LngLat } from '../../types'
 import type { Snapshot, Topic } from './model'
 import { siteOf, siteScene } from './site'
 
@@ -39,7 +40,9 @@ describe('Üben · catalogue', () => {
 // The chain itself, for EVERY topic: what «Weiter» and «Lösung» rely on. A step added to a topic
 // is covered without a line here.
 describe('Üben · every step', () => {
-  const scene = () => siteScene([7.55, 47.51])
+  const einsatzort: LngLat = [7.55, 47.51]
+  const scene = () => siteScene(einsatzort)
+  const siteIn = (d: Snapshot) => siteOf(d.entities, einsatzort)
   // as the runner sees them: plain `Step`s (the catalogue keeps each step's own narrower type)
   const topics: readonly Topic[] = TOPICS
 
@@ -47,13 +50,13 @@ describe('Üben · every step', () => {
     it(`${topic.id}: «Lösung» reaches every goal in order, from the start the step before left`, () => {
       let doc = scene()
       for (const step of topic.steps) {
-        doc = step.setup(doc, siteOf(doc.entities))
+        doc = step.setup(doc, siteIn(doc))
         let since: Snapshot = doc
         for (const [i, goal] of step.goals.entries()) {
-          const site = siteOf(doc.entities)
+          const site = siteIn(doc)
           expect(goal.check(doc, site, since).s, `${step.id} · ${goal.id} before`).not.toBe('ok')
           doc = step.solve(doc, site, i, since)
-          expect(goal.check(doc, siteOf(doc.entities), since), `${step.id} · ${goal.id} after`).toEqual({ s: 'ok' })
+          expect(goal.check(doc, siteIn(doc), since), `${step.id} · ${goal.id} after`).toEqual({ s: 'ok' })
           since = doc
         }
       }
@@ -61,13 +64,13 @@ describe('Üben · every step', () => {
 
     it(`${topic.id}: every step starts on its own – its start builds what the steps before it leave`, () => {
       for (const step of topic.steps) {
-        let doc = step.setup(scene(), siteOf(scene().entities))
+        let doc = step.setup(scene(), siteIn(scene()))
         // the start is stable: a Lage that already is the start stays untouched
-        expect(step.setup(doc, siteOf(doc.entities)), step.id).toBe(doc)
+        expect(step.setup(doc, siteIn(doc)), step.id).toBe(doc)
         let since: Snapshot = doc
         for (const [i, goal] of step.goals.entries()) {
-          doc = step.solve(doc, siteOf(doc.entities), i, since)
-          expect(goal.check(doc, siteOf(doc.entities), since), `${step.id} · ${goal.id}`).toEqual({ s: 'ok' })
+          doc = step.solve(doc, siteIn(doc), i, since)
+          expect(goal.check(doc, siteIn(doc), since), `${step.id} · ${goal.id}`).toEqual({ s: 'ok' })
           since = doc
         }
       }

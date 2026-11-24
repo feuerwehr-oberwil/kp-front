@@ -42,7 +42,6 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
     siteMissing: '{name} is missing from the map – «Start over» restores the practice site',
     site: {
       hydrant: 'H1',
-      eingang: 'Entrance',
     },
     introGo: 'Go',
     topics: {
@@ -83,18 +82,18 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
           },
           leitung: {
             title: 'Hose line with arrow',
-            task: 'Draw a hose line from the vehicle to the entrance and give it an arrow.',
+            task: 'Draw a hose line from the vehicle to the scene and give it an arrow.',
             goals: {
-              leitung: 'Hose line with arrow from the vehicle to the entrance',
+              leitung: 'Hose line with arrow from the vehicle to the scene',
             },
             learned: 'The arrow shows where the water flows. «Reverse direction» turns it without drawing again.',
             startFar: 'Hose line starts {m} m from the vehicle',
-            endFar: 'Hose line ends {m} m short of the entrance',
+            endFar: 'Hose line ends {m} m short of the scene',
             noArrow: 'Arrow missing – it shows where the water flows',
-            arrowBack: 'Arrow points at the vehicle – the water flows to the entrance',
+            arrowBack: 'Arrow points at the vehicle – the water flows to the scene',
             hint: {
-              draw: 'Start at the vehicle, drag to the entrance',
-              fix: 'Drag a new line from the vehicle to the entrance',
+              draw: 'Start at the vehicle, drag to the scene',
+              fix: 'Drag a new line from the vehicle to the scene',
               arrow: 'Line end: arrow',
               reverse: 'Reverse direction',
             },
@@ -117,7 +116,7 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
           },
           beschriften: {
             title: 'Label the hose line',
-            task: 'Give the hose line to the entrance a number and a hose.',
+            task: 'Give the hose line to the scene a number and a hose.',
             goals: {
               nummer: 'Hose line has a number',
               schlauch: 'Hose chosen',
@@ -130,7 +129,7 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
           },
           punkte: {
             title: 'Points',
-            task: 'Insert a point into the hose line to the entrance. Then remove a point.',
+            task: 'Insert a point into the hose line to the scene. Then remove a point.',
             goals: {
               einfuegen: 'Point inserted',
               entfernen: 'Point removed',

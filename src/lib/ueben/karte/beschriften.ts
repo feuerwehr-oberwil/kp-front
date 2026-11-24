@@ -3,7 +3,8 @@
 // what an Einsatz needs). Person, Trupp, Geschoss and Text stand in the same sheet and are named on
 // the done card – a typed name is no step «Zeigen» can walk.
 //
-// Lenient: ANY line with a number / a Schlauch counts; «Zeigen» points at the Leitung to the Eingang.
+// Lenient: ANY line with a number / a Schlauch counts; «Zeigen» points at the Leitung to the
+// Einsatzort.
 
 import { appConfig } from '../../../config/appConfig'
 import type { Doc } from '../../workspace'
@@ -19,11 +20,11 @@ const has = (snap: Snapshot, set: (l: Drawing) => boolean): GoalState => (lines(
 const numbered = (l: Drawing) => l.lineNo != null
 const hosed = (l: Drawing) => !!l.hose
 
-/** the Leitung to the Eingang – the one «Zeigen» and «Lösung» work on */
+/** the Leitung to the Einsatzort – the one «Zeigen» and «Lösung» work on */
 export function theLeitung(snap: Snapshot, site: Site): Drawing | undefined {
   const v = site.h1 ? vehicleAt(snap.entities, site.h1) : null
-  if (!v || !site.eingang) return undefined
-  const { done, joined } = leitungOf(snap, v.e, site.eingang)
+  if (!v) return undefined
+  const { done, joined } = leitungOf(snap, v.e, site.einsatzort)
   return (done ?? joined)?.l
 }
 

@@ -42,7 +42,6 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
     siteMissing: '{name} manque sur la carte – «Recommencer» rétablit le terrain d’exercice',
     site: {
       hydrant: 'H1',
-      eingang: 'Entrée',
     },
     introGo: 'C’est parti',
     topics: {
@@ -83,18 +82,18 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
           },
           leitung: {
             title: 'Conduite avec flèche',
-            task: 'Tirez une conduite du véhicule jusqu’à l’entrée et donnez-lui une flèche.',
+            task: 'Tirez une conduite du véhicule jusqu’au lieu d’intervention et donnez-lui une flèche.',
             goals: {
-              leitung: 'Conduite avec flèche du véhicule à l’entrée',
+              leitung: 'Conduite avec flèche du véhicule au lieu d’intervention',
             },
             learned: 'La flèche montre où l’eau s’écoule. «Inverser le sens» la retourne sans redessiner.',
             startFar: 'La conduite commence à {m} m du véhicule',
-            endFar: 'La conduite s’arrête à {m} m de l’entrée',
+            endFar: 'La conduite s’arrête à {m} m du lieu d’intervention',
             noArrow: 'La flèche manque – elle montre où l’eau s’écoule',
-            arrowBack: 'La flèche pointe vers le véhicule – l’eau s’écoule vers l’entrée',
+            arrowBack: 'La flèche pointe vers le véhicule – l’eau s’écoule vers le lieu d’intervention',
             hint: {
-              draw: 'Partez du véhicule, glissez jusqu’à l’entrée',
-              fix: 'Tirez une nouvelle ligne du véhicule à l’entrée',
+              draw: 'Partez du véhicule, glissez jusqu’au lieu d’intervention',
+              fix: 'Tirez une nouvelle ligne du véhicule au lieu d’intervention',
               arrow: 'Fin de ligne : flèche',
               reverse: 'Inverser le sens',
             },
@@ -117,7 +116,7 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
           },
           beschriften: {
             title: 'Annoter la conduite',
-            task: 'Donnez un numéro et un tuyau à la conduite vers l’entrée.',
+            task: 'Donnez un numéro et un tuyau à la conduite vers le lieu d’intervention.',
             goals: {
               nummer: 'La conduite a un numéro',
               schlauch: 'Tuyau choisi',
@@ -130,7 +129,7 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
           },
           punkte: {
             title: 'Points',
-            task: 'Insérez un point dans la conduite vers l’entrée. Retirez ensuite un point.',
+            task: 'Insérez un point dans la conduite vers le lieu d’intervention. Retirez ensuite un point.',
             goals: {
               einfuegen: 'Point inséré',
               entfernen: 'Point retiré',

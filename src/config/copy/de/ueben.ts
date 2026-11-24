@@ -55,7 +55,7 @@ export const uebenCopy = {
     // the head pill's sync word on the practice Einsatz: nothing is synchronised, by design
     localOnly: 'Nur auf diesem Gerät',
     siteMissing: '{name} fehlt auf der Karte – «Neu beginnen» stellt den Übungsplatz wieder her',
-    site: { hydrant: 'H1', eingang: 'Eingang' },
+    site: { hydrant: 'H1' },
     // the topic's intro card's button – before the first task, on a start from the sheet
     introGo: 'Los',
     // one entry per topic of lib/ueben/catalogue · TOPICS; `steps` holds one entry per step
@@ -100,16 +100,16 @@ export const uebenCopy = {
           },
           leitung: {
             title: 'Leitung mit Pfeil',
-            task: 'Zieh eine Leitung vom Fahrzeug bis zum Eingang und gib ihr einen Pfeil.',
-            goals: { leitung: 'Leitung mit Pfeil vom Fahrzeug zum Eingang' },
+            task: 'Zieh eine Leitung vom Fahrzeug bis zum Einsatzort und gib ihr einen Pfeil.',
+            goals: { leitung: 'Leitung mit Pfeil vom Fahrzeug zum Einsatzort' },
             learned: 'Der Pfeil zeigt, wohin das Wasser fliesst. «Richtung umkehren» dreht ihn, ohne neu zu zeichnen.',
             startFar: 'Leitung beginnt {m} m vom Fahrzeug',
-            endFar: 'Leitung endet {m} m vor dem Eingang',
+            endFar: 'Leitung endet {m} m vor dem Einsatzort',
             noArrow: 'Pfeil fehlt – er zeigt, wohin das Wasser fliesst',
-            arrowBack: 'Pfeil zeigt zum Fahrzeug – das Wasser fliesst zum Eingang',
+            arrowBack: 'Pfeil zeigt zum Fahrzeug – das Wasser fliesst zum Einsatzort',
             hint: {
-              draw: 'Am Fahrzeug ansetzen, bis zum Eingang ziehen',
-              fix: 'Neue Linie vom Fahrzeug bis zum Eingang ziehen',
+              draw: 'Am Fahrzeug ansetzen, bis zum Einsatzort ziehen',
+              fix: 'Neue Linie vom Fahrzeug bis zum Einsatzort ziehen',
               arrow: 'Linienende: Pfeil',
               reverse: 'Richtung umkehren',
             },
@@ -129,7 +129,7 @@ export const uebenCopy = {
           },
           beschriften: {
             title: 'Leitung beschriften',
-            task: 'Gib der Leitung zum Eingang eine Nummer und einen Schlauch.',
+            task: 'Gib der Leitung zum Einsatzort eine Nummer und einen Schlauch.',
             goals: { nummer: 'Leitung hat eine Nummer', schlauch: 'Schlauch gewählt' },
             learned: 'Nummer und Schlauch stehen auf der Karte am Ende der Leitung. Im selben Blatt: Person, Trupp, Geschoss und Text.',
             hint: {
@@ -139,7 +139,7 @@ export const uebenCopy = {
           },
           punkte: {
             title: 'Punkte',
-            task: 'Füg der Leitung zum Eingang einen Punkt ein. Entfern danach einen Punkt.',
+            task: 'Füg der Leitung zum Einsatzort einen Punkt ein. Entfern danach einen Punkt.',
             goals: { einfuegen: 'Punkt eingefügt', entfernen: 'Punkt entfernt' },
             learned: 'Mit Punkten führst du eine Leitung um ein Hindernis: «+» fügt einen ein, ziehen verschiebt ihn, gedrückt halten entfernt ihn.',
             hint: {

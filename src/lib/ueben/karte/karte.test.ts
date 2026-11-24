@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { appConfig } from '../../../config/appConfig'
 import type { Doc } from '../../workspace'
-import type { Drawing } from '../../../types'
+import type { Drawing, LngLat } from '../../../types'
 import { offsetM, siteOf, siteScene } from '../site'
 import { fahrzeug } from './fahrzeug'
 import { leitung } from './leitung'
@@ -13,8 +13,9 @@ import { verbinden } from './verbinden'
 // the reasons a goal gives, and the changes the later goals read – the chain itself (setup and
 // «Lösung» of every step) is lib/ueben/catalogue.test
 const C = appConfig.copy.ueben.topics.karte.steps
-const scene = (): Doc => siteScene([7.55, 47.51])
-const site = (d: Doc) => siteOf(d.entities)
+const EINSATZORT: LngLat = [7.55, 47.51]
+const scene = (): Doc => siteScene(EINSATZORT)
+const site = (d: Doc) => siteOf(d.entities, EINSATZORT)
 const check = (step: { goals: readonly { check: (snap: Doc, s: ReturnType<typeof siteOf>, since: Doc) => unknown }[] }, i: number, d: Doc, since: Doc = d) => step.goals[i].check(d, site(d), since)
 const patchLine = (d: Doc, id: string, patch: Partial<Drawing>): Doc => ({ ...d, drawings: d.drawings.map((l) => (l.id === id ? { ...l, ...patch } : l)) })
 const vehicle = (d: Doc) => vehicleAt(d.entities, site(d).h1!)!.e
@@ -39,10 +40,11 @@ describe('Üben · Karte · Leitung', () => {
     const back = patchLine(d, l.id, { coords: [...l.coords].reverse(), startAttachment: undefined, endAttachment: l.startAttachment })
     expect(check(leitung, 0, back)).toEqual({ s: 'wrong', reason: C.leitung.arrowBack })
   })
-  it('a line that stops short says by how much', () => {
+  it('it ends at the Einsatzort pin: a few metres off counts, a line that stops short says by how much', () => {
     const l = theLine(d)
-    const short = patchLine(d, l.id, { coords: [l.coords[0], offsetM(site(d).eingang!.coord, 0, -30)] })
-    expect(check(leitung, 0, short)).toEqual({ s: 'wrong', reason: C.leitung.endFar.replace('{m}', '30') })
+    const endAt = (m: number) => patchLine(d, l.id, { coords: [l.coords[0], offsetM(EINSATZORT, 0, -m)] })
+    expect(check(leitung, 0, endAt(10))).toEqual({ s: 'ok' })
+    expect(check(leitung, 0, endAt(30))).toEqual({ s: 'wrong', reason: C.leitung.endFar.replace('{m}', '30') })
   })
 })
 

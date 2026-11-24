@@ -42,7 +42,6 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
     siteMissing: '{name} manca sulla carta – «Ricomincia» ripristina il campo d’esercizio',
     site: {
       hydrant: 'H1',
-      eingang: 'Entrata',
     },
     introGo: 'Via',
     topics: {
@@ -83,18 +82,18 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
           },
           leitung: {
             title: 'Condotta con freccia',
-            task: 'Stendi una condotta dal veicolo fino all’entrata e dalle una freccia.',
+            task: 'Stendi una condotta dal veicolo fino al luogo dell’intervento e dalle una freccia.',
             goals: {
-              leitung: 'Condotta con freccia dal veicolo all’entrata',
+              leitung: 'Condotta con freccia dal veicolo al luogo dell’intervento',
             },
             learned: 'La freccia mostra dove scorre l’acqua. «Inverti direzione» la gira senza ridisegnare.',
             startFar: 'La condotta inizia a {m} m dal veicolo',
-            endFar: 'La condotta finisce a {m} m dall’entrata',
+            endFar: 'La condotta finisce a {m} m dal luogo dell’intervento',
             noArrow: 'Manca la freccia – mostra dove scorre l’acqua',
-            arrowBack: 'La freccia punta al veicolo – l’acqua scorre verso l’entrata',
+            arrowBack: 'La freccia punta al veicolo – l’acqua scorre verso il luogo dell’intervento',
             hint: {
-              draw: 'Parti dal veicolo, trascina fino all’entrata',
-              fix: 'Traccia una nuova linea dal veicolo all’entrata',
+              draw: 'Parti dal veicolo, trascina fino al luogo dell’intervento',
+              fix: 'Traccia una nuova linea dal veicolo al luogo dell’intervento',
               arrow: 'Fine linea: freccia',
               reverse: 'Inverti direzione',
             },
@@ -117,7 +116,7 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
           },
           beschriften: {
             title: 'Annotare la condotta',
-            task: 'Dai alla condotta verso l’entrata un numero e un tubo.',
+            task: 'Dai alla condotta verso il luogo dell’intervento un numero e un tubo.',
             goals: {
               nummer: 'La condotta ha un numero',
               schlauch: 'Tubo scelto',
@@ -130,7 +129,7 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
           },
           punkte: {
             title: 'Punti',
-            task: 'Inserisci un punto nella condotta verso l’entrata. Poi rimuovi un punto.',
+            task: 'Inserisci un punto nella condotta verso il luogo dell’intervento. Poi rimuovi un punto.',
             goals: {
               einfuegen: 'Punto inserito',
               entfernen: 'Punto rimosso',

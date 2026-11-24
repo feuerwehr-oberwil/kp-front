@@ -42,6 +42,8 @@ import s from './Ueben.module.css'
 
 export interface UebenRunnerProps {
   doc: Doc
+  /** the practice Einsatz's position – its Einsatzort pin, where the drills' Leitung ends */
+  einsatzort: LngLat
   ui: UiState
   /** a detail sheet is up (a symbol or line selected): on a phone the card folds out of its way */
   detailOpen: boolean
@@ -182,7 +184,7 @@ const shownPoints = (hint: { anchor: Anchor; gesture?: Gesture } | null): readon
   !hint ? [] : hint.gesture ? (hint.gesture.kind === 'tap' ? [hint.gesture.at] : [hint.gesture.from, hint.gesture.to])
     : hint.anchor.kind === 'map' ? [hint.anchor.at] : hint.anchor.at ?? []
 
-export default function UebenRunner({ doc, ui, detailOpen, closeDetail, mapRef, commit, go }: UebenRunnerProps) {
+export default function UebenRunner({ doc, einsatzort, ui, detailOpen, closeDetail, mapRef, commit, go }: UebenRunnerProps) {
   const C = appConfig.copy.ueben
   const { drill: stepId, run, intro, done, goTo } = useUeben()
   // «Ausprobieren»: the surface a Hilfe section named, once (the session clears it)
@@ -194,7 +196,7 @@ export default function UebenRunner({ doc, ui, detailOpen, closeDetail, mapRef, 
   const placed = stepId ? placeOf(stepId) : undefined
   const step = placed?.step
   const cardRef = useRef<HTMLDivElement>(null)
-  const site = useMemo(() => siteOf(doc.entities), [doc.entities])
+  const site = useMemo(() => siteOf(doc.entities, einsatzort), [doc.entities, einsatzort])
   const snap = useMemo(() => seen(doc), [doc])
   const phone = ui.phone
   const runKey = `${stepId}|${run}`
@@ -206,8 +208,8 @@ export default function UebenRunner({ doc, ui, detailOpen, closeDetail, mapRef, 
   const frameRun = useRef<number | null>(null)
   // A fresh start (the sheet, «Weiter», «Nochmals») builds the step's start on the Lage; a reload
   // keeps the Lage as it is (`run` starts at 0 on every page). Only once the workspace has loaded –
-  // the site stands in every practice Lage.
-  const siteUp = !!site.h1 || !!site.eingang
+  // H1 stands in every practice Lage (the Einsatzort is the Einsatz's own, known before the load).
+  const siteUp = !!site.h1
   const begun = useRef<string | null>(null)
   useEffect(() => {
     if (!step || !stepId || !siteUp || begun.current === runKey) return
@@ -362,7 +364,7 @@ export default function UebenRunner({ doc, ui, detailOpen, closeDetail, mapRef, 
   const solve = () => {
     if (!step || !marks || next < 0) return
     const since = marks[next]
-    commit((d) => step.solve(d, siteOf(d.entities), next, since))
+    commit((d) => step.solve(d, siteOf(d.entities, einsatzort), next, since))
     setSolvedRun(runKey)
     setLevel(0)
   }

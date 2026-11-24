@@ -34,7 +34,7 @@ function movedM(snap: Snapshot, site: Site, since: Snapshot): number {
 }
 const checkMoved = (snap: Snapshot, site: Site, since: Snapshot): GoalState => (movedM(snap, site, since) >= MOVE_M ? { s: 'ok' } : { s: 'open' })
 
-/** where «Zeigen» and «Lösung» move the Fahrzeug: 12 m on, along the street side, clear of the Übungsgebäude */
+/** where «Zeigen» and «Lösung» move the Fahrzeug: 12 m on, to the south-east */
 const movedSpot = (from: [number, number]) => offsetM(from, 10, -6)
 
 function hint(snap: Snapshot, ui: UiState, site: Site, goal: number): Hint | null {

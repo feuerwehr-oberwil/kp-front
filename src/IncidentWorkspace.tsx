@@ -3485,6 +3485,7 @@ export function IncidentWorkspace({
         <Suspense fallback={null}>
           <UebenRunner
             doc={doc}
+            einsatzort={incidentView.center}
             ui={{ phone: isPhone, mode, paletteOpen, tool, pending, selectedId, selectedDrawingId }}
             detailOpen={!!selectedId || !!selectedDrawingId}
             closeDetail={() => { setSelectedId(null); setSelectedDrawingId(null) }}
