@@ -9,7 +9,6 @@
 import type { AttendanceState, BoardDoc, Drawing, Entity, LngLat, MittelEntry, PlanDocument, TimelineEvent, Trupp, TruppReading } from '../types'
 import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta } from './workspace'
 import { allAuftragTypes, appConfig } from '../config/appConfig'
-import { fmtDistance } from './geo'
 import { fillTemplate, fmtDuration, hhmm, pad2, restoreUmlauts, unitLabel, compareText, formatLocale } from './format'
 import { fahrzeugRows, gruppenRows } from './alarmzeiten'
 import { fahrtenText } from './vehiclePresence'
@@ -419,7 +418,7 @@ export function journalRows(
 ): JournalPrintRow[] {
   // …and a line the app repeated while nothing changed prints ONCE, with its count — the same
   // rule the Verlauf reads by, so paper and screen tell the same story (lib/verlauf).
-  const repeats = repeatRuns(events)
+  const repeats = repeatRuns(events, closedAt)
   return events
     .filter((e) => {
       if (repeats.hidden.has(e.id)) return false
@@ -490,11 +489,12 @@ export interface PendenzPrintRow {
   text: string
   assignee?: string
   urgent: boolean
+  /** every clock of the row follows the sheet's midnight rule (`spanAwareClock`) */
   erteilt: string
   /** absent ⇒ still open when the Rapport was written; the cell prints «offen» */
   erledigt?: string
-  /** HH:MM of the Erinnerung, when the item carried one — the LATEST Wiedervorlage (a Meldung
-   *  can move it), the same rule the pinned block runs on (lib/reminders). */
+  /** the Erinnerung, when the item carried one — the LATEST Wiedervorlage (a Meldung can move
+   *  it), the same rule the pinned block runs on (lib/reminders). */
   faellig?: string
   notes: { timeLabel: string; text: string }[]
 }
@@ -511,12 +511,14 @@ export interface PendenzPrintRow {
  * the timestamp of the row that closed it. Nobody fills a form in for this.
  * ⚠️ The same states as the Tafel's ledger (lib/reminders · pendenzLedger, ENT.4): no closure
  * expiry – an item open at the Einsatzende prints «offen» – and a withdrawn re-raise not at all.
+ *
+ * `bounds` are the incident's, so the clocks carry their day exactly when the rest of the sheet's
+ * do. A row with only its «HH:MM» (`t`, no `at`) prints that and keeps its place: its day is not
+ * known, and guessing one is how 00:10 landed above 23:50.
  */
-export function pendenzRows(events: TimelineEvent[], fallbackDate?: string): PendenzPrintRow[] {
-  const clock = (e: TimelineEvent) => {
-    const iso = eventIso(e, fallbackDate)
-    return iso ? hhmm(new Date(iso)) : e.t
-  }
+export function pendenzRows(events: TimelineEvent[], bounds?: IncidentBounds): PendenzPrintRow[] {
+  const span = spanAwareClock(bounds)
+  const clock = (e: TimelineEvent) => span(e.at) ?? e.t
   const created = new Map<string, TimelineEvent>()
   const doneAt = new Map<string, string>()
   const urgency = new Map<string, boolean>()
@@ -550,22 +552,25 @@ export function pendenzRows(events: TimelineEvent[], fallbackDate?: string): Pen
       })
     } else if (r.op === 'note') notes.set(r.id, [...(notes.get(r.id) ?? []), { timeLabel: clock(e), text: e.text }])
   }
-  return [...created.entries()]
-    .filter(([id]) => !withdrawn.has(id))
-    .map(([id, e]) => ({
-      // the BARE text — the row's own text carries the «Auftrag · » tag or the «Erinnerung gesetzt
-      // für …» lead-in, and the section's own heading already says what these are
-      text: edits.get(id)?.text || e.reminder?.text?.trim() || e.text,
-      assignee: (edits.get(id)?.assignee ?? e.reminder?.assignee) || undefined,
-      urgent: !!urgency.get(id),
-      erteilt: clock(e),
-      erledigt: doneAt.get(id),
-      faellig: due.has(id) ? hhmm(new Date(due.get(id)!)) : undefined,
-      notes: notes.get(id) ?? [],
-    }))
-    // chronological by Erteilt, like the paper form it replaces — NOT the screen's
-    // dringend-first order, which is a working order for a list you act on
-    .sort((a, b) => a.erteilt.localeCompare(b.erteilt))
+  const items = [...created.entries()].filter(([id]) => !withdrawn.has(id))
+  // chronological by Erteilt, like the paper form it replaces — NOT the screen's dringend-first
+  // order, which is a working order for a list you act on. By the instant, never the printed
+  // text; the undated rows stay in the slots they hold in the record.
+  const instant = (e: TimelineEvent) => Date.parse(e.at ?? '')
+  const isDated = (e: TimelineEvent) => Number.isFinite(instant(e))
+  const dated = items.filter(([, e]) => isDated(e)).sort(([, a], [, b]) => instant(a) - instant(b))
+  let next = 0
+  return items.map((item) => (isDated(item[1]) ? dated[next++] : item)).map(([id, e]) => ({
+    // the BARE text — the row's own text carries the «Auftrag · » tag or the «Erinnerung gesetzt
+    // für …» lead-in, and the section's own heading already says what these are
+    text: edits.get(id)?.text || e.reminder?.text?.trim() || e.text,
+    assignee: (edits.get(id)?.assignee ?? e.reminder?.assignee) || undefined,
+    urgent: !!urgency.get(id),
+    erteilt: clock(e),
+    erledigt: doneAt.get(id),
+    faellig: span(due.get(id)),
+    notes: notes.get(id) ?? [],
+  }))
 }
 
 export function missingTranscriptCount(events: TimelineEvent[]): number {
@@ -710,6 +715,10 @@ export function readingBarShown(r: Pick<TruppReading, 'kind' | 'bar' | 'measured
  * The scalars stay as the per-side FALLBACK, for a Trupp whose log predates the row that would
  * carry it: `exit` rows only exist since 19.08., and a Trupp registered before 09.08. may carry no
  * log at all.
+ *
+ * Once the Trupp went in, the Austritte are those of its deployments (`truppRuns`): a stand-down
+ * before a later Eintritt is not one. A Trupp that never went in keeps its stand-down as its one
+ * Austritt – the sheet's «Nicht eingesetzt» line reads it.
  */
 export function truppRunTimes(
   readings: readonly Pick<TruppReading, 't' | 'kind'>[] | undefined,
@@ -717,11 +726,11 @@ export function truppRunTimes(
 ): { entries: string[]; exits: string[]; registered: string[] } {
   const of = (kind: TruppReading['kind']) =>
     (readings ?? []).filter((r) => r.kind === kind).map((r) => r.t).filter(Boolean)
-  const entries = of('entry')
+  const runs = truppRuns(readings, fallback)
   const exits = of('exit')
   return {
-    entries: entries.length ? entries : ([fallback.entryTime].filter(Boolean) as string[]),
-    exits: exits.length ? exits : ([fallback.exitTime].filter(Boolean) as string[]),
+    entries: runs.map((r) => r.entry),
+    exits: runs.length ? runs.flatMap((r) => (r.exit ? [r.exit] : [])) : exits.length ? exits : ([fallback.exitTime].filter(Boolean) as string[]),
     // ⚠️ The ANMELDUNG travels too (04.09.). A Trupp that never went in prints one line —
     // «Nicht eingesetzt: …» — and that line carried the Draussen stamp alone, so the sheet said
     // 06:50 about a crew that had stood ready since 06:32 and the reader had no way to see the
@@ -732,11 +741,57 @@ export function truppRunTimes(
   }
 }
 
+/**
+ * The Trupp's deployments, Eintritt → Austritt, read off its log in TIME order.
+ *
+ * ⚠️ Paired by time, never zipped by position (hunt 24.11.2026, records-rapport F3): a
+ * Sicherungstrupp that stood down at 09:20 and later went in 09:40–09:49 has two `exit` rows, and
+ * zipping the lists printed «09:40 – 09:20». An Austritt closes the running Eintritt; one with no
+ * Eintritt running is a stand-down (atemschutz · isStandDownExit) and opens nothing. An Eintritt
+ * or a new Anmeldung while one runs leaves that one without an Austritt. A log with no `entry` row falls back to the scalars; one
+ * with no `exit` row at all (before 19.08.) closes its last run with the scalar Austritt.
+ */
+export function truppRuns(
+  readings: readonly Pick<TruppReading, 't' | 'kind'>[] | undefined,
+  fallback: { entryTime?: string; exitTime?: string },
+): { entry: string; exit?: string; cut?: true; cutAt?: string }[] {
+  const rows = (readings ?? [])
+    .map((r, i) => ({ r, i }))
+    .filter(({ r }) => !!r.t && (r.kind === 'entry' || r.kind === 'exit' || r.kind === 'registered'))
+    .sort((a, b) => (Date.parse(a.r.t) || 0) - (Date.parse(b.r.t) || 0) || a.i - b.i)
+  if (!rows.some(({ r }) => r.kind === 'entry')) {
+    return fallback.entryTime ? [{ entry: fallback.entryTime, ...(fallback.exitTime ? { exit: fallback.exitTime } : {}) }] : []
+  }
+  const runs: { entry: string; exit?: string; cut?: true; cutAt?: string }[] = []
+  let open: { entry: string; exit?: string } | null = null
+  for (const { r } of rows) {
+    if (r.kind === 'entry') {
+      if (open) runs.push({ ...open, cut: true, cutAt: r.t })
+      open = { entry: r.t }
+    } else if (r.kind === 'registered') {
+      // a fresh Anmeldung ends a run whose Austritt was never written: its exit stays unknown
+      // (`cut`), and the stand-down that may follow is not dated onto it
+      if (open) runs.push({ ...open, cut: true, cutAt: r.t })
+      open = null
+    } else if (open) {
+      runs.push({ ...open, exit: r.t })
+      open = null
+    }
+  }
+  if (open) {
+    const late = !rows.some(({ r }) => r.kind === 'exit') && fallback.exitTime && Date.parse(fallback.exitTime) >= Date.parse(open.entry)
+    runs.push(late ? { ...open, exit: fallback.exitTime } : open)
+  }
+  return runs
+}
+
 /** One crew change on the Atemschutz page — dated, in the words of copy · atemschutz.crewChange. */
 export interface TruppCrewChange { t: string; text: string }
 /** One deployment cycle of a Trupp: its Eintritt/Austritt, the crew that went in, and what
  *  changed about that crew while it ran. */
-export interface TruppCycle { entry: string; exit?: string; crew: string[]; changes: TruppCrewChange[] }
+export interface TruppCycle { entry: string; exit?: string; crew: string[]; changes: TruppCrewChange[]
+  /** ended by a later Anmeldung or Eintritt with no Austritt written (truppRuns) – not still inside */
+  cut?: true }
 
 /** everybody a `crew` row names, leader first, blanks dropped */
 const crewNames = (c: { name: string; members: string[] }): string[] =>
@@ -775,13 +830,13 @@ export function truppCrewHistory(t: Trupp, all: readonly Trupp[] = []): { leader
   const ms = (s: string) => Date.parse(s) || 0
   const rows = crewRowsOf(t)
   const leader = rows[0]?.crew.name.trim() || t.name.trim()
-  const { entries, exits } = truppRunTimes(t.readings, { entryTime: t.entryTime, exitTime: t.exitTime })
+  const runs = truppRuns(t.readings, { entryTime: t.entryTime, exitTime: t.exitTime })
   const crewAt = (at: string): string[] => {
     let best: (typeof rows)[number] | undefined
     for (const r of rows) if (ms(r.t) <= ms(at)) best = r
     return best ? crewNames(best.crew) : crewNames({ name: t.name, members: t.members ?? [] })
   }
-  const cycles: TruppCycle[] = entries.map((entry, i) => ({ entry, exit: exits[i], crew: crewAt(entry), changes: [] }))
+  const cycles: TruppCycle[] = runs.map(({ entry, exit, cut }) => ({ entry, exit, crew: crewAt(entry), changes: [], ...(cut ? { cut } : {}) }))
   if (!cycles.length) return { leader, cycles }
 
   const C = appConfig.copy.atemschutz.crewChange
@@ -814,7 +869,9 @@ export function truppCrewHistory(t: Trupp, all: readonly Trupp[] = []): { leader
     for (let k = 0; k < cycles.length; k++) if (ms(cycles[k].entry) <= ms(at)) i = k
     // after that cycle's Austritt and before the next Eintritt → the next cycle, if there is one
     const c = cycles[i]
-    if (c.exit && ms(c.exit) <= ms(at) && i + 1 < cycles.length) return cycles[i + 1]
+    // …and after the Anmeldung / Eintritt that cut it short, the same (CodeRabbit on #734)
+    const ended = c.exit ?? runs[i]?.cutAt
+    if (ended && ms(ended) <= ms(at) && i + 1 < cycles.length) return cycles[i + 1]
     return c
   }
   for (let i = 0; i < rows.length; i++) {
@@ -911,16 +968,6 @@ export function krokiFitMaxZoom(points: LngLat[]): number {
     (Math.max(...lats) - Math.min(...lats)) * 110540,
   )
   return spanM < KROKI_COMPACT_SPAN_M ? 21 : 20
-}
-
-export function describeDrawing(d: Drawing): string {
-  const r = appConfig.copy.report
-  if (d.kind === 'circle') return `${r.drawCircle}${d.radiusM ? ` ${fmtDistance(d.radiusM)}` : ''}`
-  if (d.kind === 'area') return d.label ? fillTemplate(r.drawAreaLabeled, { label: d.label }) : r.drawArea
-  if (d.label) return d.label
-  if (d.marker === 'R') return r.drawRescueAxis
-  if (d.showDistance) return r.drawMeasureArrow
-  return r.drawLine
 }
 
 /** The Einsatzleiter as drawn on the Lage, for pre-filling the Rapport field that would
@@ -1079,7 +1126,7 @@ const META_QUIET = new Set(['erfasser', 'krokiPrint', 'linksDone', 'printJob'])
  *  Bemerkung is a paragraph — quoting it would turn the log into a second copy of the rapport,
  *  so those report only THAT they were written (see `_prose`). */
 const META_SHORT = new Set([
-  'einsatzleiter', 'kontaktperson', 'kontaktpersonTelefon', 'kommandant', 'endedAt',
+  'einsatzleiter', 'kontaktperson', 'kontaktpersonTelefon', 'verursacher', 'verursacherTelefon', 'kommandant', 'endedAt',
   'ausgeruecktAt', 'alarmiertAt',
 ])
 
@@ -1178,12 +1225,13 @@ export function normalizeReportMeta(
   const next = { ...prev, ...patch }
   const out = { ...patch }
   let changed = false
-  const clear = (flag: 'kontaktpersonNone' | 'rueckmeldungNone' | 'mittelConfirmedNone' | 'geretteteNone') => {
+  const clear = (flag: 'kontaktpersonNone' | 'verursacherNone' | 'rueckmeldungNone' | 'mittelConfirmedNone' | 'geretteteNone') => {
     if (!next[flag]) return
     if (prev[flag]) { out[flag] = false; changed = true }
     else if (flag in out) { delete out[flag]; changed = true }
   }
   if (_hasText(next.kontaktperson) || _hasText(next.kontaktpersonTelefon)) clear('kontaktpersonNone')
+  if (_hasText(next.verursacher) || _hasText(next.verursacherTelefon)) clear('verursacherNone')
   // a counted rescue and «keine» are the same contradiction the two above resolve
   const g = next.gerettete
   if ((g?.personen ?? 0) > 0 || (g?.tiere ?? 0) > 0) clear('geretteteNone')
@@ -1267,9 +1315,9 @@ function _structuredMetaLines(k: string, a: unknown, b: unknown): string[] | und
   if (k === 'geretteteNone') return [b ? P.metaGeretteteNone : P.metaGeretteteNoneOff]
   if (k === 'mittelConfirmedNone') return [b ? P.metaMittelNoneOn : P.metaMittelNoneOff]
   // «Entfällt» is a deliberate ANSWER, so it is recorded as one — a blank line in the record
-  // looks like something forgotten, which is the whole reason these two fields exist.
-  if (k === 'kontaktpersonNone') {
-    return [fillTemplate(b ? P.metaNoneOn : P.metaNoneOff, { label: metaFieldLabels().kontaktpersonNone })]
+  // looks like something forgotten, which is the whole reason these fields exist.
+  if (k === 'kontaktpersonNone' || k === 'verursacherNone') {
+    return [fillTemplate(b ? P.metaNoneOn : P.metaNoneOff, { label: metaFieldLabels()[k] })]
   }
   if (k === 'rueckmeldungNone') {
     return [fillTemplate(b ? P.metaNoneOn : P.metaNoneOff, { label: metaFieldLabels().rueckmeldungNone })]
@@ -1342,13 +1390,19 @@ function _partnerLines(before: PartnerContact[], after: PartnerContact[]): strin
   return [...adds, ...changes, ...removals]
 }
 
+/** The rows `before` had and `after` dropped, as empty rows. Clearing a row's last time drops the
+ *  row (lib/alarmzeiten), and that clear is a change the Verlauf has to name. */
+const _droppedRows = (before: { id: string }[], after: { id: string }[]): { id: string }[] =>
+  before.filter((x) => !after.some((y) => y.id === x.id)).map((x) => ({ id: x.id }))
+
 /** Alarmzeit per Gruppe, named by its configured label — «g2» means nothing on paper. */
 function _gruppenLines(before: GruppeZeit[], after: GruppeZeit[]): string[] {
   const P = appConfig.copy.preflight
   const labels = new Map((getDeploymentConfig().alarms?.groups ?? []).map((g) => [g.id, g.label || g.id]))
   const A = new Map(before.map((g) => [g.id, g]))
   const out: string[] = []
-  for (const g of after) {
+  const rows: GruppeZeit[] = [...after, ..._droppedRows(before, after)]
+  for (const g of rows) {
     if (A.get(g.id)?.alarmedAt === g.alarmedAt) continue
     const gruppe = labels.get(g.id) ?? g.id
     out.push(g.alarmedAt
@@ -1368,7 +1422,8 @@ function _fahrzeugLines(before: FahrzeugZeit[], after: FahrzeugZeit[]): string[]
   const slots: [keyof FahrzeugZeit, string][] = [
     ['ausgerueckt', P.metaFahrzeugAus], ['vorOrt', P.metaFahrzeugVorOrt], ['zurueck', P.metaFahrzeugZurueck],
   ]
-  for (const v of after) {
+  const rows: FahrzeugZeit[] = [...after, ..._droppedRows(before, after)]
+  for (const v of rows) {
     const fahrzeug = labels.get(v.id) ?? v.id
     const prev = A.get(v.id)
     for (const [slot, tpl] of slots) {

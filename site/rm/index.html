@@ -37,10 +37,15 @@
         if (!menu.contains(event.target)) menu.open = false;
       });
       document.addEventListener('keydown', function (event) {
-        if (event.key !== 'Escape' || !menu.open) return;
+        // An open dialog (the lightbox) stands in front of the menu, so Escape is its own first.
+        if (event.key !== 'Escape' || !menu.open || document.querySelector('dialog[open]')) return;
         menu.open = false;
         menu.querySelector('summary').focus();
         event.preventDefault();
+      });
+      // A link to a section of this page does not load a page, so the menu closes itself.
+      menu.addEventListener('click', function (event) {
+        if (event.target.closest('a[href^="#"]')) menu.open = false;
       });
     });
     document.querySelectorAll('.theme-toggle').forEach(function (button) {
@@ -119,9 +124,9 @@
         "it",
         "en"
       ],
-      "softwareVersion": "0.12.0",
-      "dateModified": "2026-10-13",
-      "releaseNotes": "https://github.com/feuerwehr-oberwil/kp-front/releases/tag/v0.12.0",
+      "softwareVersion": "0.13.0",
+      "dateModified": "2026-11-19",
+      "releaseNotes": "https://github.com/feuerwehr-oberwil/kp-front/releases/tag/v0.13.0",
       "license": "https://www.gnu.org/licenses/agpl-3.0.html",
       "sameAs": "https://github.com/feuerwehr-oberwil/kp-front",
       "subjectOf": {
@@ -231,7 +236,7 @@
         "height": 937
       },
       "inLanguage": "rm-CH",
-      "dateModified": "2026-11-19",
+      "dateModified": "2026-11-20",
       "isPartOf": {
         "@id": "https://kp-front.ch/#website"
       },
@@ -349,6 +354,8 @@
 <link rel="preload" href="../fonts/spline-sans-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../landing.css">
 
+<a class="skip" href="#main">Siglir al cuntegn</a>
+
 <svg style="display:none" aria-hidden="true">
   <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.8 10.2A6.2 6.2 0 0 1 5.8 2.2a6.2 6.2 0 1 0 8 8z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1v1M8 14v1M1 8h1M14 8h1M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1"/></g></symbol>
@@ -396,18 +403,23 @@
       <a href="#funktionen">Funcziuns</a>
       <a href="#kontakt">Contact</a>
       <span class="langs desktop-options" role="group" aria-label="Lingua"><a class="lang" data-language-link href="../" hreflang="de" lang="de"><abbr title="Deutsch">DE</abbr></a><a class="lang" data-language-link href="../fr/" hreflang="fr" lang="fr"><abbr title="Français">FR</abbr></a><a class="lang" data-language-link href="../it/" hreflang="it" lang="it"><abbr title="Italiano">IT</abbr></a><a class="lang on" data-language-link href="../rm/" hreflang="rm" lang="rm" aria-current="page"><abbr title="Rumantsch">RM</abbr></a><a class="lang" data-language-link href="../en/" hreflang="en" lang="en"><abbr title="English">EN</abbr></a></span>
-      <button class="icon-link theme-toggle desktop-options" type="button" aria-label="Apparientscha stgira" title="Apparientscha stgira" aria-pressed="false" hidden><svg class="ico theme-moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="ico theme-sun" aria-hidden="true"><use href="#i-sun"/></svg></button>
-      <a class="icon-link desktop-options" href="https://github.com/feuerwehr-oberwil/kp-front" target="_blank" rel="noopener" aria-label="KP Front sin GitHub"><svg class="ico"><use href="#i-gh"/></svg></a>
-      <a class="cta" href="https://demo.kp-front.ch" target="_blank" rel="noopener"><svg class="ico"><use href="#i-play"/></svg>Demo</a>
+      <button class="icon-link theme-toggle desktop-options" type="button" aria-label="Apparientscha stgira" title="Apparientscha stgira" aria-pressed="false" hidden><svg class="ico theme-moon" aria-hidden="true" focusable="false"><use href="#i-moon"/></svg><svg class="ico theme-sun" aria-hidden="true" focusable="false"><use href="#i-sun"/></svg></button>
+      <a class="icon-link desktop-options" href="https://github.com/feuerwehr-oberwil/kp-front" target="_blank" rel="noopener" aria-label="KP Front sin GitHub"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-gh"/></svg></a>
+      <a class="cta" href="https://demo.kp-front.ch" target="_blank" rel="noopener"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>Demo</a>
 
       <details class="mobile-options">
-        <summary aria-label="Lingua ed apparientscha" title="Lingua ed apparientscha"><svg class="ico menu-icon" aria-hidden="true"><use href="#i-menu"/></svg><svg class="ico close-icon" aria-hidden="true"><use href="#i-close"/></svg></summary>
+        <summary aria-label="Lingua ed apparientscha" title="Lingua ed apparientscha"><svg class="ico menu-icon" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg><svg class="ico close-icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></summary>
         <div class="options-panel">
           <p class="options-label">Lingua</p>
           <div class="menu-languages" role="group" aria-label="Lingua">
             <a class="menu-language" data-language-link href="../" hreflang="de" lang="de"><span>Deutsch</span><span aria-hidden="true"></span></a><a class="menu-language" data-language-link href="../fr/" hreflang="fr" lang="fr"><span>Français</span><span aria-hidden="true"></span></a><a class="menu-language" data-language-link href="../it/" hreflang="it" lang="it"><span>Italiano</span><span aria-hidden="true"></span></a><a class="menu-language on" data-language-link href="../rm/" hreflang="rm" lang="rm" aria-current="page"><span>Rumantsch</span><span aria-hidden="true">✓</span></a><a class="menu-language" data-language-link href="../en/" hreflang="en" lang="en"><span>English</span><span aria-hidden="true"></span></a>
           </div>
-          <button class="theme-toggle menu-theme" type="button" aria-pressed="false" hidden><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg><span>Apparientscha stgira</span><span class="theme-check" aria-hidden="true">✓</span></button>
+          <button class="theme-toggle menu-theme" type="button" aria-pressed="false" hidden><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-moon"/></svg><span>Apparientscha stgira</span><span class="theme-check" aria-hidden="true">✓</span></button>
+          <div class="menu-links">
+            <a class="menu-link menu-narrow" href="#funktionen">Funcziuns</a>
+            <a class="menu-link menu-narrow" href="#kontakt">Contact</a>
+            <a class="menu-link" href="https://github.com/feuerwehr-oberwil/kp-front" target="_blank" rel="noopener"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-gh"/></svg>GitHub</a>
+          </div>
         </div>
       </details>
     </nav>
@@ -417,14 +429,14 @@
 <div class="notice">
   <p class="wrap">Questa translaziun en Rumantsch Grischun n’è anc betg vegnida controllada d’ina persuna rumantscha spezialisada en il sectur dals pumpiers – <a href="#kontakt">propostas e correcturas</a> èn bainvegnidas. La versiun demo da KP Front è per tudestg.</p>
 </div>
-<main>
+<main id="main">
   <section class="hero hero-center wrap">
     <p class="eyebrow">Open source&nbsp;· gratuit&nbsp;· Svizra</p>
     <h1>Direcziun digitala d’acziun per ils pumpiers.</h1>
     <p class="lede">KP Front è il post da commando digital al lieu d’acziun:
       <strong>charta, plans, gruppas, decurs e rapport</strong> en ina applicaziun – sin tablet, laptop e telefonin.</p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="https://demo.kp-front.ch" target="_blank" rel="noopener"><svg class="ico"><use href="#i-play"/></svg>Avrir la demo</a>
+      <a class="btn btn-primary" href="https://demo.kp-front.ch" target="_blank" rel="noopener"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>Avrir la demo</a>
       <a class="btn btn-ghost" href="#betrieb">Manar sez</a>
     </div>
     <p class="cta-note">Senza login – en la demo arda gist insatge a Musterdorf</p>
@@ -475,18 +487,22 @@
       </div>
       <div class="chap-img">
         <div class="dev dev-tab wide-only">
-          <picture>
-          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/tablet/feuer.webp">
-          <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-          <img src="../shots/tablet/feuer.webp" alt="Charta da situaziun cun il segn fieu tschernì: plaun, extensiun e notizias en il champ da detagls" width="1600" height="1090" loading="lazy" decoding="async">
-        </picture>
+          <button class="shot-zoom" type="button" aria-label="Engrondir: Charta da situaziun cun il segn fieu tschernì: plaun, extensiun e notizias en il champ da detagls">
+            <picture>
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/tablet/feuer.webp">
+              <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+              <img src="../shots/tablet/feuer.webp" alt="Charta da situaziun cun il segn fieu tschernì: plaun, extensiun e notizias en il champ da detagls" width="1600" height="1090" loading="lazy" decoding="async">
+            </picture>
+          </button>
         </div>
         <div class="dev dev-ph narrow-only">
-          <picture>
-          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/phone/feuer.webp">
-          <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-          <img src="../shots/phone/feuer.webp" alt="Charta da situaziun cun il segn fieu tschernì: plaun, extensiun e notizias en il champ da detagls" width="780" height="1592" loading="lazy" decoding="async">
-        </picture>
+          <button class="shot-zoom" type="button" aria-label="Engrondir: Charta da situaziun cun il segn fieu tschernì: plaun, extensiun e notizias en il champ da detagls">
+            <picture>
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/phone/feuer.webp">
+              <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+              <img src="../shots/phone/feuer.webp" alt="Charta da situaziun cun il segn fieu tschernì: plaun, extensiun e notizias en il champ da detagls" width="780" height="1592" loading="lazy" decoding="async">
+            </picture>
+          </button>
         </div>
       </div>
     </section>
@@ -503,11 +519,13 @@
       </div>
       <div class="chap-img">
         <div class="dev dev-ph">
-          <picture>
-          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/phone/trupps.webp">
-          <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-          <img src="../shots/phone/trupps.webp" alt="Gruppas sin il telefonin: pressiun e temp dapi l’ultim contact per mintga gruppa" width="780" height="1592" loading="lazy" decoding="async">
-        </picture>
+          <button class="shot-zoom" type="button" aria-label="Engrondir: Gruppas sin il telefonin: pressiun e temp dapi l’ultim contact per mintga gruppa">
+            <picture>
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/phone/trupps.webp">
+              <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+              <img src="../shots/phone/trupps.webp" alt="Gruppas sin il telefonin: pressiun e temp dapi l’ultim contact per mintga gruppa" width="780" height="1592" loading="lazy" decoding="async">
+            </picture>
+          </button>
         </div>
       </div>
     </section>
@@ -524,18 +542,22 @@
       </div>
       <div class="chap-img">
         <div class="dev dev-tab wide-only">
-          <picture>
-          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/tablet/plan.webp">
-          <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-          <img src="../shots/tablet/plan.webp" alt="Plan d’object (modul 1): ils segns da la charta da situaziun stattan er sin il plan" width="1600" height="1090" loading="lazy" decoding="async">
-        </picture>
+          <button class="shot-zoom" type="button" aria-label="Engrondir: Plan d’object (modul 1): ils segns da la charta da situaziun stattan er sin il plan">
+            <picture>
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/tablet/plan.webp">
+              <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+              <img src="../shots/tablet/plan.webp" alt="Plan d’object (modul 1): ils segns da la charta da situaziun stattan er sin il plan" width="1600" height="1090" loading="lazy" decoding="async">
+            </picture>
+          </button>
         </div>
         <div class="dev dev-ph narrow-only">
-          <picture>
-          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/phone/plan.webp">
-          <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-          <img src="../shots/phone/plan.webp" alt="Plan d’object (modul 1): ils segns da la charta da situaziun stattan er sin il plan" width="780" height="1592" loading="lazy" decoding="async">
-        </picture>
+          <button class="shot-zoom" type="button" aria-label="Engrondir: Plan d’object (modul 1): ils segns da la charta da situaziun stattan er sin il plan">
+            <picture>
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/phone/plan.webp">
+              <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+              <img src="../shots/phone/plan.webp" alt="Plan d’object (modul 1): ils segns da la charta da situaziun stattan er sin il plan" width="780" height="1592" loading="lazy" decoding="async">
+            </picture>
+          </button>
         </div>
       </div>
     </section>
@@ -552,11 +574,13 @@
       </div>
       <div class="chap-img">
         <div class="dev dev-ph">
-          <picture>
-          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/phone/verlauf.webp">
-          <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-          <img src="../shots/phone/verlauf.webp" alt="Decurs sin il telefonin: endataziuns cun l’ura ed ina pendenza averta" width="780" height="1592" loading="lazy" decoding="async">
-        </picture>
+          <button class="shot-zoom" type="button" aria-label="Engrondir: Decurs sin il telefonin: endataziuns cun l’ura ed ina pendenza averta">
+            <picture>
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/phone/verlauf.webp">
+              <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+              <img src="../shots/phone/verlauf.webp" alt="Decurs sin il telefonin: endataziuns cun l’ura ed ina pendenza averta" width="780" height="1592" loading="lazy" decoding="async">
+            </picture>
+          </button>
         </div>
       </div>
     </section>
@@ -573,18 +597,22 @@
       </div>
       <div class="chap-img">
         <div class="dev dev-tab wide-only">
-          <picture>
-          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/tablet/rapport.webp">
-          <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-          <img src="../shots/tablet/rapport.webp" alt="Rapport d’acziun: datas gia surpigliadas, rapport curt e manader d’acziun da cumplettar" width="1600" height="1090" loading="lazy" decoding="async">
-        </picture>
+          <button class="shot-zoom" type="button" aria-label="Engrondir: Rapport d’acziun: datas gia surpigliadas, rapport curt e manader d’acziun da cumplettar">
+            <picture>
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/tablet/rapport.webp">
+              <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+              <img src="../shots/tablet/rapport.webp" alt="Rapport d’acziun: datas gia surpigliadas, rapport curt e manader d’acziun da cumplettar" width="1600" height="1090" loading="lazy" decoding="async">
+            </picture>
+          </button>
         </div>
         <div class="dev dev-ph narrow-only">
-          <picture>
-          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/phone/rapport.webp">
-          <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-          <img src="../shots/phone/rapport.webp" alt="Rapport d’acziun: datas gia surpigliadas, rapport curt e manader d’acziun da cumplettar" width="780" height="1592" loading="lazy" decoding="async">
-        </picture>
+          <button class="shot-zoom" type="button" aria-label="Engrondir: Rapport d’acziun: datas gia surpigliadas, rapport curt e manader d’acziun da cumplettar">
+            <picture>
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="../shots/dark/phone/rapport.webp">
+              <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+              <img src="../shots/phone/rapport.webp" alt="Rapport d’acziun: datas gia surpigliadas, rapport curt e manader d’acziun da cumplettar" width="780" height="1592" loading="lazy" decoding="async">
+            </picture>
+          </button>
         </div>
       </div>
     </section>
@@ -757,7 +785,7 @@
         <details>
           <summary><span>Po l’applicaziun vegnir adattada?</span></summary>
           <p>Gea. Mintga corps da pumpiers ha ses agen sectur d’administraziun: persunal, vehichels,
-          doctrina e models pon vegnir configurads libramain. Glistas da controlla, plans d’object e nivels da charta derivan da las atgnas datas dal magazin: singulamain als chargiais vus en il sectur d’administraziun, bleras ensemen cun ils utensils da lingia da commandos furnids. Perquai che l’entir code è publitgà sin <a href="https://github.com/feuerwehr-oberwil/kp-front" target="_blank" rel="noopener">GitHub <svg class="ico" style="width:13px;height:13px;vertical-align:-2px"><use href="#i-gh"/></svg></a>,
+          doctrina e models pon vegnir configurads libramain. Glistas da controlla, plans d’object e nivels da charta derivan da las atgnas datas dal magazin: singulamain als chargiais vus en il sectur d’administraziun, bleras ensemen cun ils utensils da lingia da commandos furnids. Perquai che l’entir code è publitgà sin <a href="https://github.com/feuerwehr-oberwil/kp-front" target="_blank" rel="noopener">GitHub <svg class="ico" style="width:13px;height:13px;vertical-align:-2px" aria-hidden="true" focusable="false"><use href="#i-gh"/></svg></a>,
           pon tut las ulteriuras adattaziuns vegnir sviluppadas sez u incumbensadas.</p>
         </details>
         <details>
@@ -782,7 +810,7 @@
   <div class="wrap">
     <div class="sib">
       <p><strong>KP Rück</strong> – il project sora per il post da commando posteriur: ina tavla per persunal, vehichels e material. Omaduas survegnan il medem alarm e funcziunan independentamain. <a href="https://github.com/feuerwehr-oberwil/kp-rueck/blob/main/docs/RUNNING-BOTH.md" target="_blank" rel="noopener">Instrucziun per manar omaduas sin in server →</a></p>
-      <a class="btn btn-ghost" href="https://kp-rueck.ch/rm/">Vesair KP Rück<svg class="ico" style="width:14px;height:14px"><use href="#i-arrow"/></svg></a>
+      <a class="btn btn-ghost" href="https://kp-rueck.ch/rm/">Vesair KP Rück<svg class="ico" style="width:14px;height:14px" aria-hidden="true" focusable="false"><use href="#i-arrow"/></svg></a>
     </div>
   </div>
 
@@ -791,14 +819,14 @@
     <h2>Empruvai sezs.</h2>
     <p class="close-p">La demo funcziuna senza login. Vulais utilisar KP Front en voss corps da pumpiers, u manca insatge? As annunziai – nus legiain tut.</p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="https://demo.kp-front.ch" target="_blank" rel="noopener"><svg class="ico"><use href="#i-play"/></svg>Avrir la demo</a>
+      <a class="btn btn-primary" href="https://demo.kp-front.ch" target="_blank" rel="noopener"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>Avrir la demo</a>
       <a class="btn btn-ghost" href="#betrieb">Manar sez</a>
     </div>
     <p class="fit-note demo-note" role="note"><strong>Demo publica:</strong> Betg endatar datas realas davart intervenziuns, persunas, lieus u organisaziuns. Tut ils visitaders partan la medema demo. Las datas endatadas restan memorisadas fin al proxim reset automatic.</p>
     <div class="ways">
       <details class="way way-form">
         <summary>
-          <span class="way-ico"><svg class="ico"><use href="#i-mail"/></svg></span>
+          <span class="way-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-mail"/></svg></span>
           <span class="way-body">
             <span class="way-t">Scriver directamain</span>
             <span class="way-s">Senza conto GitHub, u sch’insatge na duai betg esser public – era per «nus vulessan testar quai tar nus».</span>
@@ -829,14 +857,14 @@
         </form>
       </details>
       <a class="way" href="https://github.com/feuerwehr-oberwil/kp-front/issues/new?template=bug_report.yml" target="_blank" rel="noopener">
-        <span class="way-ico"><svg class="ico"><use href="#i-bug"/></svg></span>
+        <span class="way-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-bug"/></svg></span>
         <span class="way-body">
           <span class="way-t">Annunziar in defect</span>
           <span class="way-s">Tge è capità e tge avais vus spetgà? Screenshots pon vegnir tratgs directamain en il formular.</span>
         </span>
       </a>
       <a class="way" href="https://github.com/feuerwehr-oberwil/kp-front/issues/new?template=feature_request.md" target="_blank" rel="noopener">
-        <span class="way-ico"><svg class="ico"><use href="#i-idea"/></svg></span>
+        <span class="way-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-idea"/></svg></span>
         <span class="way-body">
           <span class="way-t">Proponer ina funcziun</span>
           <span class="way-s">Manca in pass che fa part da voss process? Descrivai il cas d’applicaziun e betg mo la soluziun.</span>
@@ -856,13 +884,14 @@
       Mintga corps da pumpiers maina ses agen KP Front cun atgnas chartas, agens plans ed atgnas datas.</p>
     <div class="foot-row">
       <span>© 2026 <a href="https://bastianeichenberger.ch" target="_blank" rel="noopener">Bastian Eichenberger</a> · AGPL-3.0</span>
-      <span>Versiun actuala v0.12.0 · <time datetime="2026-10-13">13.10.2026</time> · <a href="https://github.com/feuerwehr-oberwil/kp-front/releases/tag/v0.12.0" target="_blank" rel="noopener">Notizias da la versiun</a></span>
+      <span>Versiun actuala v0.13.0 · <time datetime="2026-11-19">19.11.2026</time> · <a href="https://github.com/feuerwehr-oberwil/kp-front/releases/tag/v0.13.0" target="_blank" rel="noopener">Notizias da la versiun</a></span>
       <a href="https://github.com/feuerwehr-oberwil/kp-front" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/feuerwehr-oberwil" target="_blank" rel="noopener me">Pumpiers d’Oberwil sin GitHub</a>
       <a href="https://demo.kp-front.ch" target="_blank" rel="noopener">Demo</a>
       <a href="https://kp-rueck.ch/rm/">KP Rück</a>
       <a href="#kontakt">Contact</a>
       <a href="https://github.com/feuerwehr-oberwil/kp-front/security/policy" target="_blank" rel="noopener">Segirezza</a>
+      <a href="https://github.com/feuerwehr-oberwil/kp-front/blob/main/PRIVACY.md#the-project-website" target="_blank" rel="noopener">Protecziun da datas</a>
     </div>
   </div>
 </footer>
@@ -940,6 +969,128 @@
           note.className = 'f-note err';
           note.textContent = 'Quai n’ha betg funcziunà. Scrivai per plaschair directamain a bastian.eichenberger@feuerwehr-oberwil.ch.';
         });
+    });
+  })();
+
+  // Lightbox – the same block on kp-front.ch and kp-rueck.ch. Every `.shot-zoom` button enlarges
+  // the picture inside it; the dialog is built here, so without JS the page stays as it is.
+  // The caption is the figure's own (`.cap-t`, `.cap-s`) or, without one, the heading of the
+  // section the picture stands in. Prev/next walk the pictures that are on screen: a chapter's
+  // picture for the other device is display:none and left out.
+  // On a phone or an upright tablet the picture keeps a readable size and pans inside <picture>:
+  // the track shows the part of a wide picture in view and the counter says «2 / 9». A phone
+  // capture pans up and down wherever the screen is too short for it. The hint shows whenever
+  // there is more picture than box (landing.css: `.lb-track`, `.lb-hint`, `.lb-count`, `.lb-tall`).
+  // A picture that pans is a Tab stop: with the focus on it the arrow keys pan it, from anywhere
+  // else in the dialog ← and → change the picture.
+  // The page behind does not scroll: landing.css, `html:has(dialog.lb[open])`.
+  (function () {
+    var all = [].slice.call(document.querySelectorAll('.shot-zoom'));
+    if (!all.length || typeof HTMLDialogElement === 'undefined') return;
+
+    var dlg = document.createElement('dialog');
+    dlg.className = 'lb';
+    dlg.setAttribute('aria-labelledby', 'lb-cap');
+    dlg.innerHTML =
+      '<button class="lb-x" type="button" aria-label="Serrar">×</button>' +
+      '<button class="lb-nav lb-prev" type="button" aria-label="Maletg precedent">‹</button>' +
+      '<button class="lb-nav lb-next" type="button" aria-label="Proxim maletg">›</button>' +
+      '<figure class="lb-fig"><picture><source data-theme-dark><img alt=""></picture>' +
+      '<div class="lb-track" aria-hidden="true" hidden><i></i></div>' +
+      '<p class="lb-hint" hidden>Stritgar per spustar il maletg</p>' +
+      '<figcaption id="lb-cap"></figcaption></figure>' +
+      '<p class="lb-count"></p>';
+    document.body.appendChild(dlg);
+
+    var fig = dlg.querySelector('.lb-fig');
+    var pic = fig.querySelector('picture');
+    var img = pic.querySelector('img');
+    var dark = pic.querySelector('source');
+    var track = fig.querySelector('.lb-track');
+    var hint = fig.querySelector('.lb-hint');
+    var cap = fig.querySelector('figcaption');
+    var count = dlg.querySelector('.lb-count');
+    var cur = all[0];
+
+    // The triggers on screen, asked again at every step: a turned phone swaps a chapter's tablet
+    // picture for its phone picture behind the open dialog.
+    var onScreen = function () {
+      return all.filter(function (b) { return b.getClientRects().length; });
+    };
+    var boxOf = function (btn) { return btn.closest('figure, section'); };
+
+    // Track, hint and the picture's Tab stop follow the picture's box: called when the dialog
+    // opens, when a picture is set or has loaded, when it pans and when the window changes.
+    var measure = function () {
+      if (!dlg.open) return;
+      var wide = pic.scrollWidth - pic.clientWidth > 1;
+      var more = wide || pic.scrollHeight - pic.clientHeight > 1;
+      track.hidden = !wide;
+      hint.hidden = !more;
+      // -1, not removed: a focus that sits on the picture when it stops panning stays in the dialog.
+      pic.tabIndex = more ? 0 : -1;
+      track.firstChild.style.left = pic.scrollLeft / pic.scrollWidth * 100 + '%';
+      track.firstChild.style.width = pic.clientWidth / pic.scrollWidth * 100 + '%';
+    };
+
+    // Back to the picture's top-left corner, with track and hint for what is in the box now.
+    var home = function () {
+      pic.scrollLeft = 0;
+      pic.scrollTop = 0;
+      measure();
+    };
+
+    var show = function (btn, list) {
+      var src = btn.querySelector('img');
+      var box = boxOf(btn);
+      var sub = box.querySelector('.cap-s');
+      var w = src.getAttribute('width');
+      var h = src.getAttribute('height');
+      cur = btn;
+      dark.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';
+      dark.srcset = btn.querySelector('source').srcset;
+      // The size is known before the file arrives, so the box does not jump.
+      img.width = w;
+      img.height = h;
+      img.src = src.src;
+      img.alt = src.alt;
+      fig.classList.toggle('lb-tall', +h > +w);
+      fig.style.setProperty('--lb-ratio', w / h);
+      cap.innerHTML = '<b></b>';
+      cap.firstChild.textContent = box.querySelector('.cap-t, h2').textContent;
+      if (sub) cap.append(' – ' + sub.textContent);
+      count.textContent = list.indexOf(btn) + 1 + ' / ' + list.length;
+      home();
+    };
+
+    // Prev/next: from the chapter that is shown to its neighbour among the pictures on screen.
+    var step = function (by) {
+      var list = onScreen();
+      var box = boxOf(cur);
+      var i = list.findIndex(function (b) { return boxOf(b) === box; });
+      show(list[(i + by + list.length) % list.length], list);
+    };
+
+    all.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        // Picture and caption first: the caption names the dialog when the focus enters it.
+        // The box exists only once the dialog is open, and it keeps its last pan until then.
+        show(btn, onScreen());
+        dlg.showModal();
+        home();
+      });
+    });
+    img.addEventListener('load', measure);
+    pic.addEventListener('scroll', measure);
+    addEventListener('resize', measure);
+    dlg.querySelector('.lb-x').addEventListener('click', function () { dlg.close(); });
+    dlg.querySelector('.lb-prev').addEventListener('click', function () { step(-1); });
+    dlg.querySelector('.lb-next').addEventListener('click', function () { step(1); });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('keydown', function (e) {
+      if (e.target === pic && pic.tabIndex === 0) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
     });
   })();
 </script>

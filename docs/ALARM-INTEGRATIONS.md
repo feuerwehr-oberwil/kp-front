@@ -293,7 +293,8 @@ async def incident_created(req: Request):
     label = f"{inc['title']}\n{inc.get('address') or ''}\nAlarm: {inc['started_at'][11:16]}"
     # kp-rueck's endpoint has a TRAILING SLASH, requires `title`, calls the payload field
     # `qr_content`, and is editor-gated — so the receiver needs a logged-in kp-rueck session
-    # cookie (or a master token), not just network reachability.
+    # cookie (sign in with an editor account: POST /api/auth/login), not just network
+    # reachability. kp-rueck has no static master token any more.
     async with httpx.AsyncClient(cookies=KP_RUECK_SESSION) as c:
         await c.post(f"{KP_RUECK}/api/print/qr-code/",
                      json={"qr_content": url or inc["id"], "title": inc["title"],
@@ -381,6 +382,15 @@ read-only viewer, and the incident stays *unconfirmed* until an editor works it,
 tapped for a turnout that never happened never reaches the statistics. Still send the intake
 (§1) before or with the alert: an alarm neither the incident table nor any pool knows answers
 «nicht (mehr) verfügbar», and works on the next tap.
+
+While real Einsätze already run (within the split-dispatch window), the pooled alarm is NOT
+opened – it may be a Nachalarm for one of them or a second call beside them, and that is the
+EL's call (24.11.2026; before, the link silently opened the newest running Einsatz). The
+exchange then answers `{"status": "awaiting", "candidates": [...], "original": "<id>"}` and
+sets no cookie: the phone shows the running Einsätze, the oldest (`original`, where a Nachalarm
+is merged) marked, and keeps asking. Once the EL attaches the alarm
+(`POST /api/divera/pool/{divera_id}/attach/{incident_id}`) the next answer opens that Einsatz.
+The responder may also tap one: the same request with `incident_id` set to a candidate opens it.
 
 ```python
 # in the alerting system, at alarm time — no call to KP Front

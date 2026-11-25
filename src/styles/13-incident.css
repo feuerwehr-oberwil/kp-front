@@ -1155,6 +1155,10 @@ button[data-folded]:not([data-fold-beside]):has(> :is(svg, .print-send-main):not
 /* the standing link's chooser (StandingApp · Chooser): the Einsatz rows on their card, read from
    the left inside the centred link card */
 .sl-choose { align-self: stretch; text-align: left; margin-top: var(--sp-3); }
+/* the Einsatz-Link waiting for the EL (link/LinkApp · AwaitingCard): the FIRST running Einsatz –
+   where a Nachalarm is merged – stands out with the accent's wash and a neutral tag that names it */
+.ip-badge-tag { background: var(--fill-soft); color: var(--ink-dim); }
+.sl-choose .link-original { background: var(--sel-wash); }
 .ip-ds-sub { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); margin-top: 2px; }
 /* offline line over the list: viewing works, the lifecycle buttons need the server */
 .ip-hist-offline { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--amber-strong); }
@@ -1709,6 +1713,9 @@ button.rp-sign-row:disabled { cursor: default; }
   justify-content: center; gap: 1px; min-width: 84px; padding: var(--sp-1) var(--sp-2); }
 .timefield-trigger.stacked .timefield-day { margin: 0; font-size: var(--fs-1); line-height: 1.1; }
 .timefield-trigger.stacked .timefield-clock { font-size: var(--fs-3); line-height: 1.15; }
+/* a token with its clock under the word (TimeField · TokenFace): «Einsatzende» over «14:27» */
+.timefield-token { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.timefield-token-value { font: var(--fw-medium) var(--fs-1) var(--body); font-variant-numeric: tabular-nums; }
 .timefield-trigger:disabled { opacity: var(--disabled); cursor: default; }
 .timefield-now { min-height: 44px; padding: 8px 12px; border: 1px solid var(--glass-line);
   border-radius: var(--r-sm); background: var(--surface); color: var(--ink);

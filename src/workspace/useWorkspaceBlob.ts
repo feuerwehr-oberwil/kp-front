@@ -24,7 +24,7 @@ import type { useJournal } from '../lib/useJournal'
 import { boardViewOf } from '../lib/useObjectStore'
 import { onNewerBuildMissing, requireNewerBuild, updateForNewerData } from '../lib/swUpdate'
 import type { VehicleOverrides } from '../lib/useVehicleLayer'
-import { type WorkspaceGate, type PlanScales, type ReportMeta, type IncidentSettings, type Saved, type InitialState, gateReport, sanitizeWorkspace, deriveInitial, applyInitialState, WORKSPACE_SCHEMA_VERSION } from '../lib/workspace'
+import { type WorkspaceGate, type PlanScales, type ReportMeta, type IncidentSettings, type Saved, type EverySavedKey, type InitialState, gateReport, sanitizeWorkspace, deriveInitial, applyInitialState, WORKSPACE_SCHEMA_VERSION } from '../lib/workspace'
 import type { LayerDef, BuildingDoc, Trupp, AttendanceState, MittelEntry, Shift, ShiftBand, CameraView, ReportAttachment, BoardDoc } from '../types'
 import type { ReportSignature } from '../lib/reportSignature'
 
@@ -68,7 +68,6 @@ export interface UseWorkspaceBlobInputs {
   setPlanHistory: Dispatch<SetStateAction<BoardHistory>>
   lastReportStepRef: RefObject<{ key: string; at: number } | null>
   lastCaptionStepRef: RefObject<{ key: string; at: number; from: string | undefined; drop: () => void } | null>
-  lastReorientRef: RefObject<{ at: number; from: BuildingDoc; drop: () => void } | null>
   setSelectedId: Dispatch<SetStateAction<string | null>>
   setSelectedDrawingId: Dispatch<SetStateAction<string | null>>
   setSelectedDrawIds: Dispatch<SetStateAction<string[]>>
@@ -104,7 +103,7 @@ export function useWorkspaceBlob({
   setChecklists, setTrupps, setAttendance, setMittel, setShifts, setBands, setCameraViews, setTrails,
   setPlanScale, setReportMeta, setAttachments, setReportSignatures, setIncidentSettings, setPlanBindings, setPickedObjectId,
   setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects, boardRef, getFits, rebaseObjects, replaceObjects,
-  setPlanHistory, lastReportStepRef, lastCaptionStepRef, lastReorientRef, setSelectedId, setSelectedDrawingId,
+  setPlanHistory, lastReportStepRef, lastCaptionStepRef, setSelectedId, setSelectedDrawingId,
   setSelectedDrawIds, objects, recent, activePlanId, pickedObjectId, building, vehicleOverrides,
   checklists, allTrupps, attendance, mittel, shifts, bands, cameraViews, trails, planScale, reportMeta,
   attachments, reportSignatures, incidentSettings, planBindings, intakeReviewedAt, layers,
@@ -216,12 +215,12 @@ export function useWorkspaceBlob({
     // every marker on it would read as «vanished» and the merge would ghost the whole picture.
     // Through a ref, because the hook that owns it is declared further down this component.
     ghostReseedRef.current?.()
-    // …and every OPEN fold window with them — the Rapport's typing burst, the Bildlegende, the
-    // Gebäude-Drehung (the plan sheet-step token is re-opened by the store itself when its step
-    // went, useObjectStore · rebaseObjects). A burst still collecting points at a state the merge has replaced:
+    // …and every OPEN fold window with them — the Rapport's typing burst, the Bildlegende (the
+    // plan sheet-step token is re-opened by the store itself when its step went, useObjectStore ·
+    // rebaseObjects). A burst still collecting points at a state the merge has replaced:
     // folding the next write into it would write a pre-merge value back, and — worse — lay no
     // step of its own, so the edit that followed a merge would be the one thing with no way back.
-    lastReportStepRef.current = null; lastCaptionStepRef.current = null; lastReorientRef.current = null
+    lastReportStepRef.current = null; lastCaptionStepRef.current = null
     // Drop any selection pointing at an entity/drawing that no longer exists after the merge.
     setSelectedId((id) => (id && next.doc.entities.some((e) => e.id === id) ? id : null))
     setSelectedDrawingId((id) => (id && next.doc.drawings.some((d) => d.id === id) ? id : null))
@@ -241,6 +240,9 @@ export function useWorkspaceBlob({
      * every device can resolve, and is part of the record like any placed object. */
     const persisted = objects.filter((o) => o.entity?.kind !== 'photo' || !!o.entity.photoOf)
     const views = viewsOf(persisted)
+    // Every `Saved` key is named (EverySavedKey), so a new one that is not written here fails
+    // tsc instead of being deleted by this save. Left out: `activeModule` (device-local, this build
+    // never writes it) and `weather` (the replay fold's alone).
     return {
     objects: persisted,
     entities: views.entities,
@@ -252,7 +254,7 @@ export function useWorkspaceBlob({
     // rows only until they're safely on the server, then ships empty forever (see JournalStore).
     timeline: journal.blobTimeline,
     schemaVersion: WORKSPACE_SCHEMA_VERSION,
-  }
+  } satisfies EverySavedKey<'activeModule' | 'weather'>
   }, [objects, journal.blobTimeline, recent, activePlanId, pickedObjectId, building, vehicleOverrides, checklists, allTrupps, attendance, mittel, shifts, bands, cameraViews, trails, planScale, reportMeta, attachments, reportSignatures, incidentSettings, planBindings, intakeReviewedAt])
 
   // …and they are remembered here instead, per incident, on this device only. Written on every

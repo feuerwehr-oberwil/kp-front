@@ -2,15 +2,21 @@
 //
 // A single kp-front build serves many fire-brigade deployments. The static `appConfig`
 // (src/config/appConfig.ts) carries the sensible defaults; each deployment can OVERRIDE
-// a curated subset of them at runtime via the backend's PUBLIC `GET /api/config` endpoint
-// (no auth, like /api/auth/roster). This module fetches that override blob once at boot,
-// caches it for offline, and exposes a synchronous accessor that read sites consult BEFORE
-// falling back to appConfig.
+// a curated subset of them at runtime via the backend's `GET /api/config` endpoint. This module
+// fetches that override blob once at boot, caches it for offline, and exposes a synchronous
+// accessor that read sites consult BEFORE falling back to appConfig.
+//
+// ⚠️ The endpoint answers a caller WITHOUT a session with the public parts only (branding and
+// two switches — backend api/config · PUBLIC_PARTS) and marks that answer `partial`. The boot
+// read is such a caller on a new device and whenever the access cookie has expired. A partial
+// answer is merged over the copy this device holds (`mergePartial`), never stored in its place,
+// and lib/auth reads again once a session is known (`ensureSessionConfig`).
 //
 // Contract (camelCase, every field optional/possibly-empty — a fresh deployment returns
 // mostly-empty objects). This type mirrors the backend response exactly; keep in sync.
 
 import type { ObjectCategoryRule } from './karte/categories'
+import type { In } from './api/wire'
 import { practiceModeOn } from './practice/practiceMode'
 import { isOpenableUrl, type ReportLink } from './reportLinks'
 
@@ -142,80 +148,25 @@ export function legacyFleetToAttributeLists(fleet: DeploymentFleet | null | unde
   return out
 }
 
-export interface DeploymentDoctrine {
-  defaultFunkkanal?: number | null
-  /** default channel for a Trupp OHNE Atemschutz — stations that run their Sektionen on a
-   *  separate channel set it here; unset means «same as defaultFunkkanal» */
-  defaultFunkkanalEinfach?: number | null
-  funkkanalMin?: number | null
-  funkkanalMax?: number | null
-  alarmBar?: number | null
-  /** the lower Alarmdruck while a Trupp is in Rückzug (lib/atemschutz · alarmBarFor) */
-  alarmBarRueckzug?: number | null
-  contactIntervalMin?: number | null
-  contactGraceSec?: number | null
-  defaultPressureBar?: number | null
-  /** the lowest Eingangsdruck taken without a question; 0 = never ask (components/TruppForm) */
-  entryPressureMin?: number | null
-  pressureStep?: number | null
-  pressureMax?: number | null
-  cylinderLiters?: number | null
-  estConsumptionLPerMin?: number | null
-  /** station colour per Auftrag (auftrag id → CSS colour) — what a Trupp with that order starts
-   *  in, still overridable per Trupp. Absent/empty = the automatic one-colour-per-Trupp palette. */
-  auftragColors?: Record<string, string> | null
-  /** the station's Ausrüstung list for a Trupp (types · Trupp.equipment), short labels as they
-   *  print on a card. Absent/empty = the shipped national default (appConfig.atemschutz.equipment). */
-  equipment?: { id: string; label: string }[] | null
-  /** metres the nearest object with plans may lie from the Einsatzadresse before the Plan warns
-   *  «nicht die Einsatzadresse» (useObjectPlans · objectNearbyOnly). Absent = 25. */
-  nearbyObjectWarnM?: number | null
-  /** the Ø a plain Leitung that stores none reads as (lib/hydraulics · hoseDefaults). Absent =
-   *  none: the Leitung has no Ø until one is picked (owner 14.11.2026). */
-  defaultLineHose?: HoseSize | null
-  /** the Ø a Wassertransport in Messen starts on, never 40 (hydraulics · RELAY_HOSE_SIZES).
-   *  Absent = 75. */
-  defaultRelayHose?: HoseSize | null
-}
+// ⚠️ The doctrine, rank, roster and module shapes are the SERVER's (backend schemas · DoctrineConfig,
+// RankConfig, RosterConfig, ModuleConfig, generated into api/schema.d.ts) – not a hand-kept copy
+// (hunt 24.11.2026, simplification F3): the copy accepted `defaultRelayHose: '40'`, which the server
+// refuses, and claimed a module title is never null, which the server serves. The field docs live on
+// the backend models. Only the nulls a cached config of an older build can hold are added back.
+type LegacyNull<T, K extends keyof T> = Omit<T, K> & { [P in K]?: T[P] | null }
 
-/** One Dienstgrad in the station's ordered rank list. Mirrors backend `RankConfig`. Position
- *  in `DeploymentRoster.ranks` is the seniority order (most senior first). */
-export interface RankConfig {
-  key: string
-  label: string
-  abbr?: string
-  tier?: 'officer' | 'nco' | 'crew'
-}
+/** The station's Atemschutz / Funk doctrine (backend `DoctrineConfig`). */
+export type DeploymentDoctrine = LegacyNull<In<'DoctrineConfig'>, 'nearbyObjectWarnM'>
 
-export interface DeploymentRoster {
-  /** Where people come from — a label, not a switch. `'snapshot'` = a roster file another
-   *  system publishes, to the contract in docs/CONFIGURATION.md §4c; what actually reads one is
-   *  the `roster_snapshot_source` credential (backend · roster_snapshot_sync). Nothing in the UI
-   *  branches on this value. */
-  source?: 'manual' | 'divera' | 'snapshot' | null
-  /** Roster-snapshot poll interval in minutes (5–1440, default 60). Mirrors backend
-   *  `schemas.RosterConfig.snapshotIntervalMin`; read only by the server. */
-  snapshotIntervalMin?: number | null
-  /** More than this share (%) of the active people deactivated by one snapshot run is held for
-   *  an admin (default 20; 0 = never unattended, 100 = no cap). Read only by the server. */
-  snapshotMaxDeactivatePct?: number | null
-  /** Ordered ranks, most senior first. Empty/absent → the in-code Swiss default in rank.ts. */
-  ranks?: RankConfig[]
-  /** How a crew member's name reads, station-wide. `'last-first'` («Müller Hans») is the
-   *  default and what Divera already delivers; a station that runs its lists the other way
-   *  round sets `'first-last'`. One order for everybody: the alternative is two operators
-   *  reading the same Trupp card differently, and a Rapport whose spelling depends on which
-   *  device printed it. The backend serves display names already in this order — the frontend
-   *  only needs it to know which token is the SURNAME (see abbreviateName). */
-  nameOrder?: 'last-first' | 'first-last' | null
-  /** How much the NIGHTLY Mannschaftsabgleich may do on its own (Divera only; every other
-   *  source ignores it). `'safe'` is the shipped level: joins, renames and Dienstgrade are
-   *  applied, a member who left is counted and reported («N Abgänge warten») but never
-   *  deactivated — a disappearance is as often a broken feed as a resignation. `'full'` also
-   *  deactivates those (never a deletion: past Einsätze keep their names), `'off'` runs
-   *  nothing unattended. Mirrors backend `schemas.RosterConfig.autoSync`. */
-  autoSync?: 'off' | 'safe' | 'full' | null
-}
+/** One Dienstgrad in the station's ordered rank list (backend `RankConfig`). Position in
+ *  `DeploymentRoster.ranks` is the seniority order (most senior first). */
+export type RankConfig = In<'RankConfig'>
+
+/** Where the people come from and how their names read (backend `RosterConfig`). */
+export type DeploymentRoster = LegacyNull<
+  In<'RosterConfig'>,
+  'nameOrder' | 'autoSync' | 'snapshotIntervalMin' | 'snapshotMaxDeactivatePct'
+>
 
 /** One SharePoint folder this deployment pulls one area's station data from. Addressing only —
  *  ⚠️ no credential lives in the config document (they are in the encrypted credential store).
@@ -374,29 +325,10 @@ export const providerLabel = (slug: string): string =>
 
 /** One configurable Objektplan module: its tile display + the importer's parsing rule.
  *  Mirrors backend `ModuleConfig`. The frontend uses only the display fields. */
-export interface DeploymentModule {
-  id: string
-  code?: string
-  title?: string
-  subtitle?: string
-  orientation?: 'portrait' | 'landscape'
-  order?: number
-  icon?: string
-  match?: string | null
-  combinedWith?: string[] | null
-  family?: boolean
-  /** render this module's PDF as a plain viewer (no drawing) — on a family it applies to all
-   *  its sub-slots (e.g. all Modul 5 - PV documentation sheets) */
-  viewer?: boolean
-  /** how this module's sheets get onto the Karte — see `moduleAlignment` for the default */
-  alignment?: ModuleAlignment
-  /** hide this module's tile in an Einsatz whose object has a floor pack – the Gebäude stack
-   *  shows its pages instead (decided 14.09.2026; FWO sets it on Modul 6). Default off: the
-   *  original sheet keeps sections, legend and title block the stack drops. */
-  hideWhenGebaeude?: boolean
-}
+/** One Objektplan module of the catalogue (backend `ModuleConfig`). */
+export type DeploymentModule = In<'ModuleConfig'>
 
-export type ModuleAlignment = 'auto' | 'manual' | 'none'
+export type ModuleAlignment = NonNullable<DeploymentModule['alignment']>
 
 /** The station's choice for a sheet: `auto` = the server proposes a fit (admin approves it,
  *  the field may ask for one), `manual` = reference points by hand only, `none` = never on the
@@ -484,8 +416,12 @@ export interface DeploymentConfig {
   /** Opaque version token of the document the SERVER holds, off GET/PUT. Sent back as
    *  `If-Match` on the next save, so a tab holding an hour-old draft is refused instead of
    *  silently reverting whatever anybody changed since (backend · api/config · put_config).
-   *  Response-only: the backend ignores it on the way in, and the editor never edits it. */
+   *  Response-only: the backend ignores it on the way in, and the editor never edits it.
+   *  Only a session's answer carries it — see `hasStationConfig`. */
   version?: string | null
+  /** On the answer a caller WITHOUT a session gets, and on no other: it holds the public parts
+   *  alone (backend api/config · PUBLIC_PARTS). Never kept — see `mergePartial`. */
+  partial?: true
 }
 
 /** One place a visit is filed to, one-way (docs/object-visits.md · «Delivery»). */
@@ -528,11 +464,11 @@ export interface AlarmGroup {
 }
 
 import { apiGet } from './api'
-import { idbGet, idbSet } from './idb'
+import { idbGet, idbSet, idbUpdate } from './idb'
 import { lv95ToWgs84 } from './geo'
 import { appConfig } from '../config/appConfig'
 import { DEFAULT_ATTENDANCE_MERGE_GAP_MIN } from './attendanceIntervals'
-import type { HoseSize, LayerDef, PlanDocument } from '../types'
+import type { LayerDef, PlanDocument } from '../types'
 
 const CACHE_KEY = 'kp-front-deployment-config'
 
@@ -540,38 +476,54 @@ const CACHE_KEY = 'kp-front-deployment-config'
 // this — it stays {} until loadDeploymentConfig() resolves at boot (before first render),
 // so an early read is always safe (every field is optional → callers fall back to appConfig).
 let resolved: DeploymentConfig = {}
+/** What this device holds of the station's config: the answers of `/api/config`, and what goes
+ *  to the offline copy. `resolved` is this plus `pageParts`. */
+let stored: DeploymentConfig = {}
+/** Parts the PAGE read with a credential of its own — the Erfassungs-Poster's token
+ *  (`applyCaptureConfig`). In memory only: they are laid over every later answer and never
+ *  written to the offline copy, which belongs to the device and outlives the page. */
+let pageParts: DeploymentConfig | null = null
 // Config can be loaded twice during demo boot: an anonymous request starts before first paint,
 // then authentication immediately asks again for the session-only capabilities. A slow first
 // response must never overwrite the newer authenticated one.
 let loadGeneration = 0
+/** The read that is on its way, if any (`ensureSessionConfig` waits for it). */
+let pendingLoad: Promise<DeploymentConfig> | null = null
+/** Whether the last answer that landed came with a session (was not `partial`). */
+let lastAnswerHadSession = false
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** `part` laid over `base`: objects merge key by key, everything else (lists, values, null) is
+ *  taken from `part`. A key `part` does not hold stays as `base` has it. */
+function overlay(base: unknown, part: unknown): unknown {
+  if (!isRecord(base) || !isRecord(part)) return part
+  const out: Record<string, unknown> = { ...base }
+  for (const [key, value] of Object.entries(part)) out[key] = overlay(base[key], value)
+  return out
+}
 
 /**
- * Keep the session-only parts of the config across an ANONYMOUS answer.
+ * Lay a PARTIAL answer over the copy this device holds.
  *
- * `/api/config` is public and withholds two things from a caller without a session, silently
- * (backend api/config · get_config): the CARTO basemap key and the Rapport's Formular links.
- * The boot fetch runs before `/me`, and when the access cookie has expired while the refresh
- * cookie is still good, it IS that anonymous caller — the endpoint never 401s, so nothing
- * refreshes the session first. The keyless answer then replaced a keyed one here and in the
- * offline cache: the basemap printed «API key required» on its tiles for the rest of the
- * session (field report 02.09.), and an OFFLINE boot afterwards built keyless tile URLs that no
- * longer matched the tiles the service worker had cached under `?key=`.
- *
- * Both values are deployment-stable, so an answer that lacks one where the previous answer had
- * it is read as «withheld», never as «removed» — a station that really rotates its key serves the
- * new one on the next session-bearing load, which every login and every boot probe makes.
+ * A partial answer holds a few parts of the document and nothing else: the public parts a caller
+ * without a session gets from `/api/config`, or the Erfassungs-Poster's parts (`/api/capture/
+ * config`). What it does not hold was WITHHELD, not removed. Storing it in place of the copy
+ * would leave a tablet whose session ran out with no fleet, the shipped Atemschutz numbers and
+ * no map layers — also offline, until the next read with a session.
+ * So the parts it holds are updated (a new logo or app name shows at once) and the rest stays.
  */
-export function carrySessionOnly(prev: DeploymentConfig, next: DeploymentConfig): DeploymentConfig {
-  let out = next
-  const prevKey = prev.integrations?.cartoBasemapKey
-  if (prevKey && !next.integrations?.cartoBasemapKey) {
-    out = { ...out, integrations: { ...out.integrations, cartoBasemapKey: prevKey } }
-  }
-  const prevLinks = prev.report?.links
-  if (prevLinks?.length && !next.report?.links?.length) {
-    out = { ...out, report: { ...out.report, links: prevLinks } }
-  }
-  return out
+export function mergePartial(prev: DeploymentConfig, part: DeploymentConfig): DeploymentConfig {
+  const { partial: _marker, ...parts } = part
+  // `overlay` works on plain JSON; both sides are config documents, so the result is one too
+  return overlay(prev, parts) as DeploymentConfig
+}
+
+/** The one place the config changes: `stored` is what the device holds, `resolved` what read
+ *  sites see (the page's own parts laid over it). */
+function setStored(next: DeploymentConfig): void {
+  stored = next
+  resolved = pageParts ? mergePartial(stored, pageParts) : stored
 }
 
 function readCache(): Promise<DeploymentConfig | null> {
@@ -579,30 +531,89 @@ function readCache(): Promise<DeploymentConfig | null> {
 }
 
 /**
- * Fetch the deployment override blob from the PUBLIC `/api/config`, cache it for offline,
- * and store it in the module singleton. NEVER throws — a failed fetch (offline, server down,
- * misconfigured) must never white-screen the app; it simply means unbranded appConfig
- * defaults. On a network error we fall back to the last cached value if present, else `{}`.
+ * Fetch the deployment override blob from `/api/config`, cache it for offline, and store it in
+ * the module singleton. NEVER throws — a failed fetch (offline, server down, misconfigured) must
+ * never white-screen the app; it simply means unbranded appConfig defaults. On a network error
+ * we fall back to the last cached value if present, else `{}`.
+ *
+ * A session's answer is the document and REPLACES what the device holds: a Formular link or a
+ * basemap key the station removed goes away here too. An answer without a session is `partial`
+ * and is merged over it (`mergePartial`).
  */
-export async function loadDeploymentConfig(): Promise<DeploymentConfig> {
+export function loadDeploymentConfig(): Promise<DeploymentConfig> {
+  const load = fetchDeploymentConfig()
+  pendingLoad = load
+  void load.then(() => { if (pendingLoad === load) pendingLoad = null })
+  return load
+}
+
+async function fetchDeploymentConfig(): Promise<DeploymentConfig> {
   const generation = ++loadGeneration
   try {
     const cfg = await apiGet<DeploymentConfig>('/api/config')
     const fetched = cfg && typeof cfg === 'object' ? cfg : {}
-    // what this device last knew — the singleton, or on a cold boot the offline copy
-    const prev = Object.keys(resolved).length ? resolved : (await readCache()) ?? {}
-    const next = carrySessionOnly(prev, fetched)
+    let next = fetched
+    if (fetched.partial) {
+      // what this device last knew — the singleton, or on a cold boot the offline copy
+      const prev = Object.keys(stored).length ? stored : (await readCache()) ?? {}
+      next = mergePartial(prev, fetched)
+    }
     if (generation === loadGeneration) {
-      resolved = next
-      void idbSet(CACHE_KEY, resolved) // durable copy for offline boot; in-memory singleton is enough this session
+      setStored(next)
+      lastAnswerHadSession = !fetched.partial
+      // The durable copy for an offline boot. A session's answer replaces it. A partial answer
+      // is merged into the copy AS IT IS NOW: another tab may have stored a newer document
+      // since this tab read its own, and writing this tab's snapshot back would undo that.
+      if (fetched.partial) void idbUpdate<DeploymentConfig>(CACHE_KEY, (current) => mergePartial(current ?? {}, fetched))
+      else void idbSet(CACHE_KEY, stored)
     }
     return next
   } catch {
-    // network / server failure — fall back to the cached value (offline tablets), else empty
+    // network / server failure — keep what this page already holds; only a page that holds
+    // nothing yet falls back to the cached value (offline tablets), else empty. Replacing a held
+    // document with the cache could swap the station's config for a poorer copy (public parts).
+    if (Object.keys(stored).length) return stored
     const cached = (await readCache()) ?? {}
-    if (generation === loadGeneration) resolved = cached
+    if (generation === loadGeneration) setStored(cached)
     return cached
   }
+}
+
+/**
+ * Called once a session is known to exist (lib/auth, after `/me` answered): read the config
+ * again unless the last answer already came with a session. The boot read is sent before the
+ * session exists on a link page, and before a first login; its answer is then `partial`, the
+ * public parts only. Waits for a read that is still on its way first, so its late partial
+ * answer cannot land after this check. NEVER throws.
+ */
+export async function ensureSessionConfig(): Promise<void> {
+  await pendingLoad
+  if (!lastAnswerHadSession) await loadDeploymentConfig()
+}
+
+/** True when this device holds the station's document and not only the public parts: only a
+ *  session's answer carries `version`, and a partial answer never takes it away. A device
+ *  without it has no fleet, no map layers and the shipped Atemschutz numbers. */
+export function hasStationConfig(): boolean {
+  return !!stored.version
+}
+
+/** An answer the /admin editor read itself (`GET /api/config` with the admin session) becomes
+ *  the runtime config, so its views read ranks, modules and the basemap key from the document
+ *  the editor shows. No second request, and nothing is written to the offline copy here. */
+export function adoptSessionConfig(cfg: DeploymentConfig): void {
+  loadGeneration++ // a read that is still on its way was sent earlier and must not land over this
+  setStored(cfg)
+  lastAnswerHadSession = true
+}
+
+/** The Erfassungs-Poster's parts (`GET /api/capture/config`, read with the poster token), so the
+ *  form's pickers and its Rapport-PDF read them like every other surface. They stay over every
+ *  later answer of this page (a slow boot read that lands or fails afterwards) and never reach
+ *  the offline copy. */
+export function applyCaptureConfig(parts: DeploymentConfig): void {
+  pageParts = parts
+  setStored(stored)
 }
 
 /**
@@ -626,7 +637,7 @@ export async function bootDeploymentConfig(
 ): Promise<DeploymentConfig> {
   const cached = await readCache()
   if (cached) {
-    resolved = cached
+    setStored(cached)
     void loadDeploymentConfig().then(onFresh)
     return cached
   }

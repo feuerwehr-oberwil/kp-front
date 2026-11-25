@@ -394,6 +394,10 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .surface :global(.wb-botleft) { display: none; }
 /* …and one ground under it, the plan stage's own (09-whiteboard · .wb-canvas), to the screen's edge */
 .surface.reader { background: var(--canvas-bg); }
+/* «Einpassen + −» at the foot on the right, where an Einsatz's plan carries them (07-toolrail ·
+   .view-bar) – not top right (owner pick, 25.11.2026). Only here: a replay keeps them top right,
+   its time bar owns the foot. A phone hides the cluster (15-mobile · .wb-zoom-float). */
+.surface :global(.wb-zoom-float) { top: auto; bottom: 16px; right: max(16px, env(safe-area-inset-right)); }
 /* ⚠️ The plan lies out EXACTLY as an Einsatz's plan does (owner, review round 4: «use the same
    display like we have for our plans normally -> not this clipping here»): the box of an
    Einsatz's plan with no tool bar under it — on a phone it ends 18px above the ONE bar
@@ -527,11 +531,6 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .search.libSearch :global(.ui-search-input) { text-overflow: ellipsis; }
 .search.libSearch :global(.ui-search-input)::placeholder { font-size: var(--fs-2); }
 
-/* the hairline between the surfaces and the rest on the phone bar: the │ before the map tools
-   (mockup a-map). The tablet rail's line over a selected object's plans (mockup t-obj, «unter dem
-   Strich») is the shared rail hairline (04b-rail · .rail-sep, 05.11.2026); this one only centres
-   the bar's vertical divider (15-mobile · .nav-sep sizes it). */
-:global(.nav-sep).barSep { background: var(--border); align-self: center; }
 
 /* ── «Alarm auf diesem Gerät» (3am sweep §1, 23.10.2026 · AlarmReadiness) ─────────────────── */
 /* the line and its rows: at the top of «Auf diesem Gerät» and under Einstellungen › Gerät */

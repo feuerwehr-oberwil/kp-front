@@ -135,7 +135,7 @@ async def ov_config(db: AsyncSession) -> ObjectVisitsConfig:
     raw = row.config_json if (row and row.config_json) else {}
     try:
         return load_stored_config(raw).objectVisits
-    except Exception:  # noqa: BLE001 — a bad stored row must not 500 the module
+    except Exception:  # a bad stored row must not 500 the module
         logger.warning("deployment config failed validation — Objektbesuche read as off", exc_info=True)
         return ObjectVisitsConfig()
 
@@ -1494,10 +1494,6 @@ async def delete_visit_list(db: AsyncSession, ref: str) -> dict[str, Any]:
         await db.delete(row)
         await db.flush()
     return {"ref": ref, "deleted": row is not None}
-
-
-async def visit_count(db: AsyncSession) -> int:
-    return int((await db.execute(select(func.count()).select_from(ObjectVisit))).scalar_one())
 
 
 async def mark_deliveries(db: AsyncSession, *, destination: str, visit_id: str | None, now: datetime) -> int:

@@ -121,7 +121,12 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   `Saved` and give it a row in `MERGE_POLICY` (`mergeWorkspace.ts`) – the map is checked against
   `Saved` at compile time, so a field without a policy fails `tsc` instead of silently merging
   as «this device wins» (23.09.2026). (`Person`/roster is the exception – it carries
-  `updatedAt` because it's pulled from Divera, not merged.)
+  `updatedAt` because it's pulled from Divera, not merged.) Both ends of the blob name every
+  `Saved` key (`workspace · EverySavedKey`: the load gate and `buildPayload` fail `tsc` without
+  it). ⚠️ A new synced field or `EntityKind` also gets a row in `src/lib/workspaceManifest.json`
+  with the next version and bumps `WORKSPACE_SCHEMA_VERSION` (25.11.2026): a build at the SAME
+  version deletes a key it does not know, and the server refuses only older builds.
+  `workspaceManifest.test.ts` fails on a set that changed without a bump.
 - ⚠️ **An object kind a build does not understand is a passenger, never dropped** (review of
   #338, 10.10.2026). An older build that opened a Tafel with pages on it filtered the unknown
   `form` objects out at the load gate and its next full save deleted every page. So: (1) the
@@ -174,7 +179,7 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   what wrote a row reads the tag (`isPlayerRowId`), never a parsed timestamp. Deliberately
   DERIVED ids (`ght-<markerId>`, `vp-…`, `azal-`/`azcl-`) stay deterministic — two devices
   must mint the same one ([Observed facts get derived ids](#observed-facts-get-derived-ids)).
-  Offline-friendly, no DB roundtrip; don't reach for `crypto.randomUUID()`.
+  Offline-friendly, no DB roundtrip; `crypto.randomUUID()` is a lint error.
 - **Incident records are append-only where it matters.** Verlauf is the human operational journal
   plus selected meaningful system events; audit/events record committed domain actions. Don't add
   mutate/delete shortcuts for production records; lifecycle changes (reminders, media transcripts,

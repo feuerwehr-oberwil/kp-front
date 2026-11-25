@@ -5,12 +5,14 @@ rule, the shared workspace save – is `app/incident_service`; the per-incident 
 (view-, Einsatz- and Atemschutz-Link) live next to their secrets in `api/incident_link`.
 """
 
+import json
 import logging
 import uuid
 from collections.abc import Sequence
 from copy import deepcopy
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import NamedTuple
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Response, status
@@ -246,12 +248,21 @@ async def create_incident(body: IncidentCreate, user: CurrentEditor, db: AsyncSe
 
 @router.get("/{incident_id}", response_model=IncidentFull)
 async def get_incident(
-    incident_id: uuid.UUID, user: CurrentUser, db: AsyncSession = Depends(get_db)
+    incident_id: uuid.UUID,
+    user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+    workspace: bool = Query(default=True, description="false: without the workspace blob"),
 ) -> Incident | IncidentFull:
+    """The Einsatz. `?workspace=false` leaves the blob out (hunt 24.11.2026, performance F4): the
+    link boot only needs the metadata – WorkspaceSync reads the workspace itself right after, and
+    a responder's phone downloaded it twice before the Einsatz opened."""
     inc = await get_incident_or_404(db, incident_id)
+    update: dict[str, object] = {}
     if is_link_session(user):  # who opened it is an account UUID — not for a page off the station
-        return IncidentFull.model_validate(inc).model_copy(update={"created_by": None})
-    return inc
+        update["created_by"] = None
+    if not workspace:
+        update["map_workspace_json"] = None
+    return IncidentFull.model_validate(inc).model_copy(update=update) if update else inc
 
 
 async def _latch_editor_opened(db: AsyncSession, incident_id: uuid.UUID) -> None:
@@ -510,9 +521,10 @@ async def put_workspace_trupps(
 # Beilagen). Everything else — entities, drawings, board, building, planScale, trupps,
 # cameraViews, settings — is the tactical picture and stays with the editors. Same doctrine as
 # capture.py · CAPTURE_WORKSPACE_KEYS: widening this set is a deliberate decision with a doc
-# change attached (docs/API.md · roles).
-RECORD_WORKSPACE_KEYS = frozenset(
-    {"attendance", "shifts", "bands", "mittel", "checklists", "reportMeta", "attachments", "reportSignatures"}
+# change attached (docs/API.md · roles). The list lives in app/data/record_slice_keys.json, the
+# file the client's RECORD_SLICE_KEYS is tested against (src/lib/api/recordSliceKeys.test.ts).
+RECORD_WORKSPACE_KEYS: frozenset[str] = frozenset(
+    json.loads((Path(__file__).parent.parent / "data" / "record_slice_keys.json").read_text(encoding="utf-8"))["keys"]
 )
 
 #: The crew filing's markers on the record slice (RBAC audit S4, 22.10.2026) — mirrored by
@@ -640,6 +652,16 @@ async def patch_incident(
         )
         if lifecycle_change:
             raise HTTPException(status_code=403, detail="In der Demo kann der Einsatz nicht abgeschlossen werden.")
+    # «Wieder öffnen» on an Einsatz that was ALSO closed by its status (abgeschlossen) answered 200
+    # and wrote «wiedereröffnet», but the status kept it closed and read-only (hunt 24.11.2026,
+    # data-consistency F4). A reopen reopens: the status goes back to «in Arbeit» with it, and is
+    # recorded like any other status change below. The same for an Einsatz closed by its status
+    # ALONE (Sol review): «Wieder öffnen» sends is_archived=false, which changed nothing there.
+    reopen = (
+        data.get("is_archived") is False and "status" not in data and not lifecycle_open(inc.is_archived, inc.status)
+    )
+    if reopen and inc.status not in INCIDENT_ACTIVE_STATUSES:
+        data["status"] = "in_arbeit"
     status_before = inc.status
     archived_before = inc.is_archived
     exercise_before = inc.is_exercise
@@ -768,6 +790,12 @@ async def patch_incident(
             await append_system_row(
                 db, inc.id, icon="undo", text="Einsatz wiedereröffnet (Nachtrag)", lifecycle="reopened"
             )
+    elif reopen:
+        # a status-only close reopened: the same boundary row as the archive path, which the
+        # devices read to restart the Atemschutz clocks (lib/reopenClocks)
+        from .journal import append_system_row
+
+        await append_system_row(db, inc.id, icon="undo", text="Einsatz wiedereröffnet (Nachtrag)", lifecycle="reopened")
     # Self-reported crew positions live exactly as long as the Einsatz does — the promise
     # made on the phone when someone opted in. The link session that fed them is already
     # dead at this point (`_incident_still_open`), so the rows would only sit there going

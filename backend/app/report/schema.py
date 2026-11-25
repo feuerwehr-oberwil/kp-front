@@ -6,6 +6,7 @@ Split out of the former ``report_pdf.py``; rules for this area: docs/rapport.md.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
@@ -65,6 +66,12 @@ class ReportMetaIn(BaseModel):
     #: and on a signed sheet that must not read like a field somebody forgot: the row then prints
     #: the word instead of the empty write-in rule.
     kontaktpersonNone: bool = False
+    #: who caused the event (25.11.2026, owner) — the bill for a Strassensperrung or an Ölspur
+    #: goes to them. Same shape as the Kontaktperson: name + Telefon, or «Entfällt». Optional:
+    #: an empty one prints its write-in rule and blocks nothing.
+    verursacher: str | None = None
+    verursacherTelefon: str | None = None
+    verursacherNone: bool = False
     einsatzleiter: str | None = None
     kommandant: str | None = None  # station Kdt from the deployment config (identity.kommandant)
     alarmiertAt: str | None = None
@@ -767,7 +774,26 @@ class SignatureIn(BaseModel):
     strokes: SignatureStrokesIn
 
 
+def _nfc(v: object) -> object:
+    """Every string of a payload in composed form (NFC). Text pasted from another app can spell
+    «ü» as «u» + a combining diaeresis; Helvetica has no glyph for the combining mark and printed
+    «Mu■ller» (hunt 24.11.2026, records-rapport F10). Only the paper is normalised – the journal
+    keeps what was typed."""
+    if isinstance(v, str):
+        return unicodedata.normalize("NFC", v)
+    if isinstance(v, list):
+        return [_nfc(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _nfc(x) for k, x in v.items()}
+    return v
+
+
 class ReportPayload(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def _composed_text(cls, data: object) -> object:
+        return _nfc(data)
+
     incident: IncidentFacts
     meta: ReportMetaIn = ReportMetaIn()
     options: ReportOptionsIn = ReportOptionsIn()
@@ -811,3 +837,10 @@ class ReportPayload(BaseModel):
     boardMap: KrokiIn | None = None
     #: drawn signatures on the Visum lines (15.10.2026) — at most one per role, the last wins
     signatures: list[SignatureIn] = []
+    #: «Oberwil, 25.11.2026» — the Einsatzleiter's «Ort, Datum» when the line is signed by pen:
+    #: the station's place and the day of printing (25.11.2026, owner). Not part of the signed
+    #: scope (lib/reportSignature).
+    elPlaceDate: str = ""
+    #: «Oberwil» — the station's place alone, for the Kommandant's «Ort, Datum»: he signs at the
+    #: station too, but maybe days later, so his date stays a write-in (owner, 25.11.2026).
+    signPlace: str = ""

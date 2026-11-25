@@ -28,8 +28,7 @@ import { centroid, rotateAround, turnedBy } from '../lib/selectionTransform'
 import { SelectionBar } from './SelectionBar'
 import { SelectionTurn } from './SelectionTurn'
 import { useArmedTransform } from '../lib/useArmedTransform'
-import { SHAPE_MAX_PX } from '../lib/shapes'
-import { EMPTY_STYLE, END_TAG_LABEL_STYLE, mapMaxZoom, vis, fc, lineFeat, polyFeat, pathSegmentCount, resumeViewState, shapePx, symPx, effectiveLayer, nativeDrawingChromeVisible, lineLabelAction } from '../lib/mapView'
+import { EMPTY_STYLE, END_TAG_LABEL_STYLE, mapMaxZoom, vis, fc, lineFeat, polyFeat, pathSegmentCount, resumeViewState, groundShapePx, shapeSizeM, symPx, effectiveLayer, nativeDrawingChromeVisible, lineLabelAction } from '../lib/mapView'
 import { TeilstueckFork, EndTag, hasLineDecor } from '../lib/lineDecor'
 import { WAND_MAP_PX } from '../lib/grundriss'
 import { cachedLabelSize, MARKER_Z } from '../lib/labelPass'
@@ -77,6 +76,7 @@ import { ARROW_BOX, ARROW_STOP_BAR, arrowHeadPoints } from '../lib/mapImages'
 import { attachInsetPx, lineJoints, boundaryPoint, DETACH_SHOW_PROGRESS, dwellFor, forkPortPoint, gpsGuard, moveLineBody, relationshipNetwork, resolveLinePoints, TRUPP_AIM_DWELL_MS, type AttachableLine, type MagneticTarget } from '../lib/lineAttachments'
 import { toast } from '../lib/ui'
 import { locateFailedText } from '../lib/permissionPath'
+import { trailingClickGuard } from '../lib/trailingClick'
 
 /** The ink a ghost «Spur» is drawn in — neutral grey, not the Trupp's colour: colour means
  *  IDENTITY on this map (lib/teamColors), and a trail whose marker is gone must not claim that a
@@ -245,10 +245,10 @@ export function subPathInsert(coords: LngLat[], a: number, b: number): { index: 
  *  the un-gestured fix threw the browser's LOCATION dialog at them on arrival — the same
  *  data-protection line as the demo's notification ask, and Musterdorf is nobody's Standort
  *  anyway. «Mein Standort» stays: a tap is intent, demo or not (locateNonce path). */
-export const autoCoarseFixWanted = (staticView: boolean): boolean => !staticView && !isDemoMode()
+export const autoCoarseFixWanted = (): boolean => !isDemoMode()
 
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, ref) {
-  const { entities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, staticView = false, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
+  const { entities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
     readOnly = false, drawings: storedDrawings = VIEWER_TACTICAL.drawings, drawingsVisible = VIEWER_TACTICAL.drawingsVisible, draft = VIEWER_TACTICAL.draft, draftKind = VIEWER_TACTICAL.draftKind, placing, tapsPlace, onDraftDrag, onDraftInsert, onDraftDelete, onDraftPointAttachment, draftStartAttachment, draggable = VIEWER_TACTICAL.draggable, onMarkerDragStart = VIEWER_TACTICAL.onMarkerDragStart, onMarkerMove = VIEWER_TACTICAL.onMarkerMove, onMarkerDragEnd = VIEWER_TACTICAL.onMarkerDragEnd, onRotate, onShapeTransform,
     onView, onBasemapUnavailable, onSettled, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels = [], measurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
     selectedDrawing = null, onDrawingEdit, onDrawingVertexInsert, onDrawingVertexDelete, onDrawingRadius, onLinePumpPin, onDrawingAttachment, onLabelMove,
@@ -290,14 +290,15 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   const vertexPress = useNodeHold()
   // A long-press vertex-delete fires mid-gesture; the finger's release then lands a map click on
   // the reshaped background, which would deselect and close the editor. This swallows that one
-  // click so the line stays selected and more nodes can be deleted in a row.
-  const suppressClick = useRef(false)
-  const deleteVertexKeepSelection = (id: string, i: number) => { suppressClick.current = true; onDrawingVertexDelete?.(id, i) }
+  // click so the line stays selected and more nodes can be deleted in a row – that one click
+  // only: a hold that leaves none must not eat the next real tap (lib/trailingClick).
+  const [holdClick] = useState(trailingClickGuard)
+  const deleteVertexKeepSelection = (id: string, i: number) => { holdClick.arm(); onDrawingVertexDelete?.(id, i) }
   // ⚠️ …and the same for the Messung and the draft. Their delete used to be the ONLY one that
   // did not swallow the release: the finger came up where the node had been, the map read it as
   // a tap, and the Messen/Zeichnen tool put a fresh point back at exactly that spot — so a
   // deleted node reappeared and the hold looked broken (19.08.).
-  const deletePointKeepTool = (fn?: (i: number) => void) => (i: number) => { suppressClick.current = true; fn?.(i) }
+  const deletePointKeepTool = (fn?: (i: number) => void) => (i: number) => { holdClick.arm(); fn?.(i) }
   // ⚠️ A tap on a node pad is the pad's, never the map's. The pad's click bubbles from its Marker
   // to maplibre's listener on the canvas container, which fires the map click with the path's hit
   // band under it – and handleClick inserted a node right on the tapped one (a selected Linie
@@ -307,7 +308,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // `onClick` on the pad would run too late (React delegates at the root, above the container).
   // The click a hold-delete leaves can land on a pad too (a duplicate under the finger) – it is
   // used up here, so the flag must not wait for the next real tap.
-  const keepClickOnPad = (e: MarkerEvent<MouseEvent>) => { e.originalEvent.stopPropagation(); suppressClick.current = false }
+  const keepClickOnPad = (e: MarkerEvent<MouseEvent>) => { e.originalEvent.stopPropagation(); holdClick.drop() }
   const [mapReady, setMapReady] = useState(false)
   // MapLibre paint specs can't read CSS vars, so the two TRANSIENT overlays drawn in the UI blue —
   // the draft shape and the measure path — resolve `--blue` off the live theme (lib/themeToken)
@@ -492,7 +493,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       center = guarded.point as LngLat
     }
     const c = map.project(center), t = map.project(toward)
-    const size = e.kind === 'shape' ? shapePx(e.sizeM, e.coord[1], zoom, SHAPE_MAX_PX[e.shape ?? 'square'])
+    const size = e.kind === 'shape' ? groundShapePx(shapeSizeM(e), e.coord[1], zoom)
       : e.kind === 'team' ? 56 : e.kind === 'note' || e.kind === 'photo' ? 56 : symPx(e.kind, e.coord[1], zoom, symMul)
     // negative padding = the endpoint lands just INSIDE the glyph, so the stroke disappears
     // under the marker instead of stopping short of it (see attachInsetPx)
@@ -551,7 +552,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // else says try again (lib/permissionPath). `maximumAge` lets a very recent fix answer instantly.
   const [userPos, setUserPos] = useState<LngLat | null>(null)
   useEffect(() => {
-    if (staticView || !locateNonce) return
+    if (!locateNonce) return
     if (!('geolocation' in navigator)) { toast(locateFailedText(null), { icon: 'locate', tone: 'warn' }); return }
     navigator.geolocation.getCurrentPosition(
       (p) => {
@@ -564,7 +565,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       (err) => toast(locateFailedText(err), { icon: 'locate', tone: 'warn' }),
       { enableHighAccuracy: true, maximumAge: 30_000, timeout: 15_000 },
     )
-  }, [locateNonce, staticView])
+  }, [locateNonce])
   // …and the dot is THERE by default (05.09.), rather than only after somebody has thought to ask
   // for it: «wo stehe ich, relativ zum Einsatzort» is the question a phone is pulled out for, and
   // an indicator you must first discover a menu row for is not an indicator. So one COARSE fix is
@@ -575,14 +576,14 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // the device's own location permission, and a denial is silently honoured (no dot, no prompt
   // twice, and the «Mein Standort» row still works the moment it is granted).
   useEffect(() => {
-    if (!autoCoarseFixWanted(staticView)) return
+    if (!autoCoarseFixWanted()) return
     if (!('geolocation' in navigator)) return
     navigator.geolocation.getCurrentPosition(
       (p) => setUserPos((prev) => prev ?? [p.coords.longitude, p.coords.latitude]),
       () => { /* denied / unavailable — no dot, and nothing said about it */ },
       { enableHighAccuracy: false, maximumAge: 300_000, timeout: 15_000 },
     )
-  }, [staticView])
+  }, [])
 
   // Frame the incident's existing content — ONCE per incident, not once per map instance.
   // ⚠️ `didFit`, because `mapReady` is not a one-way flag: a lost WebGL context remounts <Map>
@@ -1177,7 +1178,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
 
   const handleClick = (e: MapLayerMouseEvent) => {
     // swallow the click that trails a long-press vertex delete (keeps the line selected)
-    if (suppressClick.current) { suppressClick.current = false; return }
+    if (holdClick.take()) return
     // …and the one that trails a pan/pinch (see panGesture): moving the map is not a tap on it,
     // so it may neither deselect, nor place, nor pick.
     if (clickTrailsPan()) return
@@ -1249,7 +1250,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         // source's error at the map with the `sourceId` it belongs to (style.ts · setEventedParent);
         // react-map-gl's ErrorEvent type does not carry it, hence the structural read.
         const sourceId = (e as { sourceId?: string }).sourceId
-        if (sourceId && !navigator.onLine && layers.some((l) => l.base && `s-${l.id}` === sourceId)) onBasemapUnavailable?.()
+        // …the night variant included (`s-<id>-night`, MapLayers): at night it is the base on screen
+        if (sourceId && !navigator.onLine && layers.some((l) => l.base && (`s-${l.id}` === sourceId || `s-${l.id}-night` === sourceId))) onBasemapUnavailable?.()
       }}
       onClick={handleClick}
       // ⚠️ BOTH fill layers. `l-draw-hit` is line-only, so a polygon's INTERIOR is picked through
@@ -1366,15 +1368,9 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       // beats a soft base there (owner on #383). The raster SOURCES keep their own native `maxzoom`
       // (MapLayers), so past it MapLibre stretches the last tile level. The Karte asks for the
       // visible base's last SHARP level instead (`zoomCapAtBase`, lib/mapView · mapMaxZoom); a base
-      // that ends sooner (OSM) then clamps the view. Symbols are pinned by symPx's band and a Form
-      // by shapePx's ceiling, so nothing outgrows the screen on the extra step.
+      // that ends sooner (OSM) then clamps the view. Symbols are pinned by symPx's band; a Form is
+      // ground-true (lib/mapView · groundShapePx) and grows with the ground it covers.
       maxZoom={mapMaxZoom(layers.find((l) => l.base && isVisible(l.id)), zoomCapAtBase)}
-      // Only the print/report instance needs its GL back-buffer preserved (it captures the canvas
-      // via getCanvas().toDataURL() — see ReportPrintView / reportPdf). On the always-live field
-      // map keeping the buffer around just raises the per-repaint GPU/memory cost for the whole
-      // shift, so gate it to the static instance. (A WebGL context attribute since MapLibre 5 —
-      // the rest of the object keeps MapLibre's defaults, it is merged, not replaced.)
-      canvasContextAttributes={{ preserveDrawingBuffer: staticView }}
     >
       <QuietAttributionControl />
       <MapImages layers={layers} byName={byName} />
@@ -1382,10 +1378,13 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
 
       {/* Literal georeferenced Modul sheets are separate from their symbol projections. Ebenen
           owns visibility + transparency; they sit above the basemap and below every tactical
-          object, exactly like a reference raster rather than like an editable surface. */}
-      {!georefOn && georefPlanRasters.map((p, i) => (
-        <Source key={p.id} id={`s-georef-plan-${i}`} type="image" url={p.url} coordinates={p.coordinates}>
-          <Layer id={`l-georef-plan-${i}`} type="raster"
+          object, exactly like a reference raster rather than like an editable surface.
+          ⚠️ The MapLibre ids follow the SHEET, like the React key (hunt 24.11.2026, karte F5): by
+          array index, hiding the first of two sheets renamed the second's source under the same
+          key, and react-maplibre throws «source id changed» – the workspace crashed. */}
+      {!georefOn && georefPlanRasters.map((p) => (
+        <Source key={p.id} id={`s-georef-plan-${p.id}`} type="image" url={p.url} coordinates={p.coordinates}>
+          <Layer id={`l-georef-plan-${p.id}`} type="raster"
             paint={{ 'raster-opacity': p.opacity, 'raster-fade-duration': 0 }} />
         </Source>
       ))}

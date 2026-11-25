@@ -33,7 +33,8 @@
 
 import { useRef, useState } from 'react'
 import { WheelPopover, type WheelValue } from './WheelPicker'
-import { FIELD_CLOCK_EMPTY, FIELD_DAY_EMPTY, FIELD_WHEN_EMPTY, fieldDay, hhmm, pad2 } from '../lib/format'
+import { FIELD_CLOCK_EMPTY, FIELD_DAY_EMPTY, FIELD_WHEN_EMPTY, fieldDay, hhmm, pad2, wallInstant } from '../lib/format'
+import { appConfig } from '../config/appConfig'
 import { serverNow } from '../lib/serverClock'
 import { dayRange, RECENT_DAYS } from '../lib/zeitplanFormat'
 
@@ -41,8 +42,9 @@ import { dayRange, RECENT_DAYS } from '../lib/zeitplanFormat'
 type Shortcut = { label: string; value?: string; tone?: 'blue' | 'green'; active?: boolean; onPick: () => void }
 /** Shown INSTEAD of the value, because the value is not really a clock reading: «ab Start» for a
  *  beginning tied to the alarm, «noch da» for an end that has not happened. The instant behind it
- *  is still stored in full (date included) — this is how it reads, not what it is. */
-type Token = { label: string; tone: 'start' | 'open' }
+ *  is still stored in full (date included) — this is how it reads, not what it is. `value` puts the
+ *  clock the word stands for under it – «Einsatzende» / «14:27» in a closed Einsatz (pick B3·22). */
+type Token = { label: string; tone: 'start' | 'open'; value?: string }
 
 export function TimeField({ value, valueDay, onCommit, disabled, ariaLabel, nowLabel, className, shortcut, clearLabel, clearActive, days, placeholder, token, required }: {
   /** current value as 'HH:MM' ('' = unset) */
@@ -109,10 +111,10 @@ export function TimeField({ value, valueDay, onCommit, disabled, ariaLabel, nowL
       <button
         type="button" ref={btnRef}
         className={`timefield-trigger${value || token ? '' : ' empty'}${token ? ` tok-${token.tone}` : ''}`}
-        disabled={disabled} aria-label={token ? `${ariaLabel}: ${token.label}` : ariaLabel}
+        disabled={disabled} aria-label={token ? `${ariaLabel}: ${tokenText(token)}` : ariaLabel}
         onClick={() => setOpen(true)}
       >
-        {token ? token.label : (value || placeholder || '--:--')}
+        {token ? <TokenFace token={token} /> : (value || placeholder || '--:--')}
       </button>
       {nowLabel && (
         <button type="button" className="timefield-now" disabled={disabled} onClick={stampNow}>{nowLabel}</button>
@@ -171,6 +173,20 @@ export function When({ iso, refYear, stacked }: { iso?: string | null; refYear: 
  * outside the list still opens on itself instead of silently moving. The day column shows for a
  * single day too: the picker always says which date it commits.
  */
+/** a token as one line of words, for the accessible name */
+const tokenText = (t: Token) => (t.value ? `${t.label} ${t.value}` : t.label)
+
+/** the token's face: the word, and the clock it stands for under it when there is one */
+function TokenFace({ token }: { token: Token }) {
+  if (!token.value) return <>{token.label}</>
+  return (
+    <span className="timefield-token">
+      <span>{token.label}</span>
+      <span className="timefield-token-value">{token.value}</span>
+    </span>
+  )
+}
+
 export function DateTimeField({ value, onCommit, disabled, ariaLabel, className, days, opensOn, refYear, nowLabel, required, shortcut, clearLabel, clearActive, token, stacked }: {
   /** ISO datetime ('' /undefined = unset) */
   value?: string
@@ -224,9 +240,9 @@ export function DateTimeField({ value, onCommit, disabled, ariaLabel, className,
       <button
         type="button" ref={btnRef}
         className={`timefield-trigger dt${stacked !== undefined ? ' stacked' : ''}${valid || token ? '' : ' empty'}${token ? ` tok-${token.tone}` : ''}`}
-        disabled={disabled} aria-label={token ? `${ariaLabel}: ${token.label}` : ariaLabel} onClick={() => setOpen(true)}
+        disabled={disabled} aria-label={token ? `${ariaLabel}: ${tokenText(token)}` : ariaLabel} onClick={() => setOpen(true)}
       >
-        {token ? token.label : <When iso={valid ? value : null} refYear={year} stacked={stacked} />}
+        {token ? <TokenFace token={token} /> : <When iso={valid ? value : null} refYear={year} stacked={stacked} />}
       </button>
       {nowLabel && (
         <button type="button" className="timefield-now" disabled={disabled}
@@ -238,10 +254,16 @@ export function DateTimeField({ value, onCommit, disabled, ariaLabel, className,
           initial={at}
           days={offered(at)} dayAlways
           onClose={() => setOpen(false)}
+          // the clock changes (records-rapport F6): an unchanged «OK» on the second 02:15 keeps
+          // it, and a time the spring change skips is refused with a note instead of moving on
+          note={(v: WheelValue) => wallInstant(v) ? null : { text: appConfig.copy.wheel.skippedTime, blocks: true }}
           onCommit={(v: WheelValue) => {
+            const iso = wallInstant(v, at)
+            if (!iso) return
             setOpen(false)
-            onCommit(new Date(v.y, v.mo - 1, v.d, v.h, v.mi, 0, 0).toISOString())
+            onCommit(iso.toISOString())
           }}
+          onNow={() => { setOpen(false); onCommit(new Date(serverNow()).toISOString()) }}
           onClear={!required && (valid || clearLabel) ? () => { setOpen(false); onCommit(null) } : undefined}
           clearLabel={clearLabel}
           clearActive={clearActive}
