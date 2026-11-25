@@ -1209,7 +1209,9 @@ export function ReportPreflight({
   // «4 offen», and an EL never learnt that closing was theirs. Before that moment the close is the
   // Einsatz ▾ menu's (WorkspaceTopBar). Off the LIVE form state: an Einsatzende typed a second ago
   // turns it on without a round trip, exactly as it clears the head's «n offen».
-  const closeReady = !!onComplete && !!meta.reportMadeAt && missing.length === 0
+  // `noOutput`: the practice Einsatz makes no PDF and no print («Üben», RapportSurface), so it
+  // could never earn the tile – there it stands once nothing is left open.
+  const closeReady = !!onComplete && (!!meta.reportMadeAt || noOutput) && missing.length === 0
   // …and ONE step earlier (owner pick 15B, 28.10.2026): everything recorded, no PDF yet – the band
   // names the next step, «Einsatzrapport (PDF) erstellen». No «Später» on it (15x): it goes away by
   // itself once the PDF exists, and the head's green close takes over (`closeReady`).

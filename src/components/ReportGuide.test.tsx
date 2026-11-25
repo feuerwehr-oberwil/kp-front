@@ -93,6 +93,16 @@ describe('the Abschluss band, one step earlier (#15)', () => {
     mount({ ...done, summary: undefined, reportMadeAt: new Date().toISOString() }, { attendanceCount: 1, mittelCount: 0 })
     expect(close()).toBeNull()
   })
+  // «Üben» (owner, 25.11.2026): the practice Einsatz makes no PDF, so it may not wait for one
+  it('grows the close without a PDF where the Rapport makes no output – the practice Einsatz', () => {
+    render(
+      <ReportPreflight incident={INCIDENT} reportMeta={done} events={[]} noOutput
+        annotatedPlanCount={0} truppCount={0} mapContentCount={0} attendanceCount={1} mittelCount={0}
+        onSaveMeta={vi.fn()} onComplete={vi.fn(async () => true)} />,
+    )
+    expect(screen.getByRole('button', { name: A.complete }).closest('.rp-head')).toBeTruthy()
+    expect(strip()).toBeNull()
+  })
 })
 
 // M5, round 2 (owner, 17.11.2026): «if it's already closed, it's closed» – a CLOSED Einsatz's Rapport
