@@ -1,10 +1,15 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, apiGet } from '../api'
 import { __resetIdbForTests, idbKeys } from '../idb'
 import { answerPractice, ensurePracticeIncident, type PracticeContext } from './localServer'
 import { practiceTarget } from './practiceMode'
 import type { IncidentFull } from '../api/incidents'
+
+// the real server, for the station data the practice Einsatz reads (objects, Gebäude card)
+vi.mock('../api', async (orig) => ({ ...(await orig<typeof import('../api')>()), apiGet: vi.fn() }))
+const station = vi.mocked(apiGet)
 
 const ID = '11111111-2222-4333-8444-555555555555'
 const OLD = '99999999-2222-4333-8444-555555555555'
@@ -22,11 +27,13 @@ const seed: IncidentFull = {
   created_by: null, created_at: '2026-11-19T10:00:00Z', updated_at: '2026-11-19T10:00:00Z', atemschutz_due: [],
   alarm_update: null, text: null, details_json: null, map_workspace_json: null,
 }
+const ADDRESS = 'Schlossgasse 9, 9999 Musterdorf'
 
 beforeEach(async () => {
   globalThis.indexedDB = new IDBFactory()
   __resetIdbForTests()
-  await ensurePracticeIncident(seed)
+  await ensurePracticeIncident(ID, async () => ({ ...seed, address: ADDRESS }))
+  station.mockReset()
 })
 
 describe('practice local server', () => {
@@ -83,5 +90,21 @@ describe('practice local server', () => {
     expect(res.status).toBe(410)
     const keys = await idbKeys(`kp-practice-${OLD}`)
     expect(keys).toEqual({ ok: true, value: [] })
+  })
+
+  it("lends the station's objects around the pin, the one at the address first", async () => {
+    const obj = (name: string, distance_m: number | null, address: string) => ({ id: name, name, address, distance_m, plans: [] })
+    station.mockResolvedValue([obj('Nachbar', 0, 'Schlossgasse 7'), obj('Schloss', 12, ADDRESS), obj('Weit', 900, 'Dorfstrasse 1')])
+    const res = await (await call('GET', `/api/incidents/${ID}/objects`)).json()
+    expect(station).toHaveBeenCalledWith('/api/objects?near=7.6%2C47.5')
+    expect(res.map((o: { name: string; address_match: boolean }) => [o.name, o.address_match])).toEqual([['Schloss', true], ['Nachbar', false]])
+  })
+
+  it('answers the Gebäude card from the reference route, and a 503 when the server is not reached', async () => {
+    station.mockResolvedValueOnce({ registers: 'on', plants: [] })
+    expect((await call('GET', `/api/incidents/${ID}/building?lang=de`)).status).toBe(200)
+    expect(station).toHaveBeenCalledWith(`/api/reference/building?lat=47.5&lng=7.6&lang=de&address=${encodeURIComponent(ADDRESS).replace(/%20/g, '+')}`)
+    station.mockRejectedValueOnce(new ApiError(0, 'offline'))
+    expect((await call('GET', `/api/incidents/${ID}/building`)).status).toBe(503)
   })
 })

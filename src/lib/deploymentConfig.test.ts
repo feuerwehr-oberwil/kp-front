@@ -293,6 +293,15 @@ describe('Atemschutz pressure-alarm doctrine', () => {
     expect(atemschutzDoctrine()).toMatchObject({ alarmBar: 0, alarmBarRueckzug: 0 })
   })
 
+  it('gives the practice Einsatz on the demo the national Alarmdruck, a station its own', async () => {
+    // practice mode on (lib/practice/practiceMode · `kp.practice.on`)
+    vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'kp.practice.on' ? '1' : null) })
+    await load({ alarmBar: 0 })
+    expect(atemschutzDoctrine()).toMatchObject({ alarmBar: 100, alarmBarRueckzug: 50 })
+    await load({ alarmBar: 120 })
+    expect(atemschutzDoctrine().alarmBar).toBe(120)
+  })
+
   it('keeps the shipped Rückzug line for an ordinary Alarmdruck', async () => {
     await load({ alarmBar: 100 })
     expect(atemschutzDoctrine()).toMatchObject({ alarmBar: 100, alarmBarRueckzug: 50 })

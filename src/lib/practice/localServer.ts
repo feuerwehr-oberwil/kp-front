@@ -11,10 +11,15 @@
 //   · journal   GET `since_seq` (+ `wait`) → rows; POST → idempotent by row id, seqs ascending.
 //               Patch rows (`patchOf`) are ordinary rows: the client folds them
 //   · events    POST → appended with seq and a FAKE chain (`hash` = `practice-<seq>`); GET → all;
-//               `verify` says intact; `snapshot` none; `samples` / `positions` / `objects` empty
+//               `verify` says intact; `snapshot` none; `samples` / `positions` empty
+//   · objects   GET → the STATION's Einsatzobjekte around the pin, asked read-only from the real
+//               server (`/api/objects?near=`), ranked like api/objects · ranked_objects_near;
+//   · building  GET → the Gebäude card of the pin from the real `/api/reference/building` (no
+//               incident there): the practice Einsatz shows the station's plans and card as a real
+//               one at that place would (owner 25.11.2026: the demo's «Schloss Musterdorf»)
 //   · media     POST `/media` → the file kept in IndexedDB under a `practice-<incident>-…` id, so
 //               `/api/media/<that id>` names the incident and is answered here too
-//   · anything else (PDFs, print, links, presentation, alarm update, building card) → 501 with a
+//   · anything else (PDFs, print, links, presentation, alarm update) → 501 with a
 //               German {detail}: nothing that needs real server logic is faked
 // Every answer carries `X-Practice: 1` (lib/api · rawFetch: a local answer says nothing about
 // whether the SERVER is reachable).
@@ -22,8 +27,11 @@
 // A RETIRED practice id (lib/practice/practiceMode · resetPractice) is answered 410 and nothing of
 // it is stored: the page that was left may still send its teardown beacons.
 
+import { ApiError, apiGet, isUnverifiable } from '../api'
+import type { BuildingInfo } from '../api/building'
 import { idbDel, idbGet, idbKeys, idbSet, idbUpdate } from '../idb'
 import type { IncidentFull } from '../api/incidents'
+import { listObjects, type ObjectWithPlans } from '../api/objects'
 import type { In, Out } from '../api/wire'
 import { practiceTarget } from './practiceMode'
 
@@ -85,13 +93,15 @@ async function readMeta(id: string): Promise<IncidentFull | null> {
   return idbGet<IncidentFull>(slot(id, 'meta'))
 }
 
-/** Store the seed meta unless the incident already exists (App calls this at every open). A
- *  fresh one has no workspace yet: the sandbox starts empty, like a new Einsatz. */
-export async function ensurePracticeIncident(seed: IncidentFull): Promise<IncidentFull> {
-  const have = await readMeta(seed.id)
+/** Store the seed meta unless the incident already exists (App calls this at every open);
+ *  `seed` runs only for a fresh one. A fresh one has no workspace yet: the sandbox starts empty,
+ *  like a new Einsatz. */
+export async function ensurePracticeIncident(id: string, seed: () => Promise<IncidentFull>): Promise<IncidentFull> {
+  const have = await readMeta(id)
   if (have) return have
-  await idbSet(slot(seed.id, 'meta'), seed)
-  return seed
+  const meta = await seed()
+  await idbSet(slot(id, 'meta'), meta)
+  return meta
 }
 
 /** The fields an IncidentPatch may set, applied like the server's `exclude_unset`. */
@@ -246,6 +256,41 @@ async function eventsRoute(id: string, req: Request, sub: string, userId: string
   return json(added, 201)
 }
 
+// --- the station's data at the pin (read-only, from the real server) -------------------------
+/** api/objects · OBJECT_SURFACE_RADIUS_M: how far from the Einsatz an object still belongs to it */
+const OBJECT_RADIUS_M = 400
+const sameAddress = (a: string | null | undefined, b: string | null | undefined) =>
+  !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** A real-server read's failure as the client's readThrough reads it: a refusal passes on, a server
+ *  that could not be asked is a 503 (the client then keeps its cached copy). */
+function stationFailed(e: unknown): Response {
+  return e instanceof ApiError && !isUnverifiable(e) ? refuse(e.status, e.detail) : refuse(503, 'Server nicht erreichbar')
+}
+
+/** The plan rail's objects: the station's within OBJECT_RADIUS_M of the pin, the one at the
+ *  Einsatz address first, then by distance. Plan-less organizer objects the real list already
+ *  leaves out. */
+async function objectsRoute(meta: IncidentFull): Promise<Response> {
+  if (meta.lat == null || meta.lng == null) return json([])
+  try {
+    const near = await listObjects(undefined, `${meta.lng},${meta.lat}`)
+    const ranked = near
+      .filter((o) => o.distance_m != null && o.distance_m <= OBJECT_RADIUS_M)
+      .map((o): ObjectWithPlans => ({ ...o, address_match: sameAddress(meta.address, o.address) }))
+      .sort((a, b) => Number(b.address_match) - Number(a.address_match) || (a.distance_m ?? 0) - (b.distance_m ?? 0))
+    return json(ranked)
+  } catch (e) { return stationFailed(e) }
+}
+
+/** The Gebäude card: the registers and the station object of the pin's address. */
+async function buildingRoute(meta: IncidentFull, url: URL): Promise<Response> {
+  if (meta.lat == null || meta.lng == null) return json({ registers: 'no_location', plants: [], gwr: null } satisfies Partial<BuildingInfo>)
+  const q = new URLSearchParams({ lat: String(meta.lat), lng: String(meta.lng), lang: url.searchParams.get('lang') ?? 'de' })
+  if (meta.address) q.set('address', meta.address)
+  try { return json(await apiGet<BuildingInfo>(`/api/reference/building?${q.toString()}`)) } catch (e) { return stationFailed(e) }
+}
+
 // --- media -------------------------------------------------------------------------------------
 /** The media id the fake mints: it names the incident, so `/api/media/<id>` is routed here. */
 const mediaIdFor = (incidentId: string, uploadId: string) => `practice-${incidentId}-${uploadId}`
@@ -308,7 +353,12 @@ export async function answerPractice(req: Request, ctx: PracticeContext): Promis
   if (rest === '/events' || rest === '/verify') return eventsRoute(id, req, rest === '/verify' ? '/verify' : '', ctx.userId ?? null)
   if (req.method === 'GET') {
     if (rest === '/snapshot') return json({ found: false, occurred_at: null, seq_at: null, workspace: null } satisfies SnapshotOut)
-    if (rest === '/samples' || rest === '/positions' || rest === '/objects') return json([])
+    if (rest === '/samples' || rest === '/positions') return json([])
+    if (rest === '/objects' || rest === '/building') {
+      const meta = await readMeta(id)
+      if (!meta) return refuse(404, 'Übung nicht gefunden')
+      return rest === '/objects' ? objectsRoute(meta) : buildingRoute(meta, url)
+    }
   }
   if (rest === '/media' && req.method === 'POST') return mediaUpload(id, req)
   // a position share of this device: accepted and forgotten (nobody else follows a practice)

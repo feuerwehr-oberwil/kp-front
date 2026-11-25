@@ -4,7 +4,8 @@
 
 import { appConfig } from '../../config/appConfig'
 import type { IncidentFull } from '../api/incidents'
-import { deploymentDefaultCenter } from '../deploymentConfig'
+import { listObjects } from '../api/objects'
+import { deploymentDefaultCenter, nearbyObjectWarnM } from '../deploymentConfig'
 import { loadPrefs, savePrefs } from '../prefs'
 import { ensurePracticeIncident } from './localServer'
 import { practiceId, setPracticeMode } from './practiceMode'
@@ -58,7 +59,23 @@ export function leavePractice(): void {
   window.location.assign('/')
 }
 
+/** The address of the station's Einsatzobjekt AT the pin (no further than the Plan's «nicht die
+ *  Einsatzadresse» distance), else none. It makes that object the Übungsplatz's own: its plans
+ *  come first, its Gebäude card opens (localServer · objects, building). On the demo: «Schloss
+ *  Musterdorf», where the demo's map is centred. Offline or refused: no address. */
+async function addressAtPin(meta: IncidentFull): Promise<string | null> {
+  if (meta.lat == null || meta.lng == null) return null
+  try {
+    const [o] = await listObjects(undefined, `${meta.lng},${meta.lat}`)
+    return o?.address && o.distance_m != null && o.distance_m <= nearbyObjectWarnM() ? o.address : null
+  } catch { return null }
+}
+
 /** This device's practice Einsatz, created empty on first use. */
 export function openPracticeIncident(): Promise<IncidentFull> {
-  return ensurePracticeIncident(practiceSeedMeta(practiceId()))
+  const id = practiceId()
+  return ensurePracticeIncident(id, async () => {
+    const meta = practiceSeedMeta(id)
+    return { ...meta, address: await addressAtPin(meta) }
+  })
 }

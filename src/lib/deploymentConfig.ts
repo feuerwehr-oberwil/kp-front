@@ -11,6 +11,7 @@
 // mostly-empty objects). This type mirrors the backend response exactly; keep in sync.
 
 import type { ObjectCategoryRule } from './karte/categories'
+import { practiceModeOn } from './practice/practiceMode'
 import { isOpenableUrl, type ReportLink } from './reportLinks'
 
 export interface DeploymentAssets {
@@ -661,7 +662,10 @@ export function getDeploymentConfig(): DeploymentConfig {
 export function atemschutzDoctrine() {
   const d = resolved.doctrine ?? {}
   const a = appConfig.atemschutz
-  const alarmBar = d.alarmBar ?? a.alarmBar
+  // «Üben» on the public demo: the demo's 0 would leave the practice Trupps without a pressure
+  // alarm to try out, so the practice Einsatz runs on the national line (owner 25.11.2026). A
+  // station's own line stays its line in practice too.
+  const alarmBar = d.alarmBar === 0 && practiceModeOn() ? a.alarmBar : (d.alarmBar ?? a.alarmBar)
   // A zero line is reserved for the public demo and disables BOTH pressure alarms. For a
   // working line, keep the shipped Rückzug default but never let it sit above the active line:
   // that would make a withdrawing Trupp alarm earlier than one still going in.
