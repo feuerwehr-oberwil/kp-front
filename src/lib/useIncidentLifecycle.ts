@@ -25,6 +25,14 @@ import { sanitizeWorkspace } from './workspace'
 import { truppStillDeployed } from './atemschutz'
 import { insideAbschlussSpec } from './abschlussOpen'
 import { einsatzSubject } from './einsatzSubject'
+import { isPracticeIncident } from './practice/practiceMode'
+
+/** The demo keeps its one shared Einsatz open for every visitor until the nightly reset, so a
+ *  close there is refused – except for the practice Einsatz («Üben»): it lives only on this
+ *  device, and closing it shows a visitor the whole Abschluss without touching anyone else. */
+export function closeBlockedOnDemo(id: string): boolean {
+  return isDemoMode() && !isPracticeIncident(id)
+}
 
 /** The close of another Einsatz cannot inspect a local Tafel. Retry reads the roster afresh;
  *  an explicit override is the only route to closing while its status is unknown. */
@@ -265,7 +273,7 @@ export function useCloseReopen({
   // Resolves TRUE only when the Einsatz was actually closed — the workspace's confirm passes
   // the outcome on (a failed handover must not look like an Abschluss to anyone upstream).
   const completeRapport = useCallback(async (id: string): Promise<boolean> => {
-    if (isDemoMode()) { toast(appConfig.copy.demo.actionBlocked, { icon: 'info' }); return false }
+    if (closeBlockedOnDemo(id)) { toast(appConfig.copy.demo.actionBlocked, { icon: 'info' }); return false }
     closingLocallyRef.current = id
     try {
       if (syncRef.current?.incidentId === id) await syncRef.current.flush().catch(() => {})
@@ -336,7 +344,7 @@ export function useCloseReopen({
     if (!id) return
     // Demo: don't let a visitor close the one shared running incident (it would archive for
     // everyone until the nightly reset). Editing it stays open; only closing/creating is blocked.
-    if (isDemoMode()) { toast(appConfig.copy.demo.actionBlocked, { icon: 'info' }); return }
+    if (closeBlockedOnDemo(id)) { toast(appConfig.copy.demo.actionBlocked, { icon: 'info' }); return }
     const here = id === activeId ? abschlussHereRef.current : null
     if (here) { showEinsatz(); await here(); return }
     if (!await confirmListClose(incident, isSessionCurrent)) return

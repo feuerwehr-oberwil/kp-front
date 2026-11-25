@@ -5,7 +5,7 @@ import type { IncidentMeta, WorkspaceSync } from './incidents'
 import { appConfig } from '../config/appConfig'
 import { patchIncident } from './incidents'
 import { reportIncidentClosed, reportIncidentReopened } from './incidentClosed'
-import { useCloseReopen, useIncidentLifecycle } from './useIncidentLifecycle'
+import { closeBlockedOnDemo, useCloseReopen, useIncidentLifecycle } from './useIncidentLifecycle'
 
 // The wiring the hook owns (the rules themselves are pinned in incidentClosed): a close or reopen
 // on ANOTHER device flips the open Einsatz in place and says so; this device's own close and
@@ -24,6 +24,9 @@ vi.mock('./ui', async (orig) => ({ ...(await orig<typeof import('./ui')>()), con
 vi.mock('./mediaQueue', () => ({ clearUploadedMedia: vi.fn(async () => 0) }))
 vi.mock('./api/workspace', async (orig) => ({ ...(await orig<typeof import('./api/workspace')>()), getWorkspace }))
 
+const demo = vi.hoisted(() => ({ on: false }))
+vi.mock('./deploymentConfig', async (orig) => ({ ...(await orig<typeof import('./deploymentConfig')>()), isDemoMode: () => demo.on }))
+
 const meta = (extra: Partial<IncidentMeta> = {}) => ({
   id: 'inc-1', title: 'Brand', started_at: '2026-10-24T18:00:00Z', status: 'offen', is_archived: false, ...extra,
 }) as unknown as IncidentMeta
@@ -40,7 +43,7 @@ function setup(activeMeta: IncidentMeta) {
   return { deps, ...renderHook(() => useIncidentLifecycle(deps)) }
 }
 
-beforeEach(() => { server.meta = null })
+beforeEach(() => { server.meta = null; demo.on = false })
 
 describe('useIncidentLifecycle', () => {
   it('a close heard from the poll shows the Einsatz closed in place, as happened elsewhere', async () => {
@@ -234,5 +237,21 @@ describe('useCloseReopen · archiveFromList', () => {
     const { result } = list(null, null, [{ ...other, title: 'Brand' }])
     await result.current.archiveFromList(other)
     expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ subject: expect.objectContaining({ head: 'Ölspur' }) }))
+  })
+})
+
+// The demo refuses every close (one shared Einsatz until the nightly reset) – but not the practice
+// Einsatz, which lives only on this device: «Üben» shows the whole Abschluss on the demo too.
+describe('closeBlockedOnDemo', () => {
+  beforeEach(() => { demo.on = true; localStorage.setItem('kp.practice.id', 'practice-1') })
+
+  it('refuses a real Einsatz on the demo and lets the practice Einsatz close', () => {
+    expect(closeBlockedOnDemo('inc-1')).toBe(true)
+    expect(closeBlockedOnDemo('practice-1')).toBe(false)
+  })
+
+  it('refuses nothing off the demo', () => {
+    demo.on = false
+    expect(closeBlockedOnDemo('inc-1')).toBe(false)
   })
 })
