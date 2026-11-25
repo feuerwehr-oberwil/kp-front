@@ -40,7 +40,7 @@ export type HomeActions = {
   onObjectVisits?: () => void
   onSettings: () => void
   onHelp: () => void
-  /** «Üben» – this device's Übungsplatz (lib/practice); absent for a link session */
+  /** «Üben» – the clip player, or this device's Übungsplatz in a build without clips (App · onUeben); absent for a link session */
   onUeben?: () => void
   onInstall?: () => void
   onLogout: () => void

@@ -1,0 +1,87 @@
+/* «Üben»: the clip player (UebenPlayer) – a page: head, the list column, the clip. It fills its
+   host: the app's full-screen overlay (UebenPlayerOverlay · .overlay) or the site's page. The
+   sheets' material laid opaque (ui-conventions · «One look per overlay kind»: a panel you READ). */
+
+.player { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; box-sizing: border-box;
+  background: linear-gradient(var(--glass), var(--glass)) var(--surface); color: var(--ink); font-family: var(--body); }
+
+/* the head: the sheet title, «Selbst ausprobieren», ✕ – kept out of the notch */
+.head { flex: none; display: flex; align-items: center; gap: var(--sp-3);
+  padding: calc(var(--sp-3) + env(safe-area-inset-top)) max(var(--sp-5), env(safe-area-inset-right)) var(--sp-3) max(var(--sp-5), env(safe-area-inset-left));
+  border-bottom: 1px solid var(--border); }
+.headTitle { margin: 0; font: var(--sheet-title); }
+.grow { flex: 1 1 auto; min-width: 0; }
+
+.waiting { flex: 1; display: grid; place-items: center; padding: var(--sp-6); }
+
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
+
+/* LEFT: the summary and the chapters */
+.aside { min-height: 0; overflow-y: auto; border-right: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
+.sum { padding: var(--sp-4) var(--sp-4) var(--sp-3); }
+.sumTitle { margin: 0; font: var(--fw-bold) var(--fs-3)/var(--lh-3) var(--body); }
+.sum :global(.ip-hint) { margin: 0; }
+.meter { height: 6px; border-radius: 3px; background: var(--ink-8); margin: var(--sp-2) 0 var(--sp-1); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--green); }
+.list { padding: 0 var(--sp-2) var(--sp-4); }
+
+/* a chapter's number in its circle: ✓ once every clip is seen, red where the clip is */
+.chNo { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font: var(--fw-bold) var(--fs-1) var(--mono); background: var(--ink-8); color: var(--ink); }
+.chNo :global(.i) { width: 15px; height: 15px; }
+.chDone { background: var(--green-fill); color: var(--on-fill); }
+.chNow { background: var(--accent); color: var(--on-accent-ink); }
+/* a clip row: indented under its chapter, «3.1» in mono */
+.clipRow { padding-left: var(--sp-7); }
+.clipNo { min-width: 30px; font: var(--fw-medium) var(--fs-1) var(--mono); color: var(--ink-dim); text-align: left; }
+.tick { display: grid; color: var(--green); }
+.tick :global(.i) { width: 18px; height: 18px; }
+:global(.list-row.on) .tick, :global(.list-row.on) .clipNo { color: inherit; }
+
+/* RIGHT: where, the title, the stage (video + bar), the way on */
+.main { min-height: 0; display: flex; flex-direction: column; padding: var(--sp-4) var(--sp-6) calc(var(--sp-4) + env(safe-area-inset-bottom)); }
+.where { margin: 0; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.title { margin: 0 0 var(--sp-3); font: var(--fw-heavy) var(--fs-5)/var(--lh-5) var(--body); letter-spacing: -.01em; }
+.titleNo { font-family: var(--mono); color: var(--accent); margin-right: var(--sp-3); }
+
+/* the stage takes the room that is left; the frame is as wide as the video fits it, bar included */
+.stage { flex: 1 1 auto; min-height: 0; container-type: size; display: flex; justify-content: center; }
+.frame { --bar-h: 56px; width: min(100cqw, (100cqh - var(--bar-h)) * 1180 / 820); display: flex; flex-direction: column; }
+.video { display: block; width: 100%; height: auto; aspect-ratio: 1180 / 820; background: #000; border-radius: var(--r-surface); cursor: pointer; }
+.frame:fullscreen { width: 100%; background: var(--surface); }
+.frame:fullscreen .video { flex: 1; min-height: 0; height: auto; border-radius: 0; object-fit: contain; }
+
+.bar { flex: none; height: var(--bar-h); display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-1); }
+.play { flex: none; }
+/* the steps: one segment per caption, as long as it lasts; the button is the whole bar's height */
+.segs { flex: 1 1 auto; min-width: 0; display: flex; gap: var(--sp-1); align-self: stretch; }
+.seg { flex: 1 1 0; min-width: 4px; padding: 0; border: 0; background: none; cursor: pointer; display: flex; align-items: center; }
+.seg i { display: block; width: 100%; height: 6px; border-radius: 3px; background: var(--ink-16); overflow: hidden; }
+.seg b { display: block; height: 100%; background: var(--accent); }
+.segNow i { height: 8px; border-radius: 4px; }
+.time { flex: none; font: var(--fw-medium) var(--fs-1) var(--mono); color: var(--ink-dim); white-space: nowrap; }
+.ctl { flex: none; min-width: 52px; font-family: var(--mono); }
+
+.nav { flex: none; display: flex; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-3); }
+.navPrev, .navNext { min-width: 0; max-width: 48%; }
+.navText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* PHONE: one column that scrolls; the list folds into «Alle Clips» above the video */
+.phone .head { padding-inline: max(var(--sp-4), env(safe-area-inset-left)) max(var(--sp-4), env(safe-area-inset-right)); }
+.phone .body { display: block; overflow-y: auto; }
+.phone .main { padding: var(--sp-3) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom)); }
+.phone .title { font-size: var(--fs-4); line-height: var(--lh-4); }
+.phone .stage { container-type: normal; display: block; margin-inline: calc(-1 * var(--sp-4)); }
+.phone .frame { width: 100%; }
+.phone .video { border-radius: 0; }
+/* the steps get a row of their own over the controls – beside them they were a thumb wide */
+.phone .bar { height: auto; flex-wrap: wrap; row-gap: 0; padding-inline: var(--sp-4); }
+.phone .segs { order: -1; flex-basis: 100%; height: 36px; }
+.phone .time { margin-right: auto; }
+.phone .nav { flex-direction: column-reverse; }
+.phone .navPrev, .phone .navNext { max-width: none; width: 100%; }
+.phone .navPrev { justify-content: flex-start; }
+.phone .navNext { justify-content: space-between; }
+.picker { margin-bottom: var(--sp-3); }
+.pickerCount { margin-left: auto; font-family: var(--mono); color: var(--ink-dim); }
+.pickerList { margin-top: var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-surface); background: var(--surface); }

@@ -1,0 +1,123 @@
+// «Üben» clips: the manifest the player reads (<base>/clips.json) and the pure helpers over it.
+//
+// The manifest is written by scripts/ueben-manifest.mjs from the recorder's clips.json files and
+// lives next to the videos (one folder: an R2 bucket in production, a local folder in dev –
+// vite.config · uebenClipsDev). `appConfig.ueben.clipsUrl` names that folder; empty = no clips,
+// and «Üben» opens the practice Einsatz directly, as it did before the player.
+//
+// Pure module: no React, no DOM, so the site build (src/ueben-site) can bundle it too.
+
+/** One narrated clip. `steps` are the caption start times in seconds, in order. */
+export interface Clip {
+  id: string
+  /** chapter number (1-based) and the clip's number in it – «3.2» */
+  ch: number
+  n: number
+  title: string
+  /** video path relative to the manifest's folder */
+  src: string
+  /** poster still, relative too; absent = the video's first frame */
+  poster?: string
+  dur: number
+  steps: number[]
+}
+
+export interface Chapter {
+  n: number
+  title: string
+  clips: Clip[]
+}
+
+export interface ClipManifest {
+  chapters: Chapter[]
+}
+
+/** A field of the manifest is not what the player needs – the file is ours, so this is a bug. */
+export class ManifestError extends Error {}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const str = (v: unknown, at: string): string => {
+  if (typeof v !== 'string' || v === '') throw new ManifestError(`${at}: expected a string`)
+  return v
+}
+const num = (v: unknown, at: string): number => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw new ManifestError(`${at}: expected a number`)
+  return v
+}
+
+/** Checks a fetched clips.json and returns it typed; throws ManifestError on the first bad field. */
+export function parseManifest(raw: unknown): ClipManifest {
+  if (!isRecord(raw) || !Array.isArray(raw.chapters)) throw new ManifestError('chapters: expected a list')
+  const chapters = raw.chapters.map((c: unknown, ci): Chapter => {
+    const at = `chapters[${ci}]`
+    if (!isRecord(c) || !Array.isArray(c.clips)) throw new ManifestError(`${at}.clips: expected a list`)
+    const n = num(c.n, `${at}.n`)
+    return {
+      n,
+      title: str(c.title, `${at}.title`),
+      clips: c.clips.map((k: unknown, ki): Clip => {
+        const kat = `${at}.clips[${ki}]`
+        if (!isRecord(k) || !Array.isArray(k.steps)) throw new ManifestError(`${kat}.steps: expected a list`)
+        return {
+          id: str(k.id, `${kat}.id`),
+          ch: n,
+          n: num(k.n, `${kat}.n`),
+          title: str(k.title, `${kat}.title`),
+          src: str(k.src, `${kat}.src`),
+          poster: k.poster === undefined ? undefined : str(k.poster, `${kat}.poster`),
+          dur: num(k.dur, `${kat}.dur`),
+          steps: k.steps.map((t: unknown, ti) => num(t, `${kat}.steps[${ti}]`)),
+        }
+      }),
+    }
+  })
+  return { chapters }
+}
+
+/** Fetches and checks `<base>/clips.json`. */
+export async function loadManifest(base: string, fetchImpl: typeof fetch = fetch): Promise<ClipManifest> {
+  const res = await fetchImpl(`${base}/clips.json`, { cache: 'no-cache' })
+  if (!res.ok) throw new Error(`clips.json: HTTP ${res.status}`)
+  return parseManifest(await res.json())
+}
+
+/** A path from the manifest as a URL under its folder. */
+export const clipUrl = (base: string, path: string) => `${base}/${path}`
+
+/** Every clip in watching order. */
+export const allClips = (m: ClipManifest): Clip[] => m.chapters.flatMap((c) => c.clips)
+
+/** The clip a player opens on: `wanted` when the manifest has it; else, for a wanted id that a
+ *  re-recording merged away, the first clip of its chapter (ids are «<chapter key>-<clip>», e.g.
+ *  «tafel-seiten»); else the first not yet seen, else the first of all. `undefined` only for an
+ *  empty manifest. */
+export function startClip(m: ClipManifest, seen: ReadonlySet<string>, wanted?: string): Clip | undefined {
+  const all = allClips(m)
+  const key = wanted?.split('-')[0]
+  return all.find((c) => c.id === wanted)
+    ?? (key ? all.find((c) => c.id.startsWith(`${key}-`)) : undefined)
+    ?? all.find((c) => !seen.has(c.id)) ?? all[0]
+}
+
+/** The clips before and after `id` in watching order, across chapter ends. */
+export function neighbours(m: ClipManifest, id: string): { prev?: Clip; next?: Clip } {
+  const all = allClips(m)
+  const i = all.findIndex((c) => c.id === id)
+  return i < 0 ? {} : { prev: all[i - 1], next: all[i + 1] }
+}
+
+/** The step bar's segments: step i runs from its caption to the next one; the first one from 0,
+ *  so the intro before the first caption belongs to it. A clip without steps is one segment. */
+export function segments(clip: Pick<Clip, 'steps' | 'dur'>): { start: number; end: number }[] {
+  const starts = clip.steps.length ? [0, ...clip.steps.slice(1)] : [0]
+  return starts.map((start, i) => ({ start, end: starts[i + 1] ?? clip.dur }))
+}
+
+/** «1:13» – a duration or a position in a clip. */
+export function clock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+/** «3.2» */
+export const clipNo = (c: Pick<Clip, 'ch' | 'n'>) => `${c.ch}.${c.n}`

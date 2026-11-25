@@ -10,8 +10,8 @@
  * Offline, `/admin` does not open. Both fail the build loudly if the shape they rely on changes.
  */
 import { execSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { extname, resolve } from 'node:path'
 import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa'
@@ -248,6 +248,42 @@ function customMediaResolved(): Plugin {
   }
 }
 
+// «Üben» in dev (lib/ueben/clips): `UEBEN_CLIPS_DIR=<folder> pnpm dev` serves a folder written by
+// scripts/ueben-manifest.mjs at /ueben-clips/ – clips.json, the videos (with Range, so the player
+// can seek), the posters – and points the build's clip URL there unless VITE_UEBEN_CLIPS_URL is set.
+// Dev only: a build reads VITE_UEBEN_CLIPS_URL (the R2 bucket) and serves nothing of its own.
+function uebenClipsDev(dir: string | undefined, url: string | undefined): Plugin {
+  const TYPES: Record<string, string> = { '.json': 'application/json', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.webp': 'image/webp' }
+  return {
+    name: 'kp-ueben-clips-dev',
+    apply: 'serve',
+    // the client reads VITE_* from process.env, and only after the config is resolved
+    config: () => { if (dir && !url) process.env.VITE_UEBEN_CLIPS_URL = '/ueben-clips' },
+    configureServer(server) {
+      if (!dir) return
+      const root = resolve(dir)
+      server.middlewares.use('/ueben-clips', (req, res, next) => {
+        const file = resolve(root, `.${decodeURIComponent((req.url ?? '/').split('?')[0])}`)
+        if (!file.startsWith(`${root}/`) || !existsSync(file) || !statSync(file).isFile()) return next()
+        const size = statSync(file).size
+        const type = TYPES[extname(file)] ?? 'application/octet-stream'
+        // the site build (pnpm build:ueben-site) may read this folder from another origin, as from R2
+        res.setHeader('Access-Control-Allow-Origin', '*')
+        const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
+        if (range) {
+          const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
+          const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+          res.writeHead(206, { 'Content-Type': type, 'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes' })
+          createReadStream(file, { start, end }).pipe(res)
+        } else {
+          res.writeHead(200, { 'Content-Type': type, 'Content-Length': size, 'Accept-Ranges': 'bytes' })
+          createReadStream(file).pipe(res)
+        }
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const adminPrecache = adminOutsidePrecache()
@@ -280,6 +316,7 @@ export default defineConfig(({ mode }) => {
       iosStartupImages(),
       buildStampMeta(),
       customMediaResolved(),
+      uebenClipsDev(env.UEBEN_CLIPS_DIR, env.VITE_UEBEN_CLIPS_URL),
       react(),
       VitePWA({
         // 'prompt' (not 'autoUpdate'): a fresh deploy installs and WAITS instead of silently

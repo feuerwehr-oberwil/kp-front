@@ -6,7 +6,7 @@ export const uebenCopy = {
   // Owner picks 19.11.2026 and 24.11.2026 (docs/planning, gitignored): an empty sandbox that
   // stays on this device – no tasks, no checks, everything can be tried out.
   ueben: {
-    /** the menu row (both menus): opens the Übungsplatz */
+    /** the menu row (both menus): opens the clip player – or the Übungsplatz, in a build without clips */
     menu: 'Üben',
     // the Übungsplatz's card – its title is also the practice Einsatz's title
     idleTitle: 'Übungsplatz',
@@ -20,5 +20,38 @@ export const uebenCopy = {
     restartConfirm: 'Neu beginnen',
     // the head pill's sync word on the practice Einsatz: nothing is synchronised, by design
     localOnly: 'Nur auf diesem Gerät',
+    // the clip player (components/ueben/UebenPlayer, owner pick A 25.11.2026): «Üben» opens it
+    // when this build has clips (appConfig.ueben.clipsUrl); the step sentences are in the video
+    player: {
+      // the list column's head
+      title: 'Die App in Clips',
+      // under it: how far this device got (seen = watched to 90 %, lib/ueben/seen)
+      progress: '{seen} von {total} Clips gesehen · {min} min',
+      // over the clip's title
+      where: 'Kapitel {ch} von {chapters} · {chapter} · Clip {n} von {clips}',
+      // the two buttons under the video; {clip} = «3.3 Aufträge und Pendenzen»
+      next: 'Weiter: {clip}',
+      prev: 'Zurück zu {clip}',
+      // into the practice Einsatz
+      tryIt: 'Selbst ausprobieren',
+      close: 'Schliessen',
+      // the bar under the video
+      play: 'Abspielen',
+      pause: 'Anhalten',
+      step: 'Schritt {n} von {steps}',
+      speed: 'Tempo',
+      soundOff: 'Ton aus',
+      soundOn: 'Ton an',
+      fullscreen: 'Vollbild',
+      // the ✓ after a seen clip, for a screen reader
+      seen: 'gesehen',
+      // the phone's chapter/clip picker above the video
+      allClips: 'Alle Clips',
+      loading: 'Clips werden geladen …',
+      failed: 'Die Clips sind gerade nicht erreichbar.',
+      retry: 'Nochmals versuchen',
+      // the help section's link to its clip (HelpOverlay, lib/ueben/helpClips)
+      helpLink: 'Clip ansehen',
+    },
   },
 } as const

@@ -251,6 +251,7 @@
   --z-present-over-sheet: 63; /* the phone's presentation pill while a sheet it explains is open (08-toasts) */
   --z-help-scrim: 70;
   --z-help: 71;
+  --z-ueben-player: 75;      /* «Üben»'s clip player – over the help, whose «Clip ansehen» opens it */
   --z-dialog-scrim: 80;      /* `.ui-backdrop` — the modal scrim */
   --z-dialog: 81;            /* `.ip-sheet.ui-dialog` — the modal itself */
   --z-dialog-menu: 85;       /* a Combo opened INSIDE a modal */

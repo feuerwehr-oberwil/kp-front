@@ -77,7 +77,7 @@ export function IncidentSwitcher({
    *  happen only after the press, and only on the other door — see confirmAndComplete. */
   archiveOpenCount?: number
   onHelp: () => void
-  /** «Üben» – this device's Übungsplatz (lib/practice); absent for a link session */
+  /** «Üben» – the clip player, or this device's Übungsplatz in a build without clips (App · onUeben); absent for a link session */
   onUeben?: () => void
   /** open the "Als App installieren" guide — App passes it only in a plain browser tab */
   onInstall?: () => void
