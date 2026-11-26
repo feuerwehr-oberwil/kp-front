@@ -1,5 +1,6 @@
 import { appConfig } from '../config/appConfig'
 import { getLocaleId } from '../config/copy'
+import { fillTemplate } from './template'
 
 const prefixPattern = new RegExp(`^(${appConfig.symbols.namePrefixes.join('|')})\\s+`, 'i')
 
@@ -270,7 +271,7 @@ export function formatTime(date: Date, withSeconds = false): string {
 }
 
 // in its own pure module so the «Üben» site build can take it without the copy catalogue
-export { fillTemplate } from './template'
+export { fillTemplate }
 
 // A trailing «4104 Oberwil BL»: a postal code and a town word after it (so a 4-digit house
 // number before the postal code, «Hauptstrasse 1001 4104 Oberwil», is not taken for one).
