@@ -36,6 +36,7 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
       failed: 'The clips cannot be reached right now.',
       retry: 'Try again',
       helpLink: 'Watch the clip',
+      brand: 'KP Front',
     },
   },
 }

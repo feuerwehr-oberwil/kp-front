@@ -52,6 +52,8 @@ export const uebenCopy = {
       retry: 'Nochmals versuchen',
       // the help section's link to its clip (HelpOverlay, lib/ueben/helpClips)
       helpLink: 'Clip ansehen',
+      // the website player's link back to the landing page (src/ueben-site)
+      brand: 'KP Front',
     },
   },
 } as const

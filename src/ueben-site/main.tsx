@@ -23,7 +23,7 @@ if (root) {
     <StrictMode>
       <IconSprite />
       <UebenPlayer base={appConfig.ueben.clipsUrl} tryIt={{ href: 'https://demo.kp-front.ch/?ueben=1' }}
-        brand={<a className="ip-btn quiet" href="../">KP Front</a>} />
+        brand={<a className="ip-btn quiet" href="../">{appConfig.copy.ueben.player.brand}</a>} />
     </StrictMode>,
   )
 }
