@@ -12,7 +12,7 @@ import { Button } from './Button'
 import { caretToEnd, openPhoto } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import { dueClock, fillTemplate, fmtDuration, formatTime } from '../lib/format'
-import { safeHref, thumbUrl } from '../lib/mediaUrl'
+import { mediaSrc, safeHref, thumbUrl } from '../lib/mediaUrl'
 import { isHandWritten, isNachtrag, rowGlyph, rowPhotos, rowTarget, rowText, rowTime, type ArtTone } from '../lib/verlauf'
 import { journalDisc } from '../lib/report'
 import type { OpenReminder } from '../lib/reminders'
@@ -363,11 +363,15 @@ export function JournalRow({
           // synced data another device wrote, so a poisoned record must not put
           // javascript:/data: behind a chip (lib/mediaUrl). Rejected → the chip stays,
           // link-less: the NAME is information, the dead link is not.
-          const href = safeHref(f.url)
+          // A practice Beilage resolves to its object URL (lib/mediaUrl · mediaSrc), named by
+          // `download` alone; only that registry hit may be a blob: href, never a synced string.
+          const src = mediaSrc(f.url)
+          const local = src !== f.url
+          const href = local ? src : safeHref(f.url)
           return (
             <a
               key={f.url} className="jr-file" download={href ? f.name : undefined}
-              href={href ? `${href}${href.includes('?') ? '&' : '?'}name=${encodeURIComponent(f.name)}` : undefined}
+              href={href && !local ? `${href}${href.includes('?') ? '&' : '?'}name=${encodeURIComponent(f.name)}` : href}
               title={C.attachOpen} aria-label={`${C.attachOpen}: ${f.name}`}
               onClick={(ev) => ev.stopPropagation()}
             >

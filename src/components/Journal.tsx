@@ -14,7 +14,7 @@ import { Menu, Overlay, Sheet } from '../lib/overlays'
 import { openPhoto } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import { dueClock, fillTemplate, fmtDuration, formatTime } from '../lib/format'
-import { thumbUrl } from '../lib/mediaUrl'
+import { mediaSrc, thumbUrl } from '../lib/mediaUrl'
 import { ART_DISC, groupByDay, isHandWritten, otherDay, isNachtrag, pendenzenBelow, pendenzenCut, repeatRuns, rowPhotos, rowTarget, rowText, rowTime, STRIP_INSET, stripRuns, stripScale, type ArtTone, type LiveTargets } from '../lib/verlauf'
 import { journalDisc, withoutAreaPrefix } from '../lib/report'
 import { journalQuery, matchesJournalQuery } from '../lib/journalSearch'
@@ -44,7 +44,9 @@ function useAudioPlayer() {
   const toggle = (id: string, url: string) => {
     if (playing === id && ref.current) { ref.current.pause(); setPlaying(null); return }
     ref.current?.pause()
-    const a = new Audio(url)
+    const src = mediaSrc(url) // a practice Sprachnotiz plays from its object URL
+    if (!src) return
+    const a = new Audio(src)
     ref.current = a
     a.onended = () => setPlaying((p) => (p === id ? null : p))
     a.onpause = () => setPlaying((p) => (p === id ? null : p))

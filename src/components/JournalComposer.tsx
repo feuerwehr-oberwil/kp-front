@@ -13,7 +13,7 @@ import { fillTemplate, fmtFileSize, formatTime, hhmm, pad2, stripUnprintable, fo
 import { toast } from '../lib/ui'
 import { micFailedText } from '../lib/permissionPath'
 import { ApiError } from '../lib/api'
-import { forgetLocalThumb, mintLocalThumb, thumbUrl } from '../lib/mediaUrl'
+import { forgetLocalThumb, mediaSrc, mintLocalThumb, thumbUrl } from '../lib/mediaUrl'
 import { forgetPhotoGeo, photoGeoSettled, rememberPhotoGeo } from '../lib/photoGeo'
 import {
   MAX_AUDIO_UPLOAD_MB,
@@ -385,9 +385,10 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // recorded clip and imported memo are exclusive, so one preview player serves both
   const previewUrl = clip?.url ?? imported?.url ?? null
   const toggleClip = () => {
-    if (!previewUrl) return
+    const src = mediaSrc(previewUrl ?? undefined) // an imported memo is already a stored URL
+    if (!src) return
     if (clipPlaying && clipAudio.current) { clipAudio.current.pause(); setClipPlaying(false); return }
-    const a = new Audio(previewUrl)
+    const a = new Audio(src)
     clipAudio.current = a
     a.onended = () => setClipPlaying(false)
     a.onpause = () => setClipPlaying(false)

@@ -5,11 +5,14 @@ import { ApiError, apiGet } from '../api'
 import { __resetIdbForTests, idbKeys } from '../idb'
 import { answerPractice, ensurePracticeIncident, type PracticeContext } from './localServer'
 import { practiceTarget } from './practiceMode'
+import { forgetPracticeMedia, mediaSrc, thumbUrl } from '../mediaUrl'
 import type { IncidentFull } from '../api/incidents'
 
 // the real server, for the station data the practice Einsatz reads (objects, Gebäude card)
 vi.mock('../api', async (orig) => ({ ...(await orig<typeof import('../api')>()), apiGet: vi.fn() }))
 const station = vi.mocked(apiGet)
+// no canvas in node: a picture's small copy is a stand-in blob
+vi.mock('../imagePrep', () => ({ localThumb: vi.fn(async () => new Blob(['tiny'], { type: 'image/jpeg' })) }))
 
 const ID = '11111111-2222-4333-8444-555555555555'
 const OLD = '99999999-2222-4333-8444-555555555555'
@@ -43,6 +46,28 @@ describe('practice local server', () => {
     expect(practiceTarget(`/api/incidents/${OLD}/workspace`, ctx)).toBe(OLD)
     expect(practiceTarget('/api/incidents', ctx)).toBeNull()
     expect(practiceTarget('/api/incidents/other-id/workspace', ctx)).toBeNull()
+  })
+
+  it('makes an uploaded file loadable by an element at once, again after a reload, and not after a wipe', async () => {
+    const form = new FormData()
+    form.set('file', new Blob(['jpeg'], { type: 'image/jpeg' }), 'foto.jpg')
+    form.set('kind', 'photo')
+    form.set('upload_id', 'cap1')
+    const up = await answerPractice(new Request(url(`/api/incidents/${ID}/media`), { method: 'POST', body: form }), ctx)
+    const { url: stored } = await up.json() as { url: string }
+    expect(stored).toBe(`/api/media/practice-${ID}-cap1`)
+    // <img src> / new Audio never reach the fetch fake: they get object URLs of the stored file
+    expect(mediaSrc(stored)).toMatch(/^blob:/)
+    expect(thumbUrl(stored)).toMatch(/^blob:/)
+    expect(thumbUrl(stored)).not.toBe(mediaSrc(stored))
+    // a new page: the registry is empty until the practice Einsatz opens
+    forgetPracticeMedia(stored)
+    expect(mediaSrc(stored)).toBeUndefined()
+    await ensurePracticeIncident(ID, async () => seed)
+    expect(mediaSrc(stored)).toMatch(/^blob:/)
+    expect(thumbUrl(stored)).toMatch(/^blob:/)
+    await call('DELETE', `/api/incidents/${ID}`)
+    expect(mediaSrc(stored)).toBeUndefined()
   })
 
   it('accepts every save, bumps the rev, and answers its own saves with a bodyless 304', async () => {
