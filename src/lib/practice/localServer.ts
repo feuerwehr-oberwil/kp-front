@@ -380,7 +380,7 @@ export async function answerPractice(req: Request, ctx: PracticeContext): Promis
   if (rest === '/journal') return journalRoute(id, req, url)
   if (rest === '/events' || rest === '/verify') return eventsRoute(id, req, rest === '/verify' ? '/verify' : '', ctx.userId ?? null)
   if (req.method === 'GET') {
-    if (rest === '/snapshot') return json({ found: false, occurred_at: null, seq_at: null, workspace: null } satisfies SnapshotOut)
+    if (rest === '/snapshot') return json({ found: false, occurred_at: null, seq_at: null, workspace: null, next_at: null } satisfies SnapshotOut)
     if (rest === '/samples' || rest === '/positions') return json([])
     if (rest === '/objects' || rest === '/building') {
       const meta = await readMeta(id)
