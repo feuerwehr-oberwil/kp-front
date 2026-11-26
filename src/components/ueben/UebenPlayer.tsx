@@ -9,12 +9,12 @@
 // the way on. The step sentences come as the clip's German WebVTT subtitles, on by default (owner
 // pick 26.11.2026); «UT» in the bar hides them. On a phone the list folds into «Alle Clips».
 
-import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { Icon } from '../../lib/icons'
 import { cx } from '../../lib/cx'
 import { fillTemplate } from '../../lib/template'
-import { useIsPhone } from '../../lib/useIsPhone'
+import { useIsPhone, useMediaQuery } from '../../lib/useIsPhone'
 import { allClips, clipNo, clipUrl, clock, neighbours, segments, type Clip, type ClipManifest } from '../../lib/ueben/clips'
 import { markSeen, reachedSeen, readSeen } from '../../lib/ueben/seen'
 import { useClipManifest } from '../../lib/ueben/useClipManifest'
@@ -27,7 +27,7 @@ import s from './UebenPlayer.module.css'
 /** «Selbst ausprobieren»: the app opens its practice Einsatz, the site links to the demo's. */
 export type UebenTry = { onClick: () => void } | { href: string }
 
-const SPEEDS = [1, 1.25, 1.5] as const
+const SPEEDS = [1, 1.25, 1.5, 2, 3] as const
 type Speed = (typeof SPEEDS)[number]
 
 export function UebenPlayer({ base, start, tryIt, onClose, brand, subtitles = true }: {
@@ -45,7 +45,9 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand, subtitles = tr
   brand?: ReactNode
 }) {
   const C = appConfig.copy.ueben.player
-  const phone = useIsPhone()
+  // one column on a phone, and on a tablet held upright – beside the list its video was half wide
+  const narrow = useMediaQuery('(max-width: 900px)')
+  const phone = useIsPhone() || narrow
   const [seen, setSeen] = useState(readSeen)
   const [clipId, setClipId] = useState<string>()
   // the chapter the list has open: the clip's own, until another chapter's row is tapped
@@ -55,6 +57,9 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand, subtitles = tr
   const [rate, setRate] = useState<Speed>(1)
   const [muted, setMuted] = useState(false)
   const [subs, setSubs] = useState(subtitles)
+  // the videos' shape (width / height): KP Front records a 1180×820 tablet, KP Rück 16:9; known
+  // from the first clip's metadata on, so a later clip's frame does not jump
+  const [aspect, setAspect] = useState(1180 / 820)
   const [autoPlay, setAutoPlay] = useState(false)
   const { load, retry } = useClipManifest(base, start, (first) => { setClipId(first?.id); setOpenCh(first?.ch) })
 
@@ -145,7 +150,7 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand, subtitles = tr
               </div>
             )}
             <ClipVideo key={clip.id} base={base} clip={clip} autoPlay={autoPlay}
-              rate={rate} onRate={setRate} muted={muted} onMuted={setMuted} subs={subs} onSubs={setSubs}
+              rate={rate} onRate={setRate} muted={muted} onMuted={setMuted} subs={subs} onSubs={setSubs} aspect={aspect} onAspect={setAspect}
               onSeen={() => setSeen((cur) => markSeen(cur, clip.id))} />
             <ClipNav manifest={manifest} clip={clip} onPick={pick} tryButton={tryButton('primary')} />
           </main>
@@ -177,7 +182,7 @@ function ClipNav({ manifest, clip, onPick, tryButton }: { manifest: ClipManifest
 }
 
 /** The video and our bar under it; keyed on the clip, so a new clip starts at 0. */
-function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, subs, onSubs, onSeen }: {
+function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, subs, onSubs, aspect, onAspect, onSeen }: {
   base: string
   clip: Clip
   autoPlay: boolean
@@ -187,6 +192,8 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, subs, o
   onMuted: (m: boolean) => void
   subs: boolean
   onSubs: (on: boolean) => void
+  aspect: number
+  onAspect: (a: number) => void
   onSeen: () => void
 }) {
   const C = appConfig.copy.ueben.player
@@ -223,12 +230,16 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, subs, o
   const now = segs.findIndex((g) => t < g.end)
   return (
     <div className={s.stage}>
-      <div className={s.frame} ref={frame}>
+      <div className={s.frame} ref={frame} style={{ '--aspect': aspect } as CSSProperties}>
         <video
           ref={videoRef} className={s.video} src={clipUrl(base, clip.video)} crossOrigin="anonymous"
           poster={clip.poster ? clipUrl(base, clip.poster) : undefined}
           width={1180} height={820} playsInline preload="metadata" autoPlay={autoPlay}
           onClick={toggle}
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget
+            if (v.videoWidth && v.videoHeight) onAspect(v.videoWidth / v.videoHeight)
+          }}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
           onTimeUpdate={(e) => {
             const at = e.currentTarget.currentTime

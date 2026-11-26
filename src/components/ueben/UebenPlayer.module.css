@@ -46,8 +46,8 @@
 
 /* the stage takes the room that is left; the frame is as wide as the video fits it, bar included */
 .stage { flex: 1 1 auto; min-height: 0; container-type: size; display: flex; justify-content: center; }
-.frame { --bar-h: 56px; width: min(100cqw, (100cqh - var(--bar-h)) * 1180 / 820); display: flex; flex-direction: column; }
-.video { display: block; width: 100%; height: auto; aspect-ratio: 1180 / 820; background: #000; border-radius: var(--r-surface); cursor: pointer; }
+.frame { --bar-h: 56px; width: min(100cqw, (100cqh - var(--bar-h)) * var(--aspect)); display: flex; flex-direction: column; }
+.video { display: block; width: 100%; height: auto; aspect-ratio: var(--aspect); background: #000; border-radius: var(--r-surface); cursor: pointer; }
 .frame:fullscreen { width: 100%; background: var(--surface); }
 .frame:fullscreen .video { flex: 1; min-height: 0; height: auto; border-radius: 0; object-fit: contain; }
 
@@ -74,12 +74,16 @@
 .phone .main { padding: var(--sp-3) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom)); }
 .phone .title { font-size: var(--fs-4); line-height: var(--lh-4); }
 .phone .stage { container-type: normal; display: block; margin-inline: calc(-1 * var(--sp-4)); }
+/* as wide as the phone; turned sideways the video keeps to the screen's height (and its bar
+   under it the full width), the rest of its width black, as in a video app */
 .phone .frame { width: 100%; }
-.phone .video { border-radius: 0; }
+.phone .video { border-radius: 0; max-height: calc(100svh - 112px); object-fit: contain; }
 /* the steps get a row of their own over the controls – beside them they were a thumb wide */
 .phone .bar { height: auto; flex-wrap: wrap; row-gap: 0; padding-inline: var(--sp-4); }
 .phone .segs { order: -1; flex-basis: 100%; height: 36px; }
 .phone .time { margin-right: auto; }
+/* a phone under 390 px (SE, mini): the time goes, the step bar above still shows how far the clip is */
+@media (max-width: 389px) { .phone .time { display: none; } .phone .play { margin-right: auto; } }
 .phone .nav { flex-direction: column-reverse; }
 .phone .navPrev, .phone .navNext { max-width: none; width: 100%; }
 .phone .navPrev { justify-content: flex-start; }
