@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { forgetLocalThumb, mintLocalThumb, safeHref, thumbUrl } from './mediaUrl'
+import { forgetLocalThumb, forgetPracticeMedia, mediaSrc, mintLocalThumb, registerPracticeMedia, safeHref, thumbUrl } from './mediaUrl'
 import { localThumb } from './imagePrep'
 
 // the decode itself is imagePrep's business (and jsdom has no canvas); here it either hands back
@@ -124,5 +124,50 @@ describe('session thumbnails for blob: URLs', () => {
   it('forgetting a URL that never had a thumbnail is a no-op', () => {
     forgetLocalThumb('blob:https://front.example/never')
     expect(revoked).toEqual([])
+  })
+})
+
+// «Üben»: the practice Einsatz's files are served by the fetch fake, which an element never asks —
+// so its URLs resolve to object URLs of the stored files, and server media stays as written
+describe('practice media', () => {
+  const practice = '/api/media/practice-1111-abc'
+  let minted = 0
+  let revoked: string[] = []
+
+  beforeEach(() => {
+    minted = 0
+    revoked = []
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:https://front.example/obj-${++minted}`)
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation((u) => { revoked.push(u) })
+  })
+  afterEach(() => { forgetPracticeMedia(practice); vi.restoreAllMocks() })
+
+  it('resolves a registered practice file to its object URL, and its thumbnail to the small copy', () => {
+    registerPracticeMedia(practice, new Blob(['photo']), new Blob(['tiny']))
+    expect(mediaSrc(practice)).toBe('blob:https://front.example/obj-1')
+    expect(mediaSrc(`${practice}?name=Plan.pdf`)).toBe('blob:https://front.example/obj-1')
+    expect(thumbUrl(practice)).toBe('blob:https://front.example/obj-2')
+  })
+
+  it('leaves server media untouched', () => {
+    expect(mediaSrc('/api/media/0a1b-2c3d')).toBe('/api/media/0a1b-2c3d')
+    expect(mediaSrc('blob:https://front.example/x')).toBe('blob:https://front.example/x')
+    expect(thumbUrl('/api/media/0a1b-2c3d')).toBe('/api/media/0a1b-2c3d/thumb')
+    expect(mediaSrc(undefined)).toBeUndefined()
+  })
+
+  it('resolves an unregistered practice URL to NOTHING — never to the network', () => {
+    expect(mediaSrc(practice)).toBeUndefined()
+    expect(thumbUrl(practice)).toBeUndefined()
+  })
+
+  it('forgetting revokes both object URLs; a second registration replaces the first', () => {
+    registerPracticeMedia(practice, new Blob(['a']), new Blob(['a-tiny']))
+    registerPracticeMedia(practice, new Blob(['b']))
+    expect(revoked).toEqual(['blob:https://front.example/obj-2', 'blob:https://front.example/obj-1'])
+    expect(mediaSrc(practice)).toBe('blob:https://front.example/obj-3')
+    expect(thumbUrl(practice)).toBeUndefined() // no thumbnail given: no full-size decode either
+    forgetPracticeMedia(practice)
+    expect(mediaSrc(practice)).toBeUndefined()
   })
 })

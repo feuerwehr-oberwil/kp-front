@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { pointAtField } from '../lib/pointAtField'
 import { caretToEnd } from '../lib/ui'
+import { mediaSrc } from '../lib/mediaUrl'
 import type { TimelineEvent } from '../types'
 import { Icon } from '../lib/icons'
 import { LoadingStatus, ShellLoader } from './ShellLoader'
@@ -226,8 +227,9 @@ export function AudioPlayerSheet({ row, events, readOnly, canTranscribe = true, 
   // one <audio> for the sheet's lifetime; ~4 Hz timeupdate drives readout + canvas redraws
   useEffect(() => {
     setErrored(false) // the flag belongs to THIS row's load — a new row starts clean
-    if (!row.audioUrl) { setErrored(true); return }
-    const a = new Audio(row.audioUrl)
+    const src = mediaSrc(row.audioUrl) // a practice Sprachnotiz plays from its object URL
+    if (!src) { setErrored(true); return }
+    const a = new Audio(src)
     a.preload = 'metadata'
     if (initialSeekSec != null) setCur(initialSeekSec) // optimistic readout before metadata
     a.onloadedmetadata = () => {

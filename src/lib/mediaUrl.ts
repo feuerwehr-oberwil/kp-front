@@ -74,9 +74,11 @@ const localThumbs = new Map<string, string>()
  * missing session thumbnail; the ingest validation on the server is the other half.
  */
 export function thumbUrl(url: string | undefined): string | undefined {
-  if (!url) return undefined
-  if (url.startsWith('blob:')) return localThumbs.get(url)
-  const safe = safeHref(url)
+  // a practice picture is an object URL by now (mediaSrc) and takes the blob: path below
+  const src = mediaSrc(url)
+  if (!src) return undefined
+  if (src.startsWith('blob:')) return localThumbs.get(src)
+  const safe = safeHref(src)
   if (!safe) return undefined
   const [path, query] = safe.split('?', 2)
   if (STORED.test(path)) return `${path}/thumb${query ? `?${query}` : ''}`
@@ -108,4 +110,48 @@ export function forgetLocalThumb(fullUrl: string): void {
   if (!thumb) return
   URL.revokeObjectURL(thumb)
   localThumbs.delete(fullUrl)
+}
+
+// --- «Üben»: the practice Einsatz's media --------------------------------------------------------
+// The practice Einsatz keeps its uploads in IndexedDB and answers `/api/media/practice-…` from the
+// fetch fake (lib/practice/localServer). An `<img src>` or `new Audio(url)` never passes through
+// fetch, so that URL handed to an element went to the network and failed (clip recorder,
+// 25.11.2026). This map is the seam: the fake registers every file it holds (on upload, and all
+// stored ones when the practice Einsatz opens) and the sinks resolve through `mediaSrc` /
+// `thumbUrl` to an object URL of it. The object URLs live with the page, or until the fake wipes
+// the incident (forgetPracticeMedia). Server media never enters the map.
+
+/** The media id prefix the fake mints (localServer · mediaUpload) — what marks a practice URL. */
+export const PRACTICE_MEDIA_PREFIX = 'practice-'
+const PRACTICE_MEDIA_PATH = `/api/media/${PRACTICE_MEDIA_PREFIX}`
+
+/** practice media URL (`/api/media/practice-…`) → object URL of the stored file */
+const practiceMedia = new Map<string, string>()
+
+/**
+ * The URL an element may load for the stored media URL `url`: for a practice file its object URL,
+ * for anything else `url` unchanged. A practice URL that is not registered resolves to NOTHING —
+ * the server has never seen it, so the network is the one place it must not go.
+ */
+export function mediaSrc(url: string | undefined): string | undefined {
+  if (!url?.startsWith(PRACTICE_MEDIA_PATH)) return url
+  return practiceMedia.get(url.split('?', 1)[0])
+}
+
+/** Make the practice file `file`, stored under `url`, loadable — `thumb` is its small copy for
+ *  chips and markers (thumbUrl). A second registration of the same URL replaces the first. */
+export function registerPracticeMedia(url: string, file: Blob, thumb?: Blob): void {
+  forgetPracticeMedia(url)
+  const obj = URL.createObjectURL(file)
+  practiceMedia.set(url, obj)
+  if (thumb) localThumbs.set(obj, URL.createObjectURL(thumb))
+}
+
+/** Revoke a practice file's object URLs (and its thumbnail's). A URL never registered is a no-op. */
+export function forgetPracticeMedia(url: string): void {
+  const obj = practiceMedia.get(url)
+  if (!obj) return
+  forgetLocalThumb(obj)
+  URL.revokeObjectURL(obj)
+  practiceMedia.delete(url)
 }

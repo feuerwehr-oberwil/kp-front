@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { leaveOnEscape, ONE_LINE } from '../lib/fieldKeys'
 import type { CaptionMode, NoteSize, Spread, SymbolControl, SymbolProps } from '../types'
-import { thumbUrl } from '../lib/mediaUrl'
+import { mediaSrc, thumbUrl } from '../lib/mediaUrl'
 import { Icon } from '../lib/icons'
 import { colorName } from '../lib/drawNames'
 import { boundedKey, normalizeSpread, tidySpread, type SpreadDir } from '../lib/spread'
@@ -799,7 +799,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
       {entity.photoUrl && (
         <button type="button" className="ctx-photo" title={appConfig.copy.photoViewer.title}
           onClick={() => openPhoto(entity.photoUrl!, { caption: entity.label, filename: 'foto.jpg' })}>
-          <img src={entity.photoUrl} alt="" />
+          <img src={mediaSrc(entity.photoUrl)} alt="" />
         </button>
       )}
 

@@ -6,8 +6,9 @@
 // on — so no code path, however it got hold of the id, can send it to the server.
 //
 // What it cannot see: a request the BROWSER makes on its own — an `<img src>`, `<audio src>`, a
-// CSS url(), a navigation. Practice media rendered that way would leak its URL – open: practice
-// photos as blob URLs (spike report 19.11.2026); the app's media go through fetch today.
+// CSS url(), a navigation. Practice media therefore never reach an element as their
+// `/api/media/practice-…` URL: lib/mediaUrl · mediaSrc / thumbUrl resolve them to object URLs of
+// the stored files, which the fake registers there (localServer · registerStoredMedia).
 
 import type { PracticeContext } from './localServer'
 import { knownPracticeId, practiceTarget, retiredPracticeIds } from './practiceMode'

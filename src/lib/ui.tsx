@@ -4,7 +4,7 @@ import { ShellLoader } from '../components/ShellLoader'
 import { appConfig } from '../config/appConfig'
 import { ConfirmCard, type ConfirmSpec } from './overlays/ConfirmCard'
 import { Overlay } from './overlays'
-import { safeHref } from './mediaUrl'
+import { mediaSrc, safeHref } from './mediaUrl'
 import { isDismissPull } from './overlays/swipeDismiss'
 import { ZOOM_FIT, clampZoom, containSize, onPicture, pinchTo, toggleZoomAt, zoomAbout, type Pt, type Size, type Zoom } from './photoZoom'
 import { watchRecords, type RecordKey } from './undoKeys'
@@ -270,7 +270,10 @@ export function openPhoto(
    *  media (Verlauf, Beilagen, Objektfoto) keeps it: getting a photo out is the point. */
   opts?: { filename?: string; caption?: string; download?: boolean },
 ) {
-  photoReq = { url, filename: opts?.filename || 'foto.jpg', caption: opts?.caption, download: opts?.download !== false }
+  // the viewer loads it as an element: a practice picture as its object URL (lib/mediaUrl · mediaSrc)
+  const src = mediaSrc(url)
+  if (!src) return
+  photoReq = { url: src, filename: opts?.filename || 'foto.jpg', caption: opts?.caption, download: opts?.download !== false }
   emit()
 }
 

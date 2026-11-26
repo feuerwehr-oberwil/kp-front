@@ -18,7 +18,10 @@
 //               incident there): the practice Einsatz shows the station's plans and card as a real
 //               one at that place would (owner 25.11.2026: the demo's «Schloss Musterdorf»)
 //   · media     POST `/media` → the file kept in IndexedDB under a `practice-<incident>-…` id, so
-//               `/api/media/<that id>` names the incident and is answered here too
+//               `/api/media/<that id>` names the incident and is answered here too. An element
+//               (`<img src>`, `new Audio`) never asks fetch, so every stored file is also registered
+//               as an object URL (lib/mediaUrl · registerPracticeMedia): on upload, and all of them
+//               when the practice Einsatz opens (ensurePracticeIncident)
 //   · anything else (PDFs, print, links, presentation, alarm update) → 501 with a
 //               German {detail}: nothing that needs real server logic is faked
 // Every answer carries `X-Practice: 1` (lib/api · rawFetch: a local answer says nothing about
@@ -33,6 +36,8 @@ import { idbDel, idbGet, idbKeys, idbSet, idbUpdate } from '../idb'
 import type { IncidentFull } from '../api/incidents'
 import { listObjects, type ObjectWithPlans } from '../api/objects'
 import type { In, Out } from '../api/wire'
+import { localThumb } from '../imagePrep'
+import { forgetPracticeMedia, mediaSrc, PRACTICE_MEDIA_PREFIX, registerPracticeMedia } from '../mediaUrl'
 import { practiceTarget } from './practiceMode'
 
 type WorkspaceOut = Out<'WorkspaceOut'>
@@ -45,7 +50,8 @@ type Blob_ = Record<string, unknown>
 
 /** The stored workspace: the blob, its rev, and which engine wrote each recent rev. */
 interface StoredWorkspace { workspace: Blob_ | null; rev: number; writers: [rev: number, writer: string | null][] }
-interface StoredMedia { blob: Blob; kind: string; name: string }
+/** `thumb`: the small copy of a picture, made once at upload (lib/mediaUrl · thumbUrl) */
+interface StoredMedia { blob: Blob; kind: string; name: string; thumb?: Blob }
 
 const WRITERS_KEEP = 200
 const LONG_POLL_MS = 20_000
@@ -98,7 +104,8 @@ async function readMeta(id: string): Promise<IncidentFull | null> {
  *  like a new Einsatz. */
 export async function ensurePracticeIncident(id: string, seed: () => Promise<IncidentFull>): Promise<IncidentFull> {
   const have = await readMeta(id)
-  if (have) return have
+  // before the Einsatz renders: its chips and players resolve these synchronously (lib/mediaUrl)
+  if (have) { await registerStoredMedia(id); return have }
   const meta = await seed()
   await idbSet(slot(id, 'meta'), meta)
   return meta
@@ -293,7 +300,25 @@ async function buildingRoute(meta: IncidentFull, url: URL): Promise<Response> {
 
 // --- media -------------------------------------------------------------------------------------
 /** The media id the fake mints: it names the incident, so `/api/media/<id>` is routed here. */
-const mediaIdFor = (incidentId: string, uploadId: string) => `practice-${incidentId}-${uploadId}`
+const mediaIdFor = (incidentId: string, uploadId: string) => `${PRACTICE_MEDIA_PREFIX}${incidentId}-${uploadId}`
+const mediaUrlOf = (mid: string) => `/api/media/${mid}`
+
+/** The small copy of a picture; none for anything else, or a picture the browser cannot decode. */
+const thumbOf = (file: Blob): Promise<Blob | undefined> =>
+  file.type.startsWith('image/') ? localThumb(file).catch(() => undefined) : Promise.resolve(undefined)
+
+/** Register every file the fake holds for `id` as a loadable object URL (lib/mediaUrl). */
+async function registerStoredMedia(id: string): Promise<void> {
+  const keys = await idbKeys(slot(id, 'media:'))
+  if (!keys.ok) return
+  for (const key of keys.value ?? []) {
+    const url = mediaUrlOf(key.slice(slot(id, 'media:').length))
+    if (mediaSrc(url)) continue // a reopen in the same page: what is on screen keeps its URL
+    const m = await idbGet<StoredMedia>(key)
+    // a picture stored before thumbnails were kept gets one now, for this page only
+    if (m) registerPracticeMedia(url, m.blob, m.thumb ?? await thumbOf(m.blob))
+  }
+}
 
 async function mediaUpload(id: string, req: Request): Promise<Response> {
   let form: FormData
@@ -303,8 +328,11 @@ async function mediaUpload(id: string, req: Request): Promise<Response> {
   const kind = String(form.get('kind') ?? 'file')
   const uploadId = String(form.get('upload_id') ?? Date.now().toString(36))
   const mid = mediaIdFor(id, uploadId.replace(/[^A-Za-z0-9_-]/g, ''))
-  await idbSet(slot(id, `media:${mid}`), { blob: file, kind, name: file instanceof File ? file.name : 'upload' } satisfies StoredMedia)
-  return json({ id: mid, url: `/api/media/${mid}`, kind }, 201)
+  const thumb = await thumbOf(file)
+  await idbSet(slot(id, `media:${mid}`), { blob: file, kind, name: file instanceof File ? file.name : 'upload', thumb } satisfies StoredMedia)
+  // loadable before the row carries the URL: the chip renders from it right away
+  registerPracticeMedia(mediaUrlOf(mid), file, thumb)
+  return json({ id: mid, url: mediaUrlOf(mid), kind }, 201)
 }
 
 async function mediaRead(incidentId: string, mid: string): Promise<Response> {
@@ -369,5 +397,8 @@ export async function answerPractice(req: Request, ctx: PracticeContext): Promis
 /** Drop everything the fake holds for `id` (DELETE, and the tests). */
 export async function wipePracticeServer(id: string): Promise<void> {
   const keys = await idbKeys(slot(id, ''))
-  if (keys.ok) await Promise.all((keys.value ?? []).map((k) => idbDel(k)))
+  if (!keys.ok) return
+  const mediaKey = slot(id, 'media:')
+  for (const k of keys.value ?? []) if (k.startsWith(mediaKey)) forgetPracticeMedia(mediaUrlOf(k.slice(mediaKey.length)))
+  await Promise.all((keys.value ?? []).map((k) => idbDel(k)))
 }
