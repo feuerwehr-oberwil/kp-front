@@ -103,7 +103,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     lehren: 'Lessons / safety',
   },
   wheel: {
-    invalidTime: 'Enter a valid time (00:00–23:59).',
+    invalidTime: 'Time as HH:MM, e.g. 23:53',
     skippedTime: 'This time does not exist (clocks go forward) – pick 03:00 or later.',
     day: 'Day',
     hour: 'Hour',
@@ -251,7 +251,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     attachmentRemoved: 'Photo removed',
     linksHead: 'Forms & links',
     shareHead: 'Share',
-    shareLede: 'No login, still valid after closing.',
+    shareLede: 'No login. Still valid after closing – until you revoke the link.',
     shareLiveLede: 'No login, still valid after closing.',
     shareCreate: 'Create link',
     shareBusy: 'Creating link …',
@@ -354,6 +354,10 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     verursacherPlaceholder: 'Name / company / plate',
     verursacherTelefon: 'Party responsible phone',
     verursacherCall: 'Call party responsible',
+    attachmentsCountOne: '1 photo',
+    attachmentsJournalPhoto: 'Photo',
+    attachmentsJournalPrints: 'Log {t} · prints in the incident journal',
+    attachmentsJournalAt: 'Log {t}',
   },
   printRelay: {
     send: 'Print',

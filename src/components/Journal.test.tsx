@@ -443,7 +443,7 @@ describe('Journal · the classification column', () => {
     expect(document.querySelector('[data-ev="n1"] .ic use')?.getAttribute('href')).toBe('#type')
   })
 
-  // «Nachtrag» / «Korrigiert HH:MM» / «Insgesamt 6×» are footnotes on the row: they belong UNDER the
+  // «Nachtrag» / «Korrigiert HH:MM Uhr» / «Insgesamt 6×» are footnotes on the row: they belong UNDER the
   // sentence – in front of it they pushed the text off its axis, beside it (in the trail) they
   // took half a phone row and broke «Audionotiz» mid-word (27.10.2026, #12).
   it('puts the footnotes under the sentence, not in the trail', () => {
@@ -451,10 +451,45 @@ describe('Journal · the classification column', () => {
     setup({ events: [{ ...events[0], correctedAt: at }, ...events.slice(1)] })
     const row = document.querySelector('[data-ev="r3"]')!
     const foot = row.querySelector('.jr-foot')!
-    expect(foot.textContent).toMatch(/^Korrigiert \d{1,2}:\d{2}$/)
+    expect(foot.textContent).toMatch(/^Korrigiert \d{1,2}:\d{2} Uhr$/)
     expect(foot.closest('.jr-main')).toBeTruthy()
     expect(foot.closest('.jr-trail')).toBeNull()
     expect(row.querySelector('.jr-text')!.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+// owner pick UX journeys B2·6: «Zeit korrigieren» beside «Text bearbeiten» – an appended patch,
+// and the row says it was moved and when it was written
+describe('Journal · correcting a line\'s time', () => {
+  beforeEach(() => {
+    Element.prototype.scrollTo = Element.prototype.scrollTo ?? (() => {})
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('fine'), media: q, onchange: null, addListener: () => {}, removeListener: () => {},
+      addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+    }))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('patches the time from the row\'s detail sheet', async () => {
+    const onEditTime = vi.fn()
+    setup({ onEditTime })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(screen.getByRole('button', { name: 'Zeit korrigieren' }))
+    const pop = await screen.findByRole('dialog', { name: 'Geschehen um' })
+    const field = pop.querySelector('input[type="text"], input:not([type])') as HTMLInputElement
+    const was = new Date(1_060_000)
+    const to = new Date(was.getTime() - 5 * 60_000)
+    fireEvent.change(field, { target: { value: `${String(to.getHours()).padStart(2, '0')}:${String(to.getMinutes()).padStart(2, '0')}` } })
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(onEditTime).toHaveBeenCalledOnce()
+    const [id, at] = onEditTime.mock.calls[0]
+    expect(id).toBe('r3')
+    expect(Math.floor(Date.parse(at) / 60_000)).toBe(Math.floor(to.getTime() / 60_000))
+  })
+
+  it('says under the row that its time was corrected and when it was written', () => {
+    setup({ events: [{ ...events[0], atOriginal: new Date(1_260_000).toISOString(), timeCorrectedAt: new Date(1_500_000).toISOString() }, ...events.slice(1)] })
+    expect(document.querySelector('[data-ev="r3"] .jr-foot')!.textContent).toMatch(/^Zeit korrigiert \d{1,2}:\d{2} · erfasst \d{1,2}:\d{2}$/)
   })
 })
 
@@ -536,7 +571,7 @@ describe('Journal · correcting a line (append-only)', () => {
   it('marks a corrected line with the time of the correction', () => {
     const at = new Date(1_060_000).toISOString()
     setup({ events: [{ ...events[0], correctedAt: at }, ...events.slice(1)] })
-    expect(screen.getByText(/^Korrigiert \d{1,2}:\d{2}$/)).toBeTruthy()
+    expect(screen.getByText(/^Korrigiert \d{1,2}:\d{2} Uhr$/)).toBeTruthy()
   })
 })
 

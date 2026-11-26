@@ -243,6 +243,10 @@ class IncidentMeta(BaseModel):
     closed_at: datetime | None = None
     #: the CURRENT close (models · Incident.last_closed_at) — what the Einsatzende defaults to
     last_closed_at: datetime | None = None
+    #: the Rapport's Einsatzende (workspace `reportMeta.endedAt`), for a CLOSED Einsatz – filled by
+    #: the list route only, so «Alle Einsätze» shows the end the Rapport and the PDF print, not the
+    #: last close (owner pick UX journeys B3·20, 25.11.2026). Null elsewhere and when none was set.
+    report_ended_at: str | None = None
     is_archived: bool
     is_exercise: bool = False
     #: Übung since creation, never marked real — the only kind an editor may hard-delete
@@ -581,6 +585,11 @@ class JournalAppendIn(BaseModel):
             target = e.get("patchOf")
             if "lifecycle" in e or rid.startswith("sys") or (isinstance(target, str) and target.startswith("sys")):
                 raise ValueError("Systemzeilen des Einsatzverlaufs dürfen nicht vom Gerät geschrieben werden")
+            # «Tablet 2» – the writing device's name (src/lib/deviceName, UX pick B3·47): a label,
+            # printed in the Einsatzjournal, so a short string or nothing
+            device = e.get("device")
+            if device is not None and (not isinstance(device, str) or len(device) > 32):
+                raise ValueError("Gerätename der Journalzeile: Text, höchstens 32 Zeichen")
             if len(_json.dumps(e)) > 32_768:
                 raise ValueError(f"Journalzeile {rid!r} zu gross (max. 32 KB)")
             _validate_row_urls(e, rid)

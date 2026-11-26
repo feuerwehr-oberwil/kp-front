@@ -53,7 +53,8 @@ import { useGpsFollow } from './lib/useGpsFollow'
 import { freshBefore, gpsReleaseRow, gpsRevertWords, routingPatch, useGpsNotices, type GpsEnd } from './lib/gpsReturn'
 import { useUndoTimeline } from './lib/useUndoTimeline'
 import { undoCaption, type Dropper, type UndoDomain } from './lib/undoTimeline'
-import { clearUndoCaption, flashUndoCaption } from './lib/undoFlash'
+import { clearUndoCaption, flashUndoCaption, ringStepObject, useSaveWaitStatus, watchSave } from './lib/undoFlash'
+import { storeStepWords } from './lib/undoStepWords'
 import { useUndoableSlice, type UndoableSlice } from './lib/useUndoableSlice'
 import { useJournal } from './lib/useJournal'
 import { useWakeLock } from './lib/useWakeLock'
@@ -90,10 +91,13 @@ import { loudForeignAlarms } from './lib/foreignAlarm'
 import { TabLockBanner } from './components/TabLockBanner'
 import { SurfaceBoundary } from './components/SurfaceBoundary'
 import { RemindersHost } from './lib/useReminders'
+import { deriveReminders } from './lib/reminders'
+import type { CloseKnown } from './lib/useAbschluss'
+import { reportBeforeNachtrag } from './lib/reportNachtrag'
 import { useRenderStorm } from './lib/useRenderStorm'
 import { AtemschutzAlarmHost } from './lib/useAtemschutzAlarm'
 import { truppInNotfall, truppLogName, truppStillRegistered, type AtemschutzAlarmState, type CrewSlot } from './lib/atemschutz'
-import { freshNotfallKeys } from './lib/notfall'
+import { freshNotfallKeys, notfallTerms } from './lib/notfall'
 import { GeorefModeBars } from './components/GeorefMode'
 import { georefDispatch, setGeorefOpenDroppedHandler, useGeorefMode, useGeorefSurfaceBridge } from './lib/georefMode'
 import { endZielPick, useZielPick } from './lib/zielPick'
@@ -133,7 +137,8 @@ import { AtemschutzView, type TruppOrder } from './components/AtemschutzView'
 import { AnwesenheitView } from './components/AnwesenheitView'
 import { MittelView } from './components/MittelView'
 import { usePersonnel } from './lib/usePersonnel'
-import { assignedPersonIds, linkTrupps, rosterIdByName as rosterIdByNameOf, truppByPersonId, truppCrewSlots } from './lib/personnel'
+import { einsatzleiterToFile } from './lib/roleAssignment'
+import { assignedPersonIds, linkTrupps, personIdForName, rosterIdByName as rosterIdByNameOf, truppByPersonId, truppCrewSlots } from './lib/personnel'
 import { rosterWithGuests } from './lib/guests'
 import type { Item } from './lib/checklists'
 import { warmTemplates } from './lib/checklists'
@@ -149,7 +154,7 @@ import { clockRestartRowId, clocksAfterReopen } from './lib/reopenClocks'
 import { IncidentClosedMeldung, LinkRefusedMeldung } from './components/IncidentClosedMeldung'
 import { useGhostTrails } from './lib/useGhostTrails'
 import { ghostRevival, ghostTrailLabel, removeGhostTrail, restoreGhostTrail, trailSources } from './lib/truppTrails'
-import { annotatedPlans, changedReportMetaLines, normalizeReportMeta } from './lib/report'
+import { annotatedPlans, changedReportMetaLines, einsatzleiterFromScene, normalizeReportMeta } from './lib/report'
 import { useAbschluss } from './lib/useAbschluss'
 import { useRowMediaUpload } from './lib/useRowMediaUpload'
 import { useGeorefFits } from './lib/useGeorefFits'
@@ -282,7 +287,7 @@ interface WorkspaceProps {
    *  handover (offline, server error) does not pretend to have archived anything.
    *  ⚠️ There is deliberately no second «archive the active one» prop. Both doors — the Rapport
    *  and the Einsatz-Menü row — go through the one confirm and end in this one callback. */
-  onCompleteRapport: () => Promise<boolean>
+  onCompleteRapport: (known: CloseKnown) => Promise<boolean>
   /** App's handle on that same confirm, for «Abschliessen» in «Alle Einsätze» (lib/
    *  useIncidentLifecycle · archiveFromList): set while this Einsatz can be closed here, else null. */
   abschlussRef?: MutableRefObject<(() => Promise<boolean>) | null>
@@ -464,6 +469,10 @@ export function IncidentWorkspace({
   /** `log`/`emit` are built far below (they need half this component); a timeline entry pushed up
    *  here has to reach the versions that exist when the ↶ is actually pressed. */
   const histSide = useRef<{ log: typeof log; emit: typeof emit }>({ log: () => {}, emit: () => {} })
+  // «zeigen» on the Lage: the drawing gets an outline for a couple of seconds and is NOT selected
+  // (see MapView · flashDrawingId). Cleared on a timer — pointing is a gesture, not a state.
+  // Up here because a ↶ / ↷ points with it too (onCheckpoint · ring, owner pick M·11).
+  const [flashDrawingId, setFlashDrawingId] = useState<string | null>(null)
   /**
    * The Verlauf row + audit event one step owes the record — append-only, so this ADDS a row
    * saying the correction happened and never touches the row it corrects.
@@ -508,9 +517,17 @@ export function IncidentWorkspace({
        *  saying «Änderung auf der Karte» for a corrected georeference described the wrong act
        *  entirely. One-shot: a writer sets it just before its checkpoint, everything else keeps
        *  the domain word, which for a store step is honest (the object IS the Karte's). */
-      onCheckpoint: (step) => {
-        const label = stepLabel.current ?? C_HIST.undoDomains.karte
+      // …and where the writer set no word, the step names itself when it changed ONE object
+      // («TLF verschoben», lib/undoStepWords · owner pick UX journeys M·11, 25.11.2026); that
+      // object is also what the ↶ rings when it steps
+      onCheckpoint: (step, before, after) => {
+        const said = storeStepWords(before, after)
+        const label = stepLabel.current ?? said?.text ?? C_HIST.undoDomains.karte
         stepLabel.current = null
+        const ring = (moved: boolean) => {
+          if (moved && said) { if (said.drawing) setFlashDrawingId(said.id); else ringStepObject(said.id) }
+          return moved
+        }
         const { silent } = compound.laid()
         // a silent step still sends its audit op, it only leaves the counter-row to its act
         const quiet = (moved: boolean, dir: 'undo' | 'redo') => { if (moved) histSide.current.emit(dir); return moved }
@@ -521,8 +538,8 @@ export function IncidentWorkspace({
           // merge keep it when it changed other objects only (lib/undoTimeline · rebase)
           step,
           touches: () => storeStepKeys(step),
-          undo: () => (silent ? quiet(undoDocRef.current(step), 'undo') : histStep(undoDocRef.current(step), 'undo', label, '')),
-          redo: () => (silent ? quiet(redoDocRef.current(step), 'redo') : histStep(redoDocRef.current(step), 'redo', label, '')),
+          undo: () => ring(silent ? quiet(undoDocRef.current(step), 'undo') : histStep(undoDocRef.current(step), 'undo', label, '')),
+          redo: () => ring(silent ? quiet(redoDocRef.current(step), 'redo') : histStep(redoDocRef.current(step), 'redo', label, '')),
         })
       },
       /**
@@ -647,7 +664,7 @@ export function IncidentWorkspace({
   // useTacticalSelection. Declared before enterReplay (which clears it) so its setters are in
   // scope for that callback; threaded into useMapDrawing below just as before.
   const selection = useTacticalSelection()
-  const { selectedId, setSelectedId, tool, setTool, teamPick, setTeamPick, pending, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock, selectedDrawingId, setSelectedDrawingId, selectedDrawIds, setSelectedDrawIds, selectedEntityIds, setSelectedEntityIds } = selection
+  const { selectedId, setSelectedId, tool, setTool, teamPick, setTeamPick, pending, pendingLabel, setPending, pendingShape, setPendingShape, placeLock, setPlaceLock, selectedDrawingId, setSelectedDrawingId, selectedDrawIds, setSelectedDrawIds, selectedEntityIds, setSelectedEntityIds } = selection
   /** Where the currently selected drawing was TAPPED (map-container px), paired with its id so a
    *  selection that arrived some other way can't borrow a stale point. Only the panel nudge reads
    *  it (lib/panelNudge · panelNudgeSelection). */
@@ -749,7 +766,10 @@ export function IncidentWorkspace({
     const r = dir === 'undo' ? undoHist.undo() : undoHist.redo()
     if (r.status === 'empty') return
     if (r.status === 'lost') { toast(appConfig.copy.undoLost, { icon: 'warn' }); return }
-    if (anchor) flashUndoCaption(anchor, fillTemplate(dir === 'undo' ? C_HIST.undoNamed : C_HIST.redoNamed, { action: undoCaption(r.entry) }))
+    if (!anchor) return
+    const flash = flashUndoCaption(anchor, fillTemplate(dir === 'undo' ? C_HIST.undoNamed : C_HIST.redoNamed, { action: undoCaption(r.entry) }))
+    // the caption waits for the server's word (lib/undoFlash · «Bestätigung am Ort», M·11)
+    watchSave(flash)
   }
   /** A merge dropped ↶'s own step (useWorkspaceBlob · onTopDropped): the operator's next ↶ — a
    *  button or the key, never a toast's — says so at the button and does not step, so ↶ never
@@ -1219,6 +1239,9 @@ export function IncidentWorkspace({
   // unified journal (Verlauf): a single append-only stream shared by both
   // surfaces, plus its quick-add composer — both reachable from the TopBar.
   const [journalOpen, setJournalOpen] = useState(false)
+  // …and the row it lands on (a nonce, so the same row twice points again): a Wiedergabe caption,
+  // a Tafel Pendenz, an open Pendenz on the close's «Noch offen» (useAbschluss)
+  const [journalLandOn, setJournalLandOn] = useState<{ id: string; nonce: number } | null>(null)
   // «Nur ansehen» in the head pill, true for the surface on screen (workspace/access · viewOnlyReason)
   const viewOnly = viewOnlyReason({
     flags: { running, elView, canEditRecord, canEditTrupps, tacticalLocked }, roleReadOnly, linkScoped, isEl, mode, journalOpen,
@@ -1275,9 +1298,7 @@ export function IncidentWorkspace({
     mode, setMode, activePlanId, setActivePlanId, mapRef, setPlanFocus,
     hasPlan: (id) => planDocs.some((d) => d.id === id), selectedId, setSelectedId, journalOpen, setJournalOpen,
   })
-  // «zeigen» on the Lage: the drawing gets an outline for a couple of seconds and is NOT selected
-  // (see MapView · flashDrawingId). Cleared on a timer — pointing is a gesture, not a state.
-  const [flashDrawingId, setFlashDrawingId] = useState<string | null>(null)
+  // «zeigen» on the Lage (flashDrawingId, declared with the undo timeline above): cleared on a timer
   useEffect(() => {
     if (!flashDrawingId) return
     const t = setTimeout(() => setFlashDrawingId(null), appConfig.drawing.flashMs)
@@ -1447,6 +1468,8 @@ export function IncidentWorkspace({
   // The record outboxes alone — what the media drain waits for (below). The badge's status adds
   // the media queue to it once that exists (`syncStatus`, after useMediaQueue).
   const recordsSyncStatus = combinedSyncStatus(workspaceSyncStatus, journal.syncStatus, auditDelivery.status)
+  // ↶ / ↷ «✓ gespeichert» (stepHistory, lib/undoFlash · watchSave)
+  useSaveWaitStatus(recordsSyncStatus)
 
   // --- closed (or reopened) on ANOTHER device while open here (N3, staging 25.09.2026) ---------
   // what this device still holds, sent again after a reopen (workspace/useLifecycleElsewhere)
@@ -1618,13 +1641,25 @@ export function IncidentWorkspace({
   // What the Abschluss writes on its way to the close is part of the close (staging r6, F3):
   // `pushEvent` marks every row made between the confirm and the close's answer `atClose`, so it
   // never prints as a Nachtrag for being stamped a moment past the server's `closed_at`.
+  // …and the Kroki's Einsatzleiter onto the Anwesenheit when the close stores that name
+  // (useAbschluss · fileEinsatzleiterAtClose), pointed the same way once the roster's doors exist
+  const fileElRef = useRef<(name: string) => void>(() => {})
+  const fileEinsatzleiterAtClose = useCallback((name: string) => fileElRef.current(name), [])
   const closingRowsRef = useRef(false)
   const markClosing = useCallback((on: boolean) => { closingRowsRef.current = on }, [])
   // the Rapport counts an unsettled Abweichung as open — so does every door to it (lib/abschluss ·
   // abschlussFacts): the phone's «Einsatz» badge, the chooser, the Abschluss, the archive count
   const openConflictCount = useMemo(() => openConflicts(timeline).length, [timeline])
+  // the Pendenzen still open – a point of the close's «Noch offen», whose row opens the Verlauf on
+  // it (owner pick UX journeys B2·9, 25.11.2026)
+  const openPendenzen = useMemo(() => deriveReminders(timeline).map((r) => ({ rowId: r.rowId, text: r.text })), [timeline])
+  const showVerlaufRow = useCallback((rowId: string) => { setJournalOpen(true); setJournalLandOn({ id: rowId, nonce: Date.now() }) }, [setJournalOpen, setJournalLandOn])
+  // after «Wieder öffnen» any change makes the paper old (lib/reportNachtrag, UX pick B3·18)
+  const paperBeforeNachtrag = useMemo(() => reportBeforeNachtrag(reportMeta.reportMadeAt, timeline), [reportMeta.reportMadeAt, timeline])
+  // the Kroki's EL the Rapport shows but – opening being read-only – has not stored
+  const shownEinsatzleiter = useMemo(() => einsatzleiterFromScene(entities), [entities])
   const { abschlussMissing, azFrozenAt, azMonitoring, confirmAndComplete } = useAbschluss({
-    reportMeta, attendance, mittel, openConflictCount, trupps, incidentMeta, replayActive, media, onCompleteRapport,
+    reportMeta, attendance, mittel, openConflictCount, trupps, openPendenzen, showVerlaufRow, reportBeforeNachtrag: paperBeforeNachtrag, incidentMeta, replayActive, media, onCompleteRapport,
     setMode, setPanel, setOfflineReadyOpen, requestReportStep,
     // only where the Tafel may be written — a viewer's or a replay's Abschluss has nothing to close
     standDownTrupps: canEditTrupps ? standDownTrupps : undefined,
@@ -1637,6 +1672,8 @@ export function IncidentWorkspace({
     markClosing,
     // the rows' buttons and the pre-filled Einsatzende write the Rapport — only where it may be edited
     patchReportMeta: canEditRapport ? patchReportMeta : undefined,
+    shownEinsatzleiter,
+    fileEinsatzleiterAtClose: canWriteRecord ? fileEinsatzleiterAtClose : undefined,
   })
   // «Alle Einsätze» closes THIS Einsatz through the same confirm (prop `abschlussRef`) — offered
   // exactly where the Einsatz-Menü row is (WorkspaceTopBar · onArchive)
@@ -1674,6 +1711,8 @@ export function IncidentWorkspace({
    * at 02:40. Every Notfall THIS session has not met yet (a new trigger, or one found running on
    * open) arms it once; muting again is the bell or «Zum Trupp», as for any alarm. */
   const notfallKeys = trupps.filter(truppInNotfall).map((t) => `${t.id}:${t.notfallAt}`).sort().join('|')
+  // …and how a sentence names them: «Neuer Eintrag» offers no open Pendenz on one (JournalLayer)
+  const notfallNames = useMemo(() => notfallTerms(trupps), [trupps])
   const notfallMet = useRef<Set<string>>(new Set())
   // (an ENDED one is forgotten, so ↶ bringing it back with its original trigger arms it again —
   // lib/notfall · freshNotfallKeys)
@@ -2039,7 +2078,7 @@ export function IncidentWorkspace({
   const releaseHere = (drawing: Drawing, endpoint: 'start' | 'end') => {
     setDrawingAttachment(drawing.id, endpoint, undefined, resolvedEndOf(drawing, endpoint))
   }
-  /** «Zurück auf Stand am Einsatzort (hh:mm)»: one ↶ (named), one Verlauf row, snapshots cleared. */
+  /** «Zurück auf Stand am Einsatzort (hh:mm Uhr)»: one ↶ (named), one Verlauf row, snapshots cleared. */
   const revertAll = (ends: readonly GpsEnd[]) => {
     const kept = ends.filter((e) => e.before)
     if (!kept.length) return
@@ -2204,7 +2243,6 @@ export function IncidentWorkspace({
   // Verlauf row, and hands its seek down through a ref — the same imperative-handle pattern the
   // Plan's fit and history already use. Together those two make a row a way into the moment.
   const replaySeek = useRef<((ms: number) => void) | null>(null)
-  const [journalLandOn, setJournalLandOn] = useState<{ id: string; nonce: number } | null>(null)
   const [replayAtMs, setReplayAtMs] = useState<number | null>(null)
   const onReplayPlayhead = useCallback((ms: number) => setReplayAtMs(ms), [])
   const seekToEvent = (e: TimelineEvent) => {
@@ -2395,7 +2433,7 @@ export function IncidentWorkspace({
   const mapActions = useMapActions({
     clearMapUi, setPaletteOpen, tool, setTool, setPending, setPendingShape, setSelectedId,
     setSelectedDrawingId, setSelectedDrawIds, setSelectedEntityIds, setNotePanelId, setEditNoteId, panel,
-    setPanel, tacticalLocked, pendingShape, rotStart, setRotStart, commit, placeLock, log, emit, pending,
+    setPanel, tacticalLocked, pendingShape, rotStart, setRotStart, commit, placeLock, log, emit, pending, pendingLabel,
     revealLayer, sym, addRecent, noteDefaults, setNotePlacedId, setTeamPick, setDraft, settleDraft, lineMode, measure, mapRef,
     incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, view, setLocateReq, incidentOpen,
     share, setShareParent, setSharePick, setCameraViews, rememberOneShotRef, C_HIST, setViewsOpen,
@@ -2406,11 +2444,11 @@ export function IncidentWorkspace({
     planFit, stepHistory: pressHistory, planKeys, setJournalOpen, setComposerOpen, togglePanel, setSettingsOpen,
     setHelpOpen, coord, notePanelId, notePlacedId, mapWorkRect, drawings, drawTap, beginDrag, setDocRaw,
     endDrag, flyToMapVisible, setVehicleOverrides, vehicleOverrides, trupps, linkTruppLine, patchEntity, objectsRef, objects,
-    setPlanFocus, focusEntity, editNoteId, user, stepLabelRef: stepLabel,
+    setPlanFocus, focusEntity, editNoteId, user, stepLabelRef: stepLabel, historyGroup: compound.open,
   })
   const {
     deleteGroup, deleteEntity, placed, goToModule, goToTrupp, viewsApi, toggleViews, selected,
-    undockTeam, setEntityDone, commitEntityFields, focusDrawing, noteEntity, pick, pickShape, resetVehicleGps, placeVehicle,
+    undockTeam, setEntityDone, commitEntityFields, focusDrawing, noteEntity, pick, pickShape, resetVehicleGps, placeVehicle, holdGpsInstead, keepGpsTwin,
   } = mapActions
   // a generic (untracked) team marker — the map twin of the plan's placeTeamChip
   const teamMarkers = useTeamMarkerActions({
@@ -2864,8 +2902,16 @@ export function IncidentWorkspace({
   useEffect(() => { tafelTickWrites.current = applyTickWrites })
   // the Checkliste says whether a ticked problem already stands on a Tafel page (lib/problemLink)
   const problemsOnTafel = findForms(board?.[TAFEL_ID] ?? []).some((a) => hasProblems(a.form))
-  // in an effect, not during render: it is read only when a step is TAKEN, long after this commit
-  useEffect(() => { checklistDescribeRef.current = describeChecklistStep })
+  // in an effect, not during render: these are read only when a step is TAKEN or the Einsatz is
+  // closed, long after this commit. The second is the close's door (fileElRef above): the roster
+  // person the Kroki names as Einsatzleiter, filed as a pick in the Rapport's field files them.
+  useEffect(() => {
+    checklistDescribeRef.current = describeChecklistStep
+    fileElRef.current = (name) => {
+      const id = einsatzleiterToFile(name, (n) => personIdForName(rosterIdByName, n), attendance)
+      if (id) assignRole(id, 'el', appConfig.copy.anwesenheit.roleEinsatzleiter)
+    }
+  })
   // Deep links: an item's `action` jumps to the matching surface (best-effort, reusing
   // existing setters). journal → open the composer (a read-only session: the Verlauf, the same
   // gate as the TopBar's «Eintrag» – RBAC audit V4); plan → Plan tab; draw → Lage + pen.
@@ -3118,7 +3164,7 @@ export function IncidentWorkspace({
             stands in its place (AtemschutzNotfall) */}
         <AtemschutzNotfallMeldungen trupps={trupps} onBoard onGoToTrupp={(id) => setTruppFocus({ id, nonce: Date.now() })} />
         {/* «Kein Sicherungstrupp bereit» – the person at the door is who most needs it (FEEDBACK.1) */}
-        {azAlarmActive && <SafetyMissingMeldung trupps={trupps} />}
+        {azAlarmActive && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} />}
       </div>
     )
   }
@@ -3329,17 +3375,18 @@ export function IncidentWorkspace({
         timeline, sym, entityTypedAt, titleLiveRef, beginDrag,
         setDocRaw, endDrag, emit, patchEntity, linkRosterFields, createCircle, doc, undockTeam, effTrupps,
         symbolCaptions, rosterNames, rosterRank, personStatus, rosterFieldHints, setEntityDone, commitEntityFields,
-        vehicleOverrides, canEditIncident, readOnly, stopPersonSharing, setVehicleOverrides, resetVehicleGps, placeVehicle, log,
+        vehicleOverrides, canEditIncident, readOnly, stopPersonSharing, setVehicleOverrides, resetVehicleGps, placeVehicle, holdGpsInstead, keepGpsTwin, log,
+        fahrzeuge: reportMeta.fahrzeuge,
         assignTypedName, drawings, entities, focusDrawing, noteEntity, notePlacedId, setNotePanelId,
         noteTextLive, setNoteDefaults, selectedDrawing, patchDrawing,
         selectedDrawingId, patchDrawingLabelLive, commitDrawingLabel,
         changeMapEnding, reverseDrawing, setDrawingWallRole, objects, syncLineNoToTrupp, pickablePersonnel, linkTruppLine,
         unlinkLine, setSelectedDrawingId, setMode, setPanel, showTrupp, setGpsRouting, revertAll, gpsEndOf, releaseHere,
-        releaseOnSite, setDrawingAttachment, focusEntity, isVisible, toggleLayer, deleteDrawing,
+        releaseOnSite, setDrawingAttachment, focusEntity, isVisible, toggleLayer, deleteDrawing, layers,
       }} />
 
       <MapToolDocks {...{
-        mapUI, tool, pending, setPending, setTool, placeLock, setPlaceLock, lineMode, settleDraft,
+        mapUI, tool, pending, pendingLabel, setPending, setTool, placeLock, setPlaceLock, lineMode, settleDraft,
         setLineMode, draftActive, draftOpen, commitDraft, areaMode, setAreaMode, setTeamPick, placed, setFindTruppOpen,
         measure, pendingShape, setPendingShape, setRotStart, rotStart, tacticalLocked, createLine,
         createArea, replayActive, railLabels, slimMapTools, pick, panel, layersPreset, layersHidden, togglePanel, viewsApi,
@@ -3423,7 +3470,7 @@ export function IncidentWorkspace({
         attachments, canEditRapport, addAttachments, captionAttachment, removeAttachment, canShareLink,
         running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
         setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
-        confirmAndComplete, setJournalOpen, setJournalFromRapport, reportSignatures,
+        confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures,
         canSignRapport, onReactivateActive,
         // open or closed alike (owner, 14.11.2026)
         signRapport: canEditRapport || canSignRapport ? signRapport : undefined,
@@ -3435,7 +3482,7 @@ export function IncidentWorkspace({
         enterReplay, reminders, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,
         tacticalLocked, placePhotos, showPhotoOnMap, player, isEditor, addPlayerEntry, composerOpen,
         addJournal, noteOn, roleReadOnly, linkScoped, openTafelPendenzen: linkScoped ? undefined : tafelPendenzen.openPage,
-        showTrupp: linkScoped ? undefined : showTrupp,
+        showTrupp: linkScoped ? undefined : showTrupp, notfallNames,
       }} />
       {sharePick && (
         <SharePositionSheet

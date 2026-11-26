@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 export const symbolsCopy: Localizable<Pick<Copy, 'symbolNames' | 'symbolAliases' | 'symbolCategories'>> = {
-  // Etichette di VISUALIZZAZIONE dei simboli tattici, indicizzate per nome FireGIS grezzo.
+  // Etichette di VISUALIZZAZIONE dei segni convenzionali, indicizzate per nome FireGIS grezzo.
   // L'identità memorizzata resta il nome grezzo; solo l'etichetta viene tradotta.
   symbolNames: {
     'VKF Feuer': 'Incendio',
@@ -94,6 +94,11 @@ export const symbolsCopy: Localizable<Pick<Copy, 'symbolNames' | 'symbolAliases'
     'FW Boot': 'Barca',
     'FW Tauchpumpe': 'Pompa sommergibile',
     'FW Wassersauger': 'Aspiraliquidi',
+    'FW Beschaedigung': 'Danno',
+    'FW Teilzerstoerung': 'Distruzione parziale',
+    'FW Totalzerstoerung': 'Distruzione totale',
+    'FW Ueberschwemmung': 'Inondazione',
+    'VKF Drohne': 'Drone',
   },
   // Intestazioni di categoria della palette, indicizzate per chiave di categoria tedesca.
   symbolCategories: {

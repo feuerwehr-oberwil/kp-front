@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { BAR_POP_OFFSET, OVERLAY_GAP, Popover, PopoverClose } from '../lib/overlays'
 import { fmtMMSS } from '../lib/format'
-import { formatTime, fillTemplate } from '../lib/format'
+import { formatTime, fillTemplate, timeOfDay } from '../lib/format'
 import { EntryGlyph, Icon } from '../lib/icons'
 import { fmtClock, type AtemschutzAlarmState } from '../lib/atemschutz'
 import { serverNow } from '../lib/serverClock'
@@ -193,7 +193,7 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
   }
   useHeadFit(barRef, [
     incident.title, incident.address, clockText.length, hasWind, gpsStale ? 1 : 0,
-    azAlarm?.urgent && !azChipHidden ? `${azAlarm.peak}:${azAlarm.urgent.reason}` : '', recording ? 1 : 0, reminderCount > 0 ? 1 : 0,
+    azAlarm?.urgent && !azChipHidden ? `${azAlarm.peak}:${azAlarm.urgent.reason}` : '', recording ? 1 : 0, reminderCount,
   ].join('|'))
 
   // the Verlauf button's name: the word, plus what its number counts while Pendenzen are open
@@ -215,7 +215,8 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
       {/* No fixed wall clock in the bar — the OS status bar (iPad navbar) already shows the time. */}
       {/* Einsatzuhr: the long-incident awareness anchor — the Einsatzdauer. Hourglass + digits, no
           label (round 2b, owner 13.11.2026: «the hourglass is understandable enough … less
-          text»); a TAP says what it is, «Einsatzdauer · seit 14:02», in the house popover. */}
+          text»); a TAP says what it is, «Einsatzdauer · seit 14:02 Uhr», in the house popover
+          (a time of day says «Uhr»: lib/format · timeOfDay, B2·43). */}
       {startedAt && !isPhone && (
         <Popover side="bottom" align="start" popupClassName="tb-gps-pop tb-uhr-pop" ariaLabel={E.label} zIndex={201} sideOffset={BAR_POP_OFFSET}
           trigger={
@@ -224,7 +225,7 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
             </button>
           }
         >
-          <p className="tb-gps-hint">{fillTemplate(E.tap, { t: formatTime(new Date(startedAt)) })}</p>
+          <p className="tb-gps-hint">{fillTemplate(E.tap, { t: timeOfDay(formatTime(new Date(startedAt))) })}</p>
         </Popover>
       )}
 
@@ -258,7 +259,16 @@ export function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, 
         <button className={`tb-act ${journalOpen ? 'on' : ''} ${reminderCount > 0 ? 'has-rem' : ''}`} aria-expanded={journalOpen} onClick={onToggleJournal}
           aria-label={journalDoor} title={keyTitle(journalDoor, PANEL_KEY.journal)}>
           <Icon id="verlauf" /><span>{appConfig.copy.journal.open}</span>{keyHint(PANEL_KEY.journal)}
-          {reminderCount > 0 && <span className="tb-rem-count" aria-label={appConfig.copy.journal.openCount.replace('{n}', String(reminderCount))}>{reminderCount}</span>}
+          {/* «1 offen», the Pendenzen box's own words, in the row after «Verlauf» (owner pick UX
+              journeys B2·35, 25.11.2026 – a bare «1» in the corner read as «not logged» on 7 walks).
+              Folded to tiles (fit-6, a phone) it is the bare number in the corner again: a tile has
+              no row for a word (10-journal · .tb-rem-count). */}
+          {reminderCount > 0 && (
+            <span className="tb-rem-count">
+              <span className="tb-rem-word">{fillTemplate(J.openCount, { n: reminderCount })}</span>
+              <span className="tb-rem-n" aria-hidden="true">{reminderCount}</span>
+            </span>
+          )}
         </button>
         {onAddEntry && (
           <button
