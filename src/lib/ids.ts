@@ -22,6 +22,16 @@ export function newId(prefix: string): string {
   return `${prefix}${Date.now()}-${seq.toString(36).padStart(2, '0')}${Math.random().toString(36).slice(2, 5)}`
 }
 
+/**
+ * The one id that must be a uuid: a practice incident (lib/practice · practiceId). The server's
+ * incident routes type the id as uuid, and the practice fake answers on the same routes, so a
+ * `newId` would not fit them. It is never a record id – those go through `newId`. This file is
+ * the one place `crypto.randomUUID` is allowed (eslint.config.js).
+ */
+export function newIncidentUuid(): string {
+  return crypto.randomUUID()
+}
+
 // ⚠️ Every SYNCED record goes through `newId`, Verlauf rows included (24.09.2026). The Übung of
 // 23.09. ran one editor login on three devices, and the hand-rolled `e${Date.now()}-${seq}` row
 // ids met: each device's counter starts at 0, so two rows written in one millisecond on two

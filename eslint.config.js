@@ -69,6 +69,11 @@ export default tseslint.config(
       'kp/disable-reason': 'warn',
     },
   },
+  // the one door for a uuid: newIncidentUuid, for the practice incident the server routes type as uuid
+  {
+    files: ['src/lib/ids.ts'],
+    rules: { 'no-restricted-properties': 'off' },
+  },
   // Product code (not src/lib, not tests): effects and timers go through named src/lib helpers
   // (ratcheted warnings), screen text through appConfig.copy (an error since its count hit 0,
   // 22.11.2026) – scripts/eslint-kp.mjs.

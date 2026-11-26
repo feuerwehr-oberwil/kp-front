@@ -12,15 +12,16 @@
 // that names it is deleted on the next boot (`purgeRetired`), when no store of it is alive any more.
 //
 // ⚠️ This module is in the ENTRY chunk (main.tsx installs the seam before anything else): it
-// imports lib/idb and nothing heavier. The seed and the way out, which need the copy and the
-// config, live in lib/practice/practiceSeed; the fake server is loaded on the first practice
-// request (installFetch).
+// imports lib/ids (import-free), lib/idb on demand, and nothing heavier. The seed and the way
+// out, which need the copy and the config, live in lib/practice/practiceSeed; the fake server is
+// loaded on the first practice request (installFetch).
 //
 // The mode flag (`kp.practice.on`) says whether App boots INTO the practice Einsatz: «Üben» in a
 // menu sets it, «Übungsplatz verlassen» (practiceSeed · leavePractice) clears it. `?ueben=1`
 // / `?ueben=0` sets it from the address (readPracticeParam, called once from main.tsx) – the e2e
 // and proof scripts' entry.
 
+import { newIncidentUuid } from '../ids'
 
 const ID_KEY = 'kp.practice.id'
 const ON_KEY = 'kp.practice.on'
@@ -43,7 +44,7 @@ export function practiceId(): string {
   const known = lsGet(ID_KEY)
   if (known) return known
   // a server-shaped incident id (the routes are typed uuid), not a `newId` record id
-  const id = crypto.randomUUID()
+  const id = newIncidentUuid()
   lsSet(ID_KEY, id)
   return id
 }
