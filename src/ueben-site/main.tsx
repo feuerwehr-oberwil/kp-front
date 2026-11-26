@@ -15,10 +15,10 @@ import { IconSprite } from '../lib/icons'
 import { cx } from '../lib/cx'
 import { UebenPlayer } from '../components/ueben/UebenPlayer'
 
-// the apps the page can show; `subtitles: false` = the caption is burned into the app's clips
+// the apps the page can show
 const APPS = {
-  front: { label: 'KP Front', tryIt: 'https://demo.kp-front.ch/?ueben=1', subtitles: true },
-  rueck: { label: 'KP Rück', tryIt: 'https://demo.kp-rueck.ch/', subtitles: false },
+  front: { label: 'KP Front', tryIt: 'https://demo.kp-front.ch/?ueben=1' },
+  rueck: { label: 'KP Rück', tryIt: 'https://demo.kp-rueck.ch/' },
 } as const
 type App = keyof typeof APPS
 const isApp = (a: string): a is App => a in APPS
@@ -53,8 +53,7 @@ function Page() {
       ))
     : <a className="ip-btn quiet" href="../">{appConfig.copy.ueben.player.brand}</a>
   return (
-    <UebenPlayer key={app} base={folder(app)} subtitles={APPS[app].subtitles}
-      tryIt={{ href: APPS[app].tryIt }} brand={brand} />
+    <UebenPlayer key={app} base={folder(app)} tryIt={{ href: APPS[app].tryIt }} brand={brand} />
   )
 }
 

@@ -6,8 +6,8 @@
 //
 // Left a list of the chapters, the open one with its clips (✓ = seen on this device, lib/ueben/seen);
 // right the clip: where it stands, its title, the video, OUR bar under it (no native controls), and
-// the way on. The step sentences come as the clip's German WebVTT subtitles, on by default (owner
-// pick 26.11.2026); «UT» in the bar hides them. On a phone the list folds into «Alle Clips».
+// the way on. The step sentences come as the clip's German WebVTT subtitles, off at the start
+// (Manuel's review, 26.11.2026); «UT» in the bar shows them. On a phone the list folds into «Alle Clips».
 
 import { Fragment, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
@@ -30,11 +30,9 @@ export type UebenTry = { onClick: () => void } | { href: string }
 const SPEEDS = [1, 1.25, 1.5, 2, 3] as const
 type Speed = (typeof SPEEDS)[number]
 
-export function UebenPlayer({ base, start, tryIt, onClose, brand, subtitles = true }: {
+export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
   /** the clips' folder (appConfig.ueben.clipsUrl) */
   base: string
-  /** subtitles shown at the start; false for clips with the caption burned in (KP Rück's) */
-  subtitles?: boolean
   /** the clip to open on (a help link); absent = where this device left off */
   start?: string
   /** absent where there is no practice Einsatz to go to (a link session) */
@@ -56,7 +54,7 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand, subtitles = tr
   // the bar's speed and sound outlive a clip; the first clip waits for a tap, every picked one plays
   const [rate, setRate] = useState<Speed>(1)
   const [muted, setMuted] = useState(false)
-  const [subs, setSubs] = useState(subtitles)
+  const [subs, setSubs] = useState(false)
   // the videos' shape (width / height): KP Front records a 1180×820 tablet, KP Rück 16:9; known
   // from the first clip's metadata on, so a later clip's frame does not jump
   const [aspect, setAspect] = useState(1180 / 820)
