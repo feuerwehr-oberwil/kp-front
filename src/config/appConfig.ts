@@ -160,6 +160,12 @@ const base = {
       'Estrich', 'Treppenhaus', 'Nebengebäude', 'Brandwohnung', 'Schadenplatz', 'Sammelplatz',
     ],
   },
+  // «Üben»: the folder of the clip player's manifest and videos (lib/ueben/clips) – an R2 bucket in
+  // production, `/ueben-clips` from vite.config · uebenClipsDev in dev. Build-time, the same for
+  // every station; empty (the default) = no player, «Üben» opens the practice Einsatz directly.
+  ueben: {
+    clipsUrl: (import.meta.env.VITE_UEBEN_CLIPS_URL ?? '').replace(/\/$/, ''),
+  },
   // Live vehicle GPS, pulled from our own backend's Traccar integration. With
   // baseUrl empty (the default) the path is same-origin — served by the backend
   // in production and by the Vite proxy in dev. If the deployment has no Traccar

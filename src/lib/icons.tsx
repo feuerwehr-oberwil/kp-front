@@ -200,6 +200,10 @@ export function IconSprite() {
       <symbol id="play-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M10 8.6 15.8 12 10 15.4z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round" /></symbol>
       <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.8 19 12 7 19.2z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /></symbol>
       <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5h2.4v14H8zM13.6 5H16v14h-2.4z" fill="currentColor" /></symbol>
+      {/* the «Üben» clip player's bar (components/ueben/UebenPlayer): sound on / off, full screen */}
+      <symbol id="sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" strokeLinejoin="round" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></symbol>
+      <symbol id="sound-off" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" strokeLinejoin="round" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></symbol>
+      <symbol id="fullscreen" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></symbol>
       <symbol id="chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></symbol>
       <symbol id="chevron-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></symbol>
       <symbol id="chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></symbol>

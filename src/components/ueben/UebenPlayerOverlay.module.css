@@ -1,0 +1,3 @@
+/* «Üben»: the clip player's frame in the app – the whole screen, over the help (--z-ueben-player) */
+.scrim { position: fixed; inset: 0; z-index: var(--z-ueben-player); }
+.overlay { position: fixed; inset: 0; z-index: var(--z-ueben-player); display: flex; outline: none; }

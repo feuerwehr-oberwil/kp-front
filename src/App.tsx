@@ -61,6 +61,7 @@ import { installHoldTooltip } from './lib/holdTooltip'
 import { isPracticeIncident, practiceModeOn, setPracticeMode } from './lib/practice/practiceMode'
 import { openPracticeIncident } from './lib/practice/practiceSeed'
 import { setPracticeUser } from './lib/practice/installFetch'
+import { closeUebenPlayer, openUebenPlayer, uebenClipsOn, useUebenPlayerRequest } from './lib/ueben/playerRequest'
 
 // Objektbesuche (/besuche…, docs/object-visits.md): its own lazy chunk — precached with the field
 // app, so the surface opens offline — mounted in place of home while its route is on.
@@ -68,6 +69,8 @@ const ObjectVisitsApp = lazy(() => import('./components/objectVisits/ObjectVisit
 // «Karte & Objekte» (/karte…, docs/karte-objekte.md): the station reference viewer outside an
 // Einsatz — its own lazy chunk too — and, with no Einsatz open, home itself (lib/karte/home).
 const KarteApp = lazy(() => import('./components/karte/KarteApp'))
+// «Üben»'s clip player (components/ueben/UebenPlayer): its own lazy chunk, over everything
+const UebenPlayerOverlay = lazy(() => import('./components/ueben/UebenPlayerOverlay'))
 
 // ---------------------------------------------------------------------------------
 // Incident root: owns the incident list, the active selection, and the per-incident
@@ -86,6 +89,8 @@ function IncidentApp() {
   const { user, logout, sessionExpired } = useAuth()
   // «Üben»: the fake stamps the account on audit events, as the server does
   useEffect(() => setPracticeUser(user?.id ?? null), [user?.id])
+  // «Üben»: the clip player's open request (lib/ueben/playerRequest) – mounted at the root, below
+  const uebenRequest = useUebenPlayerRequest()
   const isEditor = user?.role === 'editor'
   /** may close and reopen Einsätze – an editor, but not in the Führungsansicht, the editor's
    *  locked view (workspace/access · elView; RBAC audit 22.10.2026: it got «Wieder öffnen»), and
@@ -807,6 +812,9 @@ function IncidentApp() {
     if (screen === 'einsatz' && activeId === meta.id) return
     openOrUncover(meta as IncidentMeta)
   }
+  // …and «Üben» opens the clip player first when this build has clips (lib/ueben/playerRequest);
+  // its «Selbst ausprobieren» leads on to openPractice. Never for a link session.
+  const onUeben = linkScoped ? undefined : uebenClipsOn() ? () => openUebenPlayer() : () => void openPractice()
 
   // the two home menus (components/HomeMenus): the launcher card and «Einsätze ▾» on the viewer
   const home: HomeActions = {
@@ -821,7 +829,7 @@ function IncidentApp() {
     onObjectVisits: objectVisitsConfig().enabled ? () => enterObjectVisits() : undefined,
     onSettings: () => setLandingSheet('settings'),
     onHelp: () => setLandingSheet('help'),
-    onUeben: linkScoped ? undefined : () => void openPractice(),
+    onUeben,
     onInstall: !isStandalone() && installOffered(getInstallPlatform()) ? () => setLandingSheet('install') : undefined,
     onLogout: () => void askLogout(),
   }
@@ -895,7 +903,7 @@ function IncidentApp() {
           // «Karte & Objekte» from the Einsatz menu's «App» group: the viewer over this Einsatz,
           // which stays open behind it — never for a link session (docs/karte-objekte.md)
           onOpenKarte={linkScoped ? undefined : enterKarte}
-          onUeben={linkScoped ? undefined : () => void openPractice()}
+          onUeben={onUeben}
           covered={screen !== 'einsatz'}
           onUncover={uncoverEinsatz}
           // «Einsatz eröffnen» goes straight to the manual wizard — the pool sheet is gone
@@ -1092,6 +1100,11 @@ function IncidentApp() {
           No toasts on the Atemschutz-Link (sweep 30.10.2026 #23): they covered the board, and
           what they said has a place there — undo on the header's ↶ ↷, the sync state on its
           mark, the blockers in the Meldeleiste. */}
+      {uebenRequest && (
+        <Suspense fallback={null}>
+          <UebenPlayerOverlay start={uebenRequest.clip} onClose={closeUebenPlayer} onTry={linkScoped ? undefined : () => void openPractice()} />
+        </Suspense>
+      )}
       <Overlays toasts={!asLink} />
     </>
   )

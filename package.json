@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:ueben-site": "vite build --config vite.ueben-site.config.ts",
     "lint": "node scripts/lint-ratchet.mjs",
     "lint:update": "node scripts/lint-ratchet.mjs --update",
     "knip": "node scripts/knip-ratchet.mjs",

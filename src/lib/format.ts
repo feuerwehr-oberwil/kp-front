@@ -260,9 +260,8 @@ export function formatTime(date: Date, withSeconds = false): string {
   })
 }
 
-export function fillTemplate(template: string, values: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''))
-}
+// in its own pure module so the «Üben» site build can take it without the copy catalogue
+export { fillTemplate } from './template'
 
 // A trailing «4104 Oberwil BL»: a postal code and a town word after it (so a 4-digit house
 // number before the postal code, «Hauptstrasse 1001 4104 Oberwil», is not taken for one).

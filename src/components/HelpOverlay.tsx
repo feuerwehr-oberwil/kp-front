@@ -11,6 +11,9 @@ import { DEFAULT_HOURS_ROUNDING } from '../lib/attendanceHours'
 import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
 import { helpShows } from '../lib/helpDevice'
 import { pickActiveSection } from '../lib/scrollSpy'
+import { openUebenPlayer, uebenClipsOn } from '../lib/ueben/playerRequest'
+import { HELP_CLIPS } from '../lib/ueben/helpClips'
+import { Button } from './Button'
 
 // In-app capabilities/help overlay reached from the incident menu ("Funktionen &
 // Hilfe"). One scrollable column of feature sections with a sticky TOC + scroll-spy
@@ -120,6 +123,7 @@ export function HelpOverlay({ onClose }: { onClose: () => void }) {
       .map((sec) => ({ ...sec, blocks: sec.blocks.filter((b) => b.kind === 'intro' || helpShows(b.only, d)) }))
   }, [C.sections, phone, coarse, anyFine])
   const intro = getDeploymentConfig().identity?.helpIntro ?? C.introFallback
+  const clips = uebenClipsOn()
   const [query, setQuery] = useState('')
   // The help is long and gets opened WITH a question, not to be read. The filter narrows the
   // TOC and the sections themselves — on a phone the TOC is hidden (see .help-toc in app.css),
@@ -239,7 +243,15 @@ export function HelpOverlay({ onClose }: { onClose: () => void }) {
             )}
             {sections.map((s) => (
               <section key={s.id} id={`help-${s.id}`} className="help-sec">
-                <h3><Icon id={s.icon} />{mark(s.title, q, 'h')}</h3>
+                <h3>
+                  <Icon id={s.icon} />{mark(s.title, q, 'h')}
+                  {/* «Clip ansehen»: the section's clip in the «Üben» player, over this help */}
+                  {clips && HELP_CLIPS[s.id] && (
+                    <Button variant="quiet" className="help-clip" icon={<Icon id="play-circle" />} onClick={() => openUebenPlayer(HELP_CLIPS[s.id])}>
+                      {appConfig.copy.ueben.player.helpLink}
+                    </Button>
+                  )}
+                </h3>
                 {s.blocks.map((b, i) => {
                   switch (b.kind) {
                     case 'intro':

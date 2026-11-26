@@ -90,7 +90,7 @@ export interface WorkspaceTopBarProps {
   onOpenHistory: () => void
   onOpenObjectVisits: ((objectId?: string | null) => void) | undefined
   onOpenKarte: (() => void) | undefined
-  /** «Üben»: this device's practice Einsatz (App · openPractice); undefined = a link session */
+  /** «Üben»: the clip player or this device's practice Einsatz (App · onUeben); undefined = a link session */
   onUeben: (() => void) | undefined
   activeObjectId: string | undefined
   canEditMeta: boolean
