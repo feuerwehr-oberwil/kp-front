@@ -30,6 +30,9 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
       soundOff: 'Audio off',
       soundOn: 'Audio on',
       fullscreen: 'Schermo intero',
+      // «UT» in the bar: the clip's subtitles on or off (aria-label = the full word)
+      subtitles: 'Sottotitoli',
+      subtitlesShort: 'ST',
       seen: 'visto',
       allClips: 'Tutte le clip',
       loading: 'Caricamento clip …',

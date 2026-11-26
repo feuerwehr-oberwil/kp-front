@@ -43,6 +43,9 @@ export const uebenCopy = {
       soundOff: 'Ton aus',
       soundOn: 'Ton an',
       fullscreen: 'Vollbild',
+      // «UT» in the bar: the clip's subtitles on or off (aria-label = the full word)
+      subtitles: 'Untertitel',
+      subtitlesShort: 'UT',
       // the ✓ after a seen clip, for a screen reader
       seen: 'gesehen',
       // the phone's chapter/clip picker above the video

@@ -4,10 +4,10 @@ import { neighbours, parseManifest, segments, startClip, ManifestError, type Cli
 const manifest: ClipManifest = parseManifest({
   chapters: [
     { n: 1, title: 'Tafel', clips: [
-      { id: 'tafel-skizze', n: 1, title: 'Die Skizze', src: 'a.mp4', dur: 72, steps: [3, 20, 50] },
-      { id: 'tafel-seiten', n: 2, title: 'Seiten ausfüllen', src: 'b.mp4', dur: 73, steps: [2] },
+      { id: 'tafel-skizze', n: 1, title: 'Die Skizze', video: 'a.mp4', dur: 72, steps: [3, 20, 50] },
+      { id: 'tafel-seiten', n: 2, title: 'Seiten ausfüllen', video: 'b.mp4', dur: 73, steps: [2] },
     ] },
-    { n: 2, title: 'Trupps', clips: [{ id: 'trupps-anmelden', n: 1, title: 'Trupp anmelden', src: 'c.mp4', dur: 84, steps: [] }] },
+    { n: 2, title: 'Trupps', clips: [{ id: 'trupps-anmelden', n: 1, title: 'Trupp anmelden', video: 'c.mp4', dur: 84, steps: [] }] },
   ],
 })
 
@@ -32,6 +32,6 @@ describe('clips', () => {
 
   it('refuses a manifest with a missing field, naming where', () => {
     expect(() => parseManifest({ chapters: [{ n: 1, title: 'Tafel', clips: [{ id: 'x', n: 1, title: 'X', dur: 3, steps: [] }] }] }))
-      .toThrow(new ManifestError('chapters[0].clips[0].src: expected a string'))
+      .toThrow(new ManifestError('chapters[0].clips[0].video: expected a string'))
   })
 })

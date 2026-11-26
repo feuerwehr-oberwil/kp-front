@@ -68,6 +68,8 @@
 
 /* PHONE: one column that scrolls; the list folds into «Alle Clips» above the video */
 .phone .head { padding-inline: max(var(--sp-4), env(safe-area-inset-left)) max(var(--sp-4), env(safe-area-inset-right)); }
+.phone .head { flex-wrap: wrap; row-gap: var(--sp-2); }
+.phone .head > :is(a, button) { white-space: nowrap; }
 .phone .body { display: block; overflow-y: auto; }
 .phone .main { padding: var(--sp-3) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom)); }
 .phone .title { font-size: var(--fs-4); line-height: var(--lh-4); }

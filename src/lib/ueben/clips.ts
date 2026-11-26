@@ -1,9 +1,9 @@
-// «Üben» clips: the manifest the player reads (<base>/clips.json) and the pure helpers over it.
+// «Üben» clips: the catalogue the player reads (<base>/catalogue.json, format 1 – docs/ueben-clips.md)
+// and the pure helpers over it.
 //
-// The manifest is written by scripts/ueben-manifest.mjs from the recorder's clips.json files and
-// lives next to the videos (one folder: an R2 bucket in production, a local folder in dev –
-// vite.config · uebenClipsDev). `appConfig.ueben.clipsUrl` names that folder; empty = no clips,
-// and «Üben» opens the practice Einsatz directly, as it did before the player.
+// scripts/ueben-publish.mjs writes the catalogue next to the videos, one folder per app on the
+// shared Cloudflare Pages project (kp-ueben.pages.dev/<app>/). `appConfig.ueben.clipsUrl` names
+// that folder; empty = no clips, and «Üben» opens the practice Einsatz directly, as before the player.
 //
 // Pure module: no React, no DOM, so the site build (src/ueben-site) can bundle it too.
 
@@ -14,8 +14,10 @@ export interface Clip {
   ch: number
   n: number
   title: string
-  /** video path relative to the manifest's folder */
-  src: string
+  /** video path relative to the catalogue's folder */
+  video: string
+  /** German WebVTT subtitles (the step sentences), relative too */
+  vtt?: string
   /** poster still, relative too; absent = the video's first frame */
   poster?: string
   dur: number
@@ -45,7 +47,7 @@ const num = (v: unknown, at: string): number => {
   return v
 }
 
-/** Checks a fetched clips.json and returns it typed; throws ManifestError on the first bad field. */
+/** Checks a fetched catalogue.json and returns it typed; throws ManifestError on the first bad field. */
 export function parseManifest(raw: unknown): ClipManifest {
   if (!isRecord(raw) || !Array.isArray(raw.chapters)) throw new ManifestError('chapters: expected a list')
   const chapters = raw.chapters.map((c: unknown, ci): Chapter => {
@@ -63,7 +65,8 @@ export function parseManifest(raw: unknown): ClipManifest {
           ch: n,
           n: num(k.n, `${kat}.n`),
           title: str(k.title, `${kat}.title`),
-          src: str(k.src, `${kat}.src`),
+          video: str(k.video, `${kat}.video`),
+          vtt: k.vtt === undefined ? undefined : str(k.vtt, `${kat}.vtt`),
           poster: k.poster === undefined ? undefined : str(k.poster, `${kat}.poster`),
           dur: num(k.dur, `${kat}.dur`),
           steps: k.steps.map((t: unknown, ti) => num(t, `${kat}.steps[${ti}]`)),
@@ -74,10 +77,10 @@ export function parseManifest(raw: unknown): ClipManifest {
   return { chapters }
 }
 
-/** Fetches and checks `<base>/clips.json`. */
+/** Fetches and checks `<base>/catalogue.json`. */
 export async function loadManifest(base: string, fetchImpl: typeof fetch = fetch): Promise<ClipManifest> {
-  const res = await fetchImpl(`${base}/clips.json`, { cache: 'no-cache' })
-  if (!res.ok) throw new Error(`clips.json: HTTP ${res.status}`)
+  const res = await fetchImpl(`${base}/catalogue.json`, { cache: 'no-cache' })
+  if (!res.ok) throw new Error(`catalogue.json: HTTP ${res.status}`)
   return parseManifest(await res.json())
 }
 

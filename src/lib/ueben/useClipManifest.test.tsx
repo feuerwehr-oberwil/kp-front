@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useClipManifest } from './useClipManifest'
 
 const manifest = (title: string) => ({
-  chapters: [{ n: 1, title, clips: [{ id: `${title}-1`, n: 1, title: 'Eins', src: 'a.mp4', dur: 10, steps: [] }] }],
+  chapters: [{ n: 1, title, clips: [{ id: `${title}-1`, n: 1, title: 'Eins', video: 'a.mp4', dur: 10, steps: [] }] }],
 })
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -17,8 +17,8 @@ describe('useClipManifest', () => {
     const { result, rerender } = renderHook(({ base }) => useClipManifest(base, undefined, onStart), { initialProps: { base: '/old' } })
     rerender({ base: '/new' })
 
-    await act(async () => { replies.get('/new/clips.json')?.(Response.json(manifest('new'))) })
-    await act(async () => { replies.get('/old/clips.json')?.(Response.json(manifest('old'))) })
+    await act(async () => { replies.get('/new/catalogue.json')?.(Response.json(manifest('new'))) })
+    await act(async () => { replies.get('/old/catalogue.json')?.(Response.json(manifest('old'))) })
 
     await waitFor(() => expect(result.current.load.state).toBe('ready'))
     expect(onStart).toHaveBeenCalledTimes(1)

@@ -5,9 +5,9 @@
 // overlays, no copy catalogue beyond `appConfig.copy.ueben` (the site aliases appConfig).
 //
 // Left a list of the chapters, the open one with its clips (✓ = seen on this device, lib/ueben/seen);
-// right the clip: where it stands, its title, the video, OUR bar under it (no native controls –
-// they would cover the caption burned into the video), and the way on. The step sentences are not
-// shown: they are in the video. On a phone the list folds into «Alle Clips» above the video.
+// right the clip: where it stands, its title, the video, OUR bar under it (no native controls), and
+// the way on. The step sentences come as the clip's German WebVTT subtitles, on by default (owner
+// pick 26.11.2026); «UT» in the bar hides them. On a phone the list folds into «Alle Clips».
 
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
@@ -30,9 +30,11 @@ export type UebenTry = { onClick: () => void } | { href: string }
 const SPEEDS = [1, 1.25, 1.5] as const
 type Speed = (typeof SPEEDS)[number]
 
-export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
+export function UebenPlayer({ base, start, tryIt, onClose, brand, subtitles = true }: {
   /** the clips' folder (appConfig.ueben.clipsUrl) */
   base: string
+  /** subtitles shown at the start; false for clips with the caption burned in (KP Rück's) */
+  subtitles?: boolean
   /** the clip to open on (a help link); absent = where this device left off */
   start?: string
   /** absent where there is no practice Einsatz to go to (a link session) */
@@ -52,6 +54,7 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
   // the bar's speed and sound outlive a clip; the first clip waits for a tap, every picked one plays
   const [rate, setRate] = useState<Speed>(1)
   const [muted, setMuted] = useState(false)
+  const [subs, setSubs] = useState(subtitles)
   const [autoPlay, setAutoPlay] = useState(false)
   const { load, retry } = useClipManifest(base, start, (first) => { setClipId(first?.id); setOpenCh(first?.ch) })
 
@@ -142,7 +145,7 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
               </div>
             )}
             <ClipVideo key={clip.id} base={base} clip={clip} autoPlay={autoPlay}
-              rate={rate} onRate={setRate} muted={muted} onMuted={setMuted}
+              rate={rate} onRate={setRate} muted={muted} onMuted={setMuted} subs={subs} onSubs={setSubs}
               onSeen={() => setSeen((cur) => markSeen(cur, clip.id))} />
             <ClipNav manifest={manifest} clip={clip} onPick={pick} tryButton={tryButton('primary')} />
           </main>
@@ -174,7 +177,7 @@ function ClipNav({ manifest, clip, onPick, tryButton }: { manifest: ClipManifest
 }
 
 /** The video and our bar under it; keyed on the clip, so a new clip starts at 0. */
-function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, onSeen }: {
+function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, subs, onSubs, onSeen }: {
   base: string
   clip: Clip
   autoPlay: boolean
@@ -182,6 +185,8 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, onSeen 
   onRate: (r: Speed) => void
   muted: boolean
   onMuted: (m: boolean) => void
+  subs: boolean
+  onSubs: (on: boolean) => void
   onSeen: () => void
 }) {
   const C = appConfig.copy.ueben.player
@@ -220,7 +225,7 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, onSeen 
     <div className={s.stage}>
       <div className={s.frame} ref={frame}>
         <video
-          ref={videoRef} className={s.video} src={clipUrl(base, clip.src)}
+          ref={videoRef} className={s.video} src={clipUrl(base, clip.video)} crossOrigin="anonymous"
           poster={clip.poster ? clipUrl(base, clip.poster) : undefined}
           width={1180} height={820} playsInline preload="metadata" autoPlay={autoPlay}
           onClick={toggle}
@@ -231,7 +236,11 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, onSeen 
             if (reachedSeen(at, dur())) onSeen()
           }}
           onEnded={() => { setPlaying(false); onSeen() }}
-        />
+        >
+          {/* the track's mode follows «UT» on every render; set before the cues load, it holds */}
+          {clip.vtt && <track kind="subtitles" srcLang="de" src={clipUrl(base, clip.vtt)}
+            ref={(t) => { if (t) t.track.mode = subs ? 'showing' : 'hidden' }} />}
+        </video>
         <div className={s.bar}>
           <IconButton label={playing ? C.pause : C.play} variant="secondary" className={s.play} onClick={toggle}>
             <Icon id={playing ? 'pause' : 'play'} />
@@ -249,6 +258,7 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, onSeen 
           </div>
           <span className={s.time}>{clock(t)} / {clock(clip.dur)}</span>
           <Button variant="quiet" className={s.ctl} aria-label={`${C.speed} ${rate}×`} onClick={() => onRate(SPEEDS[(SPEEDS.indexOf(rate) + 1) % SPEEDS.length])}>{rate}×</Button>
+          {clip.vtt && <Button variant="quiet" className={s.ctl} aria-label={C.subtitles} aria-pressed={subs} onClick={() => onSubs(!subs)}>{C.subtitlesShort}</Button>}
           <IconButton label={muted ? C.soundOn : C.soundOff} onClick={() => onMuted(!muted)}><Icon id={muted ? 'sound-off' : 'sound'} /></IconButton>
           <IconButton label={C.fullscreen} onClick={fullscreen}><Icon id="fullscreen" /></IconButton>
         </div>
