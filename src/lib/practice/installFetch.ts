@@ -10,6 +10,7 @@
 // `/api/media/practice-…` URL: lib/mediaUrl · mediaSrc / thumbUrl resolve them to object URLs of
 // the stored files, which the fake registers there (localServer · registerStoredMedia).
 
+import { useEffect } from 'react'
 import type { PracticeContext } from './localServer'
 import { knownPracticeId, practiceTarget, retiredPracticeIds } from './practiceMode'
 
@@ -19,8 +20,11 @@ const answerPractice = async (req: Request, ctx: PracticeContext) => (await impo
 let installed = false
 let userId: string | null = null
 
-/** The signed-in account, for the audit events the fake stamps (App sets it). */
-export function setPracticeUser(id: string | null): void { userId = id }
+/** The signed-in account, for the audit events the fake stamps, as the server does. App calls it
+ *  with `user?.id ?? null` and it follows every sign-in and sign-out. */
+export function usePracticeUser(id: string | null): void {
+  useEffect(() => { userId = id }, [id])
+}
 
 function context(): PracticeContext | null {
   const id = knownPracticeId()

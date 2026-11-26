@@ -9,14 +9,16 @@
 // they would cover the caption burned into the video), and the way on. The step sentences are not
 // shown: they are in the video. On a phone the list folds into «Alle Clips» above the video.
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { Icon } from '../../lib/icons'
 import { cx } from '../../lib/cx'
 import { fillTemplate } from '../../lib/template'
 import { useIsPhone } from '../../lib/useIsPhone'
-import { allClips, clipNo, clipUrl, clock, loadManifest, neighbours, segments, startClip, type Clip, type ClipManifest } from '../../lib/ueben/clips'
+import { allClips, clipNo, clipUrl, clock, neighbours, segments, type Clip, type ClipManifest } from '../../lib/ueben/clips'
 import { markSeen, reachedSeen, readSeen } from '../../lib/ueben/seen'
+import { useClipManifest } from '../../lib/ueben/useClipManifest'
+import { useMediaPlayback } from '../../lib/useMediaPlayback'
 import { Button, IconButton } from '../Button'
 import { EmptyState } from '../EmptyState'
 import { ListCard, ListRow } from '../ListRow'
@@ -27,8 +29,6 @@ export type UebenTry = { onClick: () => void } | { href: string }
 
 const SPEEDS = [1, 1.25, 1.5] as const
 type Speed = (typeof SPEEDS)[number]
-
-type Load = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; manifest: ClipManifest }
 
 export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
   /** the clips' folder (appConfig.ueben.clipsUrl) */
@@ -44,8 +44,6 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
 }) {
   const C = appConfig.copy.ueben.player
   const phone = useIsPhone()
-  const [load, setLoad] = useState<Load>({ state: 'loading' })
-  const [attempt, setAttempt] = useState(0)
   const [seen, setSeen] = useState(readSeen)
   const [clipId, setClipId] = useState<string>()
   // the chapter the list has open: the clip's own, until another chapter's row is tapped
@@ -55,21 +53,7 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
   const [rate, setRate] = useState<Speed>(1)
   const [muted, setMuted] = useState(false)
   const [autoPlay, setAutoPlay] = useState(false)
-
-  useEffect(() => {
-    let live = true
-    loadManifest(base).then(
-      (manifest) => {
-        if (!live) return
-        setLoad({ state: 'ready', manifest })
-        const first = startClip(manifest, readSeen(), start)
-        setClipId(first?.id)
-        setOpenCh(first?.ch)
-      },
-      () => { if (live) setLoad({ state: 'failed' }) },
-    )
-    return () => { live = false }
-  }, [base, start, attempt])
+  const { load, retry } = useClipManifest(base, start, (first) => { setClipId(first?.id); setOpenCh(first?.ch) })
 
   const tryButton = (variant: 'secondary' | 'primary') => !tryIt ? null : 'href' in tryIt
     ? <a className={cx('ip-btn', variant === 'primary' && 'primary')} href={tryIt.href}>{C.tryIt}<Icon id="chevron" /></a>
@@ -93,7 +77,7 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
           {load.state === 'loading'
             ? <p className="ip-hint">{C.loading}</p>
             : <EmptyState icon="warn" title={C.failed}
-                action={<Button onClick={() => { setLoad({ state: 'loading' }); setAttempt((n) => n + 1) }}>{C.retry}</Button>} />}
+                action={<Button onClick={retry}>{C.retry}</Button>} />}
         </div>
       </div>
     )
@@ -201,21 +185,22 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, onSeen 
   onSeen: () => void
 }) {
   const C = appConfig.copy.ueben.player
-  const video = useRef<HTMLVideoElement>(null)
+  // the element follows the bar's speed and sound – a fresh one too, before it plays
+  const videoRef = useMediaPlayback<HTMLVideoElement>(rate, muted)
   const frame = useRef<HTMLDivElement>(null)
   const [playing, setPlaying] = useState(false)
   const [t, setT] = useState(0)
   const segs = segments(clip)
-  const dur = () => (video.current && Number.isFinite(video.current.duration) ? video.current.duration : clip.dur)
+  const dur = () => (videoRef.current && Number.isFinite(videoRef.current.duration) ? videoRef.current.duration : clip.dur)
 
   const toggle = () => {
-    const v = video.current
+    const v = videoRef.current
     if (!v) return
     if (v.paused) void v.play().catch(() => setPlaying(false))
     else v.pause()
   }
   const seek = (to: number) => {
-    const v = video.current
+    const v = videoRef.current
     if (!v) return
     v.currentTime = to
     setT(to)
@@ -224,26 +209,18 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, onSeen 
   // the frame (video + bar) goes full screen, so the bar stays; an iPhone only lets the video
   const fullscreen = () => {
     const f = frame.current
-    const v: (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null = video.current
+    const v: (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null = videoRef.current
     if (document.fullscreenElement) void document.exitFullscreen()
     else if (f?.requestFullscreen) void f.requestFullscreen()
     else v?.webkitEnterFullscreen?.()
   }
-
-  // the element follows the bar's speed and sound – a fresh one too, before it plays
-  useEffect(() => {
-    const v = video.current
-    if (!v) return
-    v.playbackRate = rate
-    v.muted = muted
-  }, [rate, muted])
 
   const now = segs.findIndex((g) => t < g.end)
   return (
     <div className={s.stage}>
       <div className={s.frame} ref={frame}>
         <video
-          ref={video} className={s.video} src={clipUrl(base, clip.src)}
+          ref={videoRef} className={s.video} src={clipUrl(base, clip.src)}
           poster={clip.poster ? clipUrl(base, clip.poster) : undefined}
           width={1180} height={820} playsInline preload="metadata" autoPlay={autoPlay}
           onClick={toggle}

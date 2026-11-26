@@ -60,7 +60,7 @@ import { HelpOverlay } from './components/HelpOverlay'
 import { installHoldTooltip } from './lib/holdTooltip'
 import { isPracticeIncident, practiceModeOn, setPracticeMode } from './lib/practice/practiceMode'
 import { openPracticeIncident } from './lib/practice/practiceSeed'
-import { setPracticeUser } from './lib/practice/installFetch'
+import { usePracticeUser } from './lib/practice/installFetch'
 import { closeUebenPlayer, openUebenPlayer, uebenClipsOn, useUebenPlayerRequest } from './lib/ueben/playerRequest'
 
 // Objektbesuche (/besuche…, docs/object-visits.md): its own lazy chunk — precached with the field
@@ -88,7 +88,7 @@ export default function App() {
 function IncidentApp() {
   const { user, logout, sessionExpired } = useAuth()
   // «Üben»: the fake stamps the account on audit events, as the server does
-  useEffect(() => setPracticeUser(user?.id ?? null), [user?.id])
+  usePracticeUser(user?.id ?? null)
   // «Üben»: the clip player's open request (lib/ueben/playerRequest) – mounted at the root, below
   const uebenRequest = useUebenPlayerRequest()
   const isEditor = user?.role === 'editor'
