@@ -41,7 +41,8 @@
 /* RIGHT: where, the title, the stage (video + bar), the way on */
 .main { min-height: 0; display: flex; flex-direction: column; padding: var(--sp-4) var(--sp-6) calc(var(--sp-4) + env(safe-area-inset-bottom)); }
 .where { margin: 0; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
-.title { margin: 0 0 var(--sp-3); font: var(--fw-heavy) var(--fs-5)/var(--lh-5) var(--body); letter-spacing: -.01em; }
+/* 24 px to the video: at 12 the video sat tight on the head (Manuel's review, 26.11.2026) */
+.title { margin: 0 0 var(--sp-5); font: var(--fw-heavy) var(--fs-5)/var(--lh-5) var(--body); letter-spacing: -.01em; }
 .titleNo { font-family: var(--mono); color: var(--accent); margin-right: var(--sp-3); }
 
 /* the stage takes the room that is left; the frame is as wide as the video fits it, bar included */
