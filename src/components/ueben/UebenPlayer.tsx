@@ -6,7 +6,7 @@
 //
 // Left a list of the chapters, the open one with its clips (✓ = seen on this device, lib/ueben/seen);
 // right the clip: where it stands, its title, the video, OUR bar under it (no native controls), and
-// the way on. The step sentences come as the clip's German WebVTT subtitles, off at the start
+// the way on. The step sentences come as the clip's German WebVTT subtitles, drawn by us (useCueLine), off at the start
 // (Manuel's review, 26.11.2026); «UT» in the bar shows them. On a phone the list folds into «Alle Clips».
 
 import { Fragment, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -18,6 +18,7 @@ import { useIsPhone, useMediaQuery } from '../../lib/useIsPhone'
 import { allClips, clipNo, clipUrl, clock, neighbours, segments, type Clip, type ClipManifest } from '../../lib/ueben/clips'
 import { markSeen, reachedSeen, readSeen } from '../../lib/ueben/seen'
 import { useClipManifest } from '../../lib/ueben/useClipManifest'
+import { cueParts, useCueLine } from '../../lib/ueben/useCueLine'
 import { useMediaPlayback } from '../../lib/useMediaPlayback'
 import { Button, IconButton } from '../Button'
 import { EmptyState } from '../EmptyState'
@@ -200,6 +201,7 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, subs, o
   const frame = useRef<HTMLDivElement>(null)
   const [playing, setPlaying] = useState(false)
   const [t, setT] = useState(0)
+  const [trackRef, cue] = useCueLine(subs)
   const segs = segments(clip)
   const dur = () => (videoRef.current && Number.isFinite(videoRef.current.duration) ? videoRef.current.duration : clip.dur)
 
@@ -246,10 +248,10 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, subs, o
           }}
           onEnded={() => { setPlaying(false); onSeen() }}
         >
-          {/* the track's mode follows «UT» on every render; set before the cues load, it holds */}
-          {clip.vtt && <track kind="subtitles" srcLang="de" src={clipUrl(base, clip.vtt)}
-            ref={(t) => { if (t) t.track.mode = subs ? 'showing' : 'hidden' }} />}
+          {/* read by useCueLine; we draw its line (.cue) – the browser never paints a cue */}
+          {clip.vtt && <track ref={trackRef} kind="subtitles" srcLang="de" src={clipUrl(base, clip.vtt)} />}
         </video>
+        {cue && <p className={s.cue}>{cueParts(cue).map((p, i) => p.bold ? <b key={i}>{p.text}</b> : <Fragment key={i}>{p.text}</Fragment>)}</p>}
         <div className={s.bar}>
           <IconButton label={playing ? C.pause : C.play} variant="secondary" className={s.play} onClick={toggle}>
             <Icon id={playing ? 'pause' : 'play'} />

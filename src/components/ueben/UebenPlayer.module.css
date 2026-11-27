@@ -47,11 +47,14 @@
 
 /* the stage takes the room that is left; the frame is as wide as the video fits it, bar included */
 .stage { flex: 1 1 auto; min-height: 0; container-type: size; display: flex; justify-content: center; }
-.frame { --bar-h: 56px; width: min(100cqw, (100cqh - var(--bar-h)) * var(--aspect)); display: flex; flex-direction: column; }
+.frame { --bar-h: 56px; position: relative; width: min(100cqw, (100cqh - var(--bar-h)) * var(--aspect)); display: flex; flex-direction: column; }
 .video { display: block; width: 100%; height: auto; aspect-ratio: var(--aspect); background: #000; border-radius: var(--r-surface); cursor: pointer; }
 .frame:fullscreen { width: 100%; background: var(--surface); }
 .frame:fullscreen .video { flex: 1; min-height: 0; height: auto; border-radius: 0; object-fit: contain; }
 
+/* the subtitle line (useCueLine): over the video's lower edge, centred, never over the bar */
+.cue { position: absolute; left: 50%; bottom: calc(var(--bar-h) + var(--sp-3)); transform: translateX(-50%); width: max-content; max-width: 90%; margin: 0; padding: 2px 8px; background: rgb(0 0 0 / .78); color: #fff; font-weight: var(--fw-medium); font-size: var(--fs-4); line-height: var(--lh-4); text-align: center; text-wrap: balance; pointer-events: none; }
+.cue b { font-weight: var(--fw-bold); }
 .bar { flex: none; height: var(--bar-h); display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-1); }
 .play { flex: none; }
 /* the steps: one segment per caption, as long as it lasts; the button is the whole bar's height */
@@ -92,3 +95,5 @@
 .picker { margin-bottom: var(--sp-3); }
 .pickerCount { margin-left: auto; font-family: var(--mono); color: var(--ink-dim); }
 .pickerList { margin-top: var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-surface); background: var(--surface); }
+/* a phone's video is narrow: the line one step smaller */
+@media (max-width: 600px) { .cue { font-size: var(--fs-2); line-height: var(--lh-2); } }
