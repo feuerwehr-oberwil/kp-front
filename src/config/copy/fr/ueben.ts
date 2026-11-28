@@ -34,7 +34,6 @@ export const uebenCopy: Localizable<Pick<Copy, 'ueben'>> = {
       subtitles: 'Sous-titres',
       subtitlesShort: 'ST',
       seen: 'vu',
-      allClips: 'Tous les clips',
       loading: 'Chargement des clips …',
       failed: 'Les clips sont inaccessibles pour le moment.',
       retry: 'Réessayer',

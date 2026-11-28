@@ -7,7 +7,10 @@
 // Left a list of the chapters, the open one with its clips (✓ = seen on this device, lib/ueben/seen);
 // right the clip: where it stands, its title, the video, OUR bar under it (no native controls), and
 // the way on. The step sentences come as the clip's German WebVTT subtitles, drawn by us (useCueLine), off at the start
-// (Manuel's review, 26.11.2026); «UT» in the bar shows them. On a phone the list folds into «Alle Clips».
+// (Manuel's review, 26.11.2026); «UT» in the bar shows them. Over the list a search finds a clip by
+// its title or by what is said in it (clipSearch) and plays it from that sentence (owner pick 5C,
+// 28.11.2026). On a phone the list follows the clip, ▶ goes full screen and turns the video sideways,
+// and held upright the page says so (owner pick 4B).
 
 import { Fragment, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
@@ -19,10 +22,14 @@ import { allClips, clipNo, clipUrl, clock, neighbours, segments, type Clip, type
 import { markSeen, reachedSeen, readSeen } from '../../lib/ueben/seen'
 import { useClipManifest } from '../../lib/ueben/useClipManifest'
 import { cueParts, useCueLine } from '../../lib/ueben/useCueLine'
+import { searchClips } from '../../lib/ueben/clipSearch'
+import { useClipTexts } from '../../lib/ueben/useClipTexts'
 import { useMediaPlayback } from '../../lib/useMediaPlayback'
+import { scrollBehavior } from '../../lib/reducedMotion'
 import { Button, IconButton } from '../Button'
 import { EmptyState } from '../EmptyState'
 import { ListCard, ListRow } from '../ListRow'
+import { SearchField } from '../SearchField'
 import s from './UebenPlayer.module.css'
 
 /** «Selbst ausprobieren»: the app opens its practice Einsatz, the site links to the demo's. */
@@ -51,7 +58,13 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
   const [clipId, setClipId] = useState<string>()
   // the chapter the list has open: the clip's own, until another chapter's row is tapped
   const [openCh, setOpenCh] = useState<number>()
-  const [listOpen, setListOpen] = useState(false)
+  // the search over the list; a hit starts its clip at `startAt`, and `jump` remounts the video
+  // so a second hit in the same clip seeks too
+  const [query, setQuery] = useState('')
+  const [searched, setSearched] = useState(false)
+  const [startAt, setStartAt] = useState(0)
+  const [jump, setJump] = useState(0)
+  const bodyRef = useRef<HTMLDivElement>(null)
   // the bar's speed and sound outlive a clip; the first clip waits for a tap, every picked one plays
   const [rate, setRate] = useState<Speed>(1)
   const [muted, setMuted] = useState(false)
@@ -61,6 +74,9 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
   const [aspect, setAspect] = useState(1180 / 820)
   const [autoPlay, setAutoPlay] = useState(false)
   const { load, retry } = useClipManifest(base, start, (first) => { setClipId(first?.id); setOpenCh(first?.ch) })
+  const texts = useClipTexts(base, load.state === 'ready' ? load.manifest : undefined, searched)
+  // held upright, a phone shows the tablet's video at a third of its size: the page says to turn it
+  const upright = useMediaQuery('(orientation: portrait)')
 
   const tryButton = (variant: 'secondary' | 'primary') => !tryIt ? null : 'href' in tryIt
     ? <a className={cx('ip-btn', variant === 'primary' && 'primary')} href={tryIt.href}>{C.tryIt}<Icon id="chevron" /></a>
@@ -94,7 +110,12 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
   const all = allClips(manifest)
   const clip = all.find((c) => c.id === clipId) ?? all[0]
   const chapter = manifest.chapters.find((c) => c.n === clip?.ch)
-  const pick = (c: Clip) => { setClipId(c.id); setOpenCh(c.ch); setListOpen(false); setAutoPlay(true) }
+  // a phone does not start the picked clip: its ▶ is the tap that may go full screen and sideways,
+  // so the page goes back up to the video instead
+  const pick = (c: Clip, at = 0) => {
+    setClipId(c.id); setOpenCh(c.ch); setStartAt(at); setJump((n) => n + 1); setAutoPlay(!phone)
+    if (phone) bodyRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() })
+  }
   const seenCount = all.filter((c) => seen.has(c.id)).length
 
   const list = (
@@ -111,11 +132,14 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
               aria-expanded={open} onClick={() => setOpenCh(open ? undefined : ch.n)}
             />
             {open && ch.clips.map((c) => (
-              <ListRow key={c.id} className={s.clipRow} on={c.id === clip?.id} chevron={false}
-                lead={<span className={s.clipNo}>{clipNo(c)}</span>} title={c.title}
-                end={seen.has(c.id) ? <span className={s.tick} aria-label={C.seen}><Icon id="check" /></span> : clock(c.dur)}
-                onClick={() => pick(c)}
-              />
+              <Fragment key={c.id}>
+                {ch.sections?.filter((x) => x.from === c.n).map((x) => <h4 key={x.title} className={s.section}>{x.title}</h4>)}
+                <ListRow className={s.clipRow} on={c.id === clip?.id} chevron={false}
+                  lead={<span className={s.clipNo}>{clipNo(c)}</span>} title={c.title}
+                  end={seen.has(c.id) ? <span className={s.tick} aria-label={C.seen}><Icon id="check" /></span> : clock(c.dur)}
+                  onClick={() => pick(c)}
+                />
+              </Fragment>
             ))}
           </Fragment>
         )
@@ -131,27 +155,44 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
     </div>
   )
 
+  const hits = searchClips(manifest, texts, query)
+  const search = (
+    <div className={s.search}>
+      <SearchField value={query} onChange={(v) => { setQuery(v); setSearched(true) }} onFocus={() => setSearched(true)}
+        clearLabel={C.searchClear} placeholder={C.search} aria-label={C.search} />
+    </div>
+  )
+  const found = (
+    <ListCard look="rail" className={s.list}>
+      {hits.length === 0 && <p className={cx('ip-hint', s.none)}>{C.searchNone}</p>}
+      {hits.map((h) => (
+        <ListRow key={h.clip.id} className={s.hit} chevron={false}
+          lead={<span className={s.clipNo}>{clipNo(h.clip)}</span>}
+          title={h.clip.title}
+          sub={h.cue && <Marked text={h.cue} query={query} />}
+          end={<span className={s.hitAt}><Icon id="play" />{clock(h.at)}</span>}
+          onClick={() => pick(h.clip, h.at)}
+        />
+      ))}
+    </ListCard>
+  )
+  const browse = <>{summary}{search}{query.trim() ? found : list}</>
+
   return (
     <div className={cx(s.player, phone && s.phone)}>
       {head}
-      <div className={s.body}>
-        {!phone && <aside className={s.aside}>{summary}{list}</aside>}
+      <div className={s.body} ref={bodyRef}>
+        {!phone && <aside className={s.aside}>{browse}</aside>}
         {clip && chapter && (
           <main className={s.main}>
             <p className={s.where}>{fillTemplate(C.where, { ch: chapter.n, chapters: manifest.chapters.length, chapter: chapter.title, n: clip.n, clips: chapter.clips.length })}</p>
             <h1 className={s.title}><span className={s.titleNo}>{clipNo(clip)}</span>{clip.title}</h1>
-            {phone && (
-              <div className={s.picker}>
-                <Button block onClick={() => setListOpen((o) => !o)} aria-expanded={listOpen}>
-                  {C.allClips}<span className={s.pickerCount}>{seenCount}/{all.length}</span><Icon id={listOpen ? 'chevron-up' : 'chevron-down'} />
-                </Button>
-                {listOpen && <div className={s.pickerList}>{summary}{list}</div>}
-              </div>
-            )}
-            <ClipVideo key={clip.id} base={base} clip={clip} autoPlay={autoPlay}
+            <ClipVideo key={`${clip.id}:${jump}`} base={base} clip={clip} autoPlay={autoPlay} startAt={startAt} phone={phone}
               rate={rate} onRate={setRate} muted={muted} onMuted={setMuted} subs={subs} onSubs={setSubs} aspect={aspect} onAspect={setAspect}
               onSeen={() => setSeen((cur) => markSeen(cur, clip.id))} />
+            {phone && upright && <p className={s.turn}><Icon id="rotate" />{C.turn}</p>}
             <ClipNav manifest={manifest} clip={clip} onPick={pick} tryButton={tryButton('primary')} />
+            {phone && <div className={s.browse}>{browse}</div>}
           </main>
         )}
       </div>
@@ -180,11 +221,36 @@ function ClipNav({ manifest, clip, onPick, tryButton }: { manifest: ClipManifest
   )
 }
 
-/** The video and our bar under it; keyed on the clip, so a new clip starts at 0. */
-function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, subs, onSubs, aspect, onAspect, onSeen }: {
+/** A search hit's sentence with the query's words marked – literal and case-insensitive; a hit
+ *  found only through the umlaut folding (lib/search · fold) shows unmarked. */
+function Marked({ text, query }: { text: string; query: string }) {
+  const words = query.trim().split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  if (!words.length) return text
+  const parts = text.split(new RegExp(`(${words.join('|')})`, 'gi'))
+  return parts.map((p, i) => (i % 2 ? <mark key={i} className={s.mark}>{p}</mark> : <Fragment key={i}>{p}</Fragment>))
+}
+
+/** Full screen for the frame (video + our bar), turned sideways where the browser lets a page do
+ *  that (Android); an iPhone only lets the video itself go full screen, and turns it with the phone. */
+function enterFullscreen(frame: HTMLDivElement | null, video: (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null) {
+  if (frame?.requestFullscreen) {
+    void frame.requestFullscreen().then(() => {
+      // ScreenOrientation.lock is missing from TS's lib on purpose (not in every browser)
+      const o = screen.orientation as ScreenOrientation & { lock?: (to: 'landscape') => Promise<void> }
+      return o.lock?.('landscape')
+    }).catch(() => { /* no full screen or no turning here – the video still plays */ })
+  } else video?.webkitEnterFullscreen?.()
+}
+
+/** The video and our bar under it; keyed on the clip (and each search jump), so it starts fresh at
+ *  `startAt`. On a phone (`phone`) ▶ from the start goes full screen, sideways. */
+function ClipVideo({ base, clip, autoPlay, startAt, phone, rate, onRate, muted, onMuted, subs, onSubs, aspect, onAspect, onSeen }: {
   base: string
   clip: Clip
   autoPlay: boolean
+  /** seconds to start at – a search hit's sentence */
+  startAt: number
+  phone: boolean
   rate: Speed
   onRate: (r: Speed) => void
   muted: boolean
@@ -208,8 +274,10 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, subs, o
   const toggle = () => {
     const v = videoRef.current
     if (!v) return
-    if (v.paused) void v.play().catch(() => setPlaying(false))
-    else v.pause()
+    if (v.paused) {
+      if (phone && !document.fullscreenElement) enterFullscreen(frame.current, v)
+      void v.play().catch(() => setPlaying(false))
+    } else v.pause()
   }
   const seek = (to: number) => {
     const v = videoRef.current
@@ -220,11 +288,8 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, subs, o
   }
   // the frame (video + bar) goes full screen, so the bar stays; an iPhone only lets the video
   const fullscreen = () => {
-    const f = frame.current
-    const v: (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null = videoRef.current
     if (document.fullscreenElement) void document.exitFullscreen()
-    else if (f?.requestFullscreen) void f.requestFullscreen()
-    else v?.webkitEnterFullscreen?.()
+    else enterFullscreen(frame.current, videoRef.current)
   }
 
   const now = segs.findIndex((g) => t < g.end)
@@ -239,6 +304,7 @@ function ClipVideo({ base, clip, autoPlay, rate, onRate, muted, onMuted, subs, o
           onLoadedMetadata={(e) => {
             const v = e.currentTarget
             if (v.videoWidth && v.videoHeight) onAspect(v.videoWidth / v.videoHeight)
+            if (startAt > 0) { v.currentTime = startAt; setT(startAt) }
           }}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
           onTimeUpdate={(e) => {

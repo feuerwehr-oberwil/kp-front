@@ -24,9 +24,19 @@ export interface Clip {
   steps: number[]
 }
 
+/** A heading inside a long chapter (owner pick 28.11.2026: «Die Startseite» keeps its name and
+ *  numbers – the narration refers to them – and gets headed groups instead of a split). */
+export interface Section {
+  title: string
+  /** the `n` of the clip it starts at */
+  from: number
+}
+
 export interface Chapter {
   n: number
   title: string
+  /** absent = no headings */
+  sections?: Section[]
   clips: Clip[]
 }
 
@@ -54,9 +64,15 @@ export function parseManifest(raw: unknown): ClipManifest {
     const at = `chapters[${ci}]`
     if (!isRecord(c) || !Array.isArray(c.clips)) throw new ManifestError(`${at}.clips: expected a list`)
     const n = num(c.n, `${at}.n`)
+    if (c.sections !== undefined && !Array.isArray(c.sections)) throw new ManifestError(`${at}.sections: expected a list`)
     return {
       n,
       title: str(c.title, `${at}.title`),
+      sections: c.sections?.map((x: unknown, si): Section => {
+        const sat = `${at}.sections[${si}]`
+        if (!isRecord(x)) throw new ManifestError(`${sat}: expected an object`)
+        return { title: str(x.title, `${sat}.title`), from: num(x.from, `${sat}.from`) }
+      }),
       clips: c.clips.map((k: unknown, ki): Clip => {
         const kat = `${at}.clips[${ki}]`
         if (!isRecord(k) || !Array.isArray(k.steps)) throw new ManifestError(`${kat}.steps: expected a list`)

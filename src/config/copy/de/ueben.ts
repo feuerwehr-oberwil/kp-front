@@ -48,8 +48,12 @@ export const uebenCopy = {
       subtitlesShort: 'UT',
       // the ✓ after a seen clip, for a screen reader
       seen: 'gesehen',
-      // the phone's chapter/clip picker above the video
-      allClips: 'Alle Clips',
+      // the search over the list (clipSearch): titles and what is said in the clips
+      search: 'In den Clips suchen',
+      searchClear: 'Suche leeren',
+      searchNone: 'Kein Clip sagt das.',
+      // a phone held upright, under the video: the clips show a tablet
+      turn: 'Handy quer halten – die Clips zeigen das Tablet und sind hochkant zu klein.',
       loading: 'Clips werden geladen …',
       failed: 'Die Clips sind gerade nicht erreichbar.',
       retry: 'Nochmals versuchen',

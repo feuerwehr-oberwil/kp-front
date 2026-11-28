@@ -12,6 +12,13 @@ const manifest: ClipManifest = parseManifest({
 })
 
 describe('clips', () => {
+  it('reads a chapter\'s optional section headings', () => {
+    const m = parseManifest({ chapters: [{ n: 1, title: 'Start', sections: [{ title: 'Erste Schritte', from: 1 }], clips: [] }] })
+    expect(m.chapters[0].sections).toEqual([{ title: 'Erste Schritte', from: 1 }])
+    expect(manifest.chapters[0].sections).toBeUndefined()
+    expect(() => parseManifest({ chapters: [{ n: 1, title: 'Start', sections: [{ title: 'X' }], clips: [] }] })).toThrow(ManifestError)
+  })
+
   it('opens on the wanted clip, then its chapter for a merged-away id, then the first unseen one', () => {
     const seen = new Set(['tafel-skizze'])
     expect(startClip(manifest, seen, 'trupps-anmelden')?.id).toBe('trupps-anmelden')
