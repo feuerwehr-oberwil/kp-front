@@ -25,9 +25,12 @@ describe('clips', () => {
     expect(neighbours(manifest, 'trupps-anmelden').next).toBeUndefined()
   })
 
-  it('cuts the bar at each caption, the intro belonging to the first step', () => {
-    expect(segments(manifest.chapters[0].clips[0])).toEqual([{ start: 0, end: 20 }, { start: 20, end: 50 }, { start: 50, end: 72 }])
+  it('cuts the bar at the end of the intro and at each caption', () => {
+    // the intro (0–3 s) is its own segment, so the first caption gets a mark
+    expect(segments(manifest.chapters[0].clips[0])).toEqual([{ start: 0, end: 3 }, { start: 3, end: 20 }, { start: 20, end: 50 }, { start: 50, end: 72 }])
     expect(segments(manifest.chapters[1].clips[0])).toEqual([{ start: 0, end: 84 }])
+    // a caption right at the start opens the bar – no sliver of an intro
+    expect(segments({ steps: [0.4, 10], dur: 30 })).toEqual([{ start: 0, end: 10 }, { start: 10, end: 30 }])
   })
 
   it('refuses a manifest with a missing field, naming where', () => {

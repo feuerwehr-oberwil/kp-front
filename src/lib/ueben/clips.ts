@@ -109,10 +109,12 @@ export function neighbours(m: ClipManifest, id: string): { prev?: Clip; next?: C
   return i < 0 ? {} : { prev: all[i - 1], next: all[i + 1] }
 }
 
-/** The step bar's segments: step i runs from its caption to the next one; the first one from 0,
- *  so the intro before the first caption belongs to it. A clip without steps is one segment. */
+/** The step bar's segments: the intro card before the first caption is a segment of its own, then
+ *  step i runs from its caption to the next one – so the first caption gets its mark too (reviewer
+ *  28.11.2026: Rück 9.5 / 10.2 «Kapitelmarke fehlt»). A first caption within 1 s of the start opens
+ *  the bar itself (no sliver of an intro). A clip without steps is one segment. */
 export function segments(clip: Pick<Clip, 'steps' | 'dur'>): { start: number; end: number }[] {
-  const starts = clip.steps.length ? [0, ...clip.steps.slice(1)] : [0]
+  const starts = [0, ...clip.steps.filter((t) => t > 1)]
   return starts.map((start, i) => ({ start, end: starts[i + 1] ?? clip.dur }))
 }
 
