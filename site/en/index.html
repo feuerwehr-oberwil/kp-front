@@ -236,7 +236,7 @@
         "height": 937
       },
       "inLanguage": "en",
-      "dateModified": "2026-11-27",
+      "dateModified": "2026-11-28",
       "isPartOf": {
         "@id": "https://kp-front.ch/#website"
       },
@@ -943,9 +943,12 @@
         if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
       });
     }, { rootMargin: '0px 0px -60px' });
-    els.forEach(function (el) {
+    // Read every position before the first class change: a read after each write forces a
+    // fresh layout per element (forced reflow).
+    var tops = Array.prototype.map.call(els, function (el) { return el.getBoundingClientRect().top; });
+    els.forEach(function (el, i) {
       el.classList.add('reveal');
-      if (el.getBoundingClientRect().top < innerHeight * 0.9) el.classList.add('in');
+      if (tops[i] < innerHeight * 0.9) el.classList.add('in');
       else io.observe(el);
     });
   }
