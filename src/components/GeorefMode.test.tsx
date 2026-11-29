@@ -228,8 +228,8 @@ describe('the cross popover’s «Punkt entfernen»', () => {
     await waitFor(() => expect(georefSnapshot().pairs).toHaveLength(1))
   })
 
-  it('removes at once on an Einsatz binding (↶ takes it back)', () => {
-    start('incident:b1')
+  it.each(['incident:b1', 'admin:review-1'])('removes at once on an Einsatz binding (↶) and in the admin draft (%s)', (key) => {
+    start(key)
     removeFirst()
     expect(confirmDialog).not.toHaveBeenCalled()
     expect(georefSnapshot().slots).toHaveLength(1)

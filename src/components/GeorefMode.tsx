@@ -13,6 +13,7 @@ import { confirmDialog } from '../lib/ui'
 import { beginTap, endGeorefMode, georefDispatch, georefLamp, georefOnPlan, georefOpenHint, georefPairIndex, georefPhoneTargetPoint, georefSnapshot, peekGeorefPhoneTarget, georefOpenCount, georefPlacing, georefSideCount, georefSlotLabel, GEOREF_TAP_SLOP_PX, isPlacingTap, placeGeorefPhoneTarget, registerGeorefPhoneTarget, trackTap, useGeorefEscape, useGeorefMode, type GeorefModeState, type GeorefSide, type TapGesture } from '../lib/georefMode'
 import { approvedUntouched, fitSimilarity, hasAutoPairs, residualClaim } from '../lib/georef'
 import { incidentBindingApproved, isIncidentGeorefKey } from '../lib/incidentPlanBindings'
+import { isAdminGeorefKey } from '../lib/adminGeorefSink'
 import { useIsPhone } from '../lib/useIsPhone'
 import { SheetGrab, useSwipeDismiss } from '../lib/overlays'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
@@ -640,16 +641,17 @@ async function clearGeorefPoints() {
   if (ok) georefDispatch({ type: 'clear' })
 }
 
-/** «Punkt entfernen» in the cross's popover — the same guard as `clearGeorefPoints`, for one
- *  pair: an Einsatz's own binding acts at once (↶ takes it back), a station sheet's points save to
- *  the station for every Einsatz, so a removal that changes them asks first. A dangling half is
- *  not stored anywhere – it goes at once. */
+/** «Punkt entfernen» in the cross's popover — the guard of `clearGeorefPoints`, for one pair: an
+ *  Einsatz's own binding acts at once (↶ takes it back), a station sheet's points save to the
+ *  station for every Einsatz, so a removal that changes them asks first. A dangling half is not
+ *  stored anywhere, and the admin's editor is a draft – both go at once. */
 async function removeGeorefPoint(idx: number) {
   const C = appConfig.copy.whiteboard.georef
   const { storageKey: key, slots } = georefSnapshot()
   const slot = slots[idx]
   if (!slot) return
-  if (!key || isIncidentGeorefKey(key) || !slot.plan || !slot.map) { georefDispatch({ type: 'remove', idx }); return }
+  // the admin's plan editor holds a DRAFT until «Ausrichtung freigeben» (adminGeorefSink): no ask there
+  if (!key || isIncidentGeorefKey(key) || isAdminGeorefKey(key) || !slot.plan || !slot.map) { georefDispatch({ type: 'remove', idx }); return }
   const ok = await confirmDialog({
     title: fillTemplate(C.removePointTitle, { n: georefSlotLabel(slots, idx) }),
     message: C.removePointBody,
