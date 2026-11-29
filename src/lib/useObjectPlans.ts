@@ -231,8 +231,10 @@ export function useObjectPlans(
   onActivePlan: (planId: string) => void,
   /** the synced picked-object id from the workspace blob (undefined → auto-surface). */
   pickedObjectId: string | undefined,
-  /** persist a new pick (or undefined to reset) into the synced workspace blob. */
-  onPick: (objectId: string | undefined) => void,
+  /** persist a new pick (or undefined to reset) into the synced workspace blob. A ↶ / ↷ passes
+   *  `guard`: the saved pick it was made against, which a merge must still find on the server
+   *  (WorkspaceSync · expectOnMerge) – a plain pick passes none. */
+  onPick: (objectId: string | undefined, guard?: { expected: string | undefined }) => void,
   /** when given, module sheets bind to their exact dataset revision + approved fit */
   bindingOpts?: PlanBindingOptions,
   /** the Einsatz's ↶ timeline: a pick and «Automatisch: nächstes Objekt» are one step each */
@@ -455,8 +457,9 @@ export function useObjectPlans(
     if (manualObject?.id === pickedObjectId) return
     let alive = true
     getObjectResilient(pickedObjectId) // offline → falls back to the IDB-cached object
-      .then((obj) => { if (alive) setManualObject({ id: obj.id, name: obj.name, address: obj.address, ...buildPlanInfo(obj.plans) }) })
-      // …but plans the picker already handed over for this very object stay (switchObject)
+      // …but plans the picker handed over for this very object meanwhile stay (switchObject): the
+      // load may answer from an older cache, or fail
+      .then((obj) => { if (alive) setManualObject((held) => (held?.id === pickedObjectId ? held : { id: obj.id, name: obj.name, address: obj.address, ...buildPlanInfo(obj.plans) })) })
       .catch(() => { if (alive) setManualObject((held) => (held?.id === pickedObjectId ? held : null)) })
       .finally(() => { if (alive) setManualSettledFor(pickedObjectId) })
     return () => { alive = false }
@@ -480,11 +483,11 @@ export function useObjectPlans(
     const firstModule = sortPlanModuleIds(moduleCatalogue(), Object.keys(obj.plans))[0]
     if (firstModule) onActivePlan(firstModule)
   }, [onActivePlan])
-  const showObject = useCallback((target: ShownObject) => {
+  const showObject = useCallback((target: ShownObject, guard?: { expected: string | undefined }) => {
     // a bare id clears what is shown: the object just taken back must not stay up while it loads
     setManualObject(typeof target === 'string' ? null : target)
     const id = shownId(target) ?? undefined
-    onPick(id)
+    onPick(id, guard)
     pickedRef.current = id
     if (target && typeof target !== 'string') jumpToFirstModule(target)
   }, [jumpToFirstModule, onPick])
@@ -493,15 +496,16 @@ export function useObjectPlans(
     // pick can be in the blob while its plans still load here (Sol review r1)
     const savedId = pickedRef.current ?? null
     if (savedId === (next?.id ?? null)) {
-      // the saved pick again: no step – but its plans, where this device had not loaded them yet
-      if (next && manualRef.current?.id !== next.id) { setManualObject(next); jumpToFirstModule(next) }
+      // the saved pick again: no synced write and no step – but the picker's fresh plans and the
+      // jump to the first module, as every explicit pick
+      if (next) { setManualObject(next); jumpToFirstModule(next) }
       return
     }
     const before: ShownObject = savedId && manualRef.current?.id !== savedId ? savedId : manualRef.current
     showObject(next)
     const step = (from: ShownObject, to: ShownObject) => () => {
       if ((pickedRef.current ?? null) !== shownId(from)) return false
-      showObject(to)
+      showObject(to, { expected: shownId(from) ?? undefined })
       return true
     }
     history?.push({

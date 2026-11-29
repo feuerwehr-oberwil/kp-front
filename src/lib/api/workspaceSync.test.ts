@@ -589,3 +589,35 @@ describe('WorkspaceSync · a flush asked for while a failing attempt is in fligh
     sync.dispose()
   })
 })
+
+// Review of #893: the ↶ of an object switch writes the pick GUARDED (expectOnMerge). When the
+// server moved on to another device's pick, the 409 merge keeps that pick – and a plain edit
+// afterwards is last-writer-wins again.
+describe('WorkspaceSync · expectOnMerge', () => {
+  it('a 409 keeps the server\'s newer pick over a guarded write', async () => {
+    getWorkspace.mockResolvedValueOnce({ workspace: { pickedObjectId: 'B' }, workspace_rev: 7 })
+      .mockResolvedValueOnce({ workspace: { pickedObjectId: 'C' }, workspace_rev: 9 })
+    putWorkspace.mockRejectedValueOnce(new ApiError(409, 'stale')).mockResolvedValueOnce({ workspace: null, workspace_rev: 10 })
+    const sync = new WorkspaceSync('i1', { debounceMs: 0 })
+    await sync.init()
+    sync.expectOnMerge('pickedObjectId', { expected: 'B' })
+    sync.save({ pickedObjectId: 'A' })
+    await sync.flush()
+    expect(putWorkspace.mock.calls[1][1]).toMatchObject({ pickedObjectId: 'C' })
+    sync.dispose()
+  })
+
+  it('a plain write clears the guard: last-writer-wins', async () => {
+    getWorkspace.mockResolvedValueOnce({ workspace: { pickedObjectId: 'B' }, workspace_rev: 7 })
+      .mockResolvedValueOnce({ workspace: { pickedObjectId: 'C' }, workspace_rev: 9 })
+    putWorkspace.mockRejectedValueOnce(new ApiError(409, 'stale')).mockResolvedValueOnce({ workspace: null, workspace_rev: 10 })
+    const sync = new WorkspaceSync('i1', { debounceMs: 0 })
+    await sync.init()
+    sync.expectOnMerge('pickedObjectId', { expected: 'B' })
+    sync.expectOnMerge('pickedObjectId', null)
+    sync.save({ pickedObjectId: 'A' })
+    await sync.flush()
+    expect(putWorkspace.mock.calls[1][1]).toMatchObject({ pickedObjectId: 'A' })
+    sync.dispose()
+  })
+})

@@ -675,6 +675,11 @@ export const MERGE_POLICY = {
 
 /** The `Saved` fields that merge (every row of MERGE_POLICY that is not `'local'`). */
 export type SyncedKey = { [K in keyof typeof MERGE_POLICY]: (typeof MERGE_POLICY)[K] extends 'local' ? never : K }[keyof typeof MERGE_POLICY]
+/** Fields a GUARDED inverse (a ↶ / ↷ that refuses over a newer value – useObjectPlans · switchObject)
+ *  wrote, each with the value it expected the server to hold. A merge where another device changed
+ *  such a field to anything else keeps that device's value instead of last-writer-wins: the step
+ *  could not see it when it ran, and it would have refused (review of #893). */
+export type ExpectedFields = Partial<Record<SyncedKey, unknown>>
 /** The `Saved` fields that stay with the device that holds them (the `'local'` rows). */
 export type LocalKey = Exclude<keyof typeof MERGE_POLICY, SyncedKey>
 /* ⚠️ …and each of them must also REACH THE SCREEN: a merged blob only lands through
@@ -815,7 +820,7 @@ export function mergeWorkspace(
   theirs: Record<string, unknown>,
   onAttendanceConflict?: (c: RecordConflict) => void,
   onTruppConflict?: (c: RecordConflict) => void,
-  opts: { numbers?: NumberScope; onFormConflict?: (c: RecordConflict) => void } = {},
+  opts: { numbers?: NumberScope; onFormConflict?: (c: RecordConflict) => void; expected?: ExpectedFields } = {},
 ): Record<string, unknown> {
   // The unified objects (schema 2) are the authoritative tactical collection: each side
   // unifies FIRST (a legacy side — an un-updated device's save — derives its objects from
@@ -837,6 +842,10 @@ export function mergeWorkspace(
   const out: Record<string, unknown> = { ...mine } // the 'local' rows; theirs' unknown keys are not kept (see above)
   for (const [k, policy] of Object.entries(MERGE_POLICY) as [keyof Saved, FieldPolicy][]) {
     if (policy !== 'local') out[k] = policy(base[k], mine[k], theirs[k], cx)
+  }
+  // a guarded inverse's write stands only over the value it was made against (ExpectedFields)
+  for (const [k, exp] of Object.entries(opts.expected ?? {}) as [SyncedKey, unknown][]) {
+    if (!eq(theirs[k], base[k]) && !eq(theirs[k], exp)) out[k] = theirs[k]
   }
   // ⚠️ Two devices that minted the same «Trupp N» at the same moment (25.09.2026): the merge kept
   // both records, as it must, and now settles the NUMBER — one keeps it, the others take the next

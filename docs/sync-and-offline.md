@@ -168,7 +168,10 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   same incident (e.g. Atemschutz + Lage drawing); this is not shared-cursor co-editing of the same
   object. Cross-domain concurrent edits must merge. Mergeable collections merge three-way **by
   `id`** (`mergeById` in `mergeWorkspace.ts`; delete beats concurrent edit; server-then-local
-  order). Same-object conflicts can stay simple for now. To add a synced field: add it to
+  order). Same-object conflicts can stay simple for now – last writer wins, except for a
+  GUARDED write: a ↶ / ↷ that refuses over a newer value names what it expected the server to
+  hold (`WorkspaceSync · expectOnMerge`, `mergeWorkspace · ExpectedFields`), and a merge keeps
+  another device's different value over it (the object switch's step, review of #893). To add a synced field: add it to
   `Saved` and give it a row in `MERGE_POLICY` (`mergeWorkspace.ts`) – the map is checked against
   `Saved` at compile time, so a field without a policy fails `tsc` instead of silently merging
   as «this device wins» (23.09.2026). (`Person`/roster is the exception – it carries

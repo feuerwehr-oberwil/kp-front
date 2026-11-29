@@ -19,7 +19,7 @@ import { serverNow } from '../serverClock'
 import { withTileEviction } from '../tileEvict'
 import { jsonEqual } from '../jsonEqual'
 import { newId } from '../ids'
-import { MERGE_POLICY, mergeWorkspace, type RecordConflict } from '../mergeWorkspace'
+import { MERGE_POLICY, mergeWorkspace, type ExpectedFields, type RecordConflict, type SyncedKey } from '../mergeWorkspace'
 import { crewFiledOf, unionCrewFiled } from '../crewFiling'
 import { truppRenumberings, type NumberScope, type TruppRenumbering } from '../truppNumbers'
 import {
@@ -474,6 +474,8 @@ export class WorkspaceSync {
   private unreached = false
   private disposed = false
   private saveSeq = 0 // bumped on each save(); lets a flush detect an edit that landed mid-PUT
+  /** what the guarded inverses not yet on the server expected there (mergeWorkspace · ExpectedFields) */
+  private expected: ExpectedFields = {}
   private readonly debounceMs: number
   // Automatic retry after a FAILED flush (server 5xx / network drop): without it a dirty
   // workspace on an idle device stays unsynced forever — the live-poll gates on !hasUnsynced,
@@ -795,7 +797,7 @@ export class WorkspaceSync {
     const truppConflicts: RecordConflict[] = []
     const formConflicts: RecordConflict[] = []
     const all = mergeWorkspace(base, mine, theirs, (c) => conflicts.push(c), (c) => truppConflicts.push(c),
-      { numbers: this.numberScope, onFormConflict: (c) => formConflicts.push(c) })
+      { numbers: this.numberScope, onFormConflict: (c) => formConflicts.push(c), expected: this.expected })
     const merged = this.opts.slice ? sliceMerged(all, theirs, this.opts.slice) : all
     if (conflicts.length) {
       if (this.onAttendanceConflicts) this.onAttendanceConflicts(conflicts)
@@ -822,8 +824,18 @@ export class WorkspaceSync {
   /** The merge with this session's number scope — for the re-base merges that report nothing.
    *  A slice session keeps the server's copy of what it cannot push (sliceMerged). */
   private merge(base: Workspace, mine: Workspace, theirs: Workspace): Workspace {
-    const merged = mergeWorkspace(base, mine, theirs, undefined, undefined, { numbers: this.numberScope })
+    const merged = mergeWorkspace(base, mine, theirs, undefined, undefined, { numbers: this.numberScope, expected: this.expected })
     return this.opts.slice ? sliceMerged(merged, theirs, this.opts.slice) : merged
+  }
+
+  /** The next save writes `field` as a GUARDED inverse (a ↶ / ↷ that refuses over a newer value),
+   *  made against `expected` – or, with null, as a plain edit again. Until that write is on the
+   *  server, a merge keeps another device's different value over it (mergeWorkspace · ExpectedFields). */
+  expectOnMerge(field: SyncedKey, guard: { expected: unknown } | null) {
+    const next = { ...this.expected }
+    if (guard) next[field] = guard.expected
+    else delete next[field]
+    this.expected = next
   }
 
   /** Hand a merged state to the live view (in place, else the remount fallback) and remember it
@@ -1420,6 +1432,7 @@ export class WorkspaceSync {
     const landed = this.opts.slice ? landedSlice(serverHad, pushed, this.opts.slice) : pushed
     if (this.saveSeq === seqAtStart) {
       this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: false, lastSyncedAt: Date.now() }
+      this.expected = {} // every guarded write is on the server now
       this.setStatus('synced')
     } else {
       // a newer edit arrived mid-flush — keep it dirty (rebased) and schedule another flush.
@@ -1480,6 +1493,7 @@ export class WorkspaceSync {
         const landed = this.opts.slice ? landedSlice(server.workspace ?? {}, merged, this.opts.slice) : merged
         if (this.saveSeq === seqAtStart) {
           this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: false, lastSyncedAt: Date.now() }
+          this.expected = {} // every guarded write is on the server now
           this.writeCache()
           this.setStatus('synced')
         } else {
