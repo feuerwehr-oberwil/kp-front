@@ -23,6 +23,7 @@ import { newId } from '../lib/ids'
 import { Palette } from './Palette'
 import { FloorPage } from './FloorPage'
 import { usePlanPaperMm } from './usePlanPaper'
+import { useEndSelectionOnArm, usePruneSelection } from '../lib/pruneSelection'
 import { paperMaxScale, type PageSize } from '../lib/planTiles'
 import { prefetchPlanTiles } from '../lib/planTilePrefetch'
 import { PdfViewport } from './PdfViewport'
@@ -562,6 +563,23 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // (lib/georefTwins · `drawing:<id>` / `content:<id>`). The bar's writers fold each one back
   // through the fit and write the ONE source object on the Karte.
   const [editId, setEditId] = useState<string | null>(null)
+  // After ↶, ↷ or a merge from another device the selection stays while its object is on the
+  // sheet, and what went drops out (lib/pruneSelection – the Lage's rule too, useMapActions).
+  // Arming any tool but Auswahl ends it – the Lage's rule («reaching for a tool means you are
+  // done with the detail panel», useMapActions · pick): the rail, a key, the Mehrfach toggle, the
+  // palette, Messen's dock alike. Until then the Plan only hid the panel, brought it back after
+  // ✕, and the Delete key still reached for the hidden object (usePlanRemoval).
+  usePruneSelection({ objects: annos, one: selId, setOne: setSelIdRaw, many: selIds, setMany: setSelIds })
+  // «Nothing selected» – a live vehicle's open sheet is a selection too. Arming a tool and the
+  // «Leitung zeigen» flash (the focus effect below) both end here.
+  const endSelection = () => {
+    // unconditional: a prune in the same render may have queued a group's lone member (the
+    // `selId` read here is the render's, still null)
+    setSelIdRaw(null)
+    if (selIds.length) setSelIds([])
+    if (liveOpen) setLiveOpen(null)
+  }
+  useEndSelectionOnArm(tool, 'pan', endSelection)
   // which note has its detail panel open. Since 29.08. TAPPING a note opens it (chipDown) —
   // the same grammar as a symbol, unified across Karte and Plan. Still separate from selId:
   // a freshly PLACED note goes straight into typing (editId) and must not mount the panel
@@ -1814,7 +1832,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   useEffect(() => {
     if (!focus || focus.nonce === appliedFocus.current || !fit.w || !fit.h) return
     setTool('pan')
-    if (focus.annoId && focus.flash) setFlashId(focus.annoId)
+    // …and the flash ends an earlier selection, as the Lage's «Leitung zeigen» does
+    // (IncidentWorkspace · focusMapDrawing): shown, not opened, and nothing else left open
+    if (focus.annoId && focus.flash) { setFlashId(focus.annoId); endSelection() }
     else if (focus.annoId) setSelId(focus.annoId)
     // ⚠️ No twin branch any more: a Karte object shown on this sheet IS an anno with the same
     // id, so «zeigen» finds it through `focus.annoId` like anything else the sheet draws.
@@ -1920,7 +1940,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // --- removing objects: with their coupled Leitungen, with a Trupp's trail, a group, the Delete
   // key — components/usePlanRemoval
   const { removeWithConnections, removeWithTrail } = usePlanRemoval({
-    readOnly, annos, renderAnnos, selId, setSelId, selIds, setSelIds, barIds, remove: removeOne, commit, emit, log, onStepLabel, activeId, onTrailDrop,
+    readOnly, tool, annos, renderAnnos, selId, setSelId, selIds, setSelIds, barIds, remove: removeOne, commit, emit, log, onStepLabel, activeId, onTrailDrop,
   })
 
   /**
