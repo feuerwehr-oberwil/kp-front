@@ -456,7 +456,8 @@ export function useObjectPlans(
     let alive = true
     getObjectResilient(pickedObjectId) // offline → falls back to the IDB-cached object
       .then((obj) => { if (alive) setManualObject({ id: obj.id, name: obj.name, address: obj.address, ...buildPlanInfo(obj.plans) }) })
-      .catch(() => { if (alive) setManualObject(null) })
+      // …but plans the picker already handed over for this very object stay (switchObject)
+      .catch(() => { if (alive) setManualObject((held) => (held?.id === pickedObjectId ? held : null)) })
       .finally(() => { if (alive) setManualSettledFor(pickedObjectId) })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -475,22 +476,25 @@ export function useObjectPlans(
   // the auto-surface leaves the sheet where it is. No toast: the Objekt chip and the rail show it.
   // A bare id is a saved pick this device had not loaded yet: it is persisted, and the effect above
   // loads it as it loads any pick from the blob (the auto-surfaced plans show meanwhile).
+  const jumpToFirstModule = useCallback((obj: ManualObject) => {
+    const firstModule = sortPlanModuleIds(moduleCatalogue(), Object.keys(obj.plans))[0]
+    if (firstModule) onActivePlan(firstModule)
+  }, [onActivePlan])
   const showObject = useCallback((target: ShownObject) => {
     // a bare id clears what is shown: the object just taken back must not stay up while it loads
     setManualObject(typeof target === 'string' ? null : target)
     const id = shownId(target) ?? undefined
     onPick(id)
     pickedRef.current = id
-    const firstModule = target && typeof target !== 'string' && sortPlanModuleIds(moduleCatalogue(), Object.keys(target.plans))[0]
-    if (firstModule) onActivePlan(firstModule)
-  }, [onActivePlan, onPick])
+    if (target && typeof target !== 'string') jumpToFirstModule(target)
+  }, [jumpToFirstModule, onPick])
   const switchObject = useCallback((next: ManualObject | null) => {
     // what the step goes back to is the SAVED pick, not what this device shows: another device's
     // pick can be in the blob while its plans still load here (Sol review r1)
     const savedId = pickedRef.current ?? null
     if (savedId === (next?.id ?? null)) {
       // the saved pick again: no step – but its plans, where this device had not loaded them yet
-      if (next && manualRef.current?.id !== next.id) setManualObject(next)
+      if (next && manualRef.current?.id !== next.id) { setManualObject(next); jumpToFirstModule(next) }
       return
     }
     const before: ShownObject = savedId && manualRef.current?.id !== savedId ? savedId : manualRef.current
@@ -507,7 +511,7 @@ export function useObjectPlans(
       undo: step(next, before),
       redo: step(before, next),
     })
-  }, [history, showObject])
+  }, [history, jumpToFirstModule, showObject])
   // manually surface another object's module plans (overrides the auto-surface) — the same
   // modulN → referenceUrl map the auto path builds
   const pickObject = useCallback((obj: ObjectWithPlans) => {

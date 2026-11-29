@@ -233,13 +233,17 @@ describe('an object switch on the ↶ timeline', () => {
   it('a pick of the saved object it had not loaded yet shows its plans, without a step', async () => {
     const { history, onPick, hook } = switching()
     await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
-    getObject.mockReturnValue(new Promise(() => {}))
+    let fail!: (e: Error) => void
+    getObject.mockReturnValue(new Promise((_, reject) => { fail = reject }))
     hook.rerender({ pick: 'school' }) // saved elsewhere, still loading here
     onPick.mockClear()
     act(() => hook.result.current.pickObject(school))
     expect(hook.result.current.activeObjectId).toBe('school')
     expect(onPick).not.toHaveBeenCalled()
     expect(history.canUndo()).toBe(false)
+    // …and the load failing afterwards keeps the plans the picker handed over
+    await act(async () => { fail(new Error('offline')) })
+    expect(hook.result.current.activeObjectId).toBe('school')
     hook.unmount()
   })
 
