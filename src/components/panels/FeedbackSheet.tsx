@@ -42,7 +42,7 @@ export function FeedbackSheet({ trouble, onClose }: {
 }) {
   const cp = appConfig.copy.feedback
   // Restored, not empty: the sheet is dismissable by Esc and by a backdrop tap, and what was
-  // typed must survive both — see lib/feedbackDraft.
+  // typed must survive both — see lib/feedbackDraft. «Abbrechen» is the one discard (`cancel`).
   const [message, setMessage] = useState(readDraft)
   const [route, setRoute] = useState<Route>('github')
   const [bundle, setBundle] = useState<DiagnosticsBundle | null>(null)
@@ -86,6 +86,9 @@ export function FeedbackSheet({ trouble, onClose }: {
   // deliberately does not follow that rule: the cooldown is about how often we ask, the draft
   // is about not destroying someone's words, and only one of those should survive a stray tap.
   const finish = (reason: 'cancel' | 'complete') => { markTroubleAsked(); onClose(reason) }
+  /** «Abbrechen» discards the draft, as it does everywhere (UX pattern sweep 29.11.2026); the ✕,
+   *  Esc, a tap beside and the hand-off to a route keep it (lib/feedbackDraft). */
+  const cancel = () => { writeDraft(''); finish('cancel') }
 
   const onMessage = (text: string) => { setMessage(text); writeDraft(text) }
 
@@ -144,7 +147,7 @@ export function FeedbackSheet({ trouble, onClose }: {
     // right-aligned at their words' width on the phone too, the one sheet that did
     <Modal title={cp.title} onClose={() => finish('cancel')} fit footer={(
       <>
-        <button type="button" className="ip-btn" onClick={() => finish('cancel')}>{cp.cancel}</button>
+        <button type="button" className="ip-btn" onClick={cancel}>{cp.cancel}</button>
         {/* nothing to send yet: the tap points at the field (ui-conventions · F2, duck sweep ELEM.4) */}
         <button type="button" className="ip-btn primary" aria-disabled={!canSend}
           onClick={canSend ? go : () => pointAtField(messageRef.current, { focus: messageRef.current })}>

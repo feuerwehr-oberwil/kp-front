@@ -8,6 +8,7 @@
 //
 // So the text outlives the sheet – also after «Senden»: opening a mail client or an issue form is
 // a handoff, not a delivery (FeedbackSheet · go), so the words stay until they are written over.
+// «Abbrechen» is the one discard, as everywhere (UX pattern sweep 29.11.2026).
 // The cooldown keeps its own rule: closing still counts as asked, it just no longer costs the
 // operator their words.
 //
