@@ -284,7 +284,7 @@ let warm: { at: number; list: Promise<ChecklistTemplate[]> } | null = null
 let landed: ChecklistTemplate[] | undefined
 function load(): Promise<ChecklistTemplate[]> {
   const list = loadTemplates()
-  void list.then((l) => { landed = l; warmManualImages(l) }, () => {})
+  void list.then((l) => { landed = l; void warmManualImages(l) }, () => {})
   return list
 }
 
