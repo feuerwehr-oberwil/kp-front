@@ -303,19 +303,15 @@
    pill that is shorter than the bar, so on a tablet its top ran 6px up INTO the bar. Now its left
    edge is the bar's outer edge (−1px: offsets start inside the bar's border), its top is 8px below
    the bar's bottom, and it wears the bar's corner, so the two read as one stack. */
+/* The shell is THE menu shell (see «THE menu shell and row» below); this rule anchors and sizes it. */
 .ip-menu {
   position: absolute; top: calc(100% + 1px + 8px); left: -1px; min-width: min(300px, 88vw); max-width: min(430px, 92vw);
-  background: var(--surface); border: 1px solid var(--glass-edge); border-radius: var(--r-bar);
-  /* THE menu's even --bar-pad (r35, 06.11.2026: 8px here, the one menu off the 6 its --r-bar is
-     drawn for) */
-  box-shadow: var(--e4); padding: var(--bar-pad); z-index: var(--z-drawer-menu); max-height: calc(100dvh - 104px); overflow: auto;
+  z-index: var(--z-drawer-menu); max-height: calc(100dvh - 104px); overflow: auto;
 }
 .ip-menu-empty { padding: 12px; color: var(--ink-faint); font: var(--fw-medium) var(--fs-2) var(--body); }
-.ip-menu-act {
-  display: flex; flex-direction: row; align-items: center; gap: 8px; width: 100%; min-width: 0;
-  text-align: left; padding: 8px 12px; min-height: 44px; border: none; background: none;
-  border-radius: var(--r-ctl); cursor: pointer; color: var(--ink); font: var(--fw-medium) var(--fs-2) var(--body);
-}
+/* an action row is THE menu row (see «THE menu shell and row» below); a native button, so this
+   clears its chrome and gives it the row radius */
+.ip-menu-act { min-width: 0; text-align: left; border: none; background: none; border-radius: var(--r-ctl); }
 .ip-menu-act svg { width: 16px; height: 16px; opacity: .65; }
 /* ⚠️ The row centres the LETTERS, not the line box (owner, review 7: «the main text … feels like
    it's a little bit above center. Maybe the baseline is the center»). He is reading real
@@ -2000,8 +1996,8 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 /* Shared menu parts (see lib/overlays · Menu). The indicator keeps its BOX whether or not it is
    ticked — `keepMounted` plus a hidden tick — so the labels in a checkbox menu line up in one
    column instead of shifting sideways as things are switched on and off. */
-/* The portalled positioner. A menu is the topmost transient layer of whatever opened it, so it
-   stacks with `.ui-ctxmenu-pos` (210) — over every surface a menu can be opened from: the sheet
+/* The portalled positioner of every Menu and ContextMenu. A menu is the topmost transient layer
+   of whatever opened it, so it stacks at --z-menu (210) — over every surface a menu can be opened from: the sheet
    tier (80/81), the confirm card (96), the admin shell (100) and the intake sheet (121). It has
    to sit HERE, on the positioner, and not on the popup: the popup is `position: static` inside a
    transformed positioner, so a z-index on it is inert (see the ⚠️ in lib/overlays/Menu.tsx).
@@ -2096,18 +2092,22 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    menus, the Verlauf filter) and had drifted in width (190–250), row inset and gap.
    `:where()` keeps both at ZERO weight: a caller's `popupClassName` sets only a width or height,
    an `itemClassName` only what is its own (a grid, a glyph), and either wins without a fight.
-   Scoped to Menu, not to every `.ui-pop`: a Popover and the ContextMenu (`.ui-ctxmenu`, 17-rapport)
-   keep their own. The admin's menu (`.adm-menu-list`) keeps its own stylesheet (admin.css).
+   The ContextMenu (lib/overlays · ContextMenu) wears `ui-menu` too, and the admin's ⋯ menus are
+   Menus like any other. Two hand-rolled lists wear the SHELL by name, each keeping its own
+   width and anchoring: the Einsatz-Menü (`.ip-menu`, whose action rows `.ip-menu-act` are this
+   row), and the admin's listbox (`.adm-select-list`, admin.css · Select). A Popover keeps its own.
    A z-index on the popup is inert (see `.ui-menu-pos` above), so none is set. */
-:where(.ui-menu:not(.adm-menu-list)) { min-width: 200px; max-width: min(320px, 92vw); padding: var(--bar-pad);
+:where(.ui-menu, .ip-menu, .adm-select-list) { padding: var(--bar-pad);
   border-radius: var(--r-bar); background: var(--surface); border: 1px solid var(--glass-edge); box-shadow: var(--e4); }
-:where(.ui-menu:not(.adm-menu-list) .ui-menu-item) { display: flex; align-items: center; gap: var(--sp-2); width: 100%;
+:where(.ui-menu) { min-width: 200px; max-width: min(320px, 92vw); }
+:where(.ui-menu .ui-menu-item, .ip-menu-act) { display: flex; align-items: center; gap: var(--sp-2); width: 100%;
   min-height: var(--tap); padding: var(--sp-2) var(--sp-3); cursor: pointer;
   font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
-:where(.ui-menu:not(.adm-menu-list) .ui-menu-item[data-disabled]) { opacity: var(--disabled); cursor: default; }
+:where(.ui-menu .ui-menu-item[data-disabled]) { opacity: var(--disabled); cursor: default; }
 /* the keyboard cursor is the row's wash (`[data-highlighted]` above), never the focus ring as well
-   – one class of weight, so it beats 02-base's `:focus-visible` ring */
-:where(.ui-menu:not(.adm-menu-list)) .ui-menu-item { outline: none; }
+   – one class of weight, so it beats 02-base's `:focus-visible` ring. Base UI rows only: the
+   Einsatz-Menü's native buttons have no such cursor and keep the ring. */
+:where(.ui-menu) .ui-menu-item { outline: none; }
 /* the print menus' glyphs, 16px and dimmed */
 .rp-print-menu-item svg { width: 16px; height: 16px; flex: none; opacity: .65; }
 /* The readiness chip. It OPENS the detail band rather than being decoration, so it is a button,
