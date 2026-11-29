@@ -573,7 +573,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // «Nothing selected» – a live vehicle's open sheet is a selection too. Arming a tool and the
   // «Leitung zeigen» flash (the focus effect below) both end here.
   const endSelection = () => {
-    if (selId) setSelIdRaw(null)
+    // unconditional: a prune in the same render may have queued a group's lone member (the
+    // `selId` read here is the render's, still null)
+    setSelIdRaw(null)
     if (selIds.length) setSelIds([])
     if (liveOpen) setLiveOpen(null)
   }
@@ -3160,9 +3162,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             )}
             {stackReadings.length > 0 && (
               <StackReadings points={stackReadings} floorsTTB={floorsTTB} storeyName={storeyName} boardH={sH}
-                // a pick from the list is a selection: it puts an armed tool down first, so nothing
-                // is selected under a tool (useEndSelectionOnArm above)
-                onPick={(id) => { setTool('pan'); setSelId(id); setSelIds([]) }} />
+                // a pick from the list is a selection: it puts an armed tool (and a symbol or Form
+                // being placed) down first, so nothing is selected under a tool (useEndSelectionOnArm)
+                onPick={(id) => { stopPlacing(); setSelId(id); setSelIds([]) }} />
             )}
             {/* add a storey above (OG) / below (UG) — just OUTSIDE the stack, above the top floor
                 and below the bottom floor, like a real building section; past the folded strips
