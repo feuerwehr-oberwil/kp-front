@@ -77,7 +77,7 @@ import { objectAt, selPoint, type Hover, type Sel } from '../../lib/karte/select
 import type { Entity, LngLat } from '../../types'
 import { MapView } from '../MapView'
 import { LayerPanel } from '../LayerPanel'
-import { MapHint, MeasurePanel } from '../MeasurePanel'
+import { MeasurePanel } from '../MeasurePanel'
 import { ToolDock } from '../ToolDock'
 import { RailKey, ToolRail } from '../ToolRail'
 import { MapViewsButton } from '../MapViewsMenu'
@@ -481,9 +481,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // lane meanwhile (lib/toastLane · usePlacementLane; owner, Karte Haus round 3: «the toasts
   // sometimes block … the point placement thing»)
   usePlacementLane(onMapSurface && (tool === 'pin' || tool === 'measure' || tool === 'erg'))
-  // Punkt setzen's instruction stands at the foot of the map, where Messen's does (MeasurePanel ·
-  // MapHint; owner 20.10.2026: at the top of the screen it was «a bit unnatural») — and since
-  // review round 7 in the very card the Messen dock's ⓘ opens, not a quieter look-alike beside it.
+  // Punkt setzen's instruction stands at the foot of the map, where Messen's does (owner
+  // 20.10.2026: at the top of the screen it was «a bit unnatural») — and since review round 7 in
+  // the very card the Messen dock's ⓘ opens, not a quieter look-alike beside it.
   const pinHint = onMapSurface && tool === 'pin'
   // The missing catalogue is a STANDING state, not news (toast diet, 17.11.2026): it is said where
   // the objects would be – the search's «Objekte» group – not as a sticky toast on the map.
@@ -902,9 +902,14 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             <MeasurePanel mode={measure.mode} coords={measure.path} profile={measure.profile} profileLoading={measure.loading} relay={measure.relay} className={s.measurePanel} />
           </>
         )}
-        {/* «Punkt setzen» wears the ✕ every armed tool has (GESTURES.14): on a phone its button
-            leaves the bar while a tool is armed, so the hint alone left no visible way out */}
-        {pinHint && <><MapHint>{C.pinHint}</MapHint><ToolDock groups={[[{ type: 'close', onClick: () => setTool('pin') }]]} /></>}
+        {/* «Punkt setzen»'s dock is every armed tool's (UX sweep 29.11.2026 #24): its name tile leads
+            (ToolDock · armed), the ✕ ends it (GESTURES.14: on a phone its button leaves the bar while
+            a tool is armed, so the hint alone left no visible way out). Its instruction is the dock's
+            ⓘ card, standing (DockInfo · open) – the one MapHelpCard at the foot of the map. */}
+        {pinHint && <ToolDock armed={{ glyph: <Icon id="pin" />, name: C.tools.pin }} groups={[
+          [{ type: 'close', onClick: () => setTool('pin') }],
+          [{ type: 'info', text: C.pinHint, open: true }],
+        ]} />}
 
         {tool === 'erg' && (
           <KarteGefahrgut
