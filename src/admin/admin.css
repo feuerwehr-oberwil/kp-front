@@ -1933,10 +1933,11 @@ p.adm-sys-path { margin: 3px 0 0; }
      than inherited. */
   padding: 8px 10px; border: none; border-radius: var(--r-ctl);
   background: transparent; color: var(--ink); text-align: left; cursor: pointer;
+  /* THE menu row's type, 14/500 in ink (13-incident · .rp-print-menu-item) – on the row, so a
+     caller's plain-text items (Checklisten · Beispiel-Vorlage) wear it too */
+  font: var(--fw-medium) var(--fs-2) var(--body);
   transition: background .12s var(--ease), color .12s var(--ease);
 }
-/* THE menu row's type, 14/500 in ink (13-incident · .rp-print-menu-item) */
-.adm-menu-item-label { font: var(--fw-medium) var(--fs-2) var(--body); }
 /* Base UI Menu.Item is a div with data-disabled / data-highlighted (keyboard nav) attributes,
    not a <button> with :disabled — so hover AND keyboard highlight both light the row. */
 .adm-menu-item[data-highlighted]:not([data-disabled]) { background: var(--blue-8); color: var(--ink); }
