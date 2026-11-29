@@ -56,7 +56,11 @@ export class AuditEventStore {
    *  is written over it and the read is retried every RETRY_MS. See load. */
   private readFailed = false
   private rereadTimer: ReturnType<typeof setTimeout> | null = null
-  private onChange?: () => void
+  /** every subscriber: the save badge, the Verlauf and the reopen counter each follow the store
+   *  (useAuditView). ONE slot let the last subscriber silently replace the others, and the badge
+   *  could say «gespeichert» with audit events still queued (review of #896, 29.11.2026). */
+  private listeners = new Set<() => void>()
+  private onChange() { for (const l of [...this.listeners]) l() }
   private lastView: AuditView | null = null
 
   constructor(private incidentId: string, private ownerId: string, private readOnly: boolean, private scope: EventScope = ALL_EVENTS) {}
@@ -66,7 +70,7 @@ export class AuditEventStore {
   setScope(scope: EventScope) {
     if (this.scope === scope) return
     this.scope = scope
-    if (this.park()) { this.onChange?.(); if (this.writable && this.hydrated) void this.persist() }
+    if (this.park()) { this.onChange(); if (this.writable && this.hydrated) void this.persist() }
   }
 
   /** Move `rejected` events the scope says this session can never write into `refused` — the
@@ -84,8 +88,8 @@ export class AuditEventStore {
   }
 
   subscribe(listener: () => void) {
-    this.onChange = listener
-    return () => { if (this.onChange === listener) this.onChange = undefined }
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
   }
 
   /** The counts and status as a `useSyncExternalStore` snapshot: the same object while they
@@ -114,7 +118,7 @@ export class AuditEventStore {
         // and read again later; delivery of this store's own events carries on meanwhile.
         if (!read.ok) {
           if (this.loaded === opening) { this.readFailed = true; this.scheduleReread(opening) }
-          this.onChange?.()
+          this.onChange()
           return
         }
         if (this.loaded === opening) this.readFailed = false
@@ -130,7 +134,7 @@ export class AuditEventStore {
         }
         const parked = this.park()
         if (this.loaded === opening) this.hydrated = true
-        this.onChange?.()
+        this.onChange()
         // land the reclassification, so an export or the next open reads the same buckets
         if (parked && this.writable) void this.persist()
       })
@@ -159,7 +163,7 @@ export class AuditEventStore {
     if (!this.hydrated) {
       // the stored outbox was never read (see load): writing now would replace it blind
       this.durable = false
-      this.onChange?.()
+      this.onChange()
       return Promise.resolve()
     }
     const seq = ++this.writeSeq
@@ -168,7 +172,7 @@ export class AuditEventStore {
     return idbSet(this.key, this.state).then((durable) => {
       if (seq !== this.writeSeq) return
       this.durable = durable
-      this.onChange?.()
+      this.onChange()
     })
   }
 
@@ -179,7 +183,7 @@ export class AuditEventStore {
       // Replacing an unread cache would lose the predecessor's work. Preserve the
       // new event in recovery data and say it is undurable instead of writing blind.
       this.durable = false
-      this.onChange?.()
+      this.onChange()
     }
   }
 
@@ -226,7 +230,7 @@ export class AuditEventStore {
     // may write it, and in the Verlauf by this one.
     if (!this.scope(event.op_type)) return
     this.state = { ...this.state, pending: [...this.state.pending, structuredClone(event)] }
-    this.onChange?.()
+    this.onChange()
     void this.persist()
     this.schedule(4_000)
   }
@@ -303,7 +307,7 @@ export class AuditEventStore {
         if (!permanent) {
           this.failure = error instanceof ApiError && error.status === 0 ? 'offline' : 'error'
           this.unreached = isUnverifiable(error)
-          this.onChange?.()
+          this.onChange()
           return
         }
         // Isolate a rejected event without wedging valid events behind it. Keep it for
@@ -325,7 +329,7 @@ export class AuditEventStore {
               : { rejected: [...this.state.rejected, batch[0]] }),
         }
       }
-      this.onChange?.()
+      this.onChange()
       await this.persist()
     }
   }
@@ -353,7 +357,7 @@ export class AuditEventStore {
     if (!this.writable) return
     this.state = { ...this.state, pending: [...this.state.pending, ...this.state.rejected], rejected: [] }
     this.failure = null
-    this.onChange?.()
+    this.onChange()
     await this.persist()
     await this.flush()
   }
@@ -375,7 +379,7 @@ export class AuditEventStore {
     if (!this.writable || !this.state.closed?.length) return
     this.state = { ...this.state, pending: [...this.state.pending, ...this.state.closed], closed: [] }
     this.singleMode = false
-    this.onChange?.()
+    this.onChange()
     await this.persist()
     await this.flush()
   }
