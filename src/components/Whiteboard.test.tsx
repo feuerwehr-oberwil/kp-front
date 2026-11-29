@@ -2822,3 +2822,21 @@ describe('the Plan selection, by the Lage rule', () => {
     expect(container.querySelectorAll('.wb-vertex')).toHaveLength(0)
   })
 })
+
+// lead's Sol check of #888: a Messpunkt picked from the Gebäude's readings list selects it and
+// leaves an armed tool (and its draft) as it is – main's behaviour; the Delete gate keeps the
+// hidden selection harmless
+describe('the Gebäude readings list', () => {
+  it('a pick keeps the armed tool', () => {
+    const mp: BoardAnno = { id: 'm1', kind: 'symbol', symbol: 'FW Messpunkt', x: 0.5, y: 0.5, floor: 0, fields: { Raum: 'Gang', CO: '40' } }
+    const { container } = render(<Whiteboard
+      plans={[gebaeudeDoc]} activeId="gebaeude" annos={[mp]} onChange={() => {}}
+      building={aBuilding} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    fireEvent.click(screen.getByRole('button', { name: 'Linie' }))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    fireEvent.click(within(container.querySelector('.wb-readings')!).getByText('Gang'))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+  })
+})

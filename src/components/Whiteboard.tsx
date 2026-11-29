@@ -3162,9 +3162,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             )}
             {stackReadings.length > 0 && (
               <StackReadings points={stackReadings} floorsTTB={floorsTTB} storeyName={storeyName} boardH={sH}
-                // a pick from the list is a selection: it puts an armed tool (and a symbol or Form
-                // being placed) down first, so nothing is selected under a tool (useEndSelectionOnArm)
-                onPick={(id) => { stopPlacing(); setSelId(id); setSelIds([]) }} />
+                onPick={(id) => { setSelId(id); setSelIds([]) }} />
             )}
             {/* add a storey above (OG) / below (UG) — just OUTSIDE the stack, above the top floor
                 and below the bottom floor, like a real building section; past the folded strips
