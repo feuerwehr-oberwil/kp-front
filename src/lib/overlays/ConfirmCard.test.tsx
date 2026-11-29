@@ -88,6 +88,18 @@ describe('ConfirmCard · safeAnswer on the alternative', () => {
     expect(lines.map((l) => l.textContent)).toEqual(['Trupp 4 – Weber Fabian / Moser Simon', 'Frei Nora'])
     expect(lines[0].querySelector('b')?.textContent).toBe('Trupp 4')
   })
+
+  // UI sweep 29.11.2026: on a phone the card is taller than the screen. Only `.confirm-body`
+  // scrolls (08-toasts), so the question and the focused safe answer must both stand outside it.
+  it('keeps the title and the answers out of the scrolling body', async () => {
+    render(<ConfirmCard open title="Trupps noch drin" message="2 Trupps sind noch drin:" confirmLabel="Trotzdem abschliessen"
+      cancelLabel="Abbrechen" altLabel="Zur Tafel" safeAnswer="alt" onResolve={vi.fn()} items={[{ text: 'Frei Nora' }]} />)
+    const body = document.querySelector('.confirm-body')!
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Zur Tafel' })))
+    expect(body.contains(screen.getByText('Frei Nora'))).toBe(true)
+    expect(body.contains(screen.getByRole('heading', { name: 'Trupps noch drin' }))).toBe(false)
+    expect(body.contains(document.activeElement)).toBe(false)
+  })
 })
 
 describe('ConfirmCard · open-point rows', () => {

@@ -142,42 +142,48 @@ export function ConfirmCard({ open, title, message, items, note, noteLead, subje
             back. Going ahead is still one tap away. */}
         <Dialog.Popup role="alertdialog" className={`confirm-card ui-dialog${altLabel ? ' confirm-card-three' : ''}${safeRow ? ' confirm-card-safe' : ''}`} initialFocus={safeAnswer === 'alt' && altLabel ? altRef : danger || safeAnswer === 'cancel' ? cancelRef : confirmRef} aria-label={title ?? message}>
           {title && <Dialog.Title className="confirm-title" render={<h3 />}>{title}</Dialog.Title>}
-          {/* An empty message renders NOTHING, not an empty paragraph with its own margin: some
-              confirms are a title and two buttons («Stationsdrucker offline» — the title already
-              is the whole statement, and the paragraph under it was an explanation nobody needed
-              to read twice). */}
-          {message && <p className="confirm-msg">{message}</p>}
-          {/* the open points as a LIST, not as a comma-separated run-on — this is the part
-              somebody has to act on, item by item, and a paragraph is read to the end by
-              nobody at 3am */}
-          {!!items?.length && (
-            <ul className="confirm-list">
-              {items.map((it) => typeof it === 'string'
-                ? <li key={it}>{it}</li>
-                : !('onClick' in it)
-                  ? (
-                    <li key={it.head ?? it.text} className="confirm-line">
-                      {it.head && <b>{it.head}</b>}{it.head && ' – '}{it.text}
+          {/* ⚠️ Only the BODY scrolls (UI sweep 29.11.2026): «Trupps noch drin» on a phone is taller
+              than the screen, and with the whole card scrolling the focus on the safe answer at its
+              foot scrolled the question itself out of view. The title stands above, the answers
+              below; the focus lands on an answer that is already in view. */}
+          <div className="confirm-body">
+            {/* An empty message renders NOTHING, not an empty paragraph with its own margin: some
+                confirms are a title and two buttons («Stationsdrucker offline» — the title already
+                is the whole statement, and the paragraph under it was an explanation nobody needed
+                to read twice). */}
+            {message && <p className="confirm-msg">{message}</p>}
+            {/* the open points as a LIST, not as a comma-separated run-on — this is the part
+                somebody has to act on, item by item, and a paragraph is read to the end by
+                nobody at 3am */}
+            {!!items?.length && (
+              <ul className="confirm-list">
+                {items.map((it) => typeof it === 'string'
+                  ? <li key={it}>{it}</li>
+                  : !('onClick' in it)
+                    ? (
+                      <li key={it.head ?? it.text} className="confirm-line">
+                        {it.head && <b>{it.head}</b>}{it.head && ' – '}{it.text}
+                      </li>
+                    )
+                    : (
+                    <li key={it.label} className="confirm-list-go">
+                      {/* a full-width row, not a link in a bullet: ≥44px so a thumb lands on it at
+                          3am, and the whole line is the target rather than the word alone */}
+                      <button type="button" className="confirm-list-btn" onClick={() => { onResolve(false); it.onClick() }}>
+                        <span>{it.label}{it.sub && <span className="confirm-list-sub">{it.sub}</span>}</span>
+                        {it.end && <span className="confirm-list-end">{it.end}</span>}
+                        {it.done
+                          ? <Icon id="check" className="confirm-list-done" />
+                          : <span className="confirm-list-chev" aria-hidden="true">›</span>}
+                      </button>
                     </li>
-                  )
-                  : (
-                  <li key={it.label} className="confirm-list-go">
-                    {/* a full-width row, not a link in a bullet: ≥44px so a thumb lands on it at
-                        3am, and the whole line is the target rather than the word alone */}
-                    <button type="button" className="confirm-list-btn" onClick={() => { onResolve(false); it.onClick() }}>
-                      <span>{it.label}{it.sub && <span className="confirm-list-sub">{it.sub}</span>}</span>
-                      {it.end && <span className="confirm-list-end">{it.end}</span>}
-                      {it.done
-                        ? <Icon id="check" className="confirm-list-done" />
-                        : <span className="confirm-list-chev" aria-hidden="true">›</span>}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          )}
-          {noteLead && <p className="confirm-note confirm-note-lead">{noteLead}</p>}
-          {note && <p className="confirm-note">{note}</p>}
-          {subject && <p className="confirm-subject">{subject.head && <b>{subject.head}</b>}{subject.head && ' – '}{subject.text}</p>}
+                  ))}
+              </ul>
+            )}
+            {noteLead && <p className="confirm-note confirm-note-lead">{noteLead}</p>}
+            {note && <p className="confirm-note">{note}</p>}
+            {subject && <p className="confirm-subject">{subject.head && <b>{subject.head}</b>}{subject.head && ' – '}{subject.text}</p>}
+          </div>
           <div className="confirm-actions">{actions}</div>
         </Dialog.Popup>
       </Dialog.Portal>

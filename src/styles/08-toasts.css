@@ -539,7 +539,11 @@
 /* The house dialog material: --glass + --float-blur, like the seventeen sheets. It was flat --surface
    with a hand-rolled shadow, so a confirm opening over a sheet was visibly a different colour of
    card — and the title was 17/700 against the 19/800 every other dialog and surface uses. */
-.confirm-card { width: min(420px, 92vw);
+/* A column: the title, the BODY (the only part that scrolls – ConfirmCard · `.confirm-body`), the
+   answers. A card taller than the screen («Trupps noch drin» on a phone) keeps its question and
+   its answers in view; the card's own scroll stays only as the fallback for a screen too short for
+   even those two. */
+.confirm-card { width: min(420px, 92vw); display: flex; flex-direction: column;
   max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
   background: var(--glass); backdrop-filter: var(--float-blur);
@@ -547,7 +551,12 @@
      24 from the top and the side, where a sheet title beside its 36px ✕ stands too. */
   border-radius: var(--r-hero); padding: var(--sp-5) var(--sp-5) var(--sp-4); box-shadow: var(--e4);
   animation: pop .16s var(--ease); }
-.confirm-title { margin: 0 0 var(--sp-2); font: var(--sheet-title); color: var(--ink); } /* the one sheet title (28.09.2026; was 19) */
+.confirm-title { flex: none; margin: 0 0 var(--sp-2); font: var(--sheet-title); color: var(--ink); } /* the one sheet title (28.09.2026; was 19) */
+/* the scroller runs to the card's side edges (its padding is the card's), so its scroll bar stands
+   at the rim and a focus ring on a full-width row is never clipped by it. Overflow makes it its
+   own block context: its last line's margin stays inside it, the gap to the answers as before. */
+.confirm-body { flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  margin-inline: calc(-1 * var(--sp-5)); padding-inline: var(--sp-5); }
 .confirm-msg { margin: 0 0 var(--sp-3); font: var(--fw-medium) var(--fs-2)/1.45 var(--body); color: var(--ink-dim); }
 /* The open points, as a list. «Noch offen: Zeiten, Mittel, Einsatzleiter, Kurzbericht,
    Rückmeldung ELZ. Trotzdem abschliessen? …» was one paragraph — and the half of it somebody
@@ -592,7 +601,7 @@
 /* ⚠️ …and it WRAPS on a wide screen too (staging walk-through 25.09.2026, N22): three long
    answers («Trotzdem abschliessen · Zur Tafel · Abbrechen») pushed «Abbrechen» out past the
    card's left edge at 1180px. A button that does not fit takes the next line, never the margin. */
-.confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.confirm-actions { flex: none; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 /* .ip-btn, the house family — `.btn` is the dense map-dock button (12.5px, flex:1, bounces on
    press) and using it here is what made the confirm read as another app's dialog. */
 .confirm-actions .ip-btn { flex: 0 0 auto; min-width: 96px; max-width: 100%; min-height: var(--tap); justify-content: center; }
