@@ -116,6 +116,11 @@
 :is(.field, .draw-editor .de-row) { display: flex; align-items: center; gap: var(--ctx-col-gap); min-height: 52px; padding: 4px 0; font-size: var(--fs-2); }
 :is(.field, .draw-editor .de-row) > :first-child { flex: 0 0 var(--ctx-lbl); min-width: 0; overflow-wrap: break-word; }
 :is(.field, .draw-editor .de-row) > :nth-child(2) { flex: 1 1 auto; min-width: 0; }
+/* THE panel label – a property's name in the label column: 14/500 in --ink-dim («Von Geschoss»,
+   «Horizontal», «Zustand», a custom field's key). `.ctx-lbl` in markup; the read-only key and
+   the Entwicklung label join the list. A `.field`'s own label span gets the same look from
+   `.field` / `.field span`. The quieter display SETTING «Beschriftung» is `.ctx-caprow-lbl`. */
+.ctx-lbl, .kv-key-ro, .spread-lbl { font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); }
 /* a segmented control as wide as the column, its options sharing it; five or more are chips
    (below) and still wrap when they cannot share one line */
 :is(.field, .draw-editor .de-row) > .useg { display: flex; }
@@ -247,8 +252,9 @@
    never broken mid-letter by the column's `overflow-wrap` («Geschwindigkei / t», Üben feedback
    27.11.2026): ContextPanel puts lib/smartHyphens on every .kv-key-ro, which sets `hyphens: auto`
    only where a word cannot fit or hyphenating saves a line. */
-.kv-key-ro { font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); }
-.field b.kv-val-ro { font-family: var(--mono); font-weight: var(--fw-medium); }
+/* a field's VALUE is free text («Müller Hans», «Keller Nord»), so the body face over `.field b`'s
+   mono, its figures in tabular nums (T1) */
+.field b.kv-val-ro { font-family: var(--body); font-variant-numeric: tabular-nums; font-weight: var(--fw-medium); }
 /* editable custom key/value rows */
 /* a user-added field: same run as .field above, so the same treatment — no rule, and its key box
    IS the label column (27B), so its value starts at the edge every preset row's control does */
@@ -473,7 +479,7 @@
    starting at the label column's edge like every other control in the panel (27B) */
 .spread-row { display: flex; align-items: center; gap: var(--ctx-col-gap); min-height: 52px; padding: 4px 0; }
 .spread-row + .spread-row { border-top: 1px solid var(--border-soft); }
-.spread-lbl { flex: 0 0 var(--ctx-lbl); font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); }
+.spread-lbl { flex: 0 0 var(--ctx-lbl); }
 .spread-btns { display: inline-flex; gap: 8px; flex-wrap: wrap; }
 /* Each arrow carries its OWN Grenze, glued to it in ONE capsule split by a dashed line (sweep
    2B, 23.10.2026): the pair reads as one thing, and the bar belongs to that arrow rather than to
@@ -516,9 +522,11 @@
    SETTING for this one symbol, not a property of the thing it marks. Everything above answers
    «was ist das und was tut es»; this answers «wie laut soll es auf der Karte sein», which is the
    least of it. Same row shape as the run above so it is not a third kind of control — only
-   quieter, and on the same label column as the rest (27B). */
+   quieter, and on the same label column as the rest (27B). «Zustand» shares the row shape, but
+   it IS a property of the thing, so its label is the panel's `.ctx-lbl` (sweep 29.11.2026). */
 .ctx-caprow { display: flex; align-items: center; gap: var(--ctx-col-gap); padding: 8px 16px 0; } /* the body's 16, so its label sits on the column */
-.ctx-caprow-lbl { flex: 0 0 var(--ctx-lbl); font-size: var(--fs-1); font-weight: var(--fw-medium); color: var(--ink-faint); }
+.ctx-caprow > :first-child { flex: 0 0 var(--ctx-lbl); }
+.ctx-caprow-lbl { font-size: var(--fs-1); font-weight: var(--fw-medium); color: var(--ink-faint); }
 .ctx-caprow > .useg { flex: 1 1 auto; display: flex; }
 .ctx-caprow > .useg > .useg-btn { flex: 1 1 0; }
 /* the caption picker uses the shared .useg segmented control (see components/Segmented); the row

@@ -681,7 +681,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   const family = isFireFamily(entity.symbol) ? 'fire' : 'other'
   const stateRow = onDone && !readOnly && !isNote ? (
     <div className="ctx-caprow">
-      <span className="ctx-caprow-lbl">{O.stateLabel}</span>
+      <span className="ctx-lbl">{O.stateLabel}</span>
       <Segmented ariaLabel={O.stateLabel} value={!!doneAt} explain
         options={[
           { value: false, label: O.stateActive[family], title: O.stateActive[family] },
