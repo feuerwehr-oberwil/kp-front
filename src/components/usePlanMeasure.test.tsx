@@ -183,6 +183,17 @@ describe('usePlanMeasure · Messen keeps its path until «Leeren»', () => {
     } finally { vi.useRealTimers() }
   })
 
+  // lead's Sol check of #891: a path shown again is not a point just placed – its last node stays
+  // tappable (lib/useFreshPoint) instead of a duplicate under an immediate tap
+  it('a kept path shown again on its sheet has no fresh node', () => {
+    const { result, rerender } = hook()
+    measure(result)
+    rerender({ tool: 'measure', activeId: 'modul2' })
+    rerender({ tool: 'measure', activeId: 'modul1' })
+    expect(result.current.measPath).toHaveLength(2)
+    expect(result.current.measFresh).toBeNull()
+  })
+
   it('outlives the board through the workspace\'s memory (a trip to the Karte unmounts it)', () => {
     const memory = planMeasureMemory()
     const first = hook(memory)

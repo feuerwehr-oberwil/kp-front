@@ -436,7 +436,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // on throughout; the switching itself is lib/tapDragZoom · setMapOneFingerZoom. Per instance:
   // a WebGL remount builds a fresh map with both on.
   const dragTool = !!freehand || marqueeEnabled
-  const measureFresh = useFreshPoint(measureKind ? measurePoints.length : 0)
+  const measureFresh = useFreshPoint(measureKind ? measurePoints : NO_POINTS, measureKind)
   const zoomAllow = oneFingerZoom(
     freehand ? 'draw'
       : measureKind ? 'measure'

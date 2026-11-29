@@ -165,7 +165,7 @@ export function usePlanMeasure({ activeId, sheet, stack, aspect, tileAR, planSca
   // --- Messen: the active path + calibrated metrics for the panel (line OR area, per mode) ---
   const measPath = measMode === 'line' ? measLine : measArea
   // the point a tap just placed lets the tap pair's second press through to the zoom (lib/useFreshPoint)
-  const measFresh = useFreshPoint(measPath.length)
+  const measFresh = useFreshPoint(measPath, drawing + measMode)
   /** the shown path (this sheet, this mode) – «Leeren» is `setMeasPath(() => [])` */
   const setMeasPath = (fn: (pts: Pt[]) => Pt[]) => setDrawing((d) => ({ ...d, [d.mode]: fn(d[d.mode]) }))
   const measMpts = measPath.map(toMeasurePt)
