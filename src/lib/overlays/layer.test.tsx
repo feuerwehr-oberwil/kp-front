@@ -170,4 +170,15 @@ describe('useLayer', () => {
     await waitFor(() => expect(pushedAt).toBe(floor + 1))
     expect((window.history.state as Record<string, unknown> | null)?.kpLayer).toBeUndefined()
   })
+
+  // Sol r3: a jump past the entry under the layer lands somewhere with an address of its own
+  it('a jump further back than the entry under the layer keeps the address it lands on', async () => {
+    pushAppEntry('/karte')
+    pushAppEntry('/besuche/1')
+    render(<Card name="Frage" />)
+    await tick()
+    await act(async () => { const p = popped(); window.history.go(-2); await p })
+    await tick()
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/karte')
+  })
 })

@@ -30,6 +30,7 @@ vi.mock('./ConfigSections', async () => {
 
 import { AdminShell } from './AdminShell'
 import { resetLayers } from '../lib/overlays/layer'
+import { appHistoryDepth, whenSettled } from '../objectVisits/route'
 import { ApiError } from '../lib/api'
 import { appConfig } from '../config/appConfig'
 const C = appConfig.copy.admin
@@ -120,6 +121,16 @@ describe('admin shell navigation', () => {
 // back = Esc (UX pattern sweep 29.11.2026): on a phone the back gesture left the admin with the
 // sections drawer open; and a page picked IN the drawer must cost one back, not two
 describe('admin shell · the phone drawer and the native back', () => {
+  // the sidebar is the drawer up to 1024px – what the drawer's back registration asks
+  const media = { drawer: true, on: new Set<() => void>() }
+  beforeEach(() => {
+    media.drawer = true
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      get matches() { return q.includes('1024') && media.drawer },
+      addEventListener: (_: string, f: () => void) => media.on.add(f), removeEventListener: (_: string, f: () => void) => media.on.delete(f),
+    }))
+  })
+  afterEach(() => { vi.unstubAllGlobals(); media.on.clear() })
   const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
   /** one back press, and every step it takes landed */
   const back = (steps = 1) => act(async () => {
@@ -188,5 +199,33 @@ describe('admin shell · the phone drawer and the native back', () => {
     })
     expect(window.location.pathname).toBe('/admin/personal/mitglieder')
     expect(screen.getByText('accounts page')).toBeTruthy()
+  })
+
+  // Sol r3: the press that picks the page closes the Select first – its entry's walk is under way
+  // when the click pushes, and the page bounced back
+  it('a page picked by the press that closes a Select stays picked', async () => {
+    window.history.replaceState(null, '', '/admin/personal/mannschaft')
+    await mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Rang' }))
+    await tick()
+    const link = screen.getByRole('link', { name: C.nav.mitglieder.label })
+    fireEvent.pointerDown(link)
+    fireEvent.click(link)
+    await act(() => new Promise<void>((r) => whenSettled(r)))
+    await tick()
+    expect(window.location.pathname).toBe('/admin/personal/mitglieder')
+    expect(screen.getByText('accounts page')).toBeTruthy()
+  })
+
+  it('an iPad turned past the drawer breakpoint keeps no back entry for the drawer', async () => {
+    await mount()
+    const floor = appHistoryDepth()
+    fireEvent.click(screen.getByRole('button', { name: C.shell.openSections }))
+    await tick()
+    expect(appHistoryDepth()).toBe(floor + 1)
+    const landed = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+    act(() => { media.drawer = false; media.on.forEach((f) => f()) })
+    await act(async () => { await landed })
+    expect(appHistoryDepth()).toBe(floor)
   })
 })

@@ -122,7 +122,9 @@ function onPop(e: PopStateEvent): void {
   }
   if (onEntry()) return
   entryPushed = false
-  carry(entryHref)
+  // landed on the entry right under ours: the screen's address goes down; a jump further back is
+  // somewhere else, with an address of its own
+  if (appHistoryDepth() === entryDepth - 1) carry(entryHref)
   backStack[backStack.length - 1]?.close()
   scheduleSync()
 }
