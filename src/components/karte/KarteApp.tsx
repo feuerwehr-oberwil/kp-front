@@ -725,7 +725,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               // Esc is two steps, as in every search (SearchField): with text it empties the field
               // and the list stays; on an empty field it closes the list
               onKeyDown={(e) => {
-                if (e.key !== 'Escape') return
+                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
                 if (query) { e.preventDefault(); setQuery('') } else setSearchOpen(false)
               }}
               placeholder={defuseAutofill(C.searchPlaceholder)}
