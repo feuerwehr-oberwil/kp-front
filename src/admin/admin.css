@@ -1926,9 +1926,8 @@ p.adm-sys-path { margin: 3px 0 0; }
    admin-scoped raise at the end of this file. */
 /* what is the admin's own: the row stacks its label over the reason a row is off */
 .adm-menu-item { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; }
-/* a row that is off keeps its faint label at full opacity (not the Menu's dim), so the reason line
-   under it stays readable */
-.adm-menu-item[data-disabled] { opacity: 1; color: var(--ink-faint); }
+/* a row that is off wears THE Menu's dim (13-incident · «THE menu shell and row»): its label and the
+   reason under it dim together, as in every menu of the app (owner, UI sweep follow-ups 29.11.2026) */
 /* why a row is off – the menu note's voice (13-incident · .ui-menu-note, 12.5/500 ink-dim) */
 .adm-menu-reason { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 
