@@ -149,6 +149,8 @@ details[open] > summary.adm-side-item .adm-side-ic:last-child { transform: rotat
 }
 .adm-side-ic { flex: 0 0 auto; width: 18px; height: 18px; color: var(--ink-faint); }
 .adm-side-item.on .adm-side-ic { color: var(--blue-strong); }
+/* --ink while pressed: on the on-tile's tint under the press wash the strong blue is 4.2:1 by day */
+.adm-side-item.on:active:not(:disabled) .adm-side-ic { color: var(--ink); }
 .adm-side-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .adm-side-scrim { display: none; }
 /* the header links' phone home (see the 720px block) — hidden while the header has room */

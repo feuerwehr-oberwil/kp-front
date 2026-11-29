@@ -836,6 +836,9 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
 }
 /* the strong tier: a glyph on the row's --blue-8 hover (4.2:1 in the plain hue by day) */
 .comboToggle :global(.i) { width: 15px; height: 15px; color: var(--blue-strong); }
+/* …and --ink while pressed: on the chosen row's --sel-wash under the press wash the strong blue is
+   4.1:1 by day (ink 11:1); the washes stay */
+.comboToggle:active:not(:disabled) :global(.i) { color: var(--ink); }
 /* --blue: this is a SELECTED state, and --accent is the brand red — the note two rules up in
    this same file says so. */
 .comboToggleOn { color: var(--ink); background: var(--sel-wash); }

@@ -94,6 +94,8 @@
 /* fixed tick slot so the labels do not shift sideways as the state changes; --blue-strong, a
    glyph on the row's --blue-8 wash (4.2:1 in the plain hue by day) */
 .ui-ctxmenu-tick { flex: none; width: 12px; color: var(--blue-strong); font-weight: var(--fw-heavy); }
+/* --ink while the row is pressed: wash + press wash take the strong blue to 4.4:1 by day */
+.ui-ctxmenu-item:active:not([data-disabled]) .ui-ctxmenu-tick { color: var(--ink); }
 
 /* Sofortmassnahmen under the Einsatzplan row — a real list, since that is what they are, and
    they were arriving as pre-wrapped text with the generator's two-space indent baked in. */
