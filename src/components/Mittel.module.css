@@ -272,5 +272,5 @@
 .pickStk { flex: none; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* the pre-ticked unambiguous rows: quieter fill, no border emphasis — a glance, not a control */
 .pickFixed { min-height: 44px; cursor: default; border-color: transparent; background: var(--fill-soft); }
-.pickTick { flex: none; width: 20px; display: grid; place-items: center; color: var(--green); }
+.pickTick { flex: none; width: 20px; display: grid; place-items: center; color: var(--green-strong); }
 .pickTick :global(.i) { width: 16px; height: 16px; }

@@ -40,7 +40,7 @@
 .ip-status { width: 16px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
 .ip-status svg { width: 14px !important; height: 14px !important; opacity: 1 !important; }
 .ip-status-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
-.ip-status-synced { color: var(--green); }
+.ip-status-synced { color: var(--green-strong); }
 .ip-status-pending { color: var(--ink-dim); }   /* a cloud since M2 (13.11.2026): amber is the open count's */
 .ip-status-offline { color: var(--ink-dim); }
 .ip-status-error { color: var(--red-strong); }
@@ -88,7 +88,7 @@
   margin-top: var(--head-sub-gap); }
 .az-sync-quiet { display: inline-flex; align-items: center; gap: 4px; min-width: 0;
   font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-dim); }
-.az-sync-quiet .i { width: 13px; height: 13px; flex: none; opacity: 1; color: var(--green); }
+.az-sync-quiet .i { width: 13px; height: 13px; flex: none; opacity: 1; color: var(--green-strong); }
 /* pending wears the switcher's amber dot (the dot's currentColor would be the muted text) */
 .az-sync-quiet .ip-status-dot { width: 8px; height: 8px; background: var(--amber); }
 /* the warn glyph inside a chip — the switcher sizes it via .ip-switch-btn, this line is not in one */
@@ -287,7 +287,7 @@
 .sync-ring { stroke-dasharray: 57 57; }
 .sync-tick { stroke-dasharray: 14; stroke-dashoffset: 14; }
 /* Done: a full ring and the completion tick. */
-.sync-glyph.on { color: var(--green); }
+.sync-glyph.on { color: var(--green-strong); }
 .sync-glyph.on .sync-ring { animation: none; stroke-dasharray: 57 57; stroke-dashoffset: 0;
   transition: stroke-dasharray .26s var(--ease); }
 .sync-glyph.on .sync-tick { stroke-dashoffset: 0; transition: stroke-dashoffset .3s var(--ease) .14s; }
@@ -2621,7 +2621,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .esh-copy { flex: none; display: grid; place-items: center; color: var(--ink-faint); }
 .esh-copy .i { width: 16px; height: 16px; }
 .esh-url.copied { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 55%, transparent); }
-.esh-url.copied .esh-copy { color: var(--green); }
+.esh-url.copied .esh-copy { color: var(--green-strong); }
 .esh-send { flex: none; }
 /* Red never FILLS an action — it means danger, and revoking is the danger here. */
 .esh-revoke { flex: none; color: var(--red-strong); box-shadow: inset 0 0 0 1px var(--del-edge); }

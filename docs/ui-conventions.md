@@ -770,8 +770,11 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     themes; `src/styles/tokenContrast.test.ts` measures them from `01-tokens.css` and also fails
     on a control filled with `--ink` (that is `--btn-primary`'s job – `--ink` glares at night), on
     a labelled rule filled with the plain `--green` / `--red`, and on a rule whose `color:` is a
-    plain `--red` / `--green` / `--amber` – unless its role is listed there as one that passes (a
-    glyph of 20px and more at 3:1, a status dot, the map pin), each with its reason.
+    plain `--red` / `--green` / `--amber` / `--blue` – unless its role is listed there as one that
+    passes (a glyph of 20px and more at 3:1, a status dot, the map pin, a drawing's handle), each
+    with its reason. Plain `--blue` passes as a word on `--surface` and the day `--glass` (4.6:1),
+    not on `--canvas-bg` (4.1:1), its own tints or the `--blue-8` row wash (4.0–4.2:1): there it is
+    `--blue-strong` (UI sweep follow-ups, 29.11.2026).
   - *Disabled:* `opacity: var(--disabled)` + `cursor: default`. Never inline the number.
     **A save that cannot save YET is never natively `disabled`** (UX sweep F2, 20.10.2026; the
     Trupp form since 02.09.): it is `aria-disabled` (the same dimmed look, `.ip-btn[aria-disabled='true']`
