@@ -7,8 +7,8 @@
    (AnwesenheitView · HEAD_FOLD). */
 .surface { composes: shell from './Surface.module.css'; flex-direction: column; }
 .head { composes: head from './Surface.module.css'; }
-/* the counts, under the title inside the titles block — see AnwesenheitView */
-.headSummary { margin: var(--head-sub-gap) 0 0; font-size: var(--head-sub); color: var(--ink-dim); }
+/* the counts are the head's quiet line (Surface.module.css · the page-head type) – see AnwesenheitView;
+   `.headSummary` only steps its size on a phone (below) */
 /* …and the QR read-out at the head of the tiles: a read-out, not a tile, so it is the first thing
    the ladder takes away (it is still on the Rapport). Empty until the first poster write. */
 .headQr { display: inline-flex; align-items: center; }
@@ -36,8 +36,7 @@
 /* ⚠️ A fixed title that truncates is a bug, not a graceful degradation: these are fixed strings,
    and the head's ladder (lib/pageHeadFit) checks every <h2> — a cut one makes the tiles give up
    their words, and last the tiles take a second row. The shared ellipsis (Surface.module.css) is
-   only the safety net under it. Font and spacing are the shared spec. */
-.headTitles h2 { margin: 0; font: var(--head-title); color: var(--ink); }
+   only the safety net under it. Font and spacing are the shared spec (Surface.module.css). */
 
 
 /* (the retry is a <Button> in the head's ONE tile family — 13-incident · `.head-tile`, amber when the

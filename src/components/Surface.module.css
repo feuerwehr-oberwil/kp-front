@@ -20,7 +20,7 @@
  * pane, owner pick 20.10.2026). Inside a row, a control stays near its label (the
  * Rapport's Gerettete steppers sit in a 320px row).
  * ⚠️ Dev-server gotcha: a module that `composes` from `Surface.module.css` (Atemschutz,
- * Anwesenheit, Mittel, Checklists) gets its OWN inlined copy of that file. `pnpm dev` does not
+ * Anwesenheit, Mittel, Checklists, ObjectVisits) gets its OWN inlined copy of that file. `pnpm dev` does not
  * refresh that copy when `Surface.module.css` changes. The surfaces keep the old rules until the
  * composing module itself is edited. A screenshot taken after an edit there therefore needs a
  * restart with `pnpm dev --force` first. `pnpm build` is not affected.
@@ -84,7 +84,14 @@
    is what tells the ladder to take the next step (pageHeadCrowded), and the ellipsis is only the
    safety net under it. */
 :where(.headTitles) { flex: 1 1 auto; min-width: 0; }
-:where(.headTitles) > :where(h2, p) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:where(.headTitles) > :where(h1, h2, p) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* THE page-head type, for every titles block that composes `headTitles` (Atemschutz, Anwesenheit,
+   Mittel, Objektbesuche): the title in `--head-title`, the quiet line under it at `--head-sub` in
+   `--ink-dim`, regular weight. Descendants, not children: the Atemschutz board nests its <h2> (the
+   handed-over Tafel's kicker row, the focus board's title door) and restates only what differs, as
+   a phone restates its quiet line's size. */
+:where(.headTitles) :where(h1, h2) { margin: 0; font: var(--head-title); color: var(--ink); }
+:where(.headTitles) :where(p) { margin: var(--head-sub-gap) 0 0; font-size: var(--head-sub); color: var(--ink-dim); }
 /* the quiet line: 16px tall */
 :where(.headTitles) > :where(p, span) { line-height: 16px; }
 /* ROW 1 · ONE centre line for the title and the tiles (hill climb r23, Opus 2, 05.11.2026). The

@@ -14,9 +14,7 @@
 /* ⚠️ A fixed title that truncates is a bug, not a graceful degradation: these are fixed strings,
    and the head's ladder (lib/pageHeadFit) checks every <h2> — a cut one makes the tiles give up
    their words, and last the tiles take a second row. The shared ellipsis (Surface.module.css) is
-   only the safety net under it. Font and spacing are the shared spec. */
-.headTitles h2 { margin: 0; font: var(--head-title); color: var(--ink); }
-.headTitles p { margin: var(--head-sub-gap) 0 0; font-size: var(--head-sub); color: var(--ink-dim); }
+   only the safety net under it. Font and spacing are the shared spec (Surface.module.css). */
 /* ── ONE tile family in the head (27.09.2026, slim sweep item 1) ─────────────────────────────
    The head's controls used to be three recipes in one row — a red-FILLED alarm pill, framed
    squares (1px border), a light-filled «+ Trupp» — and the alarm chip was as loud as the alarm
