@@ -2719,8 +2719,9 @@ describe('the relationship halo on the Plan', () => {
   })
 })
 
-// UX sweep 29.11.2026 – one selection rule with the Lage (blocks 2, 11): a doc change keeps the
-// selection while its object exists (lib/pruneSelection), and arming a tool ends it
+// UX sweep 29.11.2026 – one selection rule with the Lage (blocks 2, 11, 17): a doc change keeps
+// the selection while its object exists (lib/pruneSelection), arming a tool ends it, and
+// «Leitung zeigen»'s flash ends an earlier one
 describe('the Plan selection, by the Lage rule', () => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -2783,5 +2784,15 @@ describe('the Plan selection, by the Lage rule', () => {
     armMehrfach()
     fireEvent.click(screen.getByRole('button', { name: 'Mehrfach' }))
     expect(selected()).toBe(false)
+  })
+
+  it('«Leitung zeigen» flashes the line and ends an earlier selection', () => {
+    const { container, rerender } = render(<Controlled initial={[brand, line]} focus={null} />)
+    pickBrand(container)
+    expect(selected()).toBe(true)
+    rerender(<Controlled initial={[brand, line]} focus={{ x: 0.5, y: 0.5, floor: 0, annoId: 'l1', flash: true, nonce: 2 }} />)
+    expect(selected()).toBe(false)
+    // shown, not opened: the line has no grips either
+    expect(container.querySelectorAll('.wb-vertex')).toHaveLength(0)
   })
 })

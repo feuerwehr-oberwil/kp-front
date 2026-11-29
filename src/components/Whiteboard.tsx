@@ -1824,7 +1824,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   useEffect(() => {
     if (!focus || focus.nonce === appliedFocus.current || !fit.w || !fit.h) return
     setTool('pan')
-    if (focus.annoId && focus.flash) setFlashId(focus.annoId)
+    // …and the flash ends an earlier selection, as the Lage's «Leitung zeigen» does
+    // (IncidentWorkspace · focusMapDrawing): shown, not opened, and nothing else left open
+    if (focus.annoId && focus.flash) { setFlashId(focus.annoId); setSelId(null); setSelIds([]) }
     else if (focus.annoId) setSelId(focus.annoId)
     // ⚠️ No twin branch any more: a Karte object shown on this sheet IS an anno with the same
     // id, so «zeigen» finds it through `focus.annoId` like anything else the sheet draws.
