@@ -324,7 +324,10 @@
 /* the Trupp that laid this Leitung and is already out — same dim + strike as its map marker
    (.team-dot.raus), so «wer war hier» stays readable without reading as «wer ist hier» */
 .draw-editor .de-menu-trigger .de-trupp-out { color: var(--ink-dim); text-decoration: line-through; }
-.draw-editor .de-menu-trigger .de-trupp-outnote { flex: none; color: var(--ink-dim); font: var(--fw-medium) var(--fs-micro)/1 var(--body); font-style: normal; }
+/* …and where the row is narrow the NOTE gives way first (shrinks ~1000× faster, then ellipsises):
+   the struck-through name already says «out», the number is what tells the Trupps apart */
+.draw-editor .de-menu-trigger .de-trupp-outnote { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink-dim); font: var(--fw-medium) var(--fs-micro)/1 var(--body); font-style: normal; }
 /* max-width beside the min: collision handling shifts a popup back onto the screen, it cannot
    shrink one that is wider than the screen. A long Trupp label is what would grow this past a
    phone's width — same guard the print menu and the context menu already carry. */
