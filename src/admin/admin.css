@@ -152,7 +152,9 @@ details[open] > summary.adm-side-item .adm-side-ic:last-child { transform: rotat
   color: var(--ink); box-shadow: var(--e3);
 }
 .adm-side-ic { flex: 0 0 auto; width: 18px; height: 18px; color: var(--ink-faint); }
-.adm-side-item.on .adm-side-ic { color: var(--blue); }
+.adm-side-item.on .adm-side-ic { color: var(--blue-strong); }
+/* --ink while pressed: on the on-tile's tint under the press wash the strong blue is 4.2:1 by day */
+.adm-side-item.on:active:not(:disabled) .adm-side-ic { color: var(--ink); }
 .adm-side-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .adm-side-scrim { display: none; }
 /* the header links' phone home (see the 720px block) — hidden while the header has room */
@@ -889,8 +891,8 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   font: var(--fw-bold) var(--fs-micro) var(--body); letter-spacing: .03em; text-transform: uppercase;
   padding: 1px 6px; border-radius: var(--r-pill); white-space: nowrap; border: 1px solid transparent;
 }
-.adm-view-badge-ok { color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); border-color: color-mix(in srgb, var(--green) 35%, var(--border)); }
-.adm-view-badge-warn { color: var(--amber); background: var(--amber-12); border-color: color-mix(in srgb, var(--amber) 38%, var(--border)); }
+.adm-view-badge-ok { color: var(--green-strong); background: color-mix(in srgb, var(--green) 10%, transparent); border-color: color-mix(in srgb, var(--green) 35%, var(--border)); }
+.adm-view-badge-warn { color: var(--amber-strong); background: var(--amber-12); border-color: color-mix(in srgb, var(--amber) 38%, var(--border)); }
 .adm-view-badge-muted { color: var(--ink-faint); background: var(--fill-soft); border-color: var(--border-soft); }
 
 /* read-only doctrine chips: the symbol's on-canvas behaviours (Drehbar / Stockwerk / …) */
@@ -975,11 +977,11 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-select-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-select-chev { width: 16px; height: 16px; flex: none; color: var(--ink-faint); }
 /* the ▾ flip is the app-wide `.chev` (02-base.css), driven by this button's aria-expanded */
+/* the open list wears THE menu shell (13-incident · «THE menu shell and row»); this rule anchors it
+   under its field, at the field's width */
 .adm-select-list {
   position: absolute; z-index: var(--z-dock); top: calc(100% + 4px); left: 0; right: 0;
-  margin: 0; padding: 5px; list-style: none; max-height: 264px; overflow-y: auto;
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--r-ctl); box-shadow: var(--e4);
+  margin: 0; list-style: none; max-height: 264px; overflow-y: auto;
 }
 .adm-select-opt {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -992,7 +994,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-select-opt:active { background-image: linear-gradient(var(--press), var(--press)); }
 .adm-select-opt.sel { color: var(--ink); }
 .adm-select-opt-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.adm-select-tick { width: 15px; height: 15px; flex: none; color: var(--blue); }
+.adm-select-tick { width: 15px; height: 15px; flex: none; color: var(--blue-strong); }
 .adm-select-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 0; border-color: var(--blue); }
 /* NameCombo — a text field that offers the Personalstamm while you type (ui.tsx · NameCombo).
    It borrows the listbox above wholesale; only the trigger differs, because the whole point is
@@ -1125,7 +1127,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   .adm-copychip:hover .adm-copy-btn { background: var(--surface); color: var(--ink); }
 }
 .adm-copy-btn svg { width: 14px; height: 14px; }
-.adm-copychip.copied .adm-copy-btn { color: var(--green, #1a7f37); }
+.adm-copychip.copied .adm-copy-btn { color: var(--green-strong); }
 .adm-copychip:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .adm-file-hidden, .adm-brand-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 .adm-confirm { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -1501,12 +1503,9 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   .adm-settings .adm-set-row.span:not(.adm-rec > *) > .adm-set-info .adm-tip-trigger::before { left: -10px; right: -16px; }
 }
 @media (hover: hover) {
-  .adm-tip-trigger:hover { color: var(--blue); }
+  .adm-tip-trigger:hover { color: var(--blue-strong); }
 }
 .adm-tip-trigger.warn { color: var(--amber-strong); }
-@media (hover: hover) {
-  .adm-tip-trigger.warn:hover { color: var(--amber); }
-}
 .adm-tip-trigger:focus-visible {
   outline: 2px solid var(--blue); outline-offset: 2px;
 }
@@ -1917,50 +1916,19 @@ p.adm-sys-path { margin: 3px 0 0; }
 .adm-menu-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .adm-menu-ic { width: 18px; height: 18px; }
 
-/* THE Menu shell (13-incident · .rp-print-menu and the other Menu skins): --surface, a --glass-edge
-   hairline, --bar-pad inside and the --r-bar corner that runs parallel to the rows' --r-ctl. */
-.adm-menu-list {
-  /* max-width beside the min: collision handling shifts a popup back onto the screen, it cannot
-     shrink one that is wider than the screen to begin with. */
-  margin: 0; padding: var(--bar-pad); list-style: none; min-width: 208px; max-width: min(320px, 92vw);
-  background: var(--surface); border: 1px solid var(--glass-edge);
-  border-radius: var(--r-bar); box-shadow: var(--e4);
-}
-/* portalled to <body> (fixed coords from the trigger) so a long menu never forces the
-   table's scroll container to scroll.
-   ⚠️ Deliberately carries NO z-index. This class lands on Base UI's POPUP, which is
-   `position: static` inside a transformed positioner — a z-index here is inert, and on v0.6.0
+/* The ⋯ menu is THE Menu (13-incident · «THE menu shell and row», «ONE menu row»): its shell, its
+   row, the washes and the red row are the app's. app.css is global, so the admin inherits them.
+   `.adm-menu-list` on the popup is a handle only (e2e/admin-row-menu.spec.ts).
+   ⚠️ Never put a z-index on it. It lands on Base UI's POPUP, which
+   is `position: static` inside a transformed positioner — a z-index there is inert, and on v0.6.0
    that left every row action painting behind `.adm` (fixed, z-index: var(--z-admin)): invisible and
    unclickable. The stacking lives on the positioner (`.ui-menu-pos`, 13-incident.css) plus the
    admin-scoped raise at the end of this file. */
-.adm-menu-item {
-  display: flex; flex-direction: column; gap: 2px; width: 100%;
-  /* `--r-ctl`, not `--r-sm`: a menu row is a row, not a button (docs/ui-conventions.md · Buttons), and this
-     is the same radius/hover/press every menu row in the app now carries — 13-incident.css ·
-     «ONE menu row». The admin ships its own stylesheet, so the rules are repeated here rather
-     than inherited. */
-  padding: 8px 10px; border: none; border-radius: var(--r-ctl);
-  background: transparent; color: var(--ink); text-align: left; cursor: pointer;
-  /* THE menu row's type, 14/500 in ink (13-incident · .rp-print-menu-item) – on the row, so a
-     caller's plain-text items (Checklisten · Beispiel-Vorlage) wear it too */
-  font: var(--fw-medium) var(--fs-2) var(--body);
-  transition: background .12s var(--ease), color .12s var(--ease);
-}
-/* Base UI Menu.Item is a div with data-disabled / data-highlighted (keyboard nav) attributes,
-   not a <button> with :disabled — so hover AND keyboard highlight both light the row. */
-.adm-menu-item[data-highlighted]:not([data-disabled]) { background: var(--blue-8); color: var(--ink); }
-@media (hover: hover) {
-  .adm-menu-item:hover:not([data-disabled]) { background: var(--blue-8); color: var(--ink); }
-}
-.adm-menu-item:active:not([data-disabled]) { background-image: linear-gradient(var(--press), var(--press)); }
-.adm-menu-item.danger { color: var(--red-strong); }
-/* the red row's wash is THE one (13-incident · .ui-menu-danger) */
-.adm-menu-item.danger[data-highlighted]:not([data-disabled]) { background: var(--red-12); }
-@media (hover: hover) {
-  .adm-menu-item.danger:hover:not([data-disabled]) { background: var(--red-12); }
-}
-.adm-menu-item[data-disabled] { cursor: default; color: var(--ink-faint); }
-.adm-menu-item:focus-visible { outline: 2px solid var(--blue); outline-offset: -1px; }
+/* what is the admin's own: the row stacks its label over the reason a row is off */
+.adm-menu-item { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; }
+/* a row that is off keeps its faint label at full opacity (not the Menu's dim), so the reason line
+   under it stays readable */
+.adm-menu-item[data-disabled] { opacity: 1; color: var(--ink-faint); }
 /* why a row is off – the menu note's voice (13-incident · .ui-menu-note, 12.5/500 ink-dim) */
 .adm-menu-reason { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 
@@ -2123,7 +2091,7 @@ p.adm-sys-path { margin: 3px 0 0; }
    Sheet opened from an admin view is laid out, focus-trapped and completely invisible — it
    paints BEHIND the admin.
    The row menus had the same wound (and an attempted patch that could not work — see
-   `.adm-menu-portal` further up); they are lifted the same way, one rule below.
+   `.adm-menu-list` further up); they are lifted the same way, one rule below.
    Scoped to «while the admin is mounted», so returning to the map restores the app's own order. */
 body:has(.adm) .ui-backdrop { z-index: var(--z-admin-overlay-scrim); }
 body:has(.adm) .ip-sheet.ui-dialog { z-index: var(--z-admin-overlay); }

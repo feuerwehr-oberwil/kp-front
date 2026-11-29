@@ -448,14 +448,18 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
 - **One menu row, one wash.** Every row `Menu`/`ContextMenu` renders wears `ui-menu-item`
   (+ `ui-menu-danger`), which carries the hover (`--blue` at 8 %, gated on `hover: hover`), the
   keyboard `[data-highlighted]` (a sliding finger's `[data-slide-on]` is the same wash), the `--press` wash and the `--r-ctl` row radius
-  (13-incident.css · «ONE menu row»). The `Menu` popup wears `ui-menu`: the shell and the row –
-  200–320px wide, `--tap` tall, 8px 12px, 14/500 ink, an 8px gap, a disabled row dimmed – are the
-  Menu's own (13-incident.css · «THE menu shell and row», at zero weight). A plain menu passes no
+  (13-incident.css · «ONE menu row»). The `Menu` and `ContextMenu` popups wear `ui-menu`: the
+  shell and the row – 200–320px wide, `--tap` tall, 8px 12px, 14/500 ink, an 8px gap, a disabled
+  row dimmed – are the Menu's own (13-incident.css · «THE menu shell and row», at zero weight); the
+  admin's ⋯ menus too. A plain menu passes no
   class; a caller's `popupClassName` sets only a width or height (the print menus' 240, the Verlauf
   filter's 250), an `itemClassName` only what is its own (a grid, its glyphs) — never the shell,
-  the type or what a press looks like. Hand-rolled option lists (`.combo-opt`, `.pickOpt`,
+  the type or what a press looks like. Two hand-rolled lists wear the shell by name and keep only
+  their anchoring and width: the Einsatz-Menü (`.ip-menu`, its action rows `.ip-menu-act` are the
+  Menu row) and the admin's listbox (`.adm-select-list`). Hand-rolled option lists (`.combo-opt`, `.pickOpt`,
   `.pp-row`, `.ip-ac-row`, `.lrow`, the Ansichten rows) match those values: 14/500 words, a 16px
-  glyph, the `--blue-8` hover. An ⓘ in a menu row is the `InfoToggle`, never a row action.
+  glyph, the `--blue-8` hover. An ⓘ in a menu – a row's or a locked device's foot – is the
+  `InfoToggle`, never a row action.
 
 ## Buttons follow one spec
 
@@ -766,8 +770,11 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     themes; `src/styles/tokenContrast.test.ts` measures them from `01-tokens.css` and also fails
     on a control filled with `--ink` (that is `--btn-primary`'s job – `--ink` glares at night), on
     a labelled rule filled with the plain `--green` / `--red`, and on a rule whose `color:` is a
-    plain `--red` / `--green` / `--amber` – unless its role is listed there as one that passes (a
-    glyph of 20px and more at 3:1, a status dot, the map pin), each with its reason.
+    plain `--red` / `--green` / `--amber` / `--blue` – unless its role is listed there as one that
+    passes (a glyph of 20px and more at 3:1, a status dot, the map pin, a drawing's handle), each
+    with its reason. Plain `--blue` passes as a word on `--surface` and the day `--glass` (4.6:1),
+    not on `--canvas-bg` (4.1:1), its own tints or the `--blue-8` row wash (4.0–4.2:1): there it is
+    `--blue-strong` (UI sweep follow-ups, 29.11.2026).
   - *Disabled:* `opacity: var(--disabled)` + `cursor: default`. Never inline the number.
     **A save that cannot save YET is never natively `disabled`** (UX sweep F2, 20.10.2026; the
     Trupp form since 02.09.): it is `aria-disabled` (the same dimmed look, `.ip-btn[aria-disabled='true']`
@@ -816,7 +823,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     word, always (owner, button sweep SHEETS.1, 17.11.2026 – the symbol panel's bin SQUARE went;
     a confirm's answer that removes carries the bin too, `ConfirmSpec.bin`, while a danger answer
     that removes nothing – «Abmelden», «Trotzdem abschliessen» – stays a word). A bin at the end of a ROW — a time
-    block, a Rapport line, a saved Ansicht, an admin record — is the quiet grey glyph instead
+    block, a Rapport line or Beilage, a saved Ansicht, an admin record — is the quiet grey glyph
+    instead (an `<IconButton>` in `--ink-faint`, its neutral hover)
     (21.10.2026, owner, UX sweep F4/A3): the row is the context, and the admin ones ask first, their
     armed «Ja» wearing the delete look. Red never fills it (`.btn.warn`,
     `.ip-btn-danger`/`.ip-btn.danger`, `.adm-danger-btn`,

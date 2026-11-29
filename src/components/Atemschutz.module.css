@@ -609,10 +609,11 @@
   min-height: 0; overflow-y: auto; }
 .placeOpt { display: flex; align-items: center; gap: 12px; border: 2px solid var(--glass-edge); background: var(--surface);
   border-radius: var(--r-ctl); cursor: pointer; padding: var(--sp-3) var(--sp-4); font: var(--fw-bold) var(--fs-3) var(--body); color: var(--ink); min-height: 56px; }
-@media (hover: hover) { .placeOpt:hover { border-color: var(--blue); color: var(--blue); } }
+/* the strong tier: the hovered word stays ≥4.5:1 under the press wash too (plain --blue: 3.9:1) */
+@media (hover: hover) { .placeOpt:hover { border-color: var(--blue); color: var(--blue-strong); } }
 .placeOpt:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .placeOpt :global(.i) { width: 20px; height: 20px; color: var(--ink-faint); flex: none; }
-@media (hover: hover) { .placeOpt:hover :global(.i) { color: var(--blue); } }
+@media (hover: hover) { .placeOpt:hover :global(.i) { color: var(--blue-strong); } }
 /* «oder einen Trupp übernehmen, der schon steht» — the second half of «Wohin platzieren?».
    A rule with a word on it, because the two halves answer the same question in different ways:
    above, a surface to put a new symbol on; below, a symbol that is already standing there. */
@@ -761,7 +762,8 @@
 .stepper { display: grid; grid-template-columns: 64px 1fr 64px; align-items: stretch; gap: var(--sp-2); }
 .stepBtn { display: grid; place-items: center; border: 2px solid var(--glass-edge); background: var(--surface);
   border-radius: var(--r-sm); cursor: pointer; color: var(--ink); min-height: 64px; }
-@media (hover: hover) { .stepBtn:hover { border-color: var(--blue); color: var(--blue); } }
+/* the strong tier: the small stepper's 18px glyph keeps 4.5:1 under the press wash (plain --blue: 3.9:1) */
+@media (hover: hover) { .stepBtn:hover { border-color: var(--blue); color: var(--blue-strong); } }
 .stepBtn:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .stepBtn :global(.i) { width: 22px; height: 22px; }
 .stepVal { display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -832,7 +834,11 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
   color: var(--ink-dim); font-weight: var(--fw-bold); border-bottom: 1px solid var(--glass-edge);
   margin-bottom: 2px;
 }
-.comboToggle :global(.i) { width: 15px; height: 15px; color: var(--blue); }   /* as 06-contextpanel · .combo-toggle .i */
+/* the strong tier: a glyph on the row's --blue-8 hover (4.2:1 in the plain hue by day) */
+.comboToggle :global(.i) { width: 15px; height: 15px; color: var(--blue-strong); }
+/* …and --ink while pressed: on the chosen row's --sel-wash under the press wash the strong blue is
+   4.1:1 by day (ink 11:1); the washes stay */
+.comboToggle:active:not(:disabled) :global(.i) { color: var(--ink); }
 /* --blue: this is a SELECTED state, and --accent is the brand red — the note two rules up in
    this same file says so. */
 .comboToggleOn { color: var(--ink); background: var(--sel-wash); }

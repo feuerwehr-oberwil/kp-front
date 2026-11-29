@@ -589,7 +589,7 @@
    grows to hold it, so the 44px is a floor, not the height */
 .confirm-list-sub { display: block; margin: 2px 0 0; font: var(--fw-medium) var(--fs-1)/1.35 var(--body); color: var(--ink-dim); }
 .confirm-list-btn:has(.confirm-list-sub) { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
-.confirm-list-done { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green); }
+.confirm-list-done { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green-strong); }
 /* …and the consequence AFTER them, where it reads as the answer to the list rather than as
    more of the same sentence */
 .confirm-note { margin: 0 0 var(--sp-4); font: var(--fw-medium) var(--fs-1)/1.45 var(--body); color: var(--ink-faint); }
@@ -889,7 +889,7 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
 /* duplicate-Leitung notice: a warning, never a block — a real incident sometimes needs the wrong
    thing typed for a moment, and the operator is told why it matters instead of being stopped */
 .draw-editor .de-warn { display: flex; align-items: center; gap: var(--sp-2); margin: 2px 0 var(--sp-2); font-size: var(--fs-1);
-  font-weight: var(--fw-medium); color: var(--amber-strong, var(--amber)); }
+  font-weight: var(--fw-medium); color: var(--amber-strong); }
 .draw-editor .de-warn svg { width: 15px; height: 15px; flex: none; }
 /* why a choice in the row above is off (the «Art» row's «Wand» with a Trupp on the line) */
 .draw-editor .de-hint { margin: 0 0 var(--sp-2); }
