@@ -313,7 +313,8 @@ html.rail-dragging .layers-card { transition: none; }
 .lbase-t { font-size: var(--fs-1); font-weight: var(--fw-bold); line-height: 1.15; text-align: left;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 /* clean list rows — transparent, no per-row box; visible vs hidden shown by the blue eye +
-   opacity, with the dock's white hover highlight */
+   opacity, with the Menu row's --blue-8 hover (13-incident · «ONE menu row»; it was the grey
+   --ink-8) */
 /* a row, so `--r-ctl` (docs/ui-conventions.md · Buttons: rows and option cells are not buttons) */
 .lrow { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border: none; background: transparent;
   border-radius: var(--r-ctl); font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink); cursor: pointer;
@@ -325,7 +326,7 @@ html.rail-dragging .layers-card { transition: none; }
    read as «diese Ebene ist ausgewählt», which is not a state this list has. Nothing is lost on
    touch: the tap acts at once, and the eye + the opacity row say what is on. */
 @media (hover: hover) {
-  .lrow:hover { background: var(--ink-8); }
+  .lrow:hover { background: var(--blue-8); }
 }
 /* …and the same --press wash every other list row in the app answers a finger with. */
 .lrow:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }

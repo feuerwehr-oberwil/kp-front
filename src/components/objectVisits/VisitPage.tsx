@@ -425,8 +425,6 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         actions={canEdit && lifecycle === 'draft' ? (
           <Menu
             trigger={<IconButton label={C.menu}><Icon id="more" /></IconButton>}
-            popupClassName={s.menuPop}
-            itemClassName={() => s.menuItem}
             // sending is automatic and «Als Datei sichern» lives in the cards that need it: the
             // menu holds the one thing that is not a save (owner, staging 03.10.2026)
             items={[

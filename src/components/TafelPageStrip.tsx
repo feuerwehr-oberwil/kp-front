@@ -73,8 +73,6 @@ export function TafelPageStrip({ pages, titles, current, templates, readOnly, on
         <Menu
           side="top"
           align="start"
-          popupClassName="de-menu-pop tps-menu"
-          itemClassName={() => 'de-menu-item'}
           // THE Add: framed «+ Seite» (Small roles (1), button sweep HEADS.10, 17.11.2026 – it was a
           // frameless quiet button and read as one more tab); on a phone the word goes UNDER the ＋
           // (09-whiteboard · .tps-add), never away

@@ -715,8 +715,6 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                       <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>
                     </button>
                   }
-                  popupClassName="de-menu-pop"
-                  itemClassName={() => 'de-menu-item'}
                   items={[
                     ...(['W', 'WW', 'S', 'H', 'P'] as const).map((c) => contentItem(c)),
                     { kind: 'sep' as const },
@@ -741,8 +739,6 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                       <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>
                     </button>
                   }
-                  popupClassName="de-menu-pop"
-                  itemClassName={() => 'de-menu-item'}
                   items={[
                     ...(hoseClearable ? [{ label: <MenuPick label={appConfig.copy.drawingEditor.hoseNone} on={!hose} />, onClick: () => setHose(undefined) }] : []),
                     ...HOSE_SIZES.map((h) => ({
@@ -797,8 +793,6 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                         <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>
                       </button>
                     }
-                    popupClassName="de-menu-pop"
-                    itemClassName={() => 'de-menu-item'}
                     items={[
                       { label: <MenuPick label={appConfig.copy.drawingEditor.truppNone} on={!truppOnLine} />, onClick: () => onTrupp(undefined) },
                       ...trupps.map((t) => ({

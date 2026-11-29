@@ -76,7 +76,7 @@ export function PhotoSheet({ visitId, photo, preparing, stored, items, readOnly,
                           <Icon id="chevron-down" className="chev" />
                         </button>
                       }
-                      align="start" popupClassName={s.menuPop} itemClassName={() => s.menuItem}
+                      align="start"
                       items={options.map((o) => ({ label: <MenuPick label={o.label} on={o.value === current} />, onClick: () => setItem(o.value) }))}
                     />
                   )}

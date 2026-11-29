@@ -294,8 +294,8 @@
    Base UI publishes the variable on `.ui-menu-pos` and it inherits down to the popup — read here
    as `--menu-room`, which also leaves out the safe area on that side (13-incident.css); the
    fallback keeps this honest if a positioner ever stops setting it. */
-.jc-pendenz-menu { max-height: min(60vh, 460px, var(--menu-room, 60vh));
-  overflow-y: auto; overscroll-behavior: contain; }
+/* (the scroll inside it is every Menu's – 13-incident.css · `:where(.ui-menu-pos) > .ui-pop`) */
+.jc-pendenz-menu { max-height: min(60vh, 460px, var(--menu-room, 60vh)); }
 /* The ring sits on its text's FIRST line, on that line's x-height middle (owner 05.11.2026: the
    mark sits on its text's middle; hill climb r36 – centred on a 2–3-line Auftrag the ring floated
    beside the second line). ⚠️ And a one-line row stays centred in its --tap (20.09.2026: top-aligned

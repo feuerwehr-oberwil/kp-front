@@ -444,8 +444,6 @@ const PersonRow = memo(function PersonRow({
                 </span>
               </button>
             }
-            popupClassName={c.menuPop}
-            itemClassName={() => c.menuItem}
             items={[{
               kind: 'radio' as const,
               // the menu IS this one choice: a pick closes it (owner note 26.11.2026)
@@ -1026,8 +1024,6 @@ export function AnwesenheitView({
                   <span className="fold-long">{appConfig.copy.zeitplan.paperMenuWord}</span>
                 </button>
               }
-              popupClassName={c.menuPop}
-              itemClassName={() => c.menuItem}
               items={[
                 { kind: 'head' as const, label: appConfig.copy.zeitplan.paperMenu },
                 ...(bands?.length ? [{
@@ -1138,8 +1134,6 @@ export function AnwesenheitView({
                 <span className={c.word} aria-hidden="true">{A.filterWord}</span>
               </button>
             }
-            popupClassName={c.menuPop}
-            itemClassName={() => c.menuItem}
             // CHECKBOXES, not a one-of-N: «Of + Wm» is the Kader, and that is a real question.
             // Base UI keeps the menu open on a checkbox, which is what composing a set needs.
             // «Alle» leads each group – the readable «nothing is filtered» state of THAT group;

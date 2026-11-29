@@ -2677,8 +2677,6 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                     return (
                       <span className="wb-floor-menu-host" onPointerDown={(e) => e.stopPropagation()}>
                       <Menu
-                        popupClassName="de-menu-pop"
-                        itemClassName={() => 'de-menu-item'}
                         align="start"
                         trigger={
                           <button type="button" className="wb-floor-label wb-floor-menu"
