@@ -323,7 +323,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
    .layers-card, scroll sweep 15.11.2026 #2) */
 @media (--phone) { .toolCard :global(.lc-body) { padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom)); } }
 /* the card's «Auf die Karte tippen …»: the hint pill's words and glyph, as a line of the card */
-.toolHint { display: flex; align-items: center; gap: var(--sp-2); font: var(--fw-medium) var(--fs-2)/1.35 var(--body); color: var(--ink); }
+.toolHint { display: flex; align-items: center; gap: var(--sp-2); font: var(--msg-text); color: var(--ink); }
 .toolHint svg { width: 16px; height: 16px; flex: none; color: var(--ink-dim); }
 /* the card's field: above the scroller, never scrolled away by the readout under it */
 .toolField { flex: none; padding: 0 var(--sp-4) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); }

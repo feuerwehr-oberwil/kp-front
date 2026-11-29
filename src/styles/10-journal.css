@@ -173,7 +173,7 @@
 .tb-gps-pop { max-width: min(300px, calc(100vw - 2 * var(--float-gap))); padding: calc(var(--bar-pad) + var(--sp-3));
   background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
   border-radius: var(--r-bar); box-shadow: var(--e4); animation: popIn .15s var(--ease); }
-.tb-gps-hint { margin: 0; font: var(--fw-medium) var(--fs-2) / var(--lh-2) var(--body); color: var(--ink); }
+.tb-gps-hint { margin: 0; font: var(--msg-text); color: var(--ink); } /* THE message text (08-toasts · --msg-text) */
 @keyframes tb-az-pulse { 0%, 100% { background-color: var(--red-16); } 50% { background-color: color-mix(in srgb, var(--red) 34%, transparent); } }
 
 /* compact wind readout folded into the bar on a phone — downwind arrow + speed, no temp */
