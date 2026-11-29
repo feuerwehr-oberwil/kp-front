@@ -1523,6 +1523,11 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
 /* ↶ ↷ 🔔 without frames on this head (R1): three framed squares beside a two-line title read as a
    toolbar of their own. A bell that is muted or blocked keeps its tint — that state needs eyes. */
 .head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked) { background-color: transparent; border-color: transparent; }
+/* …and under a pointer they take THE head-tile hover like every other head tile (the rule above
+   outranks `.headTile:hover`) */
+@media (hover: hover) {
+  .head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked):hover:not(:disabled, [data-popup-open]) { background-color: var(--hover-strong); }
+}
 .bodyFocus { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 /* the port: the body's height under the head and the Notfall strips. (Its 6–10px padding — 05.09.
    and 09.09., which kept a card's coloured edge off the head's hairline — went with the card on
