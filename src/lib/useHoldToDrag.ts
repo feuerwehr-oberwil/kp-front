@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import { buzz } from './haptics'
 import { HOLD_DRAG_MS } from './holdTimings'
 
@@ -53,7 +53,7 @@ export interface HoldDragOpts {
  * pointer never starts a gesture, a foreign pointer's moves/releases are ignored, and a second
  * pointer going down anywhere ends the live gesture and hands the pinch back to the map.
  */
-export function useHoldToDrag(opts?: { delayMs?: number; moveTolerancePx?: number; tapTolerancePx?: number }) {
+export function useHoldToDrag(opts?: { delayMs?: number; moveTolerancePx?: number; tapTolerancePx?: number; enabled?: boolean }) {
   const delayMs = opts?.delayMs ?? DELAY_MS
   const tol = opts?.moveTolerancePx ?? MOVE_TOL_PX
   const tapTol = opts?.tapTolerancePx ?? TAP_TOL_PX
@@ -149,6 +149,11 @@ export function useHoldToDrag(opts?: { delayMs?: number; moveTolerancePx?: numbe
   }
 
   useEffect(() => teardown, [])  // drop a live gesture if the host unmounts mid-press
+  // `enabled: false` (the Plan: a tool armed – by a key, while the finger still rests on a chip)
+  // drops the live gesture, so its release cannot select under the tool (UX sweep 29.11.2026)
+  const enabled = opts?.enabled ?? true
+  const drop = useEffectEvent(cancel)
+  useEffect(() => { if (!enabled) drop() }, [enabled])
 
   return { cancel, begin }
 }

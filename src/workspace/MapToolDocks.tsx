@@ -181,14 +181,17 @@ export function MapToolDocks({
           [{ type: 'info', text: appConfig.copy.dockHints.circle }],
         ]} />
       )}
+      {/* Messen: every way out KEEPS the measurement – ✕, Esc, another tool, a surface trip; arming
+          Messen again shows it and the next tap extends it. «Leeren» is the one wipe (UX sweep
+          29.11.2026 #10, owner pick B – the same on the Plan and the station viewer). */}
       {mapUI && tool === 'measure' && (
         <ToolDock groups={[
-          [{ type: 'close', onClick: () => { measure.reset(); setTool('select') } }],
+          [{ type: 'close', onClick: () => setTool('select') }],
           [
             { type: 'toggle', icon: 'measure', label: appConfig.copy.measure.modeLine, on: measure.mode === 'line', onClick: () => measure.setMode('line') },
             { type: 'toggle', icon: 'area', label: appConfig.copy.measure.modeArea, on: measure.mode === 'area', onClick: () => measure.setMode('area') },
           ],
-          [{ type: 'action', icon: 'trash', label: appConfig.copy.measure.clear, short: appConfig.copy.measure.clearShort, disabled: !measure.path.length, onClick: () => measure.setPath(() => []) }],
+          [{ type: 'action', icon: 'trash', label: appConfig.copy.clear, disabled: !measure.path.length, onClick: () => measure.setPath(() => []) }],
           [{ type: 'info', text: appConfig.copy.dockHints.measure }],
         ]} />
       )}
@@ -219,7 +222,7 @@ export function MapToolDocks({
             ? () => {
               const coords = measure.path
               const relay = adoptedRelay(measure.relay)
-              measure.reset()
+              measure.setPath(() => []) // the adopted path – the other mode's stays
               if (measure.mode === 'line') createLine(coords, undefined, { props: relay })
               else createArea(coords)
             }

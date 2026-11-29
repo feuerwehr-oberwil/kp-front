@@ -166,7 +166,9 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
     setHist((m) => { const cc = m[activeId]!; return { ...m, [activeId]: { past: cc.past.slice(0, -1), future: [{ id: prev.id, snap: annos }, ...cc.future] } } })
     // ⚠️ a restore, not a placement: `gesture: false`, or a projection the snapshot still held at
     // an older spot would flip onto this sheet (lib/useObjectStore · setBoard, 24.09.2026)
-    onChange(prev.snap, { gesture: false }); setSelId(null); setEditId(null)
+    // the selection is NOT dropped here: it stays while its object exists (Whiteboard ·
+    // lib/pruneSelection, the Lage's rule); only an open text edit ends
+    onChange(prev.snap, { gesture: false }); setEditId(null)
     onRestore?.(annos, prev.snap)
     // ⚠️ No Verlauf row here since 08.09.2026. This is reached ONLY through the one global
     // timeline now (workspace/usePlanStacks · planStepAt), which writes the row itself — and writes
@@ -179,7 +181,7 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
     const next = c?.future[0]
     if (!next || (expect !== undefined && next.id !== expect)) return false
     setHist((m) => { const cc = m[activeId]!; return { ...m, [activeId]: { past: [...cc.past, { id: next.id, snap: annos }], future: cc.future.slice(1) } } })
-    onChange(next.snap, { gesture: false }); setSelId(null); setEditId(null)
+    onChange(next.snap, { gesture: false }); setEditId(null)
     onRestore?.(annos, next.snap)
     // …and the same for the way forward (see `undo` above).
     return true

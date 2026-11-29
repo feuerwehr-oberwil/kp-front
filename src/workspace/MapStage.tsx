@@ -57,18 +57,23 @@ const RENDER_FNS: (keyof MapViewProps)[] = ['isVisible']
  *
  * Off the Karte the map is covered (the Atemschutz, Anwesenheit and Checkliste veil, the Mittel and
  * Rapport backdrops, the Plan's `visibility: hidden`, the phone's rule for every surface), so it
- * skips every render there – label pass, markers, projections. The first render with `frozen`
- * false compares against the last props it rendered, in the SAME commit that shows the map, so a
- * jump paints the current scene. Its own state, its effects on it (first fit, the settle for the
- * opening cover, the coarse GPS fix) and the `mapRef` instance stay live while frozen, and the
- * handlers stay current. It is not frozen where its output is used: behind a plan with twins of its
- * objects, whose captions follow its label pass.
+ * skips every render there – label pass, markers, projections (the commit that freezes it still
+ * renders, see the comparator). The first render with `frozen` false takes the latest props in the
+ * SAME commit that shows the map, so a jump paints the current scene. Its own state, its effects on
+ * it (first fit, the settle for the opening cover, the coarse GPS fix) and the `mapRef` instance stay
+ * live while frozen, and the handlers stay current. It is not frozen where its output is used:
+ * behind a plan with twins of its objects, whose captions follow its label pass.
  */
 const StillMapView = memo(
   function StillMapView({ frozen: _frozen, ...props }: MapViewProps & { frozen: boolean }) {
     return <MapView {...props} />
   },
-  (prev, next) => next.frozen || (!prev.frozen && sameProps(prev, next)),
+  // Skipped: a commit that keeps it frozen and its cover unchanged, and a live commit that changed
+  // no prop. Rendered: the commit that freezes it or covers it (`offScreen`), so the map learns it
+  // went off screen and ends what hung on it – a node hold's delete would fire on a timer into a
+  // hidden map otherwise (UX sweep 29.11.2026 #10, MapView · vertexPress) – and the one that thaws it.
+  (prev, next) => (prev.frozen && next.frozen && prev.offScreen === next.offScreen)
+    || (!prev.frozen && !next.frozen && sameProps(prev, next)),
 )
 function FreezableMapView(props: MapViewProps & { frozen: boolean }) {
   const steady = useSteadyProps(props, RENDER_FNS)
@@ -183,6 +188,7 @@ export function MapStage({
       {(sym.ready || sym.error) ? guarded('map', (
         <FreezableMapView
           frozen={!live}
+          offScreen={mode !== 'map' && !georefPlan}
           ref={mapRef}
           entities={mapEntities}
           readOnly={tacticalLocked}

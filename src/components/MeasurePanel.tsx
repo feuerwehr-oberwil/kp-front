@@ -1,5 +1,5 @@
 import { LoadingStatus } from './ShellLoader'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import type { LngLat } from '../types'
 import type { ProfileResult } from '../lib/profile'
 import { pathLengthM, polygonAreaM2, fmtDistance, fmtArea, hoseCount } from '../lib/geo'
@@ -8,7 +8,6 @@ import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
 import { ProfileChart, ProfileStats } from './ProfileChart'
 import { Button, IconButton } from './Button'
-import { MapHelpCard } from './DockInfo'
 import { AddRelayButton, WaterRelay } from './WaterRelay'
 import { usePublishRelay, useRelay, type RelayValue } from '../lib/useRelay'
 import { HOSES, hoseDefaults } from '../lib/hydraulics'
@@ -18,17 +17,6 @@ import { readsStrip } from '../lib/laneVars'
 
 /** a module constant, so a host without a relay hands the controller one stable empty value */
 const NO_RELAY: RelayValue = {}
-
-/** A placement mode's instruction («Auf die Karte tippen …»), in THE card a map tool explains
- *  itself in — the very one the Messen dock's ⓘ opens (DockInfo · MapHelpCard), at the foot of
- *  the map and in the phone's message lane. It wore a frame and a type of its own until review
- *  round 7, which read as a lesser message beside the ⓘ card (owner, 20.10.2026).
- *  `role="status"`: an instruction that appears because a tool was armed, not because a control
- *  was asked. A MESSAGE still keeps the toast lane, which a placement mode sends to the top
- *  (owner 20.10.2026, lib/toastLane · usePlacementLane). */
-export function MapHint({ children }: { children: ReactNode }) {
-  return <MapHelpCard role="status">{children}</MapHelpCard>
-}
 
 export function MeasurePanel({ mode, coords, profile, profileLoading, metrics, showProfile = true, blocked = false, hint, onAdopt, onCalibrate, calibrateLabel, recalibrateLabel, scaleNote, relay, className }: {
   mode: 'line' | 'area'

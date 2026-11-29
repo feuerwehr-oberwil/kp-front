@@ -778,9 +778,10 @@ The rules that are easy to break:
   different padding and coloration from the info button that you get when measuring»). «Auf die
   Karte tippen, um einen Punkt zu setzen.» and the Messen dock's ⓘ are the SAME surface now, not
   two look-alikes a hand's width apart: `DockInfo · MapHelpCard`, the message surface at the foot
-  of the map (on a phone in the message lane). `MeasurePanel · MapHint` renders it with
-  `role="status"` — an instruction that appeared because a tool was armed — and the ⓘ with
-  `role="tooltip"`. Hints use the width they need (review round 2): max-content up to 440 px, the
+  of the map (on a phone in the message lane). «Punkt setzen»'s dock stands it as its own card
+  (`ToolDock` › `info` with `open`, `role="status"` — an instruction that appeared because a tool
+  was armed), led by the tool's name tile like every armed dock (UX sweep 29.11.2026 #24); the ⓘ
+  opens it with `role="tooltip"`. Hints use the width they need (review round 2): max-content up to 440 px, the
   bars' width on a phone.
 - **A measure readout steps off the line, not off the node** (owner, review round 7: «when
   measuring and setting a lot of nodes close together, the distances between the nodes can be

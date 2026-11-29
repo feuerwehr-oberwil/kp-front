@@ -815,14 +815,14 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
             filter tile, worded beside its glyph on a tablet, under it on a phone (`.word`). Only
             when there is a row to find: an empty Verlauf says how to fill it, not how to search it.
             The live count rides in the field's count slot once there is a query; Esc in the field
-            empties it, and only an empty field lets Esc through to close the drawer. */}
+            empties it, and only an empty field lets Esc through to close the drawer (SearchField's
+            two steps, every search's). */}
         {events.length > 0 && (
           <div className="journal-search-row">
             <SearchField
               className="journal-search" value={search} onChange={(v) => { holdHeight(); setSearch(v) }}
               inputMode="search" maxLength={80}
               placeholder={C.searchPlaceholder} aria-label={C.search}
-              onKeyDown={(ev) => { if (ev.key === 'Escape' && search) { ev.preventDefault(); ev.stopPropagation(); setSearch('') } }}
               count={query ? fillTemplate(C.searchCount, { n: totalRows, m: shownTotal }) : undefined}
             />
             {/* the funnel (feat 37 · B): an active filter is the blue CHOICE fill and nothing else
