@@ -660,7 +660,7 @@
 }
 /* a labelled field that CONTAINS the flexing Trupp block passes the room through */
 .formCol > .field:has(> .team) { flex: 1 1 0; min-height: 0; }
-.field > span { font: var(--field-label); color: var(--ink-dim); }
+/* a field's label <span> wears THE field label (`field-label`, 13-incident) */
 /* the Ziel and its «Karte» beside it (TruppForm, owner pick M5a A): the field takes the row */
 .zielRow { display: flex; gap: var(--sp-2); align-items: stretch; }
 .zielRow > :global(.ci) { flex: 1 1 auto; min-width: 0; }
@@ -707,14 +707,15 @@
 @media (hover: hover) { .slotRemove:hover { background: var(--red-12); color: var(--red-strong); } }
 .slotRemove:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 /* A typed field here is THE typed field (`.ip-input`, 13-incident – the Ziel's ClearableInput wears
-   it). This copy is left only for the steppers' typed value (`.stepInput`, Funkkanal), which it
-   reaches by being one class + one element; `:where` keeps that specificity, so
-   `.stepperSmall .stepInput` still wins what it won. */
-.field input:where(:not(:global(.ip-input))) { border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); padding: var(--sp-3);
+   it). This copy is what is left of an older form field. It must NOT reach the Kanal stepper's
+   typed value (`.stepInput`): there it drew a white box, the body face and ink over the stepper's
+   mono blue figure, because one class + one element outranks `.stepInput` (UI sweep follow-ups
+   29.11.2026). `:where` keeps the specificity it had for anything else. */
+.field input:where(:not(:global(.ip-input), .stepInput)) { border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); padding: var(--sp-3);
   background: var(--surface); font-family: var(--body); font-size: var(--fs-3); color: var(--ink); outline: none; }
 /* the app's ONE field focus (01-tokens · --focus-*, 28.09.2026) — it was a solid ink edge, the
    only form in the app that did not answer «where am I typing» in blue */
-.field input:where(:not(:global(.ip-input))):focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+.field input:where(:not(:global(.ip-input), .stepInput)):focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 /* Auftrag picker uses the shared <Segmented>, but with gloved-size tap targets in the wizard
    (the canonical .useg-btn is 34px; here we keep the ≥46px 2-up grid the wizard had). */
 .field :global(.useg) { display: flex; flex-wrap: wrap; width: 100%; }
@@ -772,6 +773,9 @@ button.stepVal { width: 100%; font: inherit; color: inherit; cursor: pointer; pa
 button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .stepVal b { font: var(--fw-heavy) 28px/1 var(--mono); color: var(--ink); }
 .stepVal span { font-size: var(--fs-micro); font-weight: var(--fw-bold); color: var(--ink-faint); margin-top: var(--sp-1); }
+/* while a value is typed, its box takes THE field focus (a box around a bare input wears it,
+   the input nothing – docs/ui-conventions · Fields) */
+div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 /* inline numeric input shown when typing an exact value (matches the .stepVal b look) */
 .stepInput { width: 90%; box-sizing: border-box; text-align: center; border: none; background: transparent;
   outline: none; font: var(--fw-heavy) 28px/1 var(--mono); color: var(--blue); padding: 0; }

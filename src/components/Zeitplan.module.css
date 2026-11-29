@@ -100,9 +100,11 @@
   width: var(--name-w); display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
   min-height: var(--tap); text-align: left; cursor: pointer;
   border: none; background: var(--board);
-  font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink);
   -webkit-tap-highlight-color: transparent;
 }
+/* a name cell's type – not the head's and the foot's, which wear THE eyebrow (below); `:where`
+   keeps this at one class, as it was */
+.who:where(:not(.whoHead, .whoFoot)) { font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); }
 .who::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   border: 1px solid var(--edge); border-right: none;
@@ -132,12 +134,13 @@
    control, so it needs no tap target. */
 /* square, and both layers take the row colour: head and foot are CHROME spanning the full width,
    not cards on the board, so a board-coloured mask would cut a dark notch into the strip */
-/* «DECKUNG» is a section label, so it wears THE eyebrow (body face) – mono is for figures only
-   (style sweep T1, 15.11.2026) */
+/* «DECKUNG» is a section label, so it wears THE eyebrow (02-base · .eyebrow, body face) – mono is
+   for figures only (style sweep T1, 15.11.2026) */
+.whoHead { composes: eyebrow from global; }
+.whoFoot { composes: eyebrow from global; }
 .whoHead, .whoFoot {
   min-height: 0; background: var(--surface);
   align-items: center; padding-bottom: 4px;
-  font: var(--eyebrow); color: var(--ink-faint); letter-spacing: var(--eyebrow-track); text-transform: uppercase;
 }
 .whoHead::before, .whoFoot::before { border: none; border-radius: 0; background: var(--surface); }
 

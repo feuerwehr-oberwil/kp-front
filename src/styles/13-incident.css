@@ -701,7 +701,10 @@
 .ip-body { padding: 8px 24px 24px; display: flex; flex-direction: column; gap: 12px; }
 
 .ip-field { display: flex; flex-direction: column; gap: 4px; }
-.ip-field > span { font: var(--field-label); color: var(--ink-dim); } /* the one field label (28.09.2026; was 600) */
+/* THE field label (28.09.2026; was 600): `--field-label` in --ink-dim. Outside an `.ip-field`, wear
+   it as `className="field-label"` or a module's `composes: field-label from global` (never the two
+   declarations typed out again; never `composes … from` another module – docs/ui-conventions). */
+.ip-field > span, .field-label { font: var(--field-label); color: var(--ink-dim); }
 /* ── THE typed field ──────────────────────────────────────────────────────────────────────
    One white box for everything typed into a sheet or a page: 1px --glass-edge, the one corner,
    --surface, 16/500 (16 is iOS's zoom floor), --tap tall, 8/12 inside. The wizard's and the
@@ -1095,7 +1098,7 @@ button[data-folded]:not([data-fold-beside]):has(> :is(svg, .print-send-main):not
    (The rule once did not exist at all: the Gast dialog's hint fell through to the UA's 16px ink.) */
 .ip-hint,
 .ip-note, .esh-lede, .az-head-detail .az-hd-hint, .kf-panel-hint, .jc-import-hint, .ig-native-hint,
-.ig-note, .draw-editor .de-hint, .fb-tech-note { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.ig-note, .draw-editor .de-hint, .fb-tech-note, .confirm-note { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 .ip-hint { margin: 0; }
 
 /* Shared empty state for destination surfaces (intake pool, Verlauf): icon + headline +
@@ -1714,10 +1717,8 @@ button.cv-row-glyph { color: var(--ink-faint); }
 .timefield-token { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; }
 .timefield-token-value { font: var(--fw-medium) var(--fs-1) var(--body); font-variant-numeric: tabular-nums; }
 .timefield-trigger:disabled { opacity: var(--disabled); cursor: default; }
-.timefield-now { min-height: 44px; padding: 8px 12px; border: 1px solid var(--glass-line);
-  border-radius: var(--r-sm); background: var(--surface); color: var(--ink);
-  font: var(--fw-bold) var(--fs-1) var(--body); cursor: pointer; }
-.timefield-now:disabled { opacity: var(--disabled); cursor: default; }
+/* the «Jetzt» beside a field is THE button (<Button>, TimeField): it was a private 12.5px button
+   with the white --glass-line edge (UI sweep follow-ups 29.11.2026) */
 
 /* the wheel popover: snap-scrolling columns under a fixed center band. THE sheet material
    (.ip-sheet: --glass + --float-blur, no edge, --e4, the one corner – r35, 06.11.2026; it was opaque
@@ -1751,6 +1752,8 @@ button.cv-row-glyph { color: var(--ink-faint); }
      nothing at the left and right — «the border on the side isn't showing» (owner, 05.10.2026) */
   border: 1px solid var(--blue-45); }
 .wheelpop-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+/* each keeps its word on one line at its own width: WheelPicker measures them to size the popover */
+.wheelpop-actions > .ip-btn { flex: none; white-space: nowrap; }
 /* Leeren / Jetzt / OK are THE button (<Button>, `.ip-btn`; OK the primary, `aria-disabled` while a
    note blocks it – WheelPicker · commit). They were a private `.wheelpop-btn` with an edge of
    --glass-line, which is white on a white popover (UI consistency sweep 29.11.2026 #17). */
@@ -2497,7 +2500,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    (on the 4/8 grid since 08.10.2026; it was 18 and 10). */
 .ip-emptyapp-brand { gap: 16px; padding-bottom: 16px; margin-bottom: 16px;
   border-bottom: 1px solid var(--glass-edge); }
-.ip-emptyapp-brand .login-sub { font-family: var(--body); font-size: var(--fs-1); font-weight: var(--fw-medium); color: var(--ink-dim); letter-spacing: 0; }
+.ip-emptyapp-brand .login-sub { font-size: var(--fs-1); font-weight: var(--fw-medium); color: var(--ink-dim); letter-spacing: 0; }
 /* the card carries no <h1> since the «Kein offener Einsatz» dead-end was replaced by the
    launcher — the brand block IS the heading. The paragraph rule stays for FeedbackPrompt's copy. */
 .ip-emptyapp-card p { margin: 0 0 16px; max-width: 34ch; color: var(--ink-dim); font: var(--fw-medium) var(--fs-2) var(--body); line-height: 1.45; }

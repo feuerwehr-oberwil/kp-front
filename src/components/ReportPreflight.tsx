@@ -2159,7 +2159,7 @@ export function ReportPreflight({
                           {/* a free-typed organisation names itself; a listed one is already named */}
                           {on && r.custom && (
                             <ClearableInput
-                              className="ip-input" wrapClassName="report-partner-name" value={partners[r.i].org ?? ''}
+                              wrapClassName="report-partner-name" value={partners[r.i].org ?? ''}
                               placeholder={P.partnerOrgShort} aria-label={P.partnerOrgShort}
                               clearLabel={P.partnerOrgShort}
                               onChange={(v) => patchPartner(r.i, { org: stripUnprintable(v) })} maxLength={80}
@@ -2170,7 +2170,7 @@ export function ReportPreflight({
                               /* a FREE row shares its line with the Organisation field and the
                                  bin, so the example in the long placeholder gets cut mid-word
                                  («Bemerkung (z. B. ü»). A listed row has the width for it. */
-                              className="ip-input" value={partners[r.i].note ?? ''}
+                              value={partners[r.i].note ?? ''}
                               placeholder={r.custom ? P.partnerNoteShort : P.partnerNote}
                               aria-label={`${r.org || P.partnerOrgShort} – ${P.partnerNoteShort}`}
                               clearLabel={P.partnerNoteShort}
@@ -2212,7 +2212,7 @@ export function ReportPreflight({
                       are the same as on any other free row. */}
                   <div className="report-partner-add">
                     <ClearableInput
-                      className="ip-input" value={partnerDraft}
+                      value={partnerDraft}
                       placeholder={P.partnerPlaceholder} aria-label={P.partnerAdd}
                       clearLabel={P.partnerOrgShort} maxLength={80}
                       onChange={(v) => setPartnerDraft(stripUnprintable(v))}

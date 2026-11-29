@@ -105,13 +105,9 @@
    popover sat at 10px and 2px, so one paragraph started six pixels right of the other. */
 
 .editing { padding: 0 8px; gap: 8px; }
-/* --tap tall like every field (style sweep T4, 15.11.2026 – it was 34px) */
-.input { flex: 1 1 auto; min-width: 0; height: var(--tap); padding: 0 8px; font: inherit; font-size: var(--fs-2);
-  color: var(--ink); background: var(--surface);
-  border: 1px solid var(--glass-edge); border-radius: var(--r-sm); outline: none; }
-/* no field under 16px on touch – iOS zooms into it (20-touch-floors · E1) */
-@media (pointer: coarse) { .input { font-size: var(--fs-3); } }
-.input:focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+/* the rename field is THE typed field (`.ip-input`, 13-incident: --tap tall, 16px); this only
+   lets it take the row */
+.input { flex: 1 1 auto; min-width: 0; }
 
 /* a LOCKED device's ⓘ (no «Ansicht speichern» row to end with) sits bottom-right, flush to the
    popover's own padding. No `.sep` above it: a hairline plus its own margin right next to this

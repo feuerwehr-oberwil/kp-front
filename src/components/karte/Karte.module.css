@@ -327,7 +327,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .toolField { flex: none; padding: 0 var(--sp-4) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); }
 /* the UN number field: the shared .ip-input (its frame and focus ring), in the Gefahrentafel's mono */
 .unField.unField { font: var(--fw-bold) var(--fs-4)/1 var(--mono); }
-.fieldLabel { font: var(--field-label); color: var(--ink-dim); }
+.fieldLabel { composes: field-label from global; } /* THE field label (13-incident · .field-label) */
 
 /* ── the keyboard (review round 3, 17.10.2026 — owner-r3-*-keyboard.png) ──────────────────────────
    Round 2 placed the phone's Gefahrgut card and search list from `--vv-pan` / `--vv-foot`, i.e. from
@@ -573,7 +573,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
   z-index: var(--z-topbar); display: grid; gap: var(--sp-2); padding: var(--sp-3);
   background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-bar); box-shadow: var(--e4); }
 .alarmCardPhone { top: calc(88px + env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; max-width: none; }
-.alarmEyebrow { composes: eyebrow from global; color: var(--ink-dim); }
+.alarmEyebrow { composes: eyebrow from global; } /* THE eyebrow, its ink too (it was --ink-dim, for no stated reason) */
 .alarmHead { margin: 0; font: var(--fw-bold) var(--fs-3)/1.25 var(--body); color: var(--ink); }
 .alarmHeadRed { color: var(--red-strong); }
 .alarmActs { display: flex; gap: var(--sp-2); justify-content: flex-end; flex-wrap: wrap; }
