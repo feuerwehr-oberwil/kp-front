@@ -176,16 +176,7 @@
 .tb-gps-hint { margin: 0; font: var(--fw-medium) var(--fs-2) / var(--lh-2) var(--body); color: var(--ink); }
 @keyframes tb-az-pulse { 0%, 100% { background-color: var(--red-16); } 50% { background-color: color-mix(in srgb, var(--red) 34%, transparent); } }
 
-/* compact wind readout folded into the bar on a phone — downwind arrow + speed, no temp */
-.tb-wind { display: inline-flex; align-items: center; gap: 4px; border: none; cursor: pointer; background: transparent;
-  color: var(--ink-dim); border-radius: var(--r-sm); padding: var(--sp-1); min-height: 42px;
-  font-variant-numeric: tabular-nums; transition: background .14s var(--ease), color .14s var(--ease); }
-@media (hover: hover) {
-  .tb-wind:hover:not(:disabled) { color: var(--ink); background: var(--fill-soft); }
-}
-.tb-wind:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.tb-wind:disabled { cursor: default; }
-.tb-wind b { font-size: var(--fs-1); font-weight: var(--fw-bold); white-space: nowrap; }
+/* the downwind arrow inside the weather readout (.tb-weather, below); turned inline by TopBar */
 .tb-wind-arr { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
 .tb-wind-arr svg { width: 16px; height: 16px; display: block; }
 /* weather readout in the bar (condition · temp · downwind arrow · speed), sat next to Eintrag */

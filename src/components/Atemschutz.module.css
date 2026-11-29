@@ -699,8 +699,6 @@
    same weight as the ring around the dots themselves. The row is dragged with a thumb and the
    dots are cut off at the edge, which is the affordance; the rail added nothing but noise.
    Same treatment the phone tool dock gets. */
-/* the colour a Trupp actually wears on the Lage / plan, beside its name on the card */
-.nameDot { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1px var(--glass-edge); }
 /* label row for a REMOVABLE slot (AdF n): the ✕ sits beside the label, not inside the field,
    so it stays clearly apart from the in-field ✕ that only clears the chosen name. */
 .fieldLabelRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

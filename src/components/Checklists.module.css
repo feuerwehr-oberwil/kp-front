@@ -152,13 +152,6 @@ ol.cl-items > .cl-item:first-child { border-top: 0; padding-top: var(--sp-1); }
 .cl-empty-hint { font-size: var(--fs-2); color: var(--ink-faint); padding: var(--sp-1) 2px; }   /* no italics (29.09.2026 · C8) */
 
 /* --- reference playbook --- */
-.cl-search { display: flex; align-items: center; gap: 8px; background: var(--surface); border-radius: var(--r-ctl);
-  padding: var(--sp-2) var(--sp-3); box-shadow: 0 0 0 1px var(--border-soft); }
-.cl-search :global(.i) { width: 15px; height: 15px; color: var(--ink-faint); flex: none; }
-/* the app's one field focus (01-tokens · --focus-*, 28.09.2026); its resting edge is a ring too */
-.cl-search:focus-within { box-shadow: inset 0 0 0 1px var(--focus-edge), var(--focus-halo); }
-.cl-search input { border: none; outline: none; background: transparent; font-family: var(--body);
-  font-size: var(--fs-2); color: var(--ink); width: 100%; }
 .cl-ref-chip { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-faint); }
 .hz-red .cl-ref-chip { background: var(--red); }
 .hz-orange .cl-ref-chip { background: var(--amber); }
