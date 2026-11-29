@@ -23,7 +23,7 @@ import { UnitVal } from './TruppCard'
 import { atemschutzDoctrine, atemschutzEquipment } from '../lib/deploymentConfig'
 import { keepDraft, useKeptState } from '../lib/draftKeep'
 import s from './Atemschutz.module.css'
-import { KanalPickSheet, LeitungField, PressureSheet, TeamConflictRow, ZielField } from './TruppSheets'
+import { EquipmentField, KanalPickSheet, LeitungField, PressureSheet, TeamConflictRow, ZielField } from './TruppSheets'
 import { fileGuestSlots, teamConflict, truppSheetSub } from '../lib/truppQuickEdit'
 import { crewAfterChange, type CrewChange } from '../lib/truppLeader'
 import { rankOrder } from '../lib/rank'
@@ -746,28 +746,9 @@ export function TruppForm({
       <ZielField fieldRef={zielRef} className={cx(focusSection === 'auftrag' && s.formFlash)}
         label={az.zielLabel} value={ziel} onChange={setZiel}
         pickOn={lite ? undefined : zielPickOn} onPick={onPickZiel && (() => onPickZiel(`${draftKey}:ziel`))} />
-      {/* Ausrüstung — multi-select chips: selected = filled, unselected = framed, the SAME chip the
-          Trupp sheet draws (TruppSheets · TruppSheet, `<Chip>`). The tick box they wore until
-          27.09.2026 (mock 14.09.) was a second state mark inside a chip that already has one; the
-          checkbox ROLE stays, because «several go» is what a screen reader has to hear. Only under
-          Atemschutz: a work squad takes no Retthaube in. The list comes from the station
-          (deploymentConfig · atemschutzEquipment). */}
-      {isPa && (
-        <div className={s.field}>
-          <span>{az.equipmentLabel}</span>
-          <div className={s.miniChips} role="group" aria-label={az.equipmentLabel}>
-            {atemschutzEquipment().map((e) => {
-              const on = equipment.includes(e.id)
-              return (
-                <Chip key={e.id} role="checkbox" selected={on} aria-pressed={undefined} aria-checked={on}
-                  onClick={() => toggleEquipment(e.id)}>
-                  {az.equipmentLabels[e.id] ?? e.label}
-                </Chip>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {/* Ausrüstung – the one field the Trupp sheet draws too (TruppSheets · EquipmentField); only
+          under Atemschutz: a work squad takes no Retthaube in */}
+      {isPa && <EquipmentField value={equipment} onToggle={toggleEquipment} />}
       {/* The SAME 1–99 number the DrawEditor stamps on a hose — one type on both sides is what
           lets a Trupp and a drawn Leitung find each other without anyone re-typing anything
           (lib/truppLines). A Trupp recorded before this was free text keeps its text below; it

@@ -460,6 +460,38 @@ export function LeitungField({ label, value, options, onChange, children }: {
 }
 
 /**
+ * Ausrüstung – the station's equipment list (deploymentConfig · atemschutzEquipment) as
+ * multi-select chips: selected = filled, unselected = framed. ONE field for the big form and the
+ * Trupp sheet; each keeps its own state and hands `onToggle`. The tick box they wore until
+ * 27.09.2026 (mock 14.09.) was a second state mark inside a chip that already has one; the
+ * checkbox ROLE stays, because «several go» is what a screen reader has to hear. Only under
+ * Atemschutz – the caller decides: a work squad takes no Retthaube in.
+ */
+export function EquipmentField({ value, onToggle }: {
+  /** the ids that go in */
+  value: readonly string[]
+  onToggle: (id: string) => void
+}) {
+  const az = appConfig.copy.atemschutz
+  return (
+    <div className={s.field}>
+      <span>{az.equipmentLabel}</span>
+      <div className={s.miniChips} role="group" aria-label={az.equipmentLabel}>
+        {atemschutzEquipment().map((e) => {
+          const on = value.includes(e.id)
+          return (
+            <Chip key={e.id} role="checkbox" selected={on} aria-pressed={undefined} aria-checked={on}
+              onClick={() => onToggle(e.id)}>
+              {az.equipmentLabels[e.id] ?? e.label}
+            </Chip>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/**
  * The sentence under a crew that names a person who is in another Trupp — and, where that Trupp
  * has not gone in, the one tap that takes them out of it (lib/truppQuickEdit · teamConflict). ONE
  * row for the big form and the Trupp sheet (26.09.2026): the form used to draw it inline. Two
@@ -558,22 +590,7 @@ export function TruppSheet({ t, personnel, legacyRoster, presentIds, stationIds,
       </div>
       {conflict && <TeamConflictRow conflict={conflict} toName={team[0]?.name.trim() ?? ''} onTransfer={onTransfer}
         onPoint={() => teamRef.current?.scrollIntoView?.({ block: 'center' })} />}
-      {isPa && (
-        <div className={s.field}>
-          <span>{az.equipmentLabel}</span>
-          <div className={s.miniChips} role="group" aria-label={az.equipmentLabel}>
-            {atemschutzEquipment().map((e) => {
-              const on = equipment.includes(e.id)
-              return (
-                <Chip key={e.id} role="checkbox" selected={on} aria-pressed={undefined} aria-checked={on}
-                  onClick={() => toggle(e.id)}>
-                  {az.equipmentLabels[e.id] ?? e.label}
-                </Chip>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {isPa && <EquipmentField value={equipment} onToggle={toggle} />}
     </MiniSheet>
   )
 }
