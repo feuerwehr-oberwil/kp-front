@@ -37,6 +37,9 @@ import s from './SignatureSheet.module.css'
 type InkDraft = { from: string; slot: Slot; inks: Record<string, SignatureStrokes> }
 /** the name ink is filed under */
 const signer = (sl: Slot) => sl.name.trim()
+/** a name's ink – own keys only: a typed name is any string («constructor» too) */
+const inkOf = (byName: Record<string, SignatureStrokes>, name: string): SignatureStrokes | null =>
+  Object.prototype.hasOwnProperty.call(byName, name) ? byName[name] : null
 const inkKey = (r: SignatureRole) => `signature:ink:${r}`
 /** the role's kept ink, if it was drawn while the Rapport named `from` for it */
 const inkDraft = (r: SignatureRole, from: string): InkDraft | null => {
@@ -87,7 +90,7 @@ export function SignatureSheet({
   }))
   const [busy, setBusy] = useState(false)
   const slot = names[role]
-  const strokes = inks[role][signer(slot)] ?? null
+  const strokes = inkOf(inks[role], signer(slot))
   /** keep the role's ink and name for the next open – nothing kept while there is neither */
   const keep = (r: SignatureRole, sl: Slot, byName: Record<string, SignatureStrokes>) => {
     if (!Object.keys(byName).length && sl.name === opened[r].name) clearDraft(inkKey(r))
@@ -102,7 +105,7 @@ export function SignatureSheet({
   const setSlot = (next: Slot) => {
     // ink drawn before any name was chosen is the first chosen name's
     const { '': unnamed, ...named } = inks[role]
-    const byName = unnamed && signer(next) && !named[signer(next)] ? { ...named, [signer(next)]: unnamed } : inks[role]
+    const byName = unnamed && signer(next) && !inkOf(named, signer(next)) ? { ...named, [signer(next)]: unnamed } : inks[role]
     setNames((n) => ({ ...n, [role]: next }))
     setInks((m) => ({ ...m, [role]: byName }))
     keep(role, next, byName)

@@ -556,6 +556,30 @@ describe('Journal · correcting a line (append-only)', () => {
     expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
   })
 
+  // Sol review r2: another device corrects the row while the editor stands open, untouched here
+  it('writes nothing on close over a correction synced meanwhile', () => {
+    const onEditText = vi.fn()
+    const props: React.ComponentProps<typeof Journal> = { events, plans: [], live: liveTargets([], [], {}), onSelect: vi.fn(), onClose: vi.fn(), onEditText }
+    const view = render(<StrictMode><Journal {...props} /></StrictMode>)
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    view.rerender(<StrictMode><Journal {...props} events={[row('r3', 1_060_000, 'Feuer aus, von Tablet 2'), ...events.slice(1)]} /></StrictMode>)
+    view.unmount()
+    expect(onEditText).not.toHaveBeenCalled()
+  })
+
+  // Sol review r2: a second «Text bearbeiten» replaced a typed correction
+  it('saves a typed correction before the next one opens', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.click(screen.getByText('Trupp 1 im Einsatz'))
+    fireEvent.click(penInSheet()!)
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+  })
+
   it('writes nothing on close for a correction left as it was', () => {
     const onEditText = vi.fn()
     setup({ onEditText })

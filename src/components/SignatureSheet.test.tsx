@@ -91,6 +91,14 @@ describe('SignatureSheet · the drawn ink', () => {
     expect(strokes()).toBe(0)
   })
 
+  // Sol review r2: a typed name is any string – an inherited key must not read as ink
+  it('takes any typed name, «constructor» too', () => {
+    render(sheet('constructor'))
+    expect(strokes()).toBe(0)
+    draw()
+    expect(strokes()).toBe(1)
+  })
+
   it('goes with «Abbrechen»', () => {
     const first = render(sheet())
     draw()

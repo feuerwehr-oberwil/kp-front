@@ -256,6 +256,27 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   // took the caret away from it – so such a close tells the sheet to leave focus where it is.
   const intoEditor = useRef(false)
   const openEditor = (open: () => void) => { intoEditor.current = true; setDetailId(null); open() }
+  /** What each open correction held when it opened. «Changed» is measured against it, never
+   *  against the row as it syncs meanwhile: a close must not write the opening text back over
+   *  another device's correction (Sol review 29.11.2026). */
+  const openedWith = useRef({ tx: '', row: '' })
+  /** the open correction when it was changed here, else null */
+  const txDirty = () => (editTx && editTx.value !== openedWith.current.tx ? editTx : null)
+  const rowDirty = () => (editRow && editRow.value.trim() !== openedWith.current.row.trim() ? editRow : null)
+  /** Open a transcript / text correction – one of each kind at a time: a changed one of the same
+   *  kind is saved first, as any close saves it, instead of being replaced. */
+  const openTranscript = (e: TimelineEvent) => openEditor(() => {
+    const was = txDirty()
+    if (was) onTranscript?.(was.id, was.value)
+    openedWith.current.tx = e.transcript ?? ''
+    setEditTx({ id: e.id, value: e.transcript ?? '' })
+  })
+  const openRowText = (e: TimelineEvent) => openEditor(() => {
+    const was = rowDirty()
+    if (was?.value.trim()) onEditText?.(was.id, was.value.trim())
+    openedWith.current.row = e.text
+    setEditRow({ id: e.id, value: e.text })
+  })
   // the sheet's title is the row's message, capped at five lines (10-journal · .jr-detail-title);
   // a capped one stands whole in the body too, so no word of the record is out of reach
   const [detailClamped, setDetailClamped] = useState(false)
@@ -729,9 +750,8 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     // first Esc only leaves the correction's field (JournalRow), this one closes the correction –
     // SAVING it when it was changed, as any close saves a Speichern sheet. «Abbrechen» is the one
     // discard.
-    const was = (id: string) => events.find((x) => x.id === id)
-    if (editTx) { if (editTx.value !== (was(editTx.id)?.transcript ?? '')) saveTranscript(); else setEditTx(null); return true }
-    if (editRow) { if (editRow.value.trim() !== (was(editRow.id)?.text ?? '').trim()) saveRowText(); else setEditRow(null); return true }
+    if (editTx) { if (txDirty()) saveTranscript(); else setEditTx(null); return true }
+    if (editRow) { if (rowDirty()) saveRowText(); else setEditRow(null); return true }
     if (search) { setSearch(''); return true }
     return false
   }
@@ -739,10 +759,10 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   // a jump to the map – unmounts it (it remounts on every open): every open correction that was
   // changed is saved then, as Esc saves it (UX pattern sweep 29.11.2026 – they dropped it).
   useCommitDraftOnUnmount(() => {
-    const was = (id: string) => events.find((x) => x.id === id)
-    if (editTx && editTx.value !== (was(editTx.id)?.transcript ?? '')) onTranscript?.(editTx.id, editTx.value)
-    const row = editRow?.value.trim()
-    if (editRow && row && row !== (was(editRow.id)?.text ?? '').trim()) onEditText?.(editRow.id, row)
+    const tx = txDirty()
+    if (tx) onTranscript?.(tx.id, tx.value)
+    const row = rowDirty()
+    if (row?.value.trim()) onEditText?.(row.id, row.value.trim())
   })
 
   /* WHEN the Einsatz has substance, as one strip. A long Verlauf is a wall of rows in
@@ -1185,13 +1205,13 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
                 )}
                 {e.audioUrl && onTranscript && (
                   <Button block className={hasTx ? undefined : 'jr-da-miss'} icon={<Icon id={hasTx ? 'type' : 'warn'} />}
-                    onClick={() => openEditor(() => setEditTx({ id: e.id, value: e.transcript ?? '' }))}>
+                    onClick={() => openTranscript(e)}>
                     {hasTx ? C.transcriptEdit : C.transcriptAdd}
                   </Button>
                 )}
                 {onEditText && isHandWritten(e) && !e.audioUrl && (
                   <Button block icon={<Icon id="pen" />}
-                    onClick={() => openEditor(() => setEditRow({ id: e.id, value: e.text }))}>
+                    onClick={() => openRowText(e)}>
                     {C.editEntry}
                   </Button>
                 )}
