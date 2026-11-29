@@ -42,7 +42,7 @@ import { deriveAusgerueckt, fahrzeugRows, gruppenRows, setFahrzeugZeit, setGrupp
 import { fahrtenText } from '../lib/vehiclePresence'
 import type { ZeitKind } from '../lib/alarmzeiten'
 import type { AssignableRole } from '../lib/roleAssignment'
-import { deploymentName, getDeploymentConfig, reportLinks } from '../lib/deploymentConfig'
+import { deploymentName, getDeploymentConfig, reportLinks, attendanceMergeGapMin } from '../lib/deploymentConfig'
 import { addPartnerOrg, partnerOrgOffer, partnerOrgsFromLage } from '../lib/partnerOrgs'
 import { linkTokenValues, resolveLinkUrl, type ReportLink } from '../lib/reportLinks'
 import type { ReportDraft, ReportOptions } from '../lib/report'
@@ -981,7 +981,11 @@ export function ReportPreflight({
   // = `alarmiert` and `meta.endedAt`, read off their sources: the compiler cannot memo off `meta`
   const hoursFrom = reportMeta.alarmiertAt ?? incident.started_at ?? null
   const hoursTo = endedAt || null // reportForm · formToMeta
-  const rows = useMemo(() => hoursRows(attendance, { alarmedAt: hoursFrom, endedAt: hoursTo }), [attendance, hoursFrom, hoursTo])
+  // …and the station's merge gap, which hoursRows reads from the config: a refresh that changes it
+  // after the Rapport opened must reach the rows, or the screen and the PDF disagree (review of #887)
+  const mergeGapMin = attendanceMergeGapMin()
+  const rows = useMemo(() => hoursRows(attendance, { alarmedAt: hoursFrom, endedAt: hoursTo, mergeGapMin }),
+    [attendance, hoursFrom, hoursTo, mergeGapMin])
   // People whose presence blocks cannot be turned into a duration — almost always a still-open
   // block borrowing an Einsatzende that lies BEFORE it. They fall out of BOTH Einsatzstunden
   // totals. It used to print on the paper as «N Person(en) ohne verwertbare Zeiten», a count of
