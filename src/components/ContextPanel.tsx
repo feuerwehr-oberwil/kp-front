@@ -17,6 +17,7 @@ import { DEFAULT_ERG_RING_MODE } from '../lib/ergRings'
 import { UnHazardSection } from './UnHazardSection'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 import { Combo } from './Combo'
+import { ClearableInput } from './ClearableInput'
 import { Stepper } from './Stepper'
 import { Segmented } from './Segmented'
 import { Button, IconButton } from './Button'
@@ -72,14 +73,13 @@ function FieldControl({ fieldKey, value, kind, options, placeholder, officerFilt
         ariaLabel={fieldKey} />
     )
   }
-  // no options → a plain free-text field (commits on blur). A measured gas (the Messpunkt's CO, Ex,
-  // O₂, H₂S) never comes here: its row is ReadingParts · MeasuredField.
+  // no options → THE one-line field, in the panel's grey: its ✕ empties it, and it commits when
+  // left. A measured gas (the Messpunkt's CO, Ex, O₂, H₂S) never comes here: its row is
+  // ReadingParts · MeasuredField.
   if (!options?.length) {
     return (
-      <input className={isFigureValue(value) ? 'kv-val kv-figure' : 'kv-val'} value={value} placeholder={placeholder}
-        onChange={(e) => onInput(e.target.value)}
-        onBlur={() => onCommit(value)}
-        {...ONE_LINE} />
+      <ClearableInput className={isFigureValue(value) ? 'kv-val kv-figure' : 'kv-val'} value={value} placeholder={placeholder}
+        onChange={onInput} onCommit={onCommit} />
     )
   }
   // any list, short or long, roster or station list → the dropdown with free typing: the search

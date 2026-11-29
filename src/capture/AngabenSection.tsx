@@ -65,7 +65,7 @@ export function AngabenSection({
         <span>{C.kontaktperson}</span>
         <div className="cv-row-controls cv-kontakt">
           <DraftField key={`${incident.id}:kontaktperson`} incidentId={incident.id} field="kontaktperson"
-            saved={kontaktperson ?? ''} className="cv-input cv-kontakt-name" placeholder={C.kontaktpersonPlaceholder}
+            saved={kontaktperson ?? ''} className="cv-input" wrapClassName="cv-kontakt-name" placeholder={C.kontaktpersonPlaceholder}
             ariaLabel={C.kontaktperson} autoCapitalize="words" enterKeyHint="done"
             commit={async (raw) => {
               const v = raw.trim()
@@ -73,7 +73,7 @@ export function AngabenSection({
               return flushMeta({ kontaktperson: v })
             }} />
           <DraftField key={`${incident.id}:kontaktpersonTelefon`} incidentId={incident.id} field="kontaktpersonTelefon"
-            saved={kontaktTel ?? ''} className="cv-input cv-kontakt-tel" placeholder={C.kontaktpersonTelefonPlaceholder}
+            saved={kontaktTel ?? ''} className="cv-input" wrapClassName="cv-kontakt-tel" placeholder={C.kontaktpersonTelefonPlaceholder}
             ariaLabel={C.kontaktpersonTelefon} tel enterKeyHint="done"
             commit={async (raw) => {
               const v = raw.trim()

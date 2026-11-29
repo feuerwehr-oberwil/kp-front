@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { DrawEditor } from './DrawEditor'
 import { appConfig } from '../config/appConfig'
 import { HOSE_SIZES } from '../lib/hydraulics'
@@ -541,5 +541,62 @@ describe('the foot', () => {
   it('keeps only «Zentrieren» on a locked panel', () => {
     render(<DrawEditor {...base} readOnly drawing={{ kind: 'area' }} onToggleLock={noop} onCenter={noop} />)
     expect(foot()).toEqual([appConfig.copy.contextPanel.center])
+  })
+})
+
+// UX pattern sweep 29.11.2026: every one-line typed field and every pick that can go back to none
+// wears THE field ✕ while it holds a value (ClearableInput · Combo) – the Lage and the Plan alike
+describe('the field ✕', () => {
+  const D = appConfig.copy.drawingEditor
+  const R = appConfig.copy.relay
+  const xIn = (row: HTMLElement) => within(row).queryByRole('button', { name: appConfig.copy.clear })
+  const rowOf = (el: HTMLElement) => el.closest('.de-row') as HTMLElement
+
+  it('«Text» and «Marker» show it while they hold text; it empties «Text» as one commit', () => {
+    const onLabel = vi.fn(), onLabelCommit = vi.fn(), onMarker = vi.fn()
+    render(<DrawEditor {...base} drawing={{ kind: 'line', label: 'Zuleitung', marker: 'A' }} onLabel={onLabel} onLabelCommit={onLabelCommit} onMarker={onMarker} />)
+    fireEvent.click(xIn(rowOf(screen.getByDisplayValue('Zuleitung')))!)
+    expect(onLabel).toHaveBeenCalledWith('')
+    expect(onLabelCommit).toHaveBeenCalledExactlyOnceWith('')
+    fireEvent.click(xIn(rowOf(screen.getByDisplayValue('A')))!)
+    expect(onMarker).toHaveBeenCalledWith('')
+    cleanup()
+    render(<DrawEditor {...base} drawing={{ kind: 'line' }} />)
+    expect(screen.queryByRole('button', { name: appConfig.copy.clear })).toBeNull()
+  })
+
+  it('«Auftrag» shows it and the ✕ clears the Abschnitt\'s Auftrag', () => {
+    const onAuftrag = vi.fn()
+    render(<DrawEditor {...base} drawing={{ kind: 'area', abschnittAuftrag: 'Halten' }} onAbschnittAuftrag={onAuftrag} />)
+    fireEvent.click(xIn(rowOf(screen.getByPlaceholderText(D.abschnittAuftragPlaceholder)))!)
+    expect(onAuftrag).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  it('«Schlauch» once a Ø is picked: the ✕ in place of the ▾ takes it back to none', () => {
+    const onHose = vi.fn()
+    render(<DrawEditor {...base} drawing={{ kind: 'line', hose: '75' }} onHose={onHose} />)
+    const row = rowOf(screen.getByRole('button', { name: `${D.hose}: ${R.hoseLabels['75']}` }))
+    expect(row.querySelector('.combo-chev')).toBeNull()
+    fireEvent.click(xIn(row)!)
+    expect(onHose).toHaveBeenCalledExactlyOnceWith(undefined)
+    cleanup()
+    // none picked, or a Wassertransport (its calculation needs a Ø): the ▾ and no ✕
+    for (const drawing of [{ kind: 'line' as const }, { kind: 'line' as const, hose: '75' as const, relay: {} }]) {
+      render(<DrawEditor {...base} drawing={drawing} onHose={noop} />)
+      const r = rowOf(screen.getByRole('button', { name: new RegExp(`^${D.hose}:`) }))
+      expect(xIn(r)).toBeNull()
+      expect(r.querySelector('.combo-chev')).toBeTruthy()
+      cleanup()
+    }
+  })
+
+  it('«Gehört zu Trupp» once a Trupp is set: the ✕ unlinks it', () => {
+    const onTrupp = vi.fn()
+    render(<DrawEditor {...base} drawing={{ kind: 'line' }} onTrupp={onTrupp} trupps={[{ id: 't1', name: 'Meier Anna' }]} truppOnLine="Meier Anna" />)
+    fireEvent.click(xIn(rowOf(screen.getByRole('button', { name: D.trupp })))!)
+    expect(onTrupp).toHaveBeenCalledExactlyOnceWith(undefined)
+    cleanup()
+    render(<DrawEditor {...base} drawing={{ kind: 'line' }} onTrupp={noop} trupps={[{ id: 't1', name: 'Meier Anna' }]} />)
+    expect(xIn(rowOf(screen.getByRole('button', { name: D.trupp })))).toBeNull()
   })
 })

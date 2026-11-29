@@ -1,9 +1,9 @@
 import { LoadingStatus } from './ShellLoader'
-import { ONE_LINE } from '../lib/fieldKeys'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { prefersReducedMotion } from '../lib/reducedMotion'
 import { Icon } from '../lib/icons'
 import { Combo } from './Combo'
+import { ClearableInput } from './ClearableInput'
 import { CtxShell, SheetGrip, useSheetDrag } from './SheetGrip'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
@@ -283,8 +283,37 @@ function hosesText(lengthM: number, lines: number): string {
   return reserve ? fillTemplate(appConfig.copy.drawingEditor.hoseSplit, { n: need, r: reserve, m }) : `${need} × ${m} m`
 }
 
+/** An Abschnitt's «Auftrag»: its own draft, committed when the field is left (or its ✕ empties it
+ *  unfocused). Keyed by the synced value, so another device's edit replaces the draft. */
+/** A Linien-Editor Menu trigger as THE pick field (06-contextpanel · `.combo-pick`): once `clear`
+ *  is given (a value that can go back to none is set), THE field ✕ (`.ci-clear`) stands in the
+ *  trigger's end slot where its ▾ was – the Combo's rule; the menu's «Kein…» row stays too. */
+function PickMenu({ clear, ...menu }: ComponentProps<typeof Menu> & { clear?: () => void }) {
+  return (
+    <div className="combo">
+      <Menu {...menu} />
+      {clear && (
+        <button type="button" className="ci-clear" aria-label={appConfig.copy.clear} title={appConfig.copy.clear}
+          onMouseDown={(e) => e.preventDefault()} onClick={clear}><Icon id="close" /></button>
+      )}
+    </div>
+  )
+}
+
+function AuftragField({ saved, inputRef, onCommit }: {
+  saved: string
+  inputRef: (el: HTMLInputElement | null) => void
+  onCommit: (v: string) => void
+}) {
+  const [draft, setDraft] = useState(saved)
+  return (
+    <ClearableInput ref={inputRef} className="de-input" value={draft} onChange={setDraft} onCommit={onCommit}
+      placeholder={appConfig.copy.drawingEditor.abschnittAuftragPlaceholder} />
+  )
+}
+
 export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM, perimeterM, supportsDistance = false, lengthM, profileCoords, onColor, onDashed, onLabel, onLabelCommit, onMarker, onArrow, onEnding, onReverse, onContent, onHose, waterRelay, onLineNo, onFloorTag, onAbschnittLeiter, onAbschnittAuftrag, onPerson, people = [], abschnittCount = 0, onTrupp, trupps = [], truppOnLine, truppOnLineOut = false, onShowTrupp, onWand, wandBlocked, usedLineNos = [], onShowDistance, onRadius, onHatch, onToggleLock, locked, onCenter, onDelete, onClose, attachmentLabels, onRouting, onDetach, onFocusAttachment, attachmentHidden, onRevealAttachment, gpsInfo, onRevertGps, onDetachHere, endHydrantM }: Props) {
-  // The Auftrag input is uncontrolled (see its comment), so the unmount commit reads the DOM
+  // The Auftrag field keeps its own draft (AuftragField), so the unmount commit reads the DOM
   // node — kept, never nulled, because React detaches element refs before passive cleanups run.
   // Same idempotence guard as ContextPanel's Notizen: blur first, unmount second, one write.
   const auftragEl = useRef<HTMLInputElement | null>(null)
@@ -636,19 +665,18 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
         {!readOnly && (isLine || isArea) && (
           <div className="de-group">
             <div className="de-row"><span>{appConfig.copy.drawingEditor.label}</span>
-              <input className="de-input" value={drawing.label ?? ''}
+              <ClearableInput className="de-input" value={drawing.label ?? ''}
                 placeholder={isArea ? appConfig.copy.drawingEditor.areaLabelPlaceholder : appConfig.copy.drawingEditor.labelPlaceholder}
-                onChange={(e) => onLabel(e.target.value)}
+                onChange={onLabel}
                 // ⚠️ the Verlauf row is written HERE, not on every keystroke: naming a Fläche
                 // «Sicherung» used to leave eleven rows, one per letter (see useMapDrawing).
-                onBlur={(e) => onLabelCommit?.(e.target.value)}
-                {...ONE_LINE} />
+                onCommit={onLabelCommit} />
             </div>
             {isLine && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.marker}</span>
                 {/* a chain style lives in the same field, so it would otherwise show up here as a
                     stray «▲» in a box the operator is meant to type a letter into */}
-                <input className="de-input" value={markerGlyph(drawing.marker) ? '' : (drawing.marker ?? '')} placeholder={appConfig.copy.drawingEditor.markerPlaceholder} maxLength={3} onChange={(e) => onMarker(e.target.value)} {...ONE_LINE} />
+                <ClearableInput className="de-input" value={markerGlyph(drawing.marker) ? '' : (drawing.marker ?? '')} placeholder={appConfig.copy.drawingEditor.markerPlaceholder} maxLength={3} onChange={onMarker} />
               </div>
             )}
           </div>
@@ -676,14 +704,12 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
             )}
             {onAbschnittAuftrag && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.abschnittAuftrag}</span>
-                {/* uncontrolled + keyed: committed ONCE on blur/Enter (one undo step, one record
-                    row — the same reason the label splits live/commit), and a synced value
-                    arriving from another device re-keys the field rather than fighting a draft */}
-                <input className="de-input" key={drawing.abschnittAuftrag ?? ''} defaultValue={drawing.abschnittAuftrag ?? ''}
-                  ref={(el) => { if (el) auftragEl.current = el }}
-                  placeholder={appConfig.copy.drawingEditor.abschnittAuftragPlaceholder}
-                  onBlur={(e) => commitAuftrag(e.target.value.trim())}
-                  {...ONE_LINE} />
+                {/* a draft committed ONCE on blur/Enter (one undo step, one record row — the same
+                    reason the label splits live/commit), and a synced value arriving from another
+                    device re-keys the field rather than fighting a draft */}
+                <AuftragField key={drawing.abschnittAuftrag ?? ''} saved={drawing.abschnittAuftrag ?? ''}
+                  inputRef={(el) => { if (el) auftragEl.current = el }}
+                  onCommit={(v) => commitAuftrag(v.trim())} />
               </div>
             )}
             {/* the FKS Richtwert, as a hint and never a gate — counted over Flächen that carry
@@ -728,15 +754,16 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                 station's relay default on a Leitung with a Wassertransport, else as none – «–»,
                 like the Stockwerk row below (hydraulics · lineHose, owner 14.11.2026). The «Typ»
                 row's menu, every Ø with its unit, the current one ticked, and «Kein» first where
-                a picked Ø can be cleared (owner 05.11.2026: as five chips «110» wrapped onto a row
-                of its own on the iPhone – and in the tablet's 360px sheet just the same). */}
+                a picked Ø can be cleared – there the field ✕ in the trigger clears it too (PickMenu)
+                (owner 05.11.2026: as five chips «110» wrapped onto a row of its own on the iPhone –
+                and in the tablet's 360px sheet just the same). */}
             {onHose && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.hose}</span>
-                <Menu
+                <PickMenu clear={hoseClearable && hose ? () => setHose(undefined) : undefined}
                   trigger={
                     <button className="combo-pick de-menu-trigger" aria-label={`${appConfig.copy.drawingEditor.hose}: ${hose ? appConfig.copy.relay.hoseLabels[hose] : appConfig.copy.drawingEditor.hoseNone}`}>
                       <span>{hose ? appConfig.copy.relay.hoseLabels[hose] : '–'}</span>
-                      <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>
+                      {!(hoseClearable && hose) && <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>}
                     </button>
                   }
                   items={[
@@ -776,21 +803,22 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                 is drawn AFTER the Trupp was registered. Picking one stamps the Leitung number too
                 (see useTruppActions · linkTruppLine), so the two sides always agree. Picker AND
                 jump in one row: as two rows it printed the same name twice under a hairline.
-                Order of the three: Stockwerk (where), Leitung (which), Trupp (who). */}
+                Order of the three: Stockwerk (where), Leitung (which), Trupp (who). A linked Trupp
+                wears the field ✕ in the trigger (PickMenu); «Kein Trupp» stays in the menu. */}
             {onTrupp && trupps.length > 0 && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.trupp}</span>
                 <span className="de-trupp">
                   {/* the app's own menu, not a native <select>: a system dropdown lands with macOS
                       chrome in the middle of a panel that is otherwise all ours, and on a tablet it
                       opens the OS picker sheet. Base UI gives us the keyboard nav + flip-up for free. */}
-                  <Menu
+                  <PickMenu clear={truppOnLine ? () => onTrupp(undefined) : undefined}
                     trigger={
                       <button className="combo-pick de-menu-trigger" aria-label={appConfig.copy.drawingEditor.trupp}>
                         {/* an out Trupp keeps its name here (it is who worked this Leitung) but is
                             struck through + labelled, the same read as its dimmed marker on the map */}
                         <span className={truppOnLineOut ? 'de-trupp-out' : undefined}>{truppOnLine ?? appConfig.copy.drawingEditor.truppNone}</span>
                         {truppOnLine && truppOnLineOut && <em className="de-trupp-outnote">{appConfig.copy.drawingEditor.truppOut}</em>}
-                        <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>
+                        {!truppOnLine && <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>}
                       </button>
                     }
                     items={[

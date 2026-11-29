@@ -1,27 +1,33 @@
-import { forwardRef } from 'react'
+import { forwardRef, useRef } from 'react'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
 import { leaveOnEnter } from '../lib/fieldKeys'
 
 /**
- * A one-line text field with a ✕ that empties it.
+ * THE one-line text field: a ✕ at its end empties it while it holds text.
  *
- * For the handful of fields that are REWRITTEN rather than filled in once — the Trupp's Ziel
- * (a Trupp gets a new order and the old one is not a starting point for the new one), the
- * Rapport's after-the-fact lines, the free «Anderes Mittel» name. Clearing those meant
- * long-pressing to select all and hitting backspace, on a phone, with a glove on; the search
- * boxes have had a ✕ for exactly this reason and these fields behave the same way.
- *
- * ⚠️ NOT for fields whose content is a record. The ✕ is a one-tap wipe with no undo behind it,
- * so it belongs on values that are being composed, never on ones that have been committed
- * (times, pressures, names on the Anwesenheit). If in doubt it does not get one.
+ * Every one-line typed field wears it (UX pattern sweep 29.11.2026, owner: «clarity and
+ * consistency so that users can always expect the same») – the Trupp's Ziel, the Rapport's and the
+ * QR-Bogen's lines, a Linie's «Text» and «Marker», an Abschnitt's «Auftrag», a symbol's text rows,
+ * the Einstellungen' device name. Emptying a field by long-press, select-all and backspace, on a
+ * phone, with a glove on, is what the ✕ replaces. It is safe everywhere: a live field's edit is one
+ * ↶ step (a Rapport field, a map panel), a sheet with Speichern has «Abbrechen». A ✕ only ever
+ * EMPTIES – it never removes the row or the thing (ui-conventions · «a ✕ that deletes is a bug»).
+ * A textarea has none: what is typed there is prose, not a value to retype.
  *
  * Return is «done» (commit, keyboard down) and Esc keeps the text and leaves – lib/fieldKeys, once
  * here for every caller (ELEM.8, 17.11.2026: the Rapport's Kontaktperson kept the keys up).
  *
- * The field is THE typed field (`.ip-input`, 13-incident) wherever it stands, and its ✕ is THE
- * field ✕ (`.ci-clear`, shared with the pick field).
+ * `onCommit` – for a field that writes its record when it is LEFT (a blur: the map panels, the
+ * device name), so a word typed is one ↶ step and one Verlauf row, never one per letter. It runs on
+ * blur, and on a ✕ pressed while the field does not have the focus (no blur will follow: the ✕
+ * keeps the focus where it was). A ✕ inside the focused field only empties it, as backspace would –
+ * leaving it commits.
+ *
+ * The field is THE typed field (`.ip-input`, 13-incident) unless `className` names the field's own
+ * class (a map panel's recessed grey, `.de-input` / `.kv-val`); its ✕ is THE field ✕ (`.ci-clear`,
+ * shared with the pick field).
  *
  * The ✕ appears only when there is something to clear, keeps the input focused through the tap
  * (`onMouseDown` preventDefault — otherwise the field blurs and the phone keyboard closes on
@@ -33,21 +39,26 @@ export const ClearableInput = forwardRef<HTMLInputElement, {
   onChange: (v: string) => void
   /** what the ✕ says it clears — «Ziel leeren». Falls back to the generic «Leeren». */
   clearLabel?: string
+  /** the record write of a field that commits when it is left (see above) */
+  onCommit?: (v: string) => void
+  /** the field's class – THE typed field (`ip-input`) by default */
   className?: string
   /** wrapper class, for callers that size the field from the outside (grid cells) */
   wrapClassName?: string
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'className'>>(
-  function ClearableInput({ value, onChange, clearLabel, className, wrapClassName, ...rest }, ref) {
+  function ClearableInput({ value, onChange, clearLabel, onCommit, className = 'ip-input', wrapClassName, ...rest }, ref) {
     const label = clearLabel ?? appConfig.copy.clear
+    const field = useRef<HTMLInputElement | null>(null)
     return (
       <span className={cx('ci', wrapClassName)}>
         <input
-          ref={ref}
-          className={cx('ci-input ip-input', className)}
+          ref={(el) => { field.current = el; if (typeof ref === 'function') ref(el); else if (ref) ref.current = el }}
+          className={cx('ci-input', className)}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           enterKeyHint="done"
           {...rest}
+          onBlur={(e) => { rest.onBlur?.(e); onCommit?.(e.target.value) }}
           // Return commits and puts the keyboard down, Esc keeps the text and leaves (lib/fieldKeys)
           // – after the caller's own keys, which win where they take one (the partner row's add)
           onKeyDown={(e) => { rest.onKeyDown?.(e); if (!e.defaultPrevented) leaveOnEnter(e) }}
@@ -56,7 +67,11 @@ export const ClearableInput = forwardRef<HTMLInputElement, {
           <button
             type="button" className="ci-clear" title={label} aria-label={label}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onChange('')}
+            onClick={() => {
+              onChange('')
+              // unfocused, no blur will come to commit it (the press keeps the focus where it was)
+              if (document.activeElement !== field.current) onCommit?.('')
+            }}
           ><Icon id="close" /></button>
         )}
       </span>
