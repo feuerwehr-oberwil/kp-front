@@ -29,9 +29,10 @@ import type { Drawing, Entity, LngLat } from '../types'
  * is read only on the Einsatz open when it was shown, the store is emptied when that Einsatz
  * closes, and a draft / Messen path only while that tool is on (`useLivePath`). A drag interrupted
  * by an Einsatz switch left its Messen Strecke drawn on the next Einsatz's map, Messen off or not
- * (review of #904, 29.11.2026). Left open: a move a gesture still sends AFTER the next Einsatz has
- * opened (a held pointer across the switch) is stamped with that one – the drawings and symbols it
- * names are not on its map, so only a draft / Messen path of the same tool could show.
+ * (review of #904, 29.11.2026). A gesture that listens on `window` outlives the map it began on,
+ * so it is held by the Einsatz (`holdLiveGesture`) and dropped when that closes: a «+» drag held
+ * across the switch showed the old Messen Strecke on the next Einsatz's map, stamped with that
+ * one, and its release wrote it (second review of #904).
  */
 export interface LivePatch {
   drawings?: Readonly<Record<string, Partial<Drawing>>>
@@ -49,6 +50,8 @@ let scope: string | null = null
 let live: { scope: string | null; patch: LivePatch } | null = null
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((l) => l())
+/** the cancels of the window-listener gestures in flight (holdLiveGesture) */
+const held = new Set<() => void>()
 
 /** a gesture's 'move': the dragged geometry as it stands now (replaces the last one) */
 export function showLiveGeometry(patch: LivePatch): void {
@@ -68,14 +71,25 @@ export function liveGeometry(): LivePatch | null {
   return live && live.scope === scope ? live.patch : null
 }
 
+/** A gesture that listens on `window` (MapView · handOffNodeDrag) is held by the open Einsatz:
+ *  `cancel` takes its listeners off and writes nothing, and runs when that Einsatz closes – before
+ *  the next one can take a move. Call the returned release when the gesture ends by itself. */
+export function holdLiveGesture(cancel: () => void): () => void {
+  held.add(cancel)
+  return () => { held.delete(cancel) }
+}
+
 /** The Einsatz whose Karte shows live geometry: called once, by the workspace of `incidentId`
- *  (IncidentWorkspace). Its unmount empties the store – a layout cleanup, so the next Einsatz's
- *  first render can never read the last one's patch. */
+ *  (IncidentWorkspace). Its unmount drops the gestures it holds and empties the store – a layout
+ *  cleanup, so the next Einsatz's first render can never read the last one's patch. */
 export function useLiveGeometryScope(incidentId: string): void {
   useLayoutEffect(() => {
     scope = incidentId
     return () => {
       if (scope === incidentId) scope = null
+      const gone = [...held]
+      held.clear()
+      gone.forEach((cancel) => cancel())
       clearLiveGeometry()
     }
   }, [incidentId])
