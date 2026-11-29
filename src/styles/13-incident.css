@@ -959,7 +959,11 @@ button.list-row:disabled { opacity: var(--disabled); cursor: default; }
    measures both layouts and sets `hyphens: auto` inline (owner 20.10.2026, «Trink-wasser») */
 .list-row-title { font: var(--fw-bold) var(--fs-3)/1.3 var(--body); overflow-wrap: break-word; overflow: hidden;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.list-row-sub { font: var(--fw-medium) var(--fs-1)/1.3 var(--body); color: var(--ink-dim); overflow-wrap: break-word; overflow: hidden;
+/* THE row second line (rule T4): 12.5/500/1.3 in --ink-dim, never 11px, never faint. A row that is
+   not a ListRow joins the list for the type and keeps its own layout (the Rapport's
+   «aus den Fahrzeugzeiten übernommen» and the Formulare & Links notes). */
+.list-row-sub, .rz-sub, .rp-link-note { font: var(--fw-medium) var(--fs-1)/1.3 var(--body); color: var(--ink-dim); }
+.list-row-sub { overflow-wrap: break-word; overflow: hidden;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .list-row-end { flex: none; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 .list-row-chev { flex: none; width: 14px; height: 14px; color: var(--ink-faint); }
