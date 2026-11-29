@@ -224,7 +224,11 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   `block`, `icon`; `IconButton` requires `label` (aria-label + title, which the hold-tooltip
   reads), variant `quiet | secondary`; `Chip` is a choice (`selected` → `--sel` + aria-pressed); `outlined` is the one action chip among answers – framed, no wash, «tapping opens something» (the Leitung's «Nr. …», owner pick M5b 1, 18.11.2026).
   All default to `type="button"`. A surface's `className` on them is for placement only; a new
-  look is a new variant there, not a local override. Do not write a new `.foo-btn` rule.
+  look is a new variant there, not a local override. Do not write a new `.foo-btn` rule (the
+  QR-Bogen's `.cv-btn` and the time wheel's `.wheelpop-btn` went onto `<Button>` / `<IconButton>`,
+  sweep 29.11.2026 #17). A framed glyph square that stands as its own action (Material's «+»
+  beside the ±stepper) is `<IconButton variant="secondary">`; the `Stepper`'s − + keep their own
+  states.
   `<Button>` and `.ip-btn` are ONE definition (08.10.2026): the component renders the global
   `.ip-btn` family (`primary` · `danger` · `quiet` (old name `ghost`) · `lg` · `block`; 13-incident ·
   «THE button»), 44px on every pointer and 52 for `lg`, so a hand-written `.ip-btn` and a
@@ -734,8 +738,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     a labelled rule filled with the plain `--green` / `--red`.
   - *Disabled:* `opacity: var(--disabled)` + `cursor: default`. Never inline the number.
     **A save that cannot save YET is never natively `disabled`** (UX sweep F2, 20.10.2026; the
-    Trupp form since 02.09.): it is `aria-disabled` (the same dimmed look, `.ip-btn` /
-    `.wheelpop-btn` `[aria-disabled='true']`) and its tap calls `lib/pointAtField` on the field it
+    Trupp form since 02.09.): it is `aria-disabled` (the same dimmed look, `.ip-btn[aria-disabled='true']`
+    – the time wheel's «OK» is a `<Button>` too) and its tap calls `lib/pointAtField` on the field it
     waits for — ring, scroll only if out of view, focus — instead of swallowing the tap. A press
     already in flight (`busy`) stays natively disabled.
   - *Selected – three roles, one look each (28.09.2026, owner: «all buttons have different
@@ -875,7 +879,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     opacity drop. A QR is framed once: its white tile is the frame, no box around it.
   - *Small roles – one look each (28.09.2026, owner: «remove contradicting UI»).*
     (1) **Add** is a framed «+ word» button: 1px `--glass-edge`, `--surface`, ink 14/700, `--tap`
-    tall, the one corner — the `.cv-btn-add` look (13-incident). Dashed means «missing», never
+    tall, the one corner — THE button with a «+» (`<Button icon>`, `.ip-btn`). Dashed means «missing», never
     «add»; the ONE dashed add is «Foto hinzufügen» (`.cv-beilagen-add`, `.report-att-add`,
     decision D6 — it is the placeholder for a file). Icon-only where a column has no room (the
     Schichten ＋), still a framed --tap square. The Tafel's «+ Seite» is this framed Add too (button

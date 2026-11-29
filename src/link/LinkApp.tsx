@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FieldApp } from './FieldApp'
 import { appConfig } from '../config/appConfig'
 import { Icon, IconSprite } from '../lib/icons'
+import { Button } from '../components/Button'
 import { Splash } from '../components/Splash'
 import { AuthProvider, useAuth } from '../lib/auth'
 import { LINK_AWAITING_POLL_MS, LINK_CLOSED_FOLLOW_MS, exchangeLinkToken, openIncidentLink, type LinkCandidate, type LinkExchange, type LinkFailure } from '../lib/incidentLink'
@@ -53,7 +54,7 @@ function LinkMessage({ reason, onRetry }: { reason: LinkFailure; onRetry: () => 
         <Icon id="warn" />
         <p>{title}</p>
         <p className="cv-hint">{hint}</p>
-        {canRetry && <button type="button" className="cv-btn" onClick={onRetry}>{C.retry}</button>}
+        {canRetry && <Button onClick={onRetry}>{C.retry}</Button>}
       </div>
     </div>
   )

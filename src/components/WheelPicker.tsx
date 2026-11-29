@@ -21,6 +21,7 @@ import { serverNow } from '../lib/serverClock'
 import { pointAtField } from '../lib/pointAtField'
 import { autoColon, parseTypedTime } from '../lib/typedTime'
 import w from './WheelPicker.module.css'
+import { Button } from './Button'
 import { usePopoverGuard } from '../lib/overlays/popoverGuard'
 
 const ITEM_H = 44 // px, one wheel row — a full ≥44px tap target; must match .wheel-item/.wheel-pad/.wheelpop-band in app.css
@@ -371,11 +372,10 @@ export function WheelPopover({ anchor, initial, onCommit, onClose, onClear, shor
       {said && <p ref={noteRef} className={`${w.note}${blocked ? ` ${w.noteBad}` : ''}`} aria-live="polite">{said.text}</p>}
       {invalid && <p id={errorId} className={w.error} role="alert">{C.invalidTime}</p>}
       <div className="wheelpop-actions">
-        {onClear && !clearLabel && (
-          <button type="button" className="wheelpop-btn" onClick={onClear}>{appConfig.copy.clear}</button>
-        )}
-        {!noNow && <button type="button" className="wheelpop-btn" onClick={stampNow}>{C.now}</button>}
-        <button type="button" className="wheelpop-btn primary" aria-disabled={blocked} onClick={commit}>{C.ok}</button>
+        {onClear && !clearLabel && <Button onClick={onClear}>{appConfig.copy.clear}</Button>}
+        {!noNow && <Button onClick={stampNow}>{C.now}</Button>}
+        {/* aria-disabled, never `disabled`: a blocked «OK» still takes the tap and rings the note */}
+        <Button variant="primary" aria-disabled={blocked} onClick={commit}>{C.ok}</Button>
       </div>
     </div>,
     document.body,

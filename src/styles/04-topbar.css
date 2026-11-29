@@ -30,6 +30,6 @@
 .print-send-main { display: inline-flex; align-items: center; gap: 8px; }
 .print-send-off { font: var(--fw-bold) var(--fs-micro) var(--body); color: var(--amber-strong); padding-left: 24px; }   /* under the label: THE button's 16px glyph + its 8px gap */
 /* the capture poster's buttons are centred, so the second line centres with them */
-.cv-btn.print-send.offline { align-items: center; }
-.cv-btn .print-send-off { padding-left: 0; }
+.cv-pdfbar > .print-send.offline { align-items: center; }
+.cv-pdfbar .print-send-off { padding-left: 0; }
 
