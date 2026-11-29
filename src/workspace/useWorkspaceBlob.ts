@@ -71,9 +71,6 @@ export interface UseWorkspaceBlobInputs {
   setPlanHistory: Dispatch<SetStateAction<BoardHistory>>
   lastReportStepRef: RefObject<{ key: string; at: number } | null>
   lastCaptionStepRef: RefObject<{ key: string; at: number; from: string | undefined; drop: () => void } | null>
-  setSelectedId: Dispatch<SetStateAction<string | null>>
-  setSelectedDrawingId: Dispatch<SetStateAction<string | null>>
-  setSelectedDrawIds: Dispatch<SetStateAction<string[]>>
   objects: TacticalObject[]
   recent: string[]
   activePlanId: string
@@ -106,8 +103,8 @@ export function useWorkspaceBlob({
   setChecklists, setTrupps, setAttendance, setMittel, setShifts, setBands, setCameraViews, setTrails,
   setPlanScale, setReportMeta, setAttachments, setReportSignatures, setIncidentSettings, setPlanBindings, setPickedObjectId,
   setIntakeReviewedAt, undoHist, setUndoTopLost, liveWs, liveObjects, boardRef, getFits, rebaseObjects, replaceObjects,
-  setPlanHistory, lastReportStepRef, lastCaptionStepRef, setSelectedId, setSelectedDrawingId,
-  setSelectedDrawIds, objects, recent, activePlanId, pickedObjectId, building, vehicleOverrides,
+  setPlanHistory, lastReportStepRef, lastCaptionStepRef,
+  objects, recent, activePlanId, pickedObjectId, building, vehicleOverrides,
   checklists, allTrupps, attendance, mittel, shifts, bands, cameraViews, trails, planScale, reportMeta,
   attachments, reportSignatures, incidentSettings, planBindings, intakeReviewedAt, layers,
 }: UseWorkspaceBlobInputs) {
@@ -252,10 +249,8 @@ export function useWorkspaceBlob({
     // folding the next write into it would write a pre-merge value back, and — worse — lay no
     // step of its own, so the edit that followed a merge would be the one thing with no way back.
     lastReportStepRef.current = null; lastCaptionStepRef.current = null
-    // Drop any selection pointing at an entity/drawing that no longer exists after the merge.
-    setSelectedId((id) => (id && next.doc.entities.some((e) => e.id === id) ? id : null))
-    setSelectedDrawingId((id) => (id && next.doc.drawings.some((d) => d.id === id) ? id : null))
-    setSelectedDrawIds((ids) => ids.filter((id) => next.doc.drawings.some((d) => d.id === id)))
+    // (No selection cleanup here: usePruneSelection (lib/pruneSelection, in useMapActions) keeps
+    // what the merge left – a GPS vehicle or responder included – and drops what went.)
     handed.current = { slices: held }
     pulled.current = { slices: held, objects: next.objects, timeline: next.timeline }
     // eslint-disable-next-line react-hooks/exhaustive-deps
