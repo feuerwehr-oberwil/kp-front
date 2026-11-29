@@ -78,8 +78,11 @@ function FieldControl({ fieldKey, value, kind, options, placeholder, officerFilt
   // ReadingParts · MeasuredField.
   if (!options?.length) {
     return (
+      // an emptied count text commits at once: the stepper takes the row over, and this field
+      // goes without a blur
       <ClearableInput className={isFigureValue(value) ? 'kv-val kv-figure' : 'kv-val'} value={value} placeholder={placeholder}
-        onChange={onInput} onCommit={onCommit} />
+        onChange={(v) => (kind === 'count' && !v.trim() ? onCommit('') : onInput(v))}
+        onCommit={(v) => { if (kind !== 'count' || v.trim()) onCommit(v) }} />
     )
   }
   // any list, short or long, roster or station list → the dropdown with free typing: the search

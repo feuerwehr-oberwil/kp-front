@@ -294,7 +294,7 @@ function PickMenu({ clear, ...menu }: ComponentProps<typeof Menu> & { clear?: ()
       <Menu {...menu} />
       {clear && (
         <button type="button" className="ci-clear" aria-label={appConfig.copy.clear} title={appConfig.copy.clear}
-          onMouseDown={(e) => e.preventDefault()} onClick={clear}><Icon id="close" /></button>
+          onClick={clear}><Icon id="close" /></button>
       )}
     </div>
   )
@@ -324,6 +324,8 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
     onAbschnittAuftrag?.(v || undefined)
   }
   useCommitDraftOnUnmount(() => { if (auftragEl.current) commitAuftrag(auftragEl.current.value.trim()) })
+  // «Text» was edited since it last committed – its leave writes the one row (see the field)
+  const labelTyped = useRef(false)
   const color = drawing.color ?? DEFAULT_INK
   const dashed = !!drawing.dashed
   const isCircle = drawing.kind === 'circle'
@@ -667,10 +669,11 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
             <div className="de-row"><span>{appConfig.copy.drawingEditor.label}</span>
               <ClearableInput className="de-input" value={drawing.label ?? ''}
                 placeholder={isArea ? appConfig.copy.drawingEditor.areaLabelPlaceholder : appConfig.copy.drawingEditor.labelPlaceholder}
-                onChange={onLabel}
+                onChange={(v) => { labelTyped.current = true; onLabel(v) }}
                 // ⚠️ the Verlauf row is written HERE, not on every keystroke: naming a Fläche
-                // «Sicherung» used to leave eleven rows, one per letter (see useMapDrawing).
-                onCommit={onLabelCommit} />
+                // «Sicherung» used to leave eleven rows, one per letter (see useMapDrawing). And
+                // only after an edit: leaving the field untouched (a tab on to its ✕) is no step.
+                onCommit={(v) => { if (!labelTyped.current) return; labelTyped.current = false; onLabelCommit?.(v) }} />
             </div>
             {isLine && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.marker}</span>
@@ -805,7 +808,8 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                 jump in one row: as two rows it printed the same name twice under a hairline.
                 Order of the three: Stockwerk (where), Leitung (which), Trupp (who). A linked Trupp
                 wears the field ✕ in the trigger (PickMenu); «Kein Trupp» stays in the menu. */}
-            {onTrupp && trupps.length > 0 && (
+            {/* a linked Trupp keeps the row (and its ✕) when no active Trupp is left to pick */}
+            {onTrupp && (trupps.length > 0 || truppOnLine) && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.trupp}</span>
                 <span className="de-trupp">
                   {/* the app's own menu, not a native <select>: a system dropdown lands with macOS

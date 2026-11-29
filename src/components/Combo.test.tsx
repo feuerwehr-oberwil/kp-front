@@ -123,3 +123,19 @@ describe('Combo — the free-type escape (Gast door)', () => {
     expect(onCommit).toHaveBeenCalledWith('Muster Felix')
   })
 })
+
+// UX pattern sweep 29.11.2026: the search row's Escape is every search's – a query goes first, then the list
+describe('Combo — Escape in the search row', () => {
+  it('empties a query and keeps the list; the next Escape closes the list', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `Person ${i + 1}`)
+    render(<Combo value="" options={many} placeholder="Name wählen …" onChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Name wählen/ }))
+    const search = screen.getByPlaceholderText(appConfig.copy.combo.searchPlaceholder) as HTMLInputElement
+    fireEvent.change(search, { target: { value: 'Person 1' } })
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(search.value).toBe('')
+    expect(screen.getByRole('button', { name: 'Person 7' })).toBeTruthy()
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: 'Person 7' })).toBeNull()
+  })
+})

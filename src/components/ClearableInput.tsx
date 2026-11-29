@@ -29,10 +29,11 @@ import { leaveOnEnter } from '../lib/fieldKeys'
  * class (a map panel's recessed grey, `.de-input` / `.kv-val`); its ✕ is THE field ✕ (`.ci-clear`,
  * shared with the pick field).
  *
- * The ✕ appears only when there is something to clear, keeps the input focused through the tap
- * (`onMouseDown` preventDefault — otherwise the field blurs and the phone keyboard closes on
+ * The ✕ appears only when there is something to clear, keeps ITS OWN focused input focused through
+ * the tap (`onMouseDown` preventDefault — otherwise the field blurs and the phone keyboard closes on
  * the way to an empty field the user is about to type into), and is a full 44px target that
- * overlaps the field's right padding rather than shrinking it.
+ * overlaps the field's right padding rather than shrinking it. Another field that has the focus
+ * loses it first, as on any tap, so its own blur commit comes before this one.
  */
 export const ClearableInput = forwardRef<HTMLInputElement, {
   value: string
@@ -66,10 +67,10 @@ export const ClearableInput = forwardRef<HTMLInputElement, {
         {value !== '' && !rest.disabled && !rest.readOnly && (
           <button
             type="button" className="ci-clear" title={label} aria-label={label}
-            onMouseDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => { if (document.activeElement === field.current) e.preventDefault() }}
             onClick={() => {
               onChange('')
-              // unfocused, no blur will come to commit it (the press keeps the focus where it was)
+              // unfocused, no blur will come to commit it
               if (document.activeElement !== field.current) onCommit?.('')
             }}
           ><Icon id="close" /></button>

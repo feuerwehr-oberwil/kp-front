@@ -598,5 +598,33 @@ describe('the field ✕', () => {
     cleanup()
     render(<DrawEditor {...base} drawing={{ kind: 'line' }} onTrupp={noop} trupps={[{ id: 't1', name: 'Meier Anna' }]} />)
     expect(xIn(rowOf(screen.getByRole('button', { name: D.trupp })))).toBeNull()
+    cleanup()
+    // the linked Trupp is out and no active one is left to pick: the row and its ✕ stay
+    const unlink = vi.fn()
+    render(<DrawEditor {...base} drawing={{ kind: 'line' }} onTrupp={unlink} trupps={[]} truppOnLine="Meier Anna" truppOnLineOut />)
+    fireEvent.click(xIn(rowOf(screen.getByRole('button', { name: D.trupp })))!)
+    expect(unlink).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  it('a ✕ tapped while ANOTHER field has the focus lets that field leave first (its commit comes first)', () => {
+    const order: string[] = []
+    render(<DrawEditor {...base} drawing={{ kind: 'line', label: 'Zuleitung', marker: 'A' }}
+      onLabel={noop} onLabelCommit={(v) => order.push(`label:${v}`)} onMarker={(v) => order.push(`marker:${v}`)} />)
+    const label = screen.getByDisplayValue('Zuleitung')
+    label.focus()
+    fireEvent.change(label, { target: { value: 'Zuleitung 2' } })
+    const x = xIn(rowOf(screen.getByDisplayValue('A')))!
+    // the press is not swallowed: the focused «Text» blurs as on any tap
+    expect(fireEvent.mouseDown(x)).toBe(true)
+  })
+
+  it('leaving «Text» untouched writes nothing (no empty ↶ step)', () => {
+    const onLabelCommit = vi.fn()
+    render(<DrawEditor {...base} drawing={{ kind: 'line', label: 'Zuleitung' }} onLabel={noop} onLabelCommit={onLabelCommit} />)
+    const label = screen.getByDisplayValue('Zuleitung')
+    fireEvent.focus(label); fireEvent.blur(label)
+    expect(onLabelCommit).not.toHaveBeenCalled()
+    fireEvent.change(label, { target: { value: 'Zuleitung 2' } }); fireEvent.blur(label)
+    expect(onLabelCommit).toHaveBeenCalledOnce()
   })
 })

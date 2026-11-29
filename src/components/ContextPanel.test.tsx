@@ -1110,4 +1110,16 @@ describe('ContextPanel – a typed row', () => {
     fireEvent.click(within(row).getByRole('button', { name: appConfig.copy.clear }))
     expect(onFields).toHaveBeenCalledExactlyOnceWith({ Funk: '' })
   })
+
+  it('a count still holding free text («2 Katzen») commits once when emptied, focused or not – the stepper takes the row', () => {
+    for (const focus of [false, true]) {
+      const onFields = vi.fn()
+      setup({ entity: { id: 's1', symbol: 'VKF Rettungen', fields: { 'Anzahl Tiere': '2 Katzen' } }, onFields })
+      const input = screen.getByDisplayValue('2 Katzen')
+      if (focus) input.focus()
+      fireEvent.click(within(input.closest('.ci') as HTMLElement).getByRole('button', { name: appConfig.copy.clear }))
+      expect(onFields).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ 'Anzahl Tiere': '' }))
+      cleanup()
+    }
+  })
 })
