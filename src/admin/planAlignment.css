@@ -6,7 +6,7 @@
 .adm-align-filters { display: flex; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 .adm-align-filters input { max-width: 290px; }
 .adm-align-review { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-ctl); overflow: hidden; }
-.adm-align-status { display: inline-flex; width: fit-content; font-size: 12px; line-height: 1.5; font-weight: var(--fw-bold); padding: 3px 7px; border-radius: var(--r-xs); color: var(--ink-dim); background: var(--fill-soft); }
+.adm-align-status { display: inline-flex; width: fit-content; font: var(--fw-bold) var(--fs-micro)/1.5 var(--body); /* a tag */ padding: 3px 7px; border-radius: var(--r-xs); color: var(--ink-dim); background: var(--fill-soft); }
 .adm-align-status.ready, .adm-align-status.approved { color: var(--blue-strong); background: color-mix(in srgb, var(--blue) 9%, var(--surface)); }
 .adm-align-status.needs_review, .adm-align-status.no_match, .adm-align-status.unavailable { color: var(--amber-strong); background: color-mix(in srgb, var(--amber) 11%, var(--surface)); }
 .adm-align-status.failed { color: var(--red-strong); background: color-mix(in srgb, var(--red) 9%, var(--surface)); }
@@ -79,7 +79,8 @@
 .adm-card-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--ink-dim); background: var(--fill-soft); }
 .adm-card-cap { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 4px; min-width: 0; }
 .adm-card-name { min-width: 0; font-size: var(--fs-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.adm-card-meta { display: flex; align-items: center; gap: 6px; font: var(--fw-medium) var(--fs-1)/1.3 var(--body); color: var(--ink-dim); white-space: nowrap; }
+/* a tile's caption (code · tags · state): --fs-micro, and it wraps rather than clip a tag in a narrow tile */
+.adm-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font: var(--fw-medium) var(--fs-micro)/var(--lh-micro) var(--body); color: var(--ink-dim); white-space: nowrap; }
 .adm-card-code { display: inline-block; min-width: 18px; margin-right: 6px; padding: 0 4px; border-radius: var(--r-xs); background: var(--fill-soft); color: var(--ink-dim); font-size: var(--fs-micro); text-align: center; }
 .adm-card.yes { outline: 2px solid var(--blue); outline-offset: -2px; }
 .adm-card.no { outline: 2px solid var(--red); outline-offset: -2px; }

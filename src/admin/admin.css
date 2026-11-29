@@ -1271,7 +1271,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   border-radius: var(--r-sm);
 }
 .adm-plan-mod { font-size: 12px; font-weight: var(--fw-bold); color: var(--ink); }
-.adm-plan-ver { font-family: var(--mono); font-size: var(--fs-micro); font-weight: var(--fw-bold); color: var(--ink-dim); } /* a number: ink-dim (T2) */
+.adm-plan-ver { font-family: var(--mono); font-size: var(--fs-micro); font-weight: var(--fw-medium); color: var(--ink-dim); } /* a number: ink-dim (T2) */
 .adm-plan-date { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-faint); }
 
 /* ── reference table ──────────────────────────────────────────────────────── */
