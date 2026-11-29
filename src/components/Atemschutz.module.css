@@ -773,6 +773,9 @@ button.stepVal { width: 100%; font: inherit; color: inherit; cursor: pointer; pa
 button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .stepVal b { font: var(--fw-heavy) 28px/1 var(--mono); color: var(--ink); }
 .stepVal span { font-size: var(--fs-micro); font-weight: var(--fw-bold); color: var(--ink-faint); margin-top: var(--sp-1); }
+/* while a value is typed, its box takes THE field focus (a box around a bare input wears it,
+   the input nothing – docs/ui-conventions · Fields) */
+div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 /* inline numeric input shown when typing an exact value (matches the .stepVal b look) */
 .stepInput { width: 90%; box-sizing: border-box; text-align: center; border: none; background: transparent;
   outline: none; font: var(--fw-heavy) 28px/1 var(--mono); color: var(--blue); padding: 0; }

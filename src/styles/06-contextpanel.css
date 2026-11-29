@@ -120,7 +120,9 @@
    nothing here applies. */
 @media (--narrow-phone) {
   .ctx { --ctx-lbl: calc(7.5 * var(--fs-2)); }
-  :is(.field, .draw-editor .de-row, .ctx-caprow) > :first-child, .spread-lbl { hyphens: auto; -webkit-hyphens: auto; }
+  /* not a label lib/smartHyphens measured (`data-hyphens`): its own decision stands */
+  :is(.field, .draw-editor .de-row, .ctx-caprow) > :first-child:not([data-hyphens]), .spread-lbl:not([data-hyphens]) {
+    hyphens: auto; -webkit-hyphens: auto; }
 }
 :is(.field, .draw-editor .de-row) { display: flex; align-items: center; gap: var(--ctx-col-gap); min-height: 52px; padding: 4px 0; font-size: var(--fs-2); }
 :is(.field, .draw-editor .de-row) > :first-child { flex: 0 0 var(--ctx-lbl); min-width: 0; overflow-wrap: break-word; }
