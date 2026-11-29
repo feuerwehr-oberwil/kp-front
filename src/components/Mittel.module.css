@@ -29,8 +29,7 @@
 .composerFields { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .field { display: flex; flex-direction: column; gap: var(--sp-1); flex: 1 1 200px; min-width: 0; }
 .fieldNarrow { flex: 0 1 130px; }
-/* the one field label (01-tokens · --field-label, 28.09.2026) — it was an uppercase eyebrow */
-.field label { font: var(--field-label); color: var(--ink-dim); }
+/* a field's <label> wears THE field label (`field-label`, 13-incident; 28.09.2026 – it was an uppercase eyebrow) */
 
 /* grouped list — 8px between rows inside a group, a clear 16px break before the next group */
 .list { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--sp-2) var(--head-pad-x) var(--sp-4); }

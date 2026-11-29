@@ -701,7 +701,10 @@
 .ip-body { padding: 8px 24px 24px; display: flex; flex-direction: column; gap: 12px; }
 
 .ip-field { display: flex; flex-direction: column; gap: 4px; }
-.ip-field > span { font: var(--field-label); color: var(--ink-dim); } /* the one field label (28.09.2026; was 600) */
+/* THE field label (28.09.2026; was 600): `--field-label` in --ink-dim. Outside an `.ip-field`, wear
+   it as `className="field-label"` or a module's `composes: field-label from global` (never the two
+   declarations typed out again; never `composes … from` another module – docs/ui-conventions). */
+.ip-field > span, .field-label { font: var(--field-label); color: var(--ink-dim); }
 /* ── THE typed field ──────────────────────────────────────────────────────────────────────
    One white box for everything typed into a sheet or a page: 1px --glass-edge, the one corner,
    --surface, 16/500 (16 is iOS's zoom floor), --tap tall, 8/12 inside. The wizard's and the

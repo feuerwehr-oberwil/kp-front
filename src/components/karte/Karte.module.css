@@ -327,7 +327,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .toolField { flex: none; padding: 0 var(--sp-4) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); }
 /* the UN number field: the shared .ip-input (its frame and focus ring), in the Gefahrentafel's mono */
 .unField.unField { font: var(--fw-bold) var(--fs-4)/1 var(--mono); }
-.fieldLabel { font: var(--field-label); color: var(--ink-dim); }
+.fieldLabel { composes: field-label from global; } /* THE field label (13-incident · .field-label) */
 
 /* ── the keyboard (review round 3, 17.10.2026 — owner-r3-*-keyboard.png) ──────────────────────────
    Round 2 placed the phone's Gefahrgut card and search list from `--vv-pan` / `--vv-foot`, i.e. from
