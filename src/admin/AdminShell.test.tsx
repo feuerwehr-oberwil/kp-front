@@ -14,7 +14,10 @@ vi.mock('../lib/deploymentConfig', async (original) => ({
   loadDeploymentConfig: vi.fn(async () => ({})), applyDeploymentBranding: vi.fn(),
 }))
 vi.mock('./SystemView', () => ({ SystemView: () => <p>system page</p> }))
-vi.mock('./RosterView', () => ({ RosterView: () => <p>personnel page</p> }))
+vi.mock('./RosterView', async () => {
+  const { Select } = await import('./ui')
+  return { RosterView: () => <><p>personnel page</p><Select value="sdt" onChange={() => {}} ariaLabel="Rang" options={[{ value: 'sdt', label: 'Sdt' }, { value: 'kpl', label: 'Kpl' }]} /></> }
+})
 vi.mock('./MembersView', () => ({ MembersView: () => <p>accounts page</p> }))
 vi.mock('./ConfigSections', async () => {
   const { useConfig } = await import('./ConfigContext')
@@ -144,6 +147,40 @@ describe('admin shell · the phone drawer and the native back', () => {
     await back()
     expect(window.location.pathname).toBe('/admin/personal/mannschaft')
     expect(screen.getByText('personnel page')).toBeTruthy()
+    await act(async () => {
+      const landed = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+      window.history.forward()
+      await landed
+    })
+    expect(window.location.pathname).toBe('/admin/personal/mitglieder')
+    expect(screen.getByText('accounts page')).toBeTruthy()
+  })
+
+  it('the drawer\'s back leaves the sidebar as it was – only another page shows a page', async () => {
+    window.history.replaceState(null, '', '/admin/personal/mannschaft')
+    await mount()
+    const toggle = screen.getByRole('button', { name: C.shell.openSections })
+    fireEvent.click(toggle)
+    const other = [...document.querySelectorAll<HTMLDetailsElement>('details.adm-side-group')].find((d) => !d.open)!
+    other.open = true
+    fireEvent(other, new Event('toggle'))
+    await tick()
+    await back()
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(other.open).toBe(true)
+  })
+
+  it('a page picked with a Select left open (the keyboard) is one back and one forward away', async () => {
+    window.history.replaceState(null, '', '/admin/personal/mannschaft')
+    await mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Rang' }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await tick()
+    fireEvent.click(screen.getByRole('link', { name: C.nav.mitglieder.label }))
+    await tick()
+    expect(screen.getByText('accounts page')).toBeTruthy()
+    await back()
+    expect(window.location.pathname).toBe('/admin/personal/mannschaft')
     await act(async () => {
       const landed = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
       window.history.forward()

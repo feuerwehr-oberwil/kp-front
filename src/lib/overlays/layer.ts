@@ -335,11 +335,12 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
 
 /**
  * A surface-wide MODE in the Esc ladder – the Wiedergabe («Zurück zu Live»), «Zeigen» (off): Esc
- * leaves it while `on`. Its turn comes after every layer AND every control with an Esc of its own
- * (a focused ⓘ folds its tip first: those stop the key on its way up), and before the surface's
- * ladder (lib/hotkeyRoute, on `window`) – so it listens on `document` as the key bubbles. A field,
- * a dialog or a menu with the focus keeps the key, as everywhere. The native back leaves a mode
- * alone: it is no layer.
+ * leaves it while `on`. Its turn comes after every layer – it waits while anything is in the back
+ * stack (a sheet, a card, the Passung dock, an open object, a tapped ⓘ: their Esc, or the surface
+ * ladder's, closes them first) – and after every control with an Esc of its own (those stop the
+ * key on its way up); it listens on `document` as the key bubbles, before the surface's ladder
+ * (lib/hotkeyRoute, on `window`). A field, a dialog or a menu with the focus keeps the key, as
+ * everywhere. The native back leaves a mode alone: it is no layer.
  */
 export function useEscapeMode(on: boolean, leave: () => void): void {
   const latest = useRef(leave)
@@ -347,7 +348,7 @@ export function useEscapeMode(on: boolean, leave: () => void): void {
   useEffect(() => {
     if (!on) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (e.key !== 'Escape' || e.defaultPrevented || layerOpen()) return
       const t = e.target instanceof Element ? e.target : null
       if (t && (isTextField(t) || t.closest(KEY_OWNER))) return
       if (document.querySelector('.confirm-card')) return
