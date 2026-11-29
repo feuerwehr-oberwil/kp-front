@@ -110,6 +110,8 @@ import { __setUnHazardData, type UnHazardEntry } from '../../lib/unHazard'
 import adr from '../../../public/un-hazard.json'
 import { loadPrefs, savePrefs } from '../../lib/prefs'
 import { LONG_PRESS_MS } from '../../lib/useLongPress'
+import { resetLayers } from '../../lib/overlays/layer'
+import { appHistoryDepth } from '../../objectVisits/route'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 beforeAll(() => {
@@ -1335,5 +1337,99 @@ describe('KarteApp', () => {
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.karte.tools.layers }))
     const heads = [...document.querySelectorAll('.layers-card .lgroup')].map((el) => el.textContent)
     expect(heads.slice(0, 2)).toEqual([appConfig.copy.baseMap, appConfig.copy.karte.layerGroupStation])
+  })
+})
+
+// UX pattern sweep 29.11.2026: back = Esc on the viewer's sheets and its plan reader (block 3), the
+// phone's search empties on every way out (block 7), Esc deselects once the sheet is shut (block 23)
+describe('KarteApp · the way out', () => {
+  // the back stack is module state: the tests above leave theirs behind
+  beforeEach(() => resetLayers())
+  afterEach(() => resetLayers())
+  const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
+  /** one back press – once the layers stand on their entry (a walk from an earlier close may still
+   *  be under way; the Karte's address replace takes the entry's flag, not its depth) */
+  const back = async () => {
+    await waitFor(() => expect(appHistoryDepth()).toBeGreaterThan(0))
+    await act(async () => {
+      const landed = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+      window.history.back()
+      await landed
+    })
+    await tick()
+  }
+  const key = (k: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
+  const SEARCH = 'Adresse oder Objekt suchen …'
+
+  it('on a phone: ✕, a pick and the back all leave the search empty for the next one', async () => {
+    rec.phone = true
+    mount()
+    const open = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Suchen' }))
+      const sheet = await screen.findByRole('region', { name: 'Suchen' })
+      return { sheet, field: within(sheet).getByPlaceholderText(SEARCH, PLAIN) as HTMLInputElement }
+    }
+    let { sheet, field } = await open()
+    fireEvent.change(field, { target: { value: 'schloss' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: appConfig.copy.closeDialog }))
+    ;({ sheet, field } = await open())
+    expect(field.value).toBe('')
+    fireEvent.change(field, { target: { value: 'schloss' } })
+    fireEvent.click((await within(sheet).findAllByRole('option'))[0])
+    expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
+    ;({ field } = await open())
+    expect(field.value).toBe('')
+    fireEvent.change(field, { target: { value: 'schloss' } })
+    await back()
+    expect(screen.queryByRole('region', { name: 'Suchen' })).toBeNull()
+    ;({ field } = await open())
+    expect(field.value).toBe('')
+  })
+
+  it('on a phone: Esc shuts the sheet and keeps the place, the next Esc deselects it', async () => {
+    rec.phone = true
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
+    await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
+    key('Escape')
+    expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
+    expect(window.location.search).toBe('?objekt=schloss')
+    await tick()
+    key('Escape')
+    await waitFor(() => expect(window.location.search).toBe(''))
+  })
+
+  it('on a phone: the back closes the object sheet like its ✕ – the place stays', async () => {
+    rec.phone = true
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
+    await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
+    await back()
+    expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
+    expect(window.location.search).toBe('?objekt=schloss')
+  })
+
+  it('the back is the plan reader\'s «Zurück»', async () => {
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Karte & Objekte' })).getByRole('button', { name: 'Modul 1 · Übersicht' }))
+    expect(await screen.findByTestId('pdf')).toBeTruthy()
+    await back()
+    expect(screen.queryByTestId('pdf')).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
+  })
+
+  // as every search (SearchField, UX pattern sweep 29.11.2026): Esc with text empties, the next closes
+  it('on a tablet: Esc in the bar\'s search empties it first, then closes the list', async () => {
+    mount()
+    const field = await screen.findByPlaceholderText(SEARCH, PLAIN) as HTMLInputElement
+    fireEvent.change(field, { target: { value: 'schloss' } })
+    const list = () => screen.queryByRole('listbox', { name: appConfig.copy.karte.searchObjects })
+    expect(list()).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(field.value).toBe('')
+    expect(list()).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(list()).toBeNull()
   })
 })

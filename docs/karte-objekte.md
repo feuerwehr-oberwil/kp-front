@@ -222,7 +222,8 @@ The rules that are easy to break:
   in both. Only what the Einsatz has no surface for is the viewer's own: **P** Punkt setzen, **U**
   Gefahrgut (UN number), **/** and **⌘ K** the search; every other Einsatz key decodes to nothing
   here and is never claimed. Escape peels one layer back towards the plain map: search → compass
-  menu → armed tool → open plan → selection – the Einsatz's one ladder (`lib/hotkeyRoute ·
+  menu → armed tool → open plan → selection (on a phone the sheet first, as its ✕; with the sheet
+  shut the next Esc deselects) – the Einsatz's one ladder (`lib/hotkeyRoute ·
   routeEscape`, tactical-objects.md). The letters stand on the tiles from the same tables
   (`KARTE_TOOL_KEY` through ToolRail's `toolKey`, `SURFACE_KEY` on Karte · Checkliste,
   `PANEL_KEY` on Ebenen). ⚠️ Nothing reaches the viewer while one of App's sheets is over it
@@ -375,7 +376,7 @@ The rules that are easy to break:
   to Ebenen's cap, the grab bar on top, pushed down to close (`useSwipeDismiss`; the head is the
   handle, a scrolled body scrolls), the toasts moved out of its way like for Ebenen. One height,
   no peek. It sits over the bar but under the top bar (`--z-chrome-raised`), so the menu button and the
-  search still open over it. ✕ or a push down closes the SHEET only: the place stays selected —
+  search still open over it. ✕, a push down or the native back closes the SHEET only: the place stays selected —
   outline, tag, pin, `?objekt=` — and a tap on it again brings the sheet back; a tap on empty map
   deselects. A dropped point (Punkt setzen) is the exception: it exists only for its panel, so
   closing that takes it off the map (28.10.2026, owner). A place selected on a phone is framed in the strip above the sheet (the deep link's
@@ -577,7 +578,11 @@ The rules that are easy to break:
   is the first line with the ✕ beside it, the results / the readout scroll under it. The search
   opens with the keyboard up (`primeKeyboard` inside the tap); a pick closes it and selects; it
   stays (at its Ebenen height) when the keyboard goes, until a pick or ✕ — a tap on the map then
-  only lets the keyboard go. Gefahrgut likewise stays with its result after ✓; a tap on its tab
+  only lets the keyboard go. Every way out (✕, Esc, the back, a push down, a pick) leaves its field
+  empty for the next search (UX pattern sweep 29.11.2026: the field has no ✕ of its own, and a
+  pick's name stood in it, to be backspaced away); the tablet's bar keeps the pick's name. The
+  tablet's field answers Esc in two steps, as every search: with text it empties, then it closes
+  the list. Gefahrgut likewise stays with its result after ✓; a tap on its tab
   with no UN number opens it with the caret in the field and the number pad up, with a number set
   it opens on the result without the keyboard (only a tap may raise iOS's keyboard). The map is not moved for the rings.
   - With the keyboard up the sheet keeps its height but stands **on the keyboard's top edge**,

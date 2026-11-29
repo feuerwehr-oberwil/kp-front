@@ -1,7 +1,7 @@
 // «Karte & Objekte» — the search (docs/karte-objekte.md · «The viewer»): the station's objects
 // by name, alias and address (lib/karte/search), and addresses from the geocoder.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { focusWithoutPan } from '../../lib/iosKeyboard'
 import { geocodeSearch, type GeoHit } from '../../lib/incidents'
 import type { StationObject } from '../../lib/api/stationReference'
@@ -13,10 +13,15 @@ import type { AddrState } from './KarteSearch'
  *  in the bar, its own words — the map's stay for the way back). On a phone the field lives in a
  *  slide-up (review round 3, owner: «Einsätze ▾ + a search button», the sheet «like Ebenen», the
  *  keyboard right away): `sheetFieldRef` is its field, focused the moment the sheet opens.
- *  Addresses are asked from three letters, a beat after the typing stops, and only online. */
+ *  Addresses are asked from three letters, a beat after the typing stops, and only online.
+ *  ⚠️ On a phone the query lives as long as its sheet (UX pattern sweep 29.11.2026, owner: the field
+ *  has no ✕ of its own – `noClear` – and a pick wrote «Schloss Musterdorf» into it for the next
+ *  search to backspace away): every way out – ✕, Esc, the back, a push down, a pick – empties it,
+ *  as the Trupp finder's does. The tablet's bar keeps it: the name of the pick stays in sight there. */
 export function useKarteSearch(objects: readonly StationObject[], center: LngLat, online: boolean, phone: boolean) {
   const [query, setQuery] = useState('')
-  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchOpen, setOpen] = useState(false)
+  const setSearchOpen = useCallback((open: boolean) => { setOpen(open); if (!open && phone) setQuery('') }, [phone])
   const [libQuery, setLibQuery] = useState('')
   const sheetFieldRef = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
