@@ -495,7 +495,7 @@ function IncidentApp() {
       const C = appConfig.copy.incidentSwitcher
       // silence (status 0) is «not on this device»; else the act leads with the reason in it (lib/actFailed)
       const text = e instanceof ApiError && e.status === 0 ? C.openFailedNoCache : actFailedText(e, C.openFailed)
-      toast(text, { icon: 'warn', tone: 'warn' })
+      toast(text, { icon: 'warn', tone: 'fail' })
     } finally {
       setOpening((cur) => (cur === id ? null : cur)) // a newer open may already own the state
     }
@@ -638,7 +638,7 @@ function IncidentApp() {
     try {
       list = await undoTakenIncident(syncRef, id, () => syncRef.generation === selection, refreshList)
     } catch (e) {
-      if (isSessionCurrent()) toast(e instanceof ApiError ? e.detail : appConfig.copy.intake.undoTakeFailed, { icon: 'warn', tone: 'warn' })
+      if (isSessionCurrent()) toast(e instanceof ApiError ? e.detail : appConfig.copy.intake.undoTakeFailed, { icon: 'warn', tone: 'fail' })
       return
     } finally {
       if (closingLocallyRef.current === id) closingLocallyRef.current = null
@@ -672,7 +672,7 @@ function IncidentApp() {
       // pill is the ONLY way back (the take is no ↶ step), so a later undo pill must not replace it.
       undoToast(appConfig.copy.intake.taken, () => void undoTake(inc.id, back), isSessionCurrent, { glyph: 'check', kind: 'alarm-take', duration: 12_000 })
     } catch (e) {
-      if (isSessionCurrent()) toast(actFailedText(e, appConfig.copy.intake.errorTake), { icon: 'warn', tone: 'warn' })
+      if (isSessionCurrent()) toast(actFailedText(e, appConfig.copy.intake.errorTake), { icon: 'warn', tone: 'fail' })
     } finally {
       setTaking(null)
       if (isSessionCurrent()) void refreshPool()
@@ -698,7 +698,7 @@ function IncidentApp() {
       // no «hinzugefügt» toast: the banner goes and the Meldung lands in the Verlauf
       await attachDiveraAlarm(a.divera_id, activeMeta.id)
     } catch (e) {
-      toast(actFailedText(e, ix.attachError), { icon: 'warn', tone: 'warn' })
+      toast(actFailedText(e, ix.attachError), { icon: 'warn', tone: 'fail' })
     } finally {
       void refreshPool()
     }
@@ -819,7 +819,7 @@ function IncidentApp() {
     title: appConfig.copy.intake.alarmUpdate.title,
     onShow: () => showAlarmUpdate(activeListed.id).then(
       (inc) => reflectMeta(inc),
-      (e) => toast(e instanceof ApiError && e.status !== 0 ? e.detail : appConfig.copy.intake.alarmUpdate.failed, { icon: 'warn', tone: 'warn' }),
+      (e) => toast(e instanceof ApiError && e.status !== 0 ? e.detail : appConfig.copy.intake.alarmUpdate.failed, { icon: 'warn', tone: 'fail' }),
     ),
   }] : []
   // an alarm taken from the viewer undoes back to it (undoTake)

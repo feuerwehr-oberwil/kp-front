@@ -264,7 +264,9 @@ describe('sticky/updatable toast (live print status)', () => {
     expect(screen.getByText('Synchronisierung fehlgeschlagen').closest('.toast')!.className).toContain('toast-fail')
     // a WARNING is not a failure (UI sweep 29.11.2026): amber like the strip's warn row, no red trace
     act(() => { toast('Teilweise geladen', { tone: 'warn' }) })
-    expect(screen.getByText('Teilweise geladen').closest('.toast')!.className).not.toContain('toast-fail')
+    const warn = screen.getByText('Teilweise geladen').closest('.toast')!.className
+    expect(warn).toContain('toast-warn')
+    expect(warn).not.toContain('toast-fail')
   })
 
   it('dismissToast removes a sticky toast and updateToast on an unknown id is a no-op', async () => {
