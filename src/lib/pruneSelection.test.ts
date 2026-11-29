@@ -64,6 +64,13 @@ describe('usePruneSelection', () => {
     expect(result.current).toMatchObject({ one: 'a', many: [] })
   })
 
+  it('…also a group another cleanup already cut to one in the same change', () => {
+    const { result, rerender } = renderHook((p: { objects: { id: string }[] }) => useSurface(p.objects, 'pan', { one: null, many: ['a'] }),
+      { initialProps: { objects: [{ id: 'a' }, { id: 'b' }] } })
+    rerender({ objects: [{ id: 'a' }] })
+    expect(result.current).toMatchObject({ one: 'a', many: [] })
+  })
+
   it('counts a group across both kinds: the lone survivor may be of the other kind', () => {
     const line = { id: 'l' }
     const { result, rerender } = renderHook((p: { ents: { id: string }[] }) => useSurface(p.ents, 'pan', { one: null, many: ['a'] }, { objects: [line], many: ['l'] }),

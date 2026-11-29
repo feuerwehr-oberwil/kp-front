@@ -43,10 +43,12 @@ export function keptIds(sel: string[], ids: ReadonlySet<string>): string[] {
 export function usePruneSelection(a: SelectionPool, b?: SelectionPool) {
   const prune = useEffectEvent(() => {
     const pools = b ? [a, b] : [a]
+    if (pools.every((p) => p.one == null && !p.many.length)) return // nothing selected: nothing to read
     const kept = pools.map((p) => { const ids = idsOf(p.objects); return { one: keptId(p.one, ids), many: keptIds(p.many, ids) } })
-    const count = (list: { many: string[] }[]) => list.reduce((n, p) => n + p.many.length, 0)
-    // a group of one is no group: its member becomes the single selection
-    const lone = count(pools) > 1 && count(kept) === 1 ? kept.findIndex((k) => k.many.length === 1) : -1
+    // a group of one is no group: its member becomes the single selection – also when another
+    // cleanup cut the group down in the same merge, before this saw it (useWorkspaceBlob)
+    const count = kept.reduce((n, k) => n + k.many.length, 0)
+    const lone = count === 1 && kept.every((k) => k.one == null) ? kept.findIndex((k) => k.many.length === 1) : -1
     pools.forEach((p, i) => {
       if (i === lone) { p.setMany([]); p.setOne(kept[i].many[0]); return }
       if (kept[i].one !== p.one) p.setOne(null)
