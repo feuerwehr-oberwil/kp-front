@@ -436,9 +436,14 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
 - **One menu row, one wash.** Every row `Menu`/`ContextMenu` renders wears `ui-menu-item`
   (+ `ui-menu-danger`), which carries the hover (`--blue` at 8 %, gated on `hover: hover`), the
   keyboard `[data-highlighted]` (a sliding finger's `[data-slide-on]` is the same wash), the `--press` wash and the `--r-ctl` row radius
-  (13-incident.css · «ONE menu row»). A caller's `itemClassName` skin owns padding, type and
-  icons — never what a press looks like. Hand-rolled option lists (`.combo-opt`, `.pickOpt`,
-  `.pp-row`, `.ip-ac-row`, `.lrow`) match those values.
+  (13-incident.css · «ONE menu row»). The `Menu` popup wears `ui-menu`: the shell and the row –
+  200–320px wide, `--tap` tall, 8px 12px, 14/500 ink, an 8px gap, a disabled row dimmed – are the
+  Menu's own (13-incident.css · «THE menu shell and row», at zero weight). A plain menu passes no
+  class; a caller's `popupClassName` sets only a width or height (the print menus' 240, the Verlauf
+  filter's 250), an `itemClassName` only what is its own (a grid, its glyphs) — never the shell,
+  the type or what a press looks like. Hand-rolled option lists (`.combo-opt`, `.pickOpt`,
+  `.pp-row`, `.ip-ac-row`, `.lrow`, the Ansichten rows) match those values: 14/500 words, a 16px
+  glyph, the `--blue-8` hover. An ⓘ in a menu row is the `InfoToggle`, never a row action.
 
 ## Buttons follow one spec
 
