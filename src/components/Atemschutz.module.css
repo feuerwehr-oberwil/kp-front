@@ -609,10 +609,11 @@
   min-height: 0; overflow-y: auto; }
 .placeOpt { display: flex; align-items: center; gap: 12px; border: 2px solid var(--glass-edge); background: var(--surface);
   border-radius: var(--r-ctl); cursor: pointer; padding: var(--sp-3) var(--sp-4); font: var(--fw-bold) var(--fs-3) var(--body); color: var(--ink); min-height: 56px; }
-@media (hover: hover) { .placeOpt:hover { border-color: var(--blue); color: var(--blue); } }
+/* the strong tier: the hovered word stays ≥4.5:1 under the press wash too (plain --blue: 3.9:1) */
+@media (hover: hover) { .placeOpt:hover { border-color: var(--blue); color: var(--blue-strong); } }
 .placeOpt:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .placeOpt :global(.i) { width: 20px; height: 20px; color: var(--ink-faint); flex: none; }
-@media (hover: hover) { .placeOpt:hover :global(.i) { color: var(--blue); } }
+@media (hover: hover) { .placeOpt:hover :global(.i) { color: var(--blue-strong); } }
 /* «oder einen Trupp übernehmen, der schon steht» — the second half of «Wohin platzieren?».
    A rule with a word on it, because the two halves answer the same question in different ways:
    above, a surface to put a new symbol on; below, a symbol that is already standing there. */

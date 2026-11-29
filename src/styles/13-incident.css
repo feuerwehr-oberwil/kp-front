@@ -2456,8 +2456,9 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .ip-ac-tool:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .ip-ac-tool:disabled { opacity: var(--disabled); cursor: default; }
 .ip-ac-tool svg { width: 17px; height: 17px; }
-/* «Hier» is the primary method (GPS), so it alone is blue, after the hairline */
-.ip-ac-locate { color: var(--blue); }
+/* «Hier» is the primary method (GPS), so it alone is blue, after the hairline – the strong tier,
+   a 17px glyph that keeps 4.5:1 under its press wash */
+.ip-ac-locate { color: var(--blue-strong); }
 .ip-ac-sep { width: 1px; height: 24px; margin: 0 4px; background: var(--glass-edge); flex: none; }
 .ip-ac-note { padding: 8px 12px; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
 
