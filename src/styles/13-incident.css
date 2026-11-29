@@ -1986,9 +1986,6 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .rp-head[data-fit-tight] .rp-split .rp-split-main::after { left: -4px; width: 4px; }
 .rp-split .rp-split-more { flex: none; width: var(--tap); padding: 0; justify-content: center;
   border-top-left-radius: 0; border-bottom-left-radius: 0; }
-/* the short word for the main half — «PDF», where the full «Einsatzrapport (PDF)» does not fit
-   (`.fold-short`, lib/pageHeadFit); the doc glyph (or the busy spinner) stays and the folded tile
-   is the glyph over «PDF», then the ▾ (owner pick 24a, 17.11.2026 – it was the word alone) */
 /* The print menus (Rapport, Atemschutz, Trupp, Meldeleiste, Journal pickers) – width only: a
    wider floor than the Menu's 200 for the Rapport's section names. Shell and row are the Menu's
    (see «THE menu shell and row» below); `.rp-print-menu-item` keeps only its dimmed glyphs. */
