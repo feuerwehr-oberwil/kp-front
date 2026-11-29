@@ -20,6 +20,7 @@ import { fillTemplate, fmtFileSize } from '../lib/format'
 import { listObjects, referenceUrl, type ObjectWithPlans, type ReferenceDataset } from '../lib/incidents'
 import { moduleAlignment, type DeploymentModule } from '../lib/deploymentConfig'
 import { Icon } from '../lib/icons'
+import { matchesAnyQuery, searchQuery } from '../lib/search'
 import { Segmented } from '../components/Segmented'
 import { sortPlanModules, sortPlansByModule } from '../lib/planOrder'
 import { ObjectEditor, PlanSourceBadge, moduleShortForm, planSlots, usePlanUpload, type Slot } from './ObjectEditor'
@@ -186,7 +187,10 @@ export function ObjectPlansView({ modules, overview }: {
   const shown: Tab = tab === 'proposals' && !proposals ? 'objects' : tab
   const current = rows.find(obj => obj.id === selected) ?? null
   const facts = useMemo(() => planFacts(modules, items, alignmentError), [modules, items, alignmentError])
-  const visible = rows.filter(obj => `${obj.name} ${obj.address ?? ''}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())
+  // THE matcher every object picker uses (lib/search, as PlanPicker): «Muehle» finds «Mühle», one
+  // typo is forgiven. It filters only – the list keeps its own order.
+  const needle = searchQuery(search)
+  const visible = rows.filter(obj => (!needle || matchesAnyQuery(needle, obj.name, obj.address))
     && (filter === 'all' || (filter === 'attention' ? facts.pending(obj) : facts.approved(obj))))
   const mapObjects = useMemo(() => (objects ?? []).flatMap(obj => obj.lat != null && obj.lng != null
     ? [{ id: obj.id, name: obj.name, lat: obj.lat, lng: obj.lng }] : []), [objects])

@@ -62,6 +62,19 @@ it('opens only the selected object and its current plan; returning preserves sea
   fireEvent.click(screen.getByRole('button', { name: 'Objekte' }))
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('Testweg')
 })
+it('searches with the shared matcher: umlauts either way and one typo find the object', async () => {
+  vi.mocked(listObjects).mockResolvedValue([{ ...object, id: 'o2', name: 'Alte Mühle', address: 'Mühleweg 3' }, object])
+  mount()
+  await screen.findByText('Alte Mühle')
+  const search = (value: string) => fireEvent.change(screen.getByRole('searchbox'), { target: { value } })
+  search('Muehle')
+  expect(screen.queryByText('Alte Mühle')).not.toBeNull()
+  expect(screen.queryByText('Testhaus')).toBeNull()
+  search('Tsethaus')
+  expect(screen.queryByText('Testhaus')).not.toBeNull()
+  expect(screen.queryByText('Alte Mühle')).toBeNull()
+})
+
 it('never presents an older approved PDF revision as approved or editable', async () => {
   vi.mocked(loadAlignmentQueue).mockResolvedValue({ items: [{ ...item, plan_version: 1, status: 'approved' }], capability: { available: true, reason: null } })
   const open = vi.fn()
