@@ -658,7 +658,8 @@ describe('the Plan rail and its drafts', () => {
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000)
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(800)
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null) // lib/notes measures by estimate
-    const { container, onChange, remoteWrite } = renderPlan([])
+    const emit = vi.fn()
+    const { container, onChange, remoteWrite } = renderPlan([], { emit })
     fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
     tapAt(ink(container), 200, 200)
     const placed = (onChange.mock.lastCall![0] as BoardAnno[])[0]
@@ -670,6 +671,10 @@ describe('the Plan rail and its drafts', () => {
     const typed = (onChange.mock.lastCall![0] as BoardAnno[]).find((a) => a.id === placed.id)!
     expect(typed.text).toBe('Sammelplatz Atemschutz beim Haupteingang')
     expect(typed.wN).toBeGreaterThan(placed.wN!)
+    // …and the record (the Wiedergabe) gets the width with the text
+    remoteWrite([typed])
+    fireEvent.blur(document.querySelector('.ctx-note-input')!)
+    expect(emit).toHaveBeenCalledWith('board.edit', expect.objectContaining({ id: placed.id, patch: { text: typed.text, wN: typed.wN } }))
   })
 
   it('opens a note’s panel on a plain TAP — the symbol grammar, no grips row', () => {

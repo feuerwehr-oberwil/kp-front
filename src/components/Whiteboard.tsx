@@ -1617,7 +1617,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     const live = titleLive.current?.id === n.id ? titleLive.current : null
     if (!live) return false
     titleLive.current = null
-    emit('board.edit', { id: n.id, patch: { text: label }, planId: activeId })
+    // …with the width the typing fitted (patchNote · autoFit), so the record and the Wiedergabe lay
+    // the note out as the sheet does
+    emit('board.edit', { id: n.id, patch: { text: label, ...(n.noteAutoW && n.wN != null ? { wN: n.wN } : null) }, planId: activeId })
     const line = row && !live.steppedOver && (n.text ?? '') === label ? noteTextRow(live.from, label) : null
     if (line) log('type', line, { planId: live.planId })
     return true
