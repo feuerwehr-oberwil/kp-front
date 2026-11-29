@@ -370,7 +370,9 @@ describe('the phone board (full app)', () => {
     }
   })
 
-  it('holds the arrangement for 2 s after a Kontakt, then lets the due Trupp rise again', () => {
+  /* The KP phone, 29.11.2026: Kontakt on the top row, and 2 s later the next row slid under the
+   * thumb – three taps in a row hit both Trupps in turn. The hold now runs 4 s from the LAST tap. */
+  it('holds the order under the thumb while the Kontakt taps keep coming, then lets the due Trupp rise', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       vi.mocked(useIsPhone).mockReturnValue(true)
@@ -378,17 +380,36 @@ describe('the phone board (full app)', () => {
       const props = propsFor({ trupps })
       const view = render(<AtemschutzView {...props} />)
       expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
-      // Kontakt on «Due Beat» freezes the order; the parent then hands back its fresh clock
-      fireEvent.click(within(screen.getByText('Due Beat').closest(`.${s.trow}`) as HTMLElement).getByRole('button', { name: az.actContact }))
-      expect(props.recordContact).toHaveBeenCalledWith('b')
-      const fresh = [trupps[0], { ...trupps[1], lastContactTime: iso(0) }]
-      view.rerender(<AtemschutzView {...props} trupps={fresh} />)
+      const tapTop = () => fireEvent.click(document.querySelector(`.${s.rowListIn} .${s.trowKontakt}`)!)
+      // Kontakt on «Due Beat» holds the order; the parent then hands back its fresh clock
+      tapTop()
+      expect(props.recordContact).toHaveBeenLastCalledWith('b')
+      view.rerender(<AtemschutzView {...props} trupps={[trupps[0], { ...trupps[1], lastContactTime: iso(0) }]} />)
+      // the next tap, 2.5 s on (the owner's cadence), still lands on the Trupp it was meant for
+      act(() => { vi.advanceTimersByTime(2500) })
       expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
-      act(() => { vi.advanceTimersByTime(2100) })
+      tapTop()
+      expect(props.recordContact).toHaveBeenLastCalledWith('b')
+      // …and that tap restarted the hold: 3.5 s after it the order still stands, at 4 s it lets go
+      act(() => { vi.advanceTimersByTime(3500) })
+      expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
+      act(() => { vi.advanceTimersByTime(600) })
       expect(rowNames().slice(0, 2)).toEqual(['Fresh Anna', 'Due Beat'])
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // a clock or another device can re-sort «Drin» at the very moment a thumb comes down on it
+  it('holds the order from the moment a finger touches the «Drin» list', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    const trupps = [inField('a', 'Fresh Anna', 1), inField('b', 'Due Beat', 4.5)]
+    const props = propsFor({ trupps })
+    const view = render(<AtemschutzView {...props} />)
+    fireEvent.pointerDown(document.querySelector(`.${s.rowListIn}`)!)
+    // the iPad confirms «Due Beat» while the thumb is down: the rows stay where they are
+    view.rerender(<AtemschutzView {...props} trupps={[trupps[0], { ...trupps[1], lastContactTime: iso(0) }]} />)
+    expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
   })
 
   it('sends the standing Sicherungstrupp in with one tap', () => {
