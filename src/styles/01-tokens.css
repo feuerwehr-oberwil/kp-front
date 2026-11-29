@@ -321,6 +321,11 @@
      label 12 → 12.5 (`--fs-1`, the floor). */
   --sheet-title: var(--fw-heavy) var(--fs-3) var(--body);
   --field-label: var(--fw-bold) var(--fs-1) var(--body);
+  /* THE message text: 14/700 ink like a Meldeleiste row's `.ml-title`, on every line the message
+     surface carries (08-toasts · «ONE message surface»): a toast, a mode's instruction, a tool's
+     tip, the hold-tip, a readout over the map or the camera. A form's hint under its field is NOT
+     a message: it keeps the hint voice (`.ip-hint`). */
+  --msg-text: var(--fw-bold) var(--fs-2)/1.35 var(--body);
   /* THE dimming for a disabled control. It was six different numbers (.34–.6) across ~40 rules:
      at .35 a label is unreadable in daylight on a tablet, so you cannot see which action is
      coming back; at .55 it still looks tappable and you press it. .45 is the one that reads as

@@ -19,7 +19,7 @@
   width: max-content; max-width: calc(100% - 32px); margin: 0; text-align: center;
   padding: var(--sp-2) var(--float-pad-x); border-radius: var(--r-sm);
   background: var(--float-bg); backdrop-filter: var(--float-blur); box-shadow: var(--float-edge);
-  font: var(--fw-medium) var(--fs-2)/1.35 var(--body); color: var(--ink);
+  font: var(--msg-text); color: var(--ink);
 }
 /* the aiming hint is the quieter of the two: one line on a phone, it sits over the picture */
 .hint { bottom: var(--sp-3); pointer-events: none; font-size: var(--fs-1); }
