@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import type { Doc } from './workspace'
-import type { Drawing, Entity } from '../types'
+import type { Drawing, Entity, LngLat } from '../types'
 
 /**
  * The geometry a Karte gesture is dragging right now, before it is written: a vertex, a body
@@ -25,6 +25,11 @@ import type { Drawing, Entity } from '../types'
 export interface LivePatch {
   drawings?: Readonly<Record<string, Partial<Drawing>>>
   entities?: Readonly<Record<string, Partial<Entity>>>
+  /** a node of the line / Fläche being drawn, or of the Messen Strecke, dragged: the whole path as
+   *  shown. Both live in workspace state, not the store, so here 'end' is the state write
+   *  (MapView · dragPathNode) – and a write per move rendered the whole workspace the same way. */
+  draft?: LngLat[]
+  measure?: LngLat[]
 }
 
 let live: LivePatch | null = null
@@ -95,4 +100,10 @@ export function useLiveDrawing(drawing: Drawing | null): Drawing | null {
   const id = drawing?.id
   const patch = useSyncExternalStore(subscribe, () => (id ? live?.drawings?.[id] : undefined), () => undefined)
   return useMemo(() => (drawing && patch ? { ...drawing, ...patch } : drawing), [drawing, patch])
+}
+
+/** the draft's or the Messen Strecke's points, with a dragged node merged in – `path` itself
+ *  while no node of that list is dragged */
+export function useLivePath(list: 'draft' | 'measure', path: LngLat[]): LngLat[] {
+  return useSyncExternalStore(subscribe, () => live?.[list], () => undefined) ?? path
 }

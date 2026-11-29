@@ -72,7 +72,8 @@ import { DRAG_DEADZONE_PX } from '../lib/useHoldToDrag'
 import { oneFingerZoom, setMapOneFingerZoom } from '../lib/tapDragZoom'
 import { useFreshPoint } from '../lib/useFreshPoint'
 import { setLiveBearing, useLiveBearing } from '../lib/liveBearing'
-import { useLiveDrawing, useLiveDrawings, useLiveEntities } from '../lib/liveGeometry'
+import { clearLiveGeometry, showLiveGeometry, useLiveDrawing, useLiveDrawings, useLiveEntities, useLivePath } from '../lib/liveGeometry'
+import { measureLabels as measureLabelsOf } from '../lib/useMeasure'
 import { dismissRelayBubble } from '../lib/useRelay'
 import { LABEL_ABOVE, measureLabelPlacement } from '../lib/measureLabelPlace'
 import { ARROW_BOX, ARROW_STOP_BAR, arrowHeadPoints, pointPlateRadiusPx } from '../lib/mapImages'
@@ -114,6 +115,8 @@ const handleLive: React.CSSProperties = { ...handleZ, pointerEvents: 'auto' }
 /** the `measurePoints` default — a module constant, so an absent prop keeps ONE identity and the
  *  memoized measure source below is not rebuilt on every render */
 const NO_POINTS: LngLat[] = []
+/** …and the `measureLabels` one */
+const NO_LABELS: ReturnType<typeof measureLabelsOf> = []
 
 /** the same points, coordinate by coordinate */
 const samePoints = (a: readonly LngLat[], b: readonly LngLat[]) => a === b || (a.length === b.length && a.every((p, i) => p[0] === b[i][0] && p[1] === b[i][1]))
@@ -331,8 +334,8 @@ export const autoCoarseFixWanted = (): boolean => !isDemoMode()
 
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, ref) {
   const { entities: writtenEntities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
-    readOnly = false, drawings: writtenDrawings = VIEWER_TACTICAL.drawings, drawingsVisible = VIEWER_TACTICAL.drawingsVisible, draft = VIEWER_TACTICAL.draft, draftKind = VIEWER_TACTICAL.draftKind, placing, tapsPlace, onDraftDrag, onDraftInsert, onDraftDelete, onDraftPointAttachment, draftStartAttachment, draggable = VIEWER_TACTICAL.draggable, onMarkerDragStart = VIEWER_TACTICAL.onMarkerDragStart, onMarkerMove = VIEWER_TACTICAL.onMarkerMove, onMarkerDragEnd = VIEWER_TACTICAL.onMarkerDragEnd, onRotate, onShapeTransform,
-    onView, onBasemapUnavailable, onSettled, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels = [], measurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
+    readOnly = false, drawings: writtenDrawings = VIEWER_TACTICAL.drawings, drawingsVisible = VIEWER_TACTICAL.drawingsVisible, draft: writtenDraft = VIEWER_TACTICAL.draft, draftKind = VIEWER_TACTICAL.draftKind, placing, tapsPlace, onDraftDrag, onDraftInsert, onDraftDelete, onDraftPointAttachment, draftStartAttachment, draggable = VIEWER_TACTICAL.draggable, onMarkerDragStart = VIEWER_TACTICAL.onMarkerDragStart, onMarkerMove = VIEWER_TACTICAL.onMarkerMove, onMarkerDragEnd = VIEWER_TACTICAL.onMarkerDragEnd, onRotate, onShapeTransform,
+    onView, onBasemapUnavailable, onSettled, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels: writtenMeasureLabels = NO_LABELS, measurePoints: writtenMeasurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
     selectedDrawing: writtenSelectedDrawing = null, onDrawingEdit, onDrawingVertexInsert, onDrawingVertexDelete, onDrawingRadius, onLinePumpPin, onDrawingAttachment, onLabelMove,
     marqueeEnabled = false, selectedDrawIds = [], onMarquee, onGroupTransform, onDuplicate, selectedEntityIds = [], circleEnabled = false, onCircle,
     onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false } = props
@@ -341,6 +344,11 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   const storedDrawings = useLiveDrawings(writtenDrawings)
   const selectedDrawing = useLiveDrawing(writtenSelectedDrawing)
   const entities = useLiveEntities(writtenEntities)
+  // …and the line being drawn and the Messen Strecke, with a node being dragged (dragPathNode)
+  const draft = useLivePath('draft', writtenDraft)
+  const measurePoints = useLivePath('measure', writtenMeasurePoints)
+  const measureLabels = useMemo(() => (measureKind && measurePoints !== writtenMeasurePoints
+    ? measureLabelsOf(measureKind, measurePoints) : writtenMeasureLabels), [measureKind, measurePoints, writtenMeasurePoints, writtenMeasureLabels])
   const [zoom, setZoom] = useState(initialZoom)
   /** one step per moveend – the camera the line decorations are cached for (see `camera`) */
   const [cameraStep, stepCamera] = useReducer((n: number) => n + 1, 0)
@@ -1300,6 +1308,17 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
    * `NUDGE_PX` of slop first, so a plain tap on the «+» stays a plain tap and never writes a
    * reshape (or a Verlauf row) for a node that did not move.
    */
+  /**
+   * A node of the line being drawn or of the Messen Strecke, dragged: each move is only SHOWN
+   * (lib/liveGeometry – `draft` / `measurePoints` above merge it in, the Messen panel too), and
+   * the release writes the path once. Both paths are workspace state, and a write per move
+   * rendered the whole workspace (KP phone 29.11.2026). `base` is the path the drag started on.
+   */
+  const dragPathNode = (list: 'draft' | 'measure', base: LngLat[], i: number, at: LngLat, phase: 'move' | 'end') => {
+    if (phase === 'move') { showLiveGeometry({ [list]: base.map((q, j) => (j === i ? at : q)) }); return }
+    ;(list === 'draft' ? onDraftDrag : onMeasureDrag)?.(i, at)
+    clearLiveGeometry()
+  }
   const handOffNodeDrag = (ev: PointerEvent, apply: (at: LngLat | null, phase: 'start' | 'move' | 'end') => void) => {
     const m = mapInst.current
     if (!m) return
@@ -1710,8 +1729,10 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
               <NewNodeHandle title={appConfig.copy.measure.insertPoint}
                 onInsert={(ev) => {
                   onDraftInsert(i + 1, mid)
-                  // …and the same press keeps dragging the node it just made (see NewNodeHandle)
-                  if (ev && onDraftDrag) handOffNodeDrag(ev, (ll) => { if (ll) onDraftDrag(i + 1, ll) })
+                  // …and the same press keeps dragging the node it just made (see NewNodeHandle),
+                  // over the path WITH that node – the insert's own write has not rendered yet
+                  const grown = [...draft.slice(0, i + 1), mid, ...draft.slice(i + 1)]
+                  if (ev && onDraftDrag) handOffNodeDrag(ev, (ll, phase) => { if (ll && phase !== 'start') dragPathNode('draft', grown, i + 1, ll, phase) })
                 }} />
             </Marker>
           )
@@ -1736,8 +1757,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           anchor="center"
           style={handleZ}
           draggable
-          onDrag={(e) => { vertexPress.cancel(); onDraftDrag?.(i, [e.lngLat.lng, e.lngLat.lat]) }}
-          onDragEnd={(e) => onDraftDrag?.(i, [e.lngLat.lng, e.lngLat.lat])}
+          onDrag={(e) => { vertexPress.cancel(); dragPathNode('draft', draft, i, [e.lngLat.lng, e.lngLat.lat], 'move') }}
+          onDragEnd={(e) => dragPathNode('draft', draft, i, [e.lngLat.lng, e.lngLat.lat], 'end')}
           onClick={keepClickOnPad}
         >
           <div
@@ -1762,11 +1783,13 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
               <NewNodeHandle title={appConfig.copy.measure.insertPoint}
                 onInsert={(ev) => {
                   onMeasureInsert(i + 1, mid)
-                  // …and the same press keeps dragging the point it just made (see NewNodeHandle)
+                  // …and the same press keeps dragging the point it just made (see NewNodeHandle),
+                  // over the path WITH that point – the insert's own write has not rendered yet
+                  const grown = [...measurePoints.slice(0, i + 1), mid, ...measurePoints.slice(i + 1)]
                   if (ev && onMeasureDrag) handOffNodeDrag(ev, (ll, phase) => {
                     if (phase === 'start') setMeasureDragNode(i + 1)
                     if (phase === 'end') setMeasureDragNode(null)
-                    if (ll) onMeasureDrag(i + 1, ll)
+                    if (ll && phase !== 'start') dragPathNode('measure', grown, i + 1, ll, phase)
                   })
                 }} />
             </Marker>
@@ -1784,8 +1807,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           style={measureFresh === i ? handleFresh : handleLive}
           draggable
           onDragStart={() => setMeasureDragNode(i)}
-          onDrag={(e) => { vertexPress.cancel(); onMeasureDrag?.(i, [e.lngLat.lng, e.lngLat.lat]) }}
-          onDragEnd={(e) => { setMeasureDragNode(null); onMeasureDrag?.(i, [e.lngLat.lng, e.lngLat.lat]) }}
+          onDrag={(e) => { vertexPress.cancel(); dragPathNode('measure', measurePoints, i, [e.lngLat.lng, e.lngLat.lat], 'move') }}
+          onDragEnd={(e) => { setMeasureDragNode(null); dragPathNode('measure', measurePoints, i, [e.lngLat.lng, e.lngLat.lat], 'end') }}
           onClick={keepClickOnPad}
         >
           <div

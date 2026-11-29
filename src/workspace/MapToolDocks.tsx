@@ -4,11 +4,12 @@
 // IncidentWorkspace (E1, 09.10.2026) verbatim; the tool state and every handler stay the
 // workspace's and come in as props (`mapUI` gates each piece exactly as before).
 
-import type { Dispatch, SetStateAction, RefObject } from 'react'
+import type { ComponentProps, Dispatch, SetStateAction, RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import type { ViewsApi } from '../components/MapViewsMenu'
 import { MapViewControls } from '../components/MapViewControls'
 import { MeasurePanel } from '../components/MeasurePanel'
+import { useLivePath } from '../lib/liveGeometry'
 import { Palette } from '../components/Palette'
 import { ToolDock } from '../components/ToolDock'
 import { ToolRail } from '../components/ToolRail'
@@ -89,6 +90,13 @@ export interface MapToolDocksProps {
   truppColors: Record<string, string>
   placeTruppOnMap: (id: string, atCoord?: LngLat, revive?: { id: string; trail: GeoTrailPoint[] }) => string | undefined
   placeGenericTeam: (c: LngLat) => void
+}
+
+/** The Karte's Messen panel, over the Strecke with a node being dragged merged in
+ *  (lib/liveGeometry): the drag writes the path on release, and the panel – alone, not the docks –
+ *  follows the finger as it always did. */
+function LiveMeasurePanel(props: ComponentProps<typeof MeasurePanel>) {
+  return <MeasurePanel {...props} coords={useLivePath('measure', props.coords)} />
 }
 
 export function MapToolDocks({
@@ -206,7 +214,7 @@ export function MapToolDocks({
         ]} />
       )}
       {mapUI && tool === 'measure' && (
-        <MeasurePanel mode={measure.mode} coords={measure.path} profile={measure.profile} profileLoading={measure.loading}
+        <LiveMeasurePanel mode={measure.mode} coords={measure.path} profile={measure.profile} profileLoading={measure.loading}
           relay={measure.relay}
           // «Als Linie/Fläche übernehmen»: the measured points become a real line resp. Fläche
           // (createLine/createArea drop into Select with it active, so its editor opens straight
