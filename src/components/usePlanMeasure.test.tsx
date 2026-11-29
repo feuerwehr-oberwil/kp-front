@@ -5,15 +5,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/ui', () => ({ toast: vi.fn() }))
 vi.mock('../lib/stationPlanScale', () => ({ resolvePlanScale: () => null }))
 import { toast } from '../lib/ui'
-import { usePlanMeasure } from './usePlanMeasure'
+import { planMeasureMemory, usePlanMeasure, type PlanMeasureMemory } from './usePlanMeasure'
 import type { PlanScale } from '../lib/planScale'
+import { NODE_HOLD_FIRE_MS } from '../lib/nodeHold'
 
 // C9 (rare-user round 17.11.2026): a calibration somebody got wrong makes every metre on the plan
 // wrong, so «Massstab kalibriert» carries «Rückgängig», which takes the calibration's own undo step
 // back (workspace/planCalibration – what it puts back is tested there).
 
 const args = (planScale: Record<string, PlanScale>, onCalibrate: (planId: string, sc: PlanScale) => () => boolean = () => () => true, log = vi.fn(), setTool = vi.fn()) => ({
-  activeId: 'modul1', stack: false, aspect: 1, tileAR: 1, planScale,
+  activeId: 'modul1', sheet: 'modul1.pdf', stack: false, aspect: 1, tileAR: 1, planScale,
   localY: (y: number) => y, floorAt: () => 0, tool: 'measure' as const, setTool,
   toNorm: () => null, log, onCalibrate, canCalibrate: true,
 })
@@ -112,5 +113,84 @@ describe('usePlanMeasure · Messen without a scale', () => {
     act(() => { result.current.closeCalPrompt() })
     expect(result.current.calPrompt).toBeNull()
     expect(setTool).not.toHaveBeenCalled()
+  })
+})
+
+// UX sweep 29.11.2026 #10 (owner pick B): a measurement stays until «Leeren» – the Lage's and the
+// station viewer's rule too (MapToolDocks · Messen, useKarteTools)
+describe('usePlanMeasure · Messen keeps its path until «Leeren»', () => {
+  const scale: PlanScale = { mPerU: 2, refM: 20, ar: 1 }
+  type Tool = 'measure' | 'pan' | 'text'
+  type Props = { tool: Tool; activeId: string; sheet?: string }
+  const hook = (memory?: PlanMeasureMemory) => renderHook(({ tool, activeId, sheet = `${activeId}.pdf` }: Props) =>
+    usePlanMeasure({ ...args({ modul1: scale, modul2: scale }), tool, activeId, sheet, memory }),
+  { initialProps: { tool: 'measure', activeId: 'modul1' } as Props })
+  const measure = (result: { current: ReturnType<typeof usePlanMeasure> }) => {
+    act(() => { result.current.setMeasPath((p) => [...p, [0.1, 0.1]]) })
+    act(() => { result.current.setMeasPath((p) => [...p, [0.5, 0.1]]) })
+  }
+
+  it('✕, Esc or another tool put Messen down and keep the path; armed again it shows it', () => {
+    const { result, rerender } = hook()
+    measure(result)
+    rerender({ tool: 'text', activeId: 'modul1' })
+    rerender({ tool: 'pan', activeId: 'modul1' })
+    rerender({ tool: 'measure', activeId: 'modul1' })
+    expect(result.current.measPath).toEqual([[0.1, 0.1], [0.5, 0.1]])
+    act(() => { result.current.setMeasPath(() => []) }) // «Leeren»
+    expect(result.current.measPath).toEqual([])
+  })
+
+  it('keeps each sheet\'s path on its own sheet across a plan switch', () => {
+    const { result, rerender } = hook()
+    measure(result)
+    rerender({ tool: 'measure', activeId: 'modul2' })
+    expect(result.current.measPath).toEqual([])
+    rerender({ tool: 'measure', activeId: 'modul1' })
+    expect(result.current.measPath).toEqual([[0.1, 0.1], [0.5, 0.1]])
+  })
+
+  // Sol review r1 + r2: the slot is not the drawing – another Einsatzobjekt's Modul 1, or a Gebäude
+  // with a storey added or folded, puts the same coordinates somewhere else; each keeps its own
+  it('keeps one measurement per drawing in a slot, each with its own mode', () => {
+    const { result, rerender } = hook()
+    measure(result)
+    rerender({ tool: 'measure', activeId: 'modul1', sheet: 'other-object-modul1.pdf' })
+    expect(result.current.measPath).toEqual([])
+    act(() => { result.current.setMeasMode('area') })
+    act(() => { result.current.setMeasPath(() => [[0.2, 0.2], [0.3, 0.2], [0.3, 0.3]]) })
+    rerender({ tool: 'measure', activeId: 'modul1' })
+    expect(result.current.measMode).toBe('line')
+    expect(result.current.measPath).toEqual([[0.1, 0.1], [0.5, 0.1]])
+    rerender({ tool: 'measure', activeId: 'modul1', sheet: 'other-object-modul1.pdf' })
+    expect(result.current.measMode).toBe('area')
+    expect(result.current.measPath).toHaveLength(3)
+  })
+
+  // Sol review r3: the path outlives Messen now, so a hold still running when Messen goes would
+  // have deleted a point of the KEPT path
+  it('a node hold still running when Messen is put down deletes nothing', () => {
+    vi.useFakeTimers()
+    try {
+      const { result, rerender } = hook()
+      act(() => { result.current.setMeasPath(() => [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]]) })
+      const pointer = { clientX: 10, clientY: 10 } as React.PointerEvent
+      act(() => { result.current.measPress.press('m0', () => result.current.measDelete(0)).onPointerDown(pointer) })
+      rerender({ tool: 'pan', activeId: 'modul1' })
+      act(() => { vi.advanceTimersByTime(NODE_HOLD_FIRE_MS + 200) })
+      rerender({ tool: 'measure', activeId: 'modul1' })
+      expect(result.current.measPath).toHaveLength(3)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('outlives the board through the workspace\'s memory (a trip to the Karte unmounts it)', () => {
+    const memory = planMeasureMemory()
+    const first = hook(memory)
+    act(() => { first.result.current.setMeasMode('area') })
+    measure(first.result)
+    first.unmount()
+    const { result } = hook(memory)
+    expect(result.current.measMode).toBe('area')
+    expect(result.current.measPath).toEqual([[0.1, 0.1], [0.5, 0.1]])
   })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { buzz } from './haptics'
 import { HOLD_GUARD_ARM_MS, HOLD_GUARD_FIRE_MS } from './holdTimings'
 
@@ -65,7 +65,8 @@ export function useNodeHold() {
     onUp: () => void
   } | null>(null)
 
-  const cancel = () => {
+  /** end the live hold, if any – stable, so a caller's effect can end it on its own change */
+  const cancel = useCallback(() => {
     const s = st.current
     if (!s) return
     clearInterval(s.timer)
@@ -74,9 +75,9 @@ export function useNodeHold() {
     window.removeEventListener('pointercancel', s.onUp, true)
     st.current = null
     setArmed(null)
-  }
+  }, [])
 
-  useEffect(() => cancel, [])
+  useEffect(() => cancel, [cancel])
 
   /**
    * Spread the result on a handle's `onPointerDown`. One hook instance serves a whole list of

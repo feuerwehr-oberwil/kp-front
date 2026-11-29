@@ -894,7 +894,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
                 { type: 'toggle', icon: 'measure', label: appConfig.copy.measure.modeLine, on: measure.mode === 'line', onClick: () => measure.setMode('line') },
                 { type: 'toggle', icon: 'area', label: appConfig.copy.measure.modeArea, on: measure.mode === 'area', onClick: () => measure.setMode('area') },
               ],
-              [{ type: 'action', icon: 'trash', label: appConfig.copy.measure.clear, short: appConfig.copy.measure.clearShort, disabled: !measure.path.length, onClick: () => measure.setPath(() => []) }],
+              [{ type: 'action', icon: 'trash', label: appConfig.copy.clear, disabled: !measure.path.length, onClick: () => measure.setPath(() => []) }],
               [{ type: 'info', text: appConfig.copy.dockHints.measure }],
             ]} />
             {/* temporary by construction: no «Als Linie/Fläche übernehmen» (no onAdopt) — and no

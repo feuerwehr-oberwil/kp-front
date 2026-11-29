@@ -105,7 +105,7 @@ import { fmtDistance, fmtArea } from '../lib/geo'
 import { flippedRelay } from '../lib/hydraulics'
 import { activeViewDeg, bandAspect, BOX_H, BOX_W, buildView, pointRemapper, principalAngleDeg, stackScaleMPerU, type Ring } from '../lib/footprint'
 import { reorientAnnos } from '../lib/reorientAnnos'
-import { usePlanMeasure } from './usePlanMeasure'
+import { usePlanMeasure, type PlanMeasureMemory } from './usePlanMeasure'
 import { usePlanGeoref } from './usePlanGeoref'
 import { usePlanTafelPages } from './usePlanTafelPages'
 import { INK_DEFAULTS, usePlanDraft } from './usePlanDraft'
@@ -265,6 +265,9 @@ interface Props {
    *  not state — the Lage map keeps its live view out of state too, so panning re-renders the
    *  board and nothing above it. Omitted ⇒ every plan opens fitted (see useBoardView · memory). */
   views?: React.MutableRefObject<BoardViews>
+  /** …and Messen's paths per sheet, for the same reason: a measurement stays until «Leeren»
+   *  (usePlanMeasure · PlanMeasures). Omitted ⇒ they live as long as this board. */
+  measures?: PlanMeasureMemory
   /** expose fit-to-view so the phone top bar can offer Fit instead of a floating cluster. */
   fitRef?: React.MutableRefObject<(() => void) | null>
   /** expose tool-pick + zoom so the global keyboard-shortcut layer (App) can drive the Plan
@@ -436,7 +439,7 @@ export interface PlanLogExtra {
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, presentation, replay = false }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -938,12 +941,17 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     if (!georefForPlan(activeGeorefKey)?.pairs.length) return
     noteMeasuredAspect(activeGeorefKey, measureARForGeoref, planAspect(active, getStationPlanScales(), planScale[activeId]))
   }, [readOnlyProp, canGeoref, active, aspectMeasured, activeId, activeGeorefKey, measureARForGeoref, planScale])
-  const planMeasure = usePlanMeasure({ activeId, stack, aspect, tileAR, planScale, localY, floorAt, tool, setTool, toNorm, log, onCalibrate, canCalibrate: !readOnly, autoScale })
+  // which drawing a kept Messen path belongs to: the sheet's look without its scale (a recalibration
+  // moves no point), the storeys this device shows (a folded storey moves every tile below it) and,
+  // on the Gebäude, the whole building doc – footprint, ground reference, floor-pack binding and
+  // frame: a replaced building can keep its storeys and angle. Any edit to it starts afresh.
+  const measureSheet = `${boardViewSignature(active, building, undefined)}|${floorsTTB.join('/')}|${stack && building ? JSON.stringify(building) : ''}`
+  const planMeasure = usePlanMeasure({ activeId, sheet: measureSheet, stack, aspect, tileAR, planScale, localY, floorAt, tool, setTool, toNorm, log, onCalibrate, canCalibrate: !readOnly, memory: measures, autoScale })
   const {
     calNodes, calPrompt, refMInput, setRefMInput, savePrompt, setSavePrompt,
     measMode, setMeasMode,
     measureAR, activeScale, scaleAuto, scaleStale, calibrated, planMetres,
-    measPath, setMeasPath, measFresh, measMpts, measLenM, measAreaM2, measPerimM, measReset, resetEphemeral,
+    measPath, setMeasPath, measFresh, measMpts, measLenM, measAreaM2, measPerimM, resetEphemeral,
     measNodeDown, measMove, measUp, measDragging, measInsert, measDelete, measPress,
     closeCalPrompt, commitCalibration,
   } = planMeasure
@@ -3195,7 +3203,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
         </div>
 
         {/* on a locked surface the rail can only arm Messen, so the only dock this can render
-            there is the Messen one (its ✕ / Strecke↔Fläche / Zurücksetzen — all ephemeral) */}
+            there is the Messen one (its ✕ / Strecke↔Fläche / Leeren — all ephemeral) */}
         {(!readOnly || tool === 'measure') && <WbToolDocks
           tool={tool}
           lineMode={lineMode}
@@ -3211,7 +3219,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           // calibrating, the scale bar's taps – they tick off the steps in the dock's card
           measCount={tool === 'scale' ? calNodes.length : measPath.length}
           onMeasClear={() => setMeasPath(() => [])}
-          onMeasClose={() => { measReset(); setTool('pan') }}
+          onMeasClose={() => setTool('pan')}
           // the dock's «Massstab» mode – where Messen's panel offers «(Neu) kalibrieren» (same rule)
           onCalibrate={readOnly || scaleAuto ? undefined : () => setTool('scale')}
           measurable={calibrated}
@@ -3639,7 +3647,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                   const f = measMode === 'line' ? floorOf(y) : ringFloor
                   return [x, localY(y, f), f]
                 })
-                measReset()
+                setMeasPath(() => []) // the adopted path – the other mode's stays
                 if (measMode === 'line') addLine(pts)
                 else addArea(pts)
               }

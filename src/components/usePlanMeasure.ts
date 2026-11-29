@@ -15,8 +15,32 @@ import type { PlanLogExtra } from './Whiteboard'
 
 type Pt = [number, number]
 
+/** One drawing's measurement: its Strecke, its Fläche, and the mode it was last measured in. */
+interface SheetMeasure { mode: 'line' | 'area'; line: Pt[]; area: Pt[] }
+/** Messen per drawing, each in that drawing's own space, keyed by the slot AND what the slot shows
+ *  (`activeId` + `sheet`): another Einsatzobjekt's Modul 1, or a Gebäude with a storey added,
+ *  folded or turned, is another drawing with a measurement of its own. A measurement stays until
+ *  «Leeren» (UX sweep 29.11.2026 #10, owner pick B): ✕, Esc, another tool, another sheet or a trip
+ *  to the Karte keep it, and arming Messen on that drawing again shows it. The workspace holds it
+ *  (usePlanStacks · planMeasures) because the board unmounts off the Plan; nothing here is synced
+ *  or saved. */
+export type PlanMeasures = Readonly<Record<string, SheetMeasure>>
+const NO_MEASURE: SheetMeasure = { mode: 'line', line: [], area: [] }
+
+/** Where the measurements outlive the board: one per Einsatz, made by `planMeasureMemory` and
+ *  held by the workspace (usePlanStacks · planMeasures). Read once when a board mounts, written on
+ *  every Messen change. */
+export interface PlanMeasureMemory { read: () => PlanMeasures; write: (m: PlanMeasures) => void }
+export function planMeasureMemory(): PlanMeasureMemory {
+  let kept: PlanMeasures = {}
+  return { read: () => kept, write: (m) => { kept = m } }
+}
+
 interface Args {
   activeId: string
+  /** what the slot `activeId` shows (Whiteboard · measureSheet): its measurement is kept per
+   *  slot AND sheet (PlanMeasures) */
+  sheet: string
   /** floor-stack document: every storey tile is measured in its own space */
   stack: boolean
   /** h/w of the active sheet (single-sheet docs only) */
@@ -39,6 +63,9 @@ interface Args {
   /** this surface may set a plan's scale (not a locked session) – then Messen on a plan without
    *  one starts at «Massstab» */
   canCalibrate: boolean
+  /** where the measurements outlive this board (usePlanStacks · planMeasures); absent, they live
+   *  as long as the board does */
+  memory?: PlanMeasureMemory
   /** A DERIVED metre factor — a finished map↔plan fit, or (on a georeferenced Gebäude, A7) the
    *  footprint's own ground size via lib/footprint · stackScaleMPerU. Never stored as a second
    *  calibration; sits below an incident-specific manual reference but above a station fallback. */
@@ -58,7 +85,7 @@ interface Args {
  * on 02.09.: in the field the quick throwaway question — «wie weit ist das?» — kept reaching
  * for a tool that was gone, and a drawn Linie is a journal-logged act, not a glance.)
  */
-export function usePlanMeasure({ activeId, stack, aspect, tileAR, planScale, localY, floorAt, tool, setTool, toNorm, log, onCalibrate, canCalibrate, autoScale }: Args) {
+export function usePlanMeasure({ activeId, sheet, stack, aspect, tileAR, planScale, localY, floorAt, tool, setTool, toNorm, log, onCalibrate, canCalibrate, memory, autoScale }: Args) {
   // Plan-Maßstab calibration: the reference is captured by tapping its TWO endpoints (nodes), then
   // a popover asks for its real length. The length THIS session last typed is pre-filled (plans
   // share similar bars) – never a stock 10 m: on a plan nobody has calibrated, a number already in
@@ -76,10 +103,24 @@ export function usePlanMeasure({ activeId, stack, aspect, tileAR, planScale, loc
   const [savePrompt, setSavePrompt] = useState<PlanScale | null>(null)
   useEffect(() => { setSavePrompt(null) }, [activeId])
   // Messen (measure): node-based distance / area, ephemeral (never saved). Each mode keeps its own
-  // points, exactly like the Lage map's useMeasure. Metrics come from the plan calibration.
-  const [measMode, setMeasMode] = useState<'line' | 'area'>('line')
-  const [measLine, setMeasLine] = useState<Pt[]>([])
-  const [measArea, setMeasArea] = useState<Pt[]>([])
+  // points, exactly like the Lage map's useMeasure – and each sheet its own (PlanMeasures). Metrics
+  // come from the plan calibration.
+  const [meas, setMeasState] = useState<PlanMeasures>(() => memory?.read() ?? {})
+  // a ref mirror, so two writes in one event build on each other (StrictMode-safe: no impure updater)
+  const measRef = useRef(meas)
+  /** every Messen write funnels through here and writes THROUGH to the memory, as useBoardView ·
+   *  applyView does: the board that unmounts on the way to the Karte leaves it behind */
+  const setMeas = (fn: (m: PlanMeasures) => PlanMeasures) => {
+    const next = fn(measRef.current)
+    measRef.current = next
+    memory?.write(next)
+    setMeasState(next)
+  }
+  const drawing = `${activeId}|${sheet}`
+  const { mode: measMode, line: measLine, area: measArea } = meas[drawing] ?? NO_MEASURE
+  /** this drawing's measurement, changed by `fn` */
+  const setDrawing = (fn: (d: SheetMeasure) => SheetMeasure) => setMeas((m) => ({ ...m, [drawing]: fn(m[drawing] ?? NO_MEASURE) }))
+  const setMeasMode = (mode: SheetMeasure['mode']) => setDrawing((d) => ({ ...d, mode }))
   // drag a Messen vertex (ephemeral measurement path; mirrors vertDrag but never persisted)
   const measDrag = useRef<{ idx: number; moved: boolean } | null>(null)
 
@@ -125,25 +166,31 @@ export function usePlanMeasure({ activeId, stack, aspect, tileAR, planScale, loc
   const measPath = measMode === 'line' ? measLine : measArea
   // the point a tap just placed lets the tap pair's second press through to the zoom (lib/useFreshPoint)
   const measFresh = useFreshPoint(measPath.length)
-  const setMeasPath = (fn: (pts: Pt[]) => Pt[]) => (measMode === 'line' ? setMeasLine(fn) : setMeasArea(fn))
+  /** the shown path (this sheet, this mode) – «Leeren» is `setMeasPath(() => [])` */
+  const setMeasPath = (fn: (pts: Pt[]) => Pt[]) => setDrawing((d) => ({ ...d, [d.mode]: fn(d[d.mode]) }))
   const measMpts = measPath.map(toMeasurePt)
   const measLenM = calibrated && activeScale ? pathMetres(measMpts, activeScale.mPerU, measureAR) : 0
   const measAreaM2 = calibrated && activeScale ? polyAreaM2(measMpts, activeScale.mPerU, measureAR) : 0
   const measPerimM = calibrated && activeScale && measMpts.length >= 3 ? pathMetres([...measMpts, measMpts[0]], activeScale.mPerU, measureAR) : 0
-  const measReset = () => { setMeasLine([]); setMeasArea([]) }
-  /** everything this hook owns that must not survive a document switch */
-  const resetEphemeral = () => { setMeasLine([]); setMeasArea([]); setCalNodes([]); setCalPrompt(null) }
+  /** everything this hook owns that must not survive a document switch: the half-laid Maßstab
+   *  (a Messen path stays with its sheet – PlanMeasures) */
+  const resetEphemeral = () => { setCalNodes([]); setCalPrompt(null) }
 
-  // a half-laid Messen path / Maßstab tap is ephemeral, so clear them when leaving those tools.
-  // …and Messen on a plan that has no scale yet IS calibrating: «Massstab» lit by itself, whatever
-  // opened Messen (the rail, a key, «Rückgängig» on the calibration, a switch to another sheet) –
+  // a half-laid Maßstab tap is ephemeral, so it goes when the tool is left (a Messen path is not:
+  // PlanMeasures). …and Messen on a plan that has no scale yet IS calibrating: «Massstab» lit by
+  // itself, whatever opened Messen (the rail, a key, «Rückgängig» on the calibration, a switch to
+  // another sheet) –
   // taps on «Strecke» there used to calibrate silently (rare-user r4, owner: «automatically
   // selected if "Messen" doesn't have a Massstab yet»). A layout effect, so «Strecke» never paints.
   // (Layout effects, both: they run in this order, so the second one's `calWhyRef` stands.)
+  // …and a node held or dragged ends with the tool, the mode or the drawing: the kept path outlives
+  // Messen now, so a hold still running after Esc would delete a point of it (Sol review of #10)
+  const measPress = useNodeHold()
+  const { cancel: cancelHold } = measPress
   useLayoutEffect(() => {
-    if (tool !== 'measure') { setMeasLine([]); setMeasArea([]) }
     if (tool !== 'scale') { setCalNodes([]); calWhyRef.current = false }
-  }, [tool])
+    cancelHold(); measDrag.current = null
+  }, [tool, measMode, drawing, cancelHold])
   useLayoutEffect(() => {
     if (tool === 'measure' && !calibrated && canCalibrate) { calWhyRef.current = true; setTool('scale') }
   }, [tool, calibrated, canCalibrate, setTool])
@@ -173,9 +220,14 @@ export function usePlanMeasure({ activeId, stack, aspect, tileAR, planScale, loc
     setMeasPath((p) => { const b = p[(idx + 1) % p.length]; const mid: Pt = [(p[idx][0] + b[0]) / 2, (p[idx][1] + b[1]) / 2]; return [...p.slice(0, idx + 1), mid, ...p.slice(idx + 1)] })
     measDrag.current = { idx: idx + 1, moved: true }
   }
-  const measDelete = (idx: number) => { measDrag.current = null; setMeasPath((p) => p.filter((_, i) => i !== idx)) }
-  // touch path for node delete — double-tap rarely synthesizes dblclick on iOS
-  const measPress = useNodeHold()
+  /** delete node `idx` of the path shown NOW – a hold's callback is made at press time, so it keeps
+   *  that mode however the dock moved since */
+  const measDelete = (idx: number) => {
+    measDrag.current = null
+    const mode = measMode
+    setDrawing((d) => ({ ...d, [mode]: d[mode].filter((_, i) => i !== idx) }))
+  }
+  // touch path for node delete (measPress, above) — double-tap rarely synthesizes dblclick on iOS
 
   // leaving the metre-entry popover goes back to step 1, «Massstab» still lit: it is how a wrong
   // point is taken back (the dock has no «Leeren» in this mode); the dock's «Abbrechen» stops
@@ -212,9 +264,9 @@ export function usePlanMeasure({ activeId, stack, aspect, tileAR, planScale, loc
 
   return {
     calNodes, setCalNodes, calPrompt, setCalPrompt, calWhyRef, lastRefM, refMInput, setRefMInput, savePrompt: standingSavePrompt, setSavePrompt,
-    measMode, setMeasMode, measLine, setMeasLine, measArea, setMeasArea,
+    measMode, setMeasMode,
     measureAR, activeScale, scaleAuto, scaleStale, calibrated, planMetres, toMeasurePt,
-    measPath, setMeasPath, measFresh, measMpts, measLenM, measAreaM2, measPerimM, measReset, resetEphemeral,
+    measPath, setMeasPath, measFresh, measMpts, measLenM, measAreaM2, measPerimM, resetEphemeral,
     measNodeDown, measMove, measUp, measDragging, measInsert, measDelete, measPress,
     closeCalPrompt, commitCalibration,
   }

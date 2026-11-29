@@ -34,11 +34,9 @@ export function useKarteTools(initial: Tool) {
    *  ⚠️ Opening Gefahrgut re-reads the clock (hunt 24.11.2026, karte F3): reopened after sunset with
    *  the same number, the ring kept the daytime protection distance while the panel said «Nacht». */
   const toggleTool = (t: Tool, at: () => LngLat) => {
-    setToolState((cur) => {
-      const next = cur === t ? null : t
-      if (cur === 'measure' && next !== 'measure') measure.reset()
-      return next
-    })
+    // putting Messen down keeps its path: armed again it shows it, «Leeren» is the one wipe
+    // (MapToolDocks · the Lage's Messen dock has the rule)
+    setToolState((cur) => (cur === t ? null : t))
     setViewsOpen(false)
     if (t === 'erg' && tool !== 'erg') setErg((e) => ({ ...e, center: e.center ?? at(), at: new Date() }))
   }

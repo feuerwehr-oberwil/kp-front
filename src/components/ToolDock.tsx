@@ -17,7 +17,7 @@ import type { ArmedReadout } from '../lib/armedTool'
  * draw, in the editor) and are gone from this list (round 15.11.2026) – a new item brings its word.
  *
  * A control's `label` is its title and accessible name. Where that is longer than a tile's word
- * room (the tablet column's ≈74px: «Mehrere platzieren», «Zurücksetzen»; round 15.11.2026 r2, owner:
+ * room (the tablet column's ≈74px: «Mehrere platzieren»; round 15.11.2026 r2, owner:
  * «check some of the widths of words») the item brings a `short` – its own `…Short` copy key – and
  * the tile wears that; the long form stays the title / aria-label / long-press tip.
  */
