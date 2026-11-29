@@ -1714,10 +1714,8 @@ button.cv-row-glyph { color: var(--ink-faint); }
 .timefield-token { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; }
 .timefield-token-value { font: var(--fw-medium) var(--fs-1) var(--body); font-variant-numeric: tabular-nums; }
 .timefield-trigger:disabled { opacity: var(--disabled); cursor: default; }
-.timefield-now { min-height: 44px; padding: 8px 12px; border: 1px solid var(--glass-line);
-  border-radius: var(--r-sm); background: var(--surface); color: var(--ink);
-  font: var(--fw-bold) var(--fs-1) var(--body); cursor: pointer; }
-.timefield-now:disabled { opacity: var(--disabled); cursor: default; }
+/* the «Jetzt» beside a field is THE button (<Button>, TimeField): it was a private 12.5px button
+   with the white --glass-line edge (UI sweep follow-ups 29.11.2026) */
 
 /* the wheel popover: snap-scrolling columns under a fixed center band. THE sheet material
    (.ip-sheet: --glass + --float-blur, no edge, --e4, the one corner – r35, 06.11.2026; it was opaque
@@ -1751,6 +1749,8 @@ button.cv-row-glyph { color: var(--ink-faint); }
      nothing at the left and right — «the border on the side isn't showing» (owner, 05.10.2026) */
   border: 1px solid var(--blue-45); }
 .wheelpop-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+/* each keeps its word on one line at its own width: WheelPicker measures them to size the popover */
+.wheelpop-actions > .ip-btn { flex: none; white-space: nowrap; }
 /* Leeren / Jetzt / OK are THE button (<Button>, `.ip-btn`; OK the primary, `aria-disabled` while a
    note blocks it – WheelPicker · commit). They were a private `.wheelpop-btn` with an edge of
    --glass-line, which is white on a white popover (UI consistency sweep 29.11.2026 #17). */
