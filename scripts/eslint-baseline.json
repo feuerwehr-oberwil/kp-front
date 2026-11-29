@@ -5,7 +5,7 @@
     "@typescript-eslint/no-non-null-assertion": 319,
     "kp/disable-reason": 100,
     "kp/no-raw-effect": 561,
-    "kp/no-raw-timer": 155,
+    "kp/no-raw-timer": 153,
     "react-hooks/exhaustive-deps": 19,
     "react-hooks/immutability": 20,
     "react-hooks/preserve-manual-memoization": 5,

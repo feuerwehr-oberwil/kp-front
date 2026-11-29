@@ -1,4 +1,4 @@
-import { Fragment, startTransition, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import type { SymbolsApi } from '../lib/useSymbols'
 import type { ShapeKind } from '../types'
 import { Icon } from '../lib/icons'
@@ -16,7 +16,7 @@ import { bareBlack } from '../lib/glyphTile'
 import { useIsPhone } from '../lib/useIsPhone'
 import { addTools } from '../lib/toolFold'
 import { Overlay } from '../lib/overlays'
-import { afterPaint } from '../lib/idle'
+import { usePaintedOnce } from '../lib/usePaintedOnce'
 
 // the geometric «Formen» section (Pfeil · Rechteck) renders right after this pack category,
 // before Wasser (the pack's order: tools/gen_symbols.py · ORDER).
@@ -109,8 +109,7 @@ export function Palette({ sym, onPick, onClose, onPickShape, tools, onPickTool }
   // ⚠️ The whole pack at once was ~850 elements and a 120–180 ms long task before the sheet
   // showed (KP phone, 29.11.2026). The first frame draws what is on screen; the rest comes as a
   // transition right after it, which a tap on a cell interrupts. A search draws its hits at once.
-  const [whole, setWhole] = useState(false)
-  useEffect(() => afterPaint(() => startTransition(() => setWhole(true))), [])
+  const whole = usePaintedOnce()
   const phone = useIsPhone()
   const sheetTools = phone && tools && onPickTool ? addTools(tools) : []
   // the search is NOT autofocused — opening the palette shouldn't grab the keyboard (or pop the
