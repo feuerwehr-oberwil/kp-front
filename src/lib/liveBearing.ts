@@ -9,6 +9,10 @@ import { useSyncExternalStore } from 'react'
  *  ⚠️ A module store and not App state on purpose: MapView deliberately does NOT hand every
  *  rotate frame up (`onView` fires on move END), because that re-rendered all of
  *  IncidentWorkspace per frame. A subscriber here re-renders only itself.
+ *  …and not MapView state either (KP phone, 29.11.2026): a rotate frame rendered all of MapView and
+ *  every marker. Its bearing settles on moveend like the zoom; what must turn WITH the finger – a
+ *  ground-pinned glyph (components/EntityMarker), a hose's Teilstück fork, a line's letters, a
+ *  screen-placed read-out (MapView's twist leaves) – reads this in its own leaf.
  *
  *  `null` while no Karte is mounted – a reader then falls back to the bearing it was given. */
 let bearing: number | null = null
@@ -30,4 +34,13 @@ const read = () => bearing
 /** The live Karte bearing, or `fallback` while no Karte is mounted. */
 export function useLiveBearing(fallback: number): number {
   return useSyncExternalStore(subscribe, read, read) ?? fallback
+}
+
+const readNone = () => null
+
+/** `useLiveBearing` for a reader that turns with the map only sometimes (a marker whose glyph is
+ *  ground-pinned – components/EntityMarker): while `on` is false it stays at `fallback` and a
+ *  rotate frame does not render it at all. */
+export function useLiveBearingIf(on: boolean, fallback: number): number {
+  return useSyncExternalStore(subscribe, on ? read : readNone, on ? read : readNone) ?? fallback
 }

@@ -5,7 +5,7 @@
 // the Plan too (Whiteboard, WbControls). Colour means a Trupp's IDENTITY on this map.
 // Rules: docs/tactical-objects.md; the station viewer: docs/karte-objekte.md.
 
-import { forwardRef, Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { forwardRef, Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from 'react'
 import Map, { Marker, Source, Layer, type MapRef, type MapLayerMouseEvent, type MarkerEvent } from 'react-map-gl/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
 import { useHiddenTrails } from '../lib/useHiddenTrails'
@@ -70,7 +70,7 @@ import { georefDispatch, georefPhoneTargetPoint, georefTapOnMarker, georefWantsM
 import { DRAG_DEADZONE_PX } from '../lib/useHoldToDrag'
 import { oneFingerZoom, setMapOneFingerZoom } from '../lib/tapDragZoom'
 import { useFreshPoint } from '../lib/useFreshPoint'
-import { setLiveBearing } from '../lib/liveBearing'
+import { setLiveBearing, useLiveBearing } from '../lib/liveBearing'
 import { dismissRelayBubble } from '../lib/useRelay'
 import { LABEL_ABOVE, measureLabelPlacement } from '../lib/measureLabelPlace'
 import { ARROW_BOX, ARROW_STOP_BAR, arrowHeadPoints, pointPlateRadiusPx } from '../lib/mapImages'
@@ -226,6 +226,57 @@ function CirclePreview({ preview, bearing }: { preview: LiveValue<Circle | null>
   )
 }
 
+// ── the twist leaves ───────────────────────────────────────────────────────────────────────
+// What sits at a SCREEN angle or a screen offset on this map was computed for the settled bearing,
+// which lands on moveend (lib/liveBearing). While a finger twists the Karte these leaves turn it by
+// the live difference themselves – a rotate frame renders them, not MapView (KP phone, 29.11.2026:
+// every frame rendered the whole map and every marker). On release MapView renders at the new
+// bearing and the twist is 0 again.
+
+/** How far the map has turned since its bearing settled, deg (screen angles turn by −twist). */
+function useTwist(settled: number): number {
+  return useLiveBearing(settled) - settled
+}
+
+/** a screen-px offset as it stands after the map turned by `twist` deg */
+function twistOffset([x, y]: readonly [number, number], twist: number): [number, number] {
+  const a = (-twist * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a)
+  return [x * c - y * s, x * s + y * c]
+}
+
+/** A Teilstück fork at its line's screen angle (lineDecor · angleDeg) */
+function TwistFork({ settled, angleDeg, ...fork }: ComponentProps<typeof TeilstueckFork> & { settled: number }) {
+  return <TeilstueckFork {...fork} angleDeg={angleDeg - useTwist(settled)} />
+}
+
+/** A line's letter / chain glyph at its segment's screen angle (drawMarkers · deg) */
+function TwistLineMarker({ settled, deg = 0, ...glyph }: ComponentProps<typeof LineMarker> & { settled: number }) {
+  return <LineMarker {...glyph} deg={deg - useTwist(settled)} />
+}
+
+/** A Marker whose `offset` stands in screen px off its point (an end tag beside the hose's tip) */
+function TwistOffsetMarker({ settled, offset, ...marker }: Omit<ComponentProps<typeof Marker>, 'offset'> & { settled: number; offset: readonly [number, number] }) {
+  return <Marker {...marker} offset={twistOffset(offset, useTwist(settled))} />
+}
+
+/** A Marker on a circle's edge at a SCREEN direction (its radius read-out at the top, its 🔒 at the
+ *  bottom), at the live bearing */
+function CircleEdgeMarker({ settled, center, radiusM, screenDeg, ...marker }: Omit<ComponentProps<typeof Marker>, 'longitude' | 'latitude'> & { settled: number; center: LngLat; radiusM: number; screenDeg: number }) {
+  const at = circleEdgeAt(center, radiusM, screenDeg, useLiveBearing(settled))
+  return <Marker {...marker} longitude={at[0]} latitude={at[1]} />
+}
+
+/** A Messen read-out beside its segment, on the side the live bearing puts it (lib/measureLabelPlace) */
+function MeasureLabel({ settled, coord, from, to, strong, text }: { settled: number; coord: LngLat; from?: LngLat; to?: LngLat; strong?: boolean; text: string }) {
+  const bearing = useLiveBearing(settled)
+  const place = from && to ? measureLabelPlacement(from, to, bearing) : LABEL_ABOVE
+  return (
+    <Marker longitude={coord[0]} latitude={coord[1]} anchor={place.anchor} offset={place.offset}>
+      <div className={`measure-label ${strong ? 'strong' : ''}`}>{text}</div>
+    </Marker>
+  )
+}
+
 /** The pairs of ADJACENT shown handles a «+» goes between: `[a, b]` index pairs into the stored
  *  coords, walking the path in order. An area adds the closing gap (last shown → first, through
  *  the wrap), which is the edge `pathSegmentCount` has always counted for it. */
@@ -289,9 +340,10 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
    *  steps aside and the tool's number stands fixed at the top edge instead (mockup 03-B: a
    *  rapidly changing value is read where it stands still, never under the fingertip) */
   const [measureDragNode, setMeasureDragNode] = useState<number | null>(null)
-  // current map bearing (deg) — placed symbols are pinned to GEOGRAPHIC orientation, so the
-  // glyph CSS rotation is offset by −bearing and re-renders live as the map rotates (a vehicle
-  // "facing south" keeps facing south when you spin the map). Streamed on every rotate frame.
+  // the map's SETTLED bearing (deg), set on moveend like the zoom — placed symbols are pinned to
+  // GEOGRAPHIC orientation, so the glyph CSS rotation is offset by −bearing (a vehicle "facing
+  // south" keeps facing south when you spin the map). The frames of a twist in between go to
+  // lib/liveBearing, read by the leaves that turn with the finger (EntityMarker, the twist leaves).
   const [bearing, setBearing] = useState(initialBearing)
   const mapInst = useRef<MlMap | null>(null)
   // a hand turn that comes to rest just off north settles on it (lib/mapTwist · createNorthSnap)
@@ -827,7 +879,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // The edge point tracks the map bearing so it stays at the top of the screen when rotated.
   const circleLabels = drawings
     .filter((d) => d.kind === 'circle' && (d.radiusM ?? 0) > 0 && Array.isArray(d.coords) && d.coords.length > 0)
-    .map((d) => ({ id: d.id, coord: circleEdgeAtScreen(d.coords[0], d.radiusM ?? 0, 0), text: fmtDistance(d.radiusM!) }))
+    .map((d) => ({ id: d.id, coord: circleEdgeAtScreen(d.coords[0], d.radiusM ?? 0, 0), center: d.coords[0], radiusM: d.radiusM ?? 0, text: fmtDistance(d.radiusM!) }))
   // locked drawings: skipped by click-selection (click-through) and marked with a lock chip —
   // for a circle (Absperrkreis) the chip sits on the BOTTOM EDGE, not the centre, so it doesn't
   // cover the incident/evacuation point; area uses the centroid, a line its midpoint.
@@ -840,7 +892,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         : d.kind === 'area'
           ? [d.coords.reduce((s, p) => s + p[0], 0) / d.coords.length, d.coords.reduce((s, p) => s + p[1], 0) / d.coords.length]
           : d.coords[Math.floor((d.coords.length - 1) / 2)]
-      return { id: d.id, coord }
+      return { id: d.id, coord, ring: d.kind === 'circle' ? { center: d.coords[0], radiusM: d.radiusM ?? 0 } : null }
     })
   // FKS hose-line decorations (Teilstück fork · content letter · Druckleitung/storey badge).
   // The fork rotates to the line's SCREEN angle (projected last segment) so it stays aligned
@@ -1346,14 +1398,12 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         viewRef.current = { center: [e.viewState.longitude, e.viewState.latitude], zoom: e.viewState.zoom, bearing: e.viewState.bearing }
         onView({ bearing: e.viewState.bearing, center: [e.viewState.longitude, e.viewState.latitude], zoom: e.viewState.zoom })
       }}
-      // Keep only the LOCAL bearing live per rotate frame (the tactical glyphs re-render with the
-      // −bearing offset so they stay geographically pinned). Deliberately NOT calling onView here:
-      // that re-renders all of IncidentWorkspace every frame of a two-finger rotate. onMoveEnd
-      // fires at the end of the gesture and updates App's view state then — the coord readout
-      // just settles on release instead of tracking every frame. The wind arrow and the compass
-      // needle are the exceptions – they turn WITH the finger, through their own store
-      // (lib/liveBearing), which re-renders only the two glyphs.
-      onRotate={(e) => { setBearing(e.viewState.bearing); setLiveBearing(e.viewState.bearing) }}
+      // A rotate frame goes to the live store only (lib/liveBearing): the ground-pinned glyphs
+      // (EntityMarker), the twist leaves above, the wind arrow and the compass needle turn WITH the
+      // finger in their own leaves. Deliberately NOT `setBearing` – that rendered all of MapView
+      // and every marker per frame (KP phone, 29.11.2026) – and NOT onView, which re-renders all
+      // of IncidentWorkspace. Both settle in onMoveEnd at the end of the gesture, like the zoom.
+      onRotate={(e) => { setLiveBearing(e.viewState.bearing) }}
       onRotateStart={(e) => northSnap.rotateStart(e.originalEvent)}
       // MapLibre says a genuine pan began. That (a) opens the pan gesture the trailing click is
       // measured against (see panGesture), (b) peeks the phone detail sheet down for as long as
@@ -1735,12 +1785,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         // the first point); any other shape of readout stands above its point
         const from = measureKind === 'line' ? measurePoints[i] : undefined
         const to = measureKind === 'line' ? measurePoints[i + 1] : undefined
-        const place = from && to ? measureLabelPlacement(from, to, bearing) : LABEL_ABOVE
-        return (
-          <Marker key={`ml${i}`} longitude={l.coord[0]} latitude={l.coord[1]} anchor={place.anchor} offset={place.offset}>
-            <div className={`measure-label ${l.strong ? 'strong' : ''}`}>{l.text}</div>
-          </Marker>
-        )
+        return <MeasureLabel key={`ml${i}`} settled={bearing} coord={l.coord} from={from} to={to} strong={l.strong} text={l.text} />
       })}
 
       {/* annotated-line readouts (auto distance + hose-length helper / free-text label),
@@ -1780,15 +1825,19 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       {/* committed Absperrkreis radius readout, pinned just above the circle's top edge */}
       {/* suppressed ⇒ no marker (see the dl labels above: an empty <Marker> becomes a default pin) */}
       {nativeDrawingChrome && circleLabels.filter((c) => !suppressedLabels.has(`cl:${c.id}`)).map((c) => (
-        <Marker key={`cl${c.id}`} longitude={c.coord[0]} latitude={c.coord[1]} anchor="bottom" offset={[0, -4]}>
+        <CircleEdgeMarker key={`cl${c.id}`} settled={bearing} center={c.center} radiusM={c.radiusM} screenDeg={0} anchor="bottom" offset={[0, -4]}>
           <div className={`measure-label draw-label${c.id === selectedDrawingId ? ' sel' : ''}`}>{c.text}</div>
-        </Marker>
+        </CircleEdgeMarker>
       ))}
 
       {/* lock chip on every locked drawing — the click-through shape's only tap target: a tap
           opens its editor («Sperren» pressed), a hold unlocks + selects it. Its only job is
           unlocking, so it stays away when editing is locked anyway. */}
-      {nativeDrawingChrome && !readOnly && onUnlockDrawing && lockChips.map((c) => (
+      {nativeDrawingChrome && !readOnly && onUnlockDrawing && lockChips.map((c) => c.ring ? (
+        <CircleEdgeMarker key={`lk${c.id}`} settled={bearing} center={c.ring.center} radiusM={c.ring.radiusM} screenDeg={180} anchor="center">
+          <LockChip onUnlock={() => onUnlockDrawing(c.id)} onOpen={() => onSelectDrawing(c.id)} />
+        </CircleEdgeMarker>
+      ) : (
         <Marker key={`lk${c.id}`} longitude={c.coord[0]} latitude={c.coord[1]} anchor="center">
           <LockChip onUnlock={() => onUnlockDrawing(c.id)} onOpen={() => onSelectDrawing(c.id)} />
         </Marker>
@@ -1801,7 +1850,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
             <Marker longitude={ld.end[0]} latitude={ld.end[1]} anchor="center"
               // above the node pads while its line is edited (endMarkIndices hollows the pad under it)
               style={ld.d.id === editDraw?.id ? { zIndex: MARKER_Z.endMark, pointerEvents: 'none' } : undefined}>
-              <TeilstueckFork angleDeg={ld.angleDeg} color={ld.color} width={ld.width} />
+              <TwistFork settled={bearing} angleDeg={ld.angleDeg} color={ld.color} width={ld.width} />
             </Marker>
           )}
           {/* ⚠️ zIndex ABOVE the line's other decorations. Every MapLibre marker is its own
@@ -1813,7 +1862,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           {/* …and suppressed ⇒ no marker at all, never an empty one (see the dl labels above). A
               Leitung with only a Person on it has a tag too (endTagLabel). */}
           {endTagLabel(ld.d) && !suppressedLabels.has(`tag:${ld.d.id}`) && (
-            <Marker longitude={ld.tagAt[0]} latitude={ld.tagAt[1]} anchor="center" offset={[ld.tagOffset[0], ld.tagOffset[1]]}
+            <TwistOffsetMarker settled={bearing} longitude={ld.tagAt[0]} latitude={ld.tagAt[1]} anchor="center" offset={ld.tagOffset}
               // …and ABOVE the resting tactical symbols (MARKER_Z.note…team, 4–8) once its own
               // line is selected. At rest the tag stays under the symbols, so an overlapping
               // Trupp still owns the tap. Selected means «I am working on this Leitung» — then
@@ -1864,7 +1913,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
                 />
               </div>
               ) })()}
-            </Marker>
+            </TwistOffsetMarker>
           )}
         </Fragment>
       ))}
@@ -1874,7 +1923,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           rotated with the map, so a turned map needs no correction: the teeth stay on the line. */}
       {nativeDrawingChrome && drawMarkers.map((m) => (
         <Marker key={`dm${m.id}`} longitude={m.coord[0]} latitude={m.coord[1]} anchor="center">
-          <LineMarker marker={m.marker} color={m.color} deg={m.deg} />
+          <TwistLineMarker settled={bearing} marker={m.marker} color={m.color} deg={m.deg} />
         </Marker>
       ))}
 

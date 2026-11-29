@@ -20,6 +20,7 @@ import { NoteField } from './NoteField'
 import { TwinTeamPill } from './TwinTeamPill'
 import type { LineTone, TeamLineBadge } from '../lib/truppLines'
 import { sameProps } from '../lib/steadyProps'
+import { useLiveBearingIf } from '../lib/liveBearing'
 import { SHAPE_AXIS_GRIPS, SHAPE_TWO_POINT, ShapeGlyph, rotationGripOffPx, shapeAspect } from '../lib/shapes'
 import { DEFAULT_INK } from '../lib/lineStyle'
 import { vehicleSymbolSvg } from '../lib/useVehiclePositions'
@@ -166,17 +167,33 @@ function DockTether({ dx, dy, ringPx, color, raus, capPx }: { dx: number; dy: nu
   )
 }
 
+/** Whether a marker draws anything at the map's bearing (`rotation − bearing`): a Form, a photo's
+ *  view cone, and the directional symbols – a vehicle or live unit, a rotatable or composite
+ *  symbol, the Hubretter's boom. The same test the symbol branch below makes for `directional`;
+ *  everything else stands upright («always north») and needs no bearing. */
+function turnsWithMap(e: Entity): boolean {
+  if (e.kind === 'shape') return true
+  if (e.kind === 'photo') return e.heading != null
+  if (e.kind === 'team' || e.kind === 'note' || e.kind === 'person') return false
+  return isVehicleSym(e) || (e.kind === 'vehicle' && !!e.symbolSvg) || !!e.live || isRotatableSym(e)
+    || !!compositeSpec(e.symbol) || isHubretter(e.symbol)
+}
+
 /** One entity's marker on the Lage map — see the file head. A memo: it renders for ITS props, and
  *  MapMarkers hands it steady handlers (lib/useSteadyFns) and per-entity facts. `badge` is compared
  *  by its fields – MapView rebuilds the Leitung badges on every render. */
 export const EntityMarker = memo(function EntityMarker({
-  e, byName, selected, groupSelected, network, zoom, bearing, symMul, captionMode, nameSuppressed, capSuppressed,
+  e, byName, selected, groupSelected, network, zoom, bearing: settledBearing, symMul, captionMode, nameSuppressed, capSuppressed,
   readOnly, draggable, editingNote, project, unproject, spoke, dragging, grabbed, dockHost, dockSlot, markerRef, onPress,
   rotDown, rotMove, rotUp, shapeDown, shapeMove, shapeUp, focusNote, focusTeam, noteChange, noteBlur, noteKeyDown, noteDone, noteEnd,
   onSelect, onDeselect, onDelete, onRotate, onShapeTransform, onUnlockShape, onNoteEdit, trupps, onShowTrupp, onTeamTrupp, onTeamNewTrupp,
   onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, onToggleTrail, raus, tone, badge, trailShown, onTeamUnlink,
   onTeamUndock, renaming, onRenaming,
 }: EntityMarkerProps) {
+  // a ground-pinned glyph turns WITH a twisting finger, read frame by frame in this leaf alone –
+  // the map's own bearing settles on release (lib/liveBearing · useLiveBearingIf); an upright one
+  // is not rendered by a rotate frame at all
+  const bearing = useLiveBearingIf(turnsWithMap(e), settledBearing)
   // the glyph's on-screen pixel size — drives the selection halo + handle ring so
   // they sit a fixed distance OUTSIDE the glyph at any zoom (small glyphs push the
   // handles out to a comfortable minimum via --hbox in CSS, big ones track the edge).

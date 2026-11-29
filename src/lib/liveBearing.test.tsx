@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { setLiveBearing, useLiveBearing } from './liveBearing'
+import { setLiveBearing, useLiveBearing, useLiveBearingIf } from './liveBearing'
 
 afterEach(() => { act(() => setLiveBearing(null)) })
 
@@ -30,5 +30,23 @@ describe('liveBearing — the wind arrow turns with the finger', () => {
     act(() => setLiveBearing(200))
     act(() => setLiveBearing(null))
     expect(result.current).toBe(15)
+  })
+})
+
+describe('useLiveBearingIf — only the glyphs that turn with the map', () => {
+  it('a reader that does not turn stays at its fallback and is not rendered per frame', () => {
+    let renders = 0
+    const { result } = renderHook(() => { renders++; return useLiveBearingIf(false, 30) })
+    const before = renders
+    act(() => setLiveBearing(10))
+    act(() => setLiveBearing(12))
+    expect(result.current).toBe(30)
+    expect(renders).toBe(before)
+  })
+
+  it('a reader that turns follows the live bearing', () => {
+    const { result } = renderHook(() => useLiveBearingIf(true, 30))
+    act(() => setLiveBearing(12))
+    expect(result.current).toBe(12)
   })
 })
