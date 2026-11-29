@@ -329,7 +329,7 @@ describe('«Wieder öffnen» on phone A reaches phone B the same way back', () =
       sync, running, flushEvents: () => audit.flush(), outboxReadOnly: false, lifecycleElsewhere: null,
       incidentMeta: { id: INC },
       journal: { refusedCount: journal.refusedCount, requeueRefused: () => journal.requeueRefused(), recoveryData: () => journal.recoveryData(), rows: [] },
-      auditDelivery: { closedCount: audit.closedCount, requeueClosed: () => audit.requeueClosed(), getRecoveryData: () => audit.getRecoveryData() },
+      auditDelivery: { subscribe: (l) => audit.subscribe(l), view: () => audit.view(), requeueClosed: () => audit.requeueClosed(), getRecoveryData: () => audit.getRecoveryData() },
     })
     const hook = renderHook(useLifecycle, { initialProps: false })
     hook.rerender(true)

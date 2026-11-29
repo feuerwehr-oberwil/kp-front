@@ -6,10 +6,13 @@
 import { downloadBlob } from '../lib/download'
 import { WorkspaceSync, type IncidentMeta } from '../lib/incidents'
 import { latestLifecycle } from '../lib/reopenClocks'
-import { useAuditEvents } from '../lib/useAuditEvents'
+import { useAuditView, type useAuditEvents } from '../lib/useAuditEvents'
+import type { AuditView } from '../lib/auditEventStore'
 import { useExpire } from '../lib/useExpire'
 import { useJournal } from '../lib/useJournal'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+const closedCountOf = (v: AuditView) => v.closedCount
 
 /** How long the «auf einem anderen Gerät abgeschlossen / wieder geöffnet» row stands (V2). */
 const LIFECYCLE_NOTICE_MS = 120_000
@@ -18,7 +21,7 @@ export interface UseLifecycleElsewhereInputs {
   sync: WorkspaceSync
   /** …only what this hook reads of the two outboxes, so a test drives it over the real stores */
   journal: Pick<ReturnType<typeof useJournal>, 'refusedCount' | 'requeueRefused' | 'recoveryData' | 'rows'>
-  auditDelivery: Pick<ReturnType<typeof useAuditEvents>, 'closedCount' | 'requeueClosed' | 'getRecoveryData'>
+  auditDelivery: Pick<ReturnType<typeof useAuditEvents>, 'subscribe' | 'view' | 'requeueClosed' | 'getRecoveryData'>
   running: boolean
   flushEvents: () => Promise<void>
   outboxReadOnly: boolean
@@ -45,7 +48,9 @@ export function useLifecycleElsewhere({
   const [workspaceRoleParked, setWorkspaceRoleParked] = useState(() => sync.roleParkedCount)
   useEffect(() => sync.subscribeRoleParked(setWorkspaceRoleParked), [sync])
   /** everything the CLOSED Einsatz refused and this device still holds (journal · audit · saves) */
-  const closedRefusedTotal = journal.refusedCount + auditDelivery.closedCount + workspaceRefused
+  // (the audit count alone: this hook renders the workspace, so it reads no more of that outbox)
+  const auditClosed = useAuditView(auditDelivery, closedCountOf)
+  const closedRefusedTotal = journal.refusedCount + auditClosed + workspaceRefused
   useEffect(() => {
     if (running) return
     // the journal store drains on its own loop (outboxReadOnly keeps it delivering); these two
@@ -56,13 +61,19 @@ export function useLifecycleElsewhere({
   // …and once it RUNS again with anything parked — a reopen seen on screen, or a device opening
   // an Einsatz that was reopened while it was away — the parked entries are owed again. How many
   // went is remembered for the reopen's row («werden jetzt nachgesendet»).
+  // ⚠️ Counted when the resend STARTS: the parked counts clear while it is on its way, and each
+  // drop re-runs this effect – which wrote the shrinking remainder over the number (the row said
+  // «1» for 3 entries; perf sweep 2, 29.11.2026, once the audit count was read live in a test too).
   const [resentOnReopen, setResentOnReopen] = useState(0)
+  const resending = useRef(false)
   const { requeueRefused: requeueJournal } = journal
   const { requeueClosed: requeueAudit } = auditDelivery
   useEffect(() => {
-    if (!running || outboxReadOnly || closedRefusedTotal === 0) return
+    if (!running || outboxReadOnly || closedRefusedTotal === 0 || resending.current) return
     const n = closedRefusedTotal
-    void Promise.all([requeueJournal(), requeueAudit(), sync.requeueRefused()]).catch(() => {}).then(() => setResentOnReopen(n))
+    resending.current = true
+    void Promise.all([requeueJournal(), requeueAudit(), sync.requeueRefused()]).catch(() => {})
+      .then(() => { resending.current = false; setResentOnReopen(n) })
   }, [running, outboxReadOnly, closedRefusedTotal, requeueJournal, requeueAudit, sync])
   /** «Einträge sichern»: everything this device still holds that the server has not taken — owed
    *  (outbox, rejected) and refused (the closed Einsatz, a role) alike. Exporting acknowledges

@@ -123,10 +123,10 @@ type Counts = Record<(typeof PARTS)[number], number>
 const snapshot = (): Counts => Object.fromEntries(PARTS.map((k) => [k, n[k] ?? 0])) as Counts
 const since = (before: Counts): Counts => Object.fromEntries(PARTS.map((k) => [k, (n[k] ?? 0) - before[k]])) as Counts
 const none: Counts = { WorkspaceTopBar: 0, TopBar: 0, IncidentSwitcher: 0, SharePositionPill: 0 }
-/** a tap: two workspace commits change what the bar shows – the first ↶ ↷ and the sync state,
- *  the second the sync state again. The switcher is TopBar's title slot, so a commit that
- *  changes it renders TopBar too. The pill shows neither. */
-const TAP: Counts = { WorkspaceTopBar: 2, TopBar: 2, IncidentSwitcher: 2, SharePositionPill: 0 }
+/** a tap: ONE workspace commit changes what the bar shows – ↶ ↷ (with TopBar, whose title slot
+ *  the switcher is). The sync state reaches the switcher alone, from the save-status store
+ *  (lib/saveStatus, perf sweep 2, 29.11.2026: it was 2 bar and TopBar renders). The pill shows neither. */
+const TAP: Counts = { WorkspaceTopBar: 1, TopBar: 1, IncidentSwitcher: 2, SharePositionPill: 0 }
 /** a switch: the bar and the switcher once, for the surface (navKey) */
 const SWITCH: Counts = { WorkspaceTopBar: 1, TopBar: 1, IncidentSwitcher: 1, SharePositionPill: 0 }
 

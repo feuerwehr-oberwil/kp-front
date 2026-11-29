@@ -10,7 +10,7 @@
 // identity (lib/useSteadyFns). A new prop must be one of the two, or it renders the bar on every
 // workspace commit. A late language or station config reaches the parts through lib/useLateText.
 
-import { memo, useMemo, useSyncExternalStore, type Dispatch, type SetStateAction, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
+import { memo, useMemo, useSyncExternalStore, type ComponentProps, type Dispatch, type SetStateAction, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { IncidentSwitcher, type AppMenuAlarms, type FoldedMenuRow } from '../components/panels'
 import { linkPageOwnsSession } from '../lib/linkMode'
 import type { Presentation } from './usePresentation'
@@ -19,7 +19,8 @@ import { TopBar } from '../components/TopBar'
 import { appConfig } from '../config/appConfig'
 import { type AtemschutzAlarmState, azChipRedundant } from '../lib/atemschutz'
 import type { AuthUser } from '../lib/auth'
-import { closeTimeOf, type IncidentMeta, type SyncStatus } from '../lib/incidents'
+import { closeTimeOf, type IncidentMeta } from '../lib/incidents'
+import { useSaveStatus, type SaveStatusStore } from '../lib/saveStatus'
 import { installOffered } from '../lib/installPolicy'
 import { isStandalone, getInstallPlatform } from '../lib/installPrompt'
 import { confirmLogout } from '../lib/logoutConfirm'
@@ -84,14 +85,11 @@ export interface WorkspaceTopBarProps {
   phoneTools: boolean
   planFit: RefObject<(() => void) | null>
   incidents: IncidentMeta[]
-  syncStatus: SyncStatus
-  /** the Verlauf's or the audit events' delivery failed (useJournal / useAuditEvents · status) */
-  deliveryFailed: boolean
+  /** the Einsatz's save state (lib/saveStatus): one steady store – only the switcher renders when
+   *  it moves, never the bar */
+  saveStatus: SaveStatusStore
   /** Verlauf rows and media not yet delivered – read when «Abmelden» asks, not in render */
   unsentEntries: () => number
-  closedRefusedUnexported: boolean
-  baseSyncStatus: SyncStatus
-  lastSyncedAt: number | null
   user: AuthUser | null
   setSettingsOpen: Dispatch<SetStateAction<boolean>>
   onSwitchIncident: (i: IncidentMeta) => void
@@ -141,6 +139,17 @@ function subscribeStandalone(changed: () => void): () => void {
   } catch { return () => {} }
 }
 
+/** The switcher with the Einsatz's save state: the one part of the bar that renders on a save
+ *  (perf sweep 2, 29.11.2026 – the state lived in the workspace and rendered all of it). */
+function SavedSwitcher({ save, ...props }: Omit<ComponentProps<typeof IncidentSwitcher>, 'syncStatus' | 'syncDetail' | 'lastSyncedAt'> & { save: SaveStatusStore }) {
+  // the detail words follow a late catalogue
+  useLateText()
+  const s = useSaveStatus(save)
+  const syncDetail = s.deliveryFailed && s.badge !== 'storage' ? appConfig.copy.journal.delivery.short
+    : s.closedRefusedUnexported && s.base === 'synced' ? appConfig.copy.journal.delivery.closedShort : undefined
+  return <IncidentSwitcher {...props} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} />
+}
+
 /** The workspace's top bar. `memo`: it renders when one of its props changes, so every prop is a
  *  plain value or a steady function (see the head of this file). */
 export const WorkspaceTopBar = memo(function WorkspaceTopBar({
@@ -149,15 +158,15 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
   startQuickPhoto, onHistoryPress, histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
   canEditRecord, displayWeather, openWeatherDetails, bearing, azAlarm, mode, azRowsShown, setMode,
   setPanel, setTruppFocus, mapUI, replayActive, gpsStale, gpsAgeMs, share, onShareChangeName,
-  onBackFromArchive, onReactivateActive, isPhone, phoneTools, planFit, incidents, syncStatus, deliveryFailed,
-  unsentEntries, closedRefusedUnexported, baseSyncStatus, lastSyncedAt, user, setSettingsOpen,
+  onBackFromArchive, onReactivateActive, isPhone, phoneTools, planFit, incidents, saveStatus,
+  unsentEntries, user, setSettingsOpen,
   onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, activeObjectId, canEditMeta, onEditMeta,
   onOpenDivera, menuAlarms, menuFolded, confirmAndComplete, archiveOpenCount, canShareLink, setShareLink,
   setHelpOpen, setInstallGuideOpen, syncNow, logout, settingsOpen,
   helpOpen, installGuideOpen, offlineReadyOpen, shareLink,
   menuCloseKey, viewOnly, canStartPresentation, startPresentation,
 }: WorkspaceTopBarProps) {
-  // the bar's own words below (syncDetail, the phone's «Einpassen») follow a late catalogue
+  // the bar's own words below (the phone's «Einpassen») follow a late catalogue
   useLateText()
   // the «Als App installieren» row goes the moment this page IS the app, not at the next prop
   const standalone = useSyncExternalStore(subscribeStandalone, isStandalone)
@@ -221,7 +230,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
       void confirmLogout({
         online: navigator.onLine,
         unsyncedEntries: unsentEntries(),
-        unsyncedOther: syncStatus !== 'synced',
+        unsyncedOther: saveStatus.get().badge !== 'synced',
       }).then((ok) => { if (ok) void logout() })
     },
     // …and «Anmelden» in its place for a guest on a VIEW or ALARM link (C8, 17.11.2026).
@@ -230,8 +239,6 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
     // sign-in. An Atemschutz link may sit on top of a login – it gets no row.
     onLogin: linkScoped && !linkPageOwnsSession() ? () => location.assign('/') : undefined,
   })
-  const syncDetail = deliveryFailed && syncStatus !== 'storage' ? appConfig.copy.journal.delivery.short
-    : closedRefusedUnexported && baseSyncStatus === 'synced' ? appConfig.copy.journal.delivery.closedShort : undefined
   const displayName = user?.display_name ?? '', color = user?.color ?? null, role = user?.role ?? 'viewer'
   const switcherUser = useMemo(() => ({ display_name: displayName, color, role }), [displayName, color, role])
   const navKey = `${mode}|${journalOpen ? 'journal' : ''}|${menuCloseKey}`
@@ -239,13 +246,11 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
   // The two slots are elements, so TopBar's `memo` sees the same ones only while their inputs
   // are the same: built here once per change, not once per render.
   const titleSlot = useMemo(() => (
-    <IncidentSwitcher
+    <SavedSwitcher
+      save={saveStatus}
       active={incidentMeta}
       incidents={incidents}
       isEditor={isEditor}
-      syncStatus={syncStatus}
-      syncDetail={syncDetail}
-      lastSyncedAt={lastSyncedAt}
       startedAt={incidentMeta.started_at}
       endedAt={endedAt}
       user={switcherUser}
@@ -278,7 +283,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
       sheetOpen={sheetOpen}
       viewOnly={viewOnly}
     />
-  ), [incidentMeta, incidents, isEditor, syncStatus, syncDetail, lastSyncedAt, endedAt, switcherUser, bar, onSwitchIncident,
+  ), [incidentMeta, incidents, isEditor, saveStatus, endedAt, switcherUser, bar, onSwitchIncident,
     linkScoped, onOpenHistory, onOpenKarte, canEditMeta, onEditMeta, onOpenDivera, menuAlarms, menuFolded, archiveOpenCount,
     syncNow, onBackFromArchive, onReactivateActive, navKey, sheetOpen, viewOnly])
   // On EVERY surface, unlike the GPS caveat: this says what the device in your hand

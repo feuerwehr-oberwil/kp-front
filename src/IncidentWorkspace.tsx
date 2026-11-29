@@ -55,6 +55,7 @@ import { useGpsFollow } from './lib/useGpsFollow'
 import { freshBefore, gpsReleaseRow, gpsRevertWords, routingPatch, useGpsNotices, type GpsEnd } from './lib/gpsReturn'
 import { useUndoTimeline } from './lib/useUndoTimeline'
 import { undoCaption, type Dropper, type UndoDomain } from './lib/undoTimeline'
+import { SaveStatusNow, useSaveStatusFeed, useSaveStatusParts, useSaveStatusWatch, type SaveState } from './lib/saveStatus'
 import { clearUndoCaption, flashUndoCaption, ringStepObject, useSaveWaitStatus, watchSave } from './lib/undoFlash'
 import { storeStepWords } from './lib/undoStepWords'
 import { useUndoableSlice, type UndoableSlice } from './lib/useUndoableSlice'
@@ -116,7 +117,6 @@ import {
 } from './lib/incidents'
 import { useAuditEvents } from './lib/useAuditEvents'
 import { EL_EVENT_PREFIXES, eventScopeFor } from './lib/eventScope'
-import { combinedSyncStatus } from './lib/combinedSyncStatus'
 import { endingFlags, endingWireFlags, type LineEnding } from './lib/drawingEdit'
 import { useMapDrawing } from './lib/useMapDrawing'
 import { detachDrawings, resolveMapDrawings, wireFreed, withDetach } from './lib/lineAttachments'
@@ -1488,7 +1488,7 @@ export function IncidentWorkspace({
 
   // persistence, teardown beacons, live-follow poll (with the tablet sync-race guard),
   // in-place auto-merge apply, and the reactive sync-status badge all live in useIncidentSync.
-  const { syncStatus: workspaceSyncStatus, lastSyncedAt, syncNow: syncWorkspaceNow, clockSkewMs } = useIncidentSync({
+  const { saveStatus, syncNow: syncWorkspaceNow, clockSkewMs } = useIncidentSync({
     // `outboxReadOnly`, not `readOnly`: a closed Einsatz still saves the Rapport signatures made
     // on it (canSignRapport); nothing else writes a slice on a closed view — every writer gates
     // on the flags derived from `readOnly`. …and never the blob of a newer build (olderBuild):
@@ -1513,11 +1513,14 @@ export function IncidentWorkspace({
     // and a push is owed, the save skips its whole-blob compare
     gestureOpen: () => gestureOpen() || isTypingTarget(document.activeElement),
   })
-  // The record outboxes alone — what the media drain waits for (below). The badge's status adds
-  // the media queue to it once that exists (`syncStatus`, after useMediaQueue).
-  const recordsSyncStatus = combinedSyncStatus(workspaceSyncStatus, journal.syncStatus, auditDelivery.status)
+  // The other outboxes join the workspace's part in the save-status store (lib/saveStatus): the
+  // audit outbox straight from its store – the workspace never renders for it – and the Verlauf
+  // after the render its rows need anyway (before paint, so the chip is never a frame behind).
+  // The media queue adds its own (useMediaOutbox).
+  useSaveStatusFeed(saveStatus, auditDelivery.subscribe, () => ({ audit: auditDelivery.getStatus() }))
+  useSaveStatusParts(saveStatus, { journal: journal.syncStatus })
   // ↶ / ↷ «✓ gespeichert» (stepHistory, lib/undoFlash · watchSave)
-  useSaveWaitStatus(recordsSyncStatus)
+  useSaveWaitStatus(saveStatus)
 
   // --- closed (or reopened) on ANOTHER device while open here (N3, staging 25.09.2026) ---------
   // what this device still holds, sent again after a reopen (workspace/useLifecycleElsewhere)
@@ -1660,11 +1663,10 @@ export function IncidentWorkspace({
   const attachmentMediaRef = useRef<(id: string, url: string) => void>(() => {})
   const applyAttachmentMedia = useCallback((id: string, url: string) => attachmentMediaRef.current(id, url), [])
   const {
-    media, flushRecordOutboxes, syncStatus, closedRefusedUnexported, baseSyncStatus,
-    syncNow,
+    media, flushRecordOutboxes, syncNow,
   } = useMediaOutbox({
     swapPhoto, swapAttachmentMedia: applyAttachmentMedia, overlayRow, patchRow, incidentMeta, canWriteRecord, closedRefusedTotal,
-    exportedClosedRefused, recordsSyncStatus, syncWorkspaceNow, journal, auditDelivery, sync, flushEvents,
+    exportedClosedRefused, saveStatus, syncWorkspaceNow, journal, auditDelivery, sync, flushEvents,
   })
 
   // --- ONE «Einsatz abschliessen» ------------------------------------------------------------
@@ -1784,10 +1786,10 @@ export function IncidentWorkspace({
 
   // When the workspace sync recovers (server reachable again), drain any queued media too —
   // a stronger signal than the browser's `online` event, which fires on link-up not reach.
-  // ⚠️ On the RECORD status, not `syncStatus`: that one includes the media queue itself, and
+  // ⚠️ On the RECORD status, not the badge's: that one includes the media queue itself, and
   // would never read «synced» while anything is queued — the drain would wait for itself.
   const flushMedia = media.flush
-  useEffect(() => { if (recordsSyncStatus === 'synced') void flushMedia() }, [recordsSyncStatus, flushMedia])
+  useSaveStatusWatch(saveStatus, (s) => s.records, (records) => { if (records === 'synced') void flushMedia() })
 
   // Selecting something opens its details (ContextPanel) — so the moment a NEW selection lands, drop
   // every other transient bit of map chrome that would sit over it or the tool rail: the Ebenen dock,
@@ -3003,7 +3005,9 @@ export function IncidentWorkspace({
    * and the handed-over «Tafel pur» (asLink). Extracted so the prop list exists once: a board
    * that drifts between the two would be the same failure the twin doctrine names, on a surface
    * where a missing control is a Trupp nobody clocked. */
-  const atemschutzBoard = (
+  // …drawn inside a save-status leaf (lib/saveStatus · SaveStatusNow, below): a save renders the
+  // board, never the workspace around it
+  const atemschutzBoardAt = (saved: SaveState) => (
     <AtemschutzView
       trupps={effTrupps}
       // ⚠️ A link holder has no picture to read a hose number off and no surface to draw one on,
@@ -3078,7 +3082,7 @@ export function IncidentWorkspace({
       // the board's own sync/clock line (safety review 01.09.): the Tafel says itself whether
       // its Stand is saved and its clock is right — on the handed-over board there is no
       // top-bar pill to say it, and on the tablet nobody watching Trupps watches the top bar
-      syncStatus={syncStatus} lastSyncedAt={lastSyncedAt} clockSkewMs={clockSkewMs}
+      syncStatus={saved.badge} lastSyncedAt={saved.lastSyncedAt} clockSkewMs={clockSkewMs}
       // «Tafel pur»: the whole app for this session, so the subtitle has to name the Einsatz —
       // nothing else on that screen does.
       // …and the two halves apart as well: the phone's one-row head cuts the joined line and
@@ -3101,6 +3105,7 @@ export function IncidentWorkspace({
       frozenAt={azFrozenAt}
     />
   )
+  const atemschutzBoard = <SaveStatusNow store={saveStatus}>{atemschutzBoardAt}</SaveStatusNow>
 
   /** «Namen ändern» from the TopBar's sharing pill: the picker opens over the status, which
    *  `restore` brings back if it is cancelled (see the SharePositionSheet's onClose). */
@@ -3344,8 +3349,7 @@ export function IncidentWorkspace({
         histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
         canEditRecord, displayWeather, azAlarm, mode, azRowsShown, setMode,
         setPanel, setTruppFocus, mapUI, replayActive, gpsStale,
-        isPhone, phoneTools, planFit, incidents, syncStatus,
-        closedRefusedUnexported, baseSyncStatus, lastSyncedAt, user, setSettingsOpen,
+        isPhone, phoneTools, planFit, incidents, saveStatus, user, setSettingsOpen,
         activeObjectId, canEditMeta, menuAlarms, canShareLink, setShareLink,
         setHelpOpen, setInstallGuideOpen, settingsOpen,
         helpOpen, installGuideOpen, offlineReadyOpen, shareLink,
@@ -3358,7 +3362,6 @@ export function IncidentWorkspace({
         gpsAgeMs={mapUI && !replayActive && gpsStale ? gpsAgeMs : null}
         // App builds a new array per render, an empty one too: no row is no prop
         menuFolded={menuFolded?.length ? menuFolded : undefined}
-        deliveryFailed={journal.syncStatus === 'error' || auditDelivery.status === 'error'}
         canStartPresentation={presentation.canStart && presentation.follow.kind !== 'presenting'}
       />
 
@@ -3373,7 +3376,7 @@ export function IncidentWorkspace({
         releaseOnSite, revertAll, followAll, replayActive, incidentMeta, journal, rapportReturn,
         setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, needsReview,
         readOnly, intakeReviewedAt, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
-        syncStatus, exportEntries, syncNow,
+        saveStatus, exportEntries, syncNow,
       }} />
 
       {/* single left navigation rail — all surfaces; switches Karte / object Pläne / Checkliste */}
@@ -3566,7 +3569,7 @@ export function IncidentWorkspace({
       <WorkspaceSheets {...{
         helpOpen, setHelpOpen, shareLink, incidentMeta, setShareLink, setAtemschutzLinkOn, installGuideOpen,
         setInstallGuideOpen, offlineReadyOpen, setOfflineReadyOpen, offlineProbeUrls, sym, backendPlans,
-        manualObject, liveWeather, personnel, syncStatus, lastSyncedAt, downloadOffline,
+        manualObject, liveWeather, personnel, saveStatus, downloadOffline,
         reloadPersonnel, cancelOffline, offlineProgress, settingsOpen, feedbackOpen, sharePick, shareParent,
         setSettingsOpen, symbolScale, setSymbolScale, symbolCaptions, setSymbolCaptions, railLabels,
         setRailLabels, keepScreenOn,
