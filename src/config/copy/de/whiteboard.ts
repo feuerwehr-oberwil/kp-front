@@ -243,6 +243,9 @@ export const whiteboardCopy = {
       clearBody: 'Die gesetzten Punkte werden entfernt, die Verknüpfung des Plans mit der Karte fällt damit weg. Das Setzen beginnt von vorn.',
       // ein aufgenommener Punkt: entweder neu setzen (antippen) oder ganz weg
       removePoint: 'Punkt entfernen',
+      // dieselbe Frage für EINEN Punkt eines Stationsplans: er gilt für jeden Einsatz, kein ↶
+      removePointTitle: 'Punkt {n} entfernen?',
+      removePointBody: 'Der Punkt wird aus der Verknüpfung dieses Stationsplans entfernt – für alle Einsätze. Das lässt sich nicht rückgängig machen.',
       // In den Ebenen bekommt jedes verknüpfte Blatt seine eigene Zeile (lib/georefTwins ·
       // planRasterRows): das Blatt selbst als Bild unter der Tinte der Karte. Der Plan-Code steht
       // drin, damit «welches Blatt liegt hier?» keine Rückfrage ist. Die Objekte darauf brauchen

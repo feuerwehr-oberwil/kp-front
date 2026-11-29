@@ -160,6 +160,8 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       clearTitle: 'Reimpostare tutti i punti?',
       clearBody: 'I punti impostati vengono rimossi e con essi il collegamento tra questo piano e la mappa. Si ricomincia da capo.',
       removePoint: 'Rimuovi punto',
+      removePointTitle: 'Rimuovere il punto {n}?',
+      removePointBody: 'Il punto viene rimosso dal collegamento di questo piano della caserma – per tutti gli interventi. Non si può annullare.',
       layerGroupPlans: 'Piani',
       layerPlanImage: 'Piano ({plan})',
       twinFromMap: '{name} – rispecchiato dalla mappa. Tocca per i dati, trascina per spostare l’originale.',

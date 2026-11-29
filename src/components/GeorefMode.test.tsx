@@ -10,16 +10,21 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
-import { GeorefBoardLayer, type PlanViewApi } from './GeorefMode'
+import { GeorefBoardLayer, GeorefPopoverCard, type PlanViewApi } from './GeorefMode'
+import { appConfig } from '../config/appConfig'
+import { confirmDialog } from '../lib/ui'
+import type { GeorefPair } from '../lib/georef'
 import { GEOREF_OFF, georefDispatch, georefSnapshot, resetGeorefMode, type GeorefModeState } from '../lib/georefMode'
 import pv from './PdfViewport.module.css'
+
+vi.mock('../lib/ui', async (orig) => ({ ...(await orig<typeof import('../lib/ui')>()), confirmDialog: vi.fn() }))
 
 beforeAll(() => {
   // jsdom has neither pointer capture nor a layout engine — the capture layer needs both stubs
   Element.prototype.setPointerCapture ??= () => {}
   Element.prototype.releasePointerCapture ??= () => {}
 })
-afterEach(() => { cleanup(); resetGeorefMode(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); resetGeorefMode(); vi.restoreAllMocks(); vi.mocked(confirmDialog).mockReset() })
 
 const ARMED: GeorefModeState = { ...GEOREF_OFF, planId: 'modul2', want: 'plan' }
 
@@ -182,6 +187,51 @@ describe('the capture layer after a pinch ends', () => {
     // …while a genuine fresh tap still places: the guard above is the pinch flag, not a dead layer
     fireEvent.pointerDown(capture, { pointerId: 3, clientX: 100, clientY: 100 })
     fireEvent.pointerUp(capture, { pointerId: 3, clientX: 100, clientY: 100 })
+    expect(georefSnapshot().slots).toHaveLength(1)
+  })
+})
+
+/**
+ * «Punkt entfernen» on ONE cross (UX sweep 29.11.2026, add.35): a station sheet's points are shared
+ * by every Einsatz and nothing takes them back, so removing a pair there asks first – as the bulk
+ * reset does. An Einsatz's own binding stays immediate (↶), and so does a dangling half.
+ */
+describe('the cross popover’s «Punkt entfernen»', () => {
+  const PAIRS: GeorefPair[] = [
+    { plan: { x: 0.1, y: 0.1 }, lngLat: { lng: 7.55, lat: 47.51 } },
+    { plan: { x: 0.9, y: 0.8 }, lngLat: { lng: 7.56, lat: 47.52 } },
+  ]
+  const start = (storageKey: string) => {
+    georefDispatch({ type: 'start', planId: 'modul2', storageKey, pairs: PAIRS, aspect: 1 })
+    georefDispatch({ type: 'select', idx: 0, side: 'plan' })
+  }
+  const removeFirst = () => {
+    const { getByText, unmount } = render(<GeorefPopoverCard mode={georefSnapshot()} idx={0} side="plan" />)
+    fireEvent.click(getByText(appConfig.copy.whiteboard.georef.removePoint))
+    unmount()
+  }
+
+  it('asks first on a station sheet, and «Abbrechen» keeps the pair', async () => {
+    vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+    start('modul2')
+    removeFirst()
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalledOnce())
+    expect(vi.mocked(confirmDialog).mock.calls[0][0]).toMatchObject({ danger: true, confirmLabel: appConfig.copy.whiteboard.georef.removePoint })
+    await Promise.resolve()
+    expect(georefSnapshot().pairs).toHaveLength(2)
+  })
+
+  it('removes the pair on a station sheet once the ask is answered', async () => {
+    vi.mocked(confirmDialog).mockResolvedValueOnce(true)
+    start('modul2')
+    removeFirst()
+    await waitFor(() => expect(georefSnapshot().pairs).toHaveLength(1))
+  })
+
+  it('removes at once on an Einsatz binding (↶ takes it back)', () => {
+    start('incident:b1')
+    removeFirst()
+    expect(confirmDialog).not.toHaveBeenCalled()
     expect(georefSnapshot().slots).toHaveLength(1)
   })
 })

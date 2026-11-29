@@ -160,6 +160,8 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       clearTitle: 'Réinitialiser tous les points ?',
       clearBody: 'Les points posés sont retirés, et avec eux le lien entre ce plan et la carte. Tout est à reposer.',
       removePoint: 'Retirer le point',
+      removePointTitle: 'Retirer le point {n} ?',
+      removePointBody: 'Le point est retiré du lien de ce plan de la station – pour toutes les interventions. Impossible d’annuler.',
       layerGroupPlans: 'Plans',
       layerPlanImage: 'Plan ({plan})',
       twinFromMap: '{name} – reflété depuis la carte. Toucher pour les indications, glisser déplace l’original.',

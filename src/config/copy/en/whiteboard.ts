@@ -160,6 +160,8 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       clearTitle: 'Reset all points?',
       clearBody: 'The points set so far are removed, and with them the link between this plan and the map. Setting them starts over.',
       removePoint: 'Remove point',
+      removePointTitle: 'Remove point {n}?',
+      removePointBody: 'The point is removed from the link of this station plan – for every incident. This cannot be undone.',
       layerGroupPlans: 'Plans',
       layerPlanImage: 'Plan ({plan})',
       twinFromMap: '{name} – mirrored from the map. Tap for its details, drag to move the original.',
