@@ -18,10 +18,8 @@
 /* No rule under it any more: it used to be the top of ONE long «Rapportangaben» block and the
    line was what separated the read-only dispatch facts from the fields below. The block is its
    own section now, and the section's own edge is the separator. */
-/* The same ink as every other eyebrow on this surface (.report-pre-section h3) — once it was one
-   shade apart from three headings stacked in the same column. Since 28.09.2026 all of them are
-   the app's ONE eyebrow (01-tokens · --eyebrow, --ink-faint). */
-.report-meta-dispatch-head { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+/* `.report-meta-dispatch-head` is the app's ONE eyebrow (02-base · .eyebrow), like every other
+   head on this surface – once it was one shade apart from three headings stacked in one column. */
 /* A form section's eyebrow with an open/done state carries THE status mark after its word, 8px
    off – the round-up's CheckRow head (13-incident · .rp-check-main), so «Aus den Einsatzdaten»,
    «Bericht & Beteiligte» and «Nachbearbeitung» say open/done in the language «Anwesenheit» does
@@ -310,10 +308,7 @@
 [data-theme="night"] :is(.report-pre-section, .rp-check) { background-color: transparent; }
 /* section header = the SAME uppercase eyebrow as the details modal (.ctx-section-label) so every
    header across the app reads identically (was a one-off 14px sentence-case here) */
-.report-pre-section h3 {
-  margin: 0 0 12px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.report-pre-section h3 { margin: 0 0 12px; }
 /* «Stand» on the crop map: Jetzt / a time + the reconstruction hint. Top-left, opposite the
    ± buttons, so neither sits where the framing itself needs to be read. */
 .kf-at { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); }
@@ -421,8 +416,7 @@
 /* «Legende» — two columns filled down the first and then the second, the order app/report
    lays them out in (:1642). One column below the two-column breakpoint. */
 .kf-legend { padding: var(--sp-2) 2px 0; }
-.kf-legend-head { display: block; font: var(--fw-heavy) var(--fs-micro) var(--body); letter-spacing: .06em;
-  text-transform: uppercase; color: var(--ink-faint); padding-bottom: var(--sp-1); }
+.kf-legend-head { display: block; padding-bottom: var(--sp-1); }
 .kf-legend-list { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: var(--sp-4);
   font: var(--fw-medium) var(--fs-1)/1.4 var(--body); color: var(--ink); }
 .kf-legend-list li { display: flex; gap: var(--sp-2); break-inside: avoid; }
@@ -646,10 +640,7 @@
 @media (min-width: 560px) { .rp-conf-sides { grid-template-columns: 1fr 1fr; } }
 .rp-conf-side { border: 1px solid var(--glass-edge); border-radius: var(--r-sm);
   background: var(--surface); padding: var(--sp-2) var(--sp-3); min-width: 0; }
-.rp-conf-side h6 {
-  margin: 0 0 2px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.rp-conf-side h6 { margin: 0 0 2px; }
 /* free text («anwesend seit 14:02, Magazin»), so the body face – mono is for figures only (T1) */
 .rp-conf-val { font: var(--fw-bold) var(--fs-2) var(--body); overflow-wrap: anywhere; }
 /* the answers wrap rather than shrink — a button whose label is «Angabe vom Erfassungsbogen

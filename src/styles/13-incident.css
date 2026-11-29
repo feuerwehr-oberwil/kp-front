@@ -192,7 +192,6 @@
    box inside the ink tile, the text as sent – wrapped, never clamped, nothing in it picked out */
 .ip-card-alarm { display: grid; gap: var(--sp-1); margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3);
   border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--border-soft); }
-.ip-card-alarm-head { font: var(--fw-bold) var(--fs-micro)/1.2 var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--red-strong); }
 .ip-card-alarm-text { margin: 0; font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
 .ip-card-closed-fold { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .ip-card-closed-say { margin: 0; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
@@ -297,7 +296,7 @@
   .sync-glyph.on .sync-ring, .sync-glyph.on .sync-tick { transition: none; }
 }
 /* small-caps section label inside the dropdown (e.g. "Dieser Einsatz") — same idiom as .set-group-t */
-.ip-menu-label { margin-top: 8px; padding: 4px 12px 2px; font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.ip-menu-label { margin-top: 8px; padding: 4px 12px 2px; }
 
 /* ⚠️ Anchored to the .topbar (08.10.2026, owner: «can be aligned to the left of the header»), not
    to the pill: under the pill it sat --bar-pad + 1px inside the bar's left edge and 8px below a
@@ -372,7 +371,6 @@
 .ip-menu-alarm { align-items: center; }
 .ip-menu-alarm-mark { display: flex; align-items: center; color: var(--red-strong); }
 .ip-menu-alarm-mark svg { width: 18px; height: 18px; }
-.ip-menu-kicker { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--red-strong); }
 /* another Einsatz's Atemschutz alarm on its row (AppMenuRows · foreignMark, FLOW.1): the kicker's red, led by ⚠ */
 .ip-menu-az { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .ip-menu-az svg { width: 12px; height: 12px; flex: none; }
@@ -385,7 +383,7 @@
    iOS-style — small-caps group label, hairline-divided rows in a soft card, footnote below */
 .set-sheet { display: flex; flex-direction: column; gap: 24px; }
 .set-group { display: flex; flex-direction: column; gap: 8px; }
-.set-group-t { margin: 0 0 0 4px; font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.set-group-t { margin: 0 0 0 4px; }
 .set-card, .set-alarm .list-card, .set-ready .list-card { border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); background: var(--surface-2); overflow: hidden; }
 /* the «Alarm auf diesem Gerät» rows above the Gerät card (karte/AlarmReadiness). In this sheet
    their ListCard wears the set-card's look – ONE inner-card style per sheet (settled «inner cards
@@ -549,7 +547,6 @@
   font: var(--fw-bold) var(--fs-1) var(--body); color: var(--on-accent-ink); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .22); }
 .ip-menu-userinfo { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .ip-menu-username { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ip-menu-userrole { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
 .ip-menu-logout { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 12px; border: none;
   border-radius: var(--r-sm); background: var(--ink-5); color: var(--ink-dim); cursor: pointer;
   font: var(--fw-bold) var(--fs-1) var(--body); transition: background .14s var(--ease), color .14s var(--ease); }
@@ -995,8 +992,7 @@ button.list-row:disabled { opacity: var(--disabled); cursor: default; }
 /* a labelled group: the eyebrow (a count right after its word, like the Trupps' «DRIN 3»), a word
    at its right end, then the card */
 .list-group { display: flex; flex-direction: column; gap: var(--sp-2); }
-.list-group-label { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); padding: 0 var(--sp-2);
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.list-group-label { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); padding: 0 var(--sp-2); }
 .list-group-end { text-transform: none; letter-spacing: 0; font-weight: var(--fw-bold); }
 .list-group-count { font-variant-numeric: tabular-nums; }
 
@@ -1139,8 +1135,7 @@ button[data-folded]:not([data-fold-beside]):has(> :is(svg, .print-send-main):not
 .einsatz-row-name { min-width: 0; overflow-wrap: anywhere; overflow: hidden;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .einsatz-row-when { font-variant-numeric: tabular-nums; }
-.einsatz-row-alarm { display: inline-flex; align-items: center; gap: var(--sp-1); align-self: flex-start;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--red-strong); }
+.einsatz-row-alarm { display: inline-flex; align-items: center; gap: var(--sp-1); align-self: flex-start; }
 .einsatz-row-alarm svg { width: 12px; height: 12px; flex: none; }
 /* «Alle Einsätze»: the row and, beside it, its lifecycle buttons (owner 17.11.2026: kept) at
    their word's width – five of them down the list must not out-shout the row's real action,
@@ -1257,7 +1252,7 @@ button[data-folded]:not([data-fold-beside]):has(> :is(svg, .print-send-main):not
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='5.125' fill='none' stroke='black' stroke-width='1.75' pathLength='32.2' stroke-dasharray='5.45 2.6' stroke-dashoffset='2.725'/%3E%3C/svg%3E") center / 100% no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='5.125' fill='none' stroke='black' stroke-width='1.75' pathLength='32.2' stroke-dasharray='5.45 2.6' stroke-dashoffset='2.725'/%3E%3C/svg%3E") center / 100% no-repeat; }
 .rp-check-dot.done { width: 8px; height: 8px; vertical-align: calc(.5cap - 4px); border-radius: 50%; background: var(--ink-faint); -webkit-mask: none; mask: none; }
-.rp-check-label { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); flex: none; }
+.rp-check-label { flex: none; }
 .rp-check-sub { font: var(--fw-medium) var(--fs-1)/1.3 var(--body); color: var(--ink-faint); flex: 1; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .rp-check-go { flex: none; width: 15px; height: 15px; color: var(--ink-faint); }
@@ -1389,10 +1384,7 @@ button.rp-sign-row:disabled { cursor: default; }
 .sl-glyph svg { width: 100%; height: 100%; stroke-width: .8; }
 @media (min-width: 760px) { .sl-glyph { width: 300px; height: 300px; transform: translate(-50%, -54%); } }
 /* which surface this is, in the voice a kicker uses — small, tracked, quiet */
-.sl-kicker {
-  display: inline-flex; align-items: center; gap: 8px; flex: none;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.sl-kicker { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 .sl-kicker svg { width: 14px; height: 14px; flex: none; }
 .sl-middle { position: relative; margin: auto 0; display: flex; flex-direction: column; align-items: center; }
 
@@ -1514,10 +1506,7 @@ button.rp-sign-row:disabled { cursor: default; }
 .cv-item-sub { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
 /* group divider — only rendered when the list actually mixes tonight's Einsatz with the
    unreported backlog, so the common single-row list stays header-free */
-.cv-list-head {
-  margin: 8px 2px 0;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.cv-list-head { margin: 8px 2px 0; }
 .cv-list + .cv-list { margin-top: 4px; }
 /* Übung — the tablet's .ip-badge-exercise itself (shape, type and the hatching are shared above): a
    drill or a test run must never be mistaken for the real Einsatz, on the surface where
@@ -1769,10 +1758,7 @@ button.rp-sign-row:disabled { cursor: default; }
 .wheelpop-btn:disabled, .wheelpop-btn[aria-disabled='true'] { opacity: var(--disabled); cursor: default; }
 
 .cv-matgroup { display: flex; flex-direction: column; gap: 2px; }
-.cv-matgroup-head {
-  padding: 8px 0 2px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.cv-matgroup-head { padding: 8px 0 2px; }
 .cv-mittel li.used .cv-mittel-label { font-weight: var(--fw-bold); }   /* used = the row's ink, bold; red is not «used» (sweep 09.11.2026, UI.5) */
 .cv-textarea { min-height: 64px; resize: vertical; width: 100%; box-sizing: border-box; }
 .cv-row.top { align-items: start; }
@@ -2060,10 +2046,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 :where(.ui-menu-pos) > .ui-pop { max-height: var(--menu-room, 70dvh); overflow-y: auto;
   overscroll-behavior: contain; }
 .ui-menu-sep { height: 1px; margin: 4px 8px; background: var(--glass-edge); }
-.ui-menu-head {
-  padding: 8px 12px 4px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.ui-menu-head { padding: 8px 12px 4px; }
 /* a line that only says something (lib/overlays · Menu `note`) – a key under the rows, in the dim
    ink and with no row height of its own to tap: it explains, it does nothing */
 .ui-menu-note { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) 12px;
@@ -2174,7 +2157,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    the bottom after the last bullet» – 32px stood between the «Stand» line and the panel's edge,
    on top of the panel's own 12px padding). */
 .rp-control-open { display: flex; flex-direction: column; }
-.rp-control-open-head { padding: 8px 12px 4px; font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.rp-control-open-head { padding: 8px 12px 4px; }
 /* (the open points are THE ListRow in its rail density, LISTS.8 – `.rp-control-step` is gone) */
 /* ⚠️ The rows ABOVE the scrolling body – the head, the strip, the band – keep the body's
    scrollbar lane (hill climb r21, 05.11.2026): the body reserves it on its right edge
@@ -2533,9 +2516,8 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .ip-launch-title { font: var(--fw-bold) var(--fs-3) var(--body); overflow-wrap: anywhere; overflow: hidden;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .ip-launch-sub { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Divera-alarm row: red kicker + pulse to read as the loud, fresh thing */
+/* Divera-alarm row: red kicker (.ip-launch-kicker = 02-base · .eyebrow-alarm) + pulse to read as the loud, fresh thing */
 .ip-launch.alarm { border-color: color-mix(in srgb, var(--red) 35%, var(--glass-edge)); }
-.ip-launch-kicker { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--red-strong); }
 .ip-launch-pulse { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
   background: var(--red-16); color: var(--red-strong); }
 .ip-launch-pulse svg { width: 16px; height: 16px; }

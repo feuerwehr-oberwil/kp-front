@@ -382,8 +382,9 @@
   /* THE eyebrow — the small uppercase label over a section (28.09.2026). It came in 11/700,
      12/800, 10.5/700 and .04–.1em of tracking across the sheets. Colour --ink-faint; where the
      colour CARRIES a meaning (the amber Sicherungstrupp head, a red/amber state head) that colour
-     stays and only the type follows. `font: var(--eyebrow); letter-spacing: var(--eyebrow-track);
-     text-transform: uppercase`. */
+     stays and only the type follows. A head wears the `.eyebrow` class (02-base: markup, a
+     module's `composes`, or a global rule's selector in its list). Typed out only where it cannot
+     compose: an override inside a media block or on a bare descendant element. */
   --eyebrow: 700 11px/1.3 var(--body);
   --eyebrow-track: .06em;
 

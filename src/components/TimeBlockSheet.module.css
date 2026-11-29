@@ -8,10 +8,7 @@
 
 .group { padding: 2px 0 var(--sp-2); }
 .groupSecond { border-top: 1px solid var(--border-soft); margin-top: 12px; padding-top: 12px; }
-.groupTitle {
-  margin: 0 0 8px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.groupTitle { composes: eyebrow from global; margin: 0 0 8px; }
 
 /* ONE STRETCH = ONE CARD: a head that says what it IS, a body that says when.
    The old shape put six controls of six different sizes on one line — two framed time fields, a

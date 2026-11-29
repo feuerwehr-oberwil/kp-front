@@ -351,7 +351,7 @@
 
 /* what the answer will cut, named before the press */
 .splitBox { margin: var(--sp-4) 0 0; padding: var(--sp-3); border-radius: var(--r-ctl); background: var(--fill-soft); }
-.splitBox h4 { margin: 0 0 var(--sp-2); font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.splitBox h4 { margin: 0 0 var(--sp-2); }
 .splitItem + .splitItem { margin-top: 8px; }
 .splitItem > b { font: var(--fw-bold) var(--fs-2) var(--mono); color: var(--ink); }
 /* the bar. Each piece keeps enough width for the clock reading that hangs under its left edge;

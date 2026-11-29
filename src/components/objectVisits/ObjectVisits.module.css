@@ -49,9 +49,8 @@
 
 /* ── section eyebrow + count ── */
 .sec {
-  display: flex; align-items: center; gap: 8px; margin: var(--sp-3) 4px 0;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+  composes: eyebrow from global;
+  display: flex; align-items: center; gap: 8px; margin: var(--sp-3) 4px 0; }
 .count {
   display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-xs);
   font: var(--fw-heavy) var(--fs-micro) var(--body); letter-spacing: 0; background: var(--ink-fill); color: var(--on-accent-ink);
@@ -125,7 +124,7 @@
 /* no hairlines between questions: the section card separates enough, the air does the rest */
 .ck { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); }
 .ck + .ck { padding-top: var(--sp-2); }
-.phase { padding: var(--sp-3) var(--sp-4) 0; font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.phase { composes: eyebrow from global; padding: var(--sp-3) var(--sp-4) 0; }
 .q { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font: var(--fw-medium) var(--fs-3)/1.35 var(--body); color: var(--ink); }
 .q :global(.ip-badge) { align-self: center; }
 .wide :global(.useg) { display: flex; width: 100%; flex-wrap: nowrap; }

@@ -6,8 +6,7 @@
 .sheet { width: min(92vw, 420px); max-width: 100%; display: grid; gap: var(--sp-2); padding: var(--sp-4) var(--sp-5); box-sizing: border-box; }
 /* the head, then ONE box of rows under it – on a phone that box is the sheet's scroller */
 .rows { display: grid; gap: var(--sp-2); }
-.head { display: flex; align-items: center; gap: 8px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.head { composes: eyebrow from global; display: flex; align-items: center; gap: 8px; }
 .x { margin-left: auto; flex: none; }
 /* the Objekt row is THE list row with the rail row's corner and inset (13-incident · .list-card-rail
    > .list-row): its hover/press fill reaches 8px into the sheet's padding, so the glyph and the

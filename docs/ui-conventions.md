@@ -857,11 +857,14 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     for surfaces, so a sheet never out-shouts the page it opens over; a card head (Ebenen)
     is that sheet title without a leading glyph. A **field label** is
     `--field-label` (700/12.5, `--fs-1`) in `--ink-dim`, sentence case. (3) An **eyebrow**, the small
-    uppercase label over a section or a menu group, is `font: var(--eyebrow); letter-spacing:
-    var(--eyebrow-track); text-transform: uppercase` in `--ink-faint` (section heads such as
-    `.lgroup`, `.sym-ghead`). When the colour carries a
-    meaning (the amber Sicherungstrupp head, the red alarm kicker, a head that inherits its tone),
-    it keeps that colour and only takes the type. Badges, state words in a row, brand wordmarks
+    uppercase label over a section or a menu group, is THE `.eyebrow` class (02-base: `--eyebrow`
+    type, `--eyebrow-track`, uppercase, `--ink-faint`) – in markup, as a module's
+    `composes: eyebrow from global`, or as a global rule's selector in its list (section heads such
+    as `.lgroup`, `.sym-ghead`). Never the four declarations typed out again: they had drifted to
+    11/800 (the Rapport's «Legende») and a 1.2 leading (the alarm heads). When the colour carries a
+    meaning (the amber Sicherungstrupp head, a head that inherits its tone), it keeps that colour
+    and only takes the type; the red alarm kicker is `.eyebrow-alarm`. A row-state caption (the
+    Trupp clock's «SEIT KONTAKT», `.trowSub`) is not an eyebrow. Badges, state words in a row, brand wordmarks
     and the Kroki paper facsimile are not eyebrows. (4) A **warning inside a form** is THE global
     `.form-warn` (13-incident, 29.09.2026; lifted from the Trupp form): a rounded `--r-sm` box, ink
     text 13/700, the leading glyph in the tone over a 10% tint of it — `--warn-tone` red by

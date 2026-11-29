@@ -39,7 +39,7 @@
    and a 22px glyph of its own); this only places it */
 .dw-warn { margin: 0 0 var(--sp-3); }
 .dw-sec { margin-bottom: var(--sp-3); }
-.dw-sec h3 { margin: 0 0 var(--sp-2); font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.dw-sec h3 { margin: 0 0 var(--sp-2); }
 .dw-sec ul { margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); list-style: none; }
 .dw-sec li { display: flex; align-items: center; gap: var(--sp-2); min-height: 28px; font-size: var(--fs-2); line-height: 1.35; color: var(--ink); font-weight: var(--fw-bold); }
 .dw-sec li .i { width: 16px; height: 16px; flex: none; color: var(--ink-dim); stroke-width: 2.4; }

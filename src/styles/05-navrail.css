@@ -280,9 +280,8 @@ html.rail-dragging .layers-card { transition: none; }
    button's edge. */
 .lc-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 4px 2px; }
 .lc-quick > button { min-width: 0; padding: 0 var(--sp-1); white-space: normal; line-height: 1.1; }
-/* a section head is an EYEBROW (29.09.2026, K9 — docs/ui-conventions.md · Fields, titles, eyebrows) */
-.lgroup { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-  padding: 16px 8px 8px; }
+/* a section head is an EYEBROW (29.09.2026, K9): its type is 02-base · .eyebrow */
+.lgroup { padding: 16px 8px 8px; }
 /* the map's credits at the panel's foot – a footnote, not a control: the quietest text in the dock */
 .lc-credits { margin: 0; padding: 16px 8px 4px; font-size: var(--fs-micro); line-height: 1.4; color: var(--ink-faint); }
 /* Basiskarte tiles — one row for a one-of-three choice. auto-fit so a deployment with a

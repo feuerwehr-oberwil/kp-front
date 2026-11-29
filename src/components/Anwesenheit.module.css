@@ -255,7 +255,7 @@ button.ort:active .ortChip, button.ort[data-popup-open] .ortChip { background-im
 /* Zeitraum control — the first of the head's tiles on every device (zoom is no search, pick 2A; its
    word folds with the tiles) */
 .horizon { flex: none; display: flex; align-items: center; gap: var(--sp-2); }
-.horizonLabel { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.horizonLabel { composes: eyebrow from global; }
 /* the hours and «bis 18:01» – side by side; folded, the end's compact «–18:01» UNDER the hours (a
    folded tile's word under its glyph): the end stays on screen and the block keeps its width (Sol
    review 2, PR #702 – «bis 18:01» there was 8px wider, and 820 has none to give) */

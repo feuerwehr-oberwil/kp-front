@@ -55,10 +55,7 @@
 .login-name { font-size: var(--fs-3); font-weight: var(--fw-bold); letter-spacing: .15em; text-transform: uppercase; color: var(--ink); line-height: 1; }
 .login-sub { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: .01em; color: var(--ink-faint); margin-top: var(--sp-1); }
 
-.login-hint {
-  margin-bottom: calc(-1 * var(--sp-2));
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.login-hint { margin-bottom: calc(-1 * var(--sp-2)); }
 .login-state { display: flex; align-items: center; justify-content: center; gap: 8px;
   padding: var(--sp-6) 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-faint); text-align: center; }
 /* the roster-failed state is THE form warning (`.form-warn`, red: nothing to sign in to) with its

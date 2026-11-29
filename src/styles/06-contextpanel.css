@@ -237,10 +237,7 @@
    sign-off note, 25.11.2026). */
 .ctx-gps-twin { margin: 4px 0 8px; }
 .ctx-gps-twin .form-warn-act { flex: 1 0 100%; min-height: var(--tap); }
-.ctx-section-label {
-  display: block; margin-bottom: 8px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.ctx-section-label { display: block; margin-bottom: 8px; }
 
 /* Preset / read-only detail fields render as plain .field rows (label left, control right) — the
    SAME row as the Darstellung steppers above, so a «Typ» sits identically to a «Luftrichtung». Their
@@ -417,10 +414,7 @@
 .combo-empty { padding: 8px 12px; font-size: var(--fs-1); color: var(--ink-faint); }
 .combo-group { list-style: none; }
 .combo-group > ul { list-style: none; margin: 0; padding: 0; }
-.combo-group-head {
-  padding: 8px 8px 4px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.combo-group-head { padding: 8px 8px 4px; }
 .combo-group + .combo-group .combo-group-head { border-top: 1px solid var(--border-soft); margin-top: 2px; }
 
 /* read-only ADR hazard readout (UN-Nr → substance/hazard data on the Gefahrentafel) */
