@@ -275,6 +275,14 @@ function chromeBoxes(container: HTMLElement): LabelBox[] {
   })
 }
 
+/** The chrome's boxes as one string, in page px – what workspace/MapStage watches between the
+ *  Karte's renders, so the walls above follow a chrome that moved without the map rendering. */
+export function chromeKey(): string {
+  return [...document.querySelectorAll<HTMLElement>(CHROME_SELECTOR)]
+    .map((el) => { const r = el.getBoundingClientRect(); return `${r.left},${r.top},${r.width},${r.height}` })
+    .join('|')
+}
+
 /** Same plain data: arrays, plain objects, Maps and Sets by content, anything else (a function, a
  *  class instance) by identity. MapView rebuilds its derived scene members (`lineDecor`,
  *  `drawLabels`, `teamLines` …) on every render, so identity alone would never match. */

@@ -2,10 +2,10 @@
 // dot/pill, Form, Notiz, Foto, Symbol) and the selected entity's grips. MapMarkers renders one per
 // visible entity and keeps the gesture machinery (hold-drag, the pile fan, rotor/transform drags,
 // the note editor's focus recipe); this file only draws and forwards presses to it.
-// Not `React.memo`'d: the press and grip handlers close over the layer's live state, so they are
-// new on every render of MapMarkers.
+// A `memo` since 29.11.2026: MapMarkers hands it steady handlers and only this entity's facts, so
+// a Trupp edit, a selection or another device's Meldung no longer redraws every marker.
 
-import { useEffect, useRef } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import { Marker } from 'react-map-gl/maplibre'
 import type { Marker as MlMarker } from 'maplibre-gl'
 import type { Entity, LngLat } from '../types'
@@ -18,7 +18,8 @@ import { beginSheetPeek, endSheetPeek } from '../lib/sheetPeek'
 import { LockChip } from './LockChip'
 import { NoteField } from './NoteField'
 import { TwinTeamPill } from './TwinTeamPill'
-import { truppMarkerTone } from '../lib/truppLines'
+import type { LineTone, TeamLineBadge } from '../lib/truppLines'
+import { sameProps } from '../lib/steadyProps'
 import { SHAPE_AXIS_GRIPS, SHAPE_TWO_POINT, ShapeGlyph, rotationGripOffPx, shapeAspect } from '../lib/shapes'
 import { DEFAULT_INK } from '../lib/lineStyle'
 import { vehicleSymbolSvg } from '../lib/useVehiclePositions'
@@ -29,29 +30,48 @@ import { symbolCaptionText, symbolOriginText, isMeasuredSymbol } from '../lib/sy
 import { softHyphenateText } from '../lib/symbolWrap'
 import { markerZ } from '../lib/labelPass'
 import { noteScale, noteWPx } from '../lib/notes'
-import { groundPxPerM, groundShapePx, shapeSizeM, SHAPE_DOT_BELOW_PX, symPx, isRotatableSym, isVehicleSym, teamDockAnchor, TEAM_DOT_PX, TEAM_PILL_CAP_PX } from '../lib/mapView'
-import { dockRingPx, type dockSlots } from '../lib/docking'
+import { groundPxPerM, groundShapePx, shapeSizeM, SHAPE_DOT_BELOW_PX, symPx, isRotatableSym, isVehicleSym, TEAM_DOT_PX, TEAM_PILL_CAP_PX } from '../lib/mapView'
+import { dockRingPx, dockSlotOffset } from '../lib/docking'
 import type { MapMarkersProps } from './MapMarkers'
 
 /** Which grip a shape/symbol transform drag started on (MapMarkers · shapeDown). */
 export type ShapeGripMode = 'rotate' | 'resize' | 'width' | 'rotate2' | 'cage' | 'endA' | 'endB'
 
 type EntityMarkerProps = Pick<MapMarkersProps,
-  'entities' | 'byName' | 'selectedId' | 'zoom' | 'suppressedLabels' | 'draggable' | 'project' | 'unproject'
+  'byName' | 'zoom' | 'draggable' | 'project' | 'unproject'
   | 'onSelect' | 'onDeselect' | 'onDelete' | 'onRotate' | 'onShapeTransform' | 'onUnlockShape' | 'onNoteEdit' | 'trupps' | 'onShowTrupp'
   | 'onTeamTrupp' | 'onTeamNewTrupp' | 'onTeamMark' | 'onTeamRename' | 'onTeamClearTrail' | 'onTeamRemoveWithTrail'
-  | 'hiddenTrails' | 'onToggleTrail' | 'teamLines' | 'onTeamUnlink' | 'onTeamUndock' | 'truppSeverities'>
-  & Required<Pick<MapMarkersProps, 'groupSelectedIds' | 'networkEntityIds' | 'bearing' | 'symMul' | 'captionMode' | 'readOnly' | 'editNoteId'>> & {
+  | 'onToggleTrail' | 'onTeamUnlink' | 'onTeamUndock'>
+  & Required<Pick<MapMarkersProps, 'bearing' | 'symMul' | 'captionMode' | 'readOnly'>> & {
   e: Entity
+  // ⚠️ What the layer knows about the WHOLE map arrives here already narrowed to this one entity
+  // (a flag, a tone, its host) – a list or a map would change for every marker whenever any one
+  // entry changes, and the memo (see `EntityMarker`) would render them all again.
+  /** the selected entity, one of a Mehrfach group, in the relationship network's halo */
+  selected: boolean
+  groupSelected: boolean
+  network: boolean
+  /** its note is in inline text edit (MapMarkers · editNoteId) */
+  editingNote: boolean
+  /** the label pass hid its Trupp name / its caption (MapView · lib/labelPass: `team:` / `cap:`) */
+  nameSuppressed: boolean
+  capSuppressed: boolean
+  /** a Trupp marker: its Trupp is out, its alarm tier (lib/truppLines · truppMarkerTone), the
+   *  Leitung it works (MapView · teamLineBadges), and this device shows its trail */
+  raus: boolean
+  tone: LineTone
+  badge?: TeamLineBadge
+  trailShown: boolean
   /** this marker's offset while its pile is fanned open — and the hairline back to where it
    *  actually is, which is why nothing here is a lie the operator has to remember */
   spoke?: { dx: number; dy: number }
-  /** the entity a hold-drag is moving, and the one the finger actually holds (they differ when a
+  /** a hold-drag is moving this entity, and the finger actually holds it (the two differ when a
    *  docked Trupp marker drags its host — see MapMarkers · pressMarker) */
-  draggingId: string | null
-  grabbedId: string | null
-  /** the docking slots for the whole layer (lib/docking) */
-  dockedSlots: ReturnType<typeof dockSlots>
+  dragging: boolean
+  grabbed: boolean
+  /** a docked Trupp marker's host and its slot there (lib/docking · teamDockHost, dockSlots) */
+  dockHost: Entity | null
+  dockSlot: number
   /** the MapLibre Marker this entity hangs on – a held marker is moved through it (lib/useHeldMarker) */
   markerRef: (m: MlMarker | null) => void
   /** a press on the marker body: tap selects, hold/drag moves (MapMarkers · pressMarker) */
@@ -72,7 +92,7 @@ type EntityMarkerProps = Pick<MapMarkersProps,
   noteEnd: (id: string) => void
   /** a Trupp marker's rename, opened by its pen OR a double tap (MapMarkers · namedDoubleTap) */
   renaming: boolean
-  onRenaming: (on: boolean) => void
+  onRenaming: (id: string, on: boolean) => void
 }
 
 // A transform handle (rotate / resize) whose drag is bound with NATIVE pointer listeners that
@@ -146,14 +166,16 @@ function DockTether({ dx, dy, ringPx, color, raus, capPx }: { dx: number; dy: nu
   )
 }
 
-/** One entity's marker on the Lage map — see the file head. */
-export function EntityMarker({
-  e, entities, byName, selectedId, groupSelectedIds, networkEntityIds, zoom, bearing, symMul, captionMode, suppressedLabels,
-  readOnly, draggable, editNoteId, project, unproject, spoke, draggingId, grabbedId, dockedSlots, markerRef, onPress,
+/** One entity's marker on the Lage map — see the file head. A memo: it renders for ITS props, and
+ *  MapMarkers hands it steady handlers (lib/useSteadyFns) and per-entity facts. `badge` is compared
+ *  by its fields – MapView rebuilds the Leitung badges on every render. */
+export const EntityMarker = memo(function EntityMarker({
+  e, byName, selected, groupSelected, network, zoom, bearing, symMul, captionMode, nameSuppressed, capSuppressed,
+  readOnly, draggable, editingNote, project, unproject, spoke, dragging, grabbed, dockHost, dockSlot, markerRef, onPress,
   rotDown, rotMove, rotUp, shapeDown, shapeMove, shapeUp, focusNote, focusTeam, noteChange, noteBlur, noteKeyDown, noteDone, noteEnd,
   onSelect, onDeselect, onDelete, onRotate, onShapeTransform, onUnlockShape, onNoteEdit, trupps, onShowTrupp, onTeamTrupp, onTeamNewTrupp,
-  onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, hiddenTrails, onToggleTrail, teamLines, onTeamUnlink,
-  onTeamUndock, truppSeverities, renaming, onRenaming,
+  onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, onToggleTrail, raus, tone, badge, trailShown, onTeamUnlink,
+  onTeamUndock, renaming, onRenaming,
 }: EntityMarkerProps) {
   // the glyph's on-screen pixel size — drives the selection halo + handle ring so
   // they sit a fixed distance OUTSIDE the glyph at any zoom (small glyphs push the
@@ -169,14 +191,14 @@ export function EntityMarker({
   const shpW = e.kind === 'shape' ? groundShapePx(shapeM, e.coord[1], zoom) : 0
   const shpH = e.kind === 'shape' ? shpW * shapeAspect(e.shape ?? 'square', e.aspect) : 0
   const shapeDot = e.kind === 'shape' && Math.max(shpW, shpH) < SHAPE_DOT_BELOW_PX
-    && !(selectedId === e.id && !e.locked && onShapeTransform)
+    && !(selected && !e.locked && onShapeTransform)
   const gpx = shapeDot ? 28 : e.kind === 'shape' ? Math.max(shpW, shpH)
     : e.kind === 'note' || e.kind === 'photo' || e.kind === 'team' ? 56
     : symPx(e.kind, e.coord[1], zoom, symMul)
   // Selected, multi-selected or mid-drag — the three states that mean «this one, now».
   // They share the halo AND the raised stacking: tapping a symbol that sits under another
   // one has to bring it out, or the panel opens for something the operator cannot see.
-  const raised = selectedId === e.id || groupSelectedIds.includes(e.id) || (draggingId === e.id && grabbedId === e.id)
+  const raised = selected || groupSelected || (dragging && grabbed)
   // ⚠️ A Trupp marker is a STRIP — [dot][gap][name] — and centring the whole strip put half
   // the NAME's width between the dot and the point it states: the dot stood off its own
   // Trupp, and jumped sideways the moment the label pass dropped the name (a symbol dragged
@@ -200,7 +222,10 @@ export function EntityMarker({
   // the moment the bond is let go.
   // ⚠️ …but NOT while it is being dragged: a marker in the hand follows the finger, or the
   // gesture that undocks it would draw nothing at all until the drop.
-  const dockAnchor = draggingId === e.id ? null : teamDockAnchor(e, entities, dockedSlots, zoom, symMul)
+  const dockAnchor = dragging || !dockHost ? null : (() => {
+    const hostPx = symPx(dockHost.kind, dockHost.coord[1], zoom, symMul)
+    return { host: dockHost, hostPx, ...dockSlotOffset(hostPx, dockSlot) }
+  })()
   const at = dockAnchor?.host.coord ?? e.coord
   /** Where a docked marker is drawn, as a coordinate (null = not docked: it stands on its own).
    *  Two acts start from it instead of the stored point under it – the two are up to one dock
@@ -219,7 +244,7 @@ export function EntityMarker({
     latitude={at[1]}
     anchor={teamStrip ? 'left' : 'center'}
     offset={teamStrip
-      ? [(selectedId === e.id ? -TEAM_PILL_CAP_PX : -TEAM_DOT_PX / 2) + (dockAnchor?.dx ?? 0), dockAnchor?.dy ?? 0]
+      ? [(selected ? -TEAM_PILL_CAP_PX : -TEAM_DOT_PX / 2) + (dockAnchor?.dx ?? 0), dockAnchor?.dy ?? 0]
       : undefined}
     style={{ zIndex: z, ...(lockedShape ? { pointerEvents: 'none' as const } : null) }}
     draggable={false}
@@ -232,14 +257,14 @@ export function EntityMarker({
       // different things, and only the drag should change the cursor (see .marker.dragging).
       // `marker-shape` takes the square touch pad off a Form: its hit area follows its own
       // box, per axis and turning with it (03-map.css · .shape-glyph::before).
-      className={`marker${e.kind === 'note' ? ' marker-note' : ''}${e.kind === 'shape' ? ' marker-shape' : ''}${networkEntityIds.includes(e.id) ? ' network' : ''}${draggingId === e.id ? ' dragging' : ''}${spoke ? ' fanned' : ''} ${raised ? 'sel' : ''}`}
+      className={`marker${e.kind === 'note' ? ' marker-note' : ''}${e.kind === 'shape' ? ' marker-shape' : ''}${network ? ' network' : ''}${dragging ? ' dragging' : ''}${spoke ? ' fanned' : ''} ${raised ? 'sel' : ''}`}
       // the ↶ / ↷ ring finds the object it named by this (lib/undoFlash · ringStepObject)
       data-object-id={e.id}
       style={{ ['--gpx' as string]: `${gpx}px`, ...(spoke ? { ['--fan-dx' as string]: `${spoke.dx}px`, ['--fan-dy' as string]: `${spoke.dy}px` } : null) }}
       // Tap selects; press-and-hold (touch) / press-and-drag (mouse) moves. A quick flick stays
       // a map pan/zoom. Not while editing a note's text (the input owns the pointer).
       // canDrag gates the MOVE only — tap-to-select still works in every tool. See useHoldToDrag.
-      onPointerDown={!(e.kind === 'note' && editNoteId === e.id) && !lockedShape
+      onPointerDown={!(e.kind === 'note' && editingNote) && !lockedShape
         ? (ev) => onPress(ev, e, dockShownAt)
         : undefined}
     >
@@ -254,8 +279,8 @@ export function EntityMarker({
       )}
       {dockAnchor && (
         <DockTether dx={dockAnchor.dx} dy={dockAnchor.dy} ringPx={dockRingPx(dockAnchor.hostPx)}
-          color={shownTeamColor(e.color)} raus={!!e.truppId && !!trupps?.some((t) => t.id === e.truppId && t.status === 'raus')}
-          capPx={selectedId === e.id ? TEAM_PILL_CAP_PX : TEAM_DOT_PX / 2} />
+          color={shownTeamColor(e.color)} raus={raus}
+          capPx={selected ? TEAM_PILL_CAP_PX : TEAM_DOT_PX / 2} />
       )}
       {/* ⚠️ …and never on a FORM (02.09.). A Form is selected to be worked on with its own
           precise grips — the ends, the two axes, the cage — and a 104px ring around a
@@ -263,33 +288,25 @@ export function EntityMarker({
           ground they sit on. Its selection is the grips plus the bar. `note` and `team`
           have always been out for the same reason: they carry their own selected chrome. */}
       {raised && e.kind !== 'note' && e.kind !== 'team' && e.kind !== 'shape' && <div className="sel-halo" />}
-      {networkEntityIds.includes(e.id) && selectedId !== e.id && <div className="network-halo" />}
+      {network && !selected && <div className="network-halo" />}
       {e.kind === 'team' ? (() => {
         // resting: a compact team-coloured dot + name (low map clutter); selected: the
         // full pill (the plan board's resource chip, shared wb-resource CSS) with the
-        // timestamp. A Trupp marked «raus» on the Atemschutz board dims here too.
-        const isRaus = !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && t.status === 'raus')
+        // timestamp. A Trupp marked «raus» on the Atemschutz board dims here too (`raus`).
+        // `badge` = the Leitung this Trupp works, `tone` = its own alarm tier (see the props).
         const teamCol = shownTeamColor(e.color)
-        // The Leitung this Trupp works (MapView · teamLineBadges): its ink and, where the
-        // hose actually ends here, a coupling. ⚠️ Name only, no Leitung number (11.10.2026,
-        // owner — the Gebäude chip's look): the hose's end tag says which Leitung. Absent
-        // badge = the marker it always was.
-        const badge = teamLines?.get(e.id)
-        // …and the Trupp's own alarm tier, on the marker itself (lib/truppLines · truppMarkerTone):
-        // a Trupp in Notfall or überfällig reads as alarm here even when it is on no hose.
-        const tone = truppMarkerTone(e.truppId, trupps, truppSeverities)
         const toneCls = tone === 'warn' || tone === 'crit' ? ` tone-${tone}` : ''
-        if (selectedId !== e.id) {
+        if (!selected) {
           // the pass could not fit the name without covering something that outranks it:
           // the coloured dot stays (a Trupp is always visible AS a Trupp), and the ink dot
           // says a name is there. One tap on the marker brings it back — a selected object
           // is exempt from suppression.
-          const nameHidden = !!e.label && !!suppressedLabels?.has(`team:${e.id}`)
+          const nameHidden = !!e.label && nameSuppressed
           // the inner spans carry an out Trupp's done dim, so the plates under them stay
           // opaque (09-whiteboard · .team-dot.raus)
           return (
             <>
-              <span className={`team-dot ${isRaus ? 'raus' : ''}${badge ? ' joined' : ''}${toneCls}`}
+              <span className={`team-dot ${raus ? 'raus' : ''}${badge ? ' joined' : ''}${toneCls}`}
                 style={{ '--team': teamCol, ...(badge ? { '--line': badge.color } : null) } as React.CSSProperties}>
                 <i />
                 {!nameHidden && <b><span>{e.label}</span></b>}
@@ -313,11 +330,11 @@ export function EntityMarker({
         return (
           <TwinTeamPill
             name={e.label ?? ''} time={e.t} color={teamCol}
-            raus={isRaus} truppId={e.truppId} floor={e.floor} tone={tone}
+            raus={raus} truppId={e.truppId} floor={e.floor} tone={tone}
             trailCount={e.trail?.length ?? 0}
-            trailShown={!hiddenTrails?.has(e.id)} trupps={trupps ?? []}
+            trailShown={trailShown} trupps={trupps ?? []}
             line={badge}
-            renameRef={focusTeam} renaming={renaming} onRenaming={onRenaming} onClose={onDeselect}
+            renameRef={focusTeam} renaming={renaming} onRenaming={(on) => onRenaming(e.id, on)} onClose={onDeselect}
             acts={draggable ? {
               rename: onTeamRename && ((name) => onTeamRename(e.id, name)),
               pick: onTeamTrupp && ((truppId) => onTeamTrupp(e.id, truppId)),
@@ -379,7 +396,7 @@ export function EntityMarker({
           fontSize: notePx, width: noteWPx(e.noteW),
           ...(e.color ? (e.notePlain ? { color: e.color } : { '--note-tint': e.color }) : null),
         } as React.CSSProperties
-        return editNoteId === e.id ? (
+        return editingNote ? (
           <NoteField
             className={cls('note-pill note-pill-input')}
             ref={focusNote}
@@ -453,7 +470,7 @@ export function EntityMarker({
         const capText = symbolCaptionText(e, captionMode)
         // …and the vehicle's Herkunft, the box's grey last line: booked with it (one box, one key)
         const origin = symbolOriginText(e, captionMode)
-        const capHidden = !!(capText || origin) && !!suppressedLabels?.has(`cap:${e.id}`)
+        const capHidden = !!(capText || origin) && capSuppressed
         // the vehicle glyph rotates its body internally, so the chip must NOT also rotate;
         // every other symbol (incl. a composite body) applies its stored rotation to the chip.
         return (
@@ -490,7 +507,7 @@ export function EntityMarker({
           anybody. The body still moves by hold-drag, and double-tap stays the desktop
           shortcut into inline edit. */}
       {/* ✓ Fertig — box mode only, where Enter no longer commits */}
-      {e.kind === 'note' && editNoteId === e.id && (
+      {e.kind === 'note' && editingNote && (
         <button
           className="note-done"
           title={appConfig.copy.notes.done}
@@ -504,7 +521,7 @@ export function EntityMarker({
       {/* Rotation is for live VEHICLES (a truck faces somewhere). A person dot carries no
           heading, so a rotate handle on it would invite orienting a fact that has no
           orientation. */}
-      {selectedId === e.id && e.live && e.kind !== 'person' && onRotate && (
+      {selected && e.live && e.kind !== 'person' && onRotate && (
         <TransformHandle
           className="handle marker-rotate"
           icon="rotate"
@@ -514,7 +531,7 @@ export function EntityMarker({
           onEnd={rotUp}
         />
       )}
-      {selectedId === e.id && e.kind === 'shape' && !e.locked && onShapeTransform && (() => {
+      {selected && e.kind === 'shape' && !e.locked && onShapeTransform && (() => {
         // rotor rotates with the shape so the handles stay attached to it: a tethered
         // knob (top) for rotation, a corner grip for resize. The CSS anchors assume a
         // SQUARE --hbox; a stretched shape overrides them inline so the knob rides the
@@ -594,7 +611,7 @@ export function EntityMarker({
         </div>
         )
       })()}
-      {selectedId === e.id && isRotatableSym(e) && !compositeSpec(e.symbol) && onShapeTransform && (
+      {selected && isRotatableSym(e) && !compositeSpec(e.symbol) && onShapeTransform && (
         // directional symbol: rotate-only handle (no resize — symbols keep their
         // real-world scale). Tethered knob rotates with the symbol.
         <div className="shape-rotor" style={{ transform: `rotate(${(e.rotation ?? 0) - bearing}deg)` }}>
@@ -609,7 +626,7 @@ export function EntityMarker({
           />
         </div>
       )}
-      {selectedId === e.id && !!compositeSpec(e.symbol) && onShapeTransform && (
+      {selected && !!compositeSpec(e.symbol) && onShapeTransform && (
         // composite (Grosslüfter / Drehleiter / Hubretter): TWO tethered rotors — a short blue
         // knob aims the vehicle body, a longer amber knob aims the part (fan / ladder / boom).
         // Each rotor rotates with its own part (− bearing) so the handles stay attached as the
@@ -639,7 +656,7 @@ export function EntityMarker({
           </div>
         </>
       )}
-      {selectedId === e.id && isHubretter(e.symbol) && onShapeTransform && (() => {
+      {selected && isHubretter(e.symbol) && onShapeTransform && (() => {
         // Hubretter cage tip: ONE handle at the boom end. Dragging it sets both the boom bearing
         // (rotation2) and the reach (reachM). Positioned at the tip = centre + reach·(bearing).
         const rad = (((e.rotation2 ?? 0) - bearing) * Math.PI) / 180
@@ -662,4 +679,4 @@ export function EntityMarker({
     </div>
   </Marker>
   )
-}
+}, (prev, next) => sameProps(prev, next, ['badge']))

@@ -79,6 +79,10 @@ export interface MapViewBaseProps {
   /** the quiet Einsatzort ring at `initialCenter` — off where the centre is no incident's place
    *  («Karte & Objekte»: just where the station view opens) */
   showOrigin?: boolean
+  /** steps when the map must render with none of its own props changed (workspace/MapStage ·
+   *  FreezableMapView): the floating chrome moved – the label pass walls its labels off it – or the
+   *  map came back from frozen. Unread: a new value only renders the map again. */
+  renderTick?: number
 }
 
 /** The Einsatz's Lage on the map: placed objects and Trupps, drawings and drafts, selection and

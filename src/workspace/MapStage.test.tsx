@@ -23,6 +23,23 @@ const inert = (): unknown => new Proxy(() => undefined, {
 const withInert = <T,>(given: Partial<T>): T => new Proxy(given, {
   get: (t, k) => (k in t ? t[k as keyof typeof t] : inert()),
 }) as T
+/** …and one that hands out the SAME stub for a name every time it is read – a workspace whose
+ *  inputs did not change between two commits */
+const steadyInert = (): unknown => {
+  const kids = new Map<PropertyKey, unknown>()
+  return new Proxy(() => undefined, {
+    get: (_, k) => {
+      if (k === 'then' || typeof k === 'symbol') return undefined
+      if (!kids.has(k)) kids.set(k, steadyInert())
+      return kids.get(k)
+    },
+    apply: () => undefined,
+  })
+}
+const withSteadyInert = <T,>(given: Partial<T>): T => {
+  const stubs = steadyInert() as Record<PropertyKey, unknown>
+  return new Proxy(given, { get: (t, k) => (k in t ? t[k as keyof typeof t] : stubs[k]) }) as T
+}
 
 const host: Entity = { id: 'v1', kind: 'vehicle', layer: 'l', coord: [7.5, 47.5], label: 'TLF' } as Entity
 const marker: Entity = { id: 'm1', kind: 'team', layer: 'l', coord: [7.5, 47.5], label: 'Trupp 1', dockedTo: 'v1' }
@@ -86,5 +103,42 @@ describe('MapStage — the frozen map', () => {
     expect(seen.renders).toBe(4)
     r.rerender(<Stage mode="map" planTwins={false} n={7} />)
     expect(seen.renders).toBe(5)
+  })
+})
+
+// The visible Karte renders for what it shows, not for every workspace commit (FreezableMapView ·
+// lib/steadyProps): the ~45 closures MapStage writes per render reach MapView as steady wrappers.
+describe('MapStage — the live map', () => {
+  const mapRef = { current: null }
+  const stage = (tacticalLocked: boolean) => withSteadyInert<MapStageProps>({
+    sym: { ready: true } as MapStageProps['sym'], guarded: (_s, node) => <>{node}</>,
+    store: { doc: { entities: [], drawings: [] } } as unknown as MapStageProps['store'], trails: [], mode: 'map', planTwins: false, mapRef, tacticalLocked,
+  })
+
+  it('a commit that changes nothing on it renders nothing; a handler that comes or goes does', () => {
+    const open = stage(false), locked = stage(true)
+    function Stage({ props }: { props: MapStageProps; n: number }) { return MapStage(props) }
+    seen.renders = 0
+    const r = render(<Stage props={open} n={0} />)
+    r.rerender(<Stage props={open} n={1} />)
+    r.rerender(<Stage props={open} n={2} />)
+    expect(seen.renders).toBe(1)
+    // the lock takes the writers away (`onNoteEdit` and the rest turn undefined): the map must hear it
+    r.rerender(<Stage props={locked} n={3} />)
+    expect(seen.renders).toBe(2)
+    expect((seen.props as ComponentProps<typeof MapView> | null)?.onNoteEdit).toBeUndefined()
+  })
+
+  it('a steady handler calls the latest one', () => {
+    const setNotePanelId = vi.fn()
+    const props = withSteadyInert<MapStageProps>({
+      sym: { ready: true } as MapStageProps['sym'], guarded: (_s, node) => <>{node}</>,
+      store: { doc: { entities: [], drawings: [] } } as unknown as MapStageProps['store'], trails: [], mode: 'map', planTwins: false, mapRef, tacticalLocked: false,
+      setNotePanelId,
+    })
+    function Stage() { return MapStage(props) }
+    render(<Stage />)
+    act(() => { (seen.props as ComponentProps<typeof MapView> | null)?.onNotePanel?.('n1') })
+    expect(setNotePanelId).toHaveBeenCalledWith('n1')
   })
 })

@@ -62,7 +62,7 @@ import { fillTemplate } from '../lib/format'
 import { OpenPill } from './OpenPill'
 import { useIsPhone } from '../lib/useIsPhone'
 import { reportMapError } from '../lib/mapError'
-import { isTypingTarget } from '../lib/hotkeys'
+import { syncMapKeyboard, useMapKeyboardBackstop } from '../lib/mapKeyboard'
 import { QuietAttributionControl } from './MapAttribution'
 import { GeorefCheckOutline, GeorefMapLoupe, GeorefMapMarks } from './GeorefMapLayer'
 import { georefDispatch, georefPhoneTargetPoint, georefTapOnMarker, georefWantsMap, registerGeorefPhoneTarget, useGeorefMapTap, useGeorefMode } from '../lib/georefMode'
@@ -127,15 +127,6 @@ const PAN_CLICK_TAIL_MS = 350
 /** The farthest MapLibre's default pan inertia carries the map after a release, px (≈ 1307,
  *  rounded up) – part of the margin a marked line's glyphs are kept in (markerPointsAlong). */
 const PAN_INERTIA_PX = 1400
-/** Keep MapLibre's own KeyboardHandler off while a text field owns focus — the map must not
- *  zoom/pan on a «+», «-» or an arrow that is being TYPED. Idempotent, so it is safe to call
- *  from a focus event and from every render (see the two effects that use it). */
-function syncMapKeyboard(map: MlMap | null): void {
-  if (!map?.keyboard) return
-  if (isTypingTarget(document.activeElement)) map.keyboard.disable()
-  else map.keyboard.enable()
-}
-
 // The arrowhead of the line being EDITED, painted again as a DOM marker ABOVE its node pads
 // (round 14.11.2026 #8). The canvas head (`l-draw-arrow`) lies under every DOM marker, so the
 // selected line's «Anschluss frei» disc and its end node still hid the spitze while the line was
@@ -419,9 +410,9 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   }, [mapReady])
   // …and once per render as the backstop, because a focused element that is simply REMOVED fires
   // no focusout in Chrome — the guest-name input does exactly that, and without this the handler
-  // would stay off for the rest of the session. Every such removal is a render, so this reopens
-  // it; enable/disable are idempotent, so running it every render costs nothing.
-  useEffect(() => { syncMapKeyboard(mapInst.current) })
+  // would stay off for the rest of the session (lib/mapKeyboard; workspace/MapStage runs it per
+  // workspace commit too, which this map no longer renders for).
+  useMapKeyboardBackstop(() => mapInst.current)
   // ── one finger zooms by the ONE rule of lib/tapDragZoom · oneFingerZoom, shared with the Plan
   // boards (sweep 27.10.2026 #8, owner: «I need it to work on the map, on the plans, and also on
   // the normal map in the peacetime view», and then: no one-finger zoom while a tap-to-place tool
@@ -702,17 +693,26 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     return [center[0] + (radiusM * Math.sin(dir)) / mPerLon, center[1] + (radiusM * Math.cos(dir)) / M_PER_DEG_LAT]
   }
 
-  const drawFC = useMemo(() => fc(drawings.filter((d) => Array.isArray(d.coords) && d.coords.length > 0).map((d) => {
-    // `truppTone` drives the Atemschutz halo below: '' unless a Trupp on this Leitung is due
-    // or überfällig. Resolved here (not per frame) so the paint expression stays a plain lookup.
+  // `truppTone` drives the Atemschutz halo below: '' unless a Trupp on this Leitung is due or
+  // überfällig. Resolved here (not per frame) so the paint expression stays a plain lookup – and
+  // as a KEY of the Leitungen in alarm (`id:tone,…`), so the whole s-draw GeoJSON is rebuilt and
+  // re-sent only when one of THEM changes, not on every Trupp edit (a contact, a pressure reading:
+  // KP phone, 29.11.2026 – every Trupp change re-sent every drawing to the worker).
+  const alarmTones = drawings.flatMap((d) => {
     const linked = d.kind === 'line' ? truppForLine(d, trupps ?? []) : undefined
     const tone = linked ? truppLineTone(linked, truppSeverities?.[linked.id] ?? 0) : 'idle'
-    // a Wand is drawn thicker than it is stored, over a light casing (lib/grundriss · WAND_MAP_PX)
-    const wand = d.kind === 'line' && d.role === 'wand'
-    const p = { id: d.id, color: d.color || DEFAULT_INK, width: wand ? WAND_MAP_PX.width : d.width || 4, wand, dashed: !!d.dashed, arrow: !!d.arrow, marker: d.marker || '', showDistance: !!d.showDistance, label: d.label || '', fillOpacity: d.fillOpacity ?? 0.14, hatch: !!d.hatch, networkDepth: relationship.depth.get(`line:${d.id}`) ?? -1, truppTone: tone === 'warn' || tone === 'crit' ? tone : '' }
-    if (d.kind === 'circle') return polyFeat(circleRing(d), p)
-    return d.kind === 'area' && d.coords.length >= 3 ? polyFeat(d.coords, p) : lineFeat(d.coords, p)
-  })), [drawings, trupps, truppSeverities, relationship])
+    return tone === 'warn' || tone === 'crit' ? [`${d.id}:${tone}`] : []
+  }).join(',')
+  const drawFC = useMemo(() => {
+    const tones = new globalThis.Map(alarmTones ? alarmTones.split(',').map((x) => { const i = x.lastIndexOf(':'); return [x.slice(0, i), x.slice(i + 1)] as const }) : [])
+    return fc(drawings.filter((d) => Array.isArray(d.coords) && d.coords.length > 0).map((d) => {
+      // a Wand is drawn thicker than it is stored, over a light casing (lib/grundriss · WAND_MAP_PX)
+      const wand = d.kind === 'line' && d.role === 'wand'
+      const p = { id: d.id, color: d.color || DEFAULT_INK, width: wand ? WAND_MAP_PX.width : d.width || 4, wand, dashed: !!d.dashed, arrow: !!d.arrow, marker: d.marker || '', showDistance: !!d.showDistance, label: d.label || '', fillOpacity: d.fillOpacity ?? 0.14, hatch: !!d.hatch, networkDepth: relationship.depth.get(`line:${d.id}`) ?? -1, truppTone: tones.get(d.id) ?? '' }
+      if (d.kind === 'circle') return polyFeat(circleRing(d), p)
+      return d.kind === 'area' && d.coords.length >= 3 ? polyFeat(d.coords, p) : lineFeat(d.coords, p)
+    }))
+  }, [drawings, alarmTones, relationship])
 
   // arrowheads: a Point per line carrying an `arrow` flag, placed at the LAST coord with
   // a `bearing` (endBearing) so the rotation looks geographically correct. Rendered by
