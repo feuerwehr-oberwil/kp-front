@@ -194,6 +194,7 @@ export function PlansSurface({
           // «Marker und Spur löschen» on a chip: arm the ghosting to write it already deleted
           onTrailDrop={tacticalLocked ? undefined : armTrailDrop}
           onChange={(next, opts) => { if (tacticalLocked) return; setBoard((b) => ({ ...b, [activePlanId]: next }), opts) }}
+          sheetNow={replayActive ? undefined : () => store.liveViews().board[activePlanId] ?? []}
           building={replayActive ? replayBuilding : building}
           floorPack={floorPack}
           sheetFloors={sheetFloors}

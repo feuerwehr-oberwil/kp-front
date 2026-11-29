@@ -176,6 +176,10 @@ interface Props {
   /** the one writer of this sheet's list. `gesture: false` = the board's own ↶/↷ restoring a
    *  snapshot, which places nothing (lib/useObjectStore · setBoard) */
   onChange: (next: BoardAnno[], opts?: { gesture?: boolean }) => void
+  /** this sheet's list as the store holds it NOW (lib/useObjectStore · liveViews) – a merge from
+   *  another device can be in it before it renders as `annos`. A drag's release lands on it
+   *  (`landDrag`); absent, on `annos`. */
+  sheetNow?: () => BoardAnno[]
   building: BuildingDoc | null
   /** the active object's floor pack – the PDF page each storey tile draws underneath, and the
    *  pack's shared map fit that places it (lib/floorPackBinding) */
@@ -446,7 +450,7 @@ function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAn
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, presentation, replay = false }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -1097,16 +1101,21 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
    *  device removed meanwhile is not brought back, a field it changed stays – the patch holds
    *  only the geometry). Hands back every anno the write touched AS STORED, for the audit row –
    *  the dragged ones and the Durchgänge it seated on a moved Wand (lib/grundriss · carryDoors),
-   *  so a row names what the sheet stores, not the last rendered frame. `null`: the gesture was
-   *  written already (the unmount below) – the caller writes and logs nothing more. */
+   *  so a row names what the sheet stores, not the last rendered frame; a removed one is not in
+   *  it, so it gets no row. `null`: the gesture was written already (the unmount below) – the
+   *  caller writes and logs nothing more.
+   *  ⚠️ «As it is now» is the STORE's sheet (`sheetNow`), not this render's: a removal that had
+   *  not rendered yet was written back from the stale props, with a board.move row (third review
+   *  of #904, 29.11.2026). */
   const landDrag = (): Readonly<Record<string, BoardAnno>> | null => {
     if (dragWritten.current) return null
     const shown = dragLive.current
     if (!shown) return {}
     dragLive.current = null
-    const next = annosAll.map((a) => withDragPatch(a, shown[a.id]))
+    const now = sheetNow?.() ?? annosAll
+    const next = now.map((a) => withDragPatch(a, shown[a.id]))
     // writeBoard carries the same doors again and finds them seated: a no-op
-    const seated = carryDoors(annosAll, next, tileAR)
+    const seated = carryDoors(now, next, tileAR)
     boardDoc.set(seated)
     setDragShown(null)
     return Object.fromEntries(seated.flatMap((a, i) => (shown[a.id] || a !== next[i] ? [[a.id, a]] : [])))
