@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { LngLat, MapCamera } from '../types'
-import { useLiveValue, type LiveValue } from './liveValue'
+import { liveValue, useLiveValue, type LiveValue } from './liveValue'
 
 // Coordinate picker, extracted from App's god component. Ephemeral state (never saved):
 // a one-shot crosshair that reads out LV95/WGS84 for a point on the map.
@@ -10,7 +10,9 @@ export type CoordMode = 'off' | 'aim' | 'set'
 export interface CoordPicker {
   mode: CoordMode
   setMode: (m: CoordMode) => void
-  aim: LngLat | null
+  /** where the crosshair is while aiming – a store, read by the read-out only (useCoordReadout) */
+  aim: LiveValue<LngLat | null>
+  /** MapView · onCursor: every pointer move while aiming. One identity for the picker's life. */
   setAim: (c: LngLat | null) => void
   picked: LngLat | null
   setPicked: (c: LngLat | null) => void
@@ -29,14 +31,18 @@ export interface CoordPicker {
  */
 export function useCoordPicker(createPickActive: boolean): CoordPicker {
   const [mode, setMode] = useState<CoordMode>('off')
-  const [aim, setAim] = useState<LngLat | null>(null)
+  // ⚠️ A store and not state (KP phone, 29.11.2026): the aim moves with every pointer or finger
+  // move, and as state of the workspace that hosts this hook it rendered all of IncidentWorkspace
+  // per move. Only the read-out's leaf subscribes.
+  const [aim] = useState(() => liveValue<LngLat | null>(null))
+  const setAim = aim.set
   const [picked, setPicked] = useState<LngLat | null>(null)
 
   // when the create form requests a map location, drop into the aim tool; the caller's
   // onPick reports the coordinate back up and the form reopens with it
   useEffect(() => {
     if (createPickActive) { setMode('aim'); setAim(null); setPicked(null) }
-  }, [createPickActive])
+  }, [createPickActive, setAim])
 
   const cycle = () => {
     setAim(null); setPicked(null)
@@ -47,9 +53,10 @@ export function useCoordPicker(createPickActive: boolean): CoordPicker {
 
 /** The point the read-out shows: the locked pick (set), the crosshair – or, before the cursor has
  *  moved, the map centre (aim) – or nothing (off). ⚠️ Call it in the read-out's leaf
- *  (workspace/MapControls · CoordReadout): the centre is `camera`, a store that moves on every pan
- *  end, so the host of the picker never renders for it. */
+ *  (workspace/MapControls · CoordReadout): the aim moves per pointer move and the centre
+ *  (`camera`) per pan end – both stores, so the host of the picker renders for neither. */
 export function useCoordReadout(coord: CoordPicker, camera: LiveValue<MapCamera>): LngLat | null {
   const center = useLiveValue(camera).center
-  return coord.mode === 'set' ? coord.picked : coord.mode === 'aim' ? (coord.aim ?? center) : null
+  const aim = useLiveValue(coord.aim)
+  return coord.mode === 'set' ? coord.picked : coord.mode === 'aim' ? (aim ?? center) : null
 }
