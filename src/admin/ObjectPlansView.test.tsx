@@ -170,6 +170,24 @@ it('keeps «PDF öffnen» and «PDF ersetzen» in the row’s kebab, never as a 
   vi.unstubAllGlobals()
 })
 
+it('«PDF ersetzen» only opens the picker: the row behind the menu opens neither the PDF nor the editor', async () => {
+  const open = vi.fn()
+  vi.stubGlobal('open', open)
+  // the real click still runs, so its event bubbles the way the browser's does
+  const realClick = HTMLInputElement.prototype.click
+  const pick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) { realClick.call(this) })
+  mount()
+  await screen.findByText('Testhaus')
+  fireEvent.click(row())
+  fireEvent.click(screen.getByRole('button', { name: 'Weitere Aktionen · M6' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'PDF ersetzen' }))
+  expect(pick).toHaveBeenCalledTimes(1)
+  expect(open).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  pick.mockRestore()
+  vi.unstubAllGlobals()
+})
+
 it('a module without a PDF is the row that picks one: no kebab, and the press opens the file picker', async () => {
   const pick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
   render(<ObjectPlansView

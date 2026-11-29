@@ -410,7 +410,13 @@ function PlanRow({ slot, facts, busy, error, onUpload, onPrepare }: {
     <tr
       className="aop-planrow"
       aria-busy={busy || undefined}
-      onClick={e => { if (!(e.target as HTMLElement).closest('button, a')) go() }}
+      // The row's press is a press ON the row. Two clicks reach it that are not: the picker's own
+      // programmatic click (it sits in the row) and a kebab item's, which React bubbles through the
+      // portal into the row. Taken for a press, «PDF ersetzen» also opened the PDF or the editor.
+      onClick={e => {
+        const t = e.target as Element
+        if (e.currentTarget.contains(t) && !t.closest('button, a, input')) go()
+      }}
     >
       <td>
         <button type="button" className="aop-open" onClick={go} disabled={busy}>
