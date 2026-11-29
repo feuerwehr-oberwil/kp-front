@@ -254,8 +254,8 @@ describe('labelled green / red fills', () => {
 const COLOR_DECL = /(?:^|[;{\s])color\s*:([^;{}]*)/gi
 /** a plain state hue anywhere in that value – the value itself, a var() fallback
  *  (`var(--x, var(--blue))`), a function (`color-mix(in srgb, var(--blue) 100%, white)`); the token
- *  name is case-sensitive and `--blue-strong` is not `--blue` */
-const PLAIN_HUE_REF = /var\(\s*--(red|green|amber|blue)\s*[,)]/g
+ *  function name is not case-sensitive, the token name is, and `--blue-strong` is not `--blue` */
+const PLAIN_HUE_REF = /[vV][aA][rR]\(\s*--(red|green|amber|blue)\s*[,)]/g
 /** the plain hues one `color:` declaration names, each once, in order */
 const plainHues = (css: string) => [...css.matchAll(COLOR_DECL)]
   .flatMap(m => [...new Set([...m[1].matchAll(PLAIN_HUE_REF)].map(r => r[1]))])
@@ -323,6 +323,8 @@ describe('the plain-hue scan', () => {
     expect(plainHues('.a { color: var(--missing, var(--blue)); }')).toEqual(['blue'])
     expect(plainHues('.a { color: color-mix(in srgb, var(--blue) 100%, white); }')).toEqual(['blue'])
     expect(plainHues('.a { color: var(--red) !important }')).toEqual(['red'])
+    expect(plainHues('.a { COLOR: VAR(--blue); }')).toEqual(['blue'])
+    expect(plainHues('.a { color: var(--BLUE); }')).toEqual([])
   })
   it('leaves the strong tier and the other colour properties alone', () => {
     expect(plainHues('.a { color: var(--blue-strong); border-color: var(--blue); background-color: var(--red); }')).toEqual([])
