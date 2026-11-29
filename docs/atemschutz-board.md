@@ -11,7 +11,8 @@ questions, and what the record keeps (`components/AtemschutzView`; the card and 
 
 - **The Atemschutz phone board of the full app** (`AtemschutzView · phoneMode` = phone and not the
   handed-over Tafel; PR #212 and its follow-up, 24./25.09.2026, Übung 23.09.): sections Drin ·
-  Sicherungstrupp · Bereit · Draussen, «Drin» by urgency with the 2 s freeze, «Druck | Kontakt»
+  Sicherungstrupp · Bereit · Draussen, «Drin» by urgency, the order held 4 s after the last tap
+  (a finger down on «Drin» holds it too; 4 s since 29.11.2026, the KP phone), «Druck | Kontakt»
   with words, one `PressureSheet`. The tablet grid and the Tafel are NOT this board, except where
   a rule below says «every board» — their CARD is (see «The opened card …»). The rules:
   - *The opened card is the row grown downwards* (owner, staging 26.09.2026): the same frame and
@@ -304,7 +305,7 @@ good but we don't need the triangle thing. red and notfall is already enough»):
   unchanged. The form's ± steppers are gone — do not bring them back.
 - *The Trupp form is a bottom sheet there, with the due clocks above it* (D1 ⑥): at most two
   due/overdue Trupps, most urgent first, each with a live «Kontakt» that confirms without
-  leaving the form. The pinned set holds 2 s after a tap and the row just confirmed reads
+  leaving the form. The pinned set holds 4 s after a tap and the row just confirmed reads
   «✓ Bestätigt», disabled — it stays under the finger. The rows sit INSIDE the popup (under the
   scrim they would be outside presses). Grab bar + swipe-to-close, which is «not now».
 - *A kept draft belongs to ONE state of the Trupp* (`draftKeep`, every width): only «Abbrechen»

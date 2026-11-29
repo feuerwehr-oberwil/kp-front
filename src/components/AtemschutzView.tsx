@@ -702,9 +702,14 @@ export function AtemschutzView({
   // note beside `openRow` below says why, and why a Trupp-count trigger was dropped.
   const compact = isPhone
 
-  const FREEZE_MS = 2000
+  // 4 s after the LAST tap (KP phone, 29.11.2026): 2 s held for one tap, but an Überwacher calls,
+  // hears the answer and taps again at ~2–3 s, so the next row slid under the thumb and three
+  // Kontakt taps hit two Trupps in turn. 4 s covers that cadence and still lets the order settle
+  // while the operator reads the board. ⚠️ No release on «the finger leaves the list»: on touch a
+  // pointer leaves the moment it lifts, so that would end the hold on every tap.
+  const FREEZE_MS = 4000
   const [frozenIds, setFrozenIds] = useState<string[] | null>(null)
-  // the thaw: every freeze is a NEW array, so a second tap inside the window restarts the 2 s
+  // the thaw: every freeze is a NEW array, so a second tap inside the window restarts the 4 s
   // (the timer used to live in a ref written from `freezeOrder`, which the phone board's extra
   // call sites turned into react-hooks/refs findings — an effect owns it without one)
   useEffect(() => {
@@ -757,7 +762,7 @@ export function AtemschutzView({
    *     while anybody is inside
    *   · Bereit — registered, not yet in · Draussen — came out
    * The tablet grid, and the handed-over Tafel (one Trupp per screen), keep their arrangement
-   * (their CARD is this board's opened row since 29.09.2026 — see TruppCard). The 2 s
+   * (their CARD is this board's opened row since 29.09.2026 — see TruppCard). The 4 s
    * freeze still holds the order under the finger (`freezeOrder` captures THIS arrangement). */
   const phoneMode = compact && !lite
   const inFieldNow = (t: Trupp) => t.status === 'aktiv' || t.status === 'rueckzug'
@@ -806,7 +811,7 @@ export function AtemschutzView({
    * (lib/contactEcho); a foreign one under 60 s old turns the tap into «Kontakt wurde vor 21 s
    * schon bestätigt (anderes Gerät). Nochmals / OK». «OK» — and every way of dismissing the
    * question — writes nothing. A second tap on the SAME device is unchanged (no question, the
-   * 2 s order freeze).
+   * 4 s order freeze).
    * ⚠️ On EVERY board — tablet grid, phone board and the handed-over Tafel (25.09.2026): it guards
    * the ACT, not a layout, and the 23.09. case was an iPad and a phone. «OK» is the default
    * (filled, focused — `ConfirmSpec · safeAnswer`): a reflex tap or an Enter writes nothing. */
@@ -1316,7 +1321,7 @@ export function AtemschutzView({
    * one after the other behind it. On the phone board the form is a bottom sheet now, and ABOVE
    * it stand the Trupps that are due or overdue — at most two, the most urgent first (the «Drin»
    * order), each with its live clock and a live «Kontakt» that confirms without leaving the form.
-   * Nothing due ⇒ nothing pinned. After a tap the pinned set holds for the same 2 s the board's
+   * Nothing due ⇒ nothing pinned. After a tap the pinned set holds for the same 4 s the board's
    * order does: the tapped row drops out of «due» the instant its clock resets, and the row below
    * would otherwise slide up under the finger that is about to tap again. */
   // …and the row just confirmed shows «✓ Bestätigt», disabled, for that hold (review 25.09.2026):
@@ -1950,7 +1955,9 @@ export function AtemschutzView({
             {phoneIn.length > 0 && (
               <>
                 <div className={s.sect}><span className={s.sectTitle}>{az.phoneSectionIn}</span><span className={s.sectCount}>{phoneIn.length}</span></div>
-                <div className={cx(s.rowList, s.rowListIn)}>{cards(phoneIn)}</div>
+                {/* a finger coming down on «Drin» holds the order already, before its tap lands: a
+                    clock tick or another device's Kontakt must not re-sort the rows under it */}
+                <div className={cx(s.rowList, s.rowListIn)} onPointerDown={freezeOrder}>{cards(phoneIn)}</div>
               </>
             )}
             {/* the Sicherungstrupp keeps ONE place: under the crews inside, above everybody else —
