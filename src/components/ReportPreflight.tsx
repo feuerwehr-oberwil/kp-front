@@ -16,7 +16,7 @@ import { ClosedStrip } from './ClosedStrip'
 import { cx } from '../lib/cx'
 import { parseAlarmText } from '../lib/alarmText'
 import { confirmDialog, openPhoto, toast, type ToastAction } from '../lib/ui'
-import { buildDirectReportPayload, signedPartOf, signPlace, signPlaceDate, usedStackFloors, type DirectReportArgs } from '../lib/reportPdfDirect'
+import { krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, usedStackFloors, type DirectReportArgs } from '../lib/reportPdfDirect'
 import { activeSignatures, sha256Hex, SIGNATURE_ROLES, signedRoster, type ReportSignature } from '../lib/reportSignature'
 import { newId } from '../lib/ids'
 import { serverNowIso } from '../lib/serverClock'
@@ -749,11 +749,10 @@ export function ReportPreflight({
   // the roster a signature froze, on a closed Einsatz (lib/reportSignature · signedRoster)
   const roster = useMemo(() => signedRoster(liveSigs, closed,
     personnel.filter((p) => p.active).map((p) => ({ id: p.id, name: p.displayName }))), [liveSigs, closed, personnel])
-  const pdfArgs = (draft: ReportDraft) => ({
+  // ⚠️ No `vocab` here: only the paper's Journal reads it (paperOf), and the signed part is
+  // rebuilt on every render of a signed Rapport — the vocabulary was built for it each time.
+  const pdfArgs = (draft: ReportDraft): DirectReportArgs => ({
     incident, draft, trupps, contactIntervalMin, contactGraceSec, attendance, events, plans, mittel, attachments, scene: effScene, board, building, checklists, checklistTemplates,
-    // the printed journal marks the same terms the app marks (lib/journalLinks) — the Trupps
-    // included, or the paper would mark every name in a row except the crew it is about
-    vocab: journalVocabulary(personnel, attendance, undefined, trupps),
     roster,
   })
   // ── Unterschriften (15.10.2026) ──────────────────────────────────────────────────────────
@@ -807,7 +806,10 @@ export function ReportPreflight({
   // built at the press; the arguments and the signatures settle in the promise.
   const paperOf = (also: Partial<ReportMeta>): Promise<DirectReportArgs> => {
     const draft = buildDraft(also)
-    return (async () => ({ ...pdfArgs(draft), signatures: await signaturesFor(draft) }))()
+    // the printed journal marks the same terms the app marks (lib/journalLinks) — the Trupps
+    // included, or the paper would mark every name in a row except the crew it is about
+    const vocab = journalVocabulary(personnel, attendance, undefined, trupps)
+    return (async () => ({ ...pdfArgs(draft), vocab, signatures: await signaturesFor(draft) }))()
   }
   const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob } =
     useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, completeOffer })
@@ -820,9 +822,9 @@ export function ReportPreflight({
     if (warmedRef.current || !printStatus?.available || !options.kroki || mapContentCount === 0 || !scene) return
     warmedRef.current = true
     // Best-effort and never surfaced: a payload that will not build costs the warm-up, never
-    // the surface. Only the Kroki matters to the warm-up, so the plain build is enough here.
+    // the surface. Only the Kroki matters to the warm-up, so it builds nothing else (krokiWarmupOf).
     try {
-      void prewarmPrint(editorPrintTransport(), incident.id, buildDirectReportPayload(pdfArgs(buildDraft())))
+      void prewarmPrint(editorPrintTransport(), incident.id, krokiWarmupOf(pdfArgs(buildDraft())))
     } catch { /* the real print builds again and reports its own failure */ }
   })
   useEffect(() => { warmTiles() }, [printStatus?.available, options.kroki, mapContentCount])
