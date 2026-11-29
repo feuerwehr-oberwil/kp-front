@@ -4,7 +4,6 @@ import type { CameraView, LngLat } from '../types'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
-import { DockInfo } from './DockInfo'
 import { InfoToggle } from './InfoToggle'
 import { LONG_PRESS_MS, useLongPress } from '../lib/useLongPress'
 import { HoldChargeRing } from './HoldTargets'
@@ -97,8 +96,8 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
   // the rename field joins the Einsatz sheets' keyboard model (lib/useKeyboardInset, CONT.9): on a
   // phone the dock stands on the bars, where the keys would cover the field – it rides up onto them
   const kb = useKeyboardInset(editingId != null && isPhone)
-  // the ⓘ at the end of the last row opens its sentence under that row (DockInfo's inline rule:
-  // the menu has the room, a floating tip would land on the map) — and keeps it in view
+  // the ⓘ at the end of the last row (or a locked device's foot) opens its sentence under it – the
+  // menu has the room, a floating tip would land on the map – and keeps it in view
   const [help, setHelp] = useState(false)
   const helpRef = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => { if (help) helpRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [help])
@@ -187,7 +186,7 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
             {/* Return commits and puts the keys down, Esc KEEPS what was typed and leaves the field
                 (owner, 17.11.2026 – like tapping away; a typo is fixed with ↶) */}
             <input
-              className={s.input} autoFocus defaultValue={v.name} aria-label={cp.rename} enterKeyHint="done"
+              className={cx('ip-input', s.input)} autoFocus defaultValue={v.name} aria-label={cp.rename} enterKeyHint="done"
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }}
               onBlur={(e) => commitRename(v.id, e.currentTarget.value)}
             />
@@ -218,13 +217,14 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
               </button>
               {helpBtn}
             </div>
-            {help && <p ref={helpRef} className={s.help}>{hint}</p>}
           </>
         )}
         {/* a locked device has no «Ansicht speichern» row to end with, and the views hint teaches
             saving, which it cannot do (RBAC audit 22.10.2026) — so no ⓘ, unless the surface states
             its own hold (Karte home: `hold.hint`), which is not about saving */}
-        {readOnly && api.hold && <div className={s.foot}><DockInfo text={api.hold.hint} inline /></div>}
+        {readOnly && api.hold && <div className={s.foot}>{helpBtn}</div>}
+        {/* the ⓘ's sentence, under whichever row carries it */}
+        {help && (!readOnly || api.hold) && <p ref={helpRef} className={s.help}>{hint}</p>}
       </div>
     </>,
     document.body,

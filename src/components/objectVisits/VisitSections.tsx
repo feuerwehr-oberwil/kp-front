@@ -44,7 +44,7 @@ export function DetailsCard({ doc, readOnly, onEdit }: { doc: VisitDoc; readOnly
       {/* the app's own wheel picker with «Jetzt», 24h on every device (owner, 05.10.2026) — the
           native datetime-local showed «10/05/2026, 02:17 PM» on an English iPhone */}
       <label className={s.field}>
-        <span>{C.visitedAt}</span>
+        <span className="field-label">{C.visitedAt}</span>
         <DateTimeField
           className={s.dateField} ariaLabel={C.visitedAt} value={doc.visitedAt} required
           onCommit={(iso) => {
@@ -61,7 +61,7 @@ function WithField({ value, label, placeholder, onCommit }: { value: string; lab
   const [text, setText] = useState(value)
   return (
     <label className={s.field}>
-      <span>{label}</span>
+      <span className="field-label">{label}</span>
       <input
         className={`ip-input ${s.input}`} value={text} placeholder={placeholder} autoComplete="off" autoCapitalize="words"
         {...ONE_LINE}

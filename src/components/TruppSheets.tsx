@@ -215,7 +215,7 @@ export function KanalPickSheet({ value, sub, name, takeLabel, onPick, onClose }:
         </>
       ) : (
         <div className={s.field}>
-          <span>{az.editFieldLabels.funkkanal}</span>
+          <span className="field-label">{az.editFieldLabels.funkkanal}</span>
           <KanalPicker value={typed} onPick={setTyped} />
         </div>
       )}
@@ -350,7 +350,7 @@ export function ZielField({ label, value, onChange, pickOn, onPick, className, f
   const labelId = useId()
   return (
     <div ref={fieldRef} className={cx(s.field, className)}>
-      <span id={labelId}>{label}</span>
+      <span id={labelId} className="field-label">{label}</span>
       <span className={s.zielRow}>
         {/* ✕: a Trupp that comes back and goes in again gets a NEW order, and the old one is not a
             starting point for typing it. ⚠️ ONE placeholder, for every Auftrag and both Arten (03.09.):
@@ -431,7 +431,7 @@ export function LeitungField({ label, value, options, onChange, children }: {
   const choices = useMemo(() => leitungChoices(typing ? null : value, options), [typing, value, options])
   return (
     <div className={s.field}>
-      <span>{label}</span>
+      <span className="field-label">{label}</span>
       <LeitungChips value={value} options={choices} ariaLabel={label}
         onChange={(n) => { setTyping(false); onChange(n) }}>
         {typing ? (
@@ -475,7 +475,7 @@ export function EquipmentField({ value, onToggle }: {
   const az = appConfig.copy.atemschutz
   return (
     <div className={s.field}>
-      <span>{az.equipmentLabel}</span>
+      <span className="field-label">{az.equipmentLabel}</span>
       <div className={s.miniChips} role="group" aria-label={az.equipmentLabel}>
         {atemschutzEquipment().map((e) => {
           const on = value.includes(e.id)

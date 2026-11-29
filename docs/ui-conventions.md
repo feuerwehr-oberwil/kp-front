@@ -72,7 +72,10 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   never 400, never `--ink-faint` plus an opacity dim. `--fs-micro` stays for captions, tags and eyebrows.
   A voice is worn, never retyped (UI consistency sweep, 29.11.2026): the class in markup, a module's
   `composes: ip-hint from global`, or – for a global rule – its selector in the voice's list in
-  13-incident (type only; each rule keeps its own margin and layout). The compact Checkliste rail
+  13-incident (type only; each rule keeps its own margin and layout). The same holds for THE field
+  label (`.field-label`, 13-incident). Compose only `from global`: a `composes: x from './Other.module.css'`
+  can break the build's admin precache split (`vite.config · adminOutsidePrecache` found no
+  admin-only file, 29.11.2026) – set the other module's class beside yours in the markup instead. The compact Checkliste rail
   (`.list-card-rail`, owner pick 20.10.2026) and the Checkliste's milestone and completion
   metadata are captions, not second lines.
   …and a ceiling (owner 16.11.2026, «just a bit too big»): a READ value – a read-out beside its
@@ -239,6 +242,11 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   «THE button»), 44px on every pointer and 52 for `lg`, so a hand-written `.ip-btn` and a
   `<Button>` cannot drift apart and 20-touch-floors needs no entry for either. The sheet ✕ stays
   `.ip-x` (36px, grey, 44 pad; owner spec below), not an `IconButton`.
+  The head tiles – `.head-tile` (13-incident), Atemschutz · `.headTile`, SurfaceControls ·
+  `.iconBtn` – are one recipe in three sheets (head-tile mock, owner pick A, 29.11.2026): a white
+  tile, ONE 1px `--glass-edge` border (never an inset ring), and THE button's hover – the
+  `--hover-strong` wash as `background-color`, the ink and the edge unchanged. A tile with a state
+  of its own (a filter ON, the bell's tint, an open menu) keeps it under the pointer.
 - **A row of worded controls has no wordless member, and it folds TOGETHER** (button sweep audit,
   owner pick 24a, 17.11.2026). A control in a head, a bar or a mode row whose neighbours carry a
   word carries one too (the top bar's ↶ «Rückgängig» ↷ «Wiederherstellen»
@@ -448,14 +456,18 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
 - **One menu row, one wash.** Every row `Menu`/`ContextMenu` renders wears `ui-menu-item`
   (+ `ui-menu-danger`), which carries the hover (`--blue` at 8 %, gated on `hover: hover`), the
   keyboard `[data-highlighted]` (a sliding finger's `[data-slide-on]` is the same wash), the `--press` wash and the `--r-ctl` row radius
-  (13-incident.css · «ONE menu row»). The `Menu` popup wears `ui-menu`: the shell and the row –
-  200–320px wide, `--tap` tall, 8px 12px, 14/500 ink, an 8px gap, a disabled row dimmed – are the
-  Menu's own (13-incident.css · «THE menu shell and row», at zero weight). A plain menu passes no
+  (13-incident.css · «ONE menu row»). The `Menu` and `ContextMenu` popups wear `ui-menu`: the
+  shell and the row – 200–320px wide, `--tap` tall, 8px 12px, 14/500 ink, an 8px gap, a disabled
+  row dimmed – are the Menu's own (13-incident.css · «THE menu shell and row», at zero weight); the
+  admin's ⋯ menus too. A plain menu passes no
   class; a caller's `popupClassName` sets only a width or height (the print menus' 240, the Verlauf
   filter's 250), an `itemClassName` only what is its own (a grid, its glyphs) — never the shell,
-  the type or what a press looks like. Hand-rolled option lists (`.combo-opt`, `.pickOpt`,
+  the type or what a press looks like. Two hand-rolled lists wear the shell by name and keep only
+  their anchoring and width: the Einsatz-Menü (`.ip-menu`, its action rows `.ip-menu-act` are the
+  Menu row) and the admin's listbox (`.adm-select-list`). Hand-rolled option lists (`.combo-opt`, `.pickOpt`,
   `.pp-row`, `.ip-ac-row`, `.lrow`, the Ansichten rows) match those values: 14/500 words, a 16px
-  glyph, the `--blue-8` hover. An ⓘ in a menu row is the `InfoToggle`, never a row action.
+  glyph, the `--blue-8` hover. An ⓘ in a menu – a row's or a locked device's foot – is the
+  `InfoToggle`, never a row action.
 
 ## Buttons follow one spec
 
@@ -511,8 +523,9 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     wählen), a tool's tip and the hold-tip wear the same look (08-toasts.css · «ONE message
     surface»): the floating family's material (below — light by day, dark by night, never a dark
     pill on a light UI), ink 14/700 like a Meldeleiste row's `.ml-title` – ONE recipe, `--msg-text`
-    (08-toasts), on the toast, the present-hint, the hold-tip, the GPS sentence, the Gebäude pick's
-    bar and a Karte tool card's hint (UI sweep 29.11.2026; a form's hint under its field is not a
+    (01-tokens), on the toast, the present-hint, the hold-tip, the GPS sentence, the Gebäude pick's
+    bar, a Karte tool card's hint, a tool's tip, the «in der Nähe» banner, the map pick's address
+    and the tag scan's lines (UI sweep 29.11.2026; a form's hint under its field is not a
     message and keeps `.ip-hint`) – the one corner, no outline of its own. A tone is the colour of
     the glyph the sentence leads with – never an edge, never a fill – from ONE tone map shared with
     the Meldeleiste (08-toasts · `--msg-tone`): a toast's `warn` is the strip's amber (a refusal, a
@@ -767,8 +780,11 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     themes; `src/styles/tokenContrast.test.ts` measures them from `01-tokens.css` and also fails
     on a control filled with `--ink` (that is `--btn-primary`'s job – `--ink` glares at night), on
     a labelled rule filled with the plain `--green` / `--red`, and on a rule whose `color:` is a
-    plain `--red` / `--green` / `--amber` – unless its role is listed there as one that passes (a
-    glyph of 20px and more at 3:1, a status dot, the map pin), each with its reason.
+    plain `--red` / `--green` / `--amber` / `--blue` – unless its role is listed there as one that
+    passes (a glyph of 20px and more at 3:1, a status dot, the map pin, a drawing's handle), each
+    with its reason. Plain `--blue` passes as a word on `--surface` and the day `--glass` (4.6:1),
+    not on `--canvas-bg` (4.1:1), its own tints or the `--blue-8` row wash (4.0–4.2:1): there it is
+    `--blue-strong` (UI sweep follow-ups, 29.11.2026).
   - *Disabled:* `opacity: var(--disabled)` + `cursor: default`. Never inline the number.
     **A save that cannot save YET is never natively `disabled`** (UX sweep F2, 20.10.2026; the
     Trupp form since 02.09.): it is `aria-disabled` (the same dimmed look, `.ip-btn[aria-disabled='true']`
@@ -817,7 +833,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     word, always (owner, button sweep SHEETS.1, 17.11.2026 – the symbol panel's bin SQUARE went;
     a confirm's answer that removes carries the bin too, `ConfirmSpec.bin`, while a danger answer
     that removes nothing – «Abmelden», «Trotzdem abschliessen» – stays a word). A bin at the end of a ROW — a time
-    block, a Rapport line, a saved Ansicht, an admin record — is the quiet grey glyph instead
+    block, a Rapport line or Beilage, a saved Ansicht, an admin record — is the quiet grey glyph
+    instead (an `<IconButton>` in `--ink-faint`, its neutral hover)
     (21.10.2026, owner, UX sweep F4/A3): the row is the context, and the admin ones ask first, their
     armed «Ja» wearing the delete look. Red never fills it (`.btn.warn`,
     `.ip-btn-danger`/`.ip-btn.danger`, `.adm-danger-btn`,
@@ -894,9 +911,11 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     **sheet or dialog title** is `--sheet-title` (800/16, `--fs-3`). The page head's `--head-title` (19; 16 on a phone) is
     for surfaces, so a sheet never out-shouts the page it opens over; a card head (Ebenen)
     is that sheet title without a leading glyph. A **field label** is
-    `--field-label` (700/12.5, `--fs-1`) in `--ink-dim`, sentence case. A **typed field** in a sheet
+    `--field-label` (700/12.5, `--fs-1`) in `--ink-dim`, sentence case – THE `.field-label` class
+    (13-incident; an `.ip-field`'s label span gets it by place), worn in markup or composed `from global`. A **typed field** in a sheet
     or a page is THE typed field (`.ip-field input` / `.ip-input` / `.ip-textarea`, 13-incident; the
-    QR-Bogen's `.cv-input` and every `ClearableInput` wear it): white `--surface`, 1px `--glass-edge`,
+    QR-Bogen's `.cv-input`, every `ClearableInput`, the presenter's name, the rename fields of an
+    audio row and of an Ansicht, and the feedback message wear it): white `--surface`, 1px `--glass-edge`,
     16/500, `--tap` tall (UI consistency sweep, 29.11.2026 – the wizard's address stood 47px over a 44px
     field, the Rapport's fields were 400, the QR-Bogen's and the time field's edge was the white
     `--glass-line`). A variant changes only its layout (the address field's action pair, a textarea's

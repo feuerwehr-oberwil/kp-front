@@ -1402,8 +1402,9 @@
    ⚠️ This lives AFTER the phone block, on purpose. Written INSIDE it, it needed its own @media —
    which meant closing the phone block early, and that silently re-parented everything below it
    (the whole NavRail → bottom bar section included) into this 359px query. The nav rail then
-   stayed a vertical sidebar on every phone. A media query in the middle of a block is a scissor. */
-@media (max-width: 359px) {
+   stayed a vertical sidebar on every phone. A media query in the middle of a block is a scissor.
+   The cut is THE narrow phone, `--narrow-phone` (lib/breakpoints). */
+@media (--narrow-phone) {
   .tb-az-clock { display: none; }
   /* …and a trade of the same shape: below 360px the bar's three gloved 44px actions leave the
      identity pill ~90px, which is less than the Einsatzname's marker and its dropdown arrow need

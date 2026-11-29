@@ -68,7 +68,7 @@ button.headMain:active { background-image: linear-gradient(var(--press), var(--p
    it dated. Over midnight both sides carry one. A day word, so the body face (T1, 15.11.2026). */
 .day { font: var(--fw-medium) var(--fs-micro) var(--body); font-variant-numeric: tabular-nums; color: var(--ink-faint); white-space: nowrap; }
 .field { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.label { font: var(--field-label); line-height: var(--lh-1); color: var(--ink-dim); } /* the one field label (28.09.2026; was an uppercase eyebrow) */
+.label { composes: field-label from global; line-height: var(--lh-1); } /* THE field label (13-incident · .field-label) */
 .time { flex: none; }
 /* the read-only twin still uses this for «noch da» */
 .open {

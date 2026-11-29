@@ -122,7 +122,7 @@
   /* the message surface; the tone is its amber glyph (08-toasts.css · «ONE message surface», 25.09.2026) */
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--msg-pad) var(--msg-pad) var(--msg-pad) var(--float-pad-x); border-radius: var(--r-sm);
   background: var(--float-bg); backdrop-filter: var(--float-blur); border: none; box-shadow: var(--float-edge);
-  font: var(--fw-medium) var(--fs-2)/1.35 var(--body); color: var(--ink); }
+  font: var(--msg-text); color: var(--ink); }
 .wb-nearby-banner > .i { flex: none; width: 18px; height: 18px; color: var(--amber-strong); }
 /* the sentence keeps a readable measure: where the lane leaves it less than 320px beside the two
    actions (a narrow tablet), the actions wrap under it as one group, at the right edge, instead of

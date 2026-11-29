@@ -1091,11 +1091,12 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           {/* ⚠️ `.file-picker`, never `hidden`: Safari opens a file chooser only for an input it
               actually renders, so `.click()` on a display:none input is a silent no-op on iOS
               (see 02-base.css). Off-screen and transparent, both pickers work on a phone.
-              Fixed-positioned, so they are out of the sheet's flow wherever they sit. */}
+              Fixed-positioned, so they are out of the sheet's flow wherever they sit. Out of the
+              accessibility tree: the attach menu's «Datei anhängen» and «Foto» rows are the controls. */}
           <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple
-            className="file-picker" tabIndex={-1} onChange={onPhotoPicked} />
+            className="file-picker" tabIndex={-1} aria-hidden onChange={onPhotoPicked} />
           <input ref={attachRef} type="file" accept={MEDIA_IMPORT_ACCEPT} multiple
-            className="file-picker" tabIndex={-1} onChange={onAttachPicked} />
+            className="file-picker" tabIndex={-1} aria-hidden onChange={onAttachPicked} />
           {/* THE form warning at the attach row (see `attachWarn`): what did not attach, and why */}
           {attachWarn && (
             <p ref={attachWarnRef} className="form-warn form-warn-amber form-warn-compact jc-attach-warn" role="status">

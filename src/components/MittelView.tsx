@@ -955,7 +955,7 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
     >
       <div className={s.composerFields}>
         <div ref={materialRef} className={s.field}>
-          <label>{M.materialLabel}</label>
+          <label className="field-label">{M.materialLabel}</label>
           {/* clearable: this is the «Anderes Mittel» path, so the value here is often a name
               somebody typed and then wants to type differently. Clearing it used to mean
               reopening the picker and hunting for the free-type row again. */}
@@ -964,7 +964,7 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
             allowCustom onChange={pickMaterial} />
         </div>
         <div ref={unitRef} className={cx(s.field, s.fieldNarrow)}>
-          <label>{M.unitLabel}</label>
+          <label className="field-label">{M.unitLabel}</label>
           {/* the picker SHOWS «L» (unitLabel) but stores the catalogue's «l»: a picked «L» saved as-is
                     would be a different unit to mittelKey and split the line in two */}
                 <Combo value={unitLabel(unit)} options={units.map(unitLabel)} placeholder={M.unitPlaceholder} searchPlaceholder={M.unitSearchPlaceholder} allowCustom clearable={false} onChange={(v) => setUnit(v.trim() === 'L' ? 'l' : v)} />
@@ -972,7 +972,7 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
         {/* shown even where the station configured NO sources: with the free-text escape there
             is still something to pick, and «woher kam das» is worth recording either way */}
         <div className={s.field}>
-          <label>{M.sourceLabel}</label>
+          <label className="field-label">{M.sourceLabel}</label>
           {/* free text allowed: the configured Fahrzeuge are the usual Bezugsquelle, never the
               whole set — a Nachbarwehr's TLF, the Depot, the Werkhof. `pickSource` already copes
               with a label that matches no configured source (it keeps the label and leaves
@@ -984,7 +984,7 @@ function MittelComposer({ M, catalogue, sources, units, entries, categorised, se
           />
         </div>
         <div className={cx(s.field, s.fieldNarrow)}>
-          <label>{M.qtyLabel}</label>
+          <label className="field-label">{M.qtyLabel}</label>
           <Stepper value={menge} min={1} max={9999} ariaLabel={M.qtyLabel} onChange={setMenge} />
         </div>
       </div>
