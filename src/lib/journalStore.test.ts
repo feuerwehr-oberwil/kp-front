@@ -1457,6 +1457,13 @@ describe('JournalStore – the server rows persist in chunks', () => {
 
     apiGet.mockClear()
     const write = vi.spyOn(idb, 'idbSetMany')
+    // a pull answers once the writes issued before it have landed – a round trip outlasts a put; a
+    // write issued while an earlier one is pending carries that one's chunks again
+    const answer = apiGet.getMockImplementation()!
+    apiGet.mockImplementation(async (path: string) => {
+      await Promise.all(write.mock.results.map((r) => r.value))
+      return answer(path)
+    })
     const second = new JournalStore(INC, false)
     try {
       await second.init([])
@@ -1554,5 +1561,114 @@ describe('JournalStore – the server rows persist in chunks', () => {
       expect(await idb.idbGet(`kp-jrows:${SLOT}:0`)).toBeNull()
       expect(await idb.idbGet(`kp-jrows:${SLOT}:1`)).toBeNull()
     } finally { fu.dispose() }
+  })
+
+  // the storage faults below are from a review of the split (29.11.2026)
+  const offline = () => {
+    apiGet.mockRejectedValue(new ApiError(0, 'offline'))
+    apiPost.mockRejectedValue(new ApiError(0, 'offline'))
+  }
+  const shownIds = (store: JournalStore) => store.display().map((r) => r.id).sort()
+
+  // ⚠️ the append's write left out the chunks the migration's write had only ISSUED; that one
+  // failed, and the slot that landed counted rows no chunk held – offline, the history was gone
+  it('a write issued while an earlier one is pending carries its chunks too, so the earlier one may fail', async () => {
+    await idb.idbSet(SLOT, { rows: [{ seq: 1, row: row('s1') }, { seq: 2, row: row('s2') }], latestSeq: 2, outbox: [] })
+    offline()
+    let migrated!: (durable: boolean) => void
+    const write = vi.spyOn(idb, 'idbSetMany').mockImplementationOnce(() => new Promise((resolve) => { migrated = resolve }))
+    const store = new JournalStore(INC, false)
+    try {
+      const opening = store.init([])
+      await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+      store.append(row('meldung'))
+      await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(2))
+      migrated(false)
+      await opening
+    } finally { write.mockRestore(); store.dispose() }
+    const reloaded = new JournalStore(INC, false)
+    try {
+      await reloaded.init([])
+      expect(shownIds(reloaded)).toEqual(['meldung', 's1', 's2'])
+    } finally { reloaded.dispose() }
+  })
+
+  // ⚠️ the append's write, issued after the adoption's, decided the status: the adoption's failure
+  // went unseen, and the shared slot – the only copy of its unsent row – was deleted
+  it('the device login keeps the shared slot when its own write did not land, whatever came after', async () => {
+    await idb.idbSet(SLOT, { rows: [], latestSeq: 0, outbox: [row('unsent-shared')] })
+    offline()
+    let adopted!: (durable: boolean) => void
+    const write = vi.spyOn(idb, 'idbSetMany')
+      .mockImplementationOnce(() => new Promise((resolve) => { adopted = resolve }))
+      .mockResolvedValueOnce(false)
+    const fu = new JournalStore(INC, false, { key: 'u1:login', adoptsLegacy: true })
+    try {
+      const opening = fu.init([])
+      await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+      fu.append(row('meldung'))
+      await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(2))
+      adopted(false)
+      await opening
+      await settle()
+      expect(await idb.idbGet(SLOT)).toMatchObject({ outbox: [expect.objectContaining({ id: 'unsent-shared' })] })
+    } finally { write.mockRestore(); fu.dispose() }
+  })
+
+  // ⚠️ a launch without IndexedDB read the chunks there as missing and wrote the slot without
+  // them; the fallback slot outranks IndexedDB, so the rows stayed hidden once it was back
+  it('chunk references the store could not read survive its write, and the rows return with IndexedDB', async () => {
+    const realIdb = globalThis.indexedDB
+    const hadStorage = 'localStorage' in globalThis
+    const priorStorage = (globalThis as { localStorage?: Storage }).localStorage
+    const ls = new Map<string, string>()
+    ;(globalThis as { localStorage?: Storage }).localStorage = {
+      getItem: (k: string) => ls.get(k) ?? null,
+      setItem: (k: string, v: string) => void ls.set(k, String(v)),
+      removeItem: (k: string) => void ls.delete(k),
+      clear: () => ls.clear(),
+      key: (i: number) => [...ls.keys()][i] ?? null,
+      get length() { return ls.size },
+    }
+    try {
+      // the chunk in IndexedDB, the slot in the fallback: its last write could not commit there
+      await idb.idbSet(`kp-jrows:${SLOT}:0`, [{ seq: 1, row: row('s1') }, { seq: 2, row: row('s2') }])
+      ls.set(`kp-idb-fb:${SLOT}`, JSON.stringify({ cursor: 2, chunks: { 0: 2 }, outbox: [] }))
+      offline()
+      globalThis.indexedDB = { open() { throw new Error('no idb') } } as unknown as IDBFactory
+      __resetIdbForTests()
+      const blind = new JournalStore(INC, false)
+      await blind.init([])
+      blind.append(row('meldung'))
+      await settle(); await settle()
+      blind.dispose()
+
+      globalThis.indexedDB = realIdb
+      __resetIdbForTests()
+      const back = new JournalStore(INC, false)
+      try {
+        await back.init([])
+        expect(shownIds(back)).toEqual(['meldung', 's1', 's2'])
+      } finally { back.dispose() }
+    } finally {
+      globalThis.indexedDB = realIdb
+      if (hadStorage) (globalThis as { localStorage?: Storage }).localStorage = priorStorage
+      else delete (globalThis as { localStorage?: Storage }).localStorage
+    }
+  })
+
+  // a build from before the split rewrites the slot as it knows it, without the chunk references
+  it('chunks no slot refers to any more go with the next write that lands – not another identity\'s', async () => {
+    const chunk = [{ seq: 1, row: row('s1') }]
+    for (const key of [`kp-jrows:${SLOT}:0`, `kp-jrows:${SLOT}:3`, `kp-jrows:${SLOT}:u1:login:0`]) await idb.idbSet(key, chunk)
+    await idb.idbSet(SLOT, { rows: chunk, latestSeq: 1, outbox: [row('o')] })
+    offline()
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      await vi.waitFor(async () => expect(await idb.idbGet(`kp-jrows:${SLOT}:3`)).toBeNull())
+      expect(await idb.idbGet(`kp-jrows:${SLOT}:0`)).toEqual(chunk)
+      expect(await idb.idbGet(`kp-jrows:${SLOT}:u1:login:0`)).toEqual(chunk)
+    } finally { store.dispose() }
   })
 })

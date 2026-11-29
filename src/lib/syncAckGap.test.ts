@@ -87,12 +87,13 @@ const stored = async (): Promise<JournalSnapshot | null> => {
 }
 
 /** What a run of journal writes carried (the `idbSetMany` calls' entries – the slot last, the
- *  chunks that grew before it): the last slot, with every row any of them wrote. */
+ *  chunks not stored yet before it, whole): the last slot, with the last copy of every chunk. */
 const written = (calls: unknown[][]): JournalSnapshot => {
   const writes = calls.map(([entries]) => entries as [string, unknown][])
   const last = writes[writes.length - 1]
   const { cursor, chunks: _chunks, ...slot } = last[last.length - 1][1] as JournalSlot
-  return { ...slot, rows: writes.flatMap((w) => w.slice(0, -1).flatMap(([, part]) => part as { row: TimelineEvent }[])), latestSeq: cursor }
+  const parts = new Map(writes.flatMap((w) => w.slice(0, -1)))
+  return { ...slot, rows: [...parts.values()].flatMap((part) => part as { row: TimelineEvent }[]), latestSeq: cursor }
 }
 
 /** Append a row, let the snapshot that queues it land, then die inside the acknowledgement
