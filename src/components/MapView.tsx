@@ -2327,7 +2327,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           its chunk and its frame arrive. */}
       {weatherRadar && mapReady && !georefOn && (
         <Suspense fallback={null}>
-          <WeatherRadarSource radar={weatherRadar.radar} frameIndex={weatherRadar.frameIndex}
+          <WeatherRadarSource radar={weatherRadar.radar} picked={weatherRadar.picked}
             opacity={weatherRadar.opacity} stale={weatherRadar.stale} />
         </Suspense>
       )}

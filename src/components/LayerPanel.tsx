@@ -4,6 +4,7 @@ import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { Chip } from './Chip'
 import { Slider } from './Slider'
+import { useLiveValue, type LiveValue } from '../lib/liveValue'
 import { SheetGrab, useSwipeDismiss } from '../lib/overlays'
 import { useLayer } from '../lib/overlays/layer'
 import type { TwinLayerRow } from '../lib/georefTwins'
@@ -15,9 +16,14 @@ import { fillTemplate, fmtFileSize } from '../lib/format'
 /** The «Niederschlag (Radar)» row (components/WeatherLayer) — a device pref routed by id like a
  *  twin, with the colour key under it while it is on. Absent when the deployment serves no
  *  weather layer (WEATHER_LAYER_ENABLED=false): a row that can never show anything is not drawn. */
-export interface WeatherLayerRow extends TwinLayerRow {
+export interface WeatherLayerRow extends Omit<TwinLayerRow, 'opacity'> {
   attribution: string
   legend: { min_mm_h: number; color: string }[]
+  /** the transparency, 0–100: a store its slider moves (workspace/useKarteWeather) – a drag renders
+   *  the slider and the map's radar layer, not the panel's host */
+  opacity: LiveValue<number>
+  /** the slider's gesture ended (released, its key lifted, or taken away): remember the value */
+  saveOpacity: () => void
 }
 
 const NO_GROUPS: readonly string[] = []
@@ -80,15 +86,9 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
   /* One transparency row, for a real `LayerDef` and for a Georeferenz twin alike — the twin ids
      are not `LayerDef` ids and persist elsewhere (georefTwins · isTwinLayerId → the device's
      `twinLayerOpacity`), but the row is the panel's, so both go through the same control and the
-     same `onOpacity(id, …)`. The value reads out live beside it while the finger moves. */
+     same `onOpacity(id, …)`. (The radar's is its own leaf: RadarOpacity.) */
   const opacityRow = (id: string, opacity: number, label: string) => (
-    <div className="opacity" onClick={(e) => e.stopPropagation()}>
-      <Slider value={opacity} onChange={(v) => onOpacity(id, v)}
-        ariaLabel={`${label} – ${appConfig.copy.layerPanel.opacity}`} valueText={`${opacity} %`} />
-      {/* the live read-out — its own class, never a bare `span`: the row's styling would
-          otherwise reach into the Slider's own spans (see 05-navrail.css · .opacity-v) */}
-      <span className="opacity-v">{opacity}%</span>
-    </div>
+    <OpacityRow value={opacity} label={label} onChange={(v) => onOpacity(id, v)} />
   )
   /* What a GeoJSON Ebene is doing, in its own row (owner, review round 7: «Leitungen loads quite
      a lot of data … I need some sort of loading state»). The app fetches those files itself
@@ -320,7 +320,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
               <span className="name">{weather.label}{weather.sub && <small>{weather.sub}</small>}</span>
               <span className="eye"><Icon id={weather.visible ? 'eye' : 'eyeoff'} /></span>
             </button>
-            {weather.visible && weather.opacity !== undefined && opacityRow(weather.id, weather.opacity, weather.label)}
+            {weather.visible && <RadarOpacity row={weather} />}
             {weather.visible && weather.legend.length > 0 && (
               <div className="lc-wx-key" aria-hidden>
                 <span className="lc-wx-ramp" style={{ background: `linear-gradient(to right, ${weather.legend.map((step) => step.color).join(', ')})` }} />
@@ -339,4 +339,31 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
       </div>
     </div>
   )
+}
+
+/** A layer's transparency slider; the value reads out live beside it while the finger moves. */
+function OpacityRow({ value, label, onChange, onCommit, onCancel }: {
+  value: number
+  label: string
+  onChange: (v: number) => void
+  onCommit?: () => void
+  onCancel?: () => void
+}) {
+  return (
+    <div className="opacity" onClick={(e) => e.stopPropagation()}>
+      <Slider value={value} onChange={onChange} onCommit={onCommit} onCancel={onCancel}
+        ariaLabel={`${label} – ${appConfig.copy.layerPanel.opacity}`} valueText={`${value} %`} />
+      {/* the live read-out — its own class, never a bare `span`: the row's styling would
+          otherwise reach into the Slider's own spans (see 05-navrail.css · .opacity-v) */}
+      <span className="opacity-v">{value}%</span>
+    </div>
+  )
+}
+
+/** The radar's transparency (WeatherLayerRow · opacity): a drag moves this leaf and the map's radar
+ *  layer, never the panel or its host. Remembered once the gesture ends – a drag the browser takes
+ *  away keeps what it showed, so it is remembered too. */
+function RadarOpacity({ row }: { row: WeatherLayerRow }) {
+  const value = useLiveValue(row.opacity)
+  return <OpacityRow value={value} label={row.label} onChange={row.opacity.set} onCommit={row.saveOpacity} onCancel={row.saveOpacity} />
 }

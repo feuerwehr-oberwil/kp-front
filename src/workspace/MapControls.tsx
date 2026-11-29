@@ -153,7 +153,7 @@ export function MapControls({
               {showReadings && <ReadingsChip points={readings.points} compact={isPhone} onGo={readings.go} />}
               {wxRadarInRow && (
                 <Suspense fallback={null}>
-                  <WeatherRadarControls radar={weather.radar} frameIndex={weather.playback.frameIndex}
+                  <WeatherRadarControls radar={weather.radar} picked={weather.playback.picked}
                     playing={weather.playback.playing} onPick={weather.playback.pick}
                     onTogglePlaying={weather.playback.togglePlaying} stale={weather.radarStale} now={weather.now} />
                 </Suspense>

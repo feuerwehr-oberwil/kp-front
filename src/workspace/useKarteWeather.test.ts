@@ -39,10 +39,30 @@ describe('useKarteWeather · setRadar', () => {
 describe('einsatzRadarStore', () => {
   it('keeps the radar for its own Einsatz only; the transparency is the device\'s', () => {
     const first = renderHook(() => useKarteWeather(true, einsatzRadarStore('e1')))
-    act(() => { first.result.current.toggleRadar(); first.result.current.setRadarOpacity(40) })
+    act(() => first.result.current.toggleRadar())
+    const row = first.result.current.row!
+    act(() => { row.opacity.set(40); row.saveOpacity() })
     expect(renderHook(() => useKarteWeather(true, einsatzRadarStore('e1'))).result.current.radarOn).toBe(true)
     const next = renderHook(() => useKarteWeather(true, einsatzRadarStore('e2'))).result.current
     expect(next.radarOn).toBe(false)
-    expect(next.radarOpacity).toBe(40)
+    expect(next.row?.opacity.get()).toBe(40)
+  })
+})
+
+// KP phone, 29.11.2026: every step of the transparency slider rendered the host (IncidentWorkspace)
+// and wrote the prefs cookie. A step is a store write now; the gesture's end remembers it.
+describe('useKarteWeather · the radar transparency', () => {
+  it('moves without rendering its host and is remembered once the gesture ends', () => {
+    savePrefs({ weatherRadarIn: 'e1' })
+    let renders = 0
+    const { result } = renderHook(() => { renders++; return useKarteWeather(true, einsatzRadarStore('e1')) })
+    const row = result.current.row!
+    renders = 0
+    act(() => { for (let v = 70; v >= 30; v -= 5) row.opacity.set(v) })
+    expect(renders).toBe(0)
+    expect(loadPrefs().weatherRadarOpacity).toBeUndefined()
+    act(() => row.saveOpacity())
+    expect(loadPrefs().weatherRadarOpacity).toBe(30)
+    expect(renders).toBe(0)
   })
 })

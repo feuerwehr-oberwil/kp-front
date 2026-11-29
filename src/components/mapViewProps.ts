@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { CaptionMode, Drawing, Entity, LayerDef, LayerId, LineAttachment, LineEndpoint, LngLat, MapCamera, PreparedMapOverlay, Trupp } from '../types'
 import type { TruppTrail } from '../lib/truppTrails'
-import type { WeatherRadar } from '../lib/weatherLayer'
+import type { MapRadar } from '../lib/useRadarPlayback'
 
 // MapView's props, split by who renders it. The map itself — camera, layers, Messen, the viewer
 // chrome — is `MapViewBaseProps`, and both surfaces pass it: the Einsatz (workspace/MapStage)
@@ -69,8 +69,9 @@ export interface MapViewBaseProps {
     coordinates: [[number, number], [number, number], [number, number], [number, number]]
   }[]
   /** The «Niederschlag (Radar)» layer (components/WeatherLayer), while it is on: the frame on
-   *  screen, its transparency (0–100) and whether it is stale (drawn desaturated). */
-  weatherRadar?: { radar: WeatherRadar; frameIndex: number; opacity: number; stale: boolean } | null
+   *  screen and its transparency (0–100) as stores the source reads itself, so a step of the loop
+   *  renders the source and not the map – and whether it is stale (drawn desaturated). */
+  weatherRadar?: MapRadar | null
   /** extra map content drawn last, inside the map (react-map-gl Markers): «Karte & Objekte» puts its
    *  object name tags here (components/karte). The Einsatz passes nothing. */
   children?: ReactNode

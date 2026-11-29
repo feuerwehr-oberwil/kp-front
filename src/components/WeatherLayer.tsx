@@ -28,7 +28,9 @@ import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { cx } from '../lib/cx'
 import { Icon } from '../lib/icons'
+import { useLiveValue, type LiveValue } from '../lib/liveValue'
 import { vis } from '../lib/mapView'
+import { useRadarFrameIndex } from '../lib/useRadarPlayback'
 import { formatWeatherTime, frameAgeMinutes, type WeatherRadar } from '../lib/weatherLayer'
 import { IconButton } from './Button'
 import { Slider } from './Slider'
@@ -42,13 +44,16 @@ const WEATHER_RADAR_BEFORE = 'l-draw-atemschutz'
 
 // ── inside the map ────────────────────────────────────────────────────────────────────────────
 
-export function WeatherRadarSource({ radar, frameIndex, opacity, stale }: {
+export function WeatherRadarSource({ radar, picked, opacity: opacityStore, stale }: {
   radar: WeatherRadar
-  frameIndex: number
-  /** 0–100, the Ebenen row's slider */
-  opacity: number
+  /** the frame on screen (lib/useRadarPlayback) – a step of the loop renders this source only */
+  picked: LiveValue<string | null>
+  /** 0–100, the Ebenen row's slider – a store for the same reason */
+  opacity: LiveValue<number>
   stale: boolean
 }) {
+  const frameIndex = useRadarFrameIndex(radar, picked)
+  const opacity = useLiveValue(opacityStore)
   const frames = radar.frames
   const frame = frames[Math.min(Math.max(frameIndex, 0), frames.length - 1)]
 
@@ -85,9 +90,10 @@ export function WeatherRadarSource({ radar, frameIndex, opacity, stale }: {
 
 // ── the floating pieces ───────────────────────────────────────────────────────────────────────
 
-export function WeatherRadarControls({ radar, frameIndex, playing, onPick, onTogglePlaying, stale, now }: {
+export function WeatherRadarControls({ radar, picked, playing, onPick, onTogglePlaying, stale, now }: {
   radar: WeatherRadar | null
-  frameIndex: number
+  /** the frame on screen (lib/useRadarPlayback) – the pill renders per step of the loop, its host does not */
+  picked: LiveValue<string | null>
   playing: boolean
   onPick: (index: number) => void
   onTogglePlaying: () => void
@@ -95,6 +101,7 @@ export function WeatherRadarControls({ radar, frameIndex, playing, onPick, onTog
   now: number
 }) {
   const w = appConfig.copy.weatherLayer
+  const frameIndex = useRadarFrameIndex(radar, picked)
   const frames = radar?.frames ?? []
   const frame = frames[frameIndex]
   if (!radar || frames.length === 0 || !frame) {

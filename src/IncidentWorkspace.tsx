@@ -2190,7 +2190,6 @@ export function IncidentWorkspace({
   // a CONTENT layer off on this device – the amber dot on the Ebenen tile (lib/layerPreset)
   const layersHidden = useMemo(() => contentLayerHidden(layers), [layers])
   const setOpacity = (id: LayerId, v: number) => {
-    if (weather.handlesLayer(id)) { weather.setRadarOpacity(v); return }
     if (isTwinLayerId(id)) {
       // written outside the updater — see the note on persistTwinLayers
       persistTwinLayers(twinLayers, { ...twinLayerOpacity, [id]: v })

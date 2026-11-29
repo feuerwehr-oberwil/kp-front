@@ -938,7 +938,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         {weather.on && weather.layer && weather.radarOn && onMapSurface && !panelShown && (
           <div className="wb-botleft wx-row">
             <Suspense fallback={null}>
-              <WeatherRadarControls radar={weather.radar} frameIndex={weather.playback.frameIndex}
+              <WeatherRadarControls radar={weather.radar} picked={weather.playback.picked}
                 playing={weather.playback.playing} onPick={weather.playback.pick}
                 onTogglePlaying={weather.playback.togglePlaying} stale={weather.radarStale} now={weather.now} />
             </Suspense>
