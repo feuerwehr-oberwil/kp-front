@@ -334,12 +334,12 @@ export async function cdpFor(page: Page): Promise<CDPSession> {
   return cdp
 }
 
-export interface Counters { ScriptDuration: number; TaskDuration: number; LayoutCount: number; RecalcStyleCount: number; Nodes: number; JSEventListeners: number; JSHeapUsedSize: number }
+export interface Counters { ScriptDuration: number; TaskDuration: number; RecalcStyleDuration: number; LayoutCount: number; RecalcStyleCount: number; Nodes: number; JSEventListeners: number; JSHeapUsedSize: number }
 
 export async function counters(cdp: CDPSession): Promise<Counters> {
   const { metrics } = await cdp.send('Performance.getMetrics')
   const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]))
-  return { ScriptDuration: m.ScriptDuration, TaskDuration: m.TaskDuration, LayoutCount: m.LayoutCount, RecalcStyleCount: m.RecalcStyleCount, Nodes: m.Nodes, JSEventListeners: m.JSEventListeners, JSHeapUsedSize: m.JSHeapUsedSize }
+  return { ScriptDuration: m.ScriptDuration, TaskDuration: m.TaskDuration, RecalcStyleDuration: m.RecalcStyleDuration, LayoutCount: m.LayoutCount, RecalcStyleCount: m.RecalcStyleCount, Nodes: m.Nodes, JSEventListeners: m.JSEventListeners, JSHeapUsedSize: m.JSHeapUsedSize }
 }
 
 /** Heap, DOM nodes and listeners as they stand after a full GC — what a leak leaves behind. */
