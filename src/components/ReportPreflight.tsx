@@ -21,7 +21,7 @@ import { activeSignatures, sha256Hex, SIGNATURE_ROLES, signedRoster, type Report
 import { newId } from '../lib/ids'
 import { serverNowIso } from '../lib/serverClock'
 import type { SignSubmit } from './SignatureSheet'
-import { warmTemplates, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
+import { warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
 import { downloadUrl } from '../lib/download'
 import { thumbUrl } from '../lib/mediaUrl'
 import { geretteteFromLage, geretteteOffer } from '../lib/gerettete'
@@ -395,9 +395,10 @@ export function ReportPreflight({
     return stack && building ? usedStackFloors(building, board?.[stack.id] ?? []).length : 0
   }, [plans, building, board])
   // The Auswertung names its phase bands after the checklist phases: the templates are already
-  // warm (IncidentWorkspace loads them when the Einsatz opens), so this resolves at once. Until
-  // it does — or offline with nothing cached — the PDF simply carries no phase lane.
-  const [checklistTemplates, setChecklistTemplates] = useState<ChecklistTemplate[]>([])
+  // warm (IncidentWorkspace loads them when the Einsatz opens), so the first render has them
+  // (warmTemplatesNow). Until they land — or offline with nothing cached — the PDF simply carries
+  // no phase lane.
+  const [checklistTemplates, setChecklistTemplates] = useState<ChecklistTemplate[]>(() => warmTemplatesNow() ?? [])
   useEffect(() => {
     if (!checklists) return
     let alive = true

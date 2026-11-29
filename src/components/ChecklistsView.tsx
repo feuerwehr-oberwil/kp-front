@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../lib/icons'
 import type { ChecklistState, ChecklistTemplate, Item, TemplateState } from '../lib/checklists'
 import type { FormTrend } from '../lib/boardForm'
-import { allEntries, warmTemplates, matchEntries, searchEntries, templateProgress } from '../lib/checklists'
+import { allEntries, warmTemplates, warmTemplatesNow, matchEntries, searchEntries, templateProgress } from '../lib/checklists'
 import { chapterOf, isTickable, manualGroups } from '../lib/checklists'
 import { ChecklistRunner } from './ChecklistRunner'
 import { useRememberedScroll } from '../lib/rememberedScroll'
@@ -55,8 +55,10 @@ export function ChecklistsView({
   const CL = appConfig.copy.checklists
   // Templates are fetched from the reference registry (offline-cached, bundled fallback) — async,
   // so start empty and fill on resolve. loadTemplates never throws, so no error branch is needed.
-  const [templates, setTemplates] = useState<ChecklistTemplate[]>([])
-  const [ready, setReady] = useState(false)
+  // the warmed list, when it has landed, is in the FIRST render (lib/checklists · warmTemplatesNow):
+  // no empty surface and a second render of it a moment later
+  const [templates, setTemplates] = useState<ChecklistTemplate[]>(() => warmTemplatesNow() ?? [])
+  const [ready, setReady] = useState(() => warmTemplatesNow() !== undefined)
   useEffect(() => {
     let alive = true
     const apply = (t: ChecklistTemplate[]) => {
