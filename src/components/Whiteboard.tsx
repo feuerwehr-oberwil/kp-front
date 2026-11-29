@@ -1485,7 +1485,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // the storey tile a move would drop its selection onto – lit while the drag is over it
   const [dropFloor, setDropFloor] = useState<number | null>(null)
   const { drawDrag, drawDown, drawMove, drawUp, circleDrag, circleDown, circleMove, circleUp, labelDown, labelMove, labelUp, labelEnd } = useWbBodyDrag({
-    tool, readOnly, annos, selId, setAnnoTap, setSelId, setSelIds, boardRef, sW, sH, boardPts, moveRigid, localY, mapY, stack, floorAt, floorsTTB, setDropFloor, pushPast, patch, emit, activeId, snapMove: snapMoveOf,
+    tool, readOnly, annos, selId, setAnnoTap, setSelId, setSelIds, boardRef, sW, sH, boardPts, moveRigid, localY, mapY, stack, floorAt, floorsTTB, setDropFloor, pushPast, patch, show: showDragOf, land: landDrag, emit, activeId, snapMove: snapMoveOf,
     // lazy: the board's pan lives in useBoardGestures, further down
     panFrom: (e) => panFrom(e), stopPan: () => stopPan(),
   })

@@ -2211,16 +2211,20 @@ describe('gesture contracts of the plan surface', () => {
       expect(emit.mock.calls.find((c) => c[0] === 'board.move')?.[1]).toMatchObject({ id: 'k1', floor: undefined })
     })
 
-    // on the Gebäude stack the ring is clipped to its storey, so it keeps writing per move – and a
-    // drag across the tiles leaves it on the sheet it was drawn on
-    it('on the Gebäude stack: writes per move, and the cordon stays on its storey', () => {
+    // on the Gebäude stack the ring is clipped to its storey, so it cannot be translated: the board
+    // DRAWS it per move from its live layer (Whiteboard · showDrag, KP phone 29.11.2026) and still
+    // writes once – and a drag across the tiles leaves it on the sheet it was drawn on
+    it('on the Gebäude stack: drawn per move, written once, and the cordon stays on its storey', () => {
       const building: BuildingDoc = { ...aBuilding, floors: [0, 1], pack: { aspect: 1 } }
       const upstairs: BoardAnno = { ...cordon, floor: 1 }
       const { container, onChange, onCheckpoint, emit } = mount([upstairs], { activeId: 'gebaeude', building })
       mouseDown(ring(container), { clientX: 100, clientY: 100, pointerId: 1 })
+      const before = ring(container).getAttribute('cy')
       for (let i = 1; i <= 10; i++) fireEvent.pointerMove(board(), { pointerType: 'mouse', clientX: 100, clientY: 100 + 25 * i, pointerId: 1 })
-      expect(onChange.mock.calls.length).toBeGreaterThan(1)
+      expect(onChange).not.toHaveBeenCalled()
+      expect(ring(container).getAttribute('cy')).not.toBe(before)
       fireEvent.pointerUp(board(), { pointerType: 'mouse', clientX: 100, clientY: 350, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
       expect(find('k1').floor).toBe(1)
       expect(onCheckpoint).toHaveBeenCalledTimes(1)
       expect(emit.mock.calls.filter((c) => c[0] === 'board.move')).toEqual([['board.move', { id: 'k1', x: find('k1').x, y: find('k1').y, floor: 1, planId: 'gebaeude' }]])
@@ -2779,5 +2783,22 @@ describe('a drag on the plan writes the sheet once', () => {
     const radiusN = lastWrite(onChange, 'k1')?.radiusN
     expect(radiusN).toBeCloseTo((100 + MOVES + 1) / 400)
     expect(emit.mock.calls.filter(([op]) => op === 'board.edit')).toEqual([['board.edit', { id: 'k1', planId: 'tafel', patch: { radiusN } }]])
+  })
+
+  it('a stroke body drag: 40 moves are drawn, ONE write and ONE board.move on release', () => {
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([line], { emit })
+    const hit = hitShape(container)
+    const drawn = () => container.querySelector('.wb-ink-svg polyline')?.getAttribute('points')
+    const before = drawn()
+    onChange.mockClear()
+    drag(hit, 100, 100)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(drawn()).not.toBe(before)
+    release(hit, 100, 100)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const pts = lastWrite(onChange, 'l1')?.pts
+    expect(pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 1) / 400)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([['board.move', { id: 'l1', pts, planId: 'tafel' }]])
   })
 })
