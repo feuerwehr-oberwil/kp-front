@@ -347,9 +347,10 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   const storedDrawings = useLiveDrawings(writtenDrawings)
   const selectedDrawing = useLiveDrawing(writtenSelectedDrawing)
   const entities = useLiveEntities(writtenEntities)
-  // …and the line being drawn and the Messen Strecke, with a node being dragged (dragPathNode)
-  const draft = useLivePath('draft', writtenDraft)
-  const measurePoints = useLivePath('measure', writtenMeasurePoints)
+  // …and the line being drawn and the Messen Strecke, with a node being dragged (dragPathNode) –
+  // only while there is one: a path left from an interrupted drag never draws on a map without it
+  const draft = useLivePath('draft', writtenDraft, draftKind != null)
+  const measurePoints = useLivePath('measure', writtenMeasurePoints, measureKind != null)
   const measureLabels = useMemo(() => (measureKind && measurePoints !== writtenMeasurePoints
     ? measureLabelsOf(measureKind, measurePoints) : writtenMeasureLabels), [measureKind, measurePoints, writtenMeasurePoints, writtenMeasureLabels])
   const [zoom, setZoom] = useState(initialZoom)

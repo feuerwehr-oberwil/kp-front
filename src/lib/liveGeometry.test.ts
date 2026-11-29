@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { clearLiveGeometry, patchDoc, showLiveGeometry, useLiveDrawing, useLiveDrawings } from './liveGeometry'
+import { clearLiveGeometry, liveGeometry, patchDoc, showLiveGeometry, useLiveDrawing, useLiveDrawings, useLiveGeometryScope, useLivePath } from './liveGeometry'
 import type { Doc } from './workspace'
-import type { Drawing } from '../types'
+import type { Drawing, LngLat } from '../types'
 
 const a = { id: 'a', kind: 'line', coords: [[0, 0], [1, 1]] } as Drawing
 const b = { id: 'b', kind: 'line', coords: [[2, 2], [3, 3]] } as Drawing
@@ -30,6 +30,35 @@ describe('liveGeometry', () => {
     expect(renders).toBe(before)
     act(() => { showLiveGeometry({ drawings: { b: { coords: [[7, 7], [8, 8]] } } }) })
     expect(result.current?.coords).toEqual([[7, 7], [8, 8]])
+  })
+
+  // review of #904 (29.11.2026): a Messen point dragged when the Einsatz was switched stayed in this
+  // module store, and the next Einsatz's map drew it – Messen off or not
+  it('a drag interrupted by an Einsatz switch never reaches the next Einsatz', () => {
+    const written: LngLat[] = [[0, 0], [1, 1]]
+    const dragged: LngLat[] = [[0, 0], [2, 2]]
+    const first = renderHook(() => useLiveGeometryScope('A'))
+    act(() => { showLiveGeometry({ measure: dragged, drawings: { a: { coords: dragged } } }) })
+    expect(liveGeometry()?.measure).toBe(dragged)
+    first.unmount()
+    renderHook(() => useLiveGeometryScope('B'))
+    expect(liveGeometry()).toBeNull()
+    expect(renderHook(() => useLivePath('measure', written)).result.current).toBe(written)
+  })
+
+  it('a patch shown while no Einsatz is open is not read by the next one', () => {
+    const first = renderHook(() => useLiveGeometryScope('A'))
+    first.unmount()
+    act(() => { showLiveGeometry({ measure: [[0, 0], [2, 2]] }) })
+    renderHook(() => useLiveGeometryScope('B'))
+    expect(liveGeometry()).toBeNull()
+  })
+
+  it('a draft / Messen path is shown only while its tool is on', () => {
+    const written: LngLat[] = []
+    act(() => { showLiveGeometry({ measure: [[0, 0], [2, 2]] }) })
+    expect(renderHook(() => useLivePath('measure', written, false)).result.current).toBe(written)
+    expect(renderHook(() => useLivePath('measure', written, true)).result.current).toEqual([[0, 0], [2, 2]])
   })
 
   it('patchDoc lays the patch on the doc it is given, and brings back no id that doc lacks', () => {

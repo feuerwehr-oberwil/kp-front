@@ -10,6 +10,7 @@ import type { AppMenuAlarms, FoldedMenuRow } from './components/panels/AppMenuRo
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import './app.css'
+import { useLiveGeometryScope } from './lib/liveGeometry'
 import { IconSprite } from './lib/icons'
 import { contentLayerHidden, layerPreset } from './lib/layerPreset'
 import { useOnResume } from './lib/useOnResume'
@@ -343,6 +344,8 @@ export function IncidentWorkspace({
   // by incident id upstream, so this runs exactly once per incident). The blob passes the
   // sanitize/version gate first — a stale or malformed cached blob must never crash the open.
   const bootGate = useMemo(() => sanitizeWorkspace(workspace), [])  // eslint-disable-line react-hooks/exhaustive-deps
+  // the Karte's live drag geometry belongs to this Einsatz, and goes with it (lib/liveGeometry)
+  useLiveGeometryScope(incidentMeta.id)
   // …and a blob from a NEWER build makes this one read-only until that build is in (re-read on
   // every poll by useWorkspaceBlob · applyWorkspace; workspace/access · olderBuild)
   const [olderBuild, setOlderBuild] = useState(bootGate.newerSchema)

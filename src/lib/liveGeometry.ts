@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 import type { Doc } from './workspace'
 import type { Drawing, Entity, LngLat } from '../types'
 
@@ -21,6 +21,17 @@ import type { Drawing, Entity, LngLat } from '../types'
  *   'end'   → `setDocRaw((d) => patchDoc(d, patch))`, `clearLiveGeometry()`, `endDrag()`
  * Write first, clear second: both land in one render, and in that order no frame can show the
  * press-time geometry between them.
+ *
+ * ⚠️ The one thing a user can see: the dragged object's Plan twin (built through the object store
+ * and the georef fit, so it reads the store, not this) moves on release, not with the finger.
+ *
+ * ⚠️ One store for the whole app, so it is keyed by the Einsatz (`useLiveGeometryScope`): a patch
+ * is read only on the Einsatz open when it was shown, the store is emptied when that Einsatz
+ * closes, and a draft / Messen path only while that tool is on (`useLivePath`). A drag interrupted
+ * by an Einsatz switch left its Messen Strecke drawn on the next Einsatz's map, Messen off or not
+ * (review of #904, 29.11.2026). Left open: a move a gesture still sends AFTER the next Einsatz has
+ * opened (a held pointer across the switch) is stamped with that one – the drawings and symbols it
+ * names are not on its map, so only a draft / Messen path of the same tool could show.
  */
 export interface LivePatch {
   drawings?: Readonly<Record<string, Partial<Drawing>>>
@@ -32,13 +43,16 @@ export interface LivePatch {
   measure?: LngLat[]
 }
 
-let live: LivePatch | null = null
+/** the Einsatz the Karte is open on – null between two (and in a unit test) */
+let scope: string | null = null
+/** the patch shown, with the Einsatz it was shown on: a reader sees it only on that Einsatz */
+let live: { scope: string | null; patch: LivePatch } | null = null
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((l) => l())
 
 /** a gesture's 'move': the dragged geometry as it stands now (replaces the last one) */
 export function showLiveGeometry(patch: LivePatch): void {
-  live = patch
+  live = { scope, patch }
   notify()
 }
 
@@ -51,7 +65,20 @@ export function clearLiveGeometry(): void {
 
 /** the patch a gesture shows now, for a writer whose 'end' carries no geometry of its own */
 export function liveGeometry(): LivePatch | null {
-  return live
+  return live && live.scope === scope ? live.patch : null
+}
+
+/** The Einsatz whose Karte shows live geometry: called once, by the workspace of `incidentId`
+ *  (IncidentWorkspace). Its unmount empties the store – a layout cleanup, so the next Einsatz's
+ *  first render can never read the last one's patch. */
+export function useLiveGeometryScope(incidentId: string): void {
+  useLayoutEffect(() => {
+    scope = incidentId
+    return () => {
+      if (scope === incidentId) scope = null
+      clearLiveGeometry()
+    }
+  }, [incidentId])
 }
 
 /** `patch` laid on `d` – the doc as it is at release, so an edit another device made during the
@@ -69,7 +96,7 @@ function subscribe(l: () => void): () => void {
   listeners.add(l)
   return () => { listeners.delete(l) }
 }
-const read = () => live
+const read = liveGeometry
 
 function merged<T extends { id: string }>(list: T[], patches: Readonly<Record<string, Partial<T>>> | undefined): T[] {
   return patches ? list.map((x) => (patches[x.id] ? { ...x, ...patches[x.id] } : x)) : list
@@ -91,19 +118,21 @@ export function useLiveEntities<E extends Entity>(entities: E[]): E[] {
 /** one entity with its dragged geometry – wakes only for a patch of THIS entity */
 export function useLiveEntity(entity: Entity | null): Entity | null {
   const id = entity?.id
-  const patch = useSyncExternalStore(subscribe, () => (id ? live?.entities?.[id] : undefined), () => undefined)
+  const patch = useSyncExternalStore(subscribe, () => (id ? read()?.entities?.[id] : undefined), () => undefined)
   return useMemo(() => (entity && patch ? { ...entity, ...patch } : entity), [entity, patch])
 }
 
 /** one drawing with its dragged geometry – wakes only for a patch of THIS drawing */
 export function useLiveDrawing(drawing: Drawing | null): Drawing | null {
   const id = drawing?.id
-  const patch = useSyncExternalStore(subscribe, () => (id ? live?.drawings?.[id] : undefined), () => undefined)
+  const patch = useSyncExternalStore(subscribe, () => (id ? read()?.drawings?.[id] : undefined), () => undefined)
   return useMemo(() => (drawing && patch ? { ...drawing, ...patch } : drawing), [drawing, patch])
 }
 
 /** the draft's or the Messen Strecke's points, with a dragged node merged in – `path` itself
- *  while no node of that list is dragged */
-export function useLivePath(list: 'draft' | 'measure', path: LngLat[]): LngLat[] {
-  return useSyncExternalStore(subscribe, () => live?.[list], () => undefined) ?? path
+ *  while no node of that list is dragged, and while there is no such list to drag in (`on`: a
+ *  line being drawn, Messen on) */
+export function useLivePath(list: 'draft' | 'measure', path: LngLat[], on = true): LngLat[] {
+  const shown = useSyncExternalStore(subscribe, () => read()?.[list], () => undefined)
+  return (on && shown) || path
 }
