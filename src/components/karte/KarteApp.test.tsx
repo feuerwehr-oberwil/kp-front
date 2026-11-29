@@ -1345,8 +1345,8 @@ describe('KarteApp', () => {
   })
 })
 
-// UX pattern sweep 29.11.2026: back = Esc on the viewer's sheets and its plan reader (block 3), the
-// phone's search empties on every way out (block 7), Esc deselects once the sheet is shut (block 23)
+// UX pattern sweep 29.11.2026: back = Esc on the viewer's plan reader (block 3), the phone's search
+// empties on every way out (block 7), Esc deselects once the sheet is shut (block 23)
 describe('KarteApp · the way out', () => {
   const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
   /** one back press – once the layers stand on their entry (a walk from an earlier close may still
@@ -1363,7 +1363,7 @@ describe('KarteApp · the way out', () => {
   const key = (k: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
   const SEARCH = 'Adresse oder Objekt suchen …'
 
-  it('on a phone: ✕, a pick and the back all leave the search empty for the next one', async () => {
+  it('on a phone: ✕ and a pick leave the search empty for the next one', async () => {
     rec.phone = true
     mount()
     const open = async () => {
@@ -1381,11 +1381,6 @@ describe('KarteApp · the way out', () => {
     expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
     ;({ field } = await open())
     expect(field.value).toBe('')
-    fireEvent.change(field, { target: { value: 'schloss' } })
-    await back()
-    expect(screen.queryByRole('region', { name: 'Suchen' })).toBeNull()
-    ;({ field } = await open())
-    expect(field.value).toBe('')
   })
 
   it('on a phone: Esc shuts the sheet and keeps the place, the next Esc deselects it', async () => {
@@ -1401,16 +1396,6 @@ describe('KarteApp · the way out', () => {
     await waitFor(() => expect(window.location.search).toBe(''))
   })
 
-  it('on a phone: the back closes the object sheet like its ✕ – the place stays', async () => {
-    rec.phone = true
-    mount()
-    fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
-    await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
-    await back()
-    expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
-    expect(window.location.search).toBe('?objekt=schloss')
-  })
-
   it('the back is the plan reader\'s «Zurück»', async () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
@@ -1419,20 +1404,6 @@ describe('KarteApp · the way out', () => {
     await back()
     expect(screen.queryByTestId('pdf')).toBeNull()
     expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
-  })
-
-  // FIX-905 · 4: Esc's ladder puts the armed tool down before the selection – the back did the
-  // opposite (it deselected and left the Gefahrgut card open)
-  it('on a tablet: the back closes the Gefahrgut card before the object under it, as Esc does', async () => {
-    mount()
-    fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
-    await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
-    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.karte.tools.erg }))
-    expect(screen.getByRole('region', { name: appConfig.copy.karte.tools.erg })).toBeTruthy()
-    await back()
-    expect(screen.queryByRole('region', { name: appConfig.copy.karte.tools.erg })).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
-    expect(window.location.search).toBe('?objekt=schloss')
   })
 
   // as every search (SearchField, UX pattern sweep 29.11.2026): Esc with text empties, the next closes

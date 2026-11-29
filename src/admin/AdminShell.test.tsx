@@ -29,8 +29,6 @@ vi.mock('./ConfigSections', async () => {
 })
 
 import { AdminShell } from './AdminShell'
-import { resetLayers } from '../lib/overlays/layer'
-import { appHistoryDepth, whenSettled } from '../objectVisits/route'
 import { ApiError } from '../lib/api'
 import { appConfig } from '../config/appConfig'
 const C = appConfig.copy.admin
@@ -42,7 +40,7 @@ beforeEach(() => {
   apiGet.mockResolvedValue({ identity: { appName: 'Station' }, version: 'v1' })
   apiPut.mockResolvedValue({ identity: { appName: 'Changed station' }, version: 'v2' })
 })
-afterEach(() => { cleanup(); resetLayers() })
+afterEach(cleanup)
 
 async function mount() { await act(async () => { render(<AdminShell />) }) }
 function go(path: string) {
@@ -118,118 +116,9 @@ describe('admin shell navigation', () => {
   })
 })
 
-// back = Esc (UX pattern sweep 29.11.2026): on a phone the back gesture left the admin with the
-// sections drawer open; and a page picked IN the drawer must cost one back, not two
-describe('admin shell · the phone drawer and the native back', () => {
-  // the sidebar is the drawer up to 1024px – what the drawer's back registration asks
-  const media = { drawer: true, on: new Set<() => void>() }
-  beforeEach(() => {
-    media.drawer = true
-    vi.stubGlobal('matchMedia', (q: string) => ({
-      get matches() { return q.includes('1024') && media.drawer },
-      addEventListener: (_: string, f: () => void) => media.on.add(f), removeEventListener: (_: string, f: () => void) => media.on.delete(f),
-    }))
-  })
-  afterEach(() => { vi.unstubAllGlobals(); media.on.clear() })
-  const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
-  /** one back press, and every step it takes landed */
-  const back = (steps = 1) => act(async () => {
-    const landed = new Promise((r) => { let n = 0; const on = () => { if (++n === steps) { window.removeEventListener('popstate', on); r(null) } }; window.addEventListener('popstate', on) })
-    window.history.back()
-    await landed
-  })
-
-  it('closes the drawer; a page picked in it is one back from the page before, and one forward', async () => {
-    window.history.replaceState(null, '', '/admin/personal/mannschaft')
-    await mount()
-    const toggle = screen.getByRole('button', { name: C.shell.openSections })
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    await tick()
-    await back()
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(window.location.pathname).toBe('/admin/personal/mannschaft')
-    fireEvent.click(toggle)
-    await tick()
-    fireEvent.click(screen.getByRole('link', { name: C.nav.mitglieder.label }))
-    await tick()
-    expect(screen.getByText('accounts page')).toBeTruthy()
-    // the page took the drawer's entry: one back, the page before; forward, the page again
-    await back()
-    expect(window.location.pathname).toBe('/admin/personal/mannschaft')
-    expect(screen.getByText('personnel page')).toBeTruthy()
-    await act(async () => {
-      const landed = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
-      window.history.forward()
-      await landed
-    })
-    expect(window.location.pathname).toBe('/admin/personal/mitglieder')
-    expect(screen.getByText('accounts page')).toBeTruthy()
-  })
-
-  it('the drawer\'s back leaves the sidebar as it was – only another page shows a page', async () => {
-    window.history.replaceState(null, '', '/admin/personal/mannschaft')
-    await mount()
-    const toggle = screen.getByRole('button', { name: C.shell.openSections })
-    fireEvent.click(toggle)
-    const other = [...document.querySelectorAll<HTMLDetailsElement>('details.adm-side-group')].find((d) => !d.open)!
-    other.open = true
-    fireEvent(other, new Event('toggle'))
-    await tick()
-    await back()
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(other.open).toBe(true)
-  })
-
-  it('a page picked with a Select left open (the keyboard) is one back and one forward away', async () => {
-    window.history.replaceState(null, '', '/admin/personal/mannschaft')
-    await mount()
-    fireEvent.click(screen.getByRole('button', { name: 'Rang' }))
-    expect(screen.getByRole('listbox')).toBeTruthy()
-    await tick()
-    fireEvent.click(screen.getByRole('link', { name: C.nav.mitglieder.label }))
-    await tick()
-    expect(screen.getByText('accounts page')).toBeTruthy()
-    await back()
-    expect(window.location.pathname).toBe('/admin/personal/mannschaft')
-    await act(async () => {
-      const landed = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
-      window.history.forward()
-      await landed
-    })
-    expect(window.location.pathname).toBe('/admin/personal/mitglieder')
-    expect(screen.getByText('accounts page')).toBeTruthy()
-  })
-
-  // Sol r3: the press that picks the page closes the Select first – its entry's walk is under way
-  // when the click pushes, and the page bounced back
-  it('a page picked by the press that closes a Select stays picked', async () => {
-    window.history.replaceState(null, '', '/admin/personal/mannschaft')
-    await mount()
-    fireEvent.click(screen.getByRole('button', { name: 'Rang' }))
-    await tick()
-    const link = screen.getByRole('link', { name: C.nav.mitglieder.label })
-    fireEvent.pointerDown(link)
-    fireEvent.click(link)
-    await act(() => new Promise<void>((r) => whenSettled(r)))
-    await tick()
-    expect(window.location.pathname).toBe('/admin/personal/mitglieder')
-    expect(screen.getByText('accounts page')).toBeTruthy()
-  })
-
-  it('an iPad turned past the drawer breakpoint keeps no back entry for the drawer', async () => {
-    await mount()
-    const floor = appHistoryDepth()
-    fireEvent.click(screen.getByRole('button', { name: C.shell.openSections }))
-    await tick()
-    expect(appHistoryDepth()).toBe(floor + 1)
-    const landed = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
-    act(() => { media.drawer = false; media.on.forEach((f) => f()) })
-    await act(async () => { await landed })
-    expect(appHistoryDepth()).toBe(floor)
-  })
-
-  // FIX-905 · 5: Esc on an open Select behind the drawer's scrim closed the list AND the drawer
+// UX pattern sweep 29.11.2026 (#905 review): Esc on an open Select behind the drawer's scrim closed
+// the list AND the drawer – the key bubbled on to the drawer's own Esc
+describe('admin shell · the phone drawer', () => {
   it('Esc on an open Select closes its list alone, the drawer stays', async () => {
     window.history.replaceState(null, '', '/admin/personal/mannschaft')
     await mount()

@@ -3,7 +3,6 @@ import { Children, createContext, useCallback, useContext, useEffect, useEffectE
 import { apiDelete, apiGet, apiPost } from '../lib/api'
 import { Icon } from '../lib/icons'
 import { Menu } from '../lib/overlays'
-import { useBackLayer } from '../lib/overlays/layer'
 import { InfoTip } from './InfoTip'
 import { useCellLabels } from './useCellLabels'
 import { appConfig } from '../config/appConfig'
@@ -753,7 +752,7 @@ export interface SelectOption<V extends string = string> { value: V; label: stri
 
 // Custom listbox dropdown — replaces the native <select> so the open list is themed
 // (tokens, day/night) instead of the OS chrome. Keyboard-accessible: ↑/↓ move, Enter/␣
-// open & choose, Esc and the native back close; click-away dismisses. Same value/onChange contract as a
+// open & choose, Esc closes; click-away dismisses. Same value/onChange contract as a
 // native select, so it drops into existing controlled fields. `V` is the options' value type: a
 // list of literal values hands `onChange` that literal union, not a bare string.
 export function Select<V extends string>({ value, onChange, options, ariaLabel, mono }: {
@@ -768,8 +767,6 @@ export function Select<V extends string>({ value, onChange, options, ariaLabel, 
   const ref = useRef<HTMLDivElement>(null)
   const listId = useId()
   const current = options.find((o) => o.value === value) ?? options[0]
-  // the native back closes the list alone, as Esc does (lib/overlays/layer)
-  useBackLayer(open, () => setOpen(false))
 
   useEffect(() => {
     if (!open) return

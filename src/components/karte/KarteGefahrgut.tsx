@@ -22,7 +22,6 @@ import { defuseAutofill, typingFieldProps } from '../../lib/typingField'
 import { focusWithoutPan, noPanTouchEnd } from '../../lib/iosKeyboard'
 import type { LngLat } from '../../types'
 import { KarteKeySheet } from './KarteKeySheet'
-import { useBackLayer } from '../../lib/overlays/layer'
 import s from './Karte.module.css'
 
 export function KarteGefahrgut({ un, onUn, mode, onMode, center, at, onClose, phone = false, focusOnOpen = false }: {
@@ -47,10 +46,6 @@ export function KarteGefahrgut({ un, onUn, mode, onMode, center, at, onClose, ph
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => { if (phone && focusOnOpen) focusWithoutPan(fieldRef.current) }, [])
   const digits = (v: string) => onUn(v.replace(/\D/g, '').slice(0, 4))
-  // the tablet's card: the native back closes it as Esc does – BEFORE the object panel under it,
-  // whichever opened first (Esc's ladder: the armed tool, then the selection – rank 1). The phone's
-  // sheet registers itself (KarteKeySheet).
-  useBackLayer(!phone, onClose, 1)
   const body = (
     <>
       {!un && <div className={s.src}>{C.ergOffline}</div>}

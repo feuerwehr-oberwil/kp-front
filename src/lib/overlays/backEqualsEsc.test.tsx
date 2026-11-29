@@ -2,7 +2,9 @@
 // Back = Esc (owner 17.11.2026; UX pattern sweep 29.11.2026, blocks 3 + 12): the hand-rolled work
 // sheets and transients that close on Esc by themselves join the back stack (lib/overlays/layer ·
 // useBackLayer), so Android's back / the iOS edge swipe closes them – the top one alone – instead
-// of leaving the app, or taking the sheet under a time wheel with it.
+// of leaving the app, or taking the sheet under a time wheel with it. (The Karte's sheets and the
+// admin's drawer, tips and select are not in it yet: their surfaces change the address while they
+// are open, which the one shared entry does not survive – #905, cut.)
 
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -11,12 +13,9 @@ import { resetLayers } from './layer'
 import { resetPopoverGuard } from './popoverGuard'
 import { Sheet } from './Sheet'
 import { CtxShell } from '../../components/SheetGrip'
-import { KarteKeySheet } from '../../components/karte/KarteKeySheet'
 import { GeorefDock } from '../../components/GeorefMode'
 import { WheelPopover } from '../../components/WheelPicker'
 import { DockInfo } from '../../components/DockInfo'
-import { InfoTip } from '../../admin/InfoTip'
-import { Select } from '../../admin/ui'
 import { stubMatchMedia } from '../../test/dom.test-utils'
 import { whenSettled } from '../../objectVisits/route'
 
@@ -44,13 +43,6 @@ describe('the native back closes each hand-rolled layer like its Esc', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('the Karte\'s search and Gefahrgut sheet', async () => {
-    const onClose = vi.fn()
-    render(<KarteKeySheet label="Suchen" field={<input aria-label="Suchen" />} onClose={onClose} />)
-    await back()
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
   it('the Passung dock', async () => {
     const onClose = vi.fn()
     render(<GeorefDock label="Plan" onClose={onClose}><p>Passung</p></GeorefDock>)
@@ -66,29 +58,6 @@ describe('the native back closes each hand-rolled layer like its Esc', () => {
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
-  it('a pinned admin ⓘ – a hover alone takes no entry', async () => {
-    const start = window.history.length
-    render(<InfoTip text="Wird im Rapport gedruckt" label="Name" />)
-    const trigger = screen.getByRole('button')
-    fireEvent.mouseEnter(trigger.parentElement!)
-    await tick()
-    expect(window.history.length).toBe(start)
-    fireEvent.mouseLeave(trigger.parentElement!)
-    fireEvent.click(trigger)
-    expect(trigger.getAttribute('aria-expanded')).toBe('true')
-    await back()
-    expect(trigger.getAttribute('aria-expanded')).toBe('false')
-  })
-
-  it('the admin select\'s list', async () => {
-    const onChange = vi.fn()
-    render(<Select value="a" onChange={onChange} ariaLabel="Rang" options={[{ value: 'a', label: 'Sdt' }, { value: 'b', label: 'Kpl' }]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Rang' }))
-    expect(screen.getByRole('listbox')).toBeTruthy()
-    await back()
-    expect(screen.queryByRole('listbox')).toBeNull()
-    expect(onChange).not.toHaveBeenCalled()
-  })
 })
 
 describe('one back peels one layer', () => {

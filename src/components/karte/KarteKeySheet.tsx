@@ -34,7 +34,6 @@ import { useDragClosesKeyboard, useKeySheet } from '../../lib/iosKeyboard'
 import { SheetGrab, useSwipeDismiss } from '../../lib/overlays'
 import { useScrollOnlyIn } from '../../lib/overlays/useMobileScrollLock'
 import { useFieldFirst } from '../../lib/overlays/fieldFirst'
-import { useBackLayer } from '../../lib/overlays/layer'
 import s from './Karte.module.css'
 
 export function KarteKeySheet({ label, field, onClose, children, className, fill = false }: {
@@ -53,8 +52,6 @@ export function KarteKeySheet({ label, field, onClose, children, className, fill
   useScrollOnlyIn(ref, '.lc-body')
   useDragClosesKeyboard(ref, '.lc-body')
   const swipe = useSwipeDismiss({ onClose, headOnly: true })
-  // the native back closes it like its ✕ (lib/overlays/layer – back = Esc)
-  useBackLayer(true, onClose)
   // the keyboard goes first, as on every sheet with a field (overlays/fieldFirst, CONT.5): with the
   // caret in the field the first ✕ only puts the keys away, the second closes
   const { onFocusCapture, onClickCapture } = useFieldFirst(true)

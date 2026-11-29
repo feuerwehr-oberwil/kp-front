@@ -16,10 +16,12 @@
  *   field keeps its own Esc (it leaves the field first), a dialog or menu with the focus keeps its.
  * - **The native back closes the top layer** (Android's back, the iOS edge swipe), one per press;
  *   with nothing open it does what it did before (CONT.4, `useBackLayer`). Every primitive – Sheet,
- *   Overlay, ConfirmCard, Menu, Popover – and every `useLayer` container registers; so does every
- *   hand-rolled thing that closes on Esc by itself (UX pattern sweep 29.11.2026: the `.ctx` editors,
- *   the Karte's sheets and plan reader, the Passung dock, the admin drawer, the time wheel, the ⓘ
- *   tips, the admin select), each with the very close its Esc runs – back = Esc.
+ *   Overlay, ConfirmCard, Menu, Popover – and every `useLayer` container registers; so do the
+ *   hand-rolled things that close on Esc by themselves and stand on a surface that never changes
+ *   its address while they are open (UX pattern sweep 29.11.2026: the `.ctx` editors, the Passung
+ *   dock, the Karte's plan reader, the time wheel, the dock ⓘ), each with the very close its Esc
+ *   runs – back = Esc. ⚠️ A layer over a surface that REPLACES its address (the Karte's `?objekt=`)
+ *   or pushes a page while it is open (the admin) leaves its entry behind on this model.
  * - **Focus goes back to the opener** when a hand-rolled layer closes with the focus inside it, so
  *   the next key press after Esc lands somewhere (CONT.8).
  *
@@ -28,142 +30,54 @@
  * «outside»: that surface owns it.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { appHistoryDepth, isWalkPop, navigateTo, onAppNavigate, pushAppEntry, walkBack, whenSettled } from '../../objectVisits/route'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { isWalkPop, pushAppEntry, walkBack, whenSettled } from '../../objectVisits/route'
 import { isTextField } from './fieldFirst'
 
 // ── the native back (CONT.4) ────────────────────────────────────────────────────────────────────
 
 /*
- * THE ENTRY MODEL (UX pattern sweep 29.11.2026 – after the lead's Sol check of #905; it replaced
- * one shared entry that a back spent and pushed again a task later: a quick double back left the
- * app with a layer still open, and Chromium skips back over an entry pushed without a tap).
- *
- * - ONE history entry per open layer. `entries` of them stand above `base`; the layer at
- *   backStack[i] owns entry base+i+1, and the history stands on ours when its depth is base+entries
- *   (objectVisits/route · appHistoryDepth – counted, so `leaveAppEntries` walks over them too).
- * - OPEN: the layers that register in one commit are pushed together in a microtask – still inside
- *   the tap's user activation – and stacked in tree order: React runs a child's effect before its
- *   parent's, so the batch is ordered by the sequence each layer took when it first RENDERED
- *   (parent before child, sibling before sibling) and the parent ends up under the child. `rank` lifts a layer over the others whatever its age (the Karte's tablet Gefahrgut
- *   card over the object panel – the Esc ladder's order). The entries are anonymous, so this order
- *   costs no history writes.
- * - BACK consumes one entry and closes the layer that owned it; nothing is pushed again. A quick
- *   double back closes two layers; a jump of n entries closes n.
- * - CLOSE BY HAND (✕, Esc, a tap beside, an unmount) walks the surplus entries off AT ONCE, in the
- *   clean-up: route's walk counter is up before any other history writer of that commit runs, and
- *   they wait for it (route · whenSettled – the Checkliste's restored levels, navigateTo's pushes).
- *   A hand-over (close A, open B in one commit) walks off, then pushes for B once it has landed.
- * - A PUSH ON TOP by someone else (an Objektbesuch opened from the Karte's sheet, before the sheet
- *   is gone) leaves our entries standing under it: they are given up, and a back that lands on one
- *   steps over it to the screen below.
- * - THE ADDRESS on our top entry is the screen's: a replace there (the Karte's `?objekt=` follows
- *   the selection) keeps the entry's flag and goes down onto the entry under it, whichever way the
- *   layers go – a one-step back, a walk off, a step over a stale entry.
+ * ⚠️ ONE history entry for however many layers are open, not one per layer. A layer closed by its
+ * ✕ has to take its entry away again (`walkBack`, async), and a sheet that hands over to the next
+ * one (close A, open B in the same tick) would otherwise race its own walk. So: the first layer to
+ * open pushes the entry (counted – objectVisits/route · pushAppEntry, so `leaveAppEntries` walks
+ * over it like any other), the back gesture that leaves it closes the TOP layer and pushes it again
+ * while more stay open, and the last layer to close walks it back – a task later, once a hand-over
+ * has had its chance to open the next.
  */
 const ENTRY = 'kpLayer'
-type BackLayer = { close: () => void; rank: number; seq: number }
+type BackLayer = { close: () => void }
 const backStack: BackLayer[] = []
-/** our entries above `base` – one per layer in backStack once pushed */
-let entries = 0
-let base = 0
-/** the screen's address on our top entry – what a replace made it since the push */
-let entryHref = ''
-/** the depth of a top entry being walked off (0: none): a replace landing there is the screen's */
-let leavingTop = 0
-/** where this commit's registrations go in (tree order – see above); -1: no batch open */
-let batchAt = -1
-let renderSeq = 0
-/** the next layer's place in tree order – taken once, when it first renders (pre-order) */
-const nextSeq = () => ++renderSeq
+let entryPushed = false
+let syncQueued = false
 
-const layerState = () => (window.history.state ?? {}) as Record<string, unknown>
-const onTop = () => entries > 0 && appHistoryDepth() === base + entries
-/** an entry this page pushed for a layer (the flag survives a replace – onNavigate) */
-const onLayerEntry = () => appHistoryDepth() > 0 && !!layerState()[ENTRY]
-/** stand on `href` – the address our top entry carried, given down to the entry under it */
-const carry = (href: string) => { if (href && window.location.href !== href) navigateTo(href, { replace: true }) }
+const onEntry = () => !!(window.history.state as Record<string, unknown> | null)?.[ENTRY]
 
-function onNavigate(): void {
-  if (leavingTop ? appHistoryDepth() !== leavingTop : !onTop()) return
-  entryHref = window.location.href
-  if (!leavingTop && !layerState()[ENTRY]) window.history.replaceState({ ...layerState(), [ENTRY]: true }, '', entryHref)
-}
-onAppNavigate(onNavigate)
-
-/** our entries are no longer on top (someone pushed over them): give them up */
-function giveUp(): void {
-  if (entries && appHistoryDepth() !== base + entries) entries = 0
-}
-
-/** push an entry for every open layer that has none */
-function pushMissing(): void {
+function syncEntry(): void {
   whenSettled(() => {
-    giveUp()
-    if (!entries) base = appHistoryDepth()
-    if (entries >= backStack.length) return
-    for (; entries < backStack.length; entries++) pushAppEntry(window.location.href, { [ENTRY]: true })
-    entryHref = window.location.href
+    if (backStack.length && !entryPushed) {
+      pushAppEntry(window.location.href, { [ENTRY]: true })
+      entryPushed = true
+    } else if (!backStack.length && entryPushed) {
+      entryPushed = false
+      // re-checked on landing: a layer that opened while the walk was under way needs an entry
+      if (onEntry()) walkBack(1, scheduleSync)
+    }
   })
 }
 
-/** walk off the entries no open layer owns any more – now, unless another walk is under way */
-function trim(): void {
-  whenSettled(() => {
-    giveUp()
-    const surplus = entries - backStack.length
-    if (surplus <= 0) { if (surplus < 0) pushMissing(); return }
-    leavingTop = base + entries
-    entries = backStack.length
-    walkBack(surplus, () => {
-      leavingTop = 0
-      carry(entryHref)
-      // a layer that opened while the walk was under way gets its entry now
-      if (backStack.length > entries) pushMissing()
-    })
-  })
-}
-
-function register(layer: BackLayer): void {
-  if (batchAt < 0) {
-    batchAt = backStack.length
-    queueMicrotask(() => { batchAt = -1; pushMissing() })
-  }
-  // in the batch by tree order, the batches by age; the rank goes over both (stable sorts)
-  let at = backStack.length
-  while (at > batchAt && backStack[at - 1].seq > layer.seq) at--
-  backStack.splice(at, 0, layer)
-  backStack.sort((a, b) => a.rank - b.rank)
-}
-
-function unregister(layer: BackLayer): void {
-  const i = backStack.indexOf(layer)
-  // gone already: a back took its entry and closed it
-  if (i < 0) return
-  backStack.splice(i, 1)
-  if (batchAt > i) batchAt--
-  trim()
+function scheduleSync(): void {
+  if (syncQueued) return
+  syncQueued = true
+  setTimeout(() => { syncQueued = false; syncEntry() }, 0)
 }
 
 function onPop(e: PopStateEvent): void {
   // a walk is someone leaving (or our own clean-up), not the user's back
-  if (isWalkPop(e)) return
-  const d = appHistoryDepth()
-  if (entries && d < base + entries) {
-    // back over k of our entries (one, or a jump): their owners close, the newest first
-    const k = Math.min(base + entries - d, entries)
-    if (d === base + entries - 1) carry(entryHref)
-    const owners = backStack.splice(entries - k, k)
-    entries -= k
-    if (batchAt > entries) batchAt = Math.max(0, batchAt - k)
-    for (const l of owners.reverse()) l.close()
-    return
-  }
-  // a stale layer entry (a push went on top of it): one more step, to the screen it stood on
-  if (!entries && !backStack.length && onLayerEntry()) {
-    const href = window.location.href
-    walkBack(1, () => carry(href))
-  }
+  if (isWalkPop(e) || !entryPushed || onEntry()) return
+  entryPushed = false
+  backStack[backStack.length - 1]?.close()
+  scheduleSync()
 }
 // after objectVisits/route's own listener (imported above), which turns a FORWARD step around first
 if (typeof window !== 'undefined') window.addEventListener('popstate', onPop)
@@ -177,40 +91,31 @@ export function layerOpen(): boolean {
   return backStack.length > 0
 }
 
-/**
- * Does the history stand on the open layers' top entry right now? A page change made FROM a layer
- * that closes with it (a section picked in the admin drawer) replaces this entry instead of
- * pushing over it – pushed over, it would stand between the two pages for back and forward.
- */
-export function onLayersEntry(): boolean {
-  return onTop()
-}
-
 /** Test seam – the stack is module state. */
 export function resetBackLayers(): void {
   backStack.length = 0
-  entries = 0
-  base = 0
-  entryHref = ''
-  leavingTop = 0
-  batchAt = -1
+  entryPushed = false
+  syncQueued = false
 }
 
 /**
- * The native back closes this layer while `open` – one layer per press, the newest first (the
- * entry model above). Every overlay primitive calls it; a hand-rolled container gets it through
- * `useLayer`. `rank` > 0 puts it over the open layers of a lower rank, whenever it opened.
+ * The native back closes this layer while `open` – one layer per press, the newest first. Every
+ * overlay primitive calls it; a hand-rolled container gets it through `useLayer`.
  */
-export function useBackLayer(open: boolean, close: () => void, rank = 0): void {
-  const [seq] = useState(nextSeq)
+export function useBackLayer(open: boolean, close: () => void): void {
   const latest = useRef(close)
   useEffect(() => { latest.current = close })
   useEffect(() => {
     if (!open) return
-    const layer: BackLayer = { close: () => latest.current(), rank, seq }
-    register(layer)
-    return () => unregister(layer)
-  }, [open, rank, seq])
+    const layer: BackLayer = { close: () => latest.current() }
+    backStack.push(layer)
+    scheduleSync()
+    return () => {
+      const i = backStack.indexOf(layer)
+      if (i >= 0) backStack.splice(i, 1)
+      scheduleSync()
+    }
+  }, [open])
 }
 
 // ── the outside tap (CONT.1) ────────────────────────────────────────────────────────────────────

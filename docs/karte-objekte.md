@@ -376,7 +376,7 @@ The rules that are easy to break:
   to Ebenen's cap, the grab bar on top, pushed down to close (`useSwipeDismiss`; the head is the
   handle, a scrolled body scrolls), the toasts moved out of its way like for Ebenen. One height,
   no peek. It sits over the bar but under the top bar (`--z-chrome-raised`), so the menu button and the
-  search still open over it. ✕, a push down or the native back closes the SHEET only: the place stays selected —
+  search still open over it. ✕ or a push down closes the SHEET only: the place stays selected —
   outline, tag, pin, `?objekt=` — and a tap on it again brings the sheet back; a tap on empty map
   deselects. A dropped point (Punkt setzen) is the exception: it exists only for its panel, so
   closing that takes it off the map (28.10.2026, owner). A place selected on a phone is framed in the strip above the sheet (the deep link's
@@ -578,7 +578,7 @@ The rules that are easy to break:
   is the first line with the ✕ beside it, the results / the readout scroll under it. The search
   opens with the keyboard up (`primeKeyboard` inside the tap); a pick closes it and selects; it
   stays (at its Ebenen height) when the keyboard goes, until a pick or ✕ — a tap on the map then
-  only lets the keyboard go. Every way out (✕, Esc, the back, a push down, a pick) leaves its field
+  only lets the keyboard go. Every way out (✕, Esc, a push down, a pick) leaves its field
   empty for the next search (UX pattern sweep 29.11.2026: the field has no ✕ of its own, and a
   pick's name stood in it, to be backspaced away); the tablet's bar keeps the pick's name. The
   tablet's field answers Esc in two steps, as every search: with text it empties, then it closes

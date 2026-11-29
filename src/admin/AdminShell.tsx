@@ -1,11 +1,8 @@
-import { useEffect, useEffectEvent, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { useAuth } from '../lib/auth'
 import { adminLogout } from './adminAuth'
 import { IconSprite, Icon } from '../lib/icons'
-import { onLayersEntry, useBackLayer } from '../lib/overlays/layer'
-import { isWalkPop, whenSettled } from '../objectVisits/route'
-import { useMediaQuery } from '../lib/useIsPhone'
 import { InfoTip } from './InfoTip'
 import { ConfigProvider, ConfigGate, ConfigAutosaveStatus } from './ConfigContext'
 import { loadPrefs, savePrefs } from '../lib/prefs'
@@ -117,9 +114,6 @@ function renderSection(id: SectionId, navigate: (id: SectionId) => void) {
   }
 }
 
-/** where the sidebar is the slide-in drawer (admin.css · the ≤1024px block) */
-const DRAWER_QUERY = '(max-width: 1024px)'
-
 // Desktop admin chrome: a calm header bar over a left sidebar nav + a content column.
 // NOT the 3am-tablet ergonomics of the field app — this is a back-office surface — but
 // the controls still respect --tap and the global token palette so day/night both work.
@@ -150,31 +144,18 @@ export function AdminShell() {
     savePrefs({ ...loadPrefs(), adminSection: id })
   }
 
-  // only a pop that lands on ANOTHER page shows it: a layer's own back entry (the drawer, a Select –
-  // lib/overlays/layer) pops too, and must not fold the sidebar back to the page's group; a walk is
-  // a layer taking its entry away, never a page change
-  const onHistory = useEffectEvent((e: PopStateEvent) => {
-    if (isWalkPop(e)) return
-    const id = initialSection()
-    if (id !== section) show(id)
-  })
-
   useEffect(() => {
     const initial = initialSection()
     savePrefs({ ...loadPrefs(), adminSection: initial })
     // canonical URL for whatever was asked (bare /admin, a single segment, an old id)
     window.history.replaceState(window.history.state, '', adminSectionHref(initial) + window.location.search + window.location.hash)
-    const onPop = (e: PopStateEvent) => onHistory(e)
+    const onPop = () => show(initialSection())
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
   useEffect(() => { if (mainRef.current) mainRef.current.scrollTop = 0 }, [section])
-  // the phone's sections drawer closes on Escape as on its scrim (S8, 20.10.2026), and on the native
-  // back (lib/overlays/layer – back = Esc) – only while it IS a drawer: past the breakpoint (an iPad
-  // turned) the sidebar stands for good, and no back is spent on a closed drawer's state
-  const drawer = useMediaQuery(DRAWER_QUERY)
-  useBackLayer(navOpen && drawer, () => setNavOpen(false))
+  // the phone's sections drawer closes on Escape as on its scrim (S8, 20.10.2026)
   useEffect(() => {
     if (!navOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavOpen(false) }
@@ -186,16 +167,9 @@ export function AdminShell() {
   const isConfig = CONFIG_SECTIONS.has(section)
 
   const select = (id: SectionId) => {
-    // after a layer's walk (the press that picked the page closed a Select, a tip): pushed during
-    // it, the page landed under the walk and bounced back (route · whenSettled)
-    whenSettled(() => {
-      if (window.location.pathname === adminSectionHref(id)) return
-      // picked with a layer open (the drawer, a Select's list left open by the keyboard): the page
-      // takes the layers' back entry, so back and forward both land on a page, never on a layer's
-      // leftover (lib/overlays/layer · onLayersEntry)
-      if (onLayersEntry()) window.history.replaceState(null, '', adminSectionHref(id))
-      else window.history.pushState(null, '', adminSectionHref(id))
-    })
+    if (window.location.pathname !== adminSectionHref(id)) {
+      window.history.pushState(null, '', adminSectionHref(id))
+    }
     show(id)
   }
 

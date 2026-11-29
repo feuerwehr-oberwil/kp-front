@@ -16,7 +16,7 @@ import type { AddrState } from './KarteSearch'
  *  Addresses are asked from three letters, a beat after the typing stops, and only online.
  *  ⚠️ On a phone the query lives as long as its sheet (UX pattern sweep 29.11.2026, owner: the field
  *  has no ✕ of its own – `noClear` – and a pick wrote «Schloss Musterdorf» into it for the next
- *  search to backspace away): every way out – ✕, Esc, the back, a push down, a pick – empties it,
+ *  search to backspace away): every way out – ✕, Esc, a push down, a pick – empties it,
  *  as the Trupp finder's does. The tablet's bar keeps it: the name of the pick stays in sight there. */
 export function useKarteSearch(objects: readonly StationObject[], center: LngLat, online: boolean, phone: boolean) {
   const [query, setQuery] = useState('')

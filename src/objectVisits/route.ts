@@ -48,12 +48,6 @@ export const OV_BASE = '/besuche'
 export const KARTE_PATH = '/karte'
 const EVENT = 'kp:ov-route'
 
-/** Hear every `navigateTo` – a push or a replace – as it happens. For lib/overlays/layer, which
- *  keeps the address of the entry it stands on (a replace there is the screen's, not the layer's). */
-export function onAppNavigate(cb: () => void): void {
-  if (typeof window !== 'undefined') window.addEventListener(EVENT, cb)
-}
-
 const fromOf = (q: URLSearchParams): { from?: OvFrom } => (q.get('from') === 'karte' ? { from: 'karte' } : {})
 
 export const isOvPath = (pathname: string): boolean => pathname === OV_BASE || pathname.startsWith(`${OV_BASE}/`)
@@ -140,20 +134,12 @@ export function pushAppEntry(href: string, extra?: Record<string, unknown>): voi
   standing = appHistoryDepth()
 }
 
-/** Go to an address inside the app (or `/` to leave the surface). A push waits for a walk under
- *  way (`whenSettled`): pushed during one – a layer closing as the Objektbesuch opens
- *  (lib/overlays/layer) – the walk went back from the NEW entry and left an extra step behind. */
+/** Go to an address inside the app (or `/` to leave the surface). */
 export function navigateTo(href: string, { replace = false } = {}): void {
   if (typeof window === 'undefined') return
-  if (replace) {
-    window.history.replaceState({ [DOC]: docId, [DEPTH]: appHistoryDepth() }, '', href)
-    window.dispatchEvent(new Event(EVENT))
-    return
-  }
-  whenSettled(() => {
-    pushAppEntry(href)
-    window.dispatchEvent(new Event(EVENT))
-  })
+  if (replace) window.history.replaceState({ [DOC]: docId, [DEPTH]: appHistoryDepth() }, '', href)
+  else pushAppEntry(href)
+  window.dispatchEvent(new Event(EVENT))
 }
 
 /*
