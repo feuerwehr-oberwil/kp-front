@@ -58,7 +58,8 @@ export interface MapViewBaseProps {
   measurePoints?: LngLat[]
   measureKind?: 'line' | 'area' | null
   onMeasureDrag?: (index: number, coord: LngLat) => void
-  /** click on a path segment → insert a vertex at `index` (between its endpoints) */
+  /** the «+» at a segment's midpoint → insert a vertex at `index` (between its endpoints) – the
+   *  only insert: a tap on the path is the next point (components/mapClick) */
   onMeasureInsert?: (index: number, coord: LngLat) => void
   /** double-click a vertex → delete it */
   onMeasureDelete?: (index: number) => void
@@ -129,7 +130,8 @@ export interface MapTacticalProps {
   draft: LngLat[]
   draftKind: 'line' | 'area' | null
   /** live editing of the in-progress draft (area/line tool), identical to the measure
-   *  path: drag a vertex, click a segment to insert, right-click a vertex to delete */
+   *  path: drag a vertex, its «+» to insert (a tap on the line is the next point), right-click a
+   *  vertex to delete */
   onDraftDrag?: (index: number, coord: LngLat) => void
   onDraftInsert?: (index: number, coord: LngLat) => void
   onDraftDelete?: (index: number) => void
