@@ -93,10 +93,26 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   element (`MapView · keepClickOnPad`; check: `e2e/node-pad-tap.spec.ts`). The Plan's `.wb-vertex`
   never had it: its pads take the pointer themselves (`useWbVertexEdit · vertDown`) and only the
   «+» inserts.
+- **A tap is the next point, never an insert** (UX sweep 29.11.2026 #6, the Plan's rule on every
+  map): while Messen or a Punkte-Linie / -Fläche is laid, a tap beside an earlier segment adds the
+  NEXT point; a selected drawing's edge tapped is the drawing, not a reshape. A node goes into a
+  path only through its «+» midpoint (`MapView · NewNodeHandle`, `WbVertexHandles`). The Karte's
+  invisible 18px hit bands on the Messen path, the draft and the selected edge put a gloved tap
+  ~9px off a segment INTO the path (`components/mapClick · routeMapClick`).
+- **A measurement stays until «Leeren»** (UX sweep 29.11.2026 #10, owner pick B), on the Karte,
+  the Plan and the station viewer alike: the dock's ✕, Escape, the tool again, another tool, another
+  sheet or a surface switch put Messen down and KEEP its path; armed again it shows it, and a tap
+  extends it. «Leeren» (`copy.clear`, the app's one wipe word) is the only wipe, and it clears the
+  shown path (Strecke or Fläche). The Plan keeps a path per sheet, in that sheet's space, and the
+  workspace holds it across a trip to the Karte (`usePlanMeasure · PlanMeasures`). It is kept per
+  DRAWING, not per slot: another Einsatzobjekt's Modul in the same slot, or a Gebäude with a storey
+  added, folded or turned or a new footprint, has a measurement (and mode) of its own. «Als Linie / Fläche übernehmen»
+  ends the adopted path by making it a drawing; the other mode's stays.
 - **Nothing stays armed across a pause** (rare-user round 17.11.2026, C3 – `lib/useOnResume`, one
   hook for the Lage, the Plan and the Karte): when the app comes back from the background (the
   page visible again after it was hidden), the armed tool, symbol or shape is put down, «Mehrere
-  platzieren» and «Zeigen» go off; a committable draft asks «Speichern · Verwerfen ·
+  platzieren» and «Zeigen» go off (a switch to another plan sheet puts the tool down too, after an
+  open drawing settled on its own sheet – UX sweep 29.11.2026 #14); a committable draft asks «Speichern · Verwerfen ·
   Weiterzeichnen» exactly as leaving it any other way. No idle timer; the Wiedergabe is untouched.
 - **What this device makes, it sees** (F3, 17.11.2026): a symbol, shape, note, drawing or Trupp
   marker placed into a layer this device has switched off switches that layer back on
@@ -113,7 +129,9 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   tile – no fill, no sentence, no button, pointer events pass through; the input mode is the lit
   toggle beside it. ONE builder for both surfaces (`armedReadout`), so Lage and Plan name a tool
   alike. The symbol tool has a dock for it: [Unfall · «Mehrere» («Mehrere platzieren») · ✕
-  «Abbrechen»], worded by «Beschriftung»; the way out is that ✕ or Escape on the Karte and the Plan alike (27.10.2026: with «Mehrere platzieren» on, the
+  «Abbrechen»], worded by «Beschriftung». «Mehrere» belongs to the pick it was switched on for:
+  the next symbol or Form pick starts one-shot, on both surfaces (`lib/useTacticalSelection ·
+  usePlacement`, UX sweep 29.11.2026 #15) – only the Gebäude's Durchgang starts with it on; the way out is that ✕ or Escape on the Karte and the Plan alike (27.10.2026: with «Mehrere platzieren» on, the
   Plan's Escape did nothing and there was no ✕ – no way to stop placing Durchgänge). **Escape is one
   ladder on the Karte, the Plan and the station viewer** (`lib/hotkeyRoute · routeEscape`, duck sweep
   17.11.2026): the top layer (Ebenen, Ansichten, the Passung dock, the viewer's search) → what is

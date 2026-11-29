@@ -854,7 +854,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     A dock item has a word by type (`ToolDock` · `DockItem`); there is no wordless item. A word that
     does not fit a tile (the tablet column's ≈74px, the phone's «+» tile) gets a short tile word of
     its own – a `…Short` copy key, the item's / tool's `short` – and the long form stays its title and
-    accessible name: «Mehrere» for «Mehrere platzieren», «Leeren» for «Zurücksetzen», «Sperrkreis» on
+    accessible name: «Mehrere» for «Mehrere platzieren», «Sperrkreis» on
     the «+» tile (round 15.11.2026 r2). Never an abbreviation with a dot. The «Linie offen» pill at the
     draft's last point steps to the point's left rather than lie under the dock (`OpenPill`). The dock's ✕
     / Esc leave the draft through `settleDraft` (a committable draft is asked about – «Speichern ·
@@ -868,7 +868,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     cards, a message keeps `.ml-x`. The ✕ ENDS every dock – the phone's bar and, since T2 (owner
     pick 15, 17.11.2026), the tablet's column too, sticky at its foot (it stood at the column's head
     until then): the armed tool's name leads, the way out closes. A symbol's dock is [Unfall ·
-    Mehrere · Abbrechen] – the same controls a Form's dock carries. Every armed state has a visible ✕ – the Karte's «Punkt setzen» too. Text editors' in-place ✓ (a Notiz, a box label) commit
+    Mehrere · Abbrechen] – the same controls a Form's dock carries. Every armed state has a visible ✕ and its name tile – the Karte's «Punkt setzen» too. Text editors' in-place ✓ (a Notiz, a box label) commit
     typed text and keep their ✓.
   - *Cancel (28.09.2026, owner pick A):* «Abbrechen» in a footer is a FRAMED `.ip-btn` 14/700 at
     its word's width, never a ghost word; the primary takes the rest of the row, same height (on a
