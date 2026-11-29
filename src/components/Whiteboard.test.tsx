@@ -2801,4 +2801,26 @@ describe('a drag on the plan writes the sheet once', () => {
     expect(pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 1) / 400)
     expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([['board.move', { id: 'l1', pts, planId: 'tafel' }]])
   })
+
+  it('the selection bar ✥: 40 moves are drawn, ONE write and ONE board.move per member on release', () => {
+    const box: BoardAnno = { id: 'f1', kind: 'shape', shape: 'square', x: 0.3, y: 0.3, sizeN: 0.1, floor: 0 }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([line, box], { emit })
+    mouseDown(hitShape(container))
+    fireEvent.pointerUp(hitShape(container), { pointerType: 'mouse' })
+    const grip = within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.drawingEditor.move })
+    const drawn = () => container.querySelector('.wb-ink-svg polyline')?.getAttribute('points')
+    const before = drawn()
+    onChange.mockClear()
+    drag(grip, 100, 100)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(drawn()).not.toBe(before)
+    release(grip, 100, 100)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const pts = lastWrite(onChange, 'l1')?.pts
+    expect(pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 1) / 400)
+    // the Form beside it was not in the selection
+    expect(lastWrite(onChange, 'f1')).toBe(box)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([['board.move', { id: 'l1', pts, planId: 'tafel' }]])
+  })
 })

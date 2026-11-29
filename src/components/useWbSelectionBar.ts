@@ -54,7 +54,10 @@ interface Args {
    *  corners on a target, ring shown; `null` points clear the ring */
   snapMove: (ids: readonly string[], floor: number, moved: readonly (readonly [number, number])[] | null) => [number, number] | null
   pushPast: BoardDoc['pushPast']
-  set: (next: BoardAnno[]) => void
+  /** a frame of the gesture: shown, written only by `land` on release (Whiteboard · showDrag – a
+   *  write per frame rendered the whole workspace, KP phone 29.11.2026) */
+  show: (shown: Readonly<Record<string, Partial<BoardAnno>>>) => void
+  land: () => Readonly<Record<string, Partial<BoardAnno>>>
   emit: (op: string, payload?: Record<string, unknown>) => void
   activeId: string
   boardRef: React.RefObject<HTMLDivElement | null>
@@ -65,7 +68,7 @@ interface Args {
 /** The Plan's selection-bar transform; see the file header. */
 export function useWbSelectionBar({
   tool, readOnly, georefArmed, annos, selIds, editDraw, selShape, setSelId, setSelIds, setNotePanelId, setEditId, setAnnoTap,
-  sW, sH, mapY, localY, boardPts, moveRigid, stack, drawings, floorAt, floorsTTB, setDropFloor, snapMove, pushPast, set, emit, activeId, boardRef, canvasRef, onStepEnd,
+  sW, sH, mapY, localY, boardPts, moveRigid, stack, drawings, floorAt, floorsTTB, setDropFloor, snapMove, pushPast, show, land, emit, activeId, boardRef, canvasRef, onStepEnd,
 }: Args) {
   // The selection bar's drag origin: the original board-space geometry and bearings of every
   // selected anno, plus the centre a turn pivots about. Pan/pinch/marquee refs live in
@@ -159,10 +162,10 @@ export function useWbSelectionBar({
     })
     return snapMove(barIds, floor, moved)
   }
-  /** write one frame of the gesture: `t` moves in board fractions, `deg` turns about `barCentre`.
+  /** show one frame of the gesture: `t` moves in board fractions, `deg` turns about `barCentre`.
    *  Members stay on their own storey unless a move drops them onto another tile (`crossing`), and
    *  an ATTACHED line end stays pinned to its target — the same rules the single-object body drag
-   *  follows. Returns what it wrote, so the release reports the frame it actually ended on. */
+   *  follows. Returns the frame, so the release reports the one it actually ended on. */
   const barApply = (frame: { ndx: number; ndy: number; deg: number }, centre: { x: number; y: number } | null): BoardAnno[] => {
     // x and y are fractions of DIFFERENT edges, so a turn has to happen in px proportions
     const xScale = (sW || 1) / (sH || 1)
@@ -194,7 +197,9 @@ export function useWbSelectionBar({
       // edge without anybody carrying them there (lib/floorPackBinding · barStorey, Sol review S3)
       return barStorey(o.orig, moved, drawings, stack, t.deg)
     })
-    set(next)
+    // each moved member, whole: it is built from this render's sheet, so a remote edit that has
+    // landed rides along, and the release lays it on the sheet as it is then (Whiteboard · landDrag)
+    show(Object.fromEntries(next.flatMap((a, i) => (a !== annos[i] ? [[a.id, a]] : []))))
     return next
   }
   /** One `board.move` per member, carrying its POSITION — `pts` for ink, whose position IS its
@@ -218,7 +223,7 @@ export function useWbSelectionBar({
     const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
     const t = { ndx: dx / rect.width, ndy: dy / rect.height, deg: 0 }
     const written = barApply(t, barCentre)
-    if (phase === 'end') { endSheetPeek(); barCommit(written); onStepEnd?.() }
+    if (phase === 'end') { land(); endSheetPeek(); barCommit(written); onStepEnd?.() }
   }
   const barRotate = (deg: number, phase: 'start' | 'move' | 'end') => {
     if (readOnly) return
@@ -228,7 +233,7 @@ export function useWbSelectionBar({
     else setBarTurn((t) => (t ? { ...t, deg } : t))
     if (phase === 'start') { barRotCentre.current = barCentre; barSnapshot(); return }
     const written = barApply({ ndx: 0, ndy: 0, deg }, barRotCentre.current)
-    if (phase === 'end') { barCommit(written); barRotCentre.current = null; onStepEnd?.() }
+    if (phase === 'end') { land(); barCommit(written); barRotCentre.current = null; onStepEnd?.() }
   }
   /** «Fertig» — the editing state ends: nothing selected, no mode armed, every sheet that was
    *  open for this selection closed. The bar carries no Löschen any more: an object is deleted
