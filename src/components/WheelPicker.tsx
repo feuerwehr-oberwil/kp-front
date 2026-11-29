@@ -24,6 +24,7 @@ import w from './WheelPicker.module.css'
 import { Button } from './Button'
 import { usePopoverGuard } from '../lib/overlays/popoverGuard'
 import { useRowNeed } from '../lib/useRowNeed'
+import { useBackLayer } from '../lib/overlays/layer'
 
 const ITEM_H = 44 // px, one wheel row — a full ≥44px tap target; must match .wheel-item/.wheel-pad/.wheelpop-band in app.css
 
@@ -174,6 +175,9 @@ export function WheelPopover({ anchor, initial, onCommit, onClose, onClear, shor
   onNow?: () => void
 }) {
   usePopoverGuard(true)
+  // the native back closes the wheel alone, as Esc and a tap beside do – never the sheet under it
+  // too (lib/overlays/layer: the top of the back stack)
+  useBackLayer(true, onClose)
   const errorId = useId()
   const [invalid, setInvalid] = useState(false)
   const C = appConfig.copy.wheel

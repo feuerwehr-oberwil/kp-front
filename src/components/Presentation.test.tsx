@@ -6,6 +6,8 @@ import type { Follow, PresentationState } from '../lib/presentation'
 import type { Presentation } from '../workspace/usePresentation'
 import { useIsPhone } from '../lib/useIsPhone'
 import { PresentationPill } from './Presentation'
+import { DockInfo } from './DockInfo'
+import { resetLayers } from '../lib/overlays/layer'
 
 vi.mock('../lib/useIsPhone', () => ({ useIsPhone: vi.fn(() => false) }))
 
@@ -25,7 +27,7 @@ function pill(kind: Follow['kind'], over: Partial<Presentation> = {}) {
 }
 
 describe('the presentation pill', () => {
-  afterEach(() => { cleanup(); localStorage.clear(); vi.mocked(useIsPhone).mockReturnValue(false) })
+  afterEach(() => { cleanup(); resetLayers(); localStorage.clear(); vi.mocked(useIsPhone).mockReturnValue(false) })
   const C = () => appConfig.copy.presentation
 
   it('asks a link holder for a name once, then follows under it', () => {
@@ -71,6 +73,30 @@ describe('the presentation pill', () => {
     expect(screen.getByRole('button', { name: new RegExp(C().zeigen) }).textContent).toContain(C().zeigen)
     fireEvent.click(end)
     expect(p.end).toHaveBeenCalled()
+  })
+
+  // UX pattern sweep 29.11.2026 (modes.8): Esc switches «Zeigen» off as its chip does; off, the key
+  // is the surface's
+  it('Esc switches «Zeigen» off – and only while it is on', () => {
+    const on = pill('presenting', { zeigen: true })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(on.toggleZeigen).toHaveBeenCalledTimes(1)
+    cleanup()
+    const off = pill('presenting')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(off.toggleZeigen).not.toHaveBeenCalled()
+  })
+
+  it('a focused control with an Esc of its own goes first – the Messen ⓘ folds its tip, «Zeigen» stays', () => {
+    const p = pill('presenting', { zeigen: true })
+    cleanup()
+    render(<><PresentationPill p={p} /><DockInfo text="Tippen zum Messen" /></>)
+    const info = screen.getByRole('button', { name: 'Tippen zum Messen' })
+    fireEvent.click(info)
+    expect(screen.getByRole('tooltip')).toBeTruthy()
+    fireEvent.keyDown(info, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    expect(p.toggleZeigen).not.toHaveBeenCalled()
   })
 
   it('offline or nothing running: no pill at all', () => {

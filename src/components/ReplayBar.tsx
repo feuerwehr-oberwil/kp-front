@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../lib/icons'
+import { useEscapeMode } from '../lib/overlays/layer'
 import { fillTemplate, fmtElapsedHM, fmtSpanShort, formatTime } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import { Segmented } from './Segmented'
@@ -82,6 +83,10 @@ const startMsOf = (iso: string) => { const n = Date.parse(iso); return Number.is
 
 export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, running = false, onShowEntry, onPlayhead, seekRef, journal = [] }: Props) {
   const rp = appConfig.copy.replay
+  // Esc is «Zurück zu Live» (UX pattern sweep 29.11.2026): the Wiedergabe is a MODE on the surface
+  // (lib/overlays/layer · useEscapeMode) – after whatever opened over it, before the surface's own
+  // ladder (lib/hotkeyRoute); the native back leaves it alone
+  useEscapeMode(true, onExit)
   const [bundle, setBundle] = useState<ReplayBundle | null>(null)
   const [loadError, setLoadError] = useState(false)
   // where the playhead opens (below) already before the bundle loads — otherwise it visibly

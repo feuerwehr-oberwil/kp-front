@@ -77,6 +77,13 @@ export type EscapeAction = 'closeLayer' | 'dropDraft' | 'disarmTool' | 'closePan
  * selection. Sheets, menus, cards and the ✥ ⟳ mode take their own Esc first and alone
  * (lib/overlays/layer), so they never reach this table; the caller handles the field and dialog
  * guards (lib/hotkeys · keyOwnedElsewhere) and carries the action out.
+ *
+ * The surface-wide MODES are the rung between those overlays and this table (UX pattern sweep
+ * 29.11.2026): a running Wiedergabe goes «Zurück zu Live» (ReplayBar), «Zeigen» goes off
+ * (Presentation), through lib/overlays/layer · useEscapeMode: a card opened over them, and a control
+ * with an Esc of its own, go first; the Lage's and the Plan's ladders below never see that press –
+ * one place for both surfaces, not a rung each surface would have to carry. The Passung's own Esc
+ * (lib/georefMode · useGeorefEscape) asks the same guard as these ladders.
  */
 export function routeEscape(s: EscapeState): EscapeAction {
   if (s.layerOpen) return 'closeLayer'

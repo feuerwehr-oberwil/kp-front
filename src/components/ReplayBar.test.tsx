@@ -20,6 +20,8 @@ vi.mock('../lib/replay', async (importOriginal) => ({
 }))
 
 import { ReplayBar } from './ReplayBar'
+import { GeorefDock } from './GeorefMode'
+import { resetLayers } from '../lib/overlays/layer'
 
 const bundle = {
   startMs: 1_000_000,
@@ -28,7 +30,7 @@ const bundle = {
   samples: [],
 }
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); resetLayers() })
 beforeEach(() => {
   loadReplay.mockReset().mockResolvedValue(bundle)
   stateAt.mockReset().mockResolvedValue(null)
@@ -59,6 +61,29 @@ describe('ReplayBar', () => {
     const p = setup()
     const exit = screen.getByRole('button', { name: /Zurück zu Live/ })
     fireEvent.click(exit)
+    expect(p.onExit).toHaveBeenCalledTimes(1)
+  })
+
+  // UX pattern sweep 29.11.2026 (modes.8): Esc leaves the Wiedergabe like its «Zurück zu Live» –
+  // a mode on the surface, so a field keeps its own Esc
+  it('Esc goes back to live; Esc in a field is the field\'s', () => {
+    const p = setup()
+    const field = document.body.appendChild(document.createElement('input'))
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(p.onExit).not.toHaveBeenCalled()
+    field.remove()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(p.onExit).toHaveBeenCalledTimes(1)
+  })
+
+  // Sol r2: the Passung dock over a replayed Plan – its Esc (the Plan's ladder) goes first
+  it('Esc waits while a layer is open: the dock first, then back to live', () => {
+    const p = setup()
+    const dock = render(<GeorefDock label="Plan" onClose={vi.fn()}><p>Passung</p></GeorefDock>)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(p.onExit).not.toHaveBeenCalled()
+    dock.unmount()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(p.onExit).toHaveBeenCalledTimes(1)
   })
 

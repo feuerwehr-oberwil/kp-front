@@ -286,7 +286,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const closePanel = () => { giveCameraBack(); if (phone && sel?.kind !== 'pin') setSheetShut(true); else deselect() }
 
   const pickAddress = (hit: GeoHit) => {
-    setSearchOpen(false); setQuery(splitAddress(hit.label)[0])
+    setQuery(splitAddress(hit.label)[0]); setSearchOpen(false)
     const at: LngLat = [hit.lng, hit.lat]
     const o = objectAtAddress(objects, hit.label)
     if (o) { selectObject(o.id, true, 'search'); return }
@@ -524,7 +524,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         case 'closeLayer': setSearchOpen(false); setViewsOpen(false); break
         case 'disarmTool': if (tool) setTool(tool); break
         case 'closePanel': setSurface(null); break
-        case 'clearSelection': closePanel(); break
+        // the sheet first (a phone's ✕ keeps the place); with it shut, the next Esc deselects – it
+        // used to shut the shut sheet again, for ever (UX pattern sweep 29.11.2026)
+        case 'clearSelection': if (panelShown) closePanel(); else { giveCameraBack(); deselect() } break
       }
     },
     on: {
@@ -720,7 +722,12 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               value={query}
               onChange={(v) => { setQuery(v); setSearchOpen(true) }}
               onFocus={() => setSearchOpen(true)}
-              onKeyDown={(e) => { if (e.key === 'Escape') setSearchOpen(false) }}
+              // Esc is two steps, as in every search (SearchField): with text it empties the field
+              // and the list stays; on an empty field it closes the list
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+                if (query) { e.preventDefault(); setQuery('') } else setSearchOpen(false)
+              }}
               placeholder={defuseAutofill(C.searchPlaceholder)}
               aria-label={defuseAutofill(C.searchPlaceholder)}
             />
