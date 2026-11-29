@@ -100,9 +100,9 @@
 .help { composes: ip-hint from global; margin: 0 8px 8px; }
 
 .sep { height: 1px; background: var(--border-soft); margin: 4px; }
-/* ⚠️ 8px, the same inset the row labels carry (.go/.north/.save) — and the same the inline
-   help text below carries (DockInfo · .wb-dock-tip-inline). The two prose blocks in this
-   popover sat at 10px and 2px, so one paragraph started six pixels right of the other. */
+/* ⚠️ 8px, the same inset the row labels carry (.go/.north/.save) — and the same the ⓘ's sentence
+   carries (.help above). The two prose blocks in this popover sat at 10px and 2px, so one
+   paragraph started six pixels right of the other. */
 
 .editing { padding: 0 8px; gap: 8px; }
 /* --tap tall like every field (style sweep T4, 15.11.2026 – it was 34px) */
@@ -113,7 +113,7 @@
 @media (pointer: coarse) { .input { font-size: var(--fs-3); } }
 .input:focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 
-/* a LOCKED device's ⓘ (no «Ansicht speichern» row to end with) sits bottom-right, flush to the
-   popover's own padding. No `.sep` above it: a hairline plus its own margin right next to this
-   button's own padding just doubled up the empty band the lone icon already sits in. */
+/* a LOCKED device's ⓘ (no «Ansicht speichern» row to end with) sits bottom-right, in the column
+   the rows' ⓘ stands in (`.info`). No `.sep` above it: a hairline plus its own margin right next
+   to this button's own padding just doubled up the empty band the lone icon already sits in. */
 .foot { display: flex; justify-content: flex-end; padding: 8px 0 0; }
