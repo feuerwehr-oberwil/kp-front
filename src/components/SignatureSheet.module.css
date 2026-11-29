@@ -10,7 +10,7 @@
 .field :global(.useg) { display: flex; width: 100%; }
 .field :global(.useg-btn) { flex: 1; }
 .label { font: var(--field-label); color: var(--ink-dim); }
-.hint { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-faint); }
+.hint { composes: ip-hint from global; }
 .done { font-weight: var(--fw-medium); opacity: .75; }
 /* «Einsatzende fehlt» over the pad: the warn glyph in the hazard tone, the line, «Jetzt eintragen» */
 .endMissing { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); }

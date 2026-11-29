@@ -35,7 +35,7 @@
 .help-body { flex: 1 1 auto; min-height: 0; display: flex; }
 
 .help-toc { flex: none; width: 232px; border-right: 1px solid var(--border); overflow-y: auto; padding: var(--sp-4) var(--sp-2); scrollbar-width: thin; }
-.help-toc-h { padding: 0 var(--sp-3) var(--sp-2); font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.help-toc-h { padding: 0 var(--sp-3) var(--sp-2); }
 .help-toc-i { display: flex; align-items: center; gap: var(--sp-2); width: 100%; text-align: left; border: 0; background: transparent; cursor: pointer;
   padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl); font: inherit; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); transition: background .14s var(--ease), color .14s var(--ease); }
 .help-toc-i .i { width: 16px; height: 16px; flex: none; opacity: .85; }

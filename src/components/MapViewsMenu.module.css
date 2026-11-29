@@ -97,7 +97,7 @@
 .info { margin: 0 var(--sp-1); }
 /* its sentence, under the row — the 8px inset the row labels carry (see .sep's note below) */
 /* …in the `.ip-hint` voice (12.5 / ink-dim), never an opacity dim (T4) */
-.help { margin: 0 8px 8px; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.help { composes: ip-hint from global; margin: 0 8px 8px; }
 
 .sep { height: 1px; background: var(--border-soft); margin: 4px; }
 /* ⚠️ 8px, the same inset the row labels carry (.go/.north/.save) — and the same the inline

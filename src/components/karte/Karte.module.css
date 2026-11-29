@@ -103,7 +103,7 @@
   max-height: calc(100% - 100px); overflow: auto; z-index: var(--z-floating-card);
   background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-bar);
   box-shadow: var(--e4); padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-1); }
-.grp { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-dim); padding: var(--sp-2) var(--sp-2) var(--sp-1); }
+.grp { composes: eyebrow from global; color: var(--ink-dim); padding: var(--sp-2) var(--sp-2) var(--sp-1); }
 .quiet { font: var(--fw-medium) var(--fs-1)/var(--lh-1, 1.35) var(--body); color: var(--ink-dim); padding: 0 var(--sp-2); }
 
 /* ── the lists of rows (search, Pläne, In der Nähe, Besuche, the device sheet) are THE ListRow
@@ -146,7 +146,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .glyph :global(.fks) { background: #fff; border-radius: var(--r-xs); }
 /* THE eyebrow in its one colour, --ink-faint (ui-conventions · eyebrows; owner, 12.11.2026: the
    panel's section heads were --ink-dim beside the Bemerkungen's --ink-faint) */
-.eyebrow { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.eyebrow { composes: eyebrow from global; }
 .title { font: var(--fw-heavy) var(--fs-4)/1.25 var(--body); color: var(--ink); margin: 0; overflow-wrap: anywhere; }
 .sub { font: var(--fw-medium) var(--fs-1)/1.35 var(--body); color: var(--ink-dim); }
 .coords { font-family: var(--mono); font-size: var(--fs-1); line-height: 1.5; color: var(--ink-dim); }
@@ -575,7 +575,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
   z-index: var(--z-topbar); display: grid; gap: var(--sp-2); padding: var(--sp-3);
   background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-bar); box-shadow: var(--e4); }
 .alarmCardPhone { top: calc(88px + env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; max-width: none; }
-.alarmEyebrow { font: var(--fw-bold) var(--fs-micro)/1.2 var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+.alarmEyebrow { composes: eyebrow from global; color: var(--ink-dim); }
 .alarmHead { margin: 0; font: var(--fw-bold) var(--fs-3)/1.25 var(--body); color: var(--ink); }
 .alarmHeadRed { color: var(--red-strong); }
 .alarmActs { display: flex; gap: var(--sp-2); justify-content: flex-end; flex-wrap: wrap; }

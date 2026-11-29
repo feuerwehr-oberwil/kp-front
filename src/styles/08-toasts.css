@@ -39,7 +39,7 @@
    and a 22px glyph of its own); this only places it */
 .dw-warn { margin: 0 0 var(--sp-3); }
 .dw-sec { margin-bottom: var(--sp-3); }
-.dw-sec h3 { margin: 0 0 var(--sp-2); font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.dw-sec h3 { margin: 0 0 var(--sp-2); }
 .dw-sec ul { margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); list-style: none; }
 .dw-sec li { display: flex; align-items: center; gap: var(--sp-2); min-height: 28px; font-size: var(--fs-2); line-height: 1.35; color: var(--ink); font-weight: var(--fw-bold); }
 .dw-sec li .i { width: 16px; height: 16px; flex: none; color: var(--ink-dim); stroke-width: 2.4; }
@@ -689,6 +689,7 @@
    ⚠️ index.html inlines this rule for .loading-stuck.boot-hint — keep the two in sync. */
 .login .loading-stuck { position: absolute; top: calc(50% + 96px); left: 50%; transform: translateX(-50%); width: max-content; }
 .loading-stuck-title { font-size: var(--fs-2); font-weight: var(--fw-bold); color: var(--ink); }
+/* not the .ip-hint list: index.html's boot card carries a static twin with these metrics */
 .loading-stuck-hint { margin: 0; font-size: var(--fs-1); line-height: 1.45; color: var(--ink-dim); }
 /* The static boot splash's one sentence (index.html), held back much longer: a boot that has not
    mounted React after 12 s is wedged before any JS could say so (an IndexedDB open that never
@@ -891,7 +892,7 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
   font-weight: var(--fw-medium); color: var(--amber-strong, var(--amber)); }
 .draw-editor .de-warn svg { width: 15px; height: 15px; flex: none; }
 /* why a choice in the row above is off (the «Art» row's «Wand» with a Trupp on the line) */
-.draw-editor .de-hint { margin: 0 0 var(--sp-2); font-size: var(--fs-1); color: var(--ink-dim); }
+.draw-editor .de-hint { margin: 0 0 var(--sp-2); }
 /* a clean, always-present thin scrollbar so the panel reads as scrollable */
 .draw-editor .ctx-body { scrollbar-width: thin; scrollbar-color: var(--border) transparent; scroll-padding-bottom: 8px; }
 .draw-editor .ctx-body::-webkit-scrollbar { width: 8px; }

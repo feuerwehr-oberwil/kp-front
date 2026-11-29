@@ -203,6 +203,21 @@ describe('ContextPanel — basic wiring', () => {
     expect(screen.queryByRole('combobox')).toBeNull()
   })
 
+  // mono means a figure (UI sweep 29.11.2026, F15): the editor and the read-out decide alike, from the
+  // value – a preset's «Melder-Nr.» and «Kapazität», a live vehicle's GPS read-outs, never the words
+  it('a figure keeps the mono class in the editor and the read-out, words do not', () => {
+    const fields = { 'Melder-Nr.': '12/3', 'Kapazität': '80 m³', Geschwindigkeit: '42 km/h', Kurs: '90°', 'Letzte Position': '10:00:15', Lage: 'Keller Nord', Tiere: '2 Katzen' }
+    const figures = ['12/3', '80 m³', '42 km/h', '90°', '10:00:15']
+    const isFig = (el: Element) => el.classList.contains('kv-figure')
+    setup({ entity: { id: 'b1', symbol: 'GB BMA Melder', fields } })
+    for (const v of figures) expect(isFig(screen.getByDisplayValue(v)), v).toBe(true)
+    for (const v of ['Keller Nord', '2 Katzen']) expect(isFig(screen.getByDisplayValue(v)), v).toBe(false)
+    cleanup()
+    setup({ entity: { id: 'b1', symbol: 'GB BMA Melder', fields }, readOnly: true })
+    for (const v of figures) expect(isFig(screen.getByText(v)), v).toBe(true)
+    for (const v of ['Keller Nord', '2 Katzen']) expect(isFig(screen.getByText(v)), v).toBe(false)
+  })
+
   // …and the Beschriftung / the Schutzabstand: the answer in words, not three faded buttons
   it('a locked panel states the Beschriftung and the Schutzabstand, and offers no switch', () => {
     const C = appConfig.copy.contextPanel

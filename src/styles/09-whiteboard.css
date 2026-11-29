@@ -548,7 +548,7 @@
 .wb-readings { position: absolute; top: 0; bottom: 0; right: calc(100% + var(--wb-label-lane) + var(--sp-4)); width: 252px; z-index: 8; pointer-events: none; }
 .wb-readings section { position: absolute; left: 0; right: 0; overflow-y: auto; padding: var(--sp-1) 0;
   border-radius: var(--r-sm); background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--e3); pointer-events: auto; }
-.wb-readings h4 { margin: 0; padding: var(--sp-1) var(--sp-3); font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.wb-readings h4 { margin: 0; padding: var(--sp-1) var(--sp-3); }
 /* the rows are THE ListRow, rail density (--tap), the Messungen chip's row (LISTS.8, 17.11.2026) */
 .wb-readings .list-card { padding: 0 var(--sp-1); }
 

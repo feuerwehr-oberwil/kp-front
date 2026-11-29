@@ -52,6 +52,15 @@ export function countFieldValue(raw: string): number | null | undefined {
   return /^\d+$/.test(t) ? Number(t) : undefined
 }
 
+/** A field value that IS a figure keeps the mono face in a panel (`.kv-figure`, docs/ui-conventions.md
+ *  · «mono means a figure»): a number with at most a short unit – «12», «20,9», «>100», «80 m³»,
+ *  «42 km/h», «90°», «10:00:15», «1'200 l», a Melder-Nr. «12/3», a reading «,5». Read from the VALUE, not a list of keys, so a station's own
+ *  numeric field or a live vehicle's GPS fields cannot fall through. Words in it – «2 Katzen»,
+ *  «Keller Nord», «ca. 60», «OL» – make it the body face. */
+export function isFigureValue(raw: string): boolean {
+  return /^[<>≤≥~±+-]?\s*[.,]?\d[\d.,:'’\s/]*(?:[a-zA-Zµ°%³²]{1,3}(?:\/[a-zA-Z]{1,3})?)?$/.test(raw.trim())
+}
+
 /** Names of every directional symbol (preset lists 'rotation'). This is the ONE
  *  source for both the on-canvas drag-to-rotate handle (MapView / Whiteboard) and
  *  the editor's Drehung stepper, so the two can never drift apart. */

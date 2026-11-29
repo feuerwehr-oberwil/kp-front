@@ -70,7 +70,7 @@
    The row may wrap: the hint is a 62-character sentence and the picker ~150px, which on a phone
    is a six-line paragraph squeezed beside a control. Wrapped, each gets a line. */
 .kf-panel-head { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-height: var(--tap); }
-.kf-panel-hint { flex: 1 1 200px; min-width: 0; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
+.kf-panel-hint { flex: 1 1 200px; min-width: 0; }
 /* the size is this row's business; the HEIGHT is not — `.useg-btn` is already --tap minus the
    track's padding, so the control measures a full 44px. Forcing 44 on the option made this the
    only 50px segmented in the app, against the «ONE segmented spec» rule above it. */

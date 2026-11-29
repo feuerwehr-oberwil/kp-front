@@ -25,7 +25,7 @@
 .fields { grid-area: fields; display: flex; flex-direction: column; }
 .graph { grid-area: graph; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .result { grid-area: result; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-.title { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.title { composes: eyebrow from global; }
 /* the ⓘ's popover: the sources in small type, over the panel instead of in its flow – the app's
    popup chrome (the set 13-incident.css · .az-head-detail carries), on the portalled popup itself.
    THE popover shell: --r-bar over --bar-pad, the text a menu row's 12px further in, 8px clear of
@@ -115,4 +115,4 @@
 .plotBox { position: relative; container-type: inline-size; }
 .pumpAnchor { position: absolute; aspect-ratio: 1; translate: -50% -50%; pointer-events: none; }
 /* the `.ip-hint` voice, 12.5 / ink-dim (style sweep T4, 15.11.2026 – it was 11px ink-faint) */
-.hint { margin: 0; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.hint { composes: ip-hint from global; }

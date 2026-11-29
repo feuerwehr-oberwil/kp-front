@@ -8,10 +8,7 @@
 
 .group { padding: 2px 0 var(--sp-2); }
 .groupSecond { border-top: 1px solid var(--border-soft); margin-top: 12px; padding-top: 12px; }
-.groupTitle {
-  margin: 0 0 8px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.groupTitle { composes: eyebrow from global; margin: 0 0 8px; }
 
 /* ONE STRETCH = ONE CARD: a head that says what it IS, a body that says when.
    The old shape put six controls of six different sizes on one line — two framed time fields, a
@@ -118,7 +115,7 @@ button.headMain:active { background-image: linear-gradient(var(--press), var(--p
 
 .add { margin-top: var(--sp-2); }
 
-.note { margin: var(--sp-3) 0 0; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
+.note { composes: ip-hint from global; margin: var(--sp-3) 0 0; }
 
 /* ---- phone ---------------------------------------------------------------------------- */
 

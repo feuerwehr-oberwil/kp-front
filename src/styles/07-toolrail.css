@@ -379,8 +379,7 @@
 .sym-ghead { position: sticky; top: 0; z-index: 1;
   /* the sheet's own tone, laid opaque so a scrolled row never shows through the head */
   background: linear-gradient(var(--glass), var(--glass)), var(--surface);
-  /* a section head is an EYEBROW (29.09.2026, K9 — docs/ui-conventions.md · Fields, titles, eyebrows) */
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
+  /* a section head is an EYEBROW (29.09.2026, K9): its type is 02-base · .eyebrow */
   padding: 12px 4px 8px; }
 .sym-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 8px; align-content: start; margin-bottom: 8px; }
 /* ⚠️ The flex column lives on an INNER span (.sym-cell-in), never on the <button> itself:

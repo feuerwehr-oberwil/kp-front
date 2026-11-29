@@ -251,12 +251,12 @@ button.ort:active .ortChip, button.ort[data-popup-open] .ortChip { background-im
    search + rank filter above are set the way you meant — so it is the size of a value, not of a
    caption. */
 .paperContent { margin: 0; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); }
-.paperHint { margin: var(--sp-2) 0 0; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
+.paperHint { composes: ip-hint from global; margin: var(--sp-2) 0 0; }
 
 /* Zeitraum control — the first of the head's tiles on every device (zoom is no search, pick 2A; its
    word folds with the tiles) */
 .horizon { flex: none; display: flex; align-items: center; gap: var(--sp-2); }
-.horizonLabel { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.horizonLabel { composes: eyebrow from global; }
 /* the hours and «bis 18:01» – side by side; folded, the end's compact «–18:01» UNDER the hours (a
    folded tile's word under its glyph): the end stays on screen and the block keeps its width (Sol
    review 2, PR #702 – «bis 18:01» there was 8px wider, and 820 has none to give) */

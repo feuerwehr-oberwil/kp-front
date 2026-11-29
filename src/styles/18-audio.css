@@ -60,7 +60,7 @@
 .ap-add-row input:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 .ap-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px;
   border-top: 1px solid var(--border-soft); padding-top: var(--sp-3); }
-.ap-list-head { margin: 0 0 var(--sp-2); font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.ap-list-head { margin: 0 0 var(--sp-2); }
 .ap-empty { margin: 0; color: var(--ink-faint); font-size: var(--fs-2); }
 .ap-row { display: flex; align-items: center; gap: var(--sp-2); padding: 8px; border: none; border-radius: var(--r-sm); background: none;
   font: inherit; font-size: var(--fs-2); color: var(--ink); cursor: pointer; text-align: left; }

@@ -144,10 +144,7 @@
    (AtemschutzView · `sectioned`), so an ordinary Einsatz never pays a heading for a distinction
    it does not make. */
 .sect { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-3); }
-.sectTitle {
-  display: inline-flex; align-items: center; gap: 8px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.sectTitle { composes: eyebrow from global; display: inline-flex; align-items: center; gap: 8px; }
 .sectTitle :global(.i) { width: 15px; height: 15px; color: var(--ink-faint); }
 /* The section's count is part of the EYEBROW – «DRIN 3», its type and its muted ink, 4px after the
    word (+ the word's own tracking) – not a badge (hill climb r21, 05.11.2026). It wore the app's

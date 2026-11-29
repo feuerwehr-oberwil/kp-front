@@ -22,7 +22,7 @@ import { Segmented } from './Segmented'
 import { Button, IconButton } from './Button'
 import { compositeSpec } from '../lib/symbolRender'
 import { bareBlack } from '../lib/glyphTile'
-import { UN_CAPABLE, countFieldValue, isMeasuredSymbol, symbolFieldKind } from '../lib/symbols'
+import { UN_CAPABLE, countFieldValue, isFigureValue, isMeasuredSymbol, symbolFieldKind } from '../lib/symbols'
 import { MeasuredField, ReadingAgain, ReadingHistory, ReadingInfo, ReadingOverHead } from './ReadingParts'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
 import { bearing360 } from '../lib/planProjection'
@@ -76,7 +76,7 @@ function FieldControl({ fieldKey, value, kind, options, placeholder, officerFilt
   // O₂, H₂S) never comes here: its row is ReadingParts · MeasuredField.
   if (!options?.length) {
     return (
-      <input className="kv-val" value={value} placeholder={placeholder}
+      <input className={isFigureValue(value) ? 'kv-val kv-figure' : 'kv-val'} value={value} placeholder={placeholder}
         onChange={(e) => onInput(e.target.value)}
         onBlur={() => onCommit(value)}
         {...ONE_LINE} />
@@ -681,7 +681,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   const family = isFireFamily(entity.symbol) ? 'fire' : 'other'
   const stateRow = onDone && !readOnly && !isNote ? (
     <div className="ctx-caprow">
-      <span className="ctx-caprow-lbl">{O.stateLabel}</span>
+      <span className="ctx-lbl">{O.stateLabel}</span>
       <Segmented ariaLabel={O.stateLabel} value={!!doneAt} explain
         options={[
           { value: false, label: O.stateActive[family], title: O.stateActive[family] },
@@ -1103,7 +1103,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                     {overHead}
                     <div className="field">
                       <span className="kv-key-ro" ref={smartHyphens}>{rowLabel(r.k)}</span>
-                      {readOnly ? <b className="kv-val-ro">{r.v || '–'}</b> : field}
+                      {readOnly ? <b className={isFigureValue(r.v) ? 'kv-val-ro kv-figure' : 'kv-val-ro'}>{r.v || '–'}</b> : field}
                     </div>
                   </Fragment>
                 ) : (
@@ -1141,7 +1141,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
               note, 25.11.2026; it opened the sheet before: «is it vor Ort?» is the radio's
               question, but the inputs come first). */}
           {vehicleTimes.map((t) => (
-            <div key={t.label} className="field"><span className="kv-key-ro" ref={smartHyphens}>{t.label}</span><b className="kv-val-ro">{t.value}</b></div>
+            <div key={t.label} className="field"><span className="kv-key-ro" ref={smartHyphens}>{t.label}</span><b className="kv-val-ro kv-figure">{t.value}</b></div>
           ))}
 
           {/* a Messpunkt's «Gleich gemessen», its limits behind an ⓘ, then its readings, one row per

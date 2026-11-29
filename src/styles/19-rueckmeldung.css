@@ -11,7 +11,6 @@
 .ip-emptyapp-card .fb-prompt { margin-bottom: var(--sp-4); }
 .fb-prompt-head { display: flex; align-items: center; gap: 8px; color: var(--ink-dim); }
 .fb-prompt-head svg { width: 15px; height: 15px; flex: none; }
-.fb-prompt-kicker { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
 .fb-prompt-what { font: var(--fw-medium) var(--fs-micro) var(--body); color: var(--ink-faint); margin-left: auto;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* `p.fb-prompt-q`, not `.fb-prompt-q`: this card mounts inside `.ip-emptyapp-card`, whose
@@ -49,7 +48,7 @@ p.fb-prompt-q { margin: 0; font: var(--fw-bold) var(--fs-2) var(--body); color: 
 .fb-tech-block { margin: var(--sp-1) 0 0; padding: var(--sp-2) var(--sp-3); overflow-x: auto;
   border-radius: var(--r-sm); background: var(--fill-soft); color: var(--ink-dim);
   font: var(--fw-regular) var(--fs-1)/1.6 var(--mono, ui-monospace, monospace); white-space: pre; }
-.fb-tech-note { margin: var(--sp-1) 0 0; font: var(--fw-regular) var(--fs-1) var(--body); color: var(--ink-faint); }
+.fb-tech-note { margin: var(--sp-1) 0 0; }
 /* The two routes. Full-width cells rather than a button row: each one carries a sentence about
    what it costs (a GitHub account) and what it buys (a status you can follow), and that is the
    whole decision — a pair of bare labels would make the operator guess it. */

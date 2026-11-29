@@ -262,3 +262,30 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
 :is([aria-expanded='true'], [data-popup-open], .open) .chev,
 details[open] > summary .chev { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+
+/* ── THE eyebrow ───────────────────────────────────────────────────────────────────────────────
+ * The small uppercase head over a section or a menu group (docs/ui-conventions.md · «Fields,
+ * titles, eyebrows, warnings», token `--eyebrow` in 01-tokens). ONE definition of its type and
+ * its colour; a head only places itself. Three ways to wear it:
+ *   - markup: `className="eyebrow"`;
+ *   - a module: `composes: eyebrow from global;` (and a `color` of its own where the colour
+ *     carries a meaning or the head inherits a tone);
+ *   - a global rule: its selector joins the list below. The list keeps each selector's own
+ *     specificity, so a head's phone or state override further down still wins as before.
+ * `.eyebrow-alarm` (and the red list) is the alarm kicker: the same type in `--red-strong`.
+ * NOT an eyebrow: a badge, a state word or caption in a row (the Trupp clock's `.trowSub`), a
+ * count, a brand wordmark. */
+.eyebrow, .eyebrow-alarm,
+.lgroup, .ctx-section-label, .combo-group-head, .sym-ghead, .dw-sec h3, .wb-readings h4,
+.jr-day-sep, .jc-due-label, .ig-or, .draw-editor .de-conn-title, .login-hint,
+.ip-menu-label, .ip-menu-kicker, .set-group-t, .ip-menu-userrole, .ip-card-alarm-head,
+.list-group-label, .einsatz-row-alarm, .rp-check-label, .sl-kicker, .cv-list-head,
+.cv-matgroup-head, .ui-menu-head, .rp-control-open-head, .ip-launch-kicker, .help-toc-h,
+.report-meta-dispatch-head, .report-pre-section h3, .kf-legend-head, .rp-conf-side h6,
+.ap-list-head, .fb-prompt-kicker {
+  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.eyebrow-alarm, .ip-menu-kicker, .ip-card-alarm-head, .einsatz-row-alarm, .ip-launch-kicker {
+  color: var(--red-strong);
+}

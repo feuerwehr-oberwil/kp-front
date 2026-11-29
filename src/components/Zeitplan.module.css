@@ -506,7 +506,7 @@
    three lines it names (see .covKeys). What is left is the gesture explainer, folded behind the
    (i) above: once there are bars the whole row disappears and the grid takes the height back,
    which on a phone is one more person on screen. */
-.legendHint { display: block; margin: 2px 0 0; padding-left: 2px; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
+.legendHint { composes: ip-hint from global; display: block; margin: 2px 0 0; padding-left: 2px; }
 
 /* ---- the per-person sheet ------------------------------------------------------------ */
 

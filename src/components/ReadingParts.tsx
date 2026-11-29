@@ -47,7 +47,7 @@ export function MeasuredField({ symbol, fieldKey, value, placeholder, onInput, o
   return (
     <span className="reading-field">
       <span className={`reading-entry${unreadable ? ' unreadable' : ''}`}>
-        <input className="kv-val" value={text} placeholder={placeholder} aria-label={fieldKey}
+        <input className="kv-val kv-figure" value={text} placeholder={placeholder} aria-label={fieldKey}
           inputMode="decimal" enterKeyHint="done"
           onChange={(e) => onInput(measuredValue(cleanMeasured(e.target.value), over))}
           onBlur={() => onCommit(value)}

@@ -86,7 +86,7 @@ function ItemRow({
             {item.milestone && <span className={s['cl-milestone']} title={CL.milestoneTitle}><Icon id="flag" />{CL.milestoneTag}</span>}
             {checked && tickInfo && (
               <span className={s['cl-tickinfo']}>
-                {tickTime(tickInfo.t)}{tickInfo.by && !problem ? ` · ${tickInfo.by}` : ''}
+                <span className={s['cl-ticktime']}>{tickTime(tickInfo.t)}</span>{tickInfo.by && !problem ? ` · ${tickInfo.by}` : ''}
               </span>
             )}
             {/* where the tick landed: the Problemerfassung page and its box in the Erste Führung –

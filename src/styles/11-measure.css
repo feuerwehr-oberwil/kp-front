@@ -225,10 +225,7 @@
 
 /* Verbindungen — reuses the editor's own .de-row / .de-preset rows verbatim so it reads as one more
    FKS group, not a separate widget. Only the target value, the note line and the detach get styling. */
-.draw-editor .de-conn-title {
-  padding: 4px 0 2px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.draw-editor .de-conn-title { padding: 4px 0 2px; }
 .draw-editor .de-conn-name { display: inline-flex; align-items: center; gap: 4px; max-width: 60%; padding: 0; border: 0;
   background: none; color: var(--ink); font-size: var(--fs-2); font-weight: var(--fw-medium); }
 .draw-editor .de-conn-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

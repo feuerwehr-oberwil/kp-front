@@ -69,7 +69,12 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   «Von der Station freigegeben» 14/500 body.
 - **Text sizes have floors** (style sweep T4): a hint sentence is the `.ip-hint` voice (12.5/500
   `--ink-dim`), a row's second line the `.list-row-sub` voice (the same, 1.3 leading) – never 11px,
-  never `--ink-faint` plus an opacity dim. `--fs-micro` stays for captions, tags and eyebrows.
+  never 400, never `--ink-faint` plus an opacity dim. `--fs-micro` stays for captions, tags and eyebrows.
+  A voice is worn, never retyped (UI consistency sweep, 29.11.2026): the class in markup, a module's
+  `composes: ip-hint from global`, or – for a global rule – its selector in the voice's list in
+  13-incident (type only; each rule keeps its own margin and layout). The compact Checkliste rail
+  (`.list-card-rail`, owner pick 20.10.2026) and the Checkliste's milestone and completion
+  metadata are captions, not second lines.
   …and a ceiling (owner 16.11.2026, «just a bit too big»): a READ value – a read-out beside its
   key, a name in a list, a sheet's lede – is `--fs-2`. 16 (`--fs-3`) is a typed field's size (iOS
   zooms into a smaller one – a field set smaller for a mouse is 16 under `pointer: coarse`,
@@ -904,11 +909,14 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     (13-incident): a `--tap` square over the field's right end, no plate, a 16px glyph in `--ink-dim` –
     a ClearableInput's and a pick field's alike. The search pill's ✕ and the Stepper's reset keep
     their own rules (their own roles, the same glyph). (3) An **eyebrow**, the small
-    uppercase label over a section or a menu group, is `font: var(--eyebrow); letter-spacing:
-    var(--eyebrow-track); text-transform: uppercase` in `--ink-faint` (section heads such as
-    `.lgroup`, `.sym-ghead`). When the colour carries a
-    meaning (the amber Sicherungstrupp head, the red alarm kicker, a head that inherits its tone),
-    it keeps that colour and only takes the type. Badges, state words in a row, brand wordmarks
+    uppercase label over a section or a menu group, is THE `.eyebrow` class (02-base: `--eyebrow`
+    type, `--eyebrow-track`, uppercase, `--ink-faint`) – in markup, as a module's
+    `composes: eyebrow from global`, or as a global rule's selector in its list (section heads such
+    as `.lgroup`, `.sym-ghead`). Never the four declarations typed out again: they had drifted to
+    11/800 (the Rapport's «Legende») and a 1.2 leading (the alarm heads). When the colour carries a
+    meaning (the amber Sicherungstrupp head, a head that inherits its tone), it keeps that colour
+    and only takes the type; the red alarm kicker is `.eyebrow-alarm`. A row-state caption (the
+    Trupp clock's «SEIT KONTAKT», `.trowSub`) is not an eyebrow. Badges, state words in a row, brand wordmarks
     and the Kroki paper facsimile are not eyebrows. (4) A **warning inside a form** is THE global
     `.form-warn` (13-incident, 29.09.2026; lifted from the Trupp form): a rounded `--r-sm` box, ink
     text 13/700, the leading glyph in the tone over a 10% tint of it — `--warn-tone` red by
@@ -1139,8 +1147,13 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     icon, a «has a note» marker or a decoration is ink / `--ink-dim` / `--ink-faint`, an action
     the neutral `Button` – the field focus edge and the menu row's hover wash keep their documented
     blue. `--mono` is for figures only (a clock, a duration, a pressure, a count): a word or a
-    sentence beside them – «Jetzt», «Deckung», «Sa 16.11.», «bis 14:00», a free-text value – is the
-    body face, with `font-variant-numeric: tabular-nums` where its figures should line up.
+    sentence beside them – «Jetzt», «Deckung», «Sa 16.11.», «bis 14:00», a free-text value (the map
+    panel's `.kv-val` / `.kv-val-ro`), the login's subtitle, the role in the Checkliste's «09:52 ·
+    Führungsunterstützung» – is the body face, with `font-variant-numeric: tabular-nums` where its
+    figures should line up. Where one class carries both, the figure says so: the panel's
+    `.kv-figure` (a value that is a number with at most a short unit – «12», «80 m³», «42 km/h», «10:00:15»
+    – read from the value by `lib/symbols · isFigureValue`, and the vehicle clocks), the
+    Checkliste's clock span.
   - *One green per surface that means «saved / alive»* (29.09.2026): the Einsatz menu card's green
     is its «✓ Gespeichert» pill – no green stripe, no green fill, the other Einsätze' ages
     `--ink-dim`.
