@@ -94,3 +94,39 @@ describe('a follower follows more than the map', () => {
     h.unmount()
   })
 })
+
+describe('presenting the Karte', () => {
+  afterEach(() => { vi.useRealTimers(); resetPresentationMarkers(); vi.clearAllMocks() })
+
+  // perf sweep 2 (29.11.2026, block 17f): a map move fires every frame and the send throttle lets
+  // one view through per 150 ms – the view (two layout reads) was built on every frame and dropped
+  it('builds the view only for what it sends: a burst of moves reads the layout twice', async () => {
+    vi.useFakeTimers()
+    api.startPresentation.mockImplementation(async () => ({ ...running, presenter: { client: 'me', name: 'Ich', link: false } }))
+    api.pollPresentation.mockImplementation(async () => running)
+    let reads = 0
+    const container = document.createElement('div')
+    container.getBoundingClientRect = () => { reads++; return { left: 0, top: 0, right: 400, bottom: 800, width: 400, height: 800 } as DOMRect }
+    const handlers: (() => void)[] = []
+    const map = {
+      on: (_: string, f: () => void) => handlers.push(f), off: () => {},
+      getContainer: () => container, getCanvasContainer: () => container, unproject: () => ({ lng: 7.5, lat: 47.5 }), getZoom: () => 16, getBearing: () => 0,
+    }
+    const mapRef = { current: { getMap: () => map } } as unknown as Parameters<typeof usePresentation>[0]['mapRef']
+    const h = renderHook(() => usePresentation({
+      incidentId: 'inc-1', enabled: true, canPresent: true, isLink: false, mode: 'map', setMode: () => {},
+      activePlanId: 'tafel', setActivePlanId: () => {}, mapRef, setPlanFocus: () => {},
+    }))
+    await act(async () => { await h.result.current.start() })
+    await act(() => vi.advanceTimersByTimeAsync(400)) // the start's own view has gone
+    expect(handlers.length).toBeGreaterThan(0)
+    reads = 0
+    const sent = api.sendPresentationSignal.mock.calls.length
+    act(() => { for (let i = 0; i < 10; i++) handlers.forEach((f) => f()) })
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    // the leading view and the trailing one (where the map came to rest) – each built once
+    expect(api.sendPresentationSignal.mock.calls.length - sent).toBe(2)
+    expect(reads).toBe(2)
+    h.unmount()
+  })
+})

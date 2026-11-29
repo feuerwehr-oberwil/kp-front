@@ -88,22 +88,32 @@ export function useTagPlacement(p: {
       sizes.current.set(name, box)
       return box
     }
-    const run = () => {
+    // the map's box and the chrome over it, measured by the settled passes and reused by the move
+    // passes: a pan or a pinch moves neither (what does – a panel, a sheet, a resize – re-runs
+    // this effect). Read on every move pass they forced a layout every MOVE_PASS_MS of a pan
+    // (perf sweep 2, 29.11.2026).
+    let chrome: { box: DOMRect; occupied: Rect[] } | null = null
+    const measureChrome = (map: MapRef, root: HTMLDivElement) => {
+      const box = map.getContainer().getBoundingClientRect()
+      // the chrome: every piece of the surface that is not the map itself and not a full-screen
+      // layer (an open plan) — the bars, the rails, an open panel or sheet, the hint bars
+      const occupied: Rect[] = []
+      for (const el of Array.from(root.children)) {
+        if (!(el instanceof HTMLElement) || el.querySelector('.maplibregl-canvas')) continue
+        const r = el.getBoundingClientRect()
+        if (r.width < 1 || r.height < 1 || r.width * r.height > box.width * box.height * 0.6) continue
+        occupied.push({ left: r.left - box.left, top: r.top - box.top, right: r.right - box.left, bottom: r.bottom - box.top })
+      }
+      return { box, occupied }
+    }
+    const run = (settled: boolean) => {
       const map = mapRef.current
       const root = rootRef.current
       if (!alive || !map || !root) return
       let next = new Map<string, number>()
       if (map.getZoom() >= LABEL_MIN_ZOOM) {
-        const box = map.getContainer().getBoundingClientRect()
-        // the chrome: every piece of the surface that is not the map itself and not a full-screen
-        // layer (an open plan) — the bars, the rails, an open panel or sheet, the hint bars
-        const occupied: Rect[] = []
-        for (const el of Array.from(root.children)) {
-          if (!(el instanceof HTMLElement) || el.querySelector('.maplibregl-canvas')) continue
-          const r = el.getBoundingClientRect()
-          if (r.width < 1 || r.height < 1 || r.width * r.height > box.width * box.height * 0.6) continue
-          occupied.push({ left: r.left - box.left, top: r.top - box.top, right: r.right - box.left, bottom: r.bottom - box.top })
-        }
+        if (settled || !chrome) chrome = measureChrome(map, root)
+        const { box, occupied } = chrome
         const cands: TagCandidate[] = []
         for (const o of objects) {
           const at = coordOf(o)
@@ -123,15 +133,15 @@ export function useTagPlacement(p: {
       taggedRef.current = next
       setTagged(next)
     }
-    const raf = requestAnimationFrame(run)
-    const t = setTimeout(run, 400)
+    const raf = requestAnimationFrame(() => run(true))
+    const t = setTimeout(() => run(true), 400)
     // …and during the move itself, at most every MOVE_PASS_MS, the last one trailing
     let last = 0
     let trailing = 0
     const onMove = () => {
       const now = performance.now()
-      if (now - last >= MOVE_PASS_MS) { last = now; run() }
-      else if (!trailing) trailing = window.setTimeout(() => { trailing = 0; last = performance.now(); run() }, MOVE_PASS_MS - (now - last))
+      if (now - last >= MOVE_PASS_MS) { last = now; run(false) }
+      else if (!trailing) trailing = window.setTimeout(() => { trailing = 0; last = performance.now(); run(false) }, MOVE_PASS_MS - (now - last))
     }
     const live = mapRef.current?.getMap?.()
     live?.on('move', onMove)
