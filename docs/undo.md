@@ -55,9 +55,14 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
   an Objektbesuch's photo and proposal.
 - The ConfirmCard stays where nothing brings it back: Einsatz löschen, Link widerrufen, Besuch
   verwerfen, the Atemschutz Notfall, the Abschluss checks, admin (peacetime) — and the Passung
-  of a STATION sheet, which saves to the station (`GeorefQuality · undoable`). The Atemschutz
+  of a STATION sheet, which saves to the station (`GeorefQuality · undoable`) – its reset and one
+  pair's «Punkt entfernen» alike (`GeorefMode · removeGeorefPoint`). The Atemschutz
   «Überwachung aus» on a Trupp inside is a safety call, not a delete, and keeps its card. The
   press-and-hold on a line / Messen node (`lib/nodeHold`) is a gesture, not a confirm, and stays.
+- Not a removal, the same rule: an **Einsatzobjekt switch** (a pick in «Anderes Objekt»,
+  «Automatisch: nächstes Objekt») swaps the plans of every module, acts at once and is one ↶ step
+  «Objekt gewechselt», like a Gebäude replaced (`lib/useObjectPlans · switchObject`, UX sweep
+  29.11.2026).
 - ⚠️ **The one exception: Leitungen hang on it** (owner, 14.11.2026 – «when deleting a symbol that
   is joined with a line … ask … if the connected part should also be deleted or not»). A symbol,
   Form, Notiz or Trupp – or a Mehrfach group – with Leitungen on it that are not themselves going

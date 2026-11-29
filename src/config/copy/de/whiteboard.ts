@@ -442,11 +442,9 @@ export const whiteboardCopy = {
     nearbyBannerBody: 'Einsatz: {incident} · Plan: {object} ({distance}).',
     nearbyBannerNoAddress: 'ohne Adresse',
     objectReset: 'Auf nächstes Objekt zurücksetzen',
-    // tapping an object in the picker swaps the plans of EVERY module at once, so it
-    // is gated behind a confirmation to avoid an accidental tap blowing away context.
-    objectSwitchConfirmTitle: 'Anderes Objekt laden',
-    objectSwitchConfirm: 'Die Pläne aller Module werden auf «{name}» umgestellt. Aktuelles Objekt wechseln?',
-    objectSwitchConfirmCta: 'Objekt laden',
+    // ein Objektwechsel tauscht die Pläne ALLER Module – er wirkt sofort und ist ein ↶-Schritt
+    // (wie «Gebäude ersetzt»); das ist sein Name in «Rückgängig: …»
+    objectSwitched: 'Objekt gewechselt',
     // Gebäudeview orientation: the footprint auto-rotates so its longest axis runs
     // horizontal; the north arrow shows the applied rotation; the toggle is reversible.
     northLabel: 'N',

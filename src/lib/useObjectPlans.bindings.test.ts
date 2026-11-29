@@ -6,6 +6,8 @@ import { sanitizeWorkspace } from './workspace'
 import { useObjectPlans } from './useObjectPlans'
 import type { ObjectWithPlans } from './api/objects'
 import type { LngLat } from '../types'
+import { createUndoTimeline } from './undoTimeline'
+import { appConfig } from '../config/appConfig'
 
 const { near, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
   near: vi.fn(), getObject: vi.fn(), metadata: vi.fn(), legacy: vi.fn(), onBind: vi.fn(), loaded: vi.fn(), load: vi.fn(), subscribe: vi.fn(),
@@ -164,6 +166,67 @@ describe('a picked object that fails to load', () => {
     await waitFor(() => expect(hook.result.current.plansSettled).toBe(true))
     expect(hook.result.current.activeObjectId).toBe('house')
     expect(hook.result.current.backendPlans.modul1).toBeUndefined()
+    hook.unmount()
+  })
+})
+
+// UX sweep 29.11.2026, commit.4: an object switch swaps the plans of every module, so it acts and
+// is one ↶ step (the picker's ask went) – for a pick and for «Automatisch: nächstes Objekt» alike,
+// guarded against a pick made elsewhere since.
+describe('an object switch on the ↶ timeline', () => {
+  const school: ObjectWithPlans = {
+    ...object, id: 'school', name: 'School',
+    plans: [{ ...object.plans[0], id: 'plan:school:modul2', object_id: 'school' }],
+  }
+  function switching() {
+    const history = createUndoTimeline()
+    const onPick = vi.fn()
+    const hook = renderHook(({ pick }) => useObjectPlans('incident', center, noop, pick, onPick, undefined, history),
+      { initialProps: { pick: undefined as string | undefined } })
+    // the parent's synced slice follows each pick, as IncidentWorkspace's does
+    onPick.mockImplementation((id?: string) => hook.rerender({ pick: id }))
+    return { history, onPick, hook }
+  }
+
+  it('a pick is one step: ↶ goes back to the auto-surfaced object, ↷ picks again', async () => {
+    const { history, onPick, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    act(() => hook.result.current.pickObject(school))
+    expect(hook.result.current.activeObjectId).toBe('school')
+    expect(history.peekUndo()?.label).toBe(appConfig.copy.whiteboard.objectSwitched)
+    act(() => { history.undo() })
+    expect(onPick).toHaveBeenLastCalledWith(undefined)
+    expect(hook.result.current.activeObjectId).toBe('house')
+    act(() => { history.redo() })
+    expect(onPick).toHaveBeenLastCalledWith('school')
+    expect(hook.result.current.activeObjectId).toBe('school')
+    hook.unmount()
+  })
+
+  it('«Automatisch: nächstes Objekt» is one step too, and re-picking the same object writes none', async () => {
+    const { history, onPick, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    act(() => hook.result.current.pickObject(school))
+    act(() => hook.result.current.pickObject(school))
+    act(() => hook.result.current.resetObject())
+    expect(hook.result.current.activeObjectId).toBe('house')
+    act(() => { history.undo() })
+    expect(onPick).toHaveBeenLastCalledWith('school')
+    act(() => { history.undo() })
+    expect(hook.result.current.activeObjectId).toBe('house')
+    expect(history.canUndo()).toBe(false)
+    hook.unmount()
+  })
+
+  it('writes nothing back over a pick made elsewhere since', async () => {
+    const { history, onPick, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    act(() => hook.result.current.pickObject(school))
+    getObject.mockResolvedValue({ ...object, id: 'other', name: 'Other' })
+    hook.rerender({ pick: 'other' }) // another device's pick, arrived through the blob
+    onPick.mockClear()
+    act(() => { history.undo() })
+    expect(onPick).not.toHaveBeenCalled()
     hook.unmount()
   })
 })

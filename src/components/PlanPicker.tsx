@@ -15,7 +15,6 @@ import { defuseAutofill, typingFieldProps } from '../lib/typingField'
 import { objectPicklistSub, sortObjects } from '../lib/karte/places'
 import { matchesAnyQuery, searchQuery } from '../lib/search'
 import { appConfig } from '../config/appConfig'
-import { confirmDialog } from '../lib/ui'
 import { fillTemplate } from '../lib/format'
 import { fmtDistance } from '../lib/geo'
 import { listObjects, type ObjectWithPlans } from '../lib/incidents'
@@ -120,19 +119,11 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
 
   const withCoords = useMemo(() => filtered.filter((o) => o.lat != null && o.lng != null), [filtered])
 
-  // Selecting an object swaps the plans of EVERY module at once. A stray tap (easy on a
-  // crowded list or a map pin) would silently replace the active object's plans, so the
-  // switch is confirmed first. Re-picking the already-active object is a no-op → no prompt.
-  const choose = async (o: ObjectWithPlans) => {
-    if (o.id !== activeObjectId) {
-      const ok = await confirmDialog({
-        title: appConfig.copy.whiteboard.objectSwitchConfirmTitle,
-        message: fillTemplate(appConfig.copy.whiteboard.objectSwitchConfirm, { name: o.name }),
-        confirmLabel: appConfig.copy.whiteboard.objectSwitchConfirmCta,
-        cancelLabel: appConfig.copy.cancel,
-      })
-      if (!ok) return
-    }
+  // Selecting an object swaps the plans of EVERY module at once – and acts at once: the switch is
+  // one ↶ step (useObjectPlans · switchObject), so a stray tap on a crowded list or a map pin is
+  // taken back there, the way «Gebäude ersetzt» is (UX sweep 29.11.2026). Re-picking the
+  // already-active object changes nothing and writes no step.
+  const choose = (o: ObjectWithPlans) => {
     onSelect(o)
     onClose()
   }
@@ -181,7 +172,7 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
                   end={current || o.distance_m != null
                     ? <>{o.distance_m != null && fmtDistance(o.distance_m)}{current && <Icon id="check" className="pp-row-tick" />}</>
                     : undefined}
-                  onClick={() => void choose(o)}
+                  onClick={() => choose(o)}
                   {...hoverProps(o.id)}
                 />
               )
@@ -224,7 +215,7 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
                     <button
                       className={`pp-pin ${o.id === activeObjectId ? 'on' : ''} ${o.id === hoverId ? 'hover' : ''}`}
                       title={o.name}
-                      onClick={() => void choose(o)}
+                      onClick={() => choose(o)}
                       {...hoverProps(o.id)}
                     >
                       <Icon id="flag" />

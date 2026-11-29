@@ -8,6 +8,8 @@ import { appConfig } from '../config/appConfig'
 import { modulesFromConfig, moduleViewer, moduleHiddenWithGebaeude, nearbyObjectWarnM } from './deploymentConfig'
 import { comparePlanModules, moduleCatalogue, sortPlanModuleIds } from './planOrder'
 import { planLabel } from './navRail'
+import { recordKey } from './undoKeys'
+import type { UndoTimeline } from './undoTimeline'
 import type { LngLat, PlanDocument } from '../types'
 
 /**
@@ -216,6 +218,9 @@ export interface PlanBindingOptions {
   preserveLegacy?: boolean
 }
 
+/** An Einsatzobjekt picked by hand, with its module plans resolved (buildPlanInfo). */
+type ManualObject = { id: string; name: string; address?: string | null } & ReturnType<typeof buildPlanInfo>
+
 export function useObjectPlans(
   incidentId: string,
   center: LngLat,
@@ -226,9 +231,11 @@ export function useObjectPlans(
   onPick: (objectId: string | undefined) => void,
   /** when given, module sheets bind to their exact dataset revision + approved fit */
   bindingOpts?: PlanBindingOptions,
+  /** the Einsatz's ↶ timeline: a pick and «Automatisch: nächstes Objekt» are one step each */
+  history?: UndoTimeline,
 ) {
   const [autoInfo, setAutoInfo] = useState<{ id?: string; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef>; name?: string; address?: string | null; nearby?: { distanceM: number } | null }>({ plans: {}, titles: {}, datasets: {} })
-  const [manualObject, setManualObject] = useState<{ id: string; name: string; address?: string | null; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef> } | null>(null)
+  const [manualObject, setManualObject] = useState<ManualObject | null>(null)
   const backendPlans = manualObject?.plans ?? autoInfo.plans
   const backendTitles = manualObject?.titles ?? autoInfo.titles
   const backendDatasets = manualObject?.datasets ?? autoInfo.datasets
@@ -451,23 +458,48 @@ export function useObjectPlans(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickedObjectId, incidentId])
 
-  // manually surface another object's module plans (overrides the auto-surface). Build the same
-  // modulN → referenceUrl map the auto path builds, persist the pick into the synced blob, then
-  // jump to the first module so the chosen object's PDF is visible immediately.
-  const pickObject = useCallback((obj: ObjectWithPlans) => {
-    const info = buildPlanInfo(obj.plans)
-    setManualObject({ id: obj.id, name: obj.name, address: obj.address, ...info })
-    onPick(obj.id) // sync the pick per incident (workspace blob), so it survives switching + reload
-    // jump to the object's FIRST module in the rail's own order — Modul 1 where it has one
-    const firstModule = sortPlanModuleIds(moduleCatalogue(), Object.keys(info.plans))[0]
+  // An object switch swaps the plans of every module at once, so it is ONE ↶ step (UX sweep
+  // 29.11.2026, commit.4 – act, then ↶, as «Gebäude ersetzt»; the picker no longer asks). Guarded:
+  // the inverse writes only while the pick is still the one this step made – another device's pick
+  // in between drops the step on the merge (`pickedObjectId` record), and the step refuses too.
+  const pickedRef = useRef(pickedObjectId)
+  const manualRef = useRef(manualObject)
+  useEffect(() => { pickedRef.current = pickedObjectId; manualRef.current = manualObject })
+  // Show a manual pick — or, with null, the auto-surfaced nearest object — and persist it into the
+  // synced blob, so it survives switching + reload. A pick jumps to the object's FIRST module in
+  // the rail's own order (Modul 1 where it has one), so its PDF is visible at once; going back to
+  // the auto-surface leaves the sheet where it is. No toast: the Objekt chip and the rail show it.
+  const showObject = useCallback((obj: ManualObject | null) => {
+    setManualObject(obj)
+    onPick(obj?.id)
+    pickedRef.current = obj?.id
+    const firstModule = obj && sortPlanModuleIds(moduleCatalogue(), Object.keys(obj.plans))[0]
     if (firstModule) onActivePlan(firstModule)
-    // no toast: the Objekt chip and the rail show the pick
   }, [onActivePlan, onPick])
+  const switchObject = useCallback((next: ManualObject | null) => {
+    const before = manualRef.current
+    if ((before?.id ?? null) === (next?.id ?? null)) return
+    showObject(next)
+    const step = (from: ManualObject | null, to: ManualObject | null) => () => {
+      if ((pickedRef.current ?? null) !== (from?.id ?? null)) return false
+      showObject(to)
+      return true
+    }
+    history?.push({
+      domain: 'plan',
+      label: appConfig.copy.whiteboard.objectSwitched,
+      touches: () => [recordKey('pickedObjectId')],
+      undo: step(next, before),
+      redo: step(before, next),
+    })
+  }, [history, showObject])
+  // manually surface another object's module plans (overrides the auto-surface) — the same
+  // modulN → referenceUrl map the auto path builds
+  const pickObject = useCallback((obj: ObjectWithPlans) => {
+    switchObject({ id: obj.id, name: obj.name, address: obj.address, ...buildPlanInfo(obj.plans) })
+  }, [switchObject])
   // back to the auto-surfaced nearest object (and forget the synced pick for this incident)
-  const resetObject = useCallback(() => {
-    setManualObject(null)
-    onPick(undefined)
-  }, [onPick])
+  const resetObject = useCallback(() => switchObject(null), [switchObject])
 
   // the name shown in the incident dropdown's «Objekt: …» row — manual pick wins, else the
   // auto-surfaced nearest object, else null (row falls back to «Anderes Objekt»)
