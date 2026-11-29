@@ -489,23 +489,16 @@
    fill (`--sel`, SurfaceControls · `.iconBtnOn`): it was the ink «where you are» pill plus a blue
    dot until 29.09.2026, then the fill plus a `--sel-shadow` no other filter had. Nothing of the
    pick is printed on it, so it measures the same filtered or not. */
-/* the menu: the rows' discs with ticks and counts, then the ring key (Menu `note` lines). The height cap is the one every
-   SurfaceControls menu has — a station with many plans makes this taller than a phone, and a
-   too-tall popup is repositioned, never trimmed. */
-.jr-filter-menu { min-width: 250px; max-width: min(340px, 92vw);
-  max-height: var(--menu-room, 70dvh); overflow-y: auto; overscroll-behavior: contain;
-  padding: var(--bar-pad); border-radius: var(--r-bar);   /* hugs its rows — 01-tokens · «ONE corner» */
-  background: var(--surface); box-shadow: var(--e4); border: 1px solid var(--glass-edge); }
-/* skin only — radius, hover and press ride on `.ui-menu-item` (13-incident.css · «ONE menu row») */
-.jr-filter-item { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--tap);
-  padding: 0 var(--sp-3); cursor: pointer; outline: none; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
-.jr-filter-item[data-disabled] { opacity: var(--disabled); cursor: default; }
+/* the menu: the rows' discs with ticks and counts, then the ring key (Menu `note` lines). Width
+   only – shell, row and the height cap every Menu has are 13-incident.css · «THE menu shell and
+   row» and `.ui-menu-pos`. */
+.jr-filter-menu { min-width: 250px; max-width: min(340px, 92vw); }
 .jr-filter-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); }
 /* the ring key at the menu's end (Menu `note`): its rings stand in the rows' disc column – past the
-   row's 12px inset, the 20px checkbox (`.ui-menu-check`) and the 12px gap, 44 in all – so the key
-   reads as the column it explains. ⚠️ `--tap` is that sum here, not a target size: change the
-   checkbox or the row's inset and this moves with them by hand. */
-.jr-filter-menu .ui-menu-note { padding-inline-start: var(--tap); }
+   Menu row's 12px inset, the 20px checkbox (`.ui-menu-check`) and the row's 8px gap, 40 in all – so
+   the key reads as the column it explains. ⚠️ The sum is spelt `--sp-6 + --sp-2` here: change the
+   checkbox or the Menu row and this moves with them by hand. */
+.jr-filter-menu .ui-menu-note { padding-inline-start: calc(var(--sp-6) + var(--sp-2)); }
 .jr-filter-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jr-filter-count { flex: none; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 /* the one-line «Gefiltert: … · Alle zeigen» (components/FilterStrip) under the head, where the

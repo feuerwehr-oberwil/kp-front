@@ -841,7 +841,6 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
               }
               align="end"
               popupClassName="jr-filter-menu"
-              itemClassName={() => 'jr-filter-item'}
               items={filterItems()}
             />
           </div>

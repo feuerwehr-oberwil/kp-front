@@ -77,27 +77,7 @@
   .word { font: var(--fw-bold) var(--fs-micro)/1 var(--body); letter-spacing: -.02em; }
 }
 
-/* the dropdown each filter button opens */
-.menuPop {
-  /* max-width beside the min: collision handling shifts a popup back onto the screen, it cannot
-     shrink one that is wider than the screen to begin with. Same for the HEIGHT — a station with
-     many ranks or categories makes a menu taller than the screen, and a too-tall popup is
-     repositioned, never trimmed: its last rows simply ran off the bottom edge.
-     `--menu-room` is what Base UI's positioner measured for this side, less the safe area there
-     (13-incident.css · .ui-menu-pos); the dvh is the fallback for when it has not. */
-  min-width: 190px; max-width: min(320px, 92vw);
-  max-height: var(--menu-room, 70dvh); overflow-y: auto; overscroll-behavior: contain;
-  padding: var(--bar-pad); border-radius: var(--r-bar);   /* hugs its rows — 01-tokens · «ONE corner» */
-  background: var(--surface); box-shadow: var(--e4); border: 1px solid var(--glass-edge);
-  z-index: var(--z-popover);
-}
-/* skin only — the radius and the hover/press wash ride on the `ui-menu-item` class every row of
-   a lib/overlays Menu also wears (13-incident.css · «ONE menu row»). */
-.menuItem {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap);
-  padding: 0 12px; cursor: pointer;
-  font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); outline: none;
-}
+/* (the dropdown each filter button opens is the plain Menu – 13-incident.css · «THE menu shell and row») */
 
 /* phones: tighter gutters, and the search yields so the buttons share its line rather than
    claiming rows of their own — vertical space is what the list underneath is short of */

@@ -187,18 +187,6 @@
 .select > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select > svg { flex: none; width: 14px; height: 14px; color: var(--ink-dim); }
 
-/* ── menu popup (the SurfaceControls recipe) ── */
-.menuPop {
-  min-width: 200px; max-width: min(320px, 92vw);
-  max-height: var(--menu-room, 70dvh); overflow-y: auto; overscroll-behavior: contain;
-  padding: var(--bar-pad); border-radius: var(--r-bar);
-  background: var(--surface); box-shadow: var(--e4); border: 1px solid var(--glass-edge);
-}
-.menuItem {
-  display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap);
-  padding: 0 var(--sp-3); cursor: pointer; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); outline: none;
-}
-
 /* ── completed view ── */
 .sumHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sumTitle { font: var(--fw-bold) var(--fs-3) var(--body); }

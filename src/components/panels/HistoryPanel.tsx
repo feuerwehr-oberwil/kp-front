@@ -202,8 +202,6 @@ export function HistoryPanel({ onClose, onOpen, onArchive, windowDays }: {
                 <Icon id="filter" /><span className={c.word} aria-hidden="true">{h.filterWord}</span>
               </button>
             }
-            popupClassName={c.menuPop}
-            itemClassName={() => c.menuItem}
             items={[
               { kind: 'head' as const, label: h.filterKindHead },
               {

@@ -381,8 +381,6 @@ function AreaPick({ value, options, label, onPick }: { value: string; options: r
   return (
     <Menu
       align="start"
-      popupClassName="de-menu-pop"
-      itemClassName={() => 'de-menu-item'}
       trigger={
         <button type="button" className={cx(s.area, !value && s.areaEmpty)} aria-label={`${label}: ${word || t.areaNone}`} onPointerDown={keep}>
           <span className={s.areaWord}>{word || t.areaPick}</span><Icon id="chevron-down" />
@@ -1025,8 +1023,6 @@ export function TafelFormPage({ pageKey, title, data, readOnly, isPhone, onChang
             ? (
               <Menu
                 align="end"
-                popupClassName="de-menu-pop"
-                itemClassName={() => 'de-menu-item'}
                 trigger={<Button variant="quiet" className={s.print} icon={printGlyph} disabled={printing} aria-busy={printing || undefined} aria-label={printing ? t.printBusy : t.print}><span className={s.printWord}>{printing ? t.printBusy : t.print}</span></Button>}
                 items={[
                   { label: t.printThis, onClick: () => onPrint(false) },

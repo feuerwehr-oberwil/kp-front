@@ -334,14 +334,8 @@
 @media (hover: hover) {
   .draw-editor .de-menu-trigger:hover { border-color: var(--ink-dim); }
 }
-/* max-width beside the min: collision handling shifts a popup back onto the screen, it cannot
-   shrink one that is wider than the screen. A long Trupp label is what would grow this past a
-   phone's width — same guard the print menu and the context menu already carry. */
-.de-menu-pop { min-width: 200px; max-width: min(320px, 92vw); padding: var(--bar-pad); border-radius: var(--r-bar); background: var(--surface);
-  box-shadow: var(--e4); border: 1px solid var(--glass-edge); z-index: var(--z-popover); }
-/* skin only — radius + hover/press ride on `.ui-menu-item` (13-incident.css · «ONE menu row») */
-.de-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap);
-  padding: 0 12px; cursor: pointer; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); outline: none; }
+/* The pick menus (Typ, Trupp, Tafel) are the plain Menu – shell and row in 13-incident.css · «THE
+   menu shell and row»; these are the parts inside a row. */
 /* the tick marks the current pick at the row's END, as the Menu radio's (13-incident ·
    .ui-menu-radio; duck sweep ELEM.7): the leading slot is the pick-several checkbox's */
 .de-menu-tick { flex: none; width: 16px; height: 16px; margin-left: auto; visibility: hidden; color: var(--sel); }

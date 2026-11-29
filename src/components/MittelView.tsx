@@ -363,8 +363,6 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
                   <Icon id="filter" /><span className={c.word} aria-hidden="true">{M.categoryFilterWord}</span>
                 </button>
               }
-              popupClassName={c.menuPop}
-              itemClassName={() => c.menuItem}
               // headed and multi-select, like the Anwesenheit's: «Schläuche + Geräte» is a real
               // question, and Base UI keeps the menu open on a checkbox so a set can be composed
               // in one visit. «Alle» stays as the readable «nothing is filtered» row.

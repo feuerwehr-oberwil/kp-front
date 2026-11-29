@@ -2015,14 +2015,10 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 /* the short word for the main half — «PDF», where the full «Einsatzrapport (PDF)» does not fit
    (`.fold-short`, lib/pageHeadFit); the doc glyph (or the busy spinner) stays and the folded tile
    is the glyph over «PDF», then the ▾ (owner pick 24a, 17.11.2026 – it was the word alone) */
-.rp-print-menu { min-width: 240px; max-width: min(340px, 92vw); padding: var(--bar-pad); border-radius: var(--r-bar);
-  background: var(--surface); box-shadow: var(--e4); border: 1px solid var(--glass-edge); z-index: var(--z-popover); }
-/* skin only — the radius, the hover/press wash and the red row live on `.ui-menu-item` /
-   `.ui-menu-danger` (see «ONE menu row» below), which every row of this menu also wears. */
-.rp-print-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap);
-  padding: 8px 12px; cursor: pointer; outline: none;
-  font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
-.rp-print-menu-item[data-disabled] { opacity: var(--disabled); }
+/* The print menus (Rapport, Atemschutz, Trupp, Meldeleiste, Journal pickers) – width only: a
+   wider floor than the Menu's 200 for the Rapport's section names. Shell and row are the Menu's
+   (see «THE menu shell and row» below); `.rp-print-menu-item` keeps only its dimmed glyphs. */
+.rp-print-menu { min-width: 240px; max-width: min(340px, 92vw); }
 /* Shared menu parts (see lib/overlays · Menu). The indicator keeps its BOX whether or not it is
    ticked — `keepMounted` plus a hidden tick — so the labels in a checkbox menu line up in one
    column instead of shifting sideways as things are switched on and off. */
@@ -2055,8 +2051,8 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    «PDF ▾» Abschnitte ran off the bottom). `--menu-room` is what the positioner measured between
    the trigger and the viewport edge on the side it chose, less `collisionPadding` and the safe
    area above; the dvh is the fallback before the first measure. `:where` keeps this at one class
-   of weight, so a menu that sets its own cap (`.jc-pendenz-menu`, SurfaceControls' menus) still
-   wins — and those caps read `--menu-room` too. */
+   of weight, so a menu that sets its own cap (`.jc-pendenz-menu`) still wins — and that cap
+   reads `--menu-room` too. */
 :where(.ui-menu-pos) > .ui-pop { max-height: var(--menu-room, 70dvh); overflow-y: auto;
   overscroll-behavior: contain; }
 .ui-menu-sep { height: 1px; margin: 4px 8px; background: var(--glass-edge); }
@@ -2092,9 +2088,9 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 /* ── ONE menu row, one wash (18.09.2026) ────────────────────────────────────────────────────
    `ui-menu-item` is worn by EVERY row `lib/overlays · Menu` and `· ContextMenu` render, under
    whatever skin the call site paints on top (see `rowClass` in Menu.tsx). A sweep found the one
-   control wearing four coats — `.rp-print-menu-item`, `.de-menu-item`, `SurfaceControls .menuItem`,
-   `.adm-menu-item` — with three different hover colours between them, a press wash on exactly one,
-   and `--r-sm` (the BUTTON radius) on all four although a menu row is a row.
+   control wearing four coats — the print menus, the Trupp pickers, the Surface filters, the admin —
+   with three different hover colours between them, a press wash on exactly one, and `--r-sm` (the
+   BUTTON radius) on all four although a menu row is a row.
    So the treatment lives here and nowhere else:
    · hover — `--blue` at 8 %, the mix `.ip-menu-row` (the incident switcher) has always used, and
      inside `@media (hover: hover)` like every hover in the app: a tap must not leave a row lit.
@@ -2116,7 +2112,28 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 @media (hover: hover) {
   .ui-menu-danger:hover:not([data-disabled]) { background: var(--red-12); }
 }
-.rp-print-menu-item[data-disabled] { opacity: var(--disabled); cursor: default; }
+
+/* ── THE menu shell and row (lib/overlays · Menu) ──────────────────────────────────────────
+   Every Menu popup wears `ui-menu` (Menu.tsx adds it) and every row `ui-menu-item`. The shell –
+   --surface on a --glass-edge hairline, --r-bar over an even --bar-pad, --e4 – and the row – a
+   --tap tall flex line, 8px 12px, 14/500 ink, an 8px gap – live HERE. They were copied into each
+   caller's skin (the print menus, the Trupp/Tafel pickers, the Surface filters, the Objektbesuch
+   menus, the Verlauf filter) and had drifted in width (190–250), row inset and gap.
+   `:where()` keeps both at ZERO weight: a caller's `popupClassName` sets only a width or height,
+   an `itemClassName` only what is its own (a grid, a glyph), and either wins without a fight.
+   Scoped to Menu, not to every `.ui-pop`: a Popover and the ContextMenu (`.ui-ctxmenu`, 17-rapport)
+   keep their own. The admin's menu (`.adm-menu-list`) keeps its own stylesheet (admin.css).
+   A z-index on the popup is inert (see `.ui-menu-pos` above), so none is set. */
+:where(.ui-menu:not(.adm-menu-list)) { min-width: 200px; max-width: min(320px, 92vw); padding: var(--bar-pad);
+  border-radius: var(--r-bar); background: var(--surface); border: 1px solid var(--glass-edge); box-shadow: var(--e4); }
+:where(.ui-menu:not(.adm-menu-list) .ui-menu-item) { display: flex; align-items: center; gap: var(--sp-2); width: 100%;
+  min-height: var(--tap); padding: var(--sp-2) var(--sp-3); cursor: pointer;
+  font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
+:where(.ui-menu:not(.adm-menu-list) .ui-menu-item[data-disabled]) { opacity: var(--disabled); cursor: default; }
+/* the keyboard cursor is the row's wash (`[data-highlighted]` above), never the focus ring as well
+   – one class of weight, so it beats 02-base's `:focus-visible` ring */
+:where(.ui-menu:not(.adm-menu-list)) .ui-menu-item { outline: none; }
+/* the print menus' glyphs, 16px and dimmed */
 .rp-print-menu-item svg { width: 16px; height: 16px; flex: none; opacity: .65; }
 /* The readiness chip. It OPENS the detail band rather than being decoration, so it is a button,
    and it counts what is wrong instead of saying «Kontrolle» — «2 Hinweise» is actionable, a

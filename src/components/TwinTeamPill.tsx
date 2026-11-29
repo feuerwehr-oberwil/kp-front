@@ -66,8 +66,6 @@ export function TruppJoinMenu({ truppId, trupps, pick, create, onNone, word }: T
 }) {
   return (
     <Menu
-      popupClassName="de-menu-pop"
-      itemClassName={() => 'de-menu-item'}
       trigger={
         // the join's own glyph, the link (rare-user round 2, M12): the stopwatch is «Zum Trupp»'s,
         // the Trupps page's door, and the two used to stand side by side wearing the same one
@@ -336,8 +334,6 @@ export function TwinTeamPill({ name, time, color, raus, truppId, floor, tone = '
       )}
       {moreRows.length > 0 && (
         <Menu
-          popupClassName="de-menu-pop"
-          itemClassName={() => 'de-menu-item'}
           onOpenChange={(open) => { if (open) setMorePage('rows') }}
           trigger={
             <button className="wb-pa wb-pa-more" title={W.barMore} aria-label={W.barMore}>
