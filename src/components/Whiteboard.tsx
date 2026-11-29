@@ -1627,22 +1627,24 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
    *  to snapshot the ALREADY typed text and «Rückgängig» after renaming a note did nothing at all.
    *  The session's end (endNoteTyping) also writes its one Verlauf row.
    *  Each style edit is remembered as the NEXT note's default too («D pur», 09.09.: the Notiz dock
-   *  carries no style controls any more — this is the stickiness). */
+   *  carries no style controls any more — this is the stickiness).
+   *  While the note follows its text (`noteAutoW`), the panel's typing re-measures its width as the
+   *  inline editor does (PlanAnno) – else a fresh note kept the empty box's width and wrapped a
+   *  letter per line. */
   const patchNote = (n: BoardAnno, p: SymbolPatch, phase: PatchPhase) => {
+    const autoFit = (text: string, size = n.noteSize) => n.noteAutoW ? { wN: autoNoteWN(text, txtBase * scale * noteScale(size), sW) } : null
     if (phase === 'typing') {
       // …a fresh session once a ↶ / ↷ stepped over the open one: what is typed next is its own edit
       const open = titleLive.current
       if (open?.id !== n.id || open.steppedOver) { titleLive.current = { id: n.id, planId: activeId, from: n.text ?? '' }; pushPast() }
-      patch(n.id, { text: p.label })
+      patch(n.id, { text: p.label, ...autoFit(p.label ?? '') })
       return
     }
     const { label, noteSize, ...rest } = p
-    if (label !== undefined && !endNoteTyping(n, label)) patchCommit(n.id, { text: label })
+    if (label !== undefined && !endNoteTyping(n, label)) patchCommit(n.id, { text: label, ...autoFit(label) })
     // a width set by hand ends the auto-fit; the size-slider step keeps it and re-measures
     if ('noteSize' in p) {
-      patchCommit(n.id, n.noteAutoW
-        ? { noteSize, wN: autoNoteWN(n.text ?? '', txtBase * scale * noteScale(noteSize), sW) }
-        : { noteSize })
+      patchCommit(n.id, { noteSize, ...autoFit(n.text ?? '', noteSize) })
       setNoteDefaults((d) => ({ ...d, size: noteSize ?? 'm' }))
     }
     if (Object.keys(rest).length) patchCommit(n.id, rest)

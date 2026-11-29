@@ -651,6 +651,27 @@ describe('the Plan rail and its drafts', () => {
     } finally { endZielPick(); clearDraft(key) }
   })
 
+  // UX sweep 29.11.2026 (add.34): a fresh Notiz typed in its side panel follows its text, as one
+  // typed on the sheet does – it kept the empty box's width and wrapped a letter per line
+  it('a fresh note typed in its panel widens with its text', () => {
+    // a measured viewport, or the sheet has no width to measure the note against
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(800)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null) // lib/notes measures by estimate
+    const { container, onChange, remoteWrite } = renderPlan([])
+    fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+    tapAt(ink(container), 200, 200)
+    const placed = (onChange.mock.lastCall![0] as BoardAnno[])[0]
+    expect(placed.noteAutoW).toBe(true)
+    remoteWrite([placed]) // the saved board comes back as its props
+    // the panel's own text field (PlanAnno's inline editor is the desktop double-tap)
+    const field = document.querySelector('.ctx-note-input')!
+    fireEvent.change(field, { target: { value: 'Sammelplatz Atemschutz beim Haupteingang' } })
+    const typed = (onChange.mock.lastCall![0] as BoardAnno[]).find((a) => a.id === placed.id)!
+    expect(typed.text).toBe('Sammelplatz Atemschutz beim Haupteingang')
+    expect(typed.wN).toBeGreaterThan(placed.wN!)
+  })
+
   it('opens a note’s panel on a plain TAP — the symbol grammar, no grips row', () => {
     const { container } = renderPlan([{ id: 'n1', kind: 'text', x: 0.5, y: 0.5, floor: 0, text: 'Hallo' }])
     expect(screen.queryByRole('button', { name: appConfig.copy.remove })).toBeNull()
