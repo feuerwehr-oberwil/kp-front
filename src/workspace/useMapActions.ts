@@ -767,10 +767,14 @@ export function useMapActions({
    * loose counted in the ↶ caption (the delete rule; no toast – the ↶ brings it back).
    */
   const removeObjects = (ids: string[], ents: string[], row: string) => {
+    // ⚠️ from the store as it is NOW, not this render's lists: the «Leitungen» card may have stood
+    // open while another device moved a line that hangs on a removed one – its pre-card points
+    // written back would undo that edit (lead's Sol check of #888)
+    const now = viewsOf(liveObjects())
     // one patch per line, both ends in it — applied here and sent as ONE draw.edit (detachDrawings)
-    const released = detachDrawings(drawings.filter((dr) => !ids.includes(dr.id)), (_, __, a) => {
-      const object = a.target.kind === 'object' && ents.includes(a.target.id) ? entities.find((e) => e.id === a.target.id) : null
-      const targetLine = a.target.kind === 'line' && ids.includes(a.target.id) ? drawings.find((x) => x.id === a.target.id) : null
+    const released = detachDrawings(now.drawings.filter((dr) => !ids.includes(dr.id)), (_, __, a) => {
+      const object = a.target.kind === 'object' && ents.includes(a.target.id) ? now.entities.find((e) => e.id === a.target.id) : null
+      const targetLine = a.target.kind === 'line' && ids.includes(a.target.id) ? now.drawings.find((x) => x.id === a.target.id) : null
       return object?.coord ?? (targetLine && a.target.kind === 'line' ? targetLine.coords[a.target.endpoint === 'start' ? 0 : targetLine.coords.length - 1] : null)
     })
     stepLabelRef.current = removedText(row, released.size)

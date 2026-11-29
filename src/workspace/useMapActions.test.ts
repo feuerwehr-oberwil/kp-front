@@ -213,6 +213,23 @@ describe('the selection over a changed doc', () => {
     expect(given.log).not.toHaveBeenCalled()
   })
 
+  // Sol re-check of the #888 fix round: a line hanging on a removed Leitung, moved by another
+  // device while the card stood open, keeps that move
+  it('«Mit Leitungen»: a line on a removed Leitung keeps the edit another device made meanwhile', async () => {
+    const ui = await import('../lib/ui')
+    const onLineEnd = { target: { kind: 'line', id: 'h', endpoint: 'end' }, routing: 'direct' } as LineAttachment
+    const b = leitung({ id: 'b', coords: [[9, 9], [20, 20], [30, 30]], startAttachment: onLineEnd })
+    const { deps, remote, live } = makeDeps([ent('a', [1, 1])], [leitung({ id: 'h', startAttachment: onObject('a') }), b])
+    vi.mocked(ui.confirmDialog).mockImplementationOnce(async () => {
+      remote({ ...live(), drawings: live().drawings.map((d) => (d.id === 'b' ? { ...d, coords: [[9, 9], [21, 21], [30, 30]] } : d)) })
+      return 'alt' as never
+    })
+    const { result } = renderHook(() => useMapActions(deps))
+    await act(async () => { await result.current.deleteEntity('a') })
+    expect(live().drawings.map((d) => d.id)).toEqual(['b'])
+    expect(live().drawings[0].coords[1]).toEqual([21, 21])
+  })
+
   it('deleteGroup removes only the members that are still there', async () => {
     const { deps, given, live } = makeDeps([ent('a', [1, 1])], [leitung({ id: 'h' })])
     const { result } = renderHook(() => useMapActions(deps))

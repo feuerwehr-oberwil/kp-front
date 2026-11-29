@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { usePlanRemoval } from './usePlanRemoval'
 import * as ui from '../lib/ui'
 import type { BoardAnno, LineAttachment } from '../types'
@@ -26,7 +26,8 @@ function setup(annos: BoardAnno[], selIds: string[] = []) {
   return { result, commit, remove, onStepLabel, live: () => live }
 }
 
-afterEach(() => { vi.clearAllMocks() })
+// unmount every hook: a mounted one keeps its Delete listener on window for the next test
+afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 // Owner 14.11.2026, Lage ↔ Plan parity with useMapActions · deleteEntity: a symbol that Leitungen
 // hang on asks first; either answer is ONE write (one ↶ step), nothing joined asks nothing.
@@ -124,6 +125,24 @@ describe('Plan delete — the sheet changed while the card was open', () => {
     const moved = { ...other, x: 0.5 }
     rerender({ annos: [tlf, moved, hose('h1', { startAttachment: onObject('a') })] })
     await act(async () => { answer('alt'); expect(await went).toBe(true) })
+    expect(commit).toHaveBeenCalledTimes(1)
+    expect(commit.mock.calls[0][0]).toEqual([moved])
+  })
+
+  it('a group: another object changed meanwhile – the write keeps that change', async () => {
+    let answer: (v: boolean | 'alt') => void = () => {}
+    vi.mocked(ui.confirmDialog).mockImplementationOnce(() => new Promise((r) => { answer = r }) as never)
+    const third: BoardAnno = { id: 'c', kind: 'symbol', x: 0.3, y: 0.3, label: 'ADL' }
+    const sheet = [tlf, other, third, hose('h1', { startAttachment: onObject('a') })]
+    const commit = vi.fn()
+    const { rerender } = renderHook((p: { annos: BoardAnno[] }) => usePlanRemoval({
+      readOnly: false, tool: 'pan', annos: p.annos, renderAnnos: p.annos, selId: null, setSelId: vi.fn(), selIds: ['a', 'b'], setSelIds: vi.fn(),
+      barIds: ['a', 'b'], remove: vi.fn(), commit, emit: vi.fn(), log: vi.fn(), activeId: 'p1',
+    }), { initialProps: { annos: sheet } })
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })) })
+    const moved = { ...third, x: 0.6 }
+    rerender({ annos: [tlf, other, moved, hose('h1', { startAttachment: onObject('a') })] })
+    await act(async () => { answer('alt') })
     expect(commit).toHaveBeenCalledTimes(1)
     expect(commit.mock.calls[0][0]).toEqual([moved])
   })
