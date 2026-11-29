@@ -22,7 +22,7 @@ import { attachMenuSlide } from './menuSlide'
  * (Bearbeiten, Rolle ändern, Deaktivieren, PIN zurücksetzen) opened INVISIBLE and unclickable
  * behind `.adm` (position:fixed, z-index:100), because `.adm-menu-portal { z-index: 1200 }` sat
  * on the popup. So the positioner carries a stable class — `.ui-menu-pos` — and the app's
- * stylesheet owns the one z-index (sibling to ContextMenu's `.ui-ctxmenu-pos`).
+ * stylesheet owns the one z-index (ContextMenu's positioner wears it too).
  */
 /** A checkbox row INSIDE the menu — for settings you want to flip without leaving it. Base UI
  *  keeps the menu open on a checkbox click, which is the whole point: «what goes on the paper»

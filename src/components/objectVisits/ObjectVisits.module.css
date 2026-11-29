@@ -117,7 +117,7 @@
 .toneWarn :global(.i), .toneWarn svg { color: var(--amber-strong); }
 .toneBad :global(.i), .toneBad svg { color: var(--red-strong); }
 .statusRows { display: grid; gap: 12px; }
-.statusRows h3 { margin: 0 0 var(--sp-1); font: var(--field-label); color: var(--ink-dim); }
+.statusRows h3 { margin: 0 0 var(--sp-1); } /* its type: THE field label (`field-label` in StatusLine) */
 .statusRows p { margin: 0; font: var(--fw-medium) var(--fs-2)/1.45 var(--body); color: var(--ink); }
 
 /* ── checklist rows ── */
@@ -137,7 +137,7 @@
 .inline > input { flex: 1 1 auto; min-width: 0; }
 .unit { flex: none; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink-dim); }
 .field { display: flex; flex-direction: column; gap: var(--sp-1); }
-.field > span { font: var(--field-label); color: var(--ink-dim); }
+/* its label <span> wears THE field label (`field-label`, 13-incident) */
 .textarea { min-height: 88px; width: 100%; font-size: var(--fs-3); }
 .input { font-size: var(--fs-3); }
 
@@ -264,7 +264,7 @@ button.sumToggle:active { background-image: linear-gradient(var(--press), var(--
 .field { min-width: 0; }
 
 /* ── the «Ort» card of a visit at a place (PlaceCard): aerial snippet + pin, label, LV95 ── */
-.fieldLabel { font: var(--field-label); color: var(--ink-dim); }
+.fieldLabel { composes: field-label from global; } /* THE field label (13-incident · .field-label) */
 .miniMap { position: relative; height: 128px; overflow: hidden; border-radius: var(--r-sm); background: var(--map-bg); }
 .miniPlane { position: absolute; left: 50%; top: 0; transform: translateX(-50%); }
 .miniPlane img { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; }

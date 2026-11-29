@@ -169,7 +169,7 @@ function PillBody({ p }: { p: Presentation }) {
     // screenshot 06.11.2026 – «Vorname Name» was cut in a 140px field)
     body = <form className="present-ask" onSubmit={(e) => { e.preventDefault(); setAsking(false); p.followNow(name) }}>
       <label className="present-who present-ask-field"><b>{C.askName}</b>
-        <input className="present-name" value={name} maxLength={40} autoFocus placeholder={C.namePlaceholder}
+        <input className="ip-input present-name" value={name} maxLength={40} autoFocus placeholder={C.namePlaceholder}
           onChange={(e) => setName(e.target.value)} /></label>
       <button type="submit" className="ip-btn primary present-follow"><Icon id="eye" />{C.follow}</button>
     </form>

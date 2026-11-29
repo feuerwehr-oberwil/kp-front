@@ -83,24 +83,19 @@
    was 16 / 700 above a grid of 14px ones (owner 16.11.2026). */
 .rz-clock, .rz-count > b, .rz-derived b { flex: none; font: var(--fw-bold) var(--fs-2) var(--body); font-variant-numeric: tabular-nums; color: var(--ink); }
 
-/* Right-click menu on the planning surfaces (lib/overlays/ContextMenu). Base UI's positioner
-   owns the placement, so this styles the popup only — same surface vocabulary as .ip-menu,
-   without its absolute anchoring. */
-.ui-ctxmenu-pos { z-index: var(--z-menu); }
-.ui-ctxmenu { min-width: 208px; max-width: min(320px, 92vw); padding: var(--bar-pad);
-  background: var(--surface); border: 1px solid var(--glass-edge); border-radius: var(--r-bar);
-  box-shadow: var(--e4); outline: none; }
-/* skin only — the row radius, the hover/keyboard wash, the press wash and the red row are the
-   shared `.ui-menu-item` / `.ui-menu-danger` this menu's rows also wear (13-incident.css). */
-.ui-ctxmenu-item { display: flex; align-items: center; gap: 8px; width: 100%;
-  min-height: 36px; padding: 0 var(--sp-3); border: 0; background: none;
-  font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); text-align: left; cursor: pointer; user-select: none; }
-.ui-ctxmenu-item[data-disabled] { opacity: var(--disabled); cursor: default; }
+/* Right-click menu on the planning surfaces (lib/overlays/ContextMenu). The positioner, the shell
+   and the row are THE Menu's (`.ui-menu-pos`, `ui-menu`, `ui-menu-item` – 13-incident.css · «THE
+   menu shell and row»); what is left here is this menu's own. */
+.ui-ctxmenu { outline: none; }
+.ui-ctxmenu-item { text-align: left; user-select: none; }
 /* a rule above, separating «which state is it» from «what can I do to it» */
-.ui-ctxmenu-item[data-sep] { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--glass-edge);
+.ui-ctxmenu-item[data-sep] { margin-top: var(--sp-1); border-top: 1px solid var(--glass-edge);
   border-top-left-radius: 0; border-top-right-radius: 0; }
-/* fixed tick slot so the labels do not shift sideways as the state changes */
-.ui-ctxmenu-tick { flex: none; width: 12px; color: var(--blue); font-weight: var(--fw-heavy); }
+/* fixed tick slot so the labels do not shift sideways as the state changes; --blue-strong, a
+   glyph on the row's --blue-8 wash (4.2:1 in the plain hue by day) */
+.ui-ctxmenu-tick { flex: none; width: 12px; color: var(--blue-strong); font-weight: var(--fw-heavy); }
+/* --ink while the row is pressed: wash + press wash take the strong blue to 4.4:1 by day */
+.ui-ctxmenu-item:active:not([data-disabled]) .ui-ctxmenu-tick { color: var(--ink); }
 
 /* Sofortmassnahmen under the Einsatzplan row — a real list, since that is what they are, and
    they were arriving as pre-wrapped text with the generator's two-space indent baked in. */
@@ -547,13 +542,10 @@
 .report-att-thumb:active { background-image: linear-gradient(var(--press), var(--press)); }
 .report-att-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .report-att-body > .jr-media-state { align-self: flex-start; }
-.report-att-x { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; cursor: pointer;
-  border: none; border-radius: var(--r-sm); background: transparent; color: var(--ink-faint); }
-@media (hover: hover) {
-  .report-att-x:hover { background: var(--red-12); color: var(--red-strong); }
-}
-.report-att-x:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.report-att-x .i { width: 16px; height: 16px; }
+/* a Beilage's and a typed partner's bin: THE quiet icon button (<IconButton>, a --tap square, the
+   neutral hover – never red) in the grey of every row-end bin (docs/ui-conventions · Delete; the
+   QR-Bogen's `.cv-row-glyph`). `button.`: the IconButton module loads after this sheet. */
+button.report-att-x { color: var(--ink-faint); }
 /* the Verlauf's photos above the Beilagen (UX pick B3·13): ListRows on a card, spanning the row like
    the Beilagen list; the thumb is the row's lead, the same 52px square as the Verlauf's own */
 .report-att-journal { align-self: stretch; width: 100%; }

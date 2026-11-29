@@ -37,7 +37,7 @@
   font-variant-numeric: tabular-nums; color: var(--ink); }
 .ap-time span { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 .ap-offline { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-dim); font-size: var(--fs-2); font-weight: var(--fw-medium); }
-.ap-offline .i { color: var(--amber); }
+.ap-offline .i { color: var(--amber-strong); }
 .ap-add { flex: none; border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); background: var(--surface-2);
   padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: 8px; }
 .ap-add-label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-1); font-weight: var(--fw-heavy); color: var(--ink); }
@@ -88,14 +88,14 @@
 .ap-stt-bar { display: flex; align-items: center; gap: var(--sp-2); border-radius: var(--r-ctl); padding: var(--sp-2) var(--sp-3);
   background: color-mix(in srgb, var(--amber) 9%, var(--surface)); border: 1px solid var(--amber-28);
   font-size: var(--fs-1); font-weight: var(--fw-medium); color: var(--ink); margin-bottom: var(--sp-2); }
-.ap-stt-bar > .i { width: 14px; height: 14px; color: var(--amber); flex: none; }
+.ap-stt-bar > .i { width: 14px; height: 14px; color: var(--amber-strong); flex: none; }
 .ap-stt-bar span { flex: 1; min-width: 0; }
 .ap-draft { display: flex; align-items: center; gap: 8px; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); }
 /* in-progress = blue, the same answer the Zeitplan already gives for a running state.
    It is not a warning: nothing is wrong while a transcript is still being written. */
 .ap-draft-t { font-family: var(--mono); font-size: var(--fs-micro); color: var(--blue); width: 38px; flex: none; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
 .ap-draft-play { width: 28px; height: 28px; border-radius: var(--r-sm); border: 1px dashed var(--blue-62);
-  background: none; color: var(--amber); display: grid; place-items: center; cursor: pointer; flex: none; }
+  background: none; color: var(--amber-strong); display: grid; place-items: center; cursor: pointer; flex: none; }
 .ap-draft-play .i { width: 11px; height: 11px; }
 /* 28px to the eye, 44 to the finger (29.09.2026 · «nothing under 44» on these rows) */
 .ap-draft-play { position: relative; }
@@ -133,9 +133,8 @@
 }
 .ap-row-edit .i { width: 16px; height: 16px; }
 .ap-row-editing { cursor: default; }
-.ap-row-input { flex: 1; min-width: 0; border: 1px solid var(--glass-edge); border-radius: var(--r-sm); background: var(--surface);
-  padding: var(--sp-2) var(--sp-3); font: inherit; font-size: var(--fs-2); color: var(--ink); }
-.ap-row-input:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+/* a row's rename field is THE typed field (`.ip-input`, 13-incident); this only lets it take the row */
+.ap-row-input { flex: 1; min-width: 0; }
 /* Abbrechen · Speichern under the transcript field: THE button, secondary + primary (<Button>,
    08.10.2026 — they were two framed 12.5px words at ~30px). The two ways INTO the field are icon
    buttons up in the row itself (.jr-jump in 17-rapport.css). */

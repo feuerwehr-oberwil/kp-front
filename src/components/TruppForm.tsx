@@ -620,7 +620,7 @@ export function TruppForm({
 
   const teamFields = (
     <div ref={teamRef} className={s.field} onFocus={onTeamFocusChange(true)} onBlur={onTeamFocusChange(false)}>
-      <span>{az.sectionTeam}</span>
+      <span className="field-label">{az.sectionTeam}</span>
       {/* One list, leader first. A Trupp is valid with exactly one name (the Gruppenführer),
           so a two-person Trupp, a four-person Trupp and a mis-tap are all one tap apart —
           which the three fixed slots could not do.
@@ -655,7 +655,7 @@ export function TruppForm({
       {pressureLocked && (
         // «300 bar 🔒» and ONE line why (owner review 26.09.2026) — the number, the lock, the Restdruck
         <div ref={pressureRef} className={s.field}>
-          <span>{az.pressureLockedLabelPlain}</span>
+          <span className="field-label">{az.pressureLockedLabelPlain}</span>
           <div className={s.pressureLocked}>
             <b><UnitVal val={`${initial!.entryPressureBar} bar`} /></b>
             <Icon id="lock" className={s.pressureLockedIcon} />
@@ -730,7 +730,7 @@ export function TruppForm({
       {/* «Auftrag offen» flashes BOTH halves of the answer — «Art» AND «Auftrag / Ziel»
           (field decision 30.08.): the gap on the card is the pair, not one field. */}
       <div ref={auftragRef} className={cx(s.field, focusSection === 'auftrag' && s.formFlash)}>
-        <span>{az.auftragLabel}</span>
+        <span className="field-label">{az.auftragLabel}</span>
         {/* The list that matches the Trupp's KIND — a Verkehrstrupp was being offered «Löschen»
             (field report 03.09.). Both lists are six tiles, so the form keeps its shape; and
             `sichern`/`anderes` are literally the same id on both sides, so switching the tiles

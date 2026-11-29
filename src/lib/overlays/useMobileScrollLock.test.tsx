@@ -55,6 +55,14 @@ describe('mobile modal scrolling', () => {
     view.unmount()
     expect(gesture(document.body, 0, 30)).toBe(false)
   })
+  // a ConfirmCard asked from an open sheet portals beside it (Verlauf → «Eintrag löschen?»)
+  it('lets the body of a confirm over the sheet scroll, and still blocks the confirm where nothing scrolls', () => {
+    stubMatchMedia(() => true)
+    const view = render(<><Sheet /><div role="alertdialog"><h3 data-testid="title">Löschen?</h3><div data-testid="confirm-body" style={{ overflowY: 'auto' }}><p data-testid="confirm-msg">Trupp 1</p></div></div></>)
+    dimensions(view.getByTestId('confirm-body'), { scrollHeight: 600, clientHeight: 200, scrollTop: 0 })
+    expect(touch(view.getByTestId('confirm-msg'), [0, 2], [0, 30])).toEqual([false, false])
+    expect(touch(view.getByTestId('title'), [0, 2], [0, 30])).toEqual([true, true])
+  })
   it('leaves tablet scrolling alone', () => {
     stubMatchMedia(() => false)
     const view = render(<Sheet />)

@@ -59,7 +59,7 @@ describe('alignment review wall', () => {
     await screen.findByRole('listitem', { name: /^Testobjekt/ })
     await waitFor(() => expect(loadAlignmentOutline).toHaveBeenCalledTimes(1))
     expect(vi.mocked(loadAlignmentOutline).mock.calls[0][0]).toBe(item.id)
-    await waitFor(() => expect(document.querySelector('.adm-card-pic polygon')).toBeTruthy())
+    await waitFor(() => expect(document.querySelector('.adm-tile-pic polygon')).toBeTruthy())
   })
   it('asks for no outline where there is no fit to draw one through', async () => {
     vi.mocked(loadAlignmentQueue).mockResolvedValue(queue([{ ...item, status: 'no_match', pairs: [], reason: 'low_coverage' }]))
