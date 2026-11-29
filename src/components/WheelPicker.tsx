@@ -264,13 +264,15 @@ export function WheelPopover({ anchor, initial, onCommit, onClose, onClear, shor
   // phone's keyboard comes up from the bottom anyway. The wheels keep below-first.
   const roomBelow = window.innerHeight - anchor.bottom >= height + 16
   const up = typing ? anchor.top >= height + 16 || !roomBelow : !roomBelow
-  // Leave room for all three footer actions, including longer translations such as «Maintenant».
+  // Leave room for all three footer actions, including longer translations such as «Maintenant»:
+  // they are THE button (16px padding), and French «Effacer · Maintenant · OK» measures 274px plus
+  // the popover's 2×12 padding (298); «Maintenant · OK» alone 182 + 24 (212).
   // A shortcut or a named state choice needs its sentence on one line; bare wheels do not.
   // The day column is the widest label in the popover («Mo 05.10.», «lun 05.10.») and gets the
   // room; hour and minute are two digits and keep a full-width 44px row each regardless.
   const dayWheel = dayShown ? 104 : 0
   const width = Math.min(window.innerWidth - 16,
-    (onClear && !clearLabel ? 264 : shortcut || clearLabel ? 236 : 196) + dayWheel)
+    (onClear && !clearLabel ? 298 : shortcut || clearLabel ? 236 : 212) + dayWheel)
   const left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8))
   // Always positioned by `top`, so one clamp covers both directions: a popover that would hang off
   // either edge slides back in rather than putting its actions out of reach.

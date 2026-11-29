@@ -193,7 +193,8 @@
    (role=group, aria-pressed, the padding); only the skin is the Chip's. */
 .useg:where(:not(.useg-scroll)):has(> :nth-child(5)) > .useg-btn { border-radius: var(--r-sm); background: var(--ink-8); min-height: var(--tap); color: var(--ink); }
 @media (hover: hover) {
-  .useg:where(:not(.useg-scroll)):has(> :nth-child(5)) > .useg-btn:hover:not(.on):not(:disabled) { background: var(--ink-12); }
+  /* the colour only: a `background` shorthand here outweighs the press rule below and drops its wash */
+  .useg:where(:not(.useg-scroll)):has(> :nth-child(5)) > .useg-btn:hover:not(.on):not(:disabled) { background-color: var(--ink-12); }
 }
 /* ⚠️ The chip rule above sets its own `background` at a HIGHER specificity than
    `.useg-btn.on`, so the active chip lost the blue fill but KEPT `color: var(--on-fill)` — white
