@@ -11,7 +11,7 @@
 // map with the radar on it. «Alle ein» leaves it alone, like the plan rasters: the radar is
 // something you look at on purpose, not one more overlay.
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import type { WeatherLayerRow } from '../components/LayerPanel'
 import { loadPrefs, savePrefs } from '../lib/prefs'
@@ -75,6 +75,15 @@ export function useKarteWeather(active: boolean, store: RadarPrefStore): KarteWe
   // rendered the host (IncidentWorkspace, KarteApp) and wrote the prefs cookie. Now a step moves the
   // slider's leaf and the map's radar layer; the device pref is written once the gesture ends.
   const [radarOpacity] = useState(() => liveValue(store.load().opacity ?? 75))
+  // what the device pref holds: `saveOpacity` runs at a gesture's end AND when the slider goes
+  // (LayerPanel · RadarOpacity), so it writes only a value not yet remembered
+  const savedOpacity = useRef(radarOpacity.get())
+  const saveOpacity = () => {
+    const v = radarOpacity.get()
+    if (v === savedOpacity.current) return
+    savedOpacity.current = v
+    store.save({ opacity: v })
+  }
   const radarStale = !!radar && radarIsStale(radar, now)
   const setRadar = (next: boolean) => {
     if (next === radarOn) return
@@ -98,7 +107,7 @@ export function useKarteWeather(active: boolean, store: RadarPrefStore): KarteWe
     row: on ? {
       id: WEATHER_RADAR_ROW_ID, group: w.group, label: w.radar, sub: w.radarSub, icon: 'wx-rain',
       visible: radarOn, attribution: w.attribution, legend: radar?.legend ?? [],
-      opacity: radarOpacity, saveOpacity: () => store.save({ opacity: radarOpacity.get() }),
+      opacity: radarOpacity, saveOpacity,
     } : undefined,
     mapRadar,
     handlesLayer: (id) => id === WEATHER_RADAR_ROW_ID,

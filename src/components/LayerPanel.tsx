@@ -5,6 +5,8 @@ import { appConfig } from '../config/appConfig'
 import { Chip } from './Chip'
 import { Slider } from './Slider'
 import { useLiveValue, type LiveValue } from '../lib/liveValue'
+import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
+import { usePageHide } from '../lib/usePageHide'
 import { SheetGrab, useSwipeDismiss } from '../lib/overlays'
 import { useLayer } from '../lib/overlays/layer'
 import type { TwinLayerRow } from '../lib/georefTwins'
@@ -22,7 +24,8 @@ export interface WeatherLayerRow extends Omit<TwinLayerRow, 'opacity'> {
   /** the transparency, 0–100: a store its slider moves (workspace/useKarteWeather) – a drag renders
    *  the slider and the map's radar layer, not the panel's host */
   opacity: LiveValue<number>
-  /** the slider's gesture ended (released, its key lifted, or taken away): remember the value */
+  /** the slider's gesture ended (released, its key lifted, or taken away) or the slider went:
+   *  remember the value – a no-op when it is already remembered */
   saveOpacity: () => void
 }
 
@@ -362,8 +365,12 @@ function OpacityRow({ value, label, onChange, onCommit, onCancel }: {
 
 /** The radar's transparency (WeatherLayerRow · opacity): a drag moves this leaf and the map's radar
  *  layer, never the panel or its host. Remembered once the gesture ends – a drag the browser takes
- *  away keeps what it showed, so it is remembered too. */
+ *  away keeps what it showed, so it is remembered too. So is a drag the slider does not live to see
+ *  end (review of #902): Escape closes Ebenen under the finger, the page is left mid-drag – the map
+ *  showed the new value, the next Einsatz opened with the old one. */
 function RadarOpacity({ row }: { row: WeatherLayerRow }) {
   const value = useLiveValue(row.opacity)
+  useCommitDraftOnUnmount(row.saveOpacity)
+  usePageHide(row.saveOpacity)
   return <OpacityRow value={value} label={row.label} onChange={row.opacity.set} onCommit={row.saveOpacity} onCancel={row.saveOpacity} />
 }

@@ -66,3 +66,17 @@ describe('useKarteWeather · the radar transparency', () => {
     expect(renders).toBe(0)
   })
 })
+
+describe('useKarteWeather · saveOpacity', () => {
+  // it runs at a gesture's end AND when the slider goes (LayerPanel · RadarOpacity): closing Ebenen
+  // after a finished drag must not write the prefs cookie a second time
+  it('writes only a value not yet remembered', () => {
+    const saves: { opacity?: number }[] = []
+    const store = { load: () => ({ on: true, opacity: 75 }), save: (p: { opacity?: number }) => { saves.push(p) } }
+    const { result } = renderHook(() => useKarteWeather(true, store))
+    const row = result.current.row!
+    act(() => row.saveOpacity())
+    act(() => { row.opacity.set(40); row.saveOpacity(); row.saveOpacity() })
+    expect(saves).toEqual([{ opacity: 40 }])
+  })
+})
