@@ -24,6 +24,7 @@ Trupps inside. The journeys never measure an empty app.
 | `edit` | Draws ten Linien on the Karte, drops ten Absperrkreise on the Tafel | Karte script time; Tafel tap → circle on screen; **saves** for twenty edits and the bytes of one save |
 | `verlauf` | Writes ten Meldungen, opens the whole Verlauf (3×), sees another tablet's entry arrive | Submit time; open-Verlauf time and blocking (median); remote entry → visible; journal POSTs |
 | `trupps` | Three rounds of «Kontakt» on every Trupp inside | Tap → «Bestätigt»; saves |
+| `phone-tabs` | On a 491 px phone with touch (the KP phone, 29.11.2026), taps Rapport → Checkliste → Trupps in the bottom bar, five laps, at a fixed CPU ÷4 while timed | Per tile: tap → next frame (Event Timing), the main thread's work and the style recalc in it |
 | `idle` | Leaves the Karte alone for a minute | API requests per minute; saves (should be 0); script/task ms, layouts and style recalcs per minute; heap growth |
 | `env` | — | `calibration`: how fast the runner is today (not gated, see below) |
 
@@ -55,6 +56,8 @@ journey called. When a request count moves, the report shows which routes change
   WebGL on the main thread. At 4× throttle a busy Karte fell to 2–10 frames a second and journeys
   hung (2026-10-05). The gate compares a build with its baseline, so relative changes show
   unthrottled too. `PERF_CPU=4` gives a local look at tablet speed.
+  `phone-tabs` is the exception: it throttles ÷4 only around its taps, after the Karte is left,
+  because its question is a phone's first frame (29.11.2026).
 - **The Karte is judged by script time, not wall clock.** A drawn Linie spent ~95 % of its time in
   software WebGL (CPU profile 2026-10-05), with 0.5–2 s swings between Linien.
 - **Readiness is polled at 16 ms, never per animation frame.** After a few Linien the page's frames

@@ -372,4 +372,6 @@
 .pieceEnd em { left: auto; right: 0; }
 .splitLegend { display: flex; align-items: center; gap: var(--sp-2); margin: 4px 0 0; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
 .splitLegend i { width: 12px; height: 8px; border-radius: 2px; flex: none; }
-.splitLegend i + * { margin-right: var(--sp-2); }
+/* the legend is «swatch text swatch text»: the element after a swatch is the second swatch (text is
+   no element). Named, not `+ *` – see styles/selectorCost.test.ts; `:where()` keeps the specificity. */
+.splitLegend i + :where(i) { margin-right: var(--sp-2); }

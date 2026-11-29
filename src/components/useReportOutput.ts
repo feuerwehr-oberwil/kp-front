@@ -7,6 +7,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
+import { afterPaint } from '../lib/idle'
 import { confirmDialog, toast, type ToastAction } from '../lib/ui'
 import { downloadDirectReportPdf, readyDirectReportPayload, type DirectReportArgs } from '../lib/reportPdfDirect'
 import { cancelPrint, editorPrintTransport, enqueuePrint, fetchJobStatus, fetchPrintStatus, type PrintJobStatus, type PrintRelayStatus } from '../lib/printRelay'
@@ -99,8 +100,9 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
   const [printBusy, setPrintBusy] = useState(false)
   useEffect(() => {
     let alive = true
-    void fetchPrintStatus(editorPrintTransport()).then((s) => { if (alive) setPrintStatus(s) })
-    return () => { alive = false }
+    // after the Rapport's first frame (lib/idle · afterPaint): the relay's row only appears with it
+    const cancel = afterPaint(() => { void fetchPrintStatus(editorPrintTransport()).then((s) => { if (alive) setPrintStatus(s) }) })
+    return () => { alive = false; cancel() }
   }, [])
   const sendToPrinter = async (also: Partial<ReportMeta> = {}) => {
     // ALWAYS confirm — «Ausdrucken» must never produce accidental paper; when the relay is

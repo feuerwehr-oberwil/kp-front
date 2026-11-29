@@ -1999,9 +1999,17 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    the head's tile now — the halves share ONE frame and meet on a hairline seam (the main half
    gives up its right edge, the ▾ keeps its left one), so the pair still reads as one control with
    two doors and never as two buttons that happen to touch. What each half does is unchanged. */
-.rp-split { display: inline-flex; align-items: stretch; min-width: 0; max-width: 100%; }
+.rp-split { display: inline-flex; align-items: stretch; min-width: 0; max-width: 100%; position: relative; }
 .rp-split .rp-split-main { min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: none;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Folded on a phone the main half is 38px wide – under the --tap a finger needs (KP phone audit,
+   29.11.2026). Its hit area reaches 6px out into the row's 8px gap on the left, the side away
+   from the ▾. Drawn nothing, and anchored on the PAIR (`position: relative` above): the half's
+   own `overflow: hidden` would clip a box anchored on itself. */
+.rp-split .rp-split-main::after { content: ''; position: absolute; top: 0; bottom: 0; left: -6px; width: 6px; }
+/* …and only 4px on the ladder's «close up» step, whose gap is 4px: a reach past it would take the
+   edge of «Drucken» beside it */
+.rp-head[data-fit-tight] .rp-split .rp-split-main::after { left: -4px; width: 4px; }
 .rp-split .rp-split-more { flex: none; width: var(--tap); padding: 0; justify-content: center;
   border-top-left-radius: 0; border-bottom-left-radius: 0; }
 /* the short word for the main half — «PDF», where the full «Einsatzrapport (PDF)» does not fit
@@ -2289,7 +2297,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
     --rp-pt: 16px; --rp-lead: 0px; /* the press wash's top, below */
   }
   .report-preflight-body .rp-check { padding-top: 4px; --rp-pt: 4px; --rp-lead: var(--sp-4); } /* + the title row's own 12px = 16 */
-  .report-preflight-body .rp-col-form > .report-fieldset > [data-tab]:not([data-tab] ~ *) { border-top: 0; padding-top: 0; --rp-pt: 0px; }
+  .report-preflight-body .rp-col-form > .report-fieldset > [data-tab]:not([data-tab] ~ :where([data-tab])) { border-top: 0; padding-top: 0; --rp-pt: 0px; }
   /* a round-up row is a row of the page now: no card inset — the title row keeps its --tap
      height, the body stays under the label (at the page's inset: the ring follows the label) */
   .report-preflight-body .rp-check-main { padding-inline: 0; }
@@ -2416,9 +2424,12 @@ select.cv-input { appearance: none; -webkit-appearance: none;
      where the column around it very much stays. */
   /* the first section of the TAB draws no hairline (the one-column rule above names the page's
      first; on «Personal & Mittel» and «Beilagen» the first is a round-up row in the other column,
-     and on «Beilagen» the Kroki after the rows' box is not a first). */
-  .report-preflight-body[data-phone-tab="werwas"] [data-tab="werwas"]:not([data-tab="werwas"] ~ *, :has([data-tab="werwas"]) ~ *),
-  .report-preflight-body[data-phone-tab="beilagen"] [data-tab="beilagen"]:not([data-tab="beilagen"] ~ *, :has([data-tab="beilagen"]) ~ *) {
+     and on «Beilagen» the Kroki after the rows' box is not a first).
+     ⚠️ The sibling inside `:not()` names its subject (`~ [data-tab=…]`, the element itself), never
+     `~ *` (29.11.2026; `:where()` keeps the specificity): a universal subject behind a sibling combinator made Blink restyle the
+     whole page on any insertion – the Rapport's own mount among them (styles/selectorCost.test.ts). */
+  .report-preflight-body[data-phone-tab="werwas"] [data-tab="werwas"]:not([data-tab="werwas"] ~ :where([data-tab="werwas"]), :has([data-tab="werwas"]) ~ :where([data-tab="werwas"])),
+  .report-preflight-body[data-phone-tab="beilagen"] [data-tab="beilagen"]:not([data-tab="beilagen"] ~ :where([data-tab="beilagen"]), :has([data-tab="beilagen"]) ~ :where([data-tab="beilagen"])) {
     border-top: 0; padding-top: 0; --rp-pt: 0px;
   }
   .report-preflight-body[data-phone-tab="bericht"] > .rp-col:not(:has([data-tab="bericht"])),

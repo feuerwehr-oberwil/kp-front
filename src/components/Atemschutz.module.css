@@ -172,7 +172,7 @@
 .phoneBoard > * + :is(.sect, .safetyZone) { margin-top: var(--sp-5); }
 /* …and the wide grid under the same heads (AtemschutzView · `gridGrouped`, «Dringlichkeit» /
    «Auftrag»): each section is one wrapper (head + grid), the same 24px between them. */
-.stateBoard > * + * { margin-top: var(--sp-5); }
+.stateBoard > :where(:not(:first-child)) { margin-top: var(--sp-5); } /* = `* + *` – styles/selectorCost.test.ts */
 .sectEmpty { margin: 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); }
 
 

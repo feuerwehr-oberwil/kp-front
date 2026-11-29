@@ -114,7 +114,9 @@ describe('ReportPreflight · the print tile', () => {
         onSaveMeta={() => {}}
       />,
     )
-    await act(async () => {})
+    // the relay's status is asked a frame after the mount (useReportOutput · afterPaint): the frame
+    // runs at once here (requestAnimationFrame above), the task after it is settled inside act()
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     const tile = document.querySelector<HTMLElement>('.rp-head-actions .print-send')!
     const glyphs = tile.querySelector(':scope > .print-send-main')!
     expect(glyphs.querySelector('.print-relay-dot')).not.toBeNull()

@@ -2,6 +2,7 @@
 // Read by the Rapport (ReportPreflight) for its Kontrolle chip and printed with the PDF.
 
 import { useEffect, useState } from 'react'
+import { afterPaint } from '../lib/idle'
 import { verifyChain } from '../lib/incidents'
 import type { AuditProof } from '../lib/report'
 
@@ -24,17 +25,20 @@ export function useAuditProof(incidentId: string): { proof: AuditProof; checking
   const [checking, setChecking] = useState(true)
   useEffect(() => {
     let alive = true
-    verifyChain(incidentId)
-      .then((r) => {
-        if (!alive) return
-        setProof(proofFromChain(r, new Date().toISOString()))
-      })
-      .catch(() => {
-        if (!alive) return
-        setProof(offlineProof(new Date().toISOString()))
-      })
-      .finally(() => { if (alive) setChecking(false) })
-    return () => { alive = false }
+    // after the Rapport's first frame (lib/idle · afterPaint); `checking` stays true meanwhile
+    const cancel = afterPaint(() => {
+      verifyChain(incidentId)
+        .then((r) => {
+          if (!alive) return
+          setProof(proofFromChain(r, new Date().toISOString()))
+        })
+        .catch(() => {
+          if (!alive) return
+          setProof(offlineProof(new Date().toISOString()))
+        })
+        .finally(() => { if (alive) setChecking(false) })
+    })
+    return () => { alive = false; cancel() }
   }, [incidentId])
   return { proof, checking }
 }

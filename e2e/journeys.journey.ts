@@ -239,6 +239,65 @@ test('surface tour: every surface, four laps — switch time and what each lap l
   j.r.save()
 })
 
+// The KP phone (Redmi Note 11, measured 29.11.2026 on demo.kp-front.ch): a finger on a bottom-bar
+// tile until the next painted frame, the Event Timing of that tap (what INP is made of). The
+// Rapport took 300–340 ms there, ~290 ms of it the paint after a 2–6 ms handler, against 200–260 ms
+// for the other tiles. The phone's viewport and touch, and a fixed 4× CPU throttle while the taps
+// are timed (a mid-range phone's speed): the Karte is left before the clock starts, so no software
+// WebGL frame lands inside it (harness · CPU_THROTTLE).
+test.describe('phone', () => {
+  test.use({ viewport: { width: 491, height: 1000 }, deviceScaleFactor: 2.2, isMobile: true, hasTouch: true })
+  const PHONE_CPU = 4
+
+  // a bar tile by its visible word: the Rapport's NAME carries its open count («Rapport · 4 offen»)
+  const tile = (page: Page, label: string) => page.locator('nav.navrail .nav-item').filter({ has: page.locator('.nav-label', { hasText: new RegExp(`^${label}$`) }) })
+  const TILES = [['Rapport', 'rapport'], ['Checkliste', 'checklists'], ['Trupps', 'atemschutz']] as const
+  const on = (page: Page, mode: string) => page.waitForFunction((m) => !!document.querySelector(`.app.mode-${m}`), mode, { polling: POLL_MS, timeout: 30_000 })
+
+  test('phone tabs: tap a bottom-bar tile → the next frame', async ({ page, baseURL }) => {
+    if (!baseURL) throw new Error('no baseURL')
+    const j = await open(page, baseURL, 'phone-tabs')
+    await page.goto('/')
+    await waitForWorkspace(page)
+    // every chunk loaded once, like the surface tour's lap 0
+    for (const [label, mode] of TILES) {
+      await tile(page, label).click()
+      await on(page, mode)
+      await page.waitForTimeout(500)
+    }
+    await j.cdp.send('Emulation.setCPUThrottlingRate', { rate: PHONE_CPU })
+    const per: Record<string, number[]> = {}
+    const task: Record<string, number[]> = {}
+    const style: Record<string, number[]> = {}
+    for (let lap = 0; lap < 5; lap++) {
+      for (const [label, mode] of TILES) {
+        const at = await centre(page, tile(page, label))
+        await page.waitForTimeout(500)
+        await drain(page)
+        const c0 = await counters(j.cdp)
+        await page.touchscreen.tap(at.x, at.y)
+        await on(page, mode)
+        await painted(page)
+        const c1 = await counters(j.cdp)
+        await page.waitForTimeout(300) // the Event Timing entry lands after its frame
+        ;(per[label] ??= []).push(Math.max(0, ...(await drain(page)).interactions))
+        // the main thread's work for the tap and its frames, and the style recalc in it: steadier
+        // than the Event Timing figure, which comes in steps of 8 ms
+        ;(task[label] ??= []).push((c1.TaskDuration - c0.TaskDuration) * 1000)
+        ;(style[label] ??= []).push((c1.RecalcStyleDuration - c0.RecalcStyleDuration) * 1000)
+      }
+    }
+    await j.cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE })
+    for (const [label] of TILES) {
+      const k = label.toLowerCase()
+      j.r.set(`tap_${k}_ms`, median(per[label]), 'ms')
+      j.r.set(`tap_${k}_task_ms`, median(task[label]), 'ms')
+      j.r.set(`tap_${k}_style_ms`, median(style[label]), 'ms')
+    }
+    j.r.save({ cpuThrottle: PHONE_CPU, taps: per })
+  })
+})
+
 test('karte & tafel: draw ten Linien, drop ten Absperrkreise', async ({ page, baseURL }) => {
   const j = await open(page, baseURL!, 'edit')
   await page.goto('/')
