@@ -85,7 +85,7 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
     // ONE live region for the whole layer, and a polite one: the strip is persistent content that
     // stays until it is handled, not an event that flies past. Four assertive regions talking
     // over each other is what this replaces.
-    <div ref={box} className={all ? 'ml ml-all' : 'ml'} role="status" aria-live="polite" aria-label={C.region}>
+    <div ref={box} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="status" aria-live="polite" aria-label={C.region}>
       {rows.map((m) => (
         <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}`}>
           <Icon id={m.icon} className="ml-ic" />

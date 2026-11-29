@@ -28,7 +28,7 @@ import s from './DockInfo.module.css'
 export function MapHelpCard({ children, role }: { children: ReactNode; role: 'tooltip' | 'status' }) {
   // data-lane-msg: while it stands, the open Gebäude card steps aside – one thing in the lane at
   // a time (BuildingFloat.module · .pop, sweep 30.10.2026 #7)
-  return <span className={s['wb-dock-tip']} role={role} data-lane-msg="">{children}</span>
+  return <span className={s['wb-dock-tip']} role={role} data-lane-msg="" data-msg-lane="">{children}</span>
 }
 
 /**
