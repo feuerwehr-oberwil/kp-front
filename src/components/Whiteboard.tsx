@@ -1359,10 +1359,14 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // per SHEET now (components/useMeasuredSheet), which covers a plan switch as well.
   // ⚠️ The VIEW is no longer reset here: useBoardView restores the plan's remembered zoom/pan
   // (falling back to fit on a first visit), and a reset here would run after it and undo it.
+  // …and the armed tool goes down, whichever it is (UX sweep 29.11.2026 #14 – a Notiz, Linie or
+  // Trupp stayed armed into Modul 2 and the next tap to look placed one there; a surface switch
+  // always put every tool down). Only after the cleanup below has settled a half-drawn line on the
+  // sheet it was drawn on. A Messen path stays with its sheet (usePlanMeasure · PlanMeasures).
   useEffect(() => {
-    setSelId(null); setSelIds([]); setEditId(null); setDraft(null); setPending(null)
+    setSelId(null); setSelIds([]); setEditId(null); setDraft(null); setPending(null); setPendingShape(null)
     resetEphemeral() // the calibrate state usePlanMeasure owns
-    if (tool === 'symbol') setTool('pan')
+    setTool('pan'); setPaletteOpen(false); setTruppPick(null); setCircleDraft(null)
     // Leaving the DOCUMENT (plan switch, or unmounting the whole surface) is a tap-away too
     // (A6, 29.08.). Through releaseRef, because this cleanup's own closure is from the render
     // the document was OPENED in, when the draft did not exist yet — the ref, re-pointed every
@@ -1370,7 +1374,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // the auto-commit lands on the sheet the shape was actually drawn on.
     // …and a Notiz being typed in its field ends its session here, on the sheet it was typed on,
     // before the field could read the next sheet (leaveTextEdit)
-    return () => { releaseRef.current(prevTool.current, { ask: false }); leaveTextRef.current() }
+    // ⚠️ …and the release is THIS cleanup's alone: `prevTool` goes to rest with it, so the tool-change
+    // effect below cannot release the same draft again. On the selection-only Umrisse the tool reads
+    // `pan` in the very render of the switch, and that effect asked about the draft just saved –
+    // «Speichern» wrote it a second time, onto the Umrisse (Sol review of #14).
+    return () => { releaseRef.current(prevTool.current, { ask: false }); prevTool.current = 'pan'; leaveTextRef.current() }
   }, [activeId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** A keystroke in a Notiz's field on the sheet (PlanAnno): the session's first lays its ↶ step. */

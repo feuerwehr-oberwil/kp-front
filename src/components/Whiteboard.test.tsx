@@ -621,6 +621,43 @@ describe('the Plan rail and its drafts', () => {
     expect(onOld.mock.calls[onOld.mock.calls.length - 1]?.[0].map((a: BoardAnno) => a.kind)).toEqual(['area'])
   })
 
+  // Sol review r2 (base had it too): on the selection-only Umrisse the tool reads `pan` in the very
+  // render of the switch, so the tool-change release ran on the draft the document cleanup had just
+  // saved – and asked, offering to save it a second time, onto Umrisse
+  it('a switch to the Umrisse saves the open drawing once, on its own sheet, and asks nothing', async () => {
+    const onOld = vi.fn(), onNew = vi.fn()
+    const board = (activeId: string, onChange: typeof onOld) => <Whiteboard
+      plans={[tafel, umrisse]} activeId={activeId} annos={[]} onChange={onChange}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('tafel', onOld))
+    drawAreaDraft(container)
+    rerender(board('osm', onNew))
+    await act(async () => {})
+    expect(ui.confirms).toHaveLength(0)
+    expect(onNew).not.toHaveBeenCalled()
+    expect(onOld.mock.calls[onOld.mock.calls.length - 1]?.[0].map((a: BoardAnno) => a.kind)).toEqual(['area'])
+  })
+
+  // UX sweep 29.11.2026 #14: Modul 1 → Modul 2 kept a Notiz / Linie / Trupp armed, so the next tap
+  // to look placed one on the other sheet; a sheet switch now puts every tool down, as a surface
+  // switch always did – after the open drawing settled on its own sheet (the case above)
+  it('a sheet switch puts the armed tool down', () => {
+    const other: PlanDocument = { ...tafel, id: 'tafel2', title: 'Zweites Blatt' }
+    const board = (activeId: string) => <Whiteboard
+      plans={[tafel, other]} activeId={activeId} annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    for (const tool of ['Notiz', 'Linie', 'Trupp']) {
+      const { container, rerender, unmount } = render(board('tafel'))
+      fireEvent.click(screen.getByRole('button', { name: tool }))
+      expect(container.querySelector('.wb-ink'), `${tool} armed`).not.toBeNull()
+      rerender(board('tafel2'))
+      expect(container.querySelector('.wb-ink'), `${tool} put down`).toBeNull()
+      unmount()
+    }
+  })
+
   it('Escape is a leave like any other — it asks too', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)
