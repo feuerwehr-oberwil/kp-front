@@ -23,11 +23,15 @@
 // the Karte's and the plan's — so no surface wires a ref of its own. Until it has measured, a
 // row keeps the CSS reserve (`--float-bottom`), which is never too low.
 //
-// …and while a tool is out it also says where THE message lane starts (`--stack-lane` on <html>,
-// 15-mobile · --msg-lane-bottom): one --float-gap above the highest thing in the stack, measured
-// (sweep 30.10.2026 #7, owner's iPhone with Linie armed: the tip stood 16px over the pill because
-// the CSS reserve counted a chip row that sat beside the dock, and the Gebäude card stood in the
-// same spot). Without a tool the CSS reserve is exact and the property is removed.
+// …and while a tool is out it also says where THE message lane starts (15-mobile ·
+// --msg-lane-bottom): one --float-gap above the highest thing in the stack, measured (sweep
+// 30.10.2026 #7, owner's iPhone with Linie armed: the tip stood 16px over the pill because the CSS
+// reserve counted a chip row that sat beside the dock, and the Gebäude card stood in the same
+// spot). Without a tool the CSS reserve is exact and the property is removed.
+// ⚠️ Written on what stands IN the lane (`data-msg-lane`), never on <html>. An inherited custom
+// property changed on the root restyles every element of the page, and it changes whenever a tool
+// with a dock is armed or put away: on the KP phone (29.11.2026) every symbol placed and every
+// Linie ended restyled ~850 elements a second time in the same frame (~60 ms at CPU ÷4).
 //
 // …and it never rises onto an ALERT (owner, 26.11.2026: «no map control may cover an alert»). An
 // open Messen panel ends one --float-gap under the Meldeleiste (15-mobile · --under-alert), so a
@@ -55,6 +59,9 @@ const OBSTACLES = ['.wb-dock', '.sel-bar', '[data-float-stack]', '.present-pill'
 const OBSTACLE_SEL = OBSTACLES.map((s) => `.phone-tools ${s}`).join(', ')
 /** the Meldeleiste: the ceiling no piece rises past */
 const STRIP_SEL = '.ml'
+/** what stands in THE message lane and reads its `--msg-lane-bottom`: the Meldeleiste, the
+ *  Gebäude card, the OSM outline's bar, the dock's tip. A new one wears `data-msg-lane`. */
+const LANE_SEL = '[data-msg-lane]'
 /** what moves a row, an obstacle or the strip's foot by being there, through a `:has()` rule
  *  (15-mobile, 08-toasts): a detail sheet (hides the FAB, raises the ✥ ⟳ bar, caps the strip),
  *  the georef dock (hides the FAB), a docked Trupp card (hides the tile row), a Tafel page and the
@@ -67,7 +74,7 @@ const MOVED_BY = ['.ctx', '.wb-georef-dock', '.wb-pill-card', '.wb-tafel-page', 
 /** DOM that can move a row: a piece, an obstacle or the strip (and what lies inside one), what
  *  moves one by CSS, or a phone root that brings them. Bare classes: a node that was just removed
  *  has no ancestors. */
-const MOVES_SEL = [ROW_SEL, ...OBSTACLES, STRIP_SEL, ...MOVED_BY, '.phone-tools'].join(', ')
+const MOVES_SEL = [ROW_SEL, ...OBSTACLES, STRIP_SEL, LANE_SEL, ...MOVED_BY, '.phone-tools'].join(', ')
 /** the same, for the parent whose children changed – `.phone-tools` is the whole app, so not it;
  *  `.tb-share` caps the strip once it holds a piece (15-mobile · `.tb-share > *`) */
 const INSIDE_SEL = [ROW_SEL, ...OBSTACLES, STRIP_SEL, '.tb-share'].join(', ')
@@ -156,7 +163,7 @@ export function useFloatRowPlacement(on: boolean) {
       const ceiling = strip ? strip.bottom + GAP : null
       const placed: Box[] = []
       // every write only when it changes something: an unchanged value still restyles the row
-      const flag = (el: HTMLElement, key: 'floatPlaced' | 'floatYield' | 'stackLane', on: boolean) => {
+      const flag = (el: HTMLElement, key: 'floatPlaced' | 'floatYield', on: boolean) => {
         if (on && el.dataset[key] === undefined) el.dataset[key] = ''
         else if (!on && el.dataset[key] !== undefined) delete el.dataset[key]
       }
@@ -178,9 +185,8 @@ export function useFloatRowPlacement(on: boolean) {
       }
       // the lane: only while a tool is out — at rest the CSS reserve already is the measurement
       const lane = obstacles.length ? stackLane([...obstacles, ...placed], window.innerHeight) : null
-      const root = document.documentElement
-      flag(root, 'stackLane', lane !== null)
-      prop(root, '--stack-lane', lane === null ? null : `${lane}px`)
+      const laneBottom = lane === null ? null : `calc(${lane}px + var(--stack-foot-lift, 0px))`
+      for (const el of document.querySelectorAll<HTMLElement>(LANE_SEL)) prop(el, '--msg-lane-bottom', laneBottom)
     }
     // At mount at once (no frame shows an unplaced row), then at most once a frame: a frame
     // asked for from the observer runs before that frame is painted.
@@ -211,8 +217,7 @@ export function useFloatRowPlacement(on: boolean) {
         delete row.dataset.floatYield
         row.style.removeProperty('--row-lift')
       }
-      delete document.documentElement.dataset.stackLane
-      document.documentElement.style.removeProperty('--stack-lane')
+      for (const el of document.querySelectorAll<HTMLElement>(LANE_SEL)) el.style.removeProperty('--msg-lane-bottom')
     }
   }, [on])
 }

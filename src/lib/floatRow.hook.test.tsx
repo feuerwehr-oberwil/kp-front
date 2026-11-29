@@ -49,13 +49,15 @@ afterEach(() => {
   cleanup()
   document.body.replaceChildren()
   document.documentElement.removeAttribute('style')
-  delete document.documentElement.dataset.stackLane
   rects.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
 const lift = () => row.style.getPropertyValue('--row-lift')
+/** a piece in THE message lane (the Meldeleiste, the Gebäude card, the dock's tip …) */
+const lanePiece = () => { const e = el('ml', app); e.dataset.msgLane = ''; return e }
+const laneOf = (e: HTMLElement) => e.style.getPropertyValue('--msg-lane-bottom')
 /** a dock as wide as the line tool's: under the tile, so the row rises one gap above it */
 const wideDock = { left: 30, right: 360, top: 592, bottom: 652 }
 
@@ -105,13 +107,33 @@ describe('useFloatRowPlacement — when the floating row is placed', () => {
 
   it('comes back down when the dock goes', async () => {
     const dock = el('wb-dock', app, wideDock)
+    const piece = lanePiece()
     renderHook(() => useFloatRowPlacement(true))
     expect(lift()).toBe(`${652 - 592 + 8}px`)
     dock.remove()
     await settle()
     paint()
     expect(lift()).toBe('0px')
-    expect(document.documentElement.style.getPropertyValue('--stack-lane')).toBe('')
+    expect(laneOf(piece)).toBe('')
+  })
+
+  // ⚠️ KP phone 29.11.2026: on <html> it restyled the whole page whenever a tool came or went
+  it('writes the measured lane on the pieces in it, never on <html>', () => {
+    el('wb-dock', app, wideDock)
+    const piece = lanePiece()
+    renderHook(() => useFloatRowPlacement(true))
+    expect(laneOf(piece)).toMatch(/^calc\(\d+px \+ var\(--stack-foot-lift, 0px\)\)$/)
+    expect(document.documentElement.getAttribute('style')).toBeNull()
+    expect(document.documentElement.dataset.stackLane).toBeUndefined()
+  })
+
+  it('gives a piece that comes into the lane while a tool is out its lane before its frame', async () => {
+    el('wb-dock', app, wideDock)
+    renderHook(() => useFloatRowPlacement(true))
+    const piece = lanePiece()
+    await settle()
+    paint()
+    expect(laneOf(piece)).not.toBe('')
   })
 
   it('re-places when a detail sheet comes (it moves the FAB and the ✥ ⟳ bar by CSS)', async () => {
@@ -197,8 +219,9 @@ describe('useFloatRowPlacement — when the floating row is placed', () => {
 
   it('takes back what it wrote on unmount and drops a pending frame', async () => {
     el('wb-dock', app, wideDock)
+    const piece = lanePiece()
     const { unmount } = renderHook(() => useFloatRowPlacement(true))
-    expect(document.documentElement.dataset.stackLane).toBe('')
+    expect(laneOf(piece)).not.toBe('')
     el('wb-dock', app)
     await settle()
     unmount()
@@ -207,7 +230,6 @@ describe('useFloatRowPlacement — when the floating row is placed', () => {
     expect(reads).toBe(0)
     expect(row.dataset.floatPlaced).toBeUndefined()
     expect(lift()).toBe('')
-    expect(document.documentElement.dataset.stackLane).toBeUndefined()
-    expect(document.documentElement.style.getPropertyValue('--stack-lane')).toBe('')
+    expect(laneOf(piece)).toBe('')
   })
 })

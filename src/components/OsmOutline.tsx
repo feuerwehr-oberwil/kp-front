@@ -337,7 +337,7 @@ export function OsmOutline({ center, radiusM, onAspect, interactive, replacing, 
       {/* the bar is portaled to <body> so the transformed/panned plan board doesn't
           drag it around — it stays put at the bottom of the plan viewport */}
       {interactive && createPortal(
-        <div className={s['wb-osm-barwrap']} onPointerDown={(e) => e.stopPropagation()}>
+        <div className={s['wb-osm-barwrap']} data-msg-lane="" onPointerDown={(e) => e.stopPropagation()}>
           {/* ONE line of context above the buttons, and the loss always wins it: a saved outline
               that is not in this fetch would otherwise vanish from the selection unannounced. */}
           {missing > 0

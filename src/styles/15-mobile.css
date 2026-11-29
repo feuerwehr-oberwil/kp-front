@@ -1174,8 +1174,9 @@
   /* ⚠️ …MEASURED while a tool is out (lib/floatRow · stackLane, sweep 30.10.2026 #7): one
      --float-gap above the highest thing in the stack. The reserve above counts a whole chip row
      whenever a chip is on screen, but beside a short dock the chip stands on the dock's line, not
-     on the pill's – and the tip floated 16px over «Linie · Freihand» instead of 8. */
-  :root[data-stack-lane] { --msg-lane-bottom: calc(var(--stack-lane) + var(--stack-foot-lift, 0px)); }
+     on the pill's – and the tip floated 16px over «Linie · Freihand» instead of 8. The measured
+     value is written inline on each piece in the lane (`data-msg-lane`), not here on :root: a
+     root value restyled the whole page on every tool armed or put away. */
   /* ⚠️ …which the TOASTER left on 20.10.2026 (S3, owner: «all notifications at the same place:
      at the top cleanly below the main navbar»): it stands under the bar, where the Meldeleiste
      starts (--msg-top), one 8px channel under the strip while one stands (`--ml-reserve`, the strip's

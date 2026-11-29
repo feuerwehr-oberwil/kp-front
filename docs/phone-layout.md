@@ -54,7 +54,9 @@ unchanged.
   sets one bar lower, so the cap follows the foot. It never scrolls sideways, and a chart's
   read-out tag slides by its own width to stay inside the plot (round 18.11.2026 #3: a tag at the
   chart's right end ran past the phone's panel and the Wassertransport scrolled 80px left).
-- *While a tool is out the message lane is measured* (`lib/floatRow · stackLane` → `--stack-lane`):
+- *While a tool is out the message lane is measured* (`lib/floatRow · stackLane` → `--msg-lane-bottom`
+  written inline on each piece in the lane, `data-msg-lane` – never on `<html>`, where it restyled the
+  whole page on every tool armed or put away):
   one gap above the highest piece of the stack, so a tip or the Gebäude card stands 8px over the
   dock whether the floating row sits beside it or had to rise above it. And ONE thing in
   the lane at a time: while a map tool explains itself (DockInfo · MapHelpCard) the open Gebäude

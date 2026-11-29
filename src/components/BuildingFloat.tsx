@@ -112,7 +112,7 @@ export function BuildingFloat({ info, autoOpen = false, onRead }: {
         {summary.measures > 0 && !open && <span className={s.count} aria-hidden>{summary.measures}</span>}
       </button>
       {open && (
-        <div className={s.pop} role="dialog" aria-label={C.title}>
+        <div className={s.pop} data-msg-lane="" role="dialog" aria-label={C.title}>
           <BuildingCard info={info} onClose={close} />
         </div>
       )}
