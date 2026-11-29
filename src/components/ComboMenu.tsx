@@ -183,7 +183,7 @@ export function useComboMenu(openTick?: number): [ComboMenuState, ComboMenuRefs]
   // a tap beside the list only CLOSES it – counting BOTH the trigger and the portalled menu as
   // «inside» (lib/overlays/layer, owner call 2, 17.11.2026): in a sheet the next field does not
   // also take the tap, over the map nothing is placed or selected. The native back closes it too.
-  // Escape stays this hook's own (below): Esc in the search row closes the list, not just the field.
+  // Escape stays this hook's own (below): Esc in the search row empties a query first (SearchField), then closes the list.
   const closeList = useCallback(() => { setOpen(false); setSearch('') }, [])
   useLayer({ open, onClose: closeList, inside: [root, menu], escape: false })
 
@@ -196,6 +196,9 @@ export function useComboMenu(openTick?: number): [ComboMenuState, ComboMenuRefs]
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      // a query in the search row: SearchField's first Esc empties it and keeps the list (the
+      // key stops there, so the sheet under it never sees it); the next Esc closes the list
+      if (e.target instanceof HTMLInputElement && e.target.value !== '' && menu.current?.contains(e.target)) return
       e.stopPropagation()
       e.preventDefault()
       setOpen(false)

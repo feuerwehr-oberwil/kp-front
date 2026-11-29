@@ -75,7 +75,8 @@ function shift(n: Element, dx: number, dy: number) {
 
 /** The Plan's ink body drags; see the file header. */
 export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSelId, setSelIds, boardRef, sW, sH, boardPts, moveRigid, localY, mapY, stack, floorAt, floorsTTB, setDropFloor, pushPast, patch, emit, activeId, snapMove, panFrom, stopPan }: Args) {
-  const hold = useHoldToDrag()
+  // a tool armed mid-press drops the press: no selection under a tool (lib/pruneSelection)
+  const hold = useHoldToDrag({ enabled: tool === 'pan' })
   /** The one press rule for every body (see the file header): `select` runs on the tap (or at
    *  once), `grab` sets up the drag from the press point. */
   const press = (e: React.PointerEvent, id: string, select: () => void, grab: ((sx: number, sy: number) => void) | null) => {

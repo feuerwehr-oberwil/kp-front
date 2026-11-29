@@ -65,7 +65,7 @@ export function AngabenSection({
         <span>{C.kontaktperson}</span>
         <div className="cv-row-controls cv-kontakt">
           <DraftField key={`${incident.id}:kontaktperson`} incidentId={incident.id} field="kontaktperson"
-            saved={kontaktperson ?? ''} className="cv-input cv-kontakt-name" placeholder={C.kontaktpersonPlaceholder}
+            saved={kontaktperson ?? ''} className="cv-input" wrapClassName="cv-kontakt-name" placeholder={C.kontaktpersonPlaceholder}
             ariaLabel={C.kontaktperson} autoCapitalize="words" enterKeyHint="done"
             commit={async (raw) => {
               const v = raw.trim()
@@ -73,7 +73,7 @@ export function AngabenSection({
               return flushMeta({ kontaktperson: v })
             }} />
           <DraftField key={`${incident.id}:kontaktpersonTelefon`} incidentId={incident.id} field="kontaktpersonTelefon"
-            saved={kontaktTel ?? ''} className="cv-input cv-kontakt-tel" placeholder={C.kontaktpersonTelefonPlaceholder}
+            saved={kontaktTel ?? ''} className="cv-input" wrapClassName="cv-kontakt-tel" placeholder={C.kontaktpersonTelefonPlaceholder}
             ariaLabel={C.kontaktpersonTelefon} tel enterKeyHint="done"
             commit={async (raw) => {
               const v = raw.trim()
@@ -91,18 +91,19 @@ export function AngabenSection({
       </div>
       <div className="cv-row">
         <span>{C.gerettete}</span>
-        {/* «–» while unanswered and the ✕ only with a value — the Rapport's Gerettete pair, one
-            look for one question (29.09.2026) */}
+        {/* «–» while unanswered and the ✕ always standing, disabled while empty — the Rapport's
+            Gerettete pair, one look for one question (29.09.2026; the ✕ came and went here until
+            the UX pattern sweep, 29.11.2026, and the row shifted with it) */}
         <div className="cv-row-controls cv-counts">
           <label className="cv-count-row"><span>{C.gerettetePersonen}</span>
             <Stepper value={savedPersonen} min={0} max={999} seed={1} ariaLabel={C.gerettetePersonen}
               onChange={(v) => setGerettete(v, savedTiere)}
-              onClear={savedPersonen != null ? () => setGerettete(null, savedTiere) : undefined} canClear />
+              onClear={() => setGerettete(null, savedTiere)} canClear={savedPersonen != null} />
           </label>
           <label className="cv-count-row"><span>{C.geretteteTiere}</span>
             <Stepper value={savedTiere} min={0} max={999} seed={1} ariaLabel={C.geretteteTiere}
               onChange={(v) => setGerettete(savedPersonen, v)}
-              onClear={savedTiere != null ? () => setGerettete(savedPersonen, null) : undefined} canClear />
+              onClear={() => setGerettete(savedPersonen, null)} canClear={savedTiere != null} />
           </label>
         </div>
       </div>

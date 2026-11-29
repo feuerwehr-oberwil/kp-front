@@ -897,6 +897,19 @@ describe('KarteApp', () => {
       expect(pressed(appConfig.copy.karte.tools.pin)).toBe('false')
     })
 
+    // UX sweep 29.11.2026 #24: its dock is every armed tool's – the name tile leads, the instruction
+    // stands in the dock's own card (DockInfo · open), the one at the foot of the map
+    it('Punkt setzen\'s dock is led by its name tile, its instruction standing in the dock\'s card', async () => {
+      mount()
+      await act(async () => {})
+      key('p')
+      const dock = document.querySelector('.wb-dock')!
+      expect(within(dock as HTMLElement).getByRole('img', { name: appConfig.copy.karte.tools.pin })).toBeTruthy()
+      expect(screen.getAllByRole('status').filter((el) => el.textContent === appConfig.copy.karte.pinHint)).toHaveLength(1)
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.cancel }))
+      expect(screen.queryAllByRole('status').filter((el) => el.textContent === appConfig.copy.karte.pinHint)).toHaveLength(0)
+    })
+
     it('C opens the Checkliste and K goes back; / focuses the bar\'s search field', async () => {
       mount()
       await act(async () => {})

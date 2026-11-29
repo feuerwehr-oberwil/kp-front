@@ -38,6 +38,10 @@ export interface IncidentPlanBinding {
 
 export const incidentGeorefKey = (incidentId: string, sheetKey: string) => `incident:${encodeURIComponent(incidentId)}:${sheetKey}`
 export const isIncidentGeorefKey = (key: string) => key.startsWith('incident:')
+/** the object sheet a georef key names, whether the incident has bound it yet or not – the key
+ *  turns into `incident:…` when a binding arrives, the sheet stays the same (Whiteboard's
+ *  document effect must not take that for a switch) */
+export const sheetOfGeorefKey = (key: string) => key.replace(/^incident:[^:]*:/, '')
 export const effectiveBindingGeoref = (binding: IncidentPlanBinding) => binding.override ?? binding.georef
 
 const cloneGeoref = (georef: Georef): Georef => ({ pairs: georef.pairs.map((pair) => ({ ...pair, plan: { ...pair.plan }, lngLat: { ...pair.lngLat } })) })

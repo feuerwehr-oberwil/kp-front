@@ -39,7 +39,8 @@ import type { WorkspaceMode } from './types'
  * The MapView, sitting out its parent's renders while `frozen`. Off the Karte the map is covered
  * (the Atemschutz, Anwesenheit and Checkliste veil, the Mittel and Rapport backdrops, the Plan's
  * `visibility: hidden`, the phone's rule for every surface), so a workspace commit there skips its
- * render – label pass, markers, projections. The first render with `frozen` false takes the latest
+ * render – label pass, markers, projections (the commit that freezes it still renders, see the
+ * comparator). The first render with `frozen` false takes the latest
  * props in the SAME commit that shows the map, so a jump paints the current scene. Its own state,
  * its effects on it (first fit, the settle for the opening cover, the coarse GPS fix) and the
  * `mapRef` instance stay live while frozen. It is not frozen where its output is used: behind a
@@ -49,7 +50,12 @@ const FreezableMapView = memo(
   function FreezableMapView({ frozen: _frozen, ...props }: ComponentProps<typeof MapView> & { frozen: boolean }) {
     return <MapView {...props} />
   },
-  (_prev, next) => next.frozen,
+  // …except the commit that freezes it or covers it (`offScreen`): that one still renders, so the
+  // map learns it went off screen and ends what hung on it – a node hold's delete would fire on a
+  // timer into a hidden map otherwise, also where the switch left Messen armed, and behind a plan
+  // with twins, which keeps the map rendering while it is hidden (UX sweep 29.11.2026 #10, MapView ·
+  // vertexPress)
+  (prev, next) => prev.frozen && next.frozen && prev.offScreen === next.offScreen,
 )
 
 export interface MapStageProps {
@@ -150,6 +156,7 @@ export function MapStage({
       {(sym.ready || sym.error) ? guarded('map', (
         <FreezableMapView
           frozen={!live}
+          offScreen={mode !== 'map' && !georefPlan}
           ref={mapRef}
           entities={mapEntities}
           readOnly={tacticalLocked}

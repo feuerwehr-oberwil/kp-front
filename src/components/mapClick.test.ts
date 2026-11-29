@@ -6,7 +6,7 @@ import { routeMapClick, type ClickFeature, type MapClickInput } from './mapClick
 const flat = ([lng, lat]: LngLat) => ({ x: lng * 1000, y: lat * 1000 })
 const click = (over: Partial<MapClickInput>): MapClickInput => ({
   at: [0.05, 0], point: { x: 50, y: 0 }, features: [], georefOn: false, picking: false,
-  measure: null, edit: null, draft: null, placing: false, lockedIds: new Set(), ...over,
+  draft: null, placing: false, lockedIds: new Set(), ...over,
 })
 /** a square Fläche feature of side `s`° at the origin */
 const area = (id: string, s: number, props: Record<string, unknown> = {}): ClickFeature => ({
@@ -21,13 +21,21 @@ describe('routeMapClick — who owns a click', () => {
     expect(routeMapClick(click({ georefOn: true, picking: true, features: under }), flat)).toEqual({ kind: 'none' })
     expect(routeMapClick(click({ picking: true, features: under }), flat)).toEqual({ kind: 'pick', at: [0.05, 0] })
   })
+})
 
-  it('a tap on the Messen path inserts a node on the segment it landed on', () => {
-    const measure = { points: [[0, 0], [0.1, 0], [0.1, 0.1]] as LngLat[], isArea: false, canInsert: true }
-    const onPath = click({ measure, features: [{ layer: { id: 'l-measure-hit' } }] })
-    expect(routeMapClick(onPath, flat)).toEqual({ kind: 'measureInsert', index: 1, at: [0.05, 0] })
-    // …but not before the map is up: nothing to measure against, so it falls through to a placement
-    expect(routeMapClick({ ...onPath, placing: true }, null)).toEqual({ kind: 'place', at: [0.05, 0] })
+describe('routeMapClick — a tap is the next point, never an insert (UX sweep 29.11.2026 #6)', () => {
+  // the map's own line layers under the finger: the drawing being reshaped, the draft, the Messung.
+  // Only their «+» midpoints insert (MapView · NewNodeHandle); the map click never does.
+  const onTheLine = [lineFeature('L'), { layer: { id: 'l-draft-line' } }, { layer: { id: 'l-measure-line' } }]
+
+  it('on the Messen path or an open draft, a tap beside a segment adds the next point', () => {
+    const draft = [[0, 0], [0.1, 0], [0.1, 0.1]] as LngLat[]
+    expect(routeMapClick(click({ placing: true, features: onTheLine }), flat)).toEqual({ kind: 'place', at: [0.05, 0] })
+    expect(routeMapClick(click({ placing: true, draft, features: onTheLine }), flat)).toEqual({ kind: 'place', at: [0.05, 0] })
+  })
+
+  it('on a selected drawing\'s edge it selects that drawing, it does not reshape it', () => {
+    expect(routeMapClick(click({ features: [lineFeature('L')] }), flat)).toEqual({ kind: 'selectDrawing', id: 'L', at: { x: 50, y: 0 } })
   })
 })
 
@@ -51,7 +59,7 @@ describe('routeMapClick — selecting what lies under the finger', () => {
   })
 
   it('a tap on the draft\'s last node is the second half of a double tap, not a new corner', () => {
-    const draft = { points: [[0, 0], [0.05, 0.01]] as LngLat[], isArea: false, canInsert: true }
+    const draft = [[0, 0], [0.05, 0.01]] as LngLat[]
     expect(routeMapClick(click({ placing: true, draft }), flat)).toEqual({ kind: 'none' })
     expect(routeMapClick(click({ placing: true, draft, point: { x: 50, y: 40 }, at: [0.05, 0.04] }), flat)).toEqual({ kind: 'place', at: [0.05, 0.04] })
   })
