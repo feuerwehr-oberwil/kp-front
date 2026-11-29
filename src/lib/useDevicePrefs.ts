@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { clampSymbolScale, loadPrefs, railLabelsFor, savePrefs, symbolScales, withDevicePrefsOf, withoutDevicePrefs, type Prefs, type RailLabels, type SymbolSurface } from './prefs'
+import { clampSymbolScale, loadPrefs, prefsWriteCount, railLabelsFor, savePrefs, symbolScales, withDevicePrefsOf, withoutDevicePrefs, type Prefs, type RailLabels, type SymbolSurface } from './prefs'
 import { appConfig } from '../config/appConfig'
 import type { CaptionMode } from '../types'
 
@@ -74,22 +74,31 @@ export function useDevicePrefs() {
 }
 
 const onRailLabels = (cb: () => void) => {
-  const changed = () => { railCookie = null; cb() }
+  const changed = () => { railParsedAt = null; cb() }
   window.addEventListener(RAIL_LABELS_EVENT, changed)
-  return () => window.removeEventListener(RAIL_LABELS_EVENT, changed)
+  // …and another tab may have rewritten the cookie while this one was in the background
+  window.addEventListener('focus', changed)
+  document.addEventListener('visibilitychange', changed)
+  return () => {
+    window.removeEventListener(RAIL_LABELS_EVENT, changed)
+    window.removeEventListener('focus', changed)
+    document.removeEventListener('visibilitychange', changed)
+  }
 }
 
-/** the cookie string `railLabels` was parsed from; `null` = parse on the next read */
-let railCookie: string | null = null
+/** the `prefsWriteCount` `railLabels` was parsed at; `null` = parse on the next read */
+let railParsedAt: number | null = null
 let railLabels: RailLabels = 'short'
 
-/** The `useRailLabels` snapshot. React reads it several times per render; the prefs cookie is
- *  parsed again only when the cookie string changed (any write – also one from another tab or one
- *  that does not announce itself) or `RAIL_LABELS_EVENT` fired. */
+/** The `useRailLabels` snapshot. React reads it several times per render, so it reads neither
+ *  the cookie nor its parse again until something can have changed it: a write in this tab
+ *  (`savePrefs`, also one that does not announce itself), `RAIL_LABELS_EVENT`, or the tab coming
+ *  back to the front (a write in another tab).
+ *  ⚠️ Not `document.cookie` per call: it cost 5.2 ms over 10 keystrokes on the KP phone (CPU ÷4,
+ *  29.11.2026), read by every rail tile on every render. */
 function railLabelsSnapshot(): RailLabels {
-  let cookie: string
-  try { cookie = document.cookie } catch { return 'short' } // cookies blocked: what loadPrefs() gives
-  if (cookie !== railCookie) { railLabels = railLabelsFor(loadPrefs()); railCookie = cookie }
+  const writes = prefsWriteCount()
+  if (writes !== railParsedAt) { railLabels = railLabelsFor(loadPrefs()); railParsedAt = writes }
   return railLabels
 }
 
