@@ -311,6 +311,21 @@ describe('a geometry drag writes once', () => {
     expect(liveGeometry()).toBeNull()
   })
 
+  it('an Absperrkreis radius: 40 moves shown, ONE store write on release', () => {
+    const { deps, doc } = liveDeps()
+    const { result } = renderHook((p) => useMapDrawing(p), { initialProps: deps })
+    act(() => { result.current.editDrawingRadius('d1', 50, 'start') })
+    for (let k = 1; k <= MOVES; k++) act(() => { result.current.editDrawingRadius('d1', 50 + k, 'move') })
+    expect(deps.setDocRaw).not.toHaveBeenCalled()
+    expect(liveGeometry()?.drawings?.d1).toEqual({ radiusM: 50 + MOVES })
+    act(() => { result.current.editDrawingRadius('d1', 95, 'end') })
+    expect(deps.setDocRaw).toHaveBeenCalledTimes(1)
+    expect(deps.endDrag).toHaveBeenCalledTimes(1)
+    expect(doc().drawings.find((d) => d.id === 'd1')?.radiusM).toBe(95)
+    expect(deps.emit).toHaveBeenCalledWith('draw.edit', { id: 'd1', patch: { radiusM: 95 } })
+    expect(liveGeometry()).toBeNull()
+  })
+
   it('…the release keeps another device\'s edit made during the drag, and revives nothing it deleted', () => {
     const { deps, doc, remote } = liveDeps()
     const { result } = renderHook((p) => useMapDrawing(p), { initialProps: deps })
