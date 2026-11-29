@@ -1593,7 +1593,6 @@ button.rp-sign-row:disabled { cursor: default; }
   border: 1px solid var(--glass-edge); background: var(--fill-soft); }
 .cv-beilagen-list .cv-input { flex: 1 1 auto; min-width: 0; }
 .cv-beilagen-add { cursor: pointer; background: none; border: 1px dashed var(--glass-edge); }
-.cv-beilagen-add input { display: none; }
 .cv-beilagen-add.busy { opacity: var(--disabled); pointer-events: none; }
 
 /* The poster's button, on the app's ONE button spec (docs/ui-conventions.md · Buttons): neutral secondary by

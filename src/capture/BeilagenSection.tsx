@@ -61,7 +61,9 @@ export function BeilagenSection({ open, onToggle, sectionRef, busy, attachments,
           {/* while the upload runs the control eats taps at 60% opacity — the house busy
               glyph says WHY instead of leaving a silently dead button (App.tsx idiom) */}
           {uploading ? <ShellLoader /> : <Icon id="photo" />}<span>{uploading ? C.beilagenBusy : C.beilagenAdd}</span>
-          <input type="file" accept="image/*" multiple disabled={busy || uploading}
+          {/* ⚠️ `.file-picker` (02-base), never `display: none`: Safari opens a file chooser only for
+              an input it renders – the label is the button */}
+          <input type="file" className="file-picker" tabIndex={-1} accept="image/*" multiple disabled={busy || uploading}
             onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void addBeilagen(files) }} />
         </label>
       </div>
