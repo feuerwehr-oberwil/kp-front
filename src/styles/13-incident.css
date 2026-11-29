@@ -890,8 +890,11 @@
   text-align: center; text-decoration: none; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+/* ⚠️ every hover below sets `background-color`, never the `background` shorthand: the shorthand
+   resets background-image, and `.ip-btn.primary:hover` & co. outrank :active, so a mouse press lost
+   its wash */
 @media (hover: hover) {
-  .ip-btn:hover { background: var(--hover-strong); }
+  .ip-btn:hover { background-color: var(--hover-strong); }
 }
 .ip-btn:active:not(:disabled, [aria-disabled='true']) { background-image: linear-gradient(var(--press), var(--press)); }
 /* `aria-disabled` is a save that still TAKES the tap and points at what is missing
@@ -909,14 +912,14 @@
    measured 700 until r35, 06.11.2026) */
 .ip-btn.primary { background: var(--btn-primary); color: var(--on-btn-primary); border-color: var(--btn-primary); font-weight: var(--fw-heavy); }
 @media (hover: hover) {
-  .ip-btn.primary:hover { background: var(--btn-primary-hover); border-color: var(--btn-primary-hover); }
+  .ip-btn.primary:hover { background-color: var(--btn-primary-hover); border-color: var(--btn-primary-hover); }
 }
 /* go: a primary whose move KEEPS things safely as they are (MeldungAction · go — «Am Einsatzort
    lassen», D3-a), filled green like the Atemschutz «Eintritt». `--on-fill`, because the night green
    is bright (01-tokens). Green is never «delete» and never a warning, so it cannot be misread. */
 .ip-btn.go { background: var(--green-fill); color: var(--on-fill); border-color: var(--green-fill); }
 @media (hover: hover) {
-  .ip-btn.go:hover { background: var(--green-solid-hover); border-color: var(--green-solid-hover); }
+  .ip-btn.go:hover { background-color: var(--green-solid-hover); border-color: var(--green-solid-hover); }
 }
 /* delete (Übungen in «Alle Einsätze», a confirm's destructive answer) — THE delete look
    (01-tokens · --del-*, 28.09.2026): red outline on the surface, never a solid destructive button.
@@ -926,13 +929,13 @@
    variant="danger"> renders `danger`. */
 .ip-btn-danger, .ip-btn.danger { color: var(--del-ink); border-color: var(--del-edge); background: var(--surface); }
 @media (hover: hover) {
-  .ip-btn-danger:hover, .ip-btn.danger:hover { background: color-mix(in srgb, var(--red) 10%, var(--surface)); }
+  .ip-btn-danger:hover, .ip-btn.danger:hover { background-color: color-mix(in srgb, var(--red) 10%, var(--surface)); }
 }
 /* quiet: a word on the surface — «Später», «Abbrechen» beside a primary. `.ghost` is its old name,
    kept because the TSX still writes it (Datenquellen, MeasurePanel, TimeBlockSheet). */
 .ip-btn.quiet, .ip-btn.ghost { background: none; border-color: transparent; }
 @media (hover: hover) {
-  .ip-btn.quiet:hover, .ip-btn.ghost:hover { background: var(--ink-8); }
+  .ip-btn.quiet:hover, .ip-btn.ghost:hover { background-color: var(--ink-8); }
 }
 /* ── THE ROW IS THE BUTTON (28.09.2026, owner pick A) ──
    No bare blue word as an action. Where a text action ends a row («Standard: 300 bar · Kanal 11 —

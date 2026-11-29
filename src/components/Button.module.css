@@ -17,9 +17,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 .icon svg { width: 20px; height: 20px; }
-@media (hover: hover) { .icon:hover { background: var(--ink-8); } }
+/* hovers set `background-color`: the `background` shorthand would reset the press wash below */
+@media (hover: hover) { .icon:hover { background-color: var(--ink-8); } }
 .icon:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .icon:disabled { opacity: var(--disabled); cursor: default; }
 /* secondary: a free-standing control on a bar or the map — the surface and its hairline */
 .icon.iconSecondary { background: var(--surface); border-color: var(--glass-edge); }
-@media (hover: hover) { .icon.iconSecondary:hover { background: var(--hover-strong); } }
+@media (hover: hover) { .icon.iconSecondary:hover { background-color: var(--hover-strong); } }
