@@ -5,6 +5,7 @@ import { fillTemplate } from '../lib/format'
 import { Sheet, SheetClose } from '../lib/overlays'
 import type { SignatureRole, SignatureStrokes } from '../lib/reportSignature'
 import { isBlank } from '../lib/reportSignature'
+import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
 import type { Person } from '../types'
 import { Button } from './Button'
 import { Icon } from '../lib/icons'
@@ -22,6 +23,21 @@ import s from './SignatureSheet.module.css'
 // would write one later, which changes the signed part and voids the signature (owner, 14.11.2026).
 // ⚠️ `swipeToClose={false}`: the pad owns the vertical gesture — a downward stroke of a signature
 // must never dismiss the sheet it is being written on.
+// The drawn ink is a draft per role (UX pattern sweep 29.11.2026: a palm on the scrim beside the
+// iPad, Esc, back or a role switch dropped it): any close keeps it, a reopen gives it back with
+// the name it was drawn for – while the Rapport still names the signer it opened with
+// (`inkDraft`). Only «Abbrechen» and a made signature drop it.
+
+/** One role's kept ink (lib/draftKeep, this Einsatz): what was drawn, for which name, and the
+ *  Rapport's name for that role when it was drawn – another signer there is a fresh pad. */
+type InkDraft = { from: string; slot: Slot; strokes: SignatureStrokes | null }
+const inkKey = (r: SignatureRole) => `signature:ink:${r}`
+/** the role's kept ink, if it was drawn while the Rapport named `from` for it */
+const inkDraft = (r: SignatureRole, from: string): InkDraft | null => {
+  const d = readDraft<InkDraft | null>(inkKey(r), null)
+  return d && d.from === from ? d : null
+}
+const ROLES: readonly SignatureRole[] = ['el', 'kdt']
 
 export interface SignSubmit {
   role: SignatureRole
@@ -53,10 +69,29 @@ export function SignatureSheet({
 }) {
   const S = appConfig.copy.signature
   const [role, setRole] = useState<SignatureRole>(initialRole)
-  const [names, setNames] = useState<Record<SignatureRole, Slot>>({ el: elName, kdt: kdtName })
-  const [strokes, setStrokes] = useState<SignatureStrokes | null>(null)
+  // the Rapport's names as the sheet opened – what a kept ink is checked against
+  const [opened] = useState<Record<SignatureRole, Slot>>(() => ({ el: elName, kdt: kdtName }))
+  const [names, setNames] = useState<Record<SignatureRole, Slot>>(() => ({
+    el: inkDraft('el', opened.el.name)?.slot ?? opened.el,
+    kdt: inkDraft('kdt', opened.kdt.name)?.slot ?? opened.kdt,
+  }))
+  const [ink, setInk] = useState<Record<SignatureRole, SignatureStrokes | null>>(() => ({
+    el: inkDraft('el', opened.el.name)?.strokes ?? null,
+    kdt: inkDraft('kdt', opened.kdt.name)?.strokes ?? null,
+  }))
   const [busy, setBusy] = useState(false)
   const slot = names[role]
+  const strokes = ink[role]
+  /** keep the role's ink and name for the next open – nothing kept while neither moved */
+  const keep = (r: SignatureRole, next: { slot?: Slot; strokes?: SignatureStrokes | null }) => {
+    const d = { from: opened[r].name, slot: next.slot ?? names[r], strokes: next.strokes === undefined ? ink[r] : next.strokes }
+    if (isBlank(d.strokes) && d.slot.name === opened[r].name) clearDraft(inkKey(r))
+    else keepDraft(inkKey(r), d)
+  }
+  const setStrokes = (next: SignatureStrokes | null) => { setInk((m) => ({ ...m, [role]: next })); keep(role, { strokes: next }) }
+  const setSlot = (next: Slot) => { setNames((n) => ({ ...n, [role]: next })); keep(role, { slot: next }) }
+  /** «Abbrechen»: the sheet's one discard – every role's kept ink goes */
+  const cancel = () => { for (const r of ROLES) clearDraft(inkKey(r)) }
   const ready = !isBlank(strokes) && !!slot.name.trim() && !busy
   // a blocked «Bestätigen» points at what is missing – the name, else the pad (ui-conventions ·
   // F2, duck sweep ELEM.4); only a signature in flight (`busy`) is natively disabled
@@ -70,7 +105,7 @@ export function SignatureSheet({
     if (!ready || !strokes) return
     setBusy(true)
     try {
-      if (await onSign({ role, slot: { ...slot, name: slot.name.trim() }, strokes })) onClose()
+      if (await onSign({ role, slot: { ...slot, name: slot.name.trim() }, strokes })) { clearDraft(inkKey(role)); onClose() }
     } finally {
       setBusy(false)
     }
@@ -83,7 +118,7 @@ export function SignatureSheet({
   return (
     <Sheet open={open} onClose={onClose} fit sheetClassName={s.sheet} title={S.sheetTitle} swipeToClose={false}
       footer={<>
-        <SheetClose>{S.cancel}</SheetClose>
+        <SheetClose onClick={cancel}>{S.cancel}</SheetClose>
         <Button variant="primary" disabled={busy} aria-disabled={!ready} onClick={ready ? () => void submit() : pointAtMissing}>{S.confirm}</Button>
       </>}
     >
@@ -109,7 +144,8 @@ export function SignatureSheet({
         <Segmented<SignatureRole>
           ariaLabel={S.signsAs}
           value={role}
-          onChange={(r) => { if (r !== role) { setRole(r); setStrokes(null) } }}
+          // a switch keeps each role's own ink: the other role's pad shows its own
+          onChange={setRole}
           options={([['el', S.roleEl], ['kdt', S.roleKdt]] as const).map(([v, label]) => ({
             value: v,
             disabled: !!signedRoles[v] && v !== role,
@@ -121,7 +157,7 @@ export function SignatureSheet({
         <PersonField
           label={S.name} placeholder={S.namePlaceholder}
           value={slot}
-          onChange={(next) => setNames((n) => ({ ...n, [role]: next }))}
+          onChange={setSlot}
           personnel={personnel} legacyRoster={[]} presentIds={presentIds}
           assignedIds={NO_IDS} usedIds={NO_IDS} usedNames={NO_IDS}
           rolesById={rolesById}

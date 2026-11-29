@@ -3,8 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { SignatureSheet } from './SignatureSheet'
 import { appConfig } from '../config/appConfig'
+import { clearAllDrafts } from '../lib/draftKeep'
+import type { SignatureStrokes } from '../lib/reportSignature'
 
-afterEach(cleanup)
+// the pad draws on a canvas jsdom cannot press: one button stands in for a stroke, and the pad
+// shows how many strokes it holds
+const STROKE: SignatureStrokes = { w: 100, h: 40, d: [[0, 0, 10, 10]] }
+vi.mock('./SignaturePad', () => ({
+  SignaturePad: ({ value, onChange }: { value: SignatureStrokes | null; onChange: (s: SignatureStrokes) => void }) => (
+    <button data-testid="pad" data-strokes={value?.d.length ?? 0} onClick={() => onChange({ ...STROKE, d: [...(value?.d ?? []), ...STROKE.d] })} />
+  ),
+}))
+
+afterEach(() => { cleanup(); clearAllDrafts() })
 
 const mount = (onSetEndNow?: () => void) => render(
   <SignatureSheet open onClose={() => {}} initialRole="el" signedRoles={{}}
@@ -27,5 +38,57 @@ describe('SignatureSheet · Einsatzende fehlt', () => {
   it('says nothing once there is one (or the Rapport is closed)', () => {
     mount()
     expect(screen.queryByText(S.endMissing)).toBeNull()
+  })
+})
+
+// UX pattern sweep 29.11.2026, block 16: a palm on the scrim, Esc, back or a role switch dropped
+// the drawn ink. It is kept per role and signer until «Abbrechen».
+describe('SignatureSheet · the drawn ink', () => {
+  const S = appConfig.copy.signature
+  const sheet = (elName = 'Meier Anna', onClose = () => {}) => (
+    <SignatureSheet open onClose={onClose} initialRole="el" signedRoles={{}}
+      elName={{ name: elName }} kdtName={{ name: '' }}
+      summary={{ einsatz: 'Wasser · 12.11.2026', personen: 3, positionen: 1 }} placeDate="Oberwil, 14.11.2026"
+      onSign={async () => true} personnel={[]} presentIds={new Set()} />
+  )
+  const strokes = () => Number(screen.getByTestId('pad').getAttribute('data-strokes'))
+  const draw = () => fireEvent.click(screen.getByTestId('pad'))
+  const role = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+  it('comes back after Esc closed the sheet', () => {
+    const onClose = vi.fn()
+    const first = render(sheet('Meier Anna', onClose))
+    draw()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledOnce()
+    first.unmount()
+    render(sheet())
+    expect(strokes()).toBe(1)
+  })
+
+  it('stays with its role across a role switch', () => {
+    render(sheet())
+    draw()
+    role(S.roleKdt)
+    expect(strokes()).toBe(0)
+    role(S.roleEl)
+    expect(strokes()).toBe(1)
+  })
+
+  it('is a fresh pad for another signer', () => {
+    const first = render(sheet('Meier Anna'))
+    draw()
+    first.unmount()
+    render(sheet('Huber Beat'))
+    expect(strokes()).toBe(0)
+  })
+
+  it('goes with «Abbrechen»', () => {
+    const first = render(sheet())
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: S.cancel }))
+    first.unmount()
+    render(sheet())
+    expect(strokes()).toBe(0)
   })
 })
