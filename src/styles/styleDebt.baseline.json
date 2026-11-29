@@ -20,7 +20,7 @@
     "spacing": 3
   },
   "src/admin/planAlignment.css": {
-    "fontSize": 9,
+    "fontSize": 8,
     "spacing": 83
   },
   "src/admin/stationData.css": {
