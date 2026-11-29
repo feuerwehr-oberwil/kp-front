@@ -2105,6 +2105,11 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    – one class of weight, so it beats 02-base's `:focus-visible` ring. Base UI rows only: the
    Einsatz-Menü's native buttons have no such cursor and keep the ring. */
 :where(.ui-menu) .ui-menu-item { outline: none; }
+/* …except in forced colors, which flattens that wash: there the keyboard row draws the system's
+   focus edge again (the admin ⋯ and the Schichten menus had one of their own before) */
+@media (forced-colors: active) {
+  :where(.ui-menu) .ui-menu-item:is(:focus-visible, [data-highlighted]) { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 /* the print menus' glyphs, 16px and dimmed */
 .rp-print-menu-item svg { width: 16px; height: 16px; flex: none; opacity: .65; }
 /* The readiness chip. It OPENS the detail band rather than being decoration, so it is a button,
