@@ -2823,4 +2823,75 @@ describe('a drag on the plan writes the sheet once', () => {
     expect(lastWrite(onChange, 'f1')).toBe(box)
     expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([['board.move', { id: 'l1', pts, planId: 'tafel' }]])
   })
+
+  /** select `id` by a tap on its ink and hand back the selection bar's ✥ */
+  const barMoveOf = (container: HTMLElement) => {
+    mouseDown(hitShape(container))
+    fireEvent.pointerUp(hitShape(container), { pointerType: 'mouse' })
+    return within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.drawingEditor.move })
+  }
+
+  // review of #904 (29.11.2026): the drag held a whole copy of each member, so the release put the
+  // old name back over the one another device had given it meanwhile
+  it('the selection bar ✥: a field another device changed during the drag survives the release', () => {
+    const named: BoardAnno = { ...line, label: 'Leitung 1' }
+    const { container, onChange, remoteWrite } = renderPlan([named])
+    const grip = barMoveOf(container)
+    onChange.mockClear()
+    drag(grip, 100, 100)
+    remoteWrite([{ ...named, label: 'Leitung 2' }])
+    for (let k = 1; k <= 5; k++) fireEvent.pointerMove(grip, { clientX: 100 + MOVES + k, clientY: 100, pointerId: 1 })
+    release(grip, 100 + 5, 100)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const written = lastWrite(onChange, 'l1')
+    expect(written?.label).toBe('Leitung 2')
+    expect(written?.pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 6) / 400)
+  })
+
+  // …and the Durchgang on a moved Wand is logged where the release seated it: the release frame is
+  // shown and landed in one go, before any render, so the last rendered frame is one move behind
+  it('the selection bar ✥ on a Wand: the Durchgang’s board.edit names the seat the sheet stores', () => {
+    const wand: BoardAnno = { id: 'l1', kind: 'draw', role: 'wand', floor: 0, pts: [[0.2, 0.5, 0], [0.8, 0.5, 0]] }
+    const tuer: BoardAnno = { id: 'd1', kind: 'symbol', symbol: 'GB Ture Durchgang', x: 0.4, y: 0.5, floor: 0, rotation: 0, onWall: 'l1' }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([wand, tuer], { emit })
+    const grip = barMoveOf(container)
+    onChange.mockClear()
+    drag(grip, 100, 100)
+    release(grip, 100 + 20, 100)
+    const seated = lastWrite(onChange, 'd1')
+    expect(seated?.x).toBeCloseTo(0.4 + (MOVES + 21) / 400)
+    expect(emit.mock.calls.filter(([op, p]) => op === 'board.edit' && (p as { id: string }).id === 'd1'))
+      .toEqual([['board.edit', { id: 'd1', patch: { x: seated?.x, y: seated?.y, floor: seated?.floor, rotation: seated?.rotation }, planId: 'tafel' }]])
+  })
+
+  // review of #904: an Absperrkreis or Form resize closed the plan step BEFORE it wrote, so a Karte
+  // twin's write – taken by the store's own stack – left the plan's step behind (two ↶)
+  it('a turn / size grip writes before its step closes', () => {
+    const cordon: BoardAnno = { id: 'k1', kind: 'circle', x: 0.5, y: 0.5, floor: 0, radiusN: 0.2 }
+    const onStepEnd = vi.fn()
+    const { container, onChange } = renderPlan([cordon], { onStepEnd })
+    mouseDown(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    fireEvent.pointerUp(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    const grip = screen.getByRole('button', { name: appConfig.copy.whiteboard.dragRadius })
+    onChange.mockClear()
+    onStepEnd.mockClear()
+    drag(grip, 300, 200)
+    release(grip, 300, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onStepEnd).toHaveBeenCalled()
+    expect(onChange.mock.invocationCallOrder[0]).toBeLessThan(onStepEnd.mock.invocationCallOrder[0])
+  })
+
+  // review of #904: the sheet unmounting mid-drag (the Karte/Plan switch) dropped the move the user
+  // saw and left its undo step empty – it is written as shown
+  it('a drag the sheet unmounts under is written as it was shown', () => {
+    const { container, onChange, unmount } = renderPlan([line])
+    onChange.mockClear()
+    drag(hitShape(container), 100, 100)
+    expect(onChange).not.toHaveBeenCalled()
+    unmount()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(lastWrite(onChange, 'l1')?.pts?.[0][0]).toBeCloseTo(0.2 + MOVES / 400)
+  })
 })

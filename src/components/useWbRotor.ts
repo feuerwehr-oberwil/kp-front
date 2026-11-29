@@ -272,11 +272,13 @@ export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, lo
     const st = rotate.current; rotate.current = null
     endSheetPeek()
     clearRotMagnet()
+    // the gesture's one write – and the values it wrote, not the last render's (the release can
+    // come before the last move has rendered). ⚠️ BEFORE the step closes: a Karte twin's write is
+    // taken by the store's own stack, and only an open step is withdrawn from the plan's
+    // (lib/planStepLink) – written after, one resize cost two ↶ (review of #904, 29.11.2026)
+    const landed = st?.moved ? land() : {}
     onStepEnd?.()
     if (!st?.moved) return
-    // the gesture's one write – and the values it wrote, not the last render's (the release can
-    // come before the last move has rendered)
-    const landed = land()
     const was = annos.find((x) => x.id === st.id)
     if (!was) return
     const a = { ...was, ...landed[st.id] }

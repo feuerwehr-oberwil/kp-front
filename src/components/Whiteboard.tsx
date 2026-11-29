@@ -80,6 +80,7 @@ import { isAtemschutzTrupp } from '../lib/atemschutz'
 import { truppStateWord } from './truppCardText'
 import { dismissNearbyBanner, nearbyBannerDismissed, nearbyBannerKey } from '../lib/nearbyBanner'
 import { ghostTrailLabel, type TruppTrail } from '../lib/truppTrails'
+import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 import { carryDoors, copyGrundriss, grundrissOf, wallRolePatch, wallRoleWire, wandBlock, wandBlockHint, DOOR_SYMBOL, GEBAEUDE_CATEGORY, GRUNDRISS_STYLE } from '../lib/grundriss'
 import { StoreyCopySheet } from './StoreyCopySheet'
 import { planUrl, tileAspectOf, TOP_INSET, STACK_VPAD, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_LABEL_LANE, bottomInset, containFit, sideInsets, clamp01, floorLabel, floorGeometry, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
@@ -431,6 +432,15 @@ export interface PlanLogExtra {
   subjectId?: string
 }
 
+/** `p`, a drag's patch (Whiteboard · showDrag), laid on `a`: a field it holds as `undefined` is
+ *  removed, not stored as one (useWbSelectionBar · movedFields) */
+function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAnno {
+  if (!p) return a
+  const out = { ...a, ...p }
+  for (const k of Object.keys(p) as (keyof BoardAnno)[]) if (p[k] === undefined) delete out[k]
+  return out
+}
+
 // Whiteboard / Tafel — pick a plan document as the background, then
 // annotate it with draw / text / symbols and place resource chips whose
 // timestamp updates each time they are moved. All annotation coordinates are
@@ -455,7 +465,10 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
    *  sheet ONCE, on release (`landDrag`), onto the sheet as it is then: a write per move rendered
    *  the whole workspace and fed the sync a sample per frame (KP phone 29.11.2026, the Karte's
    *  twin is lib/liveGeometry). `dragLive` is the same map for the release, which may run before
-   *  the last move has rendered. */
+   *  the last move has rendered. It holds only the geometry a move set, never a whole copy, so a
+   *  field another device changes during the drag survives the release.
+   *  ⚠️ The one thing a user can see: this object's Karte twin (built through the object store and
+   *  the georef fit) moves on release, not with the finger – as a Karte object's twin here does. */
   const [dragShown, setDragShown] = useState<Readonly<Record<string, Partial<BoardAnno>>> | null>(null)
   const dragLive = useRef(dragShown)
   const annos = useMemo(() => {
@@ -463,7 +476,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     const titled = titleDraft ? drawn.map((a) => (a.id === titleDraft.id ? { ...a, label: titleDraft.label } : a)) : drawn
     if (!dragShown) return titled
     // …and a Durchgang rides along with the Wand being dragged, as the write will seat it
-    return carryDoors(titled, titled.map((a) => (dragShown[a.id] ? { ...a, ...dragShown[a.id] } : a)), tileAspectOf(building))
+    return carryDoors(titled, titled.map((a) => withDragPatch(a, dragShown[a.id])), tileAspectOf(building))
   }, [annosAll, formAnnos, titleDraft, dragShown, building])
   const withForms = (next: BoardAnno[]) => (formAnnos.length ? [...next.filter((a) => isDrawnBoardKind(a.kind)), ...formAnnos] : next)
   // the baked placard glyphs (Kemler auto-derived via lookupUN): the ADR table loads once a
@@ -1069,15 +1082,26 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   }
   const showDragOf = (id: string, p: Partial<BoardAnno>) => showDrag({ [id]: p })
   /** a drag's release: what it holds, written once onto the sheet as it is now (an anno another
-   *  device removed meanwhile is not brought back), and handed back for the audit row */
+   *  device removed meanwhile is not brought back, a field it changed stays – the patch holds
+   *  only the geometry), and handed back for the audit row – with the Durchgänge the write seated
+   *  on a moved Wand (lib/grundriss · carryDoors), so their row names the seat the sheet stores,
+   *  not the last rendered frame's */
   const landDrag = (): Readonly<Record<string, Partial<BoardAnno>>> => {
     const shown = dragLive.current
     if (!shown) return {}
     dragLive.current = null
-    boardDoc.set(annosAll.map((a) => (shown[a.id] ? { ...a, ...shown[a.id] } : a)))
+    const next = annosAll.map((a) => withDragPatch(a, shown[a.id]))
+    // writeBoard carries the same doors again and finds them seated: a no-op
+    const seated = carryDoors(annosAll, next, tileAR)
+    boardDoc.set(seated)
     setDragShown(null)
-    return shown
+    return { ...shown, ...Object.fromEntries(seated.flatMap((a, i) => (a !== next[i] ? [[a.id, a]] : []))) }
   }
+  // A drag the sheet unmounts under (the Karte/Plan switch, another Einsatz opened) is written as
+  // it was last shown: what the user saw is what the sheet stores, as when every move was written.
+  // Dropping it left its undo step behind with nothing in it (review of #904, 29.11.2026). No audit
+  // row, as before – that is the release's, and the release never came.
+  useCommitDraftOnUnmount(() => { landDrag() })
   const set = (next: BoardAnno[]) => boardDoc.set(withForms(next))
   const commit = (next: BoardAnno[]) => boardDoc.commit(withForms(next))
 
