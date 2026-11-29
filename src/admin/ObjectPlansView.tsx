@@ -188,9 +188,10 @@ export function ObjectPlansView({ modules, overview }: {
   const current = rows.find(obj => obj.id === selected) ?? null
   const facts = useMemo(() => planFacts(modules, items, alignmentError), [modules, items, alignmentError])
   // THE matcher every object picker uses (lib/search, as PlanPicker): «Muehle» finds «Mühle», one
-  // typo is forgiven. It filters only – the list keeps its own order.
+  // typo is forgiven; the joined line keeps a query that runs from the name into the address. It
+  // filters only – the list keeps its own order.
   const needle = searchQuery(search)
-  const visible = rows.filter(obj => (!needle || matchesAnyQuery(needle, obj.name, obj.address))
+  const visible = rows.filter(obj => (!needle || matchesAnyQuery(needle, obj.name, obj.address, `${obj.name} ${obj.address ?? ''}`))
     && (filter === 'all' || (filter === 'attention' ? facts.pending(obj) : facts.approved(obj))))
   const mapObjects = useMemo(() => (objects ?? []).flatMap(obj => obj.lat != null && obj.lng != null
     ? [{ id: obj.id, name: obj.name, lat: obj.lat, lng: obj.lng }] : []), [objects])
@@ -441,7 +442,7 @@ function PlanRow({ slot, facts, busy, error, onUpload, onPrepare }: {
           ref={setPicker}
           type="file"
           accept="application/pdf,.pdf"
-          className="file-picker" tabIndex={-1}
+          className="file-picker" tabIndex={-1} aria-hidden
           onChange={e => {
             const f = e.target.files?.[0]
             e.target.value = '' // so picking the SAME corrected file twice still fires

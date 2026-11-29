@@ -73,6 +73,8 @@ it('searches with the shared matcher: umlauts either way and one typo find the o
   search('Tsethaus')
   expect(screen.queryByText('Testhaus')).not.toBeNull()
   expect(screen.queryByText('Alte Mühle')).toBeNull()
+  search('Alte Mühle Mühleweg') // a query that runs from the name into the address
+  expect(screen.queryByText('Alte Mühle')).not.toBeNull()
 })
 
 it('never presents an older approved PDF revision as approved or editable', async () => {
