@@ -13,7 +13,7 @@ const fileInputs = () => globSync('src/admin/**/*.tsx').filter(f => !f.endsWith(
 it('renders every admin file input: .file-picker (tabIndex -1, aria-hidden) or the clipped admin class', () => {
   const inputs = fileInputs()
   expect(inputs.length).toBeGreaterThanOrEqual(10)
-  const bad = inputs.filter(({ tag }) => /display:\s*'none'|\shidden[\s=/>]/.test(tag)
+  const bad = inputs.filter(({ tag }) => /display:\s*['"]none['"]|\shidden[\s=/>]/.test(tag)
     || !(/className="(adm-file-hidden|adm-brand-file)"/.test(tag)
       || (/className="file-picker"/.test(tag) && /tabIndex=\{-1\}/.test(tag) && /\saria-hidden[\s/>]/.test(tag))))
   expect(bad.map(({ f, tag }) => `${f}: ${tag.replace(/\s+/g, ' ').slice(0, 90)}`)).toEqual([])
