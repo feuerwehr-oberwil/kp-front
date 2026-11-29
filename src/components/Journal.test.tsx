@@ -532,28 +532,28 @@ describe('Journal · correcting a line (append-only)', () => {
 
   // UX pattern sweep 29.11.2026, block 4: the drawer's ✕ (the scrim, a swipe, back – one onClose)
   // dropped a typed correction; only Esc saved it. Every close saves it now.
-  // Every exit unmounts the drawer (it remounts per open): the ✕ here, «Wiedergabe», a row jump.
-  it('saves a typed correction when the drawer closes', () => {
+  it('saves a typed correction when the drawer closes, once', () => {
     const onEditText = vi.fn()
     const { onClose } = setup({ onEditText })
     fireEvent.click(screen.getByText('Feuer aus'))
     fireEvent.click(penInSheet()!)
     fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
     expect(onClose).toHaveBeenCalledTimes(1)
-    cleanup() // the parent unmounts the drawer on its close
     expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
   })
 
-  // Sol review r1: «Wiedergabe» and a jump to the map close the drawer from outside, not by its ✕
-  it('saves a typed correction when the drawer goes without its own close', () => {
+  // lead's Sol check (#906, item 1): a teardown – «Wiedergabe», another Einsatz opened – writes
+  // nothing: the correction must never land in the outgoing Einsatz or a replay
+  it('writes nothing when the drawer is torn down without its own close', () => {
     const onEditText = vi.fn()
     setup({ onEditText })
     fireEvent.click(screen.getByText('Feuer aus'))
     fireEvent.click(penInSheet()!)
     fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
     cleanup()
-    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+    expect(onEditText).not.toHaveBeenCalled()
   })
 
   // Sol review r2: another device corrects the row while the editor stands open, untouched here
@@ -564,7 +564,7 @@ describe('Journal · correcting a line (append-only)', () => {
     fireEvent.click(screen.getByText('Feuer aus'))
     fireEvent.click(penInSheet()!)
     view.rerender(<StrictMode><Journal {...props} events={[row('r3', 1_060_000, 'Feuer aus, von Tablet 2'), ...events.slice(1)]} /></StrictMode>)
-    view.unmount()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
     expect(onEditText).not.toHaveBeenCalled()
   })
 
@@ -598,7 +598,7 @@ describe('Journal · correcting a line (append-only)', () => {
     setup({ onEditText })
     fireEvent.click(screen.getByText('Feuer aus'))
     fireEvent.click(penInSheet()!)
-    cleanup()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
     expect(onEditText).not.toHaveBeenCalled()
   })
 

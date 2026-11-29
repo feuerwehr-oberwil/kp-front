@@ -74,4 +74,15 @@ describe('useFieldDraft', () => {
     rerender(<Field saved="A" write={write} />)
     expect(field().value).toBe('A')
   })
+
+  // lead's Sol check (#906, item 7): A → B → A here while another device wrote C – no write over C
+  it('writes nothing for an edit typed back to where it began', () => {
+    const write = vi.fn()
+    const { rerender } = render(<Field saved="A" write={write} />)
+    fireEvent.change(field(), { target: { value: 'B' } })
+    rerender(<Field saved="C" write={write} />)
+    fireEvent.change(field(), { target: { value: 'A' } })
+    fireEvent.blur(field())
+    expect(write).not.toHaveBeenCalled()
+  })
 })

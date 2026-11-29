@@ -26,7 +26,6 @@ import { TickBox, TickRow } from './TickRow'
 import { cardinalIndex, fmtDistance, takenClock, type PhotoPlacement } from '../lib/photoGeo'
 import { WheelPopover, type WheelValue } from './WheelPicker'
 import { dayRange } from '../lib/zeitplanFormat'
-import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 
 /** HH:MM of an ISO instant — the Pendenzen block's time column and its Meldung lines. */
 function rowClock(iso: string): string {
@@ -758,15 +757,21 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     if (search) { setSearch(''); return true }
     return false
   }
-  // The drawer's every OTHER way out – ✕, the scrim, a swipe down, the native back, «Wiedergabe»,
-  // a jump to the map – unmounts it (it remounts on every open): every open correction that was
-  // changed is saved then, as Esc saves it (UX pattern sweep 29.11.2026 – they dropped it).
-  useCommitDraftOnUnmount(() => {
+  // The drawer's dismissals – ✕, the scrim, a swipe down, the native back, Esc past the editors –
+  // save every open correction that was changed, as Esc saves one (UX pattern sweep 29.11.2026:
+  // they dropped it), once. Only these: a teardown – «Wiedergabe» (read-only), another Einsatz
+  // opened, the app left – writes nothing, so a correction never lands in the wrong Einsatz or
+  // in a replay (lead's Sol check, #906).
+  const closed = useRef(false)
+  const closeDrawer = () => {
+    if (closed.current) return
+    closed.current = true
     const tx = txDirty()
     if (tx) onTranscript?.(tx.id, tx.value)
     const row = rowDirty()
     if (row?.value.trim()) onEditText?.(row.id, row.value.trim())
-  })
+    onClose()
+  }
 
   /* WHEN the Einsatz has substance, as one strip. A long Verlauf is a wall of rows in
      which «was war um halb zehn» means scrolling and reading — the strip answers it by
@@ -830,7 +835,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   })
 
   return (
-    <Overlay open onClose={onClose} className="journal-drawer" backdropClassName="journal-scrim" ariaLabel={C.title} onEscape={escapeInner} grab popupRef={setDrawerEl} style={heldStyle}>
+    <Overlay open onClose={closeDrawer} className="journal-drawer" backdropClassName="journal-scrim" ariaLabel={C.title} onEscape={escapeInner} grab popupRef={setDrawerEl} style={heldStyle}>
         {/* ── the head: the title with its count, ✕ – and nothing else, on every device (owner pick 25 B
             and 30, 17.11.2026: ▶ «Wiedergabe» stands at the ruler's left end everywhere) ──
             It carried ⓘ «Legende» · «Suchen» · «Art» · «Wiedergabe» + ✕ until then, and the title
@@ -840,7 +845,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
           {/* the title and its count as two pieces (hill climb r6): the count is a caption beside
               the name, not part of it — so «Verlauf» leads and «· 322» steps back (10-journal.css) */}
           <span className="journal-title"><Icon id="verlauf" /><span className="journal-title-txt">{C.title}</span>{' '}<span className="journal-count">· {shownTotal}</span></span>
-          <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog} onClick={onClose}><Icon id="close" /></button>
+          <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog} onClick={closeDrawer}><Icon id="close" /></button>
         </div>
         {deliveryNotice}
         {/* ── the list row every list has (SurfaceControls: Anwesenheit, Mittel) ──

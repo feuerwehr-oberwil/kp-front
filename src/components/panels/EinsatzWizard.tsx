@@ -455,6 +455,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   const demoBlocked = isDemoMode() && !edit
   const titleRef = useRef<HTMLLabelElement>(null)
   const demoRef = useRef<HTMLParagraphElement>(null)
+  const alarmRef = useRef<HTMLLabelElement>(null)
   /** `dismissing`: a close that saves (`dismiss`) – one that cannot save closes into the draft */
   const submit = async (dismissing = false) => {
     if (busy) return
@@ -468,6 +469,10 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       pointAtField(titleRef.current, { focus: titleRef.current?.querySelector('input') }); return
     }
     if (demoBlocked) { pointAtField(demoRef.current); return }
+    // a correction whose Alarmzeit was cleared: no save at all, by «Speichern» or a close – the
+    // rest written alone would drop the cleared time silently (lead's Sol check, #906). The sheet
+    // stays and points at the field.
+    if (edit && alarmiertAt !== openedAlarm && !asIso(alarmiertAt)) { pointAtField(alarmRef.current); return }
     setBusy(true)
     // A correction writes the Alarmmeldung only when this operator actually changed it.
     const full = {
@@ -673,7 +678,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
           Creating, the time is prefilled with now — leave it for a live incident, set it back to
           enter an analog one afterwards (the paper report keeps the bookkeeping; this row is what
           puts the right date into the catalogue). --- */}
-      <label className="ip-field"><span>{ix.alarmTime}</span>
+      <label className="ip-field" ref={alarmRef}><span>{ix.alarmTime}</span>
         <DateTimeField ariaLabel={ix.alarmTime} value={alarmiertAt}
           onCommit={(iso) => setAlarmiertAt(iso ?? '')} />
       </label>

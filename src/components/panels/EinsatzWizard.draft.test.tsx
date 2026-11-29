@@ -135,6 +135,19 @@ describe('«Einsatzdaten bearbeiten» closed by the ✕', () => {
     expect(readDraft<{ text?: string } | null>('einsatz-wizard:a', null)?.text).toBe('Rauch aus Keller')
   })
 
+  // lead's Sol check (#906, item 4): a cleared Alarmzeit blocks the save – the Stichwort alone
+  // would drop the cleared time silently
+  it('saves nothing and stays open while the Alarmzeit is cleared', () => {
+    const onClose = vi.fn()
+    render(<EinsatzWizard edit={a} onClose={onClose} onCreated={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: ix.alarmTime }))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.clear }))
+    fireEvent.change(stichwort(), { target: { value: 'Gebäudebrand Schulhaus' } })
+    close()
+    expect(patchIncident).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('closes into the draft when the save fails', async () => {
     vi.mocked(patchIncident).mockRejectedValue(new Error('offline'))
     const onClose = vi.fn()
