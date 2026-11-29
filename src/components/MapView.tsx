@@ -72,6 +72,7 @@ import { DRAG_DEADZONE_PX } from '../lib/useHoldToDrag'
 import { oneFingerZoom, setMapOneFingerZoom } from '../lib/tapDragZoom'
 import { useFreshPoint } from '../lib/useFreshPoint'
 import { setLiveBearing, useLiveBearing } from '../lib/liveBearing'
+import { useLiveDrawing, useLiveDrawings } from '../lib/liveGeometry'
 import { dismissRelayBubble } from '../lib/useRelay'
 import { LABEL_ABOVE, measureLabelPlacement } from '../lib/measureLabelPlace'
 import { ARROW_BOX, ARROW_STOP_BAR, arrowHeadPoints, pointPlateRadiusPx } from '../lib/mapImages'
@@ -330,11 +331,15 @@ export const autoCoarseFixWanted = (): boolean => !isDemoMode()
 
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, ref) {
   const { entities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
-    readOnly = false, drawings: storedDrawings = VIEWER_TACTICAL.drawings, drawingsVisible = VIEWER_TACTICAL.drawingsVisible, draft = VIEWER_TACTICAL.draft, draftKind = VIEWER_TACTICAL.draftKind, placing, tapsPlace, onDraftDrag, onDraftInsert, onDraftDelete, onDraftPointAttachment, draftStartAttachment, draggable = VIEWER_TACTICAL.draggable, onMarkerDragStart = VIEWER_TACTICAL.onMarkerDragStart, onMarkerMove = VIEWER_TACTICAL.onMarkerMove, onMarkerDragEnd = VIEWER_TACTICAL.onMarkerDragEnd, onRotate, onShapeTransform,
+    readOnly = false, drawings: writtenDrawings = VIEWER_TACTICAL.drawings, drawingsVisible = VIEWER_TACTICAL.drawingsVisible, draft = VIEWER_TACTICAL.draft, draftKind = VIEWER_TACTICAL.draftKind, placing, tapsPlace, onDraftDrag, onDraftInsert, onDraftDelete, onDraftPointAttachment, draftStartAttachment, draggable = VIEWER_TACTICAL.draggable, onMarkerDragStart = VIEWER_TACTICAL.onMarkerDragStart, onMarkerMove = VIEWER_TACTICAL.onMarkerMove, onMarkerDragEnd = VIEWER_TACTICAL.onMarkerDragEnd, onRotate, onShapeTransform,
     onView, onBasemapUnavailable, onSettled, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels = [], measurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
-    selectedDrawing = null, onDrawingEdit, onDrawingVertexInsert, onDrawingVertexDelete, onDrawingRadius, onLinePumpPin, onDrawingAttachment, onLabelMove,
+    selectedDrawing: writtenSelectedDrawing = null, onDrawingEdit, onDrawingVertexInsert, onDrawingVertexDelete, onDrawingRadius, onLinePumpPin, onDrawingAttachment, onLabelMove,
     marqueeEnabled = false, selectedDrawIds = [], onMarquee, onGroupTransform, onDuplicate, selectedEntityIds = [], circleEnabled = false, onCircle,
     onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false } = props
+  // the drawings as STORED, with the geometry a gesture is dragging merged in (lib/liveGeometry):
+  // a drag writes the store once, on release, and everything below follows the finger from here
+  const storedDrawings = useLiveDrawings(writtenDrawings)
+  const selectedDrawing = useLiveDrawing(writtenSelectedDrawing)
   const [zoom, setZoom] = useState(initialZoom)
   /** one step per moveend – the camera the line decorations are cached for (see `camera`) */
   const [cameraStep, stepCamera] = useReducer((n: number) => n + 1, 0)
@@ -1085,8 +1090,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
        editDraw.coords.reduce((s, c) => s + c[1], 0) / editDraw.coords.length]
     : null
   const moveRef = useRef<{ start: LngLat; coords: LngLat[] } | null>(null)
-  // Translate from the geometry snapshotted at drag-start (moveRef.coords), NOT the live doc —
-  // 'move' streams into the doc each frame, so reading it back would re-add the full delta and
+  // Translate from the geometry snapshotted at drag-start (moveRef.coords), NOT the live drawing —
+  // 'move' streams into the picture each frame (lib/liveGeometry), so reading it back would re-add the full delta and
   // race the line away. Attached endpoints stay pinned (moveLineBody) and re-resolve on render.
   const bodyMovedCoords = (id: string, dx: number, dy: number): LngLat[] => {
     const stored = storedDrawings.find((d) => d.id === id)
@@ -2066,7 +2071,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
             onInsert={(ev) => {
               onDrawingVertexInsert(editDraw.id, index, coord)
               // the geometry is snapshotted WITH the new node (same reason the body-move grip
-              // snapshots: 'move' streams into the doc, so reading it back races the shape away)
+              // snapshots: 'move' streams into the picture, so reading it back races the shape away)
               if (!ev || !onDrawingEdit) return
               const grown = [...editDraw.coords.slice(0, index), coord, ...editDraw.coords.slice(index)]
               handOffNodeDrag(ev, (ll, phase) => onDrawingEdit(editDraw.id,
@@ -2148,7 +2153,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           deg = (Math.atan2(dy, dx) * 180) / Math.PI
         }
         // where the new node lands in `coords`, and the geometry it lands in — SNAPSHOTTED here,
-        // never read back from the live drawing while the drag streams ('move' writes into the doc
+        // never read back from the live drawing while the drag streams ('move' streams into the picture
         // each frame, so reading it back appends one point per pointermove: a single drag across
         // the screen turned an 8-point hose into a 21-point one, 19.08.).
         const idx = ep === 'start' ? 0 : coords.length

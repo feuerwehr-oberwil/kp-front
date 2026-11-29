@@ -33,6 +33,7 @@ import type { Doc, FahrzeugZeit } from '../lib/workspace'
 import { gpsTwin, relabel } from '../lib/gpsTwin'
 import { gpsDeviceOf, vehicleTimeRows } from '../lib/vehicleTimes'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
+import { useLiveDrawing } from '../lib/liveGeometry'
 import type { Entity, LngLat, TimelineEvent, Trupp, Drawing, NoteSize, Person, LineEndpoint, LineAttachment, LayerDef, LayerId, CaptionMode, MapTool } from '../types'
 import type { WorkspaceMode } from './types'
 
@@ -143,12 +144,15 @@ export function MapDetailPanels({
   symbolCaptions, rosterNames, rosterRank, personStatus, rosterFieldHints, setEntityDone, commitEntityFields,
   vehicleOverrides, canEditIncident, readOnly, stopPersonSharing, setVehicleOverrides, resetVehicleGps, placeVehicle, holdGpsInstead, keepGpsTwin, fahrzeuge, log,
   assignTypedName, drawings, entities, focusDrawing, noteEntity, notePlacedId, setNotePanelId,
-  noteTextLive, noteTextEnd, setNoteDefaults, selectedDrawing, patchDrawing,
+  noteTextLive, noteTextEnd, setNoteDefaults, selectedDrawing: writtenSelectedDrawing, patchDrawing,
   selectedDrawingId, patchDrawingLabelLive, commitDrawingLabel,
   changeMapEnding, reverseDrawing, setDrawingWallRole, objects, syncLineNoToTrupp, pickablePersonnel, linkTruppLine,
   unlinkLine, setSelectedDrawingId, setMode, setPanel, showTrupp, setGpsRouting, revertAll, gpsEndOf, releaseHere,
   releaseOnSite, setDrawingAttachment, focusEntity, isVisible, toggleLayer, deleteDrawing, layers,
 }: MapDetailPanelsProps) {
+  // …with the geometry a Karte gesture is dragging (lib/liveGeometry): the drag writes the store
+  // only on release, and the editor's Länge / Fläche follow the finger as they always did
+  const selectedDrawing = useLiveDrawing(writtenSelectedDrawing)
   // the layer hydrants, fetched once a line is selected – for the editor's «Enden» row (B2·49)
   const { hydrants } = useHydrants(layers, selectedDrawing?.kind === 'line')
   // a Rechteck's figures, for its panel — editable or read-only alike
