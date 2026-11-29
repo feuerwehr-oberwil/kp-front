@@ -295,18 +295,19 @@
      and the cap leaves the keys out (`--kb-inset`, CtxShell). Fixed at bottom 0 it was the one
      sheet that never moved – «Herkunft» and the Notizen ended 130–225px under the keys. */
   .ctx { position: fixed; display: flex; left: 0; right: 0; bottom: var(--vv-foot, 0px); top: auto; width: auto;
-    height: var(--sheet-h, 46dvh); max-height: calc(92dvh - var(--kb-inset, 0px)); border-radius: var(--r-hero) var(--r-hero) 0 0;
+    height: 46dvh; max-height: calc(92dvh - var(--kb-inset, 0px)); border-radius: var(--r-hero) var(--r-hero) 0 0;
     z-index: var(--z-drawer-menu); padding-bottom: env(safe-area-inset-bottom);
     /* bottom sheet enters from below (ctxIn slides sideways — desktop side-panel chrome),
        and the half↔full snap eases instead of jumping; live grip-drags disable the
-       transition (SheetGrip sets .sheet-dragging) so the sheet tracks the finger 1:1.
+       transition (SheetGrip sets .sheet-dragging) so the sheet tracks the finger 1:1 – an inline
+       `height` while the finger is down, gone on release.
        ⚠️ The rise is a TRANSITION from `@starting-style` (below), never a keyframe (design pass
        18.11.2026 B5): a pull in its first 220ms catches the sheet where it is (swipeDismiss reads
        the live transform) — a keyframe cannot be caught, it overrides the finger until it ends. */
     animation: none; transition: height .22s var(--ease), opacity .16s var(--ease), transform .22s var(--ease); }
   @starting-style { .ctx { opacity: 0; transform: translateY(26px); } }
   .ctx.sheet-dragging { transition: none; }
-  .ctx.sheet-full { height: var(--sheet-h, 88dvh); }
+  .ctx.sheet-full { height: 88dvh; }
   /* …and a FULLY expanded sheet owns the screen: nothing behind it still answers a tap.
      The two surfaces got here from opposite directions and arrived at the same fault. On the
      Karte the sheet (z 62) paints over the top bar (z 56) but stops a little short of it; on the
