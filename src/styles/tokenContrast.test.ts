@@ -250,8 +250,10 @@ describe('labelled green / red fills', () => {
   })
 })
 
-/** a `color:` declaration in a plain state hue (also with spaces in the var() or `!important`) */
-const PLAIN_HUE = /(?:^|[;{\s])color\s*:\s*var\(\s*--(red|green|amber)\s*\)\s*(?:!important\s*)?(?=;|\}|$)/g
+/** a `color:` declaration that is one var() – any case, spaces, a fallback, `!important`; the token
+ *  name is case-sensitive, so the match is kept only for the plain state hues (`plainHues`) */
+const COLOR_VAR = /(?:^|[;{\s])color\s*:\s*var\(\s*(--[\w-]+)\s*(?:,[^;{}]*)?\)\s*(?:!\s*important\s*)?(?=;|\}|$)/gi
+const plainHues = (css: string) => [...css.matchAll(COLOR_VAR)].map(m => m[1].slice(2)).filter(hue => ['red', 'green', 'amber'].includes(hue))
 
 /** every such declaration, as `file: selector · hue` – one entry per declaration – and, per file, how
  *  many the plain text holds, so a rule the selector scan cannot see (CSS nesting) still shows up */
@@ -262,12 +264,12 @@ function plainHueText(): { found: string[]; unseen: string[] } {
     const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     let seen = 0
     for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      for (const [, hue] of body.matchAll(PLAIN_HUE)) {
+      for (const hue of plainHues(body)) {
         found.push(`${file}: ${selector.trim().replace(/\s+/g, ' ')} · ${hue}`)
         seen++
       }
     }
-    if ([...css.matchAll(PLAIN_HUE)].length !== seen) unseen.push(file)
+    if (plainHues(css).length !== seen) unseen.push(file)
   }
   return { found, unseen }
 }
@@ -290,6 +292,7 @@ const PLAIN_HUE_DEBT = [
   'src/admin/admin.css: .adm-view-badge-ok · green',
   'src/admin/admin.css: .adm-view-badge-warn · amber',
   'src/admin/admin.css: .adm-tip-trigger.warn:hover · amber',
+  'src/admin/admin.css: .adm-copychip.copied .adm-copy-btn · green',
   'src/components/Mittel.module.css: .pickTick · green',
   'src/components/karte/Karte.module.css: .alarmOk · green',
   'src/styles/08-toasts.css: .confirm-list-done · green',
