@@ -4,7 +4,8 @@ import { appConfig } from '../config/appConfig'
 import { isOfficer, rankOrder } from '../lib/rank'
 import { ComboMenu, ComboRank, useComboMenu, type ComboEntry, type ComboMenuClasses } from './ComboMenu'
 
-/** The panel/wizard skin — 13px type on --fill-soft, global `.combo-*` in 06-contextpanel.css. */
+/** The panel/wizard LIST skin — global `.combo-*` in 06-contextpanel.css (the field itself is THE
+ *  pick field there, `.combo-pick`, shared with PersonField and the Linien-Editor's triggers). */
 const CLASSES: ComboMenuClasses = {
   menu: 'combo-menu', menuPortal: 'combo-menu-portal',
   opt: 'combo-opt', optOn: 'on',
@@ -14,7 +15,7 @@ const CLASSES: ComboMenuClasses = {
 }
 
 /**
- * A custom dropdown over plain strings, styled like the Atemschutz Trupp picker (tap-to-open
+ * A custom dropdown over plain strings: THE pick field (tap-to-open
  * menu, no native select chrome). The portalled menu and everything in it comes from
  * `ComboMenu`; this file is the string policy — what the options are, how they sort, and the
  * field itself. With `allowCustom` a non-listed value is typed straight into the menu's search
@@ -86,12 +87,14 @@ export function Combo({ value, options, groups, placeholder, searchPlaceholder, 
 
   return (
     <div className="combo" ref={rootRef}>
+      {/* THE pick field (06-contextpanel · `.combo-pick`): ONE end slot – the ▾, or THE field ✕
+          (13-incident · `.ci-clear`) in its place once there is something to clear */}
       <button ref={pickRef} type="button" className={`combo-pick${value ? '' : ' empty'}`} aria-haspopup="listbox" aria-expanded={combo.open} onClick={combo.toggle}>
         <span className="combo-pick-name">{value || placeholder}</span>
-        <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>
+        {!(clearable && value) && <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>}
       </button>
       {clearable && value && (
-        <button type="button" className="combo-clear" aria-label={appConfig.copy.clear} onMouseDown={(e) => e.preventDefault()} onClick={() => onChange('')}><Icon id="close" /></button>
+        <button type="button" className="ci-clear" aria-label={appConfig.copy.clear} onMouseDown={(e) => e.preventDefault()} onClick={() => onChange('')}><Icon id="close" /></button>
       )}
       <ComboMenu
         state={combo}

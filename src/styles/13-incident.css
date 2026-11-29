@@ -705,7 +705,14 @@
 
 .ip-field { display: flex; flex-direction: column; gap: 4px; }
 .ip-field > span { font: var(--field-label); color: var(--ink-dim); } /* the one field label (28.09.2026; was 600) */
-.ip-field input, .ip-field select, .ip-input {
+/* ── THE typed field ──────────────────────────────────────────────────────────────────────
+   One white box for everything typed into a sheet or a page: 1px --glass-edge, the one corner,
+   --surface, 16/500 (16 is iOS's zoom floor), --tap tall, 8/12 inside. The wizard's and the
+   Rapport's fields, the QR-Bogen's `.cv-input`, a ClearableInput (it wears `.ip-input` itself) and
+   `.ip-textarea` start here; a variant changes only its layout (the address field's action pair, a
+   textarea's 12px inset), never the box or the type. The map panels' grey fields (06-contextpanel ·
+   `.kv-val`, `.de-input`, the note fields) are a panel's recessed material, not this box. */
+.ip-field input, .ip-field select, .ip-input, .ip-textarea, .cv-input {
   min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--glass-edge); border-radius: var(--r-ctl);
   background: var(--surface); font: var(--fw-medium) var(--fs-3) var(--body); color: var(--ink);
 }
@@ -715,7 +722,7 @@
 /* One focus ring for every intake/wizard field — a visible blue halo so the EL always
    sees which control is live (gloved, 3am), instead of the browser default outline. Since
    28.09.2026 it is THE field focus of the whole app, as the --focus-* pair (01-tokens). */
-.ip-field input:focus, .ip-field select:focus, .ip-textarea:focus, .ip-input:focus {
+.ip-field input:focus, .ip-field select:focus, .ip-textarea:focus, .ip-input:focus, .cv-input:focus {
   outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo);
 }
 /* ── field with a ✕ that empties it (components/ClearableInput) ───────────────────────────
@@ -727,16 +734,21 @@
    `.field input`-shaped rule, which is one class + one element — enough to win against a single
    class and put the text back under the ✕. */
 .ci .ci-input { width: 100%; min-width: 0; padding-right: var(--tap); }
+/* THE field ✕ – «clear what is in this field»: a ClearableInput's and THE pick field's (Combo,
+   PersonField – 06-contextpanel · `.combo-pick`). A --tap square over the field's right end, no
+   plate, the 16px glyph in --ink-dim like the search pill's ✕ and the Stepper's reset (their own
+   roles, their own rules). Its parent must be positioned (`.ci`, `.combo`). */
 .ci-clear {
   position: absolute; right: 0; top: 50%; transform: translateY(-50%);
   display: grid; place-items: center; width: var(--tap); height: 100%; max-height: var(--tap);
-  border: none; background: none; cursor: pointer; color: var(--ink-faint); padding: 0;
+  border: none; border-radius: var(--r-sm); background: none; cursor: pointer; color: var(--ink-dim); padding: 0;
   -webkit-tap-highlight-color: transparent;
 }
 @media (hover: hover) {
   .ci-clear:hover { color: var(--ink); }
 }
-.ci-clear svg { width: 15px; height: 15px; }
+.ci-clear:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
+.ci-clear svg { width: 16px; height: 16px; }
 
 /* ── THE search field (components/SearchField, 29.09.2026 · sweep C1) ─────────────────────
    «Type to narrow this list» had ten recipes — a framed white box (Anwesenheit, Mittel, the
@@ -1524,15 +1536,13 @@ button.rp-sign-row:disabled { cursor: default; }
    untrained people tick names off. Only its place in the title line is its own; nowrap (above)
    sends it to its own line on a narrow phone rather than splitting it. */
 .cv-badge-exercise { display: inline-block; margin-left: 8px; vertical-align: 1px; }
-.cv-input { min-height: 44px; padding: 8px 12px; border-radius: var(--r-ctl); border: 1px solid var(--glass-line);
-  background: var(--surface); color: var(--ink); font: var(--fw-medium) var(--fs-3) var(--body); width: 100%; }
+/* every other QR-Bogen field: THE typed field (above – look, edge and focus), full width */
+.cv-input { width: 100%; }
 /* search + ⓘ: the tap-cycle explanation hides behind the info toggle (inline it crowded the card) */
 .cv-search-row { display: flex; align-items: center; gap: 8px; }
 /* the field is THE search (components/SearchField, 29.09.2026): the grey pill is RECESSED against
    the sticky band — a white field on the white band read as a seamless bar with no edges */
 .cv-search { flex: 1; }
-/* every other QR-Bogen field: the one field focus (28.09.2026) */
-.cv-input:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 /* The search stays put while its list scrolls. A roster is long enough that filtering it means
    scrolling to the name, and the field that filtered it had already scrolled off the top — so
    correcting a typo meant scrolling back up to find the box. Stacks UNDER the section head,
@@ -1700,8 +1710,9 @@ button.rp-sign-row:disabled { cursor: default; }
 
 /* 24h time / date-time fields: trigger buttons opening the wheel popover */
 .timefield { display: inline-flex; align-items: center; gap: 8px; }
+/* the field's edge (--glass-edge): with the white --glass-line «Zeit Alarmierung» read as plain text */
 .timefield-trigger { min-width: 76px; min-height: 44px; padding: 4px 8px; text-align: center;
-  border-radius: var(--r-ctl); border: 1px solid var(--glass-line); background: var(--surface);
+  border-radius: var(--r-ctl); border: 1px solid var(--glass-edge); background: var(--surface);
   color: var(--ink); font: var(--fw-medium) var(--fs-2) var(--body); font-variant-numeric: tabular-nums; cursor: pointer; }
 /* a Rapport time (DateTimeField · When, owner pick A 12.11.2026): «12.11. 11:26» on ONE trigger,
    the day quiet and the clock loud; one line, never wrapped – the row's name gives way instead */
@@ -2454,8 +2465,9 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    row of buttons under the field («Aus Plänen» went on 15.11.: typing finds objects). The field's
    right padding is the two squares plus the divider, so typed text ellipsises before them. */
 .ip-ac-input-wrap { position: relative; }
+/* only the right inset is the variant's; the height and type are THE typed field's */
 .ip-ac-input-wrap input { width: 100%; box-sizing: border-box; text-overflow: ellipsis;
-  padding: 12px calc(2 * var(--tap) + var(--sp-3)) 12px 12px; }
+  padding-right: calc(2 * var(--tap) + var(--sp-3)); }
 .ip-ac-tools { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; }
 .ip-ac-tool {
   display: grid; place-items: center; width: var(--tap); height: var(--tap); flex: none;
@@ -2480,8 +2492,8 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .ip-alarm-new > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ip-alarm-new ins { text-decoration: none; font-weight: var(--fw-bold); color: var(--ink); }
 
-.ip-textarea { padding: 12px; border: 1px solid var(--glass-edge); border-radius: var(--r-ctl);
-  background: var(--surface); font: var(--fw-medium) var(--fs-3) var(--body); color: var(--ink); resize: vertical; }
+/* THE typed field (above) as a textarea: only its 12px inset and the drag handle are its own */
+.ip-textarea { padding: 12px; resize: vertical; }
 
 .ip-emptyapp { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px;
   background: var(--app-bg);

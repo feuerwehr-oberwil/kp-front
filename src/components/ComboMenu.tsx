@@ -28,9 +28,9 @@ import c from './ComboMenu.module.css'
  * What lives here: open/search state, the portalled menu and where it is put, dismissal,
  * the search row, the «nur Offiziere» row, the free-type escape and the empty row.
  * What does NOT: the trigger, and what an entry means. `Combo` (plain strings) and
- * `PersonField` (a person + their id) are thin policy layers on top — they own their own field
- * markup, because a 13px control on --fill-soft in a detail panel and a 15px control on
- * --surface in a modal are two skins, not one control pretending to be two.
+ * `PersonField` (a person + their id) are thin policy layers on top — each writes its own field
+ * markup, in THE pick field's classes (global `.combo-pick` and its end slot, 06-contextpanel.css).
+ * The LIST keeps two skins (`classes` below); the field is one look.
  */
 
 /** The bottom a DOWN menu may not pass, or null: the screen alone decides (lib/comboPlacement).

@@ -856,7 +856,21 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     **sheet or dialog title** is `--sheet-title` (800/16, `--fs-3`). The page head's `--head-title` (19; 16 on a phone) is
     for surfaces, so a sheet never out-shouts the page it opens over; a card head (Ebenen)
     is that sheet title without a leading glyph. A **field label** is
-    `--field-label` (700/12.5, `--fs-1`) in `--ink-dim`, sentence case. (3) An **eyebrow**, the small
+    `--field-label` (700/12.5, `--fs-1`) in `--ink-dim`, sentence case. A **typed field** in a sheet
+    or a page is THE typed field (`.ip-field input` / `.ip-input` / `.ip-textarea`, 13-incident; the
+    QR-Bogen's `.cv-input` and every `ClearableInput` wear it): white `--surface`, 1px `--glass-edge`,
+    16/500, `--tap` tall (UI consistency sweep, 29.11.2026 – the wizard's address stood 47px over a 44px
+    field, the Rapport's fields were 400, the QR-Bogen's and the time field's edge was the white
+    `--glass-line`). A variant changes only its layout (the address field's action pair, a textarea's
+    inset), never the box or the type. In a map panel the field is the panel's recessed grey
+    (`--fill-soft`, one `--border` edge – `.kv-val`, `.de-input`, the note fields). A **pick field**
+    (tap to pick from a list) is THE pick field, `.combo-pick` (06-contextpanel): `Combo`,
+    `PersonField` and the Linien-Editor's Menu triggers – the typed field's box and type (grey in a map
+    panel), the value from the 12px inset and ONE `--tap` end slot: the ▾, or, once a clearable field
+    holds a value, its ✕ in the same place. A field's **clear ✕** is ONE look, `.ci-clear`
+    (13-incident): a `--tap` square over the field's right end, no plate, a 16px glyph in `--ink-dim` –
+    a ClearableInput's and a pick field's alike. The search pill's ✕ and the Stepper's reset keep
+    their own rules (their own roles, the same glyph). (3) An **eyebrow**, the small
     uppercase label over a section or a menu group, is `font: var(--eyebrow); letter-spacing:
     var(--eyebrow-track); text-transform: uppercase` in `--ink-faint` (section heads such as
     `.lgroup`, `.sym-ghead`). When the colour carries a
@@ -940,7 +954,9 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     top bar's Verlauf. **Every Menu trigger wears it while its menu is up**, keyed
     on the `data-popup-open` Base UI sets (button sweep HEADS.5, 17.11.2026): the list-head tiles
     (SurfaceControls · `.iconBtn`), the page-head tiles (`.head-tile`, Atemschutz · `.headTile`), any
-    `<Button>` trigger (`.ip-btn`), the admin's ⋯ – it outranks a filter's ON fill until the menu
+    `<Button>` trigger (`.ip-btn`), the admin's ⋯, and THE pick field (`.combo-pick`: a Combo, a
+    PersonField, the Linien-Editor's Inhalt/Schlauch/Trupp – there on `aria-expanded` too; until
+    29.11.2026 the Linien-Editor's only darkened its edge) – it outranks a filter's ON fill until the menu
     closes. A head menu trigger carries **no ▾** (owner pick, HEADS.11): the open look is how it
     says it opened a menu; glyph + word say what it is. The ink pill (`--here-fill`) is «where you are» only. The tool docks' ⓘ (DockInfo) rests bare like the dock's other tiles (the colour table).
     (7) **No hits**: one line, `.no-hits` (13/500 `--ink-faint`, centred, 20px pad, never italic),

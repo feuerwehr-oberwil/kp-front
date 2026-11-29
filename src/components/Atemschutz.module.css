@@ -711,11 +711,15 @@
 .slotRemove :global(.i) { width: 14px; height: 14px; }
 @media (hover: hover) { .slotRemove:hover { background: var(--red-12); color: var(--red-strong); } }
 .slotRemove:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.field input { border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); padding: var(--sp-3);
+/* A typed field here is THE typed field (`.ip-input`, 13-incident – the Ziel's ClearableInput wears
+   it). This copy is left only for the steppers' typed value (`.stepInput`, Funkkanal), which it
+   reaches by being one class + one element; `:where` keeps that specificity, so
+   `.stepperSmall .stepInput` still wins what it won. */
+.field input:where(:not(:global(.ip-input))) { border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); padding: var(--sp-3);
   background: var(--surface); font-family: var(--body); font-size: var(--fs-3); color: var(--ink); outline: none; }
 /* the app's ONE field focus (01-tokens · --focus-*, 28.09.2026) — it was a solid ink edge, the
    only form in the app that did not answer «where am I typing» in blue */
-.field input:focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+.field input:where(:not(:global(.ip-input))):focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 /* Auftrag picker uses the shared <Segmented>, but with gloved-size tap targets in the wizard
    (the canonical .useg-btn is 34px; here we keep the ≥46px 2-up grid the wizard had). */
 .field :global(.useg) { display: flex; flex-wrap: wrap; width: 100%; }
@@ -786,33 +790,9 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
 .stepperSmall .stepVal b, .stepperSmall .stepInput { font-size: var(--fs-5); }
 .stepperSmall .stepVal span { margin-top: 1px; }
 
-/* leader/AdF combobox — type freely or pick from the dropdown (present crew first) */
-.combo { position: relative; display: flex; flex-direction: column; }
-/* clear / change the chosen name (item: no way to clear once entered) */
-.comboClear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center;
-  width: 30px; height: 30px; border: none; background: transparent; color: var(--ink-faint); cursor: pointer;
-  border-radius: var(--r-sm); }
-/* centred transparent pad — 30px visible ✕, 44px touch target */
-.comboClear::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
-@media (hover: hover) { .comboClear:hover { background: var(--fill-soft); color: var(--ink); } }
-.comboClear :global(.i) { width: 15px; height: 15px; }
-/* roster-first picker: a tap-to-open control styled like the input; typing a new name happens
-   in the menu's own search field, so no keyboard until the menu is open */
-.comboPick { width: 100%; box-sizing: border-box; display: flex; align-items: center; text-align: left;
-  border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); padding: var(--sp-3) var(--sp-7) var(--sp-3) var(--sp-3);
-  background: var(--surface); font-family: var(--body); font-size: var(--fs-3); color: var(--ink); cursor: pointer;
-  min-height: var(--tap); }
-@media (hover: hover) { .comboPick:hover { border-color: var(--ink-faint); } }
-.comboPick:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.comboPickName { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.comboPickEmpty .comboPickName { color: var(--ink-faint); }
-.comboChev { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: grid; place-items: center;
-  color: var(--ink-faint); pointer-events: none; }
-.comboChev :global(.i) { width: 16px; height: 16px; }
-/* the ▾ flip: the shared `.chev` (02-base.css) reads the state off an ANCESTOR, and this chevron
-   is a SIBLING of the button that carries it, so the state is handed down from the wrapper here.
-   The rotation + transition stay the shared ones — this rule only says when. */
-.combo:has([aria-expanded='true']) :global(.chev) { transform: rotate(180deg); }
+/* leader/AdF combobox — type freely or pick from the dropdown (present crew first). The field is THE
+   pick field (global `.combo-pick` + `.ci-clear`, 06-contextpanel / 13-incident); only its LIST skin
+   is below. */
 /* «„…" übernehmen» – an action row, so ink, never blue (blue only ever means «chosen»; style
    sweep T2, 15.11.2026 – twin of 06-contextpanel · .combo-type) */
 .comboType { color: var(--ink); font-weight: var(--fw-bold); border-top: 1px solid var(--glass-edge); margin-top: 2px; }
