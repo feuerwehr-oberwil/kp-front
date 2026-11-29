@@ -74,7 +74,7 @@
       an unstyled flash of raw German text on white.
 
       Same selectors as src/styles/08-toasts.css (.login/.boot-splash/.loading-card/
-      .loading-stuck/.boot-hint) and src/styles/02-base.css (html background) on purpose: once
+      .loading-stuck/.boot-hint) and src/styles/02-base.css (html background, body font) on purpose: once
       the real stylesheet loads it sits AFTER this block in the cascade, so at equal specificity
       it simply wins and takes over — no !important tug-of-war, no double-maintenance beyond
       keeping the two copies' declarations in sync (a pointing comment sits at both). The theme
@@ -113,8 +113,11 @@
       }
       html, body { margin: 0; }
       html { background: var(--app-bg); }
+      /* the fallback face on BODY, where 02-base sets the app's: on `.login` it outlived the real
+         sheet (12-login's .login sets no font) and the real login came up in system-ui */
+      body { font-family: system-ui, sans-serif; }
       .login { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px;
-        background: var(--app-bg); color: var(--ink); font-family: system-ui, sans-serif; }
+        background: var(--app-bg); color: var(--ink); }
       /* Paint immediately so the snail's entrance is visible. It sits OVER #root, where React
          mounts beneath it, until the arrival has finished and the app is on screen
          (lib/snailLaunch · liftBootCover). Same rule in 08-toasts.css. */
