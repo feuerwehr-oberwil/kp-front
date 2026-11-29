@@ -40,7 +40,8 @@ export const NOT_PHONE_QUERY = '(min-width: 601px) and (min-height: 521px), (min
 export const TABLET_QUERY = '(min-width: 601px) and (min-height: 521px) and (max-width: 1024px), (min-width: 1001px) and (max-width: 1024px)'
 
 /** A NARROW phone: under 360px wide (a 320px iPhone SE). Only where a control would lose room
- *  it has from 360 up – the map panel's label column (06-contextpanel · `--ctx-lbl`). */
+ *  it has from 360 up – the top bar's clock and undo pair (15-mobile), the map panel's label
+ *  column (06-contextpanel · `--ctx-lbl`). */
 export const NARROW_PHONE_QUERY = '(max-width: 359px)'
 
 /** Name → media query list, as the stylesheets write them (`@media (--phone)`). */

@@ -11,7 +11,7 @@
 // «variant B», 26.11.2026 – it replaces «the colon must be typed» of the same morning; lib/typedTime).
 // Portalled to <body> so no card/accordion can clip it.
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { appConfig } from '../config/appConfig'
 import { hhmm, pad2 } from '../lib/format'
@@ -229,6 +229,14 @@ export function WheelPopover({ anchor, initial, onCommit, onClose, onClear, shor
   // the paint, so a popover never first stands too narrow; a changed width renders once more.
   const actionsRef = useRef<HTMLDivElement>(null)
   const [actionsW, setActionsW] = useState(0)
+  // …and once more when the web fonts are in: a word measured in the fallback face is wider or
+  // narrower than in Sora (a picker opened right after the boot)
+  const [, remeasure] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    let live = true
+    void document.fonts?.ready.then(() => { if (live) remeasure() })
+    return () => { live = false }
+  }, [])
   useLayoutEffect(() => {
     const row = actionsRef.current
     const pop = ref.current
