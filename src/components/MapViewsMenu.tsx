@@ -224,7 +224,7 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
             its own hold (Karte home: `hold.hint`), which is not about saving */}
         {readOnly && api.hold && <div className={s.foot}>{helpBtn}</div>}
         {/* the ⓘ's sentence, under whichever row carries it */}
-        {help && <p ref={helpRef} className={s.help}>{hint}</p>}
+        {help && (!readOnly || api.hold) && <p ref={helpRef} className={s.help}>{hint}</p>}
       </div>
     </>,
     document.body,
