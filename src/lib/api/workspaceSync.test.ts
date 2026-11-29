@@ -589,3 +589,30 @@ describe('WorkspaceSync · a flush asked for while a failing attempt is in fligh
     sync.dispose()
   })
 })
+
+// A typed draft lands a pause after its last key (lib/liveText). Its push says when it was TYPED:
+// the server refuses an edit made after a close elsewhere by this stamp (review of #907).
+describe('WorkspaceSync · save({ editedAt })', () => {
+  const iso = (ms: number) => new Date(ms).toISOString()
+
+  it('dates the push at the edit, not at the save', async () => {
+    const sync = new WorkspaceSync('i1', { debounceMs: 0 })
+    await sync.init()
+    const typedAt = Date.now() - 150_000
+    sync.save(blob, { editedAt: typedAt })
+    await sync.flush()
+    expect(putWorkspace).toHaveBeenCalledWith('i1', blob, 7, iso(typedAt), sync.writerId)
+    sync.dispose()
+  })
+
+  it('keeps the newer stamp of an edit already waiting in the push', async () => {
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] })
+    const sync = new WorkspaceSync('i1', { debounceMs: 60_000 })
+    await sync.init()
+    sync.save({ drawings: [{ id: 'd1' }] })
+    sync.save(blob, { editedAt: 900_000 })
+    await sync.flush()
+    expect(putWorkspace).toHaveBeenCalledWith('i1', blob, 7, iso(1_000_000), sync.writerId)
+    sync.dispose()
+  })
+})

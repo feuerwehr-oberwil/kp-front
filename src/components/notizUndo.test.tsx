@@ -4,6 +4,7 @@ import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-l
 import { createRef, useImperativeHandle, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
+import { TYPED_IDLE_MS, landTyped } from '../lib/liveText'
 import { createUndoTimeline, type UndoTimeline } from '../lib/undoTimeline'
 import { useUndoableDoc, type UndoableDoc } from '../lib/useUndoableDoc'
 import type { Doc } from '../lib/workspace'
@@ -163,14 +164,22 @@ type PlanDrive = { setAnnos: (annos: BoardAnno[]) => void; show: (planId: string
  *  history the sheet starts with, stepped through `history`. Both sheets show the same annos – a
  *  Notiz the Karte lends to two sheets. */
 function PlanRig({ annos: start, timeline, seen, seed = {}, history, emit, log = () => {}, drive }: { annos: BoardAnno[]; timeline: UndoTimeline; seen: (annos: BoardAnno[]) => void; seed?: BoardHistory; history?: RefObject<PlanHistory | null>; emit?: (op: string, payload?: Record<string, unknown>) => void; log?: (icon: string, text: string, extra?: PlanLogExtra) => void; drive?: RefObject<PlanDrive | null> }) {
-  const [annos, setAnnos] = useState(start)
-  const [activeId, show] = useState('tafel')
+  // every sheet as the store holds it NOW, as PlansSurface hands it over (Whiteboard · liveAnnos);
+  // `setAnnos` is the shown sheet's
+  const [sheets, setSheets] = useState<Record<string, BoardAnno[]>>({ tafel: start })
+  const [activeId, setActive] = useState('tafel')
+  const now = useRef(sheets)
+  const shown = useRef(activeId)
+  const put = (planId: string, next: BoardAnno[]) => { now.current = { ...now.current, [planId]: next }; setSheets(now.current) }
+  const setAnnos = (next: BoardAnno[]) => put(shown.current, next)
+  const show = (planId: string) => { shown.current = planId; setActive(planId) }
+  const annos = sheets[activeId] ?? []
   useImperativeHandle(drive, () => ({ setAnnos, show }))
   const own = useRef<PlanHistory | null>(null)
   const historyRef = history ?? own
   const [hist, setHist] = useState(seed)
   return <Whiteboard
-    plans={[tafel, modul2]} activeId={activeId} annos={annos} onChange={(next) => { setAnnos(next); seen(next) }}
+    plans={[tafel, modul2]} activeId={activeId} annos={annos} onChange={(next, opts) => { put(opts?.planId ?? activeId, next); seen(next) }} liveAnnos={(planId) => now.current[planId] ?? []}
     building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
     sym={sym} onRecent={() => {}} log={log} focus={null} emit={emit}
     hist={hist} setHist={setHist} historyRef={historyRef}
@@ -266,15 +275,15 @@ describe('a Notiz typed in the editor on the plan, which goes without a blur', (
     expect(noteEdits()).toEqual([])
   })
 
-  // a Notiz the Karte lends to the sheet: its ↶ is the Karte's, which hands the sheet an older text
-  // back from outside (no board onRestore). The typed keys are the sheet's draft, never the store's
-  // (Whiteboard · textShown), so that ↶ steps over the Karte's last edit of the Notiz.
+  // a Notiz the Karte lends to the sheet: its ↶ is the Karte's, which hands the sheet the old text
+  // back from outside (no board onRestore). The store lands the drafts before it steps
+  // (useObjectStore · undo), so that ↶ meets the typed text as when each key was written.
   it('the Karte’s ↶ gives a projected Notiz its old text back while it is typed: ✓ writes no row', () => {
     const start: BoardAnno[] = [{ ...vehicle, ...at }, { id: 'n1', kind: 'text', x: 0.3, y: 0.3, floor: 0, text: 'Alt' }]
     const { noteEdits, drive } = mount(start)
     fireEvent.doubleClick(screen.getByText('Alt'))
     typeOnSheet('Wasser ab 14:20')
-    act(() => drive().setAnnos(start.map((a) => (a.id === 'n1' ? { ...a, text: 'Älter' } : a))))
+    act(() => { landTyped(); drive().setAnnos(start) })
     done()
     expect(noteEdits()).toEqual([])
   })
@@ -559,5 +568,55 @@ describe('a Notiz typed on the Plan writes the sheet once', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: N.notes.done }))
     expect(writes).toHaveLength(1)
     expect(textOf()).toBe(typed)
+  })
+})
+
+/* Review of #907 (29.11.2026): the Plan's draft lands as a patch of its one field onto the sheet as
+   the store holds it NOW, this device's text winning, and once typing pauses. */
+describe('a Notiz typed on the Plan while the sheet changes under it', () => {
+  const at = { x: 0.5, y: 0.5, floor: 0 }
+  const start: BoardAnno[] = [{ ...vehicle, ...at }, { id: 'n1', kind: 'text', x: 0.3, y: 0.3, floor: 0, text: 'Alt' }]
+  const mount = () => {
+    const timeline = createUndoTimeline()
+    const emit = vi.fn()
+    const drive = createRef<PlanDrive>()
+    const writes: BoardAnno[][] = []
+    render(<PlanRig annos={start} timeline={timeline} seen={(a) => { writes.push(a) }} emit={emit} drive={drive} />)
+    fireEvent.pointerDown(screen.getByText('Alt'), { pointerType: 'mouse', isPrimary: true })
+    const noteEdits = () => emit.mock.calls.filter(([op, p]) => op === 'board.edit' && p?.id === 'n1').map(([, p]) => (p as { patch: { text?: string } }).patch.text)
+    const textOf = () => writes[writes.length - 1]?.find((a) => a.id === 'n1')?.text
+    return { timeline, writes, noteEdits, textOf, drive: () => drive.current! }
+  }
+  afterEach(() => { vi.useRealTimers() })
+
+  it('another device removes it: it stays gone, and that device’s other change stays', () => {
+    const { writes, noteEdits, drive } = mount()
+    typeNote('Wasser ab 14:20')
+    // …the panel goes with its Notiz, mid-word, and its end runs the last render's closure
+    act(() => drive().setAnnos([{ ...vehicle, x: 0.9, y: 0.9, floor: 0 }]))
+    expect(writes).toEqual([])
+    expect(noteEdits()).toEqual([])
+  })
+
+  it('another device writes its text: this device’s text is written, and its audit row says so', () => {
+    const { textOf, noteEdits, drive } = mount()
+    typeNote('Wasser ab 14:20')
+    act(() => drive().setAnnos(start.map((a) => (a.id === 'n1' ? { ...a, text: 'Fremd' } : a))))
+    closeNote()
+    expect(textOf()).toBe('Wasser ab 14:20')
+    expect(noteEdits()).toEqual(['Wasser ab 14:20'])
+  })
+
+  it('a pause in typing writes the text once; the close keeps it the one ↶ step', () => {
+    vi.useFakeTimers()
+    const { timeline, writes, textOf } = mount()
+    typeNote('Wasser')
+    expect(writes).toHaveLength(0)
+    act(() => { vi.advanceTimersByTime(TYPED_IDLE_MS) })
+    expect(writes).toHaveLength(1)
+    expect(textOf()).toBe('Wasser')
+    closeNote()
+    act(() => { timeline.undo() })
+    expect(textOf()).toBe('Alt')
   })
 })

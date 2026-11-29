@@ -1,6 +1,7 @@
 // The active Einsatz owns the live poll, alarm and edit queue. Only the selection that
 // actually opens may take that engine away from the operator or send updates to its view.
 import { archiveIncident, getIncident, type IncidentMeta } from './api/incidents'
+import { landTypedNow } from './liveText'
 import { clearIncidentMedia } from './mediaQueue'
 import { WorkspaceSync, type WorkspaceSyncOptions } from './api/workspaceSync'
 
@@ -57,6 +58,11 @@ export class IncidentSelection {
       const candidate = this.pending
       const opened = await candidate.loaded
       if (!stillOpening()) return null
+      // A word typed in a Notiz or a Linie label is a draft until its field ends (lib/liveText).
+      // An Einsatz switched to without a blur takes the workspace down before the field's own end
+      // can run, so the draft is written HERE, into the Einsatz it was typed on, and saved before
+      // this flush (review of #907, 29.11.2026: the switch lost it).
+      if (previous) landTypedNow()
       await previous?.flush()
       if (!stillOpening()) return null
       previous?.dispose()

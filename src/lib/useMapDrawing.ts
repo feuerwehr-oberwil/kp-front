@@ -61,6 +61,9 @@ interface MapDrawingDeps {
   revealLayer?: (id: string) => void
   /** the next store step's ↶ caption (IncidentWorkspace · onCheckpoint): a removal names itself */
   stepLabelRef?: { current: string | null }
+  /** the drawings as the store holds them NOW – a field's unmount commit runs the last render's
+   *  closure, which may still hold a Linie another device just removed */
+  liveDrawings?: () => Drawing[]
 }
 
 /**
@@ -79,6 +82,7 @@ export function useMapDrawing(deps: MapDrawingDeps) {
     drawings, resolvedDrawings = drawings, selectedDrawingId, tacticalLocked, tool, setTool,
     commit, setDocRaw, beginDrag, endDrag, emit, log,
     setSelectedDrawingId, setSelectedId, setSelectedDrawIds, setSelectedEntityIds, onLineAttached, onLineDetached, historyGroup, stepLabelRef, revealLayer,
+    liveDrawings = () => drawings,
   } = deps
 
   const [draft, setDraftRaw] = useState<LngLat[]>([])
@@ -286,7 +290,11 @@ export function useMapDrawing(deps: MapDrawingDeps) {
     // the typed label is a draft until now: written first, inside the step the session opened
     landTyped()
     endDrag()
-    noteDrawingLabel({ ...(drawings.find((dr) => dr.id === id) as Drawing), label: live.before }, { label })
+    // …and no row for a Linie another device removed while it was typed: its editor's unmount
+    // commits here too (DrawEditor), and the land wrote nothing (review of #907, 29.11.2026)
+    const now = liveDrawings().find((dr) => dr.id === id)
+    if (!now) return
+    noteDrawingLabel({ ...now, label: live.before }, { label })
     emit('draw.edit', { id, patch: { label } })
   }
   /**

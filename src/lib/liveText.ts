@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { patchDoc } from './liveGeometry'
+import { serverNow } from './serverClock'
 import type { Doc } from './workspace'
 import type { Drawing, Entity } from '../types'
 
@@ -16,66 +17,128 @@ import type { Drawing, Entity } from '../types'
  * it in (EntityMarker · `useTypedEntity`, MapView and the Linie sheet · `useTypedDrawings` /
  * `useTypedDrawing`, the Notiz panel · `useTypedFollow`).
  *
- * `landTyped()` writes the draft (silent – no step, no row) through the writer the workspace
- * registers (`useTypedWriter`) and clears it. Landing is not ending: the typing session stays
- * open, the next key shows a draft again, and the field's end still lays the one ↶ step. The draft
- * lands wherever the document would otherwise be read without it:
- *   - the field's own end (IncidentWorkspace · noteTextEnd, useMapDrawing · commitDrawingLabel),
- *     before it reads the document – the ONE write of the edit;
- *   - every step the store takes or steps (useObjectStore: commit, a gesture's begin and end, ↶ / ↷,
- *     a sheet write): its snapshot then holds the typed text, as when every key was written – a
- *     vehicle dragged while the Notiz has the caret, and its ↶, keep the text;
- *   - the app going to the background or the tab closing (`visibilitychange` hidden, `pagehide`):
- *     written under `flushSync`, so the workspace's save effect has queued the text before the
- *     sync's own hide listener sends its keepalive (useIncidentSync). These listeners capture on
- *     `window` and are added when this module loads, before any surface adds its own.
+ * `landTyped()` writes every draft (silent – no step, no row): the Karte's through the writer the
+ * workspace registers (`useTypedWriter`), each surface's own through `useLandsDraft` (the Plan's).
+ * Landing is not ending: the typing session stays open, the next key shows a draft again, and the
+ * field's end still lays the one ↶ step. The drafts land:
+ *   - once typing PAUSES (`TYPED_IDLE_MS` after the last key – review of #907, 29.11.2026): a crash
+ *     or a dead battery mid-edit loses at most the last pause's keys, as when a pause in typing
+ *     already saved them. One write per pause, not per key;
+ *   - at the field's own end (IncidentWorkspace · noteTextEnd, useMapDrawing · commitDrawingLabel),
+ *     before it reads the document;
+ *   - before every step the store takes or steps (useObjectStore: commit, a gesture's begin and end,
+ *     ↶ / ↷, a sheet write): its snapshot then holds the typed text, as when every key was written –
+ *     a vehicle dragged while the Notiz has the caret, and its ↶, keep the text; the Karte's ↶ of a
+ *     Notiz it lends the Plan meets that Notiz with its typed text;
+ *   - when the Einsatz is switched (lib/incidentSelection · open, before the old engine's last
+ *     flush) and when the app goes to the background or the tab closes (`visibilitychange` hidden,
+ *     `pagehide`): `landTypedNow`, under `flushSync`, so the workspace's save effect has queued the
+ *     text before that flush or the sync's own hide listener sends its keepalive (useIncidentSync).
+ *     These listeners capture on `window` and are added when this module loads.
+ * A land onto the document as it is NOW is a patch of the typed fields of the one object – another
+ * device's edit of anything else stays, and an object it removed is not brought back. A draft is
+ * never cleared unsaved: with no workspace of its Einsatz to write it (a remount between two of
+ * its renders) it stays and lands after the next pause; only a draft of an Einsatz that is no
+ * longer open is dropped, by the next one's writer.
  * The writer lands even on a surface that went read-only meanwhile (the Einsatz closed on another
  * device mid-word): the text was typed while it could be, so it is kept, as each key was.
  * Another device's edit of the same text while it is typed: the draft wins on this device, as the
  * written keys did, and the land writes it over the merged document – this device's text is what
- * the commit saves.
+ * the commit saves. Each land dates its save at its last key (`takeTypedAt`), not at the landing.
  *
  * The Plan keeps its draft beside its drag (Whiteboard · `textShown`): its history reads the sheet
- * with the draft laid on, so it needs no landing for its steps – only for the app going away
- * (`useLandsOnHide`).
+ * with the draft laid on, and it lands through `useLandsDraft`.
  */
 export type TypedDraft =
   | { of: 'entity'; id: string; patch: Partial<Entity> }
   | { of: 'drawing'; id: string; patch: Partial<Drawing> }
 
+/** the pause after the last key that writes the drafts (commit on idle, review of #907) */
+export const TYPED_IDLE_MS = 800
+
 type DocWrite = (update: (d: Doc) => Doc) => void
 
-let draft: TypedDraft | null = null
-let writer: { current: DocWrite } | null = null
+/** the draft, with the Einsatz it was typed on and the time of its last key (serverNow) */
+let draft: (TypedDraft & { scope: string | null; at: number }) | null = null
+let writer: { scope: string; write: { current: DocWrite } } | null = null
+let idle: ReturnType<typeof setTimeout> | null = null
+/** the last key of what the lands since the last save changed (`takeTypedAt`) */
+let typedAt: number | null = null
+const surfaces = new Set<{ current: () => void }>()
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((l) => l())
 
+/** A key typed into any draft – the Karte's (`showTyped`) or a surface's own: the drafts land
+ *  once typing pauses. */
+export function keyTyped(): void {
+  if (idle) clearTimeout(idle)
+  idle = setTimeout(() => { idle = null; landTyped() }, TYPED_IDLE_MS)
+}
+
 /** a keystroke: the text as it stands now (replaces the last draft) */
 export function showTyped(next: TypedDraft): void {
-  draft = next
+  draft = { ...next, scope: writer?.scope ?? null, at: serverNow() }
+  keyTyped()
   notify()
 }
 
-/** The draft, written onto the document as it is NOW (a Notiz another device removed meanwhile is
- *  not brought back – lib/liveGeometry · patchDoc), and cleared. Nothing typed: nothing happens;
- *  no workspace to write it (it went): only cleared. Write first, clear second – one render, no
- *  frame of the old text. */
+/** Every draft written onto the document as it is NOW (see the head), the Karte's cleared. Nothing
+ *  typed: nothing happens. Write first, clear second – one render, no frame of the old text. */
 export function landTyped(): void {
+  if (idle) { clearTimeout(idle); idle = null }
   const d = draft
-  if (!d) return
-  draft = null
-  writer?.current((doc) => patchDoc(doc, d.of === 'entity' ? { entities: { [d.id]: d.patch } } : { drawings: { [d.id]: d.patch } }))
-  notify()
+  const w = writer
+  if (d && w && w.scope === d.scope) {
+    draft = null
+    w.write.current((doc) => {
+      const changed = d.of === 'entity' ? changes(doc.entities, d.id, d.patch) : changes(doc.drawings, d.id, d.patch)
+      if (changed) typedLanded(d.at)
+      return patchDoc(doc, d.of === 'entity' ? { entities: { [d.id]: d.patch } } : { drawings: { [d.id]: d.patch } })
+    })
+    notify()
+  }
+  surfaces.forEach((l) => l.current())
 }
 
-/** While mounted, the workspace's write for a landing draft (see the head). */
-export function useTypedWriter(write: DocWrite): void {
+/** whether `patch` changes the object `id` of `list` – false when it is gone */
+function changes<T extends { id: string }>(list: readonly T[], id: string, patch: Partial<T>): boolean {
+  const x = list.find((y) => y.id === id)
+  return !!x && (Object.keys(patch) as (keyof T)[]).some((k) => x[k] !== patch[k])
+}
+
+/** a surface's own draft changed the document; its last key was at `at` (Whiteboard · landText) */
+export function typedLanded(at: number): void {
+  typedAt = Math.max(typedAt ?? 0, at)
+}
+
+/** The last key of what the lands since the last call changed (serverNow ms), or undefined – the
+ *  save effect takes it on every run and dates its save then (useIncidentSync · sync.save). A
+ *  close on another device rejects an edit made after it (backend · happened_after_close), and a
+ *  land comes a pause after its last key. Set only by a land that changed the document, so the
+ *  save its write triggers is the one that takes it. */
+export function takeTypedAt(): number | undefined {
+  const at = typedAt ?? undefined
+  typedAt = null
+  return at
+}
+
+/** every draft written, and rendered with the save effect it triggers, before this returns */
+export function landTypedNow(): void {
+  flushSync(landTyped)
+}
+
+/** While mounted, the workspace's write for a landing draft of Einsatz `scope` (see the head). */
+export function useTypedWriter(scope: string, write: DocWrite): void {
   const ref = useRef(write)
   useLayoutEffect(() => { ref.current = write })
   useLayoutEffect(() => {
-    writer = ref
-    return () => { if (writer === ref) writer = null }
-  }, [])
+    const w = { scope, write: ref }
+    writer = w
+    // a draft of another Einsatz has no document any more; one of this Einsatz outlived a remount
+    // and lands after the pause – past the first save effect, which takes what it finds as loaded
+    if (draft && draft.scope !== scope) { draft = null; notify() } else if (draft) keyTyped()
+    return () => { if (writer === w) writer = null }
+  }, [scope])
 }
 
 const typedEntity = (id: string): Partial<Entity> | undefined =>
@@ -122,28 +185,21 @@ export function useTypedFollow(id: string, follow: (label: string) => void): voi
   }), [id])
 }
 
-// ── the app going away ─────────────────────────────────────────────────────────────────────────
-const onHide = new Set<{ current: () => void }>()
+// ── a surface's own draft, and the app going away ───────────────────────────────────────────────
 
-/** While mounted, `land` writes this surface's own draft when the app goes away (see the head).
- *  It must write nothing when it holds nothing. */
-export function useLandsOnHide(land: () => void): void {
+/** While mounted, `land` writes this surface's own draft whenever the drafts land (see the head).
+ *  It must write nothing when it holds nothing, and clear its draft BEFORE it writes: its write may
+ *  reach a store writer that lands the drafts again (useObjectStore · setBoard). */
+export function useLandsDraft(land: () => void): void {
   const ref = useRef(land)
   useLayoutEffect(() => { ref.current = land })
   useLayoutEffect(() => {
-    onHide.add(ref)
-    return () => { onHide.delete(ref) }
+    surfaces.add(ref)
+    return () => { surfaces.delete(ref) }
   }, [])
 }
 
-/** every draft written, and rendered with the save effect it triggers, before this returns */
-function landAll(): void {
-  flushSync(() => {
-    landTyped()
-    onHide.forEach((l) => l.current())
-  })
-}
 if (typeof window !== 'undefined') {
-  window.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') landAll() }, true)
-  window.addEventListener('pagehide', landAll, true)
+  window.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') landTypedNow() }, true)
+  window.addEventListener('pagehide', landTypedNow, true)
 }

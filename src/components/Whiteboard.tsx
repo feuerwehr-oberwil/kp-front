@@ -66,7 +66,7 @@ import { isBottomSheet, nudgeSelectionIntoRect, rectCenter, visibleWorkRect, typ
 import { doneAct, doneOf, donePlace, offersDone } from '../lib/objectDone'
 import { serverNow, serverNowIso } from '../lib/serverClock'
 import { useHazardData } from '../lib/useHazardData'
-import { useLandsOnHide } from '../lib/liveText'
+import { keyTyped, typedLanded, useLandsDraft } from '../lib/liveText'
 import { anyPlacardUn } from '../lib/placard'
 import { isMeasuredSymbol, symbolControls, symbolTitleOptions, symbolFieldOptions, symbolPresetFieldKeys } from '../lib/symbols'
 import { ContextPanel, type PatchPhase, type SymbolPatch } from './ContextPanel'
@@ -175,8 +175,14 @@ interface Props {
    *  pass. Their Modul twins must stay captionless too. */
   mapSuppressedCaptions?: ReadonlySet<string>
   /** the one writer of this sheet's list. `gesture: false` = the board's own ↶/↷ restoring a
-   *  snapshot, which places nothing (lib/useObjectStore · setBoard) */
-  onChange: (next: BoardAnno[], opts?: { gesture?: boolean }) => void
+   *  snapshot, which places nothing (lib/useObjectStore · setBoard). `planId`: another sheet's
+   *  list – a typed draft lands on the sheet it was typed on (Whiteboard · landText). */
+  onChange: (next: BoardAnno[], opts?: { gesture?: boolean; planId?: string }) => void
+  /** sheet `planId`'s list as the store holds it NOW. A typed draft lands onto it (Whiteboard ·
+   *  landText): a field's unmount runs the last render's closure, whose `annos` may be another
+   *  sheet's or still hold a Notiz another device just removed (review of #907). Absent: `annos`
+   *  for this sheet. */
+  liveAnnos?: (planId: string) => BoardAnno[]
   building: BuildingDoc | null
   /** the active object's floor pack – the PDF page each storey tile draws underneath, and the
    *  pack's shared map fit that places it (lib/floorPackBinding) */
@@ -447,7 +453,7 @@ function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAn
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, liveAnnos, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, presentation, replay = false }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -459,11 +465,12 @@ export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captio
    *  phone 29.11.2026; the Karte's twin is lib/liveText). `annosAll` is the sheet WITH it laid on,
    *  and everything below reads that – the drawing, the history's snapshots, every write – so a
    *  step and a write carry the text exactly as when each key was written, and the session's end
-   *  (`landText`) is its one write of its own. Laid on only while the written text is the one it
-   *  was typed over (`base`) or the typed one: another hand's text for that field (another
-   *  device, the Karte's ↶ of a Notiz it lends the sheet) shows instead, as a write would have.
-   *  A ↶ / ↷ of the board takes it with the step (onRestore). `textLive` is the same draft for a
-   *  land that runs before the last key has rendered. */
+   *  (`landText`) is its one write of its own – and a pause in typing (lib/liveText · keyTyped).
+   *  The draft wins on this device while it stands, as the written keys did; another device's
+   *  text for that field is written over when it lands (the three-way merge kept the pending
+   *  LOCAL value, review of #907). A ↶ / ↷ of the board takes it with the step (onRestore); the
+   *  Karte's ↶ of a Notiz it lends the sheet lands it first (useObjectStore · undo). `textLive`
+   *  is the same draft for a land that runs before the last key has rendered. */
   const [textShown, setTextShown] = useState<TypedText | null>(null)
   const textLive = useRef(textShown)
   const annosAll = useMemo(() => typedOver(written, textShown), [written, textShown])
@@ -1116,24 +1123,37 @@ export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captio
   /** a key in a Notiz's text or a Linie's label: shown, not written (see `textShown`) */
   const showText = (id: string, p: Partial<BoardAnno>) => {
     const open = textLive.current
-    const patch = open?.id === id ? { ...open.patch, ...p } : p
-    const next = { id, patch, base: baseOf(written.find((a) => a.id === id), patch) }
+    const next = { id, planId: activeId, patch: open?.id === id ? { ...open.patch, ...p } : p, at: serverNow() }
     textLive.current = next
     setTextShown(next)
+    keyTyped()
   }
-  /** …gone without a write: another hand's text took the field, or the Notiz went */
+  /** …gone without a write: a ↶ / ↷ took it with its step */
   const dropText = () => { textLive.current = null; setTextShown(null) }
-  /** what is typed, written once onto the sheet as it is now (a Notiz another device removed
-   *  meanwhile is not brought back) – silent: the step is the one the session laid at its first
-   *  key. A write since that carried it leaves nothing to write. */
+  /** sheet `planId` as the store holds it now (see `liveAnnos`) */
+  const sheetNow = (planId: string) => liveAnnos?.(planId) ?? (planId === activeId ? written : [])
+  /** whether `id` is still on sheet `planId` – a session of a Notiz or a Linie another device
+   *  removed ends with no audit row and no Verlauf row: nothing was written */
+  const onSheet = (planId: string, id: string) => sheetNow(planId).some((a) => a.id === id)
+  /** What is typed, written once: its fields patched onto the ONE object on the sheet as the store
+   *  holds it now – the sheet it was typed on, which a sheet switch may have put away – so a Notiz
+   *  another device removed meanwhile is not brought back and nothing else on the sheet is put back
+   *  (review of #907, 29.11.2026). Silent: the step is the one the session laid at its first key.
+   *  Straight to the store, not through `writeBoard`, whose door carrying compares against the last
+   *  render's sheet. The draft is cleared FIRST: the write reaches the store's setBoard, which
+   *  lands every draft again (useObjectStore). */
   const landText = () => {
     const typed = textLive.current
     if (!typed) return
-    const next = typedOver(written, typed)
-    if (next !== written) boardDoc.set(next)
     dropText()
+    const now = sheetNow(typed.planId)
+    const next = typedOver(now, typed)
+    if (next === now) return
+    typedLanded(typed.at)
+    if (typed.planId === activeId) boardDoc.track()
+    onChangeAll(next, { planId: typed.planId })
   }
-  useLandsOnHide(landText)
+  useLandsDraft(landText)
   // A drag the sheet unmounts under (the Karte/Plan switch, another Einsatz opened) is written as
   // it was last shown: what the user saw is what the sheet stores, as when every move was written.
   // Dropping it left its undo step behind with nothing in it (review of #904, 29.11.2026). No audit
@@ -1485,7 +1505,7 @@ export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captio
     if (open?.id !== a.id) return
     textEdit.current = null
     landText()
-    writeTextEdit(open, value)
+    if (onSheet(open.planId, open.id)) writeTextEdit(open, value)
   }
   /** The field went without a blur (PlanAnno · NoteField). Its closure is the last render's, which
    *  cannot tell whether the Notiz left the sheet (another device removed it), so the end is
@@ -1504,7 +1524,7 @@ export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captio
     if (gone !== open.id) return
     textEdit.current = null
     landText()
-    writeTextEdit(open, open.text)
+    if (onSheet(open.planId, open.id)) writeTextEdit(open, open.text)
   }
   /** Leaving the sheet or closing the board (the document effect's cleanup): the open session
    *  ends on the sheet it was typed on. */
@@ -1514,7 +1534,7 @@ export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captio
     textFieldGone.current = null
     if (!open) return
     landText()
-    writeTextEdit(open, open.text)
+    if (onSheet(open.planId, open.id)) writeTextEdit(open, open.text)
   }
   // re-point the leave-document release every commit (see releaseRef above for why a ref), and
   // release on a TOOL change — below usePlanDraft, whose commit machinery the release is.
@@ -1714,6 +1734,8 @@ export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captio
     if (!live) return false
     titleLive.current = null
     landText()
+    // (a session ends; a Notiz another device removed meanwhile records nothing)
+    if (!onSheet(live.planId, n.id)) return true
     emit('board.edit', { id: n.id, patch: { text: label }, planId: activeId })
     const line = row && !live.steppedOver && (n.text ?? '') === label ? noteTextRow(live.from, label) : null
     if (line) log('type', line, { planId: live.planId })
@@ -3542,6 +3564,8 @@ export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captio
             const live = labelLive.current === selDraw.id
             labelLive.current = null
             landText()
+            // (its editor's unmount commits here too: a Linie another device removed records nothing)
+            if (!onSheet(activeId, selDraw.id)) return
             if (live) emit('board.edit', { id: selDraw.id, patch: { label: label || undefined }, planId: activeId })
             else patchCommit(selDraw.id, { label: label || undefined })
           }}
@@ -3827,22 +3851,16 @@ export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captio
   )
 }
 
-/** a typed draft on the Plan (Whiteboard · `textShown`): the patch, and the written values of its
- *  fields it was typed over */
-interface TypedText { id: string; patch: Partial<BoardAnno>; base: Partial<BoardAnno> }
+/** a typed draft on the Plan (Whiteboard · `textShown`): the patch, the sheet it was typed on, and
+ *  its last key (serverNow) */
+interface TypedText { id: string; planId: string; patch: Partial<BoardAnno>; at: number }
 
-/** the written values of `patch`'s fields on `a` */
-function baseOf(a: BoardAnno | undefined, patch: Partial<BoardAnno>): Partial<BoardAnno> {
-  return a ? Object.fromEntries(Object.keys(patch).map((k) => [k, a[k as keyof BoardAnno]])) : {}
-}
-
-/** `list` with `typed` laid on – `list` itself when nothing is typed, the anno is gone, or another
- *  hand wrote one of its fields (neither the text it was typed over nor the typed one) */
+/** `list` with `typed` laid on – `list` itself when nothing is typed, the anno is gone, or it
+ *  already holds the typed values */
 function typedOver(list: BoardAnno[], typed: TypedText | null): BoardAnno[] {
   if (!typed) return list
   const a = list.find((x) => x.id === typed.id)
   const keys = Object.keys(typed.patch) as (keyof BoardAnno)[]
-  if (!a || !keys.every((k) => a[k] === typed.base[k] || a[k] === typed.patch[k])) return list
-  if (keys.every((k) => a[k] === typed.patch[k])) return list
+  if (!a || keys.every((k) => a[k] === typed.patch[k])) return list
   return list.map((x) => (x === a ? { ...x, ...typed.patch } : x))
 }

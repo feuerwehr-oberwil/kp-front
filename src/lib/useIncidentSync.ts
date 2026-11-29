@@ -10,6 +10,7 @@ import type { RecordConflict } from './mergeWorkspace'
 import { createClockSkewAlert, createSyncAlertTracker } from './syncAlert'
 import { recordTrouble } from './trouble'
 import { serverNowIso } from './serverClock'
+import { takeTypedAt } from './liveText'
 import { renumberRow, type TruppRenumbering } from './truppNumbers'
 import { toast } from './ui'
 import { useLongPoll } from './useLongPoll'
@@ -200,6 +201,9 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
   const firstSave = useRef(true)
   useEffect(() => {
     const payload = buildPayload()
+    // a typed draft this render landed is dated at its last key, not now (lib/liveText ·
+    // takeTypedAt) – taken on EVERY run, so it can never date a later save
+    const editedAt = takeTypedAt()
     if (firstSave.current) { firstSave.current = false; lastPushed.current = JSON.stringify(payload); return }
     // an echo of a pull is not pushed back (`echoOfPull`) — but it is what the server holds now
     if (echoOfPull(payload)) { lastPushed.current = JSON.stringify(payload); return }
@@ -219,7 +223,7 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
     // debounce (a live feed, a clock) otherwise held the push back for as long as it lasted.
     if (!readOnly && sync.hasUnsynced && gestureOpen?.()) {
       lastPushed.current = payload
-      sync.save(payload, { keepTimer: true })
+      sync.save(payload, { keepTimer: true, editedAt })
       return
     }
     const body = JSON.stringify(payload)
@@ -234,7 +238,7 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
     // Demo edits DO persist now (shared, like a real station) — visitors work a live incident that
     // survives reload and is reset once nightly (backend cron at 00:00 Europe/Zurich). Creating NEW
     // incidents stays blocked (backend + UI guards). save() also writes the IDB cache.
-    if (!readOnly) sync.save(payload)
+    if (!readOnly) sync.save(payload, { editedAt })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildPayload])
 

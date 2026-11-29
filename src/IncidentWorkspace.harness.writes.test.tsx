@@ -14,6 +14,7 @@ import type { Saved } from './lib/workspace'
 import type { IncidentMeta } from './lib/api/incidents'
 import type { IncidentPlanBinding } from './lib/incidentPlanBindings'
 import { appConfig } from './config/appConfig'
+import { TYPED_IDLE_MS } from './lib/liveText'
 import { loadPrefs, savePrefs } from './lib/prefs'
 import { fillTemplate } from './lib/format'
 
@@ -1148,6 +1149,25 @@ describe('(t) typing a Notiz or a Linie label writes the workspace once, at its 
     act(() => { field.blur() })
     await settle()
     expect(lastMap().entities.find((e) => e.id === 'a')?.label).toBe(typed)
+    fireEvent.click(screen.getAllByRole('button').find((b) => (b.getAttribute('aria-label') ?? '').startsWith(appConfig.copy.undo))!)
+    await settle()
+    expect(lastMap().entities.find((e) => e.id === 'a')?.label).toBe('Alt')
+  })
+
+  // review of #907: a crash mid-edit lost the whole open edit; on main a pause had saved it
+  it('a pause mid-word writes the text once; the blur still lays the one ↶ step', async () => {
+    await start()
+    act(() => { lastMap().onSelect(note); map().onNotePanel('a') })
+    await settle()
+    const field = document.querySelector<HTMLTextAreaElement>('.ctx-note-input')!
+    act(() => { field.focus() })
+    tenKeys((v) => fireEvent.change(field, { target: { value: v } }))
+    const before = rec.map.length
+    await settle(TYPED_IDLE_MS + 50)
+    expect(lastMap().entities.find((e) => e.id === 'a')?.label).toBe(typed)
+    expect(rec.map.length - before).toBe(1)
+    act(() => { field.blur() })
+    await settle()
     fireEvent.click(screen.getAllByRole('button').find((b) => (b.getAttribute('aria-label') ?? '').startsWith(appConfig.copy.undo))!)
     await settle()
     expect(lastMap().entities.find((e) => e.id === 'a')?.label).toBe('Alt')

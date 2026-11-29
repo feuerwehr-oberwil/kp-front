@@ -1354,9 +1354,10 @@ export function IncidentWorkspace({
     if (line) log('pen', line, 'symbol', undefined, id)
   }
   // a note's raw text while it is typed: shown, not written (lib/liveText – snapshot once for
-  // undo), then written ONCE and folded into one undo step + a single audit event on its end
-  // (noteTextEnd). Every typed draft of the Karte lands through here (lib/liveText · landTyped).
-  useTypedWriter((update) => setDocRaw(update, { typed: true }))
+  // undo), written once per pause in typing, and folded into one undo step + a single audit event
+  // on its end (noteTextEnd). Every typed draft of the Karte lands through here, into this Einsatz
+  // only (lib/liveText · landTyped).
+  useTypedWriter(incidentMeta.id, (update) => setDocRaw(update, { typed: true }))
   const noteTextLive = (id: string, v: string) => {
     if (tacticalLocked) return // setDocRaw bypasses commit's readOnly gate — a viewer must not type here
     // …and the Verlauf's settle window learns that this note is still being written: the canvas
@@ -2003,6 +2004,7 @@ export function IncidentWorkspace({
     onLineAttached: (lineId, attachment) => { linkLineToAttachedTrupp(lineId, attachment) },
     onLineDetached: (lineId, previous) => { unlinkLineFromDetachedTrupp(lineId, previous) },
     historyGroup: compound.open,
+    liveDrawings: () => liveViews().doc.drawings,
   })
   const {
     setDraft, lineMode, setLineMode, areaMode, setAreaMode, draftActive, draftOpen, selectedDrawing,

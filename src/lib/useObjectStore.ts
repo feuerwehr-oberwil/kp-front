@@ -438,7 +438,8 @@ export function useObjectStore(
   // ⚠️ `landTyped()` first wherever a step is taken, folded or stepped: a Notiz's or a Linie
   // label's keys are a draft, not the document (lib/liveText), and the step must hold them as it
   // did when each key was written – a vehicle dragged while the Notiz has the caret, then ↶ of the
-  // drag, keeps the text. Nothing typed: nothing happens.
+  // drag, keeps the text. It lands the Plan's draft too (Whiteboard · landText): the Karte's ↶ of
+  // a Notiz it lends the sheet meets that Notiz with its typed text. Nothing typed: nothing happens.
   const writers = useMemo(() => ({
     setDocRaw: (...args: Parameters<ObjectStore['setDocRaw']>) => impl.current.setDocRaw(...args),
     setBoard: (...args: Parameters<ObjectStore['setBoard']>) => { landTyped(); impl.current.setBoard(...args) },

@@ -5,10 +5,13 @@ import * as syncModule from './api/workspaceSync'
 import type { Workspace } from './api/workspace'
 import { clearIncidentMedia } from './mediaQueue'
 import { IncidentSelection, undoTakenIncident } from './incidentSelection'
+import { landTypedNow } from './liveText'
 
 vi.mock('./api/incidents', () => ({ archiveIncident: vi.fn(), getIncident: vi.fn() }))
 
 vi.mock('./mediaQueue', () => ({ clearIncidentMedia: vi.fn(async () => {}) }))
+
+vi.mock('./liveText', () => ({ landTypedNow: vi.fn() }))
 
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks() })
 
@@ -181,4 +184,19 @@ it('hydrates the latest candidate workspace and revision after the previous flus
   notify(2)
   finish()
   expect(await opening).toMatchObject({ workspace: { recovered: 2 }, rev: 2 })
+})
+
+// A word typed in a Notiz is a draft until its field ends (lib/liveText). A switch without a blur
+// takes the workspace down before that end runs, so the draft is written into the Einsatz it was
+// typed on and saved BEFORE that Einsatz's last flush (review of #907: the switch lost it).
+it('writes the typed drafts into the Einsatz they were typed on before its last flush', async () => {
+  const order: string[] = []
+  const previous = new WorkspaceSync('a')
+  const active = new IncidentSelection()
+  active.current = previous
+  vi.spyOn(WorkspaceSync.prototype, 'init').mockResolvedValue({ workspace: {}, rev: 1, fromCache: false })
+  vi.spyOn(previous, 'flush').mockImplementation(async () => { order.push('flush') })
+  vi.mocked(landTypedNow).mockImplementation(() => { order.push(`land while ${active.current?.incidentId} is open`) })
+  await active.open('b', { id: 'b' } as IncidentMeta, {})
+  expect(order).toEqual(['land while a is open', 'flush'])
 })

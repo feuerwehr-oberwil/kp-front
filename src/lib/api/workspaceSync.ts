@@ -1230,8 +1230,13 @@ export class WorkspaceSync {
    *  `keepTimer`: a push already armed stays at its time instead of restarting the debounce. For
    *  a save the caller made without comparing (useIncidentSync's mid-gesture skip): those can
    *  arrive faster than the debounce indefinitely — a caret left in a field while other state
-   *  churns — and restarting it on each held the push back for as long as the churn lasted. */
-  save(workspace: Workspace, { keepTimer = false }: { keepTimer?: boolean } = {}) {
+   *  churns — and restarting it on each held the push back for as long as the churn lasted.
+   *
+   *  `editedAt`: when the edit in it was made, if earlier than now (serverNow ms) – a typed draft
+   *  lands a pause after its last key (lib/liveText · takeTypedAt), and the server judges a push
+   *  against a close by this stamp (backend · happened_after_close). An entry already dirty keeps
+   *  its newer stamp: `edited_at` is when the NEWEST edit in the push was made. */
+  save(workspace: Workspace, { keepTimer = false, editedAt }: { keepTimer?: boolean; editedAt?: number } = {}) {
     // A denial still permits local edits until the session changes. A late render of the
     // previous session must never enqueue a new edit (including after a logout and re-login).
     if (!this.ownsCache) return
@@ -1241,11 +1246,17 @@ export class WorkspaceSync {
     // already knows its owner keeps it — recovered/parked work stays its author's.
     const pending = this.pendingViewMerge
     const draft = pending ? this.merge(pending.view, workspace, pending.merged) : workspace
-    this.entry = { ...this.entry, workspace: draft, dirty: true, owner: this.entry.owner ?? cacheOwner ?? undefined, editedAt: serverNow(), shape: this.shape }
+    this.entry = { ...this.entry, workspace: draft, dirty: true, owner: this.entry.owner ?? cacheOwner ?? undefined, editedAt: this.editStamp(editedAt), shape: this.shape }
     this.viewState = workspace
     this.writeCache()
     this.setStatus('pending')
     this.armDebounce(keepTimer)
+  }
+
+  /** the stamp of a save made now of an edit made at `at` (see `save`) */
+  private editStamp(at: number | undefined): number {
+    if (at === undefined) return serverNow()
+    return this.entry.dirty ? Math.max(this.entry.editedAt ?? 0, at) : at
   }
 
   private armDebounce(keepTimer = false) {

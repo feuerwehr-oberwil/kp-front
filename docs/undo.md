@@ -124,8 +124,11 @@ A Notiz's text and a Linie's label are typed as a **draft**, not a write per key
 a key rendered the whole workspace). On the Karte (`lib/liveText`) the store writes the draft
 before it takes, folds or steps any step (`useObjectStore` · its writers), so a ↶ while typing, or
 a drag in the middle of a word, meets the document exactly as when every key was written; on the
-Plan the board's history reads the sheet with the draft laid on (`Whiteboard · textShown`). The
-field's end is the one write, and the app going to the background writes it too.
+Plan the board's history reads the sheet with the draft laid on (`Whiteboard · textShown`), and
+the store's ↶ / ↷ write the Plan's draft too before they step. A draft is written (silently, inside
+the step its first key laid) when typing pauses (~0.8 s), at the field's end, on an Einsatz switch
+and when the app goes to the background – always as a patch of its field onto the document as it
+is then, so an object another device removed meanwhile stays removed.
 - ⚠️ **A remote merge drops only the steps it INVALIDATED** (25.09.2026, `lib/undoKeys`,
   `UndoTimeline.rebase`) — this REVERSES the 08.09. rule that dropped the whole timeline on
   every hydrate, which with three devices greyed ↶ out within ~2 s of any save anywhere.

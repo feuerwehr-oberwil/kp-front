@@ -193,7 +193,8 @@ export function PlansSurface({
           onGhostTrail={tacticalLocked ? undefined : (id) => void deleteGhostTrail(id)}
           // «Marker und Spur löschen» on a chip: arm the ghosting to write it already deleted
           onTrailDrop={tacticalLocked ? undefined : armTrailDrop}
-          onChange={(next, opts) => { if (tacticalLocked) return; setBoard((b) => ({ ...b, [activePlanId]: next }), opts) }}
+          onChange={(next, { planId = activePlanId, ...opts } = {}) => { if (tacticalLocked) return; setBoard((b) => ({ ...b, [planId]: next }), opts) }}
+          liveAnnos={replayActive ? undefined : (planId) => store.liveViews().board[planId] ?? []}
           building={replayActive ? replayBuilding : building}
           floorPack={floorPack}
           sheetFloors={sheetFloors}
