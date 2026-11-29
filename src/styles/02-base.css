@@ -166,6 +166,9 @@ button.ip-launch:active:not(:disabled), .ip-launch-hit:active:not(:disabled),
    `tabindex="-1"` keep it out of every other way. */
 .file-picker { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px;
   opacity: 0; pointer-events: none; z-index: -1; overflow: hidden; }
+/* …except one inside the <label> that IS its button («Foto hinzufügen» in the QR-Bogen and the
+   Rapport): no `tabindex="-1"` there, it is the keyboard's way in, and the label shows its focus */
+label:has(> .file-picker:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 /* ── «this one» ────────────────────────────────────────────────────────────────────────────
    The two-beat ink ring every surface uses to point at the thing it just scrolled to: the
