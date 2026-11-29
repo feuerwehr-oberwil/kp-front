@@ -23,6 +23,7 @@ import { autoColon, parseTypedTime } from '../lib/typedTime'
 import w from './WheelPicker.module.css'
 import { Button } from './Button'
 import { usePopoverGuard } from '../lib/overlays/popoverGuard'
+import { useRowNeed } from '../lib/useRowNeed'
 
 const ITEM_H = 44 // px, one wheel row — a full ≥44px tap target; must match .wheel-item/.wheel-pad/.wheelpop-band in app.css
 
@@ -224,6 +225,12 @@ export function WheelPopover({ anchor, initial, onCommit, onClose, onClear, shor
     return () => { document.removeEventListener('pointerdown', onDoc, true); window.removeEventListener('keydown', onKey, true) }
   }, [onClose])
 
+  // the footer's own width: its buttons side by side (they neither shrink nor wrap, 13-incident ·
+  // .wheelpop-actions) plus the gaps and the popover's padding – measured before the paint, and
+  // again once a button changes size (lib/useRowNeed)
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const actionsW = useRowNeed(actionsRef, ref)
+
   const said = note?.(v) ?? null
   const blocked = !!said?.blocks
   const noteRef = useRef<HTMLParagraphElement>(null)
@@ -264,15 +271,16 @@ export function WheelPopover({ anchor, initial, onCommit, onClose, onClear, shor
   // phone's keyboard comes up from the bottom anyway. The wheels keep below-first.
   const roomBelow = window.innerHeight - anchor.bottom >= height + 16
   const up = typing ? anchor.top >= height + 16 || !roomBelow : !roomBelow
-  // Leave room for all three footer actions, including longer translations such as «Maintenant»:
-  // they are THE button (16px padding), and French «Effacer · Maintenant · OK» measures 274px plus
-  // the popover's 2×12 padding (298); «Maintenant · OK» alone 182 + 24 (212).
-  // A shortcut or a named state choice needs its sentence on one line; bare wheels do not.
-  // The day column is the widest label in the popover («Mo 05.10.», «lun 05.10.») and gets the
-  // room; hour and minute are two digits and keep a full-width 44px row each regardless.
+  // The popover is as wide as the wheels need, or as its footer needs where that is wider. The
+  // wheels: a shortcut or a named state choice needs its sentence on one line (236), bare wheels
+  // do not (196); the day column is the widest label («Mo 05.10.», «lun 05.10.») and gets 104 more,
+  // while hour and minute keep a full-width 44px row each regardless. The footer is MEASURED
+  // (`actionsW`, above): Leeren · Jetzt · OK are THE button, and their words differ per language
+  // (French «Effacer · Maintenant · OK» is 298 with the popover's padding) – a table of estimates
+  // per case had to be retuned for every new word.
   const dayWheel = dayShown ? 104 : 0
   const width = Math.min(window.innerWidth - 16,
-    (onClear && !clearLabel ? 298 : shortcut || clearLabel ? 236 : 212) + dayWheel)
+    Math.max((shortcut || clearLabel ? 236 : 196) + dayWheel, actionsW))
   const left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8))
   // Always positioned by `top`, so one clamp covers both directions: a popover that would hang off
   // either edge slides back in rather than putting its actions out of reach.
@@ -373,7 +381,7 @@ export function WheelPopover({ anchor, initial, onCommit, onClose, onClear, shor
       </div>
       {said && <p ref={noteRef} className={`${w.note}${blocked ? ` ${w.noteBad}` : ''}`} aria-live="polite">{said.text}</p>}
       {invalid && <p id={errorId} className={w.error} role="alert">{C.invalidTime}</p>}
-      <div className="wheelpop-actions">
+      <div className="wheelpop-actions" ref={actionsRef}>
         {onClear && !clearLabel && <Button onClick={onClear}>{appConfig.copy.clear}</Button>}
         {!noNow && <Button onClick={stampNow}>{C.now}</Button>}
         {/* aria-disabled, never `disabled`: a blocked «OK» still takes the tap and rings the note */}

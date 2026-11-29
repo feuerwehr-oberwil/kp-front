@@ -115,8 +115,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
    and alarm launch rows are often the FIRST tap at an alarm. `button.ip-launch`: the alarm card
    is a <div class="ip-launch"> around its own `.ip-launch-hit`, and a wash on both would stack */
 button.ip-launch:active:not(:disabled), .ip-launch-hit:active:not(:disabled),
-.ctx-x:active:not(:disabled), .jc-rec:active:not(:disabled), .ap-btn:active:not(:disabled),
-.timefield-now:active:not(:disabled) {
+.ctx-x:active:not(:disabled), .jc-rec:active:not(:disabled), .ap-btn:active:not(:disabled) {
   background-image: linear-gradient(var(--press), var(--press));
 }
 /* …and it never stays where the finger has LEFT (round 18.11.2026): iOS keeps `:active` on the

@@ -241,3 +241,15 @@ describe('DateTimeField · one date control', () => {
     }
   })
 })
+
+describe('WheelPicker · width', () => {
+  it('grows to its footer when the buttons need more than the wheels (lib/useRowNeed)', () => {
+    // «Effacer · Maintenant · OK»-long buttons: 110px each, no CSS in jsdom so no gap or padding
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { width: this.parentElement?.classList.contains('wheelpop-actions') ? 110 : 0 } as DOMRect
+    })
+    render(<WheelPopover anchor={anchor} initial={new Date(2026, 7, 8, 22, 47)} onCommit={vi.fn()} onClose={() => {}} onClear={() => {}} />)
+    expect((document.querySelector('.wheelpop') as HTMLElement).style.width).toBe('330px')
+    rect.mockRestore()
+  })
+})
