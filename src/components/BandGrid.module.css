@@ -160,7 +160,7 @@
    It is NOT drawn as a column. Given the same dashed frame and rounded top as the band heads
    beside it, it read as a fourth, half-finished watch — a tombstone at the end of the row. It is a
    control, so it is shaped like one, centred against the heads, claiming only its own column.
-   28.09.2026: the app's ONE «add» look (13-incident `.cv-btn-add`) — framed, the one corner, ink
+   28.09.2026: the app's ONE «add» look (THE button with a «+»: `.ip-btn`, 13-incident) — framed, the one corner, ink
    on the surface, a --tap square. It was a 30px grey disc: a third add shape, and too small for a
    glove. Icon-only here: the column has no room for a word, the aria-label/title carries it. */
 .addBand { align-self: center; width: var(--add-w); } /* placement only: the look is <IconButton variant="secondary"> */

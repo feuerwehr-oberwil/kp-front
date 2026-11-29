@@ -7,6 +7,7 @@
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, stripUnprintable } from '../lib/format'
 import { Icon } from '../lib/icons'
+import { IconButton } from '../components/Button'
 import { ShellLoader } from '../components/ShellLoader'
 import type { Workspace } from '../lib/incidents'
 import type { CaptureAction } from '../lib/captureClient'
@@ -49,15 +50,14 @@ export function BeilagenSection({ open, onToggle, sectionRef, busy, attachments,
                     void run({ kind: 'addAttachment', id: a.id, url: a.url, caption: caption || undefined })
                   }}
                 />
-                <button type="button" className="cv-btn cv-btn-ghost" aria-label={C.beilagenRemove} title={C.beilagenRemove}
-                  disabled={busy} onClick={() => removeBeilage(a)}>
+                <IconButton className="cv-row-glyph" label={C.beilagenRemove} disabled={busy} onClick={() => removeBeilage(a)}>
                   <Icon id="trash" />
-                </button>
+                </IconButton>
               </li>
             ))}
           </ul>
         )}
-        <label className={`cv-btn cv-btn-add cv-beilagen-add${uploading ? ' busy' : ''}`}>
+        <label className={`ip-btn cv-beilagen-add${uploading ? ' busy' : ''}`}>
           {/* while the upload runs the control eats taps at 60% opacity — the house busy
               glyph says WHY instead of leaving a silently dead button (App.tsx idiom) */}
           {uploading ? <ShellLoader /> : <Icon id="photo" />}<span>{uploading ? C.beilagenBusy : C.beilagenAdd}</span>

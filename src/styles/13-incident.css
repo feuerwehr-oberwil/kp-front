@@ -1603,31 +1603,13 @@ button.rp-sign-row:disabled { cursor: default; }
 .cv-beilagen-add input { display: none; }
 .cv-beilagen-add.busy { opacity: var(--disabled); pointer-events: none; }
 
-/* The poster's button, on the app's ONE button spec (docs/ui-conventions.md · Buttons): neutral secondary by
-   default, `--btn-primary` for the single action a screen is about (.cv-pdf / .cv-primary below).
-   It used to be filled with `color-mix(--accent 16%)`, and --accent IS this deployment's brand
-   RED — which the spec reserves for danger/delete. The ⚠️ that stood here excused the tint as
-   «right for the one action a screen is about»; it is not (red never fills an action), and it sat
-   on the wrong selector anyway — `.cv-btn` is the BASE worn by Abbrechen, «Erneut versuchen» and
-   both output buttons, so the carve-out for one action tinted four. */
-.cv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 16px;
-  border: 1px solid var(--glass-edge); border-radius: var(--r-sm); background: var(--surface);
-  color: var(--ink); font: var(--fw-bold) var(--fs-2) var(--body); cursor: pointer; white-space: nowrap; }
-.cv-btn:disabled { opacity: var(--disabled); cursor: default; }
-/* «hinzufügen» rows (the Gast door): framed like every other .cv-btn (27.09.2026, slim sweep ·
-   mockup 5). They wore a dashed outline «that reads as there is room for one more» — but dashed
-   means «missing / hidden / placeholder» everywhere else in the app, and it was the third frame
-   style on one poster. The ONE dashed add that stays is the Beilagen «Foto hinzufügen» below:
-   decision D6, it is also the drop target for a file, and a target is a placeholder. */
-.cv-btn-add { color: var(--ink); }
-@media (hover: hover) {
-  .cv-btn-add:hover:not(:disabled) { border-color: var(--ink-faint); }
-}
-.cv-btn-ghost { min-height: var(--tap); min-width: var(--tap); padding: 0 12px; background: none; border-color: transparent; color: var(--ink-faint); }
-@media (hover: hover) {
-  .cv-btn-ghost:hover:not(:disabled) { background: var(--red-12); color: var(--red-strong); }
-}
-.cv-btn svg { width: 15px; height: 15px; }
+/* The poster's buttons are THE button (<Button> / `.ip-btn`, IconButton for a bare glyph) since
+   the UI consistency sweep 29.11.2026 #17: a private `.cv-btn` redrew it at 48px with a primary
+   at 700, beside the poster's own <Button>s. What stays here is the poster's own: the quiet row
+   glyph (a partner's or a photo's bin, the partner «+») in the grey of every inline row bin
+   (docs/ui-conventions · Delete; TimeBlockSheet · .del), and the KP-aktiv state below.
+   `button.`: the IconButton module (Button.module.css · .icon) loads after this sheet. */
+button.cv-row-glyph { color: var(--ink-faint); }
 /* flows in the page scroll — the nested 46dvh list scroll confused touch (two surfaces) */
 .cv-people { display: flex; flex-direction: column; gap: 8px; }
 .cv-person { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 8px 12px;
@@ -1766,18 +1748,9 @@ button.rp-sign-row:disabled { cursor: default; }
      nothing at the left and right — «the border on the side isn't showing» (owner, 05.10.2026) */
   border: 1px solid var(--blue-45); }
 .wheelpop-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-.wheelpop-actions .wheelpop-btn.clear { margin-right: auto; }
-/* Jetzt / OK: THE button's type, 14/700 (r35, 06.11.2026 – it was 12.5 on a 44px button), OK the
-   single action at 800 */
-.wheelpop-btn { min-height: 44px; padding: 8px 12px; border-radius: var(--r-sm);
-  border: 1px solid var(--glass-line); background: var(--surface); color: var(--ink);
-  font: var(--fw-bold) var(--fs-2) var(--body); cursor: pointer; white-space: nowrap; }
-.wheelpop-btn.clear { color: var(--red-strong); border-color: var(--del-edge); }
-.wheelpop-btn.clear svg { width: 14px; height: 14px; display: block; }
-.wheelpop-btn.primary { background: var(--btn-primary); border-color: var(--btn-primary); color: var(--on-btn-primary); font-weight: var(--fw-heavy); }
-/* a note that blocks (a Wiedervorlage in the past) holds «OK» back until the wheels move — aria-
-   disabled, so a tap on it still rings the note that says why (WheelPicker · commit) */
-.wheelpop-btn:disabled, .wheelpop-btn[aria-disabled='true'] { opacity: var(--disabled); cursor: default; }
+/* Leeren / Jetzt / OK are THE button (<Button>, `.ip-btn`; OK the primary, `aria-disabled` while a
+   note blocks it – WheelPicker · commit). They were a private `.wheelpop-btn` with an edge of
+   --glass-line, which is white on a white popover (UI consistency sweep 29.11.2026 #17). */
 
 .cv-matgroup { display: flex; flex-direction: column; gap: 2px; }
 .cv-matgroup-head {
@@ -1792,10 +1765,9 @@ button.rp-sign-row:disabled { cursor: default; }
 .cv-zgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; width: 100%; min-width: 0; }
 .cv-zrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .cv-zname { font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* THE one action this page is about — so it carries the app's primary fill, never the brand red
-   (docs/ui-conventions.md · Buttons). `.cv-quiet` still outranks it while the KP tablet is on the incident. */
-.cv-pdf { align-self: flex-start; margin-top: 4px; background: var(--btn-primary);
-  border-color: var(--btn-primary); color: var(--on-btn-primary); }
+/* THE one action this page is about: the primary <Button>; this only places it. While the KP tablet
+   is on the incident it is the secondary in the `.cv-quiet` state (below). */
+.cv-pdf { align-self: flex-start; margin-top: 4px; }
 /* cross-visibility QR ↔ KP: subtle live-dot line in the header (reassurance, not an alarm),
    and the quiet secondary styling the output buttons take while the KP tablet is active. The dot
    is still (design pass C4, 18.11.2026): the green and the words say «live», a loop added nothing. */
@@ -1803,11 +1775,9 @@ button.rp-sign-row:disabled { cursor: default; }
   font: var(--fw-medium) var(--fs-1) var(--body); color: var(--green-strong); }
 .cv-kp-dot { width: 8px; height: 8px; border-radius: 50%; flex: none;
   background: var(--green); }
-.cv-btn.cv-quiet { background: var(--surface-veil); border-color: var(--glass-edge); color: var(--ink-dim); font-weight: var(--fw-medium); }
-/* modal confirm (Ausdrucken / Rapport-PDF): solid + taller than Abbrechen — the decision
-   button carries the visual weight */
-.cv-btn.cv-primary { min-height: 52px; padding: 8px 24px; background: var(--btn-primary);
-  border-color: var(--btn-primary); color: var(--on-btn-primary); font-weight: var(--fw-bold); }
+/* a STATE of the secondary <Button>, not a look of its own: while the KP tablet is on the incident
+   the output buttons step back (CaptureApp · cv-pdfbar). It also holds the hover wash off. */
+.ip-btn.cv-quiet { background: var(--surface-veil); border-color: var(--glass-edge); color: var(--ink-dim); font-weight: var(--fw-medium); }
 /* KP-aktiv notice at the print/PDF decision: green live-tint box, clearer than a faint hint */
 .cv-modal-kp { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px;
   border-radius: var(--r-ctl); font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink);

@@ -186,20 +186,28 @@
    filter beside the Anwesenheit search sat lower than the search field it belongs to. The chip
    IS the control here, so it carries the whole tap target. */
 /* a chip is an option standing on its own: ink, like every other option chip (the track's dim
-   words are dim because the well around them already says «options») */
-.useg:where(:not(.useg-scroll)):has(> :nth-child(5)) > .useg-btn { border: 1px solid var(--glass-edge); background: var(--surface); min-height: var(--tap); color: var(--ink); }
+   words are dim because the well around them already says «options»), in THE choice chip's skin
+   (components/Chip · `.chip`: the --ink-8 wash, no edge, the one corner). It wore a white tile with
+   an edge and a 9px corner, so the Trupp form's «Auftrag» and «Ausrüstung» were two chip looks in
+   one sheet (UI consistency sweep 29.11.2026 #12). The Segmented keeps its semantics and layout
+   (role=group, aria-pressed, the padding); only the skin is the Chip's. min-width: without the
+   edge a two-letter answer («KG») came out 42px wide. */
+.useg:where(:not(.useg-scroll)):has(> :nth-child(5)) > .useg-btn { border-radius: var(--r-sm); background: var(--ink-8); min-height: var(--tap); min-width: var(--tap); color: var(--ink); }
 @media (hover: hover) {
-  .useg:where(:not(.useg-scroll)):has(> :nth-child(5)) > .useg-btn:hover:not(.on):not(:disabled) { border-color: var(--ink-faint); }
+  /* the colour only: a `background` shorthand here outweighs the press rule below and drops its wash */
+  .useg:where(:not(.useg-scroll)):has(> :nth-child(5)) > .useg-btn:hover:not(.on):not(:disabled) { background-color: var(--ink-12); }
 }
-/* ⚠️ The chip rule above sets `background: var(--surface)` at a HIGHER specificity than
+/* ⚠️ The chip rule above sets its own `background` at a HIGHER specificity than
    `.useg-btn.on`, so the active chip lost the blue fill but KEPT `color: var(--on-fill)` — white
-   text on a white chip. The selected Auftrag («Retten», six options, therefore chips) was a blank
+   text on a white chip (as it was then). The selected Auftrag («Retten», six options, therefore chips) was a blank
    outlined box: the one thing on that form the operator had chosen was the one thing they could
    not read. So the active chip states its own colours rather than inheriting half of each rule.
    Since 28.09.2026 that is the SAME blue fill as the track's pill (01-tokens · --sel): a ring +
    tint here and a fill two rows up was one of the four «selected» the Trupp form wore. */
+/* `background-color`, not the shorthand: this outweighs the press rule below, and a shorthand
+   would drop its wash on the chosen chip */
 .useg:where(:not(.useg-scroll)):has(> :nth-child(5)) > .useg-btn.on {
-  border-color: var(--sel); background: var(--sel); color: var(--on-sel); box-shadow: var(--sel-shadow);
+  background-color: var(--sel); color: var(--on-sel); box-shadow: var(--sel-shadow);
 }
 /* press wash BELOW the chip rules: their `background:` shorthand resets background-image at the
    same specificity, so source order is what keeps the wash alive on a chip */

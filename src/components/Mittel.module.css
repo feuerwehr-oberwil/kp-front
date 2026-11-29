@@ -116,19 +116,11 @@
 .rowEdit { flex: none; display: flex; align-items: center; gap: 8px; }
 .over { color: var(--red-strong); }
 
-/* The compact idle row's «+» — the whole control a Position at 0 verwendet carries. A plain
-   var(--tap) square inside the row's padding, exactly like the ±stepper's buttons: ONE row height
-   and ONE inner padding whatever the row shows (owner, 30.10.2026). It used to overhang the row
-   by 4px on three sides to keep compact rows at 48px, which left them 6px shorter than a counted
-   row and their «+» 4px nearer the edge — a list of mismatched rows. */
-.addOne {
-  flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap);
-  border: 1px solid var(--glass-edge); border-radius: var(--r-sm);
-  background: transparent; color: var(--ink-dim); cursor: pointer;
-}
-@media (hover: hover) { .addOne:hover { border-color: var(--ink-faint); color: var(--ink); } }
-.addOne:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.addOne :global(.i) { width: 17px; height: 17px; }
+/* The compact idle row's «+» — the whole control a Position at 0 verwendet carries. THE framed
+   icon button (<IconButton variant="secondary">: the surface, its hairline, the --tap square),
+   like the ±stepper's buttons beside it – ONE row height and ONE inner padding whatever the row
+   shows (owner, 30.10.2026). It was a see-through, dimmed square of its own next to the filled
+   stepper (UI consistency sweep 29.11.2026 #22). This class only places it (below). */
 /* multi-source head line: the expand toggle and – while the row is compact – the «+» beside it.
    A button cannot nest in a button, so they are siblings; the toggle keeps the whole rest of
    the line, which is what makes the row's label its own hit target. */

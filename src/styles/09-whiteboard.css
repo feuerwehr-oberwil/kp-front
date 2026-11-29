@@ -523,7 +523,7 @@
    (lib/whiteboard · STACK_VPAD); `--folded-h` (inline) steps past that end's folded strips. */
 .wb-floor-add { position: absolute; left: 50%; transform: translateX(-50%); z-index: 8;
   /* a full --tap tall (3am test r3, 25.09.2026: they were 34px); still straddling the edge, by half.
-     28.09.2026: the ONE «add» look (13-incident `.cv-btn-add`) — framed «+ word», the one corner
+     28.09.2026: the ONE «add» look (THE button with a «+»: `.ip-btn`, 13-incident) — framed «+ word», the one corner
      (it was the last --r-pill add), ink, 12.5/700 compact.
      FLAT on the storey plates' level (hill climb r20, Opus 7): the plate's surface and its 1px
      --border, no shadow – a raised glass tile with a drop shadow outweighed the «3. OG ⌄» plates

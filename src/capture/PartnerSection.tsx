@@ -11,6 +11,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
+import { IconButton } from '../components/Button'
 import type { PartnerContact } from '../lib/workspace'
 import type { Workspace } from '../lib/incidents'
 import type { CaptureAction } from '../lib/captureClient'
@@ -74,10 +75,9 @@ export function PartnerSection({
                 />
               )}
               {on && r.custom && (
-                <button type="button" className="cv-btn cv-btn-ghost" aria-label={C.partnerRemove}
-                  title={C.partnerRemove} disabled={busy} onClick={() => removePartner(r.i)}>
+                <IconButton className="cv-row-glyph" label={C.partnerRemove} disabled={busy} onClick={() => removePartner(r.i)}>
                   <Icon id="trash" />
-                </button>
+                </IconButton>
               )}
             </div>
           )
@@ -96,10 +96,9 @@ export function PartnerSection({
             onChange={(e) => setPartnerDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitPartner() } }}
           />
-          <button type="button" className="cv-btn cv-btn-ghost" title={C.partnerAdd} aria-label={C.partnerAdd}
-            disabled={!partnerDraft.trim()} onClick={commitPartner}>
+          <IconButton className="cv-row-glyph" label={C.partnerAdd} disabled={!partnerDraft.trim()} onClick={commitPartner}>
             <Icon id="plus" />
-          </button>
+          </IconButton>
         </fieldset>
       </div>
     </AccSection>

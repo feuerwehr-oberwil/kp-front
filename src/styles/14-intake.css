@@ -27,7 +27,9 @@
 /* «Standort auf Karte setzen» (components/MapPicker) – FULL SCREEN on every width (owner, sweep
    30.10.2026 #5, mock 5A): the head with its ‹, the map with the pin fixed in its middle, one
    «Standort übernehmen» under it. Opaque: it opens OVER the wizard's sheet, whose words must not
-   show through. The safe areas are paid by the head (top, sides) and the footer (bottom). */
+   show through. The safe areas are paid by the head (top, sides) and the footer (bottom).
+   ⚠️ ONE full-screen frame: «Tags scannen» (components/TagScan) wears these same classes – frame,
+   head, foot (UI consistency sweep 29.11.2026 #18: its own copy had lost the foot's inset). */
 .mp-sheet.ui-dialog { position: fixed; inset: 0; z-index: var(--z-blocking); display: flex; flex-direction: column;
   background: var(--surface); animation: sheetUp .2s var(--ease); }
 @media (prefers-reduced-motion: reduce) { .mp-sheet.ui-dialog { animation: none; } }

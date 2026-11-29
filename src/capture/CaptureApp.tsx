@@ -19,6 +19,8 @@ import { applyCaptureConfig, getDeploymentConfig } from '../lib/deploymentConfig
 import { scrollBehavior } from '../lib/reducedMotion'
 import { fillTemplate, stripUnprintable, compareText, fmtWhen } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
+import { Button } from '../components/Button'
+import { cx } from '../lib/cx'
 import { matchesQuery, searchQuery } from '../lib/search'
 import { Splash } from '../components/Splash'
 import { ShellLoader } from '../components/ShellLoader'
@@ -788,7 +790,7 @@ export default function CaptureApp() {
     return (
       <div className="cv-shell"><IconSprite /><Overlays /><div className="cv-card cv-center">
         <Icon id="warn" /><p>{error}</p>
-        <button type="button" className="cv-btn" onClick={() => { setError(null); void load() }}>{C.retry}</button>
+        <Button onClick={() => { setError(null); void load() }}>{C.retry}</Button>
       </div></div>
     )
   }
@@ -983,11 +985,13 @@ export default function CaptureApp() {
       <div className="cv-pdfbar">
         {/* KP active → the buttons step back to quiet secondary styling (never hidden or
             disabled — a phone print must stay possible, it's just no longer the main path) */}
-        <button className={`cv-btn cv-pdf${kpActive ? ' cv-quiet' : ''}`} disabled={busy || pdfBusy} onClick={() => setConfirmOut('pdf')}>
-          {pdfBusy ? <ShellLoader /> : <Icon id="doc" />} {pdfBusy ? R.sending : C.rapportPdf}
-        </button>
+        <Button variant={kpActive ? 'secondary' : 'primary'} className={cx('cv-pdf', kpActive && 'cv-quiet')}
+          disabled={busy || pdfBusy} onClick={() => setConfirmOut('pdf')}
+          icon={pdfBusy ? <ShellLoader /> : <Icon id="doc" />}>
+          {pdfBusy ? R.sending : C.rapportPdf}
+        </Button>
         {printStatus?.available && (
-          <button className={`cv-btn print-send${kpActive ? ' cv-quiet' : ''}${printStatus.online ? '' : ' offline'}`}
+          <Button className={cx('print-send', kpActive && 'cv-quiet', !printStatus.online && 'offline')}
             disabled={busy || printBusy} onClick={() => setConfirmOut('print')}
             title={printStatus.online ? R.online : R.offline}>
             <span className="print-send-main">
@@ -996,7 +1000,7 @@ export default function CaptureApp() {
               {printBusy ? R.sending : R.send}
             </span>
             {!printStatus.online && <span className="print-send-off">{R.offline}</span>}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -1030,12 +1034,12 @@ export default function CaptureApp() {
             <p className="form-warn form-warn-amber form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{R.offline}</span></p>
           )}
           <div className="cv-modal-actions">
-            <button className="cv-btn" onClick={() => setConfirmOut(null)}>{C.cancel}</button>
-            <button className="cv-btn cv-primary" onClick={confirmOutput}>
+            <Button onClick={() => setConfirmOut(null)}>{C.cancel}</Button>
+            <Button variant="primary" onClick={confirmOutput}>
               {confirmOut === 'print'
                 ? (printStatus?.online ? R.confirmBtn : R.offlineConfirmBtn)
                 : C.rapportPdf}
-            </button>
+            </Button>
           </div>
         </Overlay>
       )}

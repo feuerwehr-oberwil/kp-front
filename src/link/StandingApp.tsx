@@ -21,6 +21,7 @@ import { fmtWhen, formatTime, formatLocale } from '../lib/format'
 import { EinsatzRow } from '../components/EinsatzRow'
 import { ListCard } from '../components/ListRow'
 import { Icon, IconSprite } from '../lib/icons'
+import { Button } from '../components/Button'
 import { Splash } from '../components/Splash'
 import { AuthProvider, useAuth } from '../lib/auth'
 import { TERMINAL_PATH } from '../lib/linkMode'
@@ -185,7 +186,7 @@ function FailedCard({ reason, terminal, onRetry }: { reason: StandingFailure; te
       <Icon id="warn" />
       <p>{title}</p>
       <p className="cv-hint">{hint}</p>
-      {canRetry && <button type="button" className="cv-btn" onClick={onRetry}>{CL.retry}</button>}
+      {canRetry && <Button onClick={onRetry}>{CL.retry}</Button>}
     </Shell>
   )
 }

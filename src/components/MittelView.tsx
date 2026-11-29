@@ -508,12 +508,10 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
                         {compact ? (
                           // ONE tap, not two: it books the 1 and opens the row's full form in the
                           // same beat, so «noch eine» lands on the ±stepper that is already there.
-                          <button
-                            type="button" className={s.addOne}
-                            title={fillTemplate(M.addOne, { label: row.label })}
-                            aria-label={fillTemplate(M.addOne, { label: row.label })}
+                          <IconButton
+                            variant="secondary" className={s.addOne} label={fillTemplate(M.addOne, { label: row.label })}
                             onClick={() => { mark(row.key, 1); saveCell(row, cell, 1) }}
-                          ><Icon id="plus" /></button>
+                          ><Icon id="plus" /></IconButton>
                         ) : (
                           <>
                             {/* the remark pencil travels WITH the count, not at the row's far edge —
@@ -571,14 +569,14 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
                         </>}
                       </button>
                       {compact && (
-                        <button
-                          type="button" className={s.addOne} title={addLabel} aria-label={addLabel}
+                        <IconButton
+                          variant="secondary" className={s.addOne} label={addLabel}
                           onClick={() => {
                             if (!addTo) { toggleExpand(row.key); return }
                             mark(row.key, 1)
                             saveCell(row, addTo, 1)
                           }}
-                        ><Icon id="plus" /></button>
+                        ><Icon id="plus" /></IconButton>
                       )}
                     </div>
                     {open && row.cells.map((cell) => {

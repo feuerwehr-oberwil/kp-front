@@ -471,8 +471,8 @@
 .report-partner-add .ci { flex: 1 1 auto; min-width: 0; }
 /* (its «+» is <IconButton variant="secondary">, 08.10.2026) */
 
-/* «+ Zeile» under a repeating block (Beilage). The ONE «add» look (28.09.2026 · 13-incident
-   `.cv-btn-add`): framed, --tap tall, the one corner, 14/700 ink. It was dashed and 40px — but
+/* «+ Zeile» under a repeating block (Beilage). The ONE «add» look (28.09.2026: THE button with a «+»,
+   `.ip-btn`): framed, --tap tall, the one corner, 14/700 ink. It was dashed and 40px — but
    dashed means «missing» (27.09. sweep), and an add is an action, not a gap. Since 08.10.2026 it
    wears THE button (`.ip-btn` on the <label>, 13-incident); this class keeps its place and the
    read-only hide above. */
