@@ -19,7 +19,7 @@
    The head's controls used to be three recipes in one row — a red-FILLED alarm pill, framed
    squares (1px border), a light-filled «+ Trupp» — and the alarm chip was as loud as the alarm
    itself. Now every one of them is the phone card's tile (`.trowPressBtn` / `.trowCard .actBtn`):
-   44px, the one corner, ONE 1px inset edge, 700/14 in ink with a 16px glyph – THE secondary
+   44px, the one corner, ONE 1px edge, 700/14 in ink with a 16px glyph – THE secondary
    button's type (13-incident · .ip-btn, the Rapport's head tiles; it was --ink-dim and a 17px glyph
    until hill climb r21, so «Abgeben» read muted beside «+ Trupp» and «Bestimmen») – meaning by
    text colour + a faint tint only.
@@ -30,13 +30,20 @@
    word). The sheet chips' «on» used to be this same fill; since 28.09.2026 they wear the blue
    choice fill (--sel), so an ACTION and a CHOSEN answer no longer look alike. */
 .headTile { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
-  height: 44px; min-width: 44px; padding: 0 12px; border: none; cursor: pointer; border-radius: var(--r-sm);
-  background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--glass-edge);
+  height: 44px; min-width: 44px; padding: 0 calc(var(--sp-3) - 1px); border: 1px solid var(--glass-edge); cursor: pointer; border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink);
   font: var(--fw-bold) var(--fs-2) var(--body); white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+/* the edge is a 1px BORDER, as on `.head-tile` and SurfaceControls · `.iconBtn` – one drawing for
+   the three head-tile rules: the 12px inside count the edge (`- 1px`), so no tile moved when the
+   inset ring became this border. A state recolours `border-color`, never adds a `box-shadow` ring. */
 /* glyphs: one size, centred by the flex box — never a baseline-sensitive inline SVG */
 .headTile :global(.i) { flex: none; width: 16px; height: 16px; }
 .headTile:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-@media (hover: hover) { .headTile:hover:not(:disabled) { color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink-faint); } }
+/* THE head-tile hover (13-incident · .head-tile, owner pick A, 29.11.2026): THE button's grey wash;
+   the ink and the edge stay, so a state (the amber or red bell) still reads under the pointer. A
+   tile with a fill of its own keeps it, an open trigger keeps THE open look. `background-color`:
+   the shorthand would reset the press wash. */
+@media (hover: hover) { .headTile:hover:not(:disabled, [data-popup-open], .newBtn, .muteBlocked, .shareOn, .overdueBadge) { background-color: var(--hover-strong); } }
 /* OPEN while its menu is up (Base UI's `data-popup-open`): THE open look of every menu trigger –
    the blue wash and a `--blue-strong` glyph (docs/ui-conventions.md · Small roles (6), button
    sweep HEADS.5, 17.11.2026; it was an `--ink-faint` edge of its own) */
@@ -44,16 +51,16 @@
 /* «+ Trupp» — THE filled tile, in the app's one primary fill (01-tokens · --btn-primary). It was
    --ink until 23.10.2026: the glaring near-white at night that --btn-primary exists to avoid, so
    a routine «+ Trupp» outshone the overdue Trupps on the board. */
-.newBtn { composes: headTile; background: var(--btn-primary); color: var(--on-btn-primary); box-shadow: none; font-weight: var(--fw-heavy); }
-@media (hover: hover) { .newBtn:hover:not(:disabled) { color: var(--on-btn-primary); box-shadow: none; background: var(--btn-primary-hover); } }
+.newBtn { composes: headTile; background: var(--btn-primary); color: var(--on-btn-primary); border-color: transparent; font-weight: var(--fw-heavy); }
+@media (hover: hover) { .newBtn:hover:not(:disabled) { background-color: var(--btn-primary-hover); } }
 /* per-device alarm-sound toggle (visual alarm + wake-lock stay on either way) */
 .muteBtn { composes: headTile; }
 /* (folded it is the bell OVER its word on every device – 13-incident · «fold», owner pick 24a,
    17.11.2026; the 20px bare bell a tablet's fold drew is gone with the bare glyph) */
-.muteOn { color: var(--amber-strong); box-shadow: inset 0 0 0 1px var(--amber-45); }
+.muteOn { color: var(--amber-strong); border-color: var(--amber-45); }
 /* the browser has not released audio: the bell is on, and it cannot make a sound. Red, because
    this is the one bell state that needs a tap — see AtemschutzView · bellLabel. */
-.muteBlocked { color: var(--red-strong); box-shadow: inset 0 0 0 1px var(--red-45);
+.muteBlocked { color: var(--red-strong); border-color: var(--red-45);
   background: color-mix(in srgb, var(--red) 10%, var(--surface)); }
 /* the head's plain tile: «Reihenfolge», the archive menu and the lite ↶ ↷ (the QR: `.shareBtn`) */
 .orderBtn { composes: headTile; }
@@ -70,7 +77,7 @@
 /* «Trupps teilen», while a link IS live. Green = a running, healthy state, the same
    reading the contact clock gives — not an alarm and not the primary action of the header.
    Tokens only, so it survives the day/night flip and a station's own accent. */
-.shareOn { color: var(--green-strong); box-shadow: inset 0 0 0 1px var(--green-45);
+.shareOn { color: var(--green-strong); border-color: var(--green-45);
   background: color-mix(in srgb, var(--green) 12%, var(--surface)); }
 
 /* surface-level escalation: an überfällig count badge that's unmissable even if the tone is muted */
@@ -84,11 +91,11 @@
    which every surface shows. */
 .overdueBadge { composes: headTile; color: var(--red-strong);
   background: color-mix(in srgb, var(--red) 11%, var(--surface));
-  box-shadow: inset 0 0 0 1px var(--red-45);
+  border-color: var(--red-45);
   font-variant-numeric: tabular-nums; }
-@media (hover: hover) { .overdueBadge:hover:not(:disabled) { color: var(--red-strong); box-shadow: inset 0 0 0 1px var(--red-62); } }
+@media (hover: hover) { .overdueBadge:hover:not(:disabled) { color: var(--red-strong); border-color: var(--red-62); } }
 /* muted: the same tile in plain grey — the count still stands, the tone does not */
-.overdueQuiet { color: var(--ink-dim); background: var(--surface); box-shadow: inset 0 0 0 1px var(--glass-edge); }
+.overdueQuiet { color: var(--ink-dim); background: var(--surface); border-color: var(--glass-edge); }
 
 /* The board's insets – ONE rhythm with the card gap (hill climb r20, 05.11.2026): 16px at the top
    and the sides, 12 under the last row, 12 between the cards (`.grid`). The sides and the gap are
@@ -1388,8 +1395,9 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
 /* the ladder's «close up» step (lib/pageHeadFit): a worded tile 8px inside — still ≥ a tap wide.
    A FOLDED tile is 8px inside already (hill climb r26, Sol 3 / Opus 4): the short word is the
    crowded head's form, and on the 390px phone the 16px the two worded tiles give back keep «Teilen» its
-   QR glyph without folding «✓ Gespeichert» to its mark (an icon-only tile stays the 44px square). */
-.head[data-fit-tight] .headTile, .head .headTile[data-folded] { padding: 0 var(--sp-2); }
+   QR glyph without folding «✓ Gespeichert» to its mark (an icon-only tile stays the 44px square).
+   The 8px count the tile's 1px edge (`.headTile` at the top of the file). */
+.head[data-fit-tight] .headTile, .head .headTile[data-folded] { padding: 0 calc(var(--sp-2) - 1px); }
 /* the «Sortiert: Name · Wie gesetzt» strip under the head (components/FilterStrip, button sweep
    HEADS.3, 17.11.2026) – in the head's gutter, the body's own top padding under it */
 .sortStrip { flex: none; padding: var(--sp-2) var(--head-pad-x) 0; }
@@ -1514,7 +1522,7 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
 .headTitle2 :global(.az-sync-quiet) { font-size: inherit; gap: 4px; }
 /* ↶ ↷ 🔔 without frames on this head (R1): three framed squares beside a two-line title read as a
    toolbar of their own. A bell that is muted or blocked keeps its tint — that state needs eyes. */
-.head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked) { background: transparent; box-shadow: none; }
+.head.headCompact .headActs > :is(.orderBtn, .muteBtn):not(.muteOn, .muteBlocked) { background-color: transparent; border-color: transparent; }
 .bodyFocus { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 /* the port: the body's height under the head and the Notfall strips. (Its 6–10px padding — 05.09.
    and 09.09., which kept a card's coloured edge off the head's hairline — went with the card on
