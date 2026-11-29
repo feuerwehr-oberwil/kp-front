@@ -403,6 +403,10 @@
      var(--lh-2)`, or in the shorthand `font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body)`. */
   --fs-micro: 11px;  --lh-micro: 1.45;  /* 16px, the 11px rules' own most common leading */
   --fs-1: 12.5px;    --lh-1: 1.45;
+  /* the phone's bar words from 414px up (15-mobile.css, owner pick B, 29.11.2026): a legend under a
+     46px target like --fs-micro, one px bigger. Not --fs-1: at 12.5 the top bar's fit ladder
+     folds ↷ «Wiederherstellen» away on the KP phone (491px); at 12 it keeps every control. */
+  --fs-bar-word: 12px;
   --fs-2: 14px;      --lh-2: 1.45;
   --fs-3: 16px;      --lh-3: 1.4;
   --fs-4: 19px;      --lh-4: 1.3;      /* = --head-title */
