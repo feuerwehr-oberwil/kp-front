@@ -3346,7 +3346,7 @@ export function IncidentWorkspace({
         incidentView, incidentMeta, reportMeta, running, journalOpen, setJournalOpen,
         linkScoped, readOnly, setComposerOpen, tabLockLost, isEditor,
         histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
-        canEditRecord, displayWeather, azAlarm, mode, azRowsShown, setMode,
+        canEditRecord, displayWeather, camera, azAlarm, mode, azRowsShown, setMode,
         setPanel, setTruppFocus, mapUI, replayActive, gpsStale,
         isPhone, phoneTools, planFit, incidents, syncStatus,
         closedRefusedUnexported, baseSyncStatus, lastSyncedAt, user, setSettingsOpen,

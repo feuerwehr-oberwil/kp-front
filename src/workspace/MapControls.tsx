@@ -128,7 +128,7 @@ export function MapControls({
               opened half a screen away from the thumb that asked for it. */}
           {isPhone && displayWeather?.wind_dir_deg != null && (
             <div className="phone-wx">
-              <WeatherBadge weather={displayWeather} onOpenMeteo={openWeatherDetails} floating />
+              <WeatherBadge weather={displayWeather} onOpenMeteo={openWeatherDetails} camera={camera} floating />
             </div>
           )}
 

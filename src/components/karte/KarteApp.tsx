@@ -733,7 +733,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
               <Icon id="cloud-off" className={s.offCloud} />{!phone && C.offlineChip}
             </button>
-          ) : !phone && liveWeather.data?.wind_dir_deg != null && <WeatherBadge weather={liveWeather.data} bearing={view.bearing} />}
+          ) : !phone && liveWeather.data?.wind_dir_deg != null && <WeatherBadge weather={liveWeather.data} camera={camera} />}
           {/* «Bereit für Alarme» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
               while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
           {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}

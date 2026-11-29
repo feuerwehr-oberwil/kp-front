@@ -11,7 +11,7 @@ import { useIsPhone } from '../lib/useIsPhone'
 import { useLayer } from '../lib/overlays/layer'
 import { attachMenuSlide } from '../lib/overlays/menuSlide'
 import { keyboardMargin, useKeyboardInset } from '../lib/useKeyboardInset'
-import { useLiveBearing } from '../lib/liveBearing'
+import { useMapBearing } from '../lib/liveBearing'
 import { useLiveValue, type LiveValue } from '../lib/liveValue'
 import s from './MapViewsMenu.module.css'
 
@@ -243,7 +243,7 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
  *  KarteApp · utilGlyph): per frame it would only trail the finger, and at the ±180°
  *  seam MapLibre's bearing flips sign, which a transition spins the long way round. */
 function CompassGlyph({ camera, className }: { camera: LiveValue<MapCamera>; className: string }) {
-  const live = useLiveBearing(useLiveValue(camera).bearing)
+  const live = useMapBearing(camera)
   return <span className={className} style={{ transform: `rotate(${-live}deg)` }}><Icon id="compass" /></span>
 }
 

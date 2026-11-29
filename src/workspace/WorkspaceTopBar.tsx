@@ -29,7 +29,8 @@ import { useLateText } from '../lib/useLateText'
 import { useSteadyFns } from '../lib/useSteadyFns'
 import type { ShareLinkKind } from '../lib/viewLink'
 import type { ReportMeta } from '../lib/workspace'
-import type { Incident, WeatherData, ReactivateResult } from '../types'
+import type { Incident, MapCamera, WeatherData, ReactivateResult } from '../types'
+import type { LiveValue } from '../lib/liveValue'
 import type { WorkspaceMode } from './types'
 import type { ViewOnlyReason } from './access'
 
@@ -64,6 +65,9 @@ export interface WorkspaceTopBarProps {
   canEditRecord: boolean
   displayWeather: WeatherData | null
   openWeatherDetails: () => void
+  /** where the Karte looks (IncidentWorkspace · camera): the wind arrow turns by its bearing and
+   *  keeps the last one while the Karte is not mounted (review of #902) */
+  camera: LiveValue<MapCamera>
   azAlarm: AtemschutzAlarmState
   mode: WorkspaceMode
   azRowsShown: string[]
@@ -145,7 +149,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
   incidentView, incidentMeta, reportMeta, running, recording, recStartedAt, stopVoice, journalOpen, setJournalOpen, reminderCount,
   linkScoped, readOnly, setComposerOpen, tabLockLost, isEditor, onTakeOverTab, startVoiceMemo,
   startQuickPhoto, onHistoryPress, histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
-  canEditRecord, displayWeather, openWeatherDetails, azAlarm, mode, azRowsShown, setMode,
+  canEditRecord, displayWeather, openWeatherDetails, camera, azAlarm, mode, azRowsShown, setMode,
   setPanel, setTruppFocus, mapUI, replayActive, gpsStale, gpsAgeMs, share, onShareChangeName,
   onBackFromArchive, onReactivateActive, isPhone, phoneTools, planFit, incidents, syncStatus, deliveryFailed,
   unsentEntries, closedRefusedUnexported, baseSyncStatus, lastSyncedAt, user, setSettingsOpen,
@@ -339,6 +343,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
         // map-only float (.phone-wx) — that bar is genuinely too narrow everywhere else.
         weather={displayWeather}
         onOpenWeather={openWeatherDetails}
+        camera={camera}
         azAlarm={azAlarm}
         // ONE red door per alarm on screen (29.09.2026, sweep 3 T1): on the Trupps board the head's
         // «⚠ n» badge is it, elsewhere the Meldeleiste row naming the same Trupp; the chip comes
