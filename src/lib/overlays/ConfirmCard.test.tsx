@@ -93,12 +93,15 @@ describe('ConfirmCard · safeAnswer on the alternative', () => {
   // scrolls (08-toasts), so the question and the focused safe answer must both stand outside it.
   it('keeps the title and the answers out of the scrolling body', async () => {
     render(<ConfirmCard open title="Trupps noch drin" message="2 Trupps sind noch drin:" confirmLabel="Trotzdem abschliessen"
-      cancelLabel="Abbrechen" altLabel="Zur Tafel" safeAnswer="alt" onResolve={vi.fn()} items={[{ text: 'Frei Nora' }]} />)
+      cancelLabel="Abbrechen" altLabel="Zur Tafel" safeAnswer="alt" onResolve={vi.fn()} items={[{ text: 'Frei Nora' }]}
+      subject={{ head: 'Zimmerbrand', text: 'Zeit Alarmierung 23:58' }} />)
     const body = document.querySelector('.confirm-body')!
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Zur Tafel' })))
     expect(body.contains(screen.getByText('Frei Nora'))).toBe(true)
     expect(body.contains(screen.getByRole('heading', { name: 'Trupps noch drin' }))).toBe(false)
     expect(body.contains(document.activeElement)).toBe(false)
+    // …and WHICH Einsatz it closes stands beside the answers, never scrolled away from them
+    expect(body.contains(screen.getByText('Zimmerbrand'))).toBe(false)
   })
 })
 

@@ -540,7 +540,7 @@
    with a hand-rolled shadow, so a confirm opening over a sheet was visibly a different colour of
    card — and the title was 17/700 against the 19/800 every other dialog and surface uses. */
 /* A column: the title, the BODY (the only part that scrolls – ConfirmCard · `.confirm-body`), the
-   answers. A card taller than the screen («Trupps noch drin» on a phone) keeps its question and
+   subject, the answers. A card taller than the screen («Trupps noch drin» on a phone) keeps its question and
    its answers in view; the card's own scroll stays only as the fallback for a screen too short for
    even those two. */
 .confirm-card { width: min(420px, 92vw); display: flex; flex-direction: column;
@@ -597,7 +597,7 @@
 .confirm-note-lead { margin-bottom: var(--sp-2); color: var(--ink); }
 /* WHAT the ask acts on, right above the buttons (ConfirmSpec.subject, LISTS.11): the Einsatz by
    name and Zeit Alarmierung, ink on the soft fill so it reads as the thing, not as a note */
-.confirm-subject { margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl);
+.confirm-subject { flex: none; margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl);
   background: var(--fill-soft); font: var(--fw-medium) var(--fs-2)/1.35 var(--body); color: var(--ink); overflow-wrap: anywhere; }
 .confirm-msg:last-of-type:not(:only-of-type) { margin-bottom: var(--sp-4); }
 /* ⚠️ …and it WRAPS on a wide screen too (staging walk-through 25.09.2026, N22): three long

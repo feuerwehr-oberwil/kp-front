@@ -353,8 +353,9 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
   that acts on ONE thing picked from a list of look-alikes names it right above its buttons
   (`ConfirmSpec.subject`; every close, reopen and Übung delete names its Einsatz by name and Zeit
   Alarmierung – `lib/einsatzSubject`, duck sweep LISTS.11, 17.11.2026). A confirm taller than the
-  screen scrolls its BODY only: the title stands above it and the answers below it, so the focused
-  answer never scrolls the question away (UI sweep 29.11.2026). (3) A **short
+  screen scrolls its BODY only: the title stands above it, the subject and the answers below it, so
+  the focused answer never scrolls the question away and the button never stands without its
+  Einsatz (UI sweep 29.11.2026). (3) A **short
   pick-one menu that belongs to its tile or chip** — Ansichten at the compass, the Einsatz-Menü,
   the Meteo chip, every `Menu` — is a **popover anchored to that control**. Three exceptions,
   each a rule: a page you READ (Hilfe) is full-screen, and a search that opens with the keyboard
