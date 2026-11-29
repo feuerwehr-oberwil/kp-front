@@ -51,4 +51,3 @@
 .drop { margin-right: calc(-1 * var(--sp-3)); }
 @keyframes hitIn { from { opacity: 0; transform: scale(.9); } }
 @media (prefers-reduced-motion: reduce) { .hit { animation: none; } }
-
