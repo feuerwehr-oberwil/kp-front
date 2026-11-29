@@ -69,7 +69,12 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   «Von der Station freigegeben» 14/500 body.
 - **Text sizes have floors** (style sweep T4): a hint sentence is the `.ip-hint` voice (12.5/500
   `--ink-dim`), a row's second line the `.list-row-sub` voice (the same, 1.3 leading) – never 11px,
-  never `--ink-faint` plus an opacity dim. `--fs-micro` stays for captions, tags and eyebrows.
+  never 400, never `--ink-faint` plus an opacity dim. `--fs-micro` stays for captions, tags and eyebrows.
+  A voice is worn, never retyped (UI consistency sweep, 29.11.2026): the class in markup, a module's
+  `composes: ip-hint from global`, or – for a global rule – its selector in the voice's list in
+  13-incident (type only; each rule keeps its own margin and layout). The compact Checkliste rail
+  (`.list-card-rail`, owner pick 20.10.2026) and the Checkliste's milestone and completion
+  metadata are captions, not second lines.
   …and a ceiling (owner 16.11.2026, «just a bit too big»): a READ value – a read-out beside its
   key, a name in a list, a sheet's lede – is `--fs-2`. 16 (`--fs-3`) is a typed field's size (iOS
   zooms into a smaller one – a field set smaller for a mouse is 16 under `pointer: coarse`,

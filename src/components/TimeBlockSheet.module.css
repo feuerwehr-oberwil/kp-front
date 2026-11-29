@@ -115,7 +115,7 @@ button.headMain:active { background-image: linear-gradient(var(--press), var(--p
 
 .add { margin-top: var(--sp-2); }
 
-.note { margin: var(--sp-3) 0 0; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
+.note { composes: ip-hint from global; margin: var(--sp-3) 0 0; }
 
 /* ---- phone ---------------------------------------------------------------------------- */
 

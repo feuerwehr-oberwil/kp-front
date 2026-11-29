@@ -29,7 +29,7 @@
    title's column, past the glyph (owner #33, 30.10.2026: «Von der Station freigegeben» and the
    Passung's buttons began at the card's edge while the note stood under the title). */
 .note, .body, .actions { padding-left: var(--sp-6); /* 2px + the 18px glyph + the 12px gap */ }
-.note { margin: 0; padding-right: 2px; color: var(--ink-faint); font: var(--fw-medium) var(--fs-1)/1.45 var(--body); }
+.note { composes: ip-hint from global; padding-right: 2px; }
 /* the section's own action(s) – full-width --tap buttons, the Passung's recipe, at THE button's
    14px (r35, 06.11.2026: the dock `.btn`'s 12.5 on a 44px sheet button was a third size) */
 .actions { display: grid; gap: 8px; }

@@ -250,7 +250,7 @@ button.ort:active .ortChip, button.ort[data-popup-open] .ortChip { background-im
    search + rank filter above are set the way you meant — so it is the size of a value, not of a
    caption. */
 .paperContent { margin: 0; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); }
-.paperHint { margin: var(--sp-2) 0 0; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
+.paperHint { composes: ip-hint from global; margin: var(--sp-2) 0 0; }
 
 /* Zeitraum control — the first of the head's tiles on every device (zoom is no search, pick 2A; its
    word folds with the tiles) */

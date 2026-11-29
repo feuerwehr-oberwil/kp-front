@@ -878,7 +878,7 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 .jc-file-name em { font-style: normal; font-size: var(--fs-1); color: var(--ink-dim); font-family: var(--mono);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jc-import-start { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-.jc-import-hint { margin: 0; font-size: var(--fs-1); color: var(--ink-dim); }
+.jc-import-hint { margin: 0; }
 /* the send, on a row of its own. Not a flex row with it pushed right – at 44px that wastes the
    row it sits in. */
 .jc-foot { display: grid; grid-template-columns: 1fr; gap: 8px; }
@@ -961,8 +961,8 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
 .ig-why { margin: 0 0 16px; font-size: var(--fs-2); line-height: 1.45; color: var(--ink-dim); }
 /* the one action is THE button, primary · lg · block (<Button>, 08.10.2026 — it was `.ig-install`, a 50px
    14/800 copy of the primary) */
-.ig-native-hint { margin: 8px 0 0; font-size: var(--fs-1); color: var(--ink-dim); text-align: center; }
-.ig-or { margin: var(--sp-4) 0 var(--sp-2); font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.ig-native-hint { margin: 8px 0 0; text-align: center; }
+.ig-or { margin: var(--sp-4) 0 var(--sp-2); }
 .ig-intro { margin: 0 0 var(--sp-2); font-size: var(--fs-2); font-weight: var(--fw-bold); color: var(--ink); }
 .ig-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); counter-reset: ig; }
 .ig-steps li { display: flex; align-items: center; gap: var(--sp-3); counter-increment: ig; }
@@ -974,7 +974,7 @@ button.jr-link-go:focus-visible { outline: 2px solid var(--blue); outline-offset
   font: var(--fw-bold) var(--fs-1) var(--body); font-variant-numeric: tabular-nums; }
 .ig-step-text { font-size: var(--fs-2); line-height: 1.4; color: var(--ink); }
 .ig-step-text .i { width: 16px; height: 16px; vertical-align: -3px; margin: 0 2px; color: var(--ink-dim); }
-.ig-note { margin: var(--sp-3) 0 0; font-size: var(--fs-1); color: var(--ink-dim); }
+.ig-note { margin: var(--sp-3) 0 0; }
 .ig-done { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-ctl);
   background: var(--green-12); color: var(--ink); font-size: var(--fs-2); font-weight: var(--fw-bold); }
 .ig-done .i { width: 18px; height: 18px; flex: none; color: var(--green); }
