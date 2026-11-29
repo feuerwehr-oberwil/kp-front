@@ -324,8 +324,6 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
     onAbschnittAuftrag?.(v || undefined)
   }
   useCommitDraftOnUnmount(() => { if (auftragEl.current) commitAuftrag(auftragEl.current.value.trim()) })
-  // «Text» was edited since it last committed – its leave writes the one row (see the field)
-  const labelTyped = useRef(false)
   const color = drawing.color ?? DEFAULT_INK
   const dashed = !!drawing.dashed
   const isCircle = drawing.kind === 'circle'
@@ -669,11 +667,10 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
             <div className="de-row"><span>{appConfig.copy.drawingEditor.label}</span>
               <ClearableInput className="de-input" value={drawing.label ?? ''}
                 placeholder={isArea ? appConfig.copy.drawingEditor.areaLabelPlaceholder : appConfig.copy.drawingEditor.labelPlaceholder}
-                onChange={(v) => { labelTyped.current = true; onLabel(v) }}
+                onChange={onLabel}
                 // ⚠️ the Verlauf row is written HERE, not on every keystroke: naming a Fläche
-                // «Sicherung» used to leave eleven rows, one per letter (see useMapDrawing). And
-                // only after an edit: leaving the field untouched (a tab on to its ✕) is no step.
-                onCommit={(v) => { if (!labelTyped.current) return; labelTyped.current = false; onLabelCommit?.(v) }} />
+                // «Sicherung» used to leave eleven rows, one per letter (see useMapDrawing).
+                onCommit={onLabelCommit} />
             </div>
             {isLine && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.marker}</span>

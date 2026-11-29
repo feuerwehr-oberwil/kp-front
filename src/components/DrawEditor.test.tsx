@@ -606,25 +606,15 @@ describe('the field ✕', () => {
     expect(unlink).toHaveBeenCalledExactlyOnceWith(undefined)
   })
 
-  it('a ✕ tapped while ANOTHER field has the focus lets that field leave first (its commit comes first)', () => {
-    const order: string[] = []
-    render(<DrawEditor {...base} drawing={{ kind: 'line', label: 'Zuleitung', marker: 'A' }}
-      onLabel={noop} onLabelCommit={(v) => order.push(`label:${v}`)} onMarker={(v) => order.push(`marker:${v}`)} />)
+  it('a ✕ tapped while ANOTHER field has the focus does not keep it there – that field leaves (and commits) as on any tap', () => {
+    render(<DrawEditor {...base} drawing={{ kind: 'line', label: 'Zuleitung', marker: 'A' }} onLabel={noop} onLabelCommit={noop} onMarker={noop} />)
     const label = screen.getByDisplayValue('Zuleitung')
+    const markerX = xIn(rowOf(screen.getByDisplayValue('A')))!
     label.focus()
-    fireEvent.change(label, { target: { value: 'Zuleitung 2' } })
-    const x = xIn(rowOf(screen.getByDisplayValue('A')))!
-    // the press is not swallowed: the focused «Text» blurs as on any tap
-    expect(fireEvent.mouseDown(x)).toBe(true)
-  })
-
-  it('leaving «Text» untouched writes nothing (no empty ↶ step)', () => {
-    const onLabelCommit = vi.fn()
-    render(<DrawEditor {...base} drawing={{ kind: 'line', label: 'Zuleitung' }} onLabel={noop} onLabelCommit={onLabelCommit} />)
-    const label = screen.getByDisplayValue('Zuleitung')
-    fireEvent.focus(label); fireEvent.blur(label)
-    expect(onLabelCommit).not.toHaveBeenCalled()
-    fireEvent.change(label, { target: { value: 'Zuleitung 2' } }); fireEvent.blur(label)
-    expect(onLabelCommit).toHaveBeenCalledOnce()
+    expect(fireEvent.mouseDown(markerX)).toBe(true) // not prevented: the browser blurs «Text»
+    // …while its own field keeps the focus through its own ✕
+    const marker = screen.getByDisplayValue('A')
+    marker.focus()
+    expect(fireEvent.mouseDown(markerX)).toBe(false)
   })
 })
