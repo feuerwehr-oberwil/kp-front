@@ -11,7 +11,7 @@
 // «variant B», 26.11.2026 – it replaces «the colon must be typed» of the same morning; lib/typedTime).
 // Portalled to <body> so no card/accordion can clip it.
 
-import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { appConfig } from '../config/appConfig'
 import { hhmm, pad2 } from '../lib/format'
@@ -23,6 +23,7 @@ import { autoColon, parseTypedTime } from '../lib/typedTime'
 import w from './WheelPicker.module.css'
 import { Button } from './Button'
 import { usePopoverGuard } from '../lib/overlays/popoverGuard'
+import { useRowNeed } from '../lib/useRowNeed'
 
 const ITEM_H = 44 // px, one wheel row — a full ≥44px tap target; must match .wheel-item/.wheel-pad/.wheelpop-band in app.css
 
@@ -225,29 +226,10 @@ export function WheelPopover({ anchor, initial, onCommit, onClose, onClear, shor
   }, [onClose])
 
   // the footer's own width: its buttons side by side (they neither shrink nor wrap, 13-incident ·
-  // .wheelpop-actions) plus the gaps and the popover's padding. Measured after every render, before
-  // the paint, so a popover never first stands too narrow; a changed width renders once more.
+  // .wheelpop-actions) plus the gaps and the popover's padding – measured before the paint, and
+  // again once a button changes size (lib/useRowNeed)
   const actionsRef = useRef<HTMLDivElement>(null)
-  const [actionsW, setActionsW] = useState(0)
-  // …and once more when the web fonts are in: a word measured in the fallback face is wider or
-  // narrower than in Sora (a picker opened right after the boot)
-  const [, remeasure] = useReducer((n: number) => n + 1, 0)
-  useEffect(() => {
-    let live = true
-    void document.fonts?.ready.then(() => { if (live) remeasure() })
-    return () => { live = false }
-  }, [])
-  useLayoutEffect(() => {
-    const row = actionsRef.current
-    const pop = ref.current
-    if (!row || !pop) return
-    const px = (v: string) => Number.parseFloat(v) || 0
-    const buttons = [...row.children].map((b) => b.getBoundingClientRect().width)
-    const pad = getComputedStyle(pop)
-    const need = Math.ceil(buttons.reduce((a, b) => a + b, 0) + px(getComputedStyle(row).columnGap) * Math.max(0, buttons.length - 1)
-      + px(pad.paddingLeft) + px(pad.paddingRight))
-    if (need !== actionsW) setActionsW(need)
-  })
+  const actionsW = useRowNeed(actionsRef, ref)
 
   const said = note?.(v) ?? null
   const blocked = !!said?.blocks
@@ -293,7 +275,7 @@ export function WheelPopover({ anchor, initial, onCommit, onClose, onClear, shor
   // wheels: a shortcut or a named state choice needs its sentence on one line (236), bare wheels
   // do not (196); the day column is the widest label («Mo 05.10.», «lun 05.10.») and gets 104 more,
   // while hour and minute keep a full-width 44px row each regardless. The footer is MEASURED
-  // (`actionsW`, below): Leeren · Jetzt · OK are THE button, and their words differ per language
+  // (`actionsW`, above): Leeren · Jetzt · OK are THE button, and their words differ per language
   // (French «Effacer · Maintenant · OK» is 298 with the popover's padding) – a table of estimates
   // per case had to be retuned for every new word.
   const dayWheel = dayShown ? 104 : 0
