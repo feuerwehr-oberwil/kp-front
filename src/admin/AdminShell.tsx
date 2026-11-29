@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type MouseEvent } from 'react'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { useAuth } from '../lib/auth'
 import { adminLogout } from './adminAuth'
@@ -141,27 +141,30 @@ export function AdminShell() {
   const mainRef = useRef<HTMLElement>(null)
   // Mobile drawer open state — desktop ignores this (sidebar is always shown).
   const [navOpen, setNavOpen] = useState(false)
-  /** the page on screen, for the mount-once popstate listener below (set where the page is) */
-  const shown = useRef(section)
 
   /** Shows a page without touching history – the one place section state and prefs change. */
   const show = (id: SectionId) => {
-    shown.current = id
     setSection(id)
     setExpandedArea(adminAreaOf(id).id)
     setNavOpen(false)
     savePrefs({ ...loadPrefs(), adminSection: id })
   }
 
+  // only a pop that lands on ANOTHER page shows it: a layer's own back entry (the drawer, a Select –
+  // lib/overlays/layer) pops too, and must not fold the sidebar back to the page's group; a walk is
+  // a layer taking its entry away, never a page change
+  const onHistory = useEffectEvent((e: PopStateEvent) => {
+    if (isWalkPop(e)) return
+    const id = initialSection()
+    if (id !== section) show(id)
+  })
+
   useEffect(() => {
     const initial = initialSection()
     savePrefs({ ...loadPrefs(), adminSection: initial })
     // canonical URL for whatever was asked (bare /admin, a single segment, an old id)
     window.history.replaceState(window.history.state, '', adminSectionHref(initial) + window.location.search + window.location.hash)
-    // only a pop that lands on ANOTHER page shows it: a layer's own back entry (the drawer, a
-    // Select – lib/overlays/layer) pops too, and must not fold the sidebar back to the page's group
-    // and a walk is a layer taking its entry away (lib/overlays/layer), never a page change
-    const onPop = (e: PopStateEvent) => { if (isWalkPop(e)) return; const id = initialSection(); if (id !== shown.current) show(id) }
+    const onPop = (e: PopStateEvent) => onHistory(e)
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
