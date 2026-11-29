@@ -1098,8 +1098,12 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     icon, a «has a note» marker or a decoration is ink / `--ink-dim` / `--ink-faint`, an action
     the neutral `Button` – the field focus edge and the menu row's hover wash keep their documented
     blue. `--mono` is for figures only (a clock, a duration, a pressure, a count): a word or a
-    sentence beside them – «Jetzt», «Deckung», «Sa 16.11.», «bis 14:00», a free-text value – is the
-    body face, with `font-variant-numeric: tabular-nums` where its figures should line up.
+    sentence beside them – «Jetzt», «Deckung», «Sa 16.11.», «bis 14:00», a free-text value (the map
+    panel's `.kv-val` / `.kv-val-ro`), the login's subtitle, the role in the Checkliste's «09:52 ·
+    Führungsunterstützung» – is the body face, with `font-variant-numeric: tabular-nums` where its
+    figures should line up. Where one class carries both, the figure says so: the panel's
+    `.kv-figure` (a UN-Nr., a measured gas, a count that is a number, a vehicle clock), the
+    Checkliste's clock span.
   - *One green per surface that means «saved / alive»* (29.09.2026): the Einsatz menu card's green
     is its «✓ Gespeichert» pill – no green stripe, no green fill, the other Einsätze' ages
     `--ink-dim`.

@@ -76,7 +76,7 @@ function FieldControl({ fieldKey, value, kind, options, placeholder, officerFilt
   // O₂, H₂S) never comes here: its row is ReadingParts · MeasuredField.
   if (!options?.length) {
     return (
-      <input className="kv-val" value={value} placeholder={placeholder}
+      <input className={normKey(fieldKey) === UN_KEY ? 'kv-val kv-figure' : 'kv-val'} value={value} placeholder={placeholder}
         onChange={(e) => onInput(e.target.value)}
         onBlur={() => onCommit(value)}
         {...ONE_LINE} />
@@ -107,6 +107,12 @@ function FieldControl({ fieldKey, value, kind, options, placeholder, officerFilt
 const normKey = (k: string) => k.trim().toLowerCase().replace(/\.$/, '')
 const UN_KEY = normKey(appConfig.copy.contextPanel.unField)
 const STOFF_KEY = normKey(appConfig.copy.contextPanel.stoffField)
+/** A value that IS a figure keeps mono (`.kv-figure`, T1): the UN-Nr. (read against the printed
+ *  table), a measured gas, a count that is a number – a count typed as words («2 Katzen») is not. */
+const isFigureField = (symbol: string | undefined, key: string, value: string) => {
+  const kind = symbolFieldKind(symbol, key)
+  return normKey(key) === UN_KEY || kind === 'measured' || (kind === 'count' && countFieldValue(value) != null)
+}
 const findVal = (rows: { k: string; v: string }[], key: string) =>
   rows.find((r) => normKey(r.k) === key)?.v ?? ''
 
@@ -1103,7 +1109,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                     {overHead}
                     <div className="field">
                       <span className="kv-key-ro" ref={smartHyphens}>{rowLabel(r.k)}</span>
-                      {readOnly ? <b className="kv-val-ro">{r.v || '–'}</b> : field}
+                      {readOnly ? <b className={isFigureField(entity.symbol, r.k, r.v) ? 'kv-val-ro kv-figure' : 'kv-val-ro'}>{r.v || '–'}</b> : field}
                     </div>
                   </Fragment>
                 ) : (
@@ -1141,7 +1147,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
               note, 25.11.2026; it opened the sheet before: «is it vor Ort?» is the radio's
               question, but the inputs come first). */}
           {vehicleTimes.map((t) => (
-            <div key={t.label} className="field"><span className="kv-key-ro" ref={smartHyphens}>{t.label}</span><b className="kv-val-ro">{t.value}</b></div>
+            <div key={t.label} className="field"><span className="kv-key-ro" ref={smartHyphens}>{t.label}</span><b className="kv-val-ro kv-figure">{t.value}</b></div>
           ))}
 
           {/* a Messpunkt's «Gleich gemessen», its limits behind an ⓘ, then its readings, one row per

@@ -107,8 +107,11 @@
   padding: 1px var(--sp-2); border-radius: var(--r-xs); }
 .cl-milestone { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-micro); font-weight: var(--fw-medium); color: var(--ink-faint); }
 .cl-milestone :global(.i) { width: 12px; height: 12px; }
-/* completion metadata is secondary — small & muted, not a bright green banner (feedback: too prominent) */
-.cl-tickinfo { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-faint); font-weight: var(--fw-medium); }
+/* completion metadata is secondary — small & muted, not a bright green banner (feedback: too prominent).
+   «09:52 · Führungsunterstützung» is a time AND a role: the role in the body face, the clock – also
+   when it stands alone (a problem tick, a tick with no author) – a mono figure (T1) */
+.cl-tickinfo { font-size: var(--fs-micro); color: var(--ink-faint); font-weight: var(--fw-medium); }
+.cl-ticktime { font-family: var(--mono); }
 /* a `problems` list (05.11.2026, owner pick 7A): a tick is «ist ein Problem», not «erledigt» – the
    text keeps its ink, the card says «on the Tafel» in the choice tint. The Tendenz stands at the end
    of the item's OWN line (staging review 06.11.2026, owner: «we don't need this much empty space»

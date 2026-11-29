@@ -253,8 +253,10 @@
    27.11.2026): ContextPanel puts lib/smartHyphens on every .kv-key-ro, which sets `hyphens: auto`
    only where a word cannot fit or hyphenating saves a line. */
 /* a field's VALUE is free text («Müller Hans», «Keller Nord»), so the body face over `.field b`'s
-   mono, its figures in tabular nums (T1) */
+   mono, its figures in tabular nums (T1) – unless the value IS a figure (`.kv-figure`: a measured
+   gas, a count, a vehicle clock), which stays mono */
 .field b.kv-val-ro { font-family: var(--body); font-variant-numeric: tabular-nums; font-weight: var(--fw-medium); }
+.field b.kv-val-ro.kv-figure, .kv-val.kv-figure { font-family: var(--mono); font-variant-numeric: normal; }
 /* editable custom key/value rows */
 /* a user-added field: same run as .field above, so the same treatment — no rule, and its key box
    IS the label column (27B), so its value starts at the edge every preset row's control does */
@@ -271,7 +273,7 @@
 .kv-key { flex: 0 0 calc(var(--ctx-lbl) + var(--sp-3)); margin-left: calc(-1 * var(--sp-3)); font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim);
   background: transparent; }
 @media (hover: hover) { .kv-key:hover:not(:focus) { background: var(--fill-soft); } }
-.kv-val { flex: 1; font-family: var(--mono); }
+.kv-val { flex: 1; font-variant-numeric: tabular-nums; }   /* free text: the body face (T1) */
 /* borderless boxes, so the one field focus (--focus-*, 28.09.2026) draws its edge as an inset
    ring; the field turns to the sheet's white like every other focused field — no blue wash */
 .kv-key:focus, .kv-val:focus { outline: none; background: var(--surface); box-shadow: inset 0 0 0 1px var(--focus-edge), var(--focus-halo); }
