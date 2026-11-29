@@ -6,6 +6,7 @@ import { stepWalkers, syncWalkers, type Walker } from './demoCrewWalk'
 import { fillTemplate, formatTime, initials } from './format'
 import { xmlEscape } from './svg'
 import { useFeedPoll } from './useFeedPoll'
+import { serverNow } from './serverClock'
 
 const cfg = appConfig.personGps
 
@@ -155,10 +156,12 @@ export interface DemoCrewSim {
 export function usePersonPositions(incidentId: string | null, enabled: boolean, demo?: DemoCrewSim): PersonPositionsApi {
   const [people, setPeople] = useState<LivePerson[]>([])
   const [error, setError] = useState<string | null>(null)
-  // The clock the entities are built at. Advanced from two callbacks — never from an effect body
+  // The clock the entities are built at – the server-aligned one (lib/serverClock), the same the
+  // ages in the dot's details tick on (lib/minuteClock), so the dot never dims while its details
+  // still call the fix fresh (review of #896). Advanced from two callbacks — never from an effect body
   // (the cascading-render pattern this app has already paid a battery bug for): every poll that
   // brings data, and the moment a fix turns stale (below), so the dot dims on time.
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(() => serverNow())
   const lastSig = useRef<string>('')
 
   // On the demo the same layer is fed by a local simulation instead of the backend (which
@@ -181,9 +184,9 @@ export function usePersonPositions(incidentId: string | null, enabled: boolean, 
     const publish = () => {
       setPeople(walkers.current.map((w) => ({
         personId: w.personId, displayName: w.displayName, coord: w.coord,
-        at: Date.now(), accuracyM: 8,
+        at: serverNow(), accuracyM: 8,
       })))
-      setNow(Date.now())
+      setNow(serverNow())
     }
     publish()
     const id = window.setInterval(() => {
@@ -236,7 +239,7 @@ export function usePersonPositions(incidentId: string | null, enabled: boolean, 
         // A poll that changed nothing must NOT touch the clock: a parked crew reports the
         // same coordinates every 15 s, and re-dating them would re-render the whole map
         // overlay tree for a minute counter nobody is watching.
-        setNow(Date.now())
+        setNow(serverNow())
       }
       setError(null)
     },
@@ -250,7 +253,7 @@ export function usePersonPositions(incidentId: string | null, enabled: boolean, 
   useEffect(() => {
     const next = Math.min(...people.map((p) => p.at + PERSON_STALE_AFTER_MS).filter((t) => t >= now))
     if (!Number.isFinite(next)) return
-    const id = window.setTimeout(() => setNow(Date.now()), next - now + 1)
+    const id = window.setTimeout(() => setNow(serverNow()), next - now + 1)
     return () => window.clearTimeout(id)
   }, [people, now])
 
