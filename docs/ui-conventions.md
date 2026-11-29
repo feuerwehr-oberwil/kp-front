@@ -943,14 +943,17 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     `<Button>` trigger (`.ip-btn`), the admin's ⋯ – it outranks a filter's ON fill until the menu
     closes. A head menu trigger carries **no ▾** (owner pick, HEADS.11): the open look is how it
     says it opened a menu; glyph + word say what it is. The ink pill (`--here-fill`) is «where you are» only. The tool docks' ⓘ (DockInfo) rests bare like the dock's other tiles (the colour table).
-    (7) **No hits**: one line, `.no-hits` (13/500 `--ink-faint`, centred, 20px pad, never italic),
+    (7) **No hits**: one line, `.no-hits` (14/500 `--ink-faint`, centred, 24px pad, never italic),
     worded `copy.noHits` «Keine Treffer für «{q}».» while there IS a query – the Verlauf too, never
     a big `EmptyState` for a search. While only a FILTER narrows the list (no query), the line is
     `copy.filterNoHits` «Keine Einträge in dieser Auswahl.» – never «Keine Treffer für «».» (duck
     sweep LISTS.4, 17.11.2026); its way out is the «Gefiltert: …» strip right above it (9), the
     Verlauf adds «"Alle zeigen" hebt den Filter auf.». A noun of its own only where it helps
     («Kein Trupp gefunden»); one catalogue, one noun («Kein Objekt gefunden.» on the Karte and in
-    the PlanPicker). An EMPTY list (nothing there yet, no query, no filter) is `EmptyState`.
+    the PlanPicker). An EMPTY list (nothing there yet, no query, no filter) is `EmptyState`. Where a
+    whole `EmptyState` would out-shout its place – a section of a board, a menu, a table with its empty
+    row – the empty list is ONE line in the same voice, 14/500 `--ink-faint`, placed by its context
+    (Atemschutz · `.sectEmpty`, `.ip-menu-empty`, TafelPendenzen · `.empty`); never `--ink-dim`.
     (8) **Fold**: every disclosure — a `<details>`, an accordion head, a notice that folds —
     carries the global `<Icon id="chevron-down" className="chev" />`, turned by `aria-expanded` /
     `details[open]` (02-base). Never an up/down icon swap, never a text ▸, never the UA marker

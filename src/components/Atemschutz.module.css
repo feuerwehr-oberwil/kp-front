@@ -171,7 +171,9 @@
 /* …and the wide grid under the same heads (AtemschutzView · `gridGrouped`, «Dringlichkeit» /
    «Auftrag»): each section is one wrapper (head + grid), the same 24px between them. */
 .stateBoard > :where(:not(:first-child)) { margin-top: var(--sp-5); } /* = `* + *` – styles/selectorCost.test.ts */
-.sectEmpty { margin: 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); }
+/* a section with nothing in it: the one «nothing here» voice, 14/500 in --ink-faint (13-incident ·
+   .no-hits, EmptyState's line) – placed under its head, not centred */
+.sectEmpty { margin: 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-faint); }
 
 
 /* --- monitoring card --- */

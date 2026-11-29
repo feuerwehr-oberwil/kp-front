@@ -830,7 +830,10 @@
 
 /* ── «no hits» (29.09.2026 · sweep C8) — one line, one look, for every search that came back
    empty: «Keine Treffer für «{q}».» (`copy.noHits`), or a noun where the noun helps («Kein Trupp
-   gefunden»). It had six recipes, one of them the app's only italic line — read as a quote. */
+   gefunden»). It had six recipes, one of them the app's only italic line — read as a quote.
+   Its voice, 14/500 in --ink-faint, is THE «nothing here» voice: EmptyState's line
+   (`.empty-state-sub`) and a one-line empty inside a list, menu or section (`.ip-menu-empty`,
+   Atemschutz · `.sectEmpty`, TafelPendenzen · `.empty`) wear it too, placed where they stand. */
 .no-hits { margin: 0; padding: 24px 12px; text-align: center; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink-faint);
   font-style: normal; overflow-wrap: anywhere; list-style: none; }
 /* (its way out while only a filter narrows the list is the «Gefiltert: … · Alle zeigen» strip right
