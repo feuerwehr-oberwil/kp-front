@@ -5,6 +5,7 @@ import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { cx } from '../lib/cx'
 import { DockInfo } from './DockInfo'
+import { InfoToggle } from './InfoToggle'
 import { LONG_PRESS_MS, useLongPress } from '../lib/useLongPress'
 import { HoldChargeRing } from './HoldTargets'
 import { useIsPhone } from '../lib/useIsPhone'
@@ -107,10 +108,8 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
     const el = dockRef.current
     return el ? attachMenuSlide(el, `.${s.north},.${s.go},.${s.save}`) : undefined
   }, [dockRef])
-  const helpBtn = (
-    <button type="button" className={cx(s.mini, help && s.miniOn)} aria-label={hint} title={hint}
-      aria-expanded={help} onClick={() => setHelp((v) => !v)}><Icon id="info" /></button>
-  )
+  // THE ⓘ (InfoToggle): 36px to the eye, 44px to the finger, the blue wash while open
+  const helpBtn = <InfoToggle open={help} onToggle={() => setHelp((v) => !v)} label={hint} className={s.info} />
 
   // No visible scrim — the dock sits over the map like the measure/draw ToolDock. A tap or a drag
   // beside it only CLOSES it (lib/overlays/layer, owner call 2, 17.11.2026 – on every width; the
