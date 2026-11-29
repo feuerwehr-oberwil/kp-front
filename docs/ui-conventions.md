@@ -125,7 +125,8 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   edge (`.de-act` places it; owner, button sweep SHEETS.6, 17.11.2026 – it was an unframed 12.5 row
   that read as a label) – never toggle chrome, because it has no state to be in. «Lösen» is the
   neutral framed `unlink` + word wherever a bond is cut (SHEETS.3): a detach can be taken back, so
-  it is never a red word and never an ✕. Rows are
+  it is never a red word and never an ✕ – the map's line-end chip «Verbindung lösen» (Lage and Plan,
+  `.line-detach-chip`) wears the same `unlink` glyph (UX pattern sweep, 29.11.2026). Rows are
   grouped in `.de-group`, and since 18.09.2026 a group boundary is SPACING: a hairline is drawn
   ONLY above a group that opens a NAMED section («Messung», «Verbindungen» — matched on the
   `.de-group-toggle`/`.de-conn-title` it starts with), because four or five rules stacked down a
@@ -919,7 +920,15 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     field, the Rapport's fields were 400, the QR-Bogen's and the time field's edge was the white
     `--glass-line`). A variant changes only its layout (the address field's action pair, a textarea's
     inset), never the box or the type. In a map panel the field is the panel's recessed grey
-    (`--fill-soft`, one `--border` edge – `.kv-val`, `.de-input`, the note fields). A **pick field**
+    (`--fill-soft`, one `--border` edge – `.kv-val`, `.de-input`, the note fields). **Every one-line
+    typed field is `ClearableInput`** and shows THE field ✕ while it holds text (UX pattern sweep,
+    29.11.2026, owner: «users can always expect the same»): the Trupp's Ziel, the Rapport's and the
+    QR-Bogen's lines (`capture/DraftField`), a Linie's «Text» and «Marker», an Abschnitt's «Auftrag»,
+    a symbol's text rows, the device name. It is safe everywhere – a live field's edit is one ↶ step,
+    a Speichern sheet has «Abbrechen». A field that commits when it is LEFT passes `onCommit`: a ✕
+    beside the unfocused field commits the empty value at once, inside the focused one it only
+    empties and the blur commits. In a map panel it keeps the panel's grey (`className`). A
+    textarea has no ✕ (prose, not a value to retype); a number has the Stepper's reset. A **pick field**
     (tap to pick from a list) is THE pick field, `.combo-pick` (06-contextpanel): `Combo`,
     `PersonField` and the Linien-Editor's Menu triggers – the typed field's box and type (in a map
     panel the panel's grey and its 14px value type, the text running on to the ▾ glyph while no ✕
@@ -1000,6 +1009,11 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     own CLOSE ✕ stands beside the field and ends the search (the TruppFinder), the field drops
     its inner ✕ — `noClear`, a prop, never CSS hiding; Escape still
     closes. The Palette keeps both: its ✕ closes the whole «+» chooser, clearing only the query.
+    **Escape is two steps in every search** (UX pattern sweep, 29.11.2026 – the Verlauf's own copy
+    went into the field): with text it empties the field and goes no further; on an empty field it
+    leaves the field and travels on, so the sheet or layer around it closes. A `noClear` search
+    closes on the first Escape and keeps its query; a caller that takes the key itself
+    (`preventDefault`) keeps it.
     Never a bare native `type=search`, never a framed white box, never a ruled band.
     What it FINDS is one rule too (duck sweep LISTS.3, 17.11.2026): every list search matches
     through `lib/search` (`searchQuery` + `matchesQuery` / `matchesAnyQuery`) – umlauts fold both

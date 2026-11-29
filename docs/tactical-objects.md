@@ -164,7 +164,8 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   (`lib/objectDone`). There is no «Auf {plan} zeigen» / «Auf Karte zeigen» door any more: every
   object is drawn on the Karte and on its linked plans alike, so the door showed the same thing
   again. And no «+ Feld»: a symbol's rows are its preset; a free row an older Einsatz carries still
-  renders with its editable key and ✕, but nothing adds a new one – a remark goes into Notizen.
+  renders with its editable key and its row-end bin, but nothing adds a new one – a remark goes into
+  Notizen. (A ✕ only ever closes or empties: the value's own field ✕ empties it, ClearableInput.)
 - **A new line starts from the plain default, always** (`useMapDrawing · DRAW_DEFAULTS`,
   `usePlanDraft · INK_DEFAULTS`, 23.10.2026): the surface's colour, width, solid, no marker, no
   arrowhead – whatever the last line was edited to. Until then the DrawEditor wrote every style

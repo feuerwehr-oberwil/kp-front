@@ -179,7 +179,7 @@
 .line-detach-chip { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
   border: 3px solid var(--red); background: var(--surface); color: var(--red-strong);
   box-shadow: var(--e1); cursor: pointer; }
-/* the geometrically-centred close glyph — a text "×" sits off-centre by its font metrics */
+/* the unlink glyph (the editor's «Lösen»), an Icon – geometrically centred, as no text glyph is */
 .line-detach-chip .i { width: 20px; height: 20px; stroke-width: 2.6; vertical-align: baseline; }
 /* press = the house ink wash (02-base.css); nothing moves */
 .line-detach-chip:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }

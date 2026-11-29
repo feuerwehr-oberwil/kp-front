@@ -46,8 +46,8 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
   exception below);
   «Marker und Spur entfernen», «Spur entfernen» (marker, chip, Geister-Spur); a Teilstück's «E»
   letting its lines go; a saved Ansicht; a Tafel page or row; a Geschoss; a Gebäude replaced; the
-  Passung's points and «Referenz zurücksetzen» on an Einsatz's own binding; a Leitung end's ✕
-  «Verbindung lösen» (Lage and Plan), a symbol's free field ✕, a Rapport Partnerorganisation's
+  Passung's points and «Referenz zurücksetzen» on an Einsatz's own binding; a Leitung end's unlink
+  chip «Verbindung lösen» (Lage and Plan), a symbol's free field (its row-end bin), a Rapport Partnerorganisation's
   bin, a Beilage, a Mittel line, a Trupp, a Zeitplan shift or band, an Anwesenheits-Block. Outside
   the timeline a removal keeps its confirm-with-undo toast with its own inverse, because it is the
   only way back: a cleared transcript section and a retracted Verlauf row (append-only patches),

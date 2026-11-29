@@ -91,7 +91,7 @@ export function countControls(src: string): Counts {
 const BASELINE: Record<string, Counts> = {
   'src/capture/BeilagenSection.tsx': { field: 1 },
   'src/capture/CaptureApp.tsx': { row: 2 },
-  'src/capture/DraftField.tsx': { field: 2 },
+  'src/capture/DraftField.tsx': { field: 1 },
   'src/capture/MaterialSection.tsx': { pressed: 1, ipBtn: 1 },
   'src/capture/PartnerSection.tsx': { field: 3 },
   'src/capture/PersonenSection.tsx': { pressed: 1 },
@@ -103,8 +103,8 @@ const BASELINE: Record<string, Counts> = {
   'src/components/ClearableInput.tsx': { field: 1 },
   'src/components/ComboMenu.tsx': { pressed: 1 },
   // +1 pressed (31.10.2026): the foot's «Erledigt» toggle – an action tile pressed in place, not a choice
-  'src/components/ContextPanel.tsx': { pressed: 2, row: 1, field: 4 },
-  'src/components/DrawEditor.tsx': { row: 2, field: 3 },
+  'src/components/ContextPanel.tsx': { pressed: 2, row: 1, field: 3 },
+  'src/components/DrawEditor.tsx': { row: 2 },
   'src/components/ErrorBoundary.tsx': { ipBtn: 4 },
   'src/components/GeorefMode.tsx': { pressed: 1 },
   'src/components/GeorefTransfer.tsx': { row: 1, disabledPrimary: 1 },

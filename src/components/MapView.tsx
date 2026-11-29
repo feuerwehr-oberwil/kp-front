@@ -2078,7 +2078,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         )
       })}
 
-      {/* explicit detach: a × chip beside a connected endpoint of the selected line. Dragging the node
+      {/* explicit detach: the unlink chip beside a connected endpoint of the selected line (the
+          editor's «Lösen» glyph – a ✕ only ever closes or empties). Dragging the node
           only moves/re-targets (never severs), so this is how a connection is broken on-canvas.
           Not on a SHORT line (B2·49): there it is the editor's «Lösen» in its «Enden» row. */}
       {editDraw && editDraw.kind === 'line' && onDrawingAttachment && !endpointDrag && !editShort && (['start', 'end'] as const).map((ep) => {
@@ -2098,7 +2099,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           <Marker key={`detach-${ep}`} longitude={pt[0]} latitude={pt[1]} anchor="center" offset={[18, -18]} style={handleZ}>
             <span className="line-detach-chip" role="button" title={appConfig.copy.drawingEditor.detachConnection} aria-label={appConfig.copy.drawingEditor.detachConnection}
               onPointerDown={(ev) => ev.stopPropagation()}
-              onClick={(ev) => { ev.stopPropagation(); onDrawingAttachment(editDraw.id, ep, undefined, detachAt()) }}><Icon id="close" /></span>
+              onClick={(ev) => { ev.stopPropagation(); onDrawingAttachment(editDraw.id, ep, undefined, detachAt()) }}><Icon id="unlink" /></span>
           </Marker>
         )
       })}
