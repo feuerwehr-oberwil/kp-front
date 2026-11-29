@@ -573,7 +573,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
   z-index: var(--z-topbar); display: grid; gap: var(--sp-2); padding: var(--sp-3);
   background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-bar); box-shadow: var(--e4); }
 .alarmCardPhone { top: calc(88px + env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; max-width: none; }
-.alarmEyebrow { composes: eyebrow from global; color: var(--ink-dim); }
+.alarmEyebrow { composes: eyebrow from global; } /* THE eyebrow, its ink too (it was --ink-dim, for no stated reason) */
 .alarmHead { margin: 0; font: var(--fw-bold) var(--fs-3)/1.25 var(--body); color: var(--ink); }
 .alarmHeadRed { color: var(--red-strong); }
 .alarmActs { display: flex; gap: var(--sp-2); justify-content: flex-end; flex-wrap: wrap; }

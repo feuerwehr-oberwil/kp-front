@@ -92,7 +92,7 @@ export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAd
       <div className={s.fields}>
         {showHose && (
           <div className="field"><span>{R.hoseDiameter}</span>
-            {readOnly ? <b>{R.hoseLabels[input.hose]}</b> : (
+            {readOnly ? <b className="kv-figure">{R.hoseLabels[input.hose]}</b> : (
               <Segmented ariaLabel={R.hoseDiameter} value={input.hose} onChange={(hose) => ctrl.set({ hose })}
                 options={RELAY_HOSE_SIZES.map((h) => ({ value: h, label: hoseLabels[h] }))} />
             )}
@@ -100,7 +100,7 @@ export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAd
         )}
         {/* the presets, and the menu's own row to type any other amount (Combo · allowCustom) */}
         <div className="field"><span>{R.flow}</span>
-          {readOnly ? <b>{flowText(input.flow)}</b> : (
+          {readOnly ? <b className="kv-figure">{flowText(input.flow)}</b> : (
             <Combo value={flowText(input.flow)} options={RELAY.flows.map(flowText)} placeholder={R.flowUnit}
               searchPlaceholder={R.flowSearch} allowCustom clearable={false}
               onChange={(v) => { const flow = parseFlow(v); if (flow != null) ctrl.set({ flow }) }} />

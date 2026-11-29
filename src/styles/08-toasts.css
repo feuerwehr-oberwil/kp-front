@@ -590,10 +590,11 @@
 .confirm-list-btn:has(.confirm-list-sub) { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
 .confirm-list-done { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green); }
 /* …and the consequence AFTER them, where it reads as the answer to the list rather than as
-   more of the same sentence */
-.confirm-note { margin: 0 0 var(--sp-4); font: var(--fw-medium) var(--fs-1)/1.45 var(--body); color: var(--ink-faint); }
-/* the one consequence that must be read: its own line above the note, in ink (FLOW.5) */
-.confirm-note-lead { margin-bottom: var(--sp-2); color: var(--ink); }
+   more of the same sentence – in THE hint voice (13-incident · `.ip-hint` list; it was --ink-faint), this keeps its place */
+.confirm-note { margin: 0 0 var(--sp-4); }
+/* the one consequence that must be read: its own line above the note, in ink (FLOW.5). Two
+   classes: the hint voice's colour loads later, in 13-incident */
+.confirm-note.confirm-note-lead { margin-bottom: var(--sp-2); color: var(--ink); }
 /* WHAT the ask acts on, right above the buttons (ConfirmSpec.subject, LISTS.11): the Einsatz by
    name and Zeit Alarmierung, ink on the soft fill so it reads as the thing, not as a note */
 .confirm-subject { flex: none; margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl);

@@ -1095,7 +1095,7 @@ button[data-folded]:not([data-fold-beside]):has(> :is(svg, .print-send-main):not
    (The rule once did not exist at all: the Gast dialog's hint fell through to the UA's 16px ink.) */
 .ip-hint,
 .ip-note, .esh-lede, .az-head-detail .az-hd-hint, .kf-panel-hint, .jc-import-hint, .ig-native-hint,
-.ig-note, .draw-editor .de-hint, .fb-tech-note { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.ig-note, .draw-editor .de-hint, .fb-tech-note, .confirm-note { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 .ip-hint { margin: 0; }
 
 /* Shared empty state for destination surfaces (intake pool, Verlauf): icon + headline +
@@ -2497,7 +2497,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    (on the 4/8 grid since 08.10.2026; it was 18 and 10). */
 .ip-emptyapp-brand { gap: 16px; padding-bottom: 16px; margin-bottom: 16px;
   border-bottom: 1px solid var(--glass-edge); }
-.ip-emptyapp-brand .login-sub { font-family: var(--body); font-size: var(--fs-1); font-weight: var(--fw-medium); color: var(--ink-dim); letter-spacing: 0; }
+.ip-emptyapp-brand .login-sub { font-size: var(--fs-1); font-weight: var(--fw-medium); color: var(--ink-dim); letter-spacing: 0; }
 /* the card carries no <h1> since the «Kein offener Einsatz» dead-end was replaced by the
    launcher — the brand block IS the heading. The paragraph rule stays for FeedbackPrompt's copy. */
 .ip-emptyapp-card p { margin: 0 0 16px; max-width: 34ch; color: var(--ink-dim); font: var(--fw-medium) var(--fs-2) var(--body); line-height: 1.45; }
