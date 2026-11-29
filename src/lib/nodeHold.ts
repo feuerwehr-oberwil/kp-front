@@ -52,7 +52,11 @@ export interface NodeHoldArmed {
   progress: number
 }
 
-export function useNodeHold() {
+/** `scope`: what the held nodes belong to (MapView: the Messen path and the draft). A live hold
+ *  ends when it changes – the handle it started on is gone, and its callback, made at press time,
+ *  would delete a point of a path that is no longer being edited (Messen keeps its path after Esc,
+ *  UX sweep 29.11.2026 #10). */
+export function useNodeHold(scope?: string) {
   const [armed, setArmed] = useState<NodeHoldArmed | null>(null)
   const st = useRef<{
     key: string
@@ -77,7 +81,7 @@ export function useNodeHold() {
     setArmed(null)
   }, [])
 
-  useEffect(() => cancel, [cancel])
+  useEffect(() => cancel, [cancel, scope])
 
   /**
    * Spread the result on a handle's `onPointerDown`. One hook instance serves a whole list of

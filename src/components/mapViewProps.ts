@@ -50,6 +50,8 @@ export interface MapViewBaseProps {
   /** ONCE per MapView: the incident is framed and the first view has drawn everything it asked
    *  for (tiles and sources loaded or failed). The opening cover lifts on it (lib/bootCover). */
   onSettled?: () => void
+  /** the map is covered and sits out renders (MapStage · FreezableMapView): a node hold ends */
+  offScreen?: boolean
   /** measurement readouts pinned to the live measure path */
   measureLabels?: { coord: LngLat; text: string; strong?: boolean }[]
   /** draggable measurement vertices + the path kind they form (line / area) */
