@@ -131,7 +131,8 @@ interface Props {
   onDashed: (dashed: boolean) => void
   /** live, per keystroke — silent (see useMapDrawing · patchDrawingLabelLive) */
   onLabel: (label: string) => void
-  /** blur/Enter: the one Verlauf row and the one undo step for the whole edit */
+  /** blur/Enter, or the editor going mid-word: the one Verlauf row and the one undo step for the
+   *  whole edit */
   onLabelCommit?: (label: string) => void
   onMarker: (marker: string) => void
   onArrow: (arrow: boolean) => void
@@ -295,6 +296,12 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
     onAbschnittAuftrag?.(v || undefined)
   }
   useCommitDraftOnUnmount(() => { if (auftragEl.current) commitAuftrag(auftragEl.current.value.trim()) })
+  // …and the label typed since its last commit. Its keys are a draft now, not the stored label
+  // (lib/liveText), so the sheet going without a blur – a swipe, another selection – must
+  // commit it, or the text dies with the field. `null` once committed: the blur, then this.
+  const labelTyped = useRef<string | null>(null)
+  const commitLabel = (v: string) => { labelTyped.current = null; onLabelCommit?.(v) }
+  useCommitDraftOnUnmount(() => { if (labelTyped.current !== null) commitLabel(labelTyped.current) })
   const color = drawing.color ?? DEFAULT_INK
   const dashed = !!drawing.dashed
   const isCircle = drawing.kind === 'circle'
@@ -638,10 +645,10 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
             <div className="de-row"><span>{appConfig.copy.drawingEditor.label}</span>
               <input className="de-input" value={drawing.label ?? ''}
                 placeholder={isArea ? appConfig.copy.drawingEditor.areaLabelPlaceholder : appConfig.copy.drawingEditor.labelPlaceholder}
-                onChange={(e) => onLabel(e.target.value)}
+                onChange={(e) => { labelTyped.current = e.target.value; onLabel(e.target.value) }}
                 // ⚠️ the Verlauf row is written HERE, not on every keystroke: naming a Fläche
                 // «Sicherung» used to leave eleven rows, one per letter (see useMapDrawing).
-                onBlur={(e) => onLabelCommit?.(e.target.value)}
+                onBlur={(e) => commitLabel(e.target.value)}
                 {...ONE_LINE} />
             </div>
             {isLine && (

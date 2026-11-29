@@ -1109,3 +1109,78 @@ describe('(m) a read-only session writes nothing', () => {
     await settle(100)
   })
 })
+
+/* (t) Typing on the Karte writes the workspace once (lib/liveText, perf sweep 29.11.2026): a key
+   is a draft the one marker / label reads, and the field's end is the one write. The MapView
+   stand-in renders with the workspace, so its render count is the workspace's. */
+describe('(t) typing a Notiz or a Linie label writes the workspace once, at its end', () => {
+  const note = { id: 'a', kind: 'note', coord: [7.6, 47.5], label: 'Alt' } as Entity
+  const line = { id: 'l1', kind: 'line', coords: [[7.6, 47.5], [7.61, 47.51]], color: '#1f6feb', width: 4 } as unknown as import('./types').Drawing
+  type NoteMap = { onNoteEdit: (id: string) => void; onNoteText: (id: string, v: string) => void; onNoteCommit: (id: string, v: string) => void; onNotePanel: (id: string) => void; onSelectDrawing: (id: string) => void }
+  const map = () => lastMap() as unknown as NoteMap
+  const text = 'Wasser ab'
+  /** ten keys, one letter more each, as a field hands them out */
+  const tenKeys = (key: (v: string) => void) => { for (let i = 1; i <= 10; i++) key(`${text} 1`.slice(0, i)) }
+  const typed = `${text} 1`.slice(0, 10)
+  const start = () => mount({ workspace: { entities: [truck, note], drawings: [line] } as unknown as Saved })
+
+  it('the editor on the map: 10 keys render the workspace 0 times, the end writes the text', async () => {
+    await start()
+    act(() => map().onNoteEdit('a'))
+    await settle()
+    const before = rec.map.length
+    tenKeys((v) => act(() => map().onNoteText('a', v)))
+    expect(rec.map.length - before).toBe(0)
+    act(() => map().onNoteCommit('a', typed))
+    await settle()
+    expect(lastMap().entities.find((e) => e.id === 'a')?.label).toBe(typed)
+  })
+
+  it('the Notiz panel: 10 keys render the workspace 0 times, the blur writes the text as one ↶ step', async () => {
+    await start()
+    act(() => { lastMap().onSelect(note); map().onNotePanel('a') })
+    await settle()
+    const field = document.querySelector<HTMLTextAreaElement>('.ctx-note-input')!
+    act(() => { field.focus() })
+    const before = rec.map.length
+    tenKeys((v) => fireEvent.change(field, { target: { value: v } }))
+    expect(rec.map.length - before).toBe(0)
+    act(() => { field.blur() })
+    await settle()
+    expect(lastMap().entities.find((e) => e.id === 'a')?.label).toBe(typed)
+    fireEvent.click(screen.getAllByRole('button').find((b) => (b.getAttribute('aria-label') ?? '').startsWith(appConfig.copy.undo))!)
+    await settle()
+    expect(lastMap().entities.find((e) => e.id === 'a')?.label).toBe('Alt')
+  })
+
+  it('a Linie label: 10 keys render the workspace 0 times, the blur writes the label', async () => {
+    await start()
+    act(() => map().onSelectDrawing('l1'))
+    await settle()
+    const field = document.querySelector<HTMLInputElement>('.de-input')!
+    act(() => { field.focus() })
+    const before = rec.map.length
+    tenKeys((v) => fireEvent.change(field, { target: { value: v } }))
+    expect(rec.map.length - before).toBe(0)
+    expect(field.value).toBe(typed)
+    act(() => { field.blur() })
+    await settle()
+    expect(lastMap().drawings.find((d) => d.id === 'l1')?.label).toBe(typed)
+  })
+
+  it('the app going away mid-word: the text is saved before the sync sends its keepalive', async () => {
+    const order: string[] = []
+    const save = vi.spyOn(WorkspaceSync.prototype, 'save')
+    const keepalive = vi.spyOn(WorkspaceSync.prototype, 'flushKeepalive').mockImplementation(() => {
+      order.push(`keepalive ${lastMap().entities.find((e) => e.id === 'a')?.label}`)
+    })
+    await start()
+    act(() => map().onNoteEdit('a'))
+    tenKeys((v) => act(() => map().onNoteText('a', v)))
+    // from here on a save is only counted: it is the save effect's call that has to come first
+    save.mockImplementation(() => { order.push('save') })
+    act(() => { window.dispatchEvent(new PageTransitionEvent('pagehide')) })
+    expect(order).toEqual(['save', `keepalive ${typed}`])
+    save.mockRestore(); keepalive.mockRestore()
+  })
+})

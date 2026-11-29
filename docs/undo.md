@@ -120,6 +120,12 @@ fold windows — the Rapport's typing burst (`lastReportStep`), the Bildlegende
 step the merge took: the store's sheet-step token (`useObjectStore · rebaseObjects`) and the
 Whiteboard's first-movement checkpoint (`useBoardDoc · set`) each lay a fresh step at the
 gesture's next sample.
+A Notiz's text and a Linie's label are typed as a **draft**, not a write per key (29.11.2026, perf:
+a key rendered the whole workspace). On the Karte (`lib/liveText`) the store writes the draft
+before it takes, folds or steps any step (`useObjectStore` · its writers), so a ↶ while typing, or
+a drag in the middle of a word, meets the document exactly as when every key was written; on the
+Plan the board's history reads the sheet with the draft laid on (`Whiteboard · textShown`). The
+field's end is the one write, and the app going to the background writes it too.
 - ⚠️ **A remote merge drops only the steps it INVALIDATED** (25.09.2026, `lib/undoKeys`,
   `UndoTimeline.rebase`) — this REVERSES the 08.09. rule that dropped the whole timeline on
   every hydrate, which with three devices greyed ↶ out within ~2 s of any save anywhere.

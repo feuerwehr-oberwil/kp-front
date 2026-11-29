@@ -73,6 +73,7 @@ import { oneFingerZoom, setMapOneFingerZoom } from '../lib/tapDragZoom'
 import { useFreshPoint } from '../lib/useFreshPoint'
 import { setLiveBearing, useLiveBearing } from '../lib/liveBearing'
 import { clearLiveGeometry, showLiveGeometry, useLiveDrawing, useLiveDrawings, useLiveEntities, useLivePath } from '../lib/liveGeometry'
+import { useTypedDrawing, useTypedDrawings } from '../lib/liveText'
 import { measureLabels as measureLabelsOf } from '../lib/useMeasure'
 import { dismissRelayBubble } from '../lib/useRelay'
 import { LABEL_ABOVE, measureLabelPlacement } from '../lib/measureLabelPlace'
@@ -341,8 +342,10 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false } = props
   // the drawings and entities as STORED, with the geometry a gesture is dragging merged in (lib/liveGeometry):
   // a drag writes the store once, on release, and everything below follows the finger from here
-  const storedDrawings = useLiveDrawings(writtenDrawings)
-  const selectedDrawing = useLiveDrawing(writtenSelectedDrawing)
+  // …and a label being typed (lib/liveText): it is drawn, and its label pass runs, per key as
+  // before – the keys no longer write the workspace (the marker reads its own Notiz text)
+  const storedDrawings = useTypedDrawings(useLiveDrawings(writtenDrawings))
+  const selectedDrawing = useTypedDrawing(useLiveDrawing(writtenSelectedDrawing))
   const entities = useLiveEntities(writtenEntities)
   // …and the line being drawn and the Messen Strecke, with a node being dragged (dragPathNode)
   const draft = useLivePath('draft', writtenDraft)

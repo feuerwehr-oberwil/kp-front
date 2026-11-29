@@ -14,6 +14,7 @@ import { askOpenDraft, draftActive as isDraftActive, finishKind, releaseDraft } 
 import { onSiteCoords, revertCoords } from './gpsReturn'
 import { GRUNDRISS_STYLE, wallRolePatch, wallRoleWire } from './grundriss'
 import { clearLiveGeometry, patchDoc, showLiveGeometry } from './liveGeometry'
+import { landTyped, showTyped } from './liveText'
 
 /** The style every new line / Fläche is born with – never the last edited line's
  *  (3am sweep §2, 23.10.2026). The Plan's inks use the same rule (usePlanDraft · INK_DEFAULTS). */
@@ -260,8 +261,9 @@ export function useMapDrawing(deps: MapDrawingDeps) {
    * ⚠️ Every keystroke used to go through `patchDrawing`, so naming a Fläche «Sicherung» wrote
    * eleven Verlauf rows: «Zeichnung «S»», «Zeichnung «Si»», «Zeichnung «Sic»» … The record is read
    * afterwards by somebody looking for what happened, and a name being typed is not something that
-   * happened. Same shape as the Notiz and the Einsatz title (IncidentWorkspace · noteTextLive):
-   * stream into the doc, snapshot once for undo, and let `commitDrawingLabel` write the one row.
+   * happened. Same shape as the Notiz (IncidentWorkspace · noteTextLive): snapshot once for undo,
+   * SHOW each key (lib/liveText – a write per key rendered the whole workspace, KP phone 29.11.2026)
+   * and let `commitDrawingLabel` write the label and the one row.
    */
   const labelLive = useRef<{ id: string; before: string } | null>(null)
   const patchDrawingLabelLive = (id: string, label: string) => {
@@ -271,15 +273,18 @@ export function useMapDrawing(deps: MapDrawingDeps) {
       labelLive.current = { id, before: before?.label ?? '' }
       beginDrag()
     }
-    setDocRaw((d) => ({ ...d, drawings: d.drawings.map((dr) => (dr.id === id ? { ...dr, label } : dr)) }))
+    showTyped({ of: 'drawing', id, patch: { label } })
   }
   /** …and the one row + one audit event, on blur. Compares against the label as it stood when the
    *  session started, so «Sicherung» typed over «Sammelplatz» reads as the one change it was. */
   const commitDrawingLabel = (id: string, label: string) => {
-    if (tacticalLocked) { labelLive.current = null; return }
+    // (a lock that came mid-word keeps what was typed before it, as when each key was written)
+    if (tacticalLocked) { landTyped(); labelLive.current = null; return }
     const live = labelLive.current
     labelLive.current = null
     if (!live || live.id !== id) { patchDrawingById(id, { label }); return }
+    // the typed label is a draft until now: written first, inside the step the session opened
+    landTyped()
     endDrag()
     noteDrawingLabel({ ...(drawings.find((dr) => dr.id === id) as Drawing), label: live.before }, { label })
     emit('draw.edit', { id, patch: { label } })

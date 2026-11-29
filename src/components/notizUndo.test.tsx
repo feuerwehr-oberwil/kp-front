@@ -266,14 +266,15 @@ describe('a Notiz typed in the editor on the plan, which goes without a blur', (
     expect(noteEdits()).toEqual([])
   })
 
-  // a Notiz the Karte lends to the sheet: its ↶ is the Karte's, which hands the sheet the old text
-  // back from outside (no board onRestore)
+  // a Notiz the Karte lends to the sheet: its ↶ is the Karte's, which hands the sheet an older text
+  // back from outside (no board onRestore). The typed keys are the sheet's draft, never the store's
+  // (Whiteboard · textShown), so that ↶ steps over the Karte's last edit of the Notiz.
   it('the Karte’s ↶ gives a projected Notiz its old text back while it is typed: ✓ writes no row', () => {
     const start: BoardAnno[] = [{ ...vehicle, ...at }, { id: 'n1', kind: 'text', x: 0.3, y: 0.3, floor: 0, text: 'Alt' }]
     const { noteEdits, drive } = mount(start)
     fireEvent.doubleClick(screen.getByText('Alt'))
     typeOnSheet('Wasser ab 14:20')
-    act(() => drive().setAnnos(start))
+    act(() => drive().setAnnos(start.map((a) => (a.id === 'n1' ? { ...a, text: 'Älter' } : a))))
     done()
     expect(noteEdits()).toEqual([])
   })
@@ -514,5 +515,49 @@ describe('a Notiz typed in its panel on the plan writes its Verlauf row', () => 
     act(() => { blurNote(); timeline.undo() })
     expect(note()).toBe('Alt')
     expect(rows()).toEqual([written('Wasser ab 14:20')])
+  })
+})
+
+/* Typing a Notiz on the Plan writes the sheet once, at its end (Whiteboard · textShown, perf sweep
+   29.11.2026): a write per key rendered the whole workspace above the board. */
+describe('a Notiz typed on the Plan writes the sheet once', () => {
+  const at = { x: 0.5, y: 0.5, floor: 0 }
+  const start: BoardAnno[] = [{ ...vehicle, ...at }, { id: 'n1', kind: 'text', x: 0.3, y: 0.3, floor: 0, text: 'Alt' }]
+  const typed = 'Leitung B2'
+  const mount = () => {
+    const timeline = createUndoTimeline()
+    const writes: BoardAnno[][] = []
+    render(<PlanRig annos={start} timeline={timeline} seen={(a) => { writes.push(a) }} />)
+    const textOf = () => writes[writes.length - 1]?.find((a) => a.id === 'n1')?.text
+    return { timeline, writes, textOf }
+  }
+  /** ten keys, one letter more each */
+  const tenKeys = (key: (v: string) => void) => { for (let i = 1; i <= 10; i++) key(typed.slice(0, i)) }
+
+  it('in its panel: 10 keys write nothing, the close writes the text as one ↶ step', () => {
+    const { timeline, writes, textOf } = mount()
+    fireEvent.pointerDown(screen.getByText('Alt'), { pointerType: 'mouse', isPrimary: true })
+    const field = document.querySelector<HTMLTextAreaElement>('.ctx-note-input')!
+    act(() => { field.focus() })
+    tenKeys((v) => fireEvent.change(field, { target: { value: v } }))
+    expect(writes).toHaveLength(0)
+    // …while the sheet draws it under the finger
+    expect(screen.getAllByText(typed).length).toBeGreaterThan(0)
+    closeNote()
+    expect(writes).toHaveLength(1)
+    expect(textOf()).toBe(typed)
+    act(() => { timeline.undo() })
+    expect(textOf()).toBe('Alt')
+  })
+
+  it('in the editor on the sheet: 10 keys write nothing, ✓ writes the text', () => {
+    const { writes, textOf } = mount()
+    fireEvent.doubleClick(screen.getByText('Alt'))
+    tenKeys((v) => fireEvent.change(document.querySelector('.wb-text-input')!, { target: { value: v } }))
+    expect(writes).toHaveLength(0)
+    expect(document.querySelector<HTMLTextAreaElement>('.wb-text-input')!.value).toBe(typed)
+    fireEvent.pointerDown(screen.getByRole('button', { name: N.notes.done }))
+    expect(writes).toHaveLength(1)
+    expect(textOf()).toBe(typed)
   })
 })

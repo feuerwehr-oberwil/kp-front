@@ -34,6 +34,7 @@ import { gpsTwin, relabel } from '../lib/gpsTwin'
 import { gpsDeviceOf, vehicleTimeRows } from '../lib/vehicleTimes'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { useLiveDrawing, useLiveEntity } from '../lib/liveGeometry'
+import { useTypedDrawing } from '../lib/liveText'
 import type { Entity, LngLat, TimelineEvent, Trupp, Drawing, NoteSize, Person, LineEndpoint, LineAttachment, LayerDef, LayerId, CaptionMode, MapTool } from '../types'
 import type { WorkspaceMode } from './types'
 
@@ -152,7 +153,8 @@ export function MapDetailPanels({
 }: MapDetailPanelsProps) {
   // …with the geometry a Karte gesture is dragging (lib/liveGeometry): the drag writes the store
   // only on release, and the editors' Länge / Fläche follow the finger as they always did
-  const selectedDrawing = useLiveDrawing(writtenSelectedDrawing)
+  // (…and the label being typed into it, lib/liveText – its field shows the draft)
+  const selectedDrawing = useTypedDrawing(useLiveDrawing(writtenSelectedDrawing))
   const selected = useLiveEntity(writtenSelected)
   // the layer hydrants, fetched once a line is selected – for the editor's «Enden» row (B2·49)
   const { hydrants } = useHydrants(layers, selectedDrawing?.kind === 'line')

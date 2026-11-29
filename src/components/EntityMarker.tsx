@@ -31,6 +31,7 @@ import { symbolCaptionText, symbolOriginText, isMeasuredSymbol } from '../lib/sy
 import { softHyphenateText } from '../lib/symbolWrap'
 import { markerZ } from '../lib/labelPass'
 import { noteScale, noteWPx } from '../lib/notes'
+import { useTypedEntity } from '../lib/liveText'
 import { groundPxPerM, groundShapePx, shapeSizeM, SHAPE_DOT_BELOW_PX, symPx, isRotatableSym, isVehicleSym, TEAM_DOT_PX, TEAM_PILL_CAP_PX } from '../lib/mapView'
 import { dockRingPx, dockSlotOffset } from '../lib/docking'
 import type { MapMarkersProps } from './MapMarkers'
@@ -183,13 +184,16 @@ function turnsWithMap(e: Entity): boolean {
  *  MapMarkers hands it steady handlers (lib/useSteadyFns) and per-entity facts. `badge` is compared
  *  by its fields – MapView rebuilds the Leitung badges on every render. */
 export const EntityMarker = memo(function EntityMarker({
-  e, byName, selected, groupSelected, network, zoom, bearing: settledBearing, symMul, captionMode, nameSuppressed, capSuppressed,
+  e: written, byName, selected, groupSelected, network, zoom, bearing: settledBearing, symMul, captionMode, nameSuppressed, capSuppressed,
   readOnly, draggable, editingNote, project, unproject, spoke, dragging, grabbed, dockHost, dockSlot, markerRef, onPress,
   rotDown, rotMove, rotUp, shapeDown, shapeMove, shapeUp, focusNote, focusTeam, noteChange, noteBlur, noteKeyDown, noteDone, noteEnd,
   onSelect, onDeselect, onDelete, onRotate, onShapeTransform, onUnlockShape, onNoteEdit, trupps, onShowTrupp, onTeamTrupp, onTeamNewTrupp,
   onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, onToggleTrail, raus, tone, badge, trailShown, onTeamUnlink,
   onTeamUndock, renaming, onRenaming,
 }: EntityMarkerProps) {
+  // …with the text a field is typing into it (lib/liveText): a Notiz's keys wake this one
+  // marker, not the workspace, and its box follows the text as it always did
+  const e = useTypedEntity(written)
   // a ground-pinned glyph turns WITH a twisting finger, read frame by frame in this leaf alone –
   // the map's own bearing settles on release (lib/liveBearing · useLiveBearingIf); an upright one
   // is not rendered by a rotate frame at all

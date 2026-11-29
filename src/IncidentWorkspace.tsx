@@ -163,6 +163,7 @@ import { createEditSettle, entityEditChanges, entityLogName, noteTextRow, type E
 import type { PlanStepLink } from './lib/planStepLink'
 import { mittelLineCount } from './lib/mittel'
 import { autoNoteWPx } from './lib/notes'
+import { landTyped, showTyped, useTypedWriter } from './lib/liveText'
 import { photoUrlKey, setDevicePositionSource, withPhotoUrls } from './lib/photoGeo'
 import { useSessionRole, useWorkspaceFlags, viewOnlyReason } from './workspace/access'
 import { useOfflinePrefetch } from './workspace/useOfflinePrefetch'
@@ -1336,6 +1337,8 @@ export function IncidentWorkspace({
     // …only this Notiz's own: removing Notiz B (its panel) while A's editor still has the typing
     // leaves A's session to A's field
     if (!live || typing?.id !== id) return
+    // the typed text is a draft until now (lib/liveText): written first, so what follows reads it
+    landTyped()
     titleLiveRef.current = false
     noteTyping.current = null
     const note = liveViews().doc.entities.find((e) => e.id === id)
@@ -1347,8 +1350,10 @@ export function IncidentWorkspace({
     const line = row ? noteTextRow(typing.from, v) : null
     if (line) log('pen', line, 'symbol', undefined, id)
   }
-  // stream a note's raw text live (silent — snapshot once for undo), then fold the whole
-  // edit into one undo step + a single audit event on blur. Mirrors the title editor.
+  // a note's raw text while it is typed: shown, not written (lib/liveText – snapshot once for
+  // undo), then written ONCE and folded into one undo step + a single audit event on its end
+  // (noteTextEnd). Every typed draft of the Karte lands through here (lib/liveText · landTyped).
+  useTypedWriter((update) => setDocRaw(update, { typed: true }))
   const noteTextLive = (id: string, v: string) => {
     if (tacticalLocked) return // setDocRaw bypasses commit's readOnly gate — a viewer must not type here
     // …and the Verlauf's settle window learns that this note is still being written: the canvas
@@ -1364,9 +1369,8 @@ export function IncidentWorkspace({
     }
     // a note that has never been resized by hand follows what is typed (lib/notes) — it grows
     // out of the minimum and stops at the maximum, where it wraps as it always did
-    setDocRaw((d) => ({ ...d, entities: d.entities.map((e) => (e.id === id
-      ? { ...e, label: v, ...(e.noteAutoW ? { noteW: autoNoteWPx(v, e.noteSize) } : null) }
-      : e)) }))
+    const note = liveViews().doc.entities.find((e) => e.id === id)
+    showTyped({ of: 'entity', id, patch: { label: v, ...(note?.noteAutoW ? { noteW: autoNoteWPx(v, note.noteSize) } : null) } })
   }
   /** The map editor's commit. It also runs when the editor goes because ANOTHER Notiz opened
    *  (EntityMarker · NoteField), so it closes the editor only while it is still this one's – and

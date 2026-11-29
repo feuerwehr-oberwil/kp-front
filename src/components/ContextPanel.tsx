@@ -16,6 +16,7 @@ import { useHazardData } from '../lib/useHazardData'
 import { DEFAULT_ERG_RING_MODE } from '../lib/ergRings'
 import { UnHazardSection } from './UnHazardSection'
 import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
+import { useTypedFollow } from '../lib/liveText'
 import { Combo } from './Combo'
 import { Stepper } from './Stepper'
 import { Segmented } from './Segmented'
@@ -416,6 +417,9 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
   useEffect(() => {
     if (document.activeElement !== noteTextRef.current) setTitle(entity.label ?? '')
   }, [entity.label])
+  // …and while it is typed on the canvas, before it is written (lib/liveText): the keys reach the
+  // panel here, not through `entity`. Its own field typing wakes nothing – that is its own text.
+  useTypedFollow(entity.id, (label) => { if (document.activeElement !== noteTextRef.current) setTitle(label) })
   /* A just-placed Notiz opens with the caret already in its text field (05.09.): placing one and
    * writing it are one act, and the operator was left looking at an empty box with no obvious
    * place to type. Mount-only — the panel is keyed by the note's id, so a later reopen of the

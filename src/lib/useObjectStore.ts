@@ -24,6 +24,7 @@ import type { Doc } from './workspace'
 import { listById, objectRefs, type RecordKey } from './undoKeys'
 import type { BoardDoc, Entity } from '../types'
 import { jsonEqual } from './jsonEqual'
+import { landTyped } from './liveText'
 
 /**
  * THE tactical store: one collection of `TacticalObject`s, and the two legacy documents every
@@ -78,7 +79,7 @@ export interface ObjectStore {
    *  ⚠️ `movedIds` narrows the same question WITHIN a hand gesture: a map write is per-document,
    *  so dragging one object also carries its docked placard and re-routes the hoses attached to
    *  it. Only the named ids were placed by the hand; the rest of that write is machine-treated. */
-  setDocRaw: (update: SetStateAction<Doc>, opts?: { gesture?: boolean; movedIds?: readonly string[] }) => void
+  setDocRaw: (update: SetStateAction<Doc>, opts?: { gesture?: boolean; movedIds?: readonly string[]; typed?: boolean }) => void
   /**
    * Plan write.
    *
@@ -249,8 +250,9 @@ export function useObjectStore(
     if (changes.length) onAnchorChange?.(changes)
   }
 
+  // `typed`: a typed draft landing (lib/liveText) – taken even once the store went read-only
   const setDocRaw: ObjectStore['setDocRaw'] = (a, opts) => {
-    reporting((see) => setObjects((objects) => {
+    reporting((see) => (opts?.typed ? store.landTypedRaw : setObjects)((objects) => {
       const view = docViewOf(objects)
       const next = foldDoc(objects, typeof a === 'function' ? a(view) : a, view, opts)
       see(objects, next)
@@ -433,18 +435,22 @@ export function useObjectStore(
   // carries no cast: a hand-written `(a) => …` behind an `as` silently dropped `setBoard`'s
   // `{ gesture }` (24.09.2026), and tsc could not say so. Add an option to a writer and it
   // arrives; drop one from the implementation and this stops compiling.
+  // ⚠️ `landTyped()` first wherever a step is taken, folded or stepped: a Notiz's or a Linie
+  // label's keys are a draft, not the document (lib/liveText), and the step must hold them as it
+  // did when each key was written – a vehicle dragged while the Notiz has the caret, then ↶ of the
+  // drag, keeps the text. Nothing typed: nothing happens.
   const writers = useMemo(() => ({
     setDocRaw: (...args: Parameters<ObjectStore['setDocRaw']>) => impl.current.setDocRaw(...args),
-    setBoard: (...args: Parameters<ObjectStore['setBoard']>) => impl.current.setBoard(...args),
-    beginSheetStep: (...args: Parameters<ObjectStore['beginSheetStep']>) => impl.current.beginSheetStep(...args),
+    setBoard: (...args: Parameters<ObjectStore['setBoard']>) => { landTyped(); impl.current.setBoard(...args) },
+    beginSheetStep: (...args: Parameters<ObjectStore['beginSheetStep']>) => { landTyped(); impl.current.beginSheetStep(...args) },
     endSheetStep: (...args: Parameters<ObjectStore['endSheetStep']>) => impl.current.endSheetStep(...args),
-    commit: (...args: Parameters<ObjectStore['commit']>) => impl.current.commit(...args),
-    beginDrag: (...args: Parameters<ObjectStore['beginDrag']>) => impl.current.beginDrag(...args),
-    endDrag: (...args: Parameters<ObjectStore['endDrag']>) => impl.current.endDrag(...args),
+    commit: (...args: Parameters<ObjectStore['commit']>) => { landTyped(); impl.current.commit(...args) },
+    beginDrag: (...args: Parameters<ObjectStore['beginDrag']>) => { landTyped(); return impl.current.beginDrag(...args) },
+    endDrag: (...args: Parameters<ObjectStore['endDrag']>) => { landTyped(); return impl.current.endDrag(...args) },
     dropDrag: (...args: Parameters<ObjectStore['dropDrag']>) => impl.current.dropDrag(...args),
     steppedOver: (...args: Parameters<ObjectStore['steppedOver']>) => impl.current.steppedOver(...args),
-    undo: (...args: Parameters<ObjectStore['undo']>) => impl.current.undo(...args),
-    redo: (...args: Parameters<ObjectStore['redo']>) => impl.current.redo(...args),
+    undo: (...args: Parameters<ObjectStore['undo']>) => { landTyped(); return impl.current.undo(...args) },
+    redo: (...args: Parameters<ObjectStore['redo']>) => { landTyped(); return impl.current.redo(...args) },
     rebake: (...args: Parameters<ObjectStore['rebake']>) => impl.current.rebake(...args),
     rebaseObjects: (...args: Parameters<ObjectStore['rebaseObjects']>) => impl.current.rebaseObjects(...args),
     stepKeys: (...args: Parameters<ObjectStore['stepKeys']>) => impl.current.stepKeys(...args),

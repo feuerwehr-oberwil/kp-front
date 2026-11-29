@@ -12,6 +12,10 @@ export interface UndoableDoc<D> {
   doc: D
   /** raw write, NO history checkpoint — silent updates mid-drag, or wholesale hydrate */
   setDocRaw: Dispatch<SetStateAction<D>>
+  /** …and the one raw write a read-only document still takes: text typed while it was editable,
+   *  landing after it locked (lib/liveText · landTyped – the Einsatz closed on another device
+   *  mid-word keeps the words, as when each key was written) */
+  landTypedRaw: (update: (d: D) => D) => void
   /** checkpoint the current doc, then apply the update — one undo step (no-op if readOnly) */
   commit: (updater: (d: D) => D) => void
   /** snapshot once at the start of a drag/transform gesture (silent setDocRaw during the move).
@@ -98,6 +102,10 @@ export function useUndoableDoc<D>(init: D, readOnly: boolean, onCheckpoint?: (st
     docRef.current = typeof a === 'function' ? (a as (d: D) => D)(docRef.current) : a
     setDoc(docRef.current)
   }
+  const landTypedRaw = (update: (d: D) => D) => {
+    docRef.current = update(docRef.current)
+    setDoc(docRef.current)
+  }
   /** lay `snap` down as a new step and tell the timeline — the ONE place a step is born */
   const lay = (snap: D) => {
     const id = newId('k')
@@ -180,7 +188,7 @@ export function useUndoableDoc<D>(init: D, readOnly: boolean, onCheckpoint?: (st
   }
 
   return {
-    doc, current: () => docRef.current, setDocRaw, commit, beginDrag, endDrag, dropDrag, steppedOver, dragging: () => dragSnap.current !== null,
+    doc, current: () => docRef.current, setDocRaw, landTypedRaw, commit, beginDrag, endDrag, dropDrag, steppedOver, dragging: () => dragSnap.current !== null,
     undo, redo, canUndo: depth.past > 0, canRedo: depth.future > 0, replace, rebase, stepKeys, checkpoint,
   }
 }
