@@ -1045,9 +1045,13 @@ button.list-row:disabled { opacity: var(--disabled); cursor: default; }
 .head-tile svg, .head-tile .i { width: 16px; height: 16px; flex: none; }
 .head-tile.amber { color: var(--amber-strong); border-color: var(--amber-45);
   background: color-mix(in srgb, var(--amber) 10%, var(--surface)); }
+/* THE hover of every head tile (owner pick A, head-tile mock 29.11.2026): THE button's grey wash,
+   the edge stays. The same rule rides on Atemschutz · `.headTile` and SurfaceControls · `.iconBtn`.
+   ⚠️ `background-color`, never the shorthand: it would reset the press wash below, which these
+   hovers outrank. An open trigger keeps THE open look under the pointer (`:not([data-popup-open])`). */
 @media (hover: hover) {
-  .head-tile:hover:not(:disabled) { background: var(--hover-strong); }
-  .head-tile.amber:hover:not(:disabled) { background: color-mix(in srgb, var(--amber) 16%, var(--surface)); }
+  .head-tile:hover:not(:disabled, [data-popup-open]) { background-color: var(--hover-strong); }
+  .head-tile.amber:hover:not(:disabled, [data-popup-open]) { background-color: color-mix(in srgb, var(--amber) 16%, var(--surface)); }
 }
 .head-tile:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 /* OPEN while its menu is up (Base UI sets `data-popup-open` on every Menu trigger): THE open look
@@ -1938,7 +1942,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    and «Ausdrucken · PDF ▾» keep their halves on the second row, nothing shrinks («keep the other
    buttons clearly visible»). In the one-row head it simply leads the tiles. */
 .rp-head[data-fit-wrap] .rp-head-actions > .rp-head-close { order: 0; flex: 0 1 auto; margin-top: 0; }
-@media (hover: hover) { .head-tile.go:hover:not(:disabled) { background: var(--green-solid-hover); } }
+@media (hover: hover) { .head-tile.go:hover:not(:disabled) { background-color: var(--green-solid-hover); } }
 /* it truncates, exactly as the line under it always did — an <h2> that does not is an <h2> that
    paints over whatever is beside it */
 .rp-head-titles h2 { margin: 0; font: var(--head-title); color: var(--ink);

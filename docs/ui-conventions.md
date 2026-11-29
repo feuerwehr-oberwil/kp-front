@@ -242,6 +242,11 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   «THE button»), 44px on every pointer and 52 for `lg`, so a hand-written `.ip-btn` and a
   `<Button>` cannot drift apart and 20-touch-floors needs no entry for either. The sheet ✕ stays
   `.ip-x` (36px, grey, 44 pad; owner spec below), not an `IconButton`.
+  The head tiles – `.head-tile` (13-incident), Atemschutz · `.headTile`, SurfaceControls ·
+  `.iconBtn` – are one recipe in three sheets (head-tile mock, owner pick A, 29.11.2026): a white
+  tile, ONE 1px `--glass-edge` border (never an inset ring), and THE button's hover – the
+  `--hover-strong` wash as `background-color`, the ink and the edge unchanged. A tile with a state
+  of its own (a filter ON, the bell's tint, an open menu) keeps it under the pointer.
 - **A row of worded controls has no wordless member, and it folds TOGETHER** (button sweep audit,
   owner pick 24a, 17.11.2026). A control in a head, a bar or a mode row whose neighbours carry a
   word carries one too (the top bar's ↶ «Rückgängig» ↷ «Wiederherstellen»
