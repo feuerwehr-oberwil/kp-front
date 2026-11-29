@@ -8,6 +8,7 @@ import type { BoardAnno, TimelineEvent } from '../types'
 import { liveTargets } from '../lib/verlauf'
 import type { OpenReminder } from '../lib/reminders'
 import { resetPopoverGuard } from '../lib/overlays/popoverGuard'
+import { appConfig } from '../config/appConfig'
 
 // the popover register is module state, warm for a moment after a menu closes: a test that opened
 // the «Art» menu must not leave the next one's Escape vetoed
@@ -527,6 +528,19 @@ describe('Journal · correcting a line (append-only)', () => {
     fireEvent.change(box(), { target: { value: 'Feuer aus, Nachkontrolle läuft' } })
     fireEvent.click(screen.getByText('Speichern'))
     expect(onEditText).toHaveBeenCalledWith('r3', 'Feuer aus, Nachkontrolle läuft')
+  })
+
+  // UX pattern sweep 29.11.2026, block 4: the drawer's ✕ (the scrim, a swipe, back – one onClose)
+  // dropped a typed correction; only Esc saved it. Every close saves it now.
+  it('saves a typed correction when the drawer closes', () => {
+    const onEditText = vi.fn()
+    const { onClose } = setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   // «Text bearbeiten» closes the sheet and opens the field: the operator types next, without a tap

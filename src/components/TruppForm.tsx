@@ -148,7 +148,7 @@ export function TruppForm({
   /** The phone board's frame (24.09.2026, D1 ⑥): a BOTTOM SHEET instead of the full-screen form,
    *  so the due clocks stay in view above it. With it come the grab bar and push-down-to-close —
    *  it is a real bottom sheet now (docs/ui-conventions.md · Overlays), and closing it that way is «not now»:
-   *  every entry is kept (draftKeep) until «Abbrechen» or the save. */
+   *  every entry is kept (draftKeep) until «Abbrechen» or the save – an edit saves (`dismiss`). */
   sheet?: boolean
   /** the due / overdue Trupps pinned ABOVE the sheet (AtemschutzView · pinnedRows), or nothing */
   pinned?: ReactNode
@@ -166,8 +166,9 @@ export function TruppForm({
 }) {
   const az = appConfig.copy.atemschutz // read per-render so the resolved locale applies
   // ⚠️ The typed Trupp survives a mis-tap. Only «Abbrechen» throws it away — an ✕ or a tap on
-  // the backdrop is «not now», and losing three names and a Ziel to a fat finger at 3am is the
-  // expensive half of that pair (see lib/draftKeep, the same rule the Gast name follows).
+  // the backdrop is «not now» (an edit: saved, see `dismiss`), and losing three names and a Ziel
+  // to a fat finger at 3am is the expensive half of that pair (see lib/draftKeep, the same rule
+  // the Gast name follows).
   /* ⚠️ …but a draft belongs to ONE state of the Trupp (review 25.09.2026). Keyed on the id alone,
    * a re-entry abandoned after one sortie handed its «Gleiche Flasche · 120 bar» to the NEXT
    * sortie's re-entry, and an edit draft wrote back a Leitung somebody had linked on the Karte in
@@ -417,16 +418,12 @@ export function TruppForm({
     clearAuftrag(); clearZiel(); clearEquipment(); clearTeam(); clearLeaderAuto()
     clearLineNo(); clearFunkkanal(); clearKind(); clearPressure(); clearPressureSet()
   }
-  const submit = (standby = false) => {
-    if (!canSubmit) return
-    /* The Gäste typed into this form reach the Anwesenheit NOW, at the save — never earlier
-     * (staging walk-through 25.09.2026: «Abbrechen» left a person on the Rapport who never
-     * existed). Filed through the same door as before (`onAddGuest` · assignTypedName, which links
-     * a name that is already on the list instead of opening a second row), and the id it comes
-     * back with is written into the Trupp, so the card and the Personalblatt are one person. */
+  /** The fields exactly as the save writes them – for the save, and for the close that asks
+   *  whether an edit changed anything (`dismiss`). */
+  const formFields = (): TruppFields => {
     const cleanMembers = team.slice(1).filter((m) => m.name.trim())
     const memberPersonIds = cleanMembers.map((m) => m.personId).filter(Boolean) as string[]
-    const fields: TruppFields = {
+    return {
       name: team[0].name.trim(),
       members: cleanMembers.length ? cleanMembers.map((m) => m.name.trim()) : undefined,
       auftrag: auftrag ?? undefined,
@@ -453,6 +450,10 @@ export function TruppForm({
       kind,
       ...(isPa && (pressureSet || lowConfirmed === pressure) ? { pressureMeasured: true } : {}),
     }
+  }
+  const submit = (standby = false) => {
+    if (!canSubmit) return
+    const fields = formFields()
     /* The Gäste typed into this form reach the Anwesenheit at the SAVE — never earlier (staging
      * walk-through 25.09.2026: «Abbrechen» left a person on the Rapport who never existed) — and
      * the view calls this only once every question in front of the save is answered. Filed
@@ -583,6 +584,20 @@ export function TruppForm({
       setBlockedShown(true)
       pointAt(() => pressureRef.current)
     }
+  }
+
+  /**
+   * Every close but «Abbrechen» – the ✕, the backdrop, Esc, the native back, a swipe down
+   * (ui-conventions · Editor sheets: any close with typed changes SAVES, only «Abbrechen»
+   * discards; UX pattern sweep 29.11.2026). «Bearbeiten» with a change saves through the same door
+   * as «Speichern», its questions included – «Zurück» on one leaves the form open, still filled in.
+   * It used to close into a hidden draft while the card kept the old value. A create or a re-entry
+   * is «not now»: it closes and keeps its draft (draftKeep), as does an edit that cannot be saved
+   * yet (a name or the Druck missing) – the next open shows it.
+   */
+  const dismiss = () => {
+    if (mode === 'edit' && canSubmit && truppFieldGroupsChanged(pristine, formFields()).length > 0) attemptSubmit()
+    else onCancel()
   }
 
   const title = mode === 'edit' ? az.formEditTitle : mode === 'redeploy' ? az.formRedeployTitle : az.formCreateTitle
@@ -780,7 +795,7 @@ export function TruppForm({
         <h3>{title}</h3>
         {/* with the keys up (a name half-typed) the first tap here only puts them away — the
             Overlay catches its frame's first `.ip-x` (overlays/fieldFirst, sweep 30.10.2026) */}
-        <button className="ip-x" aria-label={appConfig.copy.closeDialog} onClick={onCancel}><Icon id="close" /></button>
+        <button className="ip-x" aria-label={appConfig.copy.closeDialog} onClick={dismiss}><Icon id="close" /></button>
       </div>
       <div className={s.modalBody}>
         {stack ? (
@@ -855,7 +870,7 @@ export function TruppForm({
       <SheetFoot className={s.modalFoot}>
         {/* the house button family — three private classes here were the last of this modal's
             own design system (see Atemschutz.module.css · .modal) */}
-        {/* the ONLY control that throws the draft away — ✕ and the backdrop keep it */}
+        {/* the ONLY control that throws the draft away — ✕ and the backdrop keep it (an edit: save it) */}
         <button className={cx('ip-btn', s.footCancel)} onClick={() => { dropDraft(); onCancel() }}>{az.cancel}</button>
         {/* Re-deploy forks here: a re-equipped Trupp is just as often held back as
             Sicherungstrupp as it is sent straight in. Both buttons take the same filled-in form,
@@ -899,7 +914,7 @@ export function TruppForm({
    * and leaves headroom, so it measures as a bottom sheet; the pinned block opts out of starting
    * the gesture (`data-swipe-ignore`). */
   return (
-    <Overlay open onClose={onCancel} className={cx(s.modal, stack && s.modalStack, sheet && s.modalSheet)} ariaLabel={title}
+    <Overlay open onClose={dismiss} className={cx(s.modal, stack && s.modalStack, sheet && s.modalSheet)} ariaLabel={title}
       initialFocus={focusTeamFirst ? teamSearchRef : undefined} swipeToClose={sheet}>
       {sheet ? (
         <>

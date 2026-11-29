@@ -182,8 +182,15 @@ Mittel erfassen) or where a typed value would otherwise write a record per keyst
 Auftrag sheet, the Schichtband edit and the Mittel pencil KEEP their Speichern / Abbrechen (owner,
 29.09.2026), and **any close – ✕, swipe, a tap beside it, Esc, the native back – with typed
 changes SAVES them** (owner, 17.11.2026, duck sweep call 7: the radio cut in while an Auftrag was
-half-typed, a swipe down and the Ziel was gone); only «Abbrechen» discards. «Abbrechen» means
-discard wherever it stands (the Mittel composer, the wizard, the Trupp form).
+half-typed, a swipe down and the Ziel was gone); only «Abbrechen» discards. The same holds for every
+EDIT sheet (UX pattern sweep 29.11.2026): Trupp «Bearbeiten», «Einsatzdaten bearbeiten» and a
+Verlauf correction save on any close, through their «Speichern»'s own door; one that cannot save
+yet (a required field empty, offline) closes into its kept draft (lib/draftKeep). A CREATE form
+(Trupp anmelden, Einsatz eröffnen, the Mittel composer) is «not now»: any close keeps its draft
+for the next open, nothing is created by a tap beside it. A field that writes when it is left
+(a blur) writes when it goes without one too – a swipe, a tap on the map (lib/useFieldDraft,
+held by lint `kp/blur-commit-draft`). «Abbrechen» means discard wherever it stands (the Mittel
+composer, the wizard, the Trupp form, the Rückmeldung, the signature).
 **ONE footer, in this order** (UX sweep F5, 20.10.2026): **[danger, far left] · Abbrechen ·
 primary**. The sheet's one destructive action leads the row and stands in the FOOTER, never in
 the body (13-incident · `.ui-sheet-foot > .danger:first-child` pushes the rest right); then the

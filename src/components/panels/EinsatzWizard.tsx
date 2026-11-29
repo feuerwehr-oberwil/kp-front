@@ -152,7 +152,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // ⚠️ An outside tap, a swipe down, Esc or the ✕ close this sheet, and they used to take the
   // address, Stichwort, Kategorie, Alarmzeit and Alarmmeldung with them (sweep 09.11.2026, UX.5).
   // What differs from what the sheet opened with is kept like the composer's draft and seeds the
-  // next open – per Einsatz when correcting. «Abbrechen» and a save are what drop it.
+  // next open – per Einsatz when correcting. «Abbrechen» and a save are what drop it. A correction's
+  // close SAVES (see `dismiss`); the draft then only holds what could not be saved yet.
   const draftKey = `einsatz-wizard:${edit?.id ?? 'new'}`
   const [draft] = useState(() => readDraft<WizardText | null>(draftKey, null))
   const [title, setTitle] = useState(draft?.title ?? edit?.title ?? '')
@@ -213,10 +214,10 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       if (coord && (tookDispatchAddress || coord[0] !== opened.coord?.[0] || coord[1] !== opened.coord?.[1])) keptCoord.set(fields, coord)
     } else clearDraft(draftKey)
   }, [title, address, kategorie, coord, isExercise, tookDispatchAddress, lookupAddress, text, alarmiertAt, opened, openedAlarm, draftKey])
-  /** «Abbrechen»: the deliberate way out, so the draft goes too */
   // closing drops every answer still on its way (placeSeq): a late «Hier» fix must not open the
   // move confirm over whatever the operator went on to do
   const close = () => { placeSeq.current++; onClose() }
+  /** «Abbrechen»: the deliberate way out, so the draft goes too */
   const cancel = () => { clearDraft(draftKey); close() }
   // the Alarmmeldung fetch FAILED — the textarea is disabled and says so, and `text` stays out of
   // the PATCH body, so a save cannot blank what could not be read (see the fetch below)
@@ -446,13 +447,18 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   const demoBlocked = isDemoMode() && !edit
   const titleRef = useRef<HTMLLabelElement>(null)
   const demoRef = useRef<HTMLParagraphElement>(null)
-  const submit = async () => {
-    if (busy || lookupAddress) return
+  /** `dismissing`: a close that saves (`dismiss`) – one that cannot save closes into the draft */
+  const submit = async (dismissing = false) => {
+    if (busy) return
+    if (lookupAddress) { if (dismissing) close(); return }
     placeSeq.current++ // a «Hier» fix still on its way must not open the move confirm after the save
     // Blocked — the Stichwort (an edit with it emptied) or the demo: the button stays tappable
     // and points at what holds it back (lib/pointAtField); a grey «Speichern» with a «*» somewhere
     // above it said nothing. `busy` stays a native disabled: that press is in flight.
-    if (!effectiveTitle) { pointAtField(titleRef.current, { focus: titleRef.current?.querySelector('input') }); return }
+    if (!effectiveTitle) {
+      if (dismissing) { close(); return }
+      pointAtField(titleRef.current, { focus: titleRef.current?.querySelector('input') }); return
+    }
     if (demoBlocked) { pointAtField(demoRef.current); return }
     setBusy(true)
     // A correction writes the Alarmmeldung only when this operator actually changed it.
@@ -490,8 +496,20 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     } catch (e) {
       toast(e instanceof ApiError ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'fail' })
       setBusy(false)
+      // a close that could not save still closes: the toast says why, the draft keeps the edit
+      if (dismissing) close()
     }
   }
+  /**
+   * Every close but «Abbrechen» – the ✕, a tap beside, Esc, the native back, a swipe down
+   * (ui-conventions · Editor sheets: any close with typed changes SAVES, only «Abbrechen»
+   * discards; UX pattern sweep 29.11.2026). «Einsatzdaten bearbeiten» saves through «Speichern»'s
+   * own door – nothing changed closes, as there. It used to close into a hidden draft while the
+   * Einsatz kept the old value. A close that cannot save (no Stichwort, a lookup still running,
+   * offline) closes into the draft. «Neuer Einsatz» is a create: its close keeps the draft, as
+   * before – nothing is opened by a tap beside.
+   */
+  const dismiss = () => { if (edit) void submit(true); else close() }
 
   // THE object order (lib/karte/places · sortObjects, LISTS.7): a name hit first, then nearest
   const orderedObjects = sortObjects(shownObjects, searchQuery(typed))
@@ -531,11 +549,11 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   return (
     <>
     {mapOpen && <MapPicker initial={coord} onCancel={() => setMapOpen(false)} onConfirm={applyPicked} />}
-    <Modal title={edit ? ix.editTitle : isExercise ? ix.titleNewExercise : ix.titleNew} onClose={close} footer={<>
+    <Modal title={edit ? ix.editTitle : isExercise ? ix.titleNewExercise : ix.titleNew} onClose={dismiss} footer={<>
       {/* «Abbrechen» in both modes (29.09.2026): the wizard is ONE step, and closing it goes back
           to the landing without opening anything — a cancel, not a «Zurück» to a previous step */}
       <button className="ip-btn" onClick={cancel}>{ix.cancel}</button>
-      <button className="ip-btn primary" disabled={busy || !!lookupAddress} aria-disabled={busy || !!lookupAddress || !effectiveTitle || demoBlocked} onClick={submit}>
+      <button className="ip-btn primary" disabled={busy || !!lookupAddress} aria-disabled={busy || !!lookupAddress || !effectiveTitle || demoBlocked} onClick={() => void submit()}>
         {/* one verb, title and button alike: «eröffnen» – and «Übung» once the kind says so */}
         {busy ? <><ShellLoader /> {edit ? ix.saving : ix.opening}</> : edit ? ix.save : isExercise ? ix.openExercise : ix.open}
       </button>

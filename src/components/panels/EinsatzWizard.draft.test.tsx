@@ -20,10 +20,13 @@ vi.mock('../MapPicker', () => ({ MapPicker: () => null }))
 // the Sheet portals and traps focus; body + footer as plain markup is all this needs
 vi.mock('./_shared', async (orig) => ({
   ...(await orig<typeof import('./_shared')>()),
-  Modal: ({ children, footer }: { children: React.ReactNode; footer?: React.ReactNode }) => <div>{children}{footer}</div>,
+  Modal: ({ children, footer, onClose }: { children: React.ReactNode; footer?: React.ReactNode; onClose: () => void }) => (
+    <div>{children}{footer}<button aria-label={appConfig.copy.closeDialog} onClick={onClose} /></div>
+  ),
 }))
 
 const { EinsatzWizard } = await import('./EinsatzWizard')
+const { patchIncident } = await import('../../lib/incidents')
 const ix = appConfig.copy.intake
 afterEach(() => { cleanup(); clearAllDrafts() })
 
@@ -75,6 +78,45 @@ describe('«Einsatz eröffnen» closed by an outside tap', () => {
     const other = open(b)
     expect(stichwort().value).toBe('Ölspur')
     other.unmount()
+    open(a)
+    expect(stichwort().value).toBe('Gebäudebrand Schulhaus')
+  })
+})
+
+// UX pattern sweep 29.11.2026, block 4: «Einsatzdaten bearbeiten» is an EDIT sheet – any close
+// (✕, a tap beside, Esc, back – the Sheet hands them all to onClose) SAVES; only «Abbrechen» discards
+describe('«Einsatzdaten bearbeiten» closed by the ✕', () => {
+  const a = { id: 'a', title: 'Gebäudebrand', address: 'Schulstrasse 4', started_at: '2026-09-18T03:14:00.000Z' } as IncidentMeta
+  const close = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+  afterEach(() => vi.mocked(patchIncident).mockReset())
+
+  it('saves the correction', async () => {
+    const saved = { ...a, title: 'Gebäudebrand Schulhaus' }
+    vi.mocked(patchIncident).mockResolvedValue(saved as never)
+    const onCreated = vi.fn()
+    render(<EinsatzWizard edit={a} onClose={() => {}} onCreated={onCreated} />)
+    fireEvent.change(stichwort(), { target: { value: 'Gebäudebrand Schulhaus' } })
+    close()
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith(saved))
+    expect(patchIncident).toHaveBeenCalledWith('a', { title: 'Gebäudebrand Schulhaus' })
+  })
+
+  it('writes nothing and closes when nothing changed', () => {
+    const onClose = vi.fn()
+    render(<EinsatzWizard edit={a} onClose={onClose} onCreated={() => {}} />)
+    close()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(patchIncident).not.toHaveBeenCalled()
+  })
+
+  it('closes into the draft when the save fails', async () => {
+    vi.mocked(patchIncident).mockRejectedValue(new Error('offline'))
+    const onClose = vi.fn()
+    const first = render(<EinsatzWizard edit={a} onClose={onClose} onCreated={() => {}} />)
+    fireEvent.change(stichwort(), { target: { value: 'Gebäudebrand Schulhaus' } })
+    close()
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    first.unmount()
     open(a)
     expect(stichwort().value).toBe('Gebäudebrand Schulhaus')
   })
