@@ -3002,8 +3002,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                 </span>
               )
             })}
-            {/* explicit detach: a × chip beside a connected endpoint of the selected line — dragging
-                the node only moves/re-targets (never severs), so this is how a link is broken. */}
+            {/* explicit detach: the unlink chip beside a connected endpoint of the selected line (the
+                Lage's, MapView) — dragging the node only moves/re-targets (never severs), so this is
+                how a link is broken. */}
             {editDraw?.kind === 'draw' && tool === 'pan' && !planEndpointDragState && (['start', 'end'] as const).map((ep) => {
               const rel = ep === 'start' ? editDraw.startAttachment : editDraw.endAttachment
               const pts = renderAnnos.find((a) => a.id === editDraw.id)?.pts ?? editDraw.pts
@@ -3014,7 +3015,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                   title={appConfig.copy.drawingEditor.detachConnection} aria-label={appConfig.copy.drawingEditor.detachConnection}
                   style={{ left: p[0] * sW + 16, top: mapY(p[2] ?? editDraw.floor, p[1]) * sH - 16 }}
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); detachPlanEndpoint(ep) }}><Icon id="close" /></span>
+                  onClick={(e) => { e.stopPropagation(); detachPlanEndpoint(ep) }}><Icon id="unlink" /></span>
               )
             })}
 

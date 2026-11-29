@@ -122,7 +122,8 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   edge (`.de-act` places it; owner, button sweep SHEETS.6, 17.11.2026 – it was an unframed 12.5 row
   that read as a label) – never toggle chrome, because it has no state to be in. «Lösen» is the
   neutral framed `unlink` + word wherever a bond is cut (SHEETS.3): a detach can be taken back, so
-  it is never a red word and never an ✕. Rows are
+  it is never a red word and never an ✕ – the map's line-end chip «Verbindung lösen» (Lage and Plan,
+  `.line-detach-chip`) wears the same `unlink` glyph (UX pattern sweep, 29.11.2026). Rows are
   grouped in `.de-group`, and since 18.09.2026 a group boundary is SPACING: a hairline is drawn
   ONLY above a group that opens a NAMED section («Messung», «Verbindungen» — matched on the
   `.de-group-toggle`/`.de-conn-title` it starts with), because four or five rules stacked down a

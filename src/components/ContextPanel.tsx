@@ -1115,7 +1115,8 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                         onChange={(e) => setRow(i, { k: e.target.value })} onBlur={() => commitRows(rows)}
                         {...ONE_LINE} />
                       {field}
-                      <IconButton label={C.removeField} onClick={() => removeRow(i)}><Icon id="close" /></IconButton>
+                      {/* removing the row is the quiet row-end bin – a ✕ only ever empties (ui-conventions) */}
+                      <IconButton label={C.removeField} onClick={() => removeRow(i)}><Icon id="trash" /></IconButton>
                     </div>
                     {dupRow[i] && (
                       <p className="kv-dup-hint" role="alert">
