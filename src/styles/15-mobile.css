@@ -1437,3 +1437,16 @@
   :is(.tool-rail, .wb-tools).folded.labelled:not(.expanded):not(.dragging) .vrail-label,
   .navrail.folded.labelled:not(.expanded):not(.dragging) .nav-label { padding: 0; letter-spacing: -.03em; }
 }
+/* From 414px up the phone's bar words are 12px, --fs-bar-word (owner pick B, 29.11.2026, round
+   «phone label size»: 11px read small on the KP phone, 491px): the nav bar's words and the top
+   bar's tiles («Rückgängig», «Verlauf», «Eintrag» …). Measured at 491px: every word stays whole,
+   and the top bar's fit ladder keeps every control (at --fs-1, 12.5, it folds ↷ away). Under
+   414px the words stay at --fs-micro and close up (the block above): bigger, «Checkliste» would
+   end in «…» on a 390 iPhone.
+   Nested in the phone gate, so a short desktop or tablet window keeps its own size. */
+@media (--phone) {
+  @media (min-width: 414px) {
+    .navrail.labelled:not(.expanded):not(.dragging) .nav-label,
+    .topbar[data-tiles] .tb-act { font-size: var(--fs-bar-word); }
+  }
+}
