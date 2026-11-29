@@ -60,6 +60,9 @@ type CacheEntry = {
    *  that opens unsynced work of a WIDER shape parks a copy first (see `parkForRole`). Absent on
    *  entries written before 22.10.2026 — read as «unknown», never parked. */
   shape?: 'all' | Slice
+  /** what the guarded inverses in `workspace` not yet on the server expected there
+   *  (mergeWorkspace · ExpectedFields) – cached with the draft, so a reopen merges it the same way */
+  expected?: ExpectedFields
 }
 const cacheKey = (id: string) => `kp-front-ws-${id}`
 // A fallback slot, one per (incident, owner). Another user's UNSYNCED work is parked here so the
@@ -474,8 +477,6 @@ export class WorkspaceSync {
   private unreached = false
   private disposed = false
   private saveSeq = 0 // bumped on each save(); lets a flush detect an edit that landed mid-PUT
-  /** what the guarded inverses not yet on the server expected there (mergeWorkspace · ExpectedFields) */
-  private expected: ExpectedFields = {}
   private readonly debounceMs: number
   // Automatic retry after a FAILED flush (server 5xx / network drop): without it a dirty
   // workspace on an idle device stays unsynced forever — the live-poll gates on !hasUnsynced,
@@ -792,12 +793,12 @@ export class WorkspaceSync {
   /** mergeWorkspace with divergence reporting (attendance keys + concurrently edited Trupps):
    *  collected conflicts go to the registered listeners, or buffer until one registers (init
    *  runs before the view mounts). */
-  private mergeReporting(base: Workspace, mine: Workspace, theirs: Workspace): Workspace {
+  private mergeReporting(base: Workspace, mine: Workspace, theirs: Workspace, expected = this.entry.expected): Workspace {
     const conflicts: RecordConflict[] = []
     const truppConflicts: RecordConflict[] = []
     const formConflicts: RecordConflict[] = []
     const all = mergeWorkspace(base, mine, theirs, (c) => conflicts.push(c), (c) => truppConflicts.push(c),
-      { numbers: this.numberScope, onFormConflict: (c) => formConflicts.push(c), expected: this.expected })
+      { numbers: this.numberScope, onFormConflict: (c) => formConflicts.push(c), expected })
     const merged = this.opts.slice ? sliceMerged(all, theirs, this.opts.slice) : all
     if (conflicts.length) {
       if (this.onAttendanceConflicts) this.onAttendanceConflicts(conflicts)
@@ -824,7 +825,7 @@ export class WorkspaceSync {
   /** The merge with this session's number scope — for the re-base merges that report nothing.
    *  A slice session keeps the server's copy of what it cannot push (sliceMerged). */
   private merge(base: Workspace, mine: Workspace, theirs: Workspace): Workspace {
-    const merged = mergeWorkspace(base, mine, theirs, undefined, undefined, { numbers: this.numberScope, expected: this.expected })
+    const merged = mergeWorkspace(base, mine, theirs, undefined, undefined, { numbers: this.numberScope, expected: this.entry.expected })
     return this.opts.slice ? sliceMerged(merged, theirs, this.opts.slice) : merged
   }
 
@@ -832,10 +833,10 @@ export class WorkspaceSync {
    *  made against `expected` – or, with null, as a plain edit again. Until that write is on the
    *  server, a merge keeps another device's different value over it (mergeWorkspace · ExpectedFields). */
   expectOnMerge(field: SyncedKey, guard: { expected: unknown } | null) {
-    const next = { ...this.expected }
-    if (guard) next[field] = guard.expected
-    else delete next[field]
-    this.expected = next
+    const expected = { ...this.entry.expected }
+    if (guard) expected[field] = guard.expected
+    else delete expected[field]
+    this.entry = { ...this.entry, expected } // cached with the draft by the save that follows
   }
 
   /** Hand a merged state to the live view (in place, else the remount fallback) and remember it
@@ -1202,10 +1203,10 @@ export class WorkspaceSync {
           return { workspace: cached.workspace, rev: workspace_rev, fromCache: true }
         }
         const server = workspace ?? {}
-        const merged = this.mergeReporting(cached.base ?? {}, cached.workspace, server)
+        const merged = this.mergeReporting(cached.base ?? {}, cached.workspace, server, cached.expected)
         // the offline work was written (and its Verlauf rows with it) under the cached numbers
         this.reportRenumbered(cached.workspace, merged)
-        this.entry = { workspace: merged, base: server, baseRev: workspace_rev, dirty: true, lastSyncedAt: cached.lastSyncedAt, owner: this.sessionOwner ?? cached.owner, requeuedRefused: cached.requeuedRefused, quotaReceipt: cached.quotaReceipt, shape: this.shape }
+        this.entry = { workspace: merged, base: server, baseRev: workspace_rev, dirty: true, lastSyncedAt: cached.lastSyncedAt, owner: this.sessionOwner ?? cached.owner, requeuedRefused: cached.requeuedRefused, quotaReceipt: cached.quotaReceipt, shape: this.shape, expected: cached.expected }
         this.writeCache()
         this.opts.onRev?.(workspace_rev)
         this.setStatus('pending')
@@ -1431,8 +1432,7 @@ export class WorkspaceSync {
     // slice in it (landedSlice). That becomes the new merge ancestor.
     const landed = this.opts.slice ? landedSlice(serverHad, pushed, this.opts.slice) : pushed
     if (this.saveSeq === seqAtStart) {
-      this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: false, lastSyncedAt: Date.now() }
-      this.expected = {} // every guarded write is on the server now
+      this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: false, lastSyncedAt: Date.now(), expected: undefined }
       this.setStatus('synced')
     } else {
       // a newer edit arrived mid-flush — keep it dirty (rebased) and schedule another flush.
@@ -1492,8 +1492,7 @@ export class WorkspaceSync {
         this.reportRenumbered(server.workspace ?? {}, merged)
         const landed = this.opts.slice ? landedSlice(server.workspace ?? {}, merged, this.opts.slice) : merged
         if (this.saveSeq === seqAtStart) {
-          this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: false, lastSyncedAt: Date.now() }
-          this.expected = {} // every guarded write is on the server now
+          this.entry = { ...this.entry, base: landed, baseRev: workspace_rev, dirty: false, lastSyncedAt: Date.now(), expected: undefined }
           this.writeCache()
           this.setStatus('synced')
         } else {

@@ -7,6 +7,7 @@ import { useObjectPlans } from './useObjectPlans'
 import type { ObjectWithPlans } from './api/objects'
 import type { LngLat } from '../types'
 import { createUndoTimeline } from './undoTimeline'
+import { georefSnapshot, startGeorefMode } from './georefMode'
 import { appConfig } from '../config/appConfig'
 
 const { near, getObject, metadata, legacy, onBind, loaded, load, subscribe } = vi.hoisted(() => ({
@@ -279,6 +280,20 @@ describe('an object switch on the ↶ timeline', () => {
     await act(async () => { answer({ ...school, plans: [{ ...school.plans[0], id: 'plan:school:modul7', module: 'modul7' }] }) })
     expect(hook.result.current.backendPlans.modul2).toBeTruthy()
     expect(hook.result.current.backendPlans.modul7).toBeUndefined()
+    hook.unmount()
+  })
+
+  // Sol re-check of #893: the switch – and its ↶ – end a pairing armed for one of the old sheets,
+  // also where the Plan is not mounted (a phone on the Karte)
+  it('a switch and its ↶ end a «Karte verknüpfen» pairing of the old sheets', async () => {
+    const { history, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    startGeorefMode('modul2', 1.4, { storageKey: 'object:house:plan:modul2' })
+    act(() => hook.result.current.pickObject(school))
+    expect(georefSnapshot().planId).toBeNull()
+    startGeorefMode('modul2', 1.4, { storageKey: 'object:school:plan:modul2' })
+    act(() => { history.undo() })
+    expect(georefSnapshot().planId).toBeNull()
     hook.unmount()
   })
 

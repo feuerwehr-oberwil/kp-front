@@ -607,6 +607,29 @@ describe('WorkspaceSync · expectOnMerge', () => {
     sync.dispose()
   })
 
+  // Sol re-check of #893: the dirty draft survives a reload, so its guard must too
+  it('the guard rides the cached draft, and a reopen merges it the same way', async () => {
+    vi.useFakeTimers()
+    getWorkspace.mockResolvedValueOnce({ workspace: { pickedObjectId: 'B' }, workspace_rev: 7 })
+    const sync = new WorkspaceSync('i1', { debounceMs: 60_000 })
+    await sync.init()
+    sync.expectOnMerge('pickedObjectId', { expected: 'B' })
+    sync.save({ pickedObjectId: 'A' })
+    await vi.advanceTimersByTimeAsync(CACHE_DEBOUNCE_MS + 10)
+    const cached = idbSet.mock.calls[idbSet.mock.calls.length - 1][1] as Record<string, unknown>
+    expect(cached).toMatchObject({ dirty: true, expected: { pickedObjectId: 'B' } })
+    sync.dispose()
+    vi.useRealTimers()
+    // …reopened after another device saved C
+    idbGet.mockImplementation(async (key: string) => (key === 'kp-front-ws-i1' ? structuredClone(cached) : null))
+    getWorkspace.mockResolvedValueOnce({ workspace: { pickedObjectId: 'C' }, workspace_rev: 9 })
+    const again = new WorkspaceSync('i1', { debounceMs: 60_000 })
+    const opened = await again.init()
+    expect(opened.workspace).toMatchObject({ pickedObjectId: 'C' })
+    again.dispose()
+    idbGet.mockReset().mockResolvedValue(null)
+  })
+
   it('a plain write clears the guard: last-writer-wins', async () => {
     getWorkspace.mockResolvedValueOnce({ workspace: { pickedObjectId: 'B' }, workspace_rev: 7 })
       .mockResolvedValueOnce({ workspace: { pickedObjectId: 'C' }, workspace_rev: 9 })

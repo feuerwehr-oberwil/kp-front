@@ -9,6 +9,7 @@ import { modulesFromConfig, moduleViewer, moduleHiddenWithGebaeude, nearbyObject
 import { comparePlanModules, moduleCatalogue, sortPlanModuleIds } from './planOrder'
 import { planLabel } from './navRail'
 import { recordKey } from './undoKeys'
+import { georefDispatch } from './georefMode'
 import type { UndoTimeline } from './undoTimeline'
 import type { LngLat, PlanDocument } from '../types'
 
@@ -484,6 +485,10 @@ export function useObjectPlans(
     if (firstModule) onActivePlan(firstModule)
   }, [onActivePlan])
   const showObject = useCallback((target: ShownObject, guard?: { expected: string | undefined }) => {
+    // every Modul sheet is another building's now: a «Karte verknüpfen» pairing running for one of
+    // the old sheets ends here, whichever surface is up (on a phone the Plan may be unmounted) –
+    // its «Punkt entfernen» would write the old sheet's key (Sol re-check of #893)
+    georefDispatch({ type: 'dismiss' })
     // a bare id clears what is shown: the object just taken back must not stay up while it loads
     setManualObject(typeof target === 'string' ? null : target)
     const id = shownId(target) ?? undefined
