@@ -742,7 +742,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     selected states» — the Trupp form alone wore four: ink outline, blue ring, ink fill, blue
     segment).* (1) A **choice** — a segment, a chip, an option tile, a toggle chip, single or
     multi — is `--sel` filled with `--on-sel` text and `--sel-shadow` (01-tokens), whether it
-    sits in a Segmented track, stands as chips (the Segmented's ≥5 mode too) or is a module's
+    sits in a Segmented track, stands as chips (the Segmented's ≥5 mode too, in THE `Chip` skin –
+    the `--ink-8` wash, no edge, the one corner: sweep 29.11.2026 #12) or is a module's
     own class – best a real `Segmented` (13.11.2026, owner M5: the Linien-Editor's «Linie» stood
     as a grey wash right under the blue «Abschluss»; it and the Form's «Strichstärke» are
     `Segmented` now). (2) A **row** in a list or menu (a combo option, a picker row, an option card
