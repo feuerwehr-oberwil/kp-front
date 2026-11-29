@@ -1134,19 +1134,3 @@ describe('Trupps under one id — split before the keyed merge', () => {
     expect((out.trupps as { id: string; name: string }[]).map((t) => [t.id, t.name])).toEqual([['T1', 'A'], ['T1~2', 'B']])
   })
 })
-
-// Review of #893: a ↶ of an object switch could not see a pick another device saved before it
-// ran, and last-writer-wins handed the merge to the ↶. A GUARDED write names what it expected.
-describe('mergeWorkspace · a guarded write (opts.expected)', () => {
-  const base = { pickedObjectId: 'B' }
-  const mine = { pickedObjectId: 'A' } // ↶ of A → B, made against B
-
-  it('keeps another device\'s newer value over it', () => {
-    expect(mergeWorkspace(base, mine, { pickedObjectId: 'C' }, undefined, undefined, { expected: { pickedObjectId: 'B' } }).pickedObjectId).toBe('C')
-  })
-
-  it('stands where the server still holds what it expected, and is plain LWW without the option', () => {
-    expect(mergeWorkspace(base, mine, { pickedObjectId: 'B' }, undefined, undefined, { expected: { pickedObjectId: 'B' } }).pickedObjectId).toBe('A')
-    expect(mergeWorkspace(base, mine, { pickedObjectId: 'C' }).pickedObjectId).toBe('A')
-  })
-})

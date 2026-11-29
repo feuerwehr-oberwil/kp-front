@@ -232,10 +232,8 @@ export function useObjectPlans(
   onActivePlan: (planId: string) => void,
   /** the synced picked-object id from the workspace blob (undefined → auto-surface). */
   pickedObjectId: string | undefined,
-  /** persist a new pick (or undefined to reset) into the synced workspace blob. A ↶ / ↷ passes
-   *  `guard`: the saved pick it was made against, which a merge must still find on the server
-   *  (WorkspaceSync · expectOnMerge) – a plain pick passes none. */
-  onPick: (objectId: string | undefined, guard?: { expected: string | undefined }) => void,
+  /** persist a new pick (or undefined to reset) into the synced workspace blob. */
+  onPick: (objectId: string | undefined) => void,
   /** when given, module sheets bind to their exact dataset revision + approved fit */
   bindingOpts?: PlanBindingOptions,
   /** the Einsatz's ↶ timeline: a pick and «Automatisch: nächstes Objekt» are one step each */
@@ -484,7 +482,7 @@ export function useObjectPlans(
     const firstModule = sortPlanModuleIds(moduleCatalogue(), Object.keys(obj.plans))[0]
     if (firstModule) onActivePlan(firstModule)
   }, [onActivePlan])
-  const showObject = useCallback((target: ShownObject, guard?: { expected: string | undefined }) => {
+  const showObject = useCallback((target: ShownObject) => {
     // every Modul sheet is another building's now: a «Karte verknüpfen» pairing running for one of
     // the old sheets ends here, whichever surface is up (on a phone the Plan may be unmounted) –
     // its «Punkt entfernen» would write the old sheet's key (Sol re-check of #893)
@@ -492,7 +490,7 @@ export function useObjectPlans(
     // a bare id clears what is shown: the object just taken back must not stay up while it loads
     setManualObject(typeof target === 'string' ? null : target)
     const id = shownId(target) ?? undefined
-    onPick(id, guard)
+    onPick(id)
     pickedRef.current = id
     if (target && typeof target !== 'string') jumpToFirstModule(target)
   }, [jumpToFirstModule, onPick])
@@ -510,7 +508,7 @@ export function useObjectPlans(
     showObject(next)
     const step = (from: ShownObject, to: ShownObject) => () => {
       if ((pickedRef.current ?? null) !== shownId(from)) return false
-      showObject(to, { expected: shownId(from) ?? undefined })
+      showObject(to)
       return true
     }
     history?.push({

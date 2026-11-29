@@ -1107,12 +1107,7 @@ export function IncidentWorkspace({
     () => !bootGate.ws?.planBindings?.length && hasLegacyAlignmentContext(bootGate.ws),
     [],  // eslint-disable-line react-hooks/exhaustive-deps
   )
-  // a ↶ / ↷ of an object switch writes the pick GUARDED: a merge keeps another device's newer pick
-  const savePick = useCallback((id: string | undefined, guard?: { expected: string | undefined }) => {
-    sync.expectOnMerge('pickedObjectId', guard ?? null)
-    setPickedObjectId(id)
-  }, [sync, setPickedObjectId])
-  const objectPlans = useObjectPlans(incidentMeta.id, incidentView.center, setActivePlanId, pickedObjectId, savePick, {
+  const objectPlans = useObjectPlans(incidentMeta.id, incidentView.center, setActivePlanId, pickedObjectId, setPickedObjectId, {
     bindings: planBindings,
     // a machine seed of a key outside the record slice – see `canWriteBlob`
     onBind: (proposed) => { if (canWriteBlob) setPlanBindings((prev) => fillBindingFloors(addPlanBindings(prev, proposed), proposed)) },

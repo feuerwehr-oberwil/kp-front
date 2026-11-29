@@ -62,8 +62,8 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
 - Not a removal, the same rule: an **Einsatzobjekt switch** (a pick in «Anderes Objekt»,
   «Automatisch: nächstes Objekt») swaps the plans of every module, acts at once and is one ↶ step
   «Objekt gewechselt», like a Gebäude replaced (`lib/useObjectPlans · switchObject`, UX sweep
-  29.11.2026). Its ↶ / ↷ refuses once another pick stands, and writes guarded: a pick another
-  device saved before it ran wins the merge ([`sync-and-offline.md`](sync-and-offline.md)).
+  29.11.2026). Its ↶ / ↷ refuses once another device's pick has reached this one. Known edge: a ↶
+  pressed before that pick arrives wins the merge – last writer wins, as for every workspace field.
 - ⚠️ **The one exception: Leitungen hang on it** (owner, 14.11.2026 – «when deleting a symbol that
   is joined with a line … ask … if the connected part should also be deleted or not»). A symbol,
   Form, Notiz or Trupp – or a Mehrfach group – with Leitungen on it that are not themselves going
