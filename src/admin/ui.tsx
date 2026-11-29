@@ -740,8 +740,8 @@ export function ActionMenu({ actions, ariaLabel, disabled }: {
           // a disabled item keeps its reason visible (native title never shows on a disabled control)
           reason: a.title,
         }))}
-        popupClassName="adm-menu-list adm-menu-portal"
-        itemClassName={(danger) => `adm-menu-item${danger ? ' danger' : ''}`}
+        popupClassName="adm-menu-list"
+        itemClassName={() => 'adm-menu-item'}
         reasonClassName="adm-menu-reason"
       />
     </span>

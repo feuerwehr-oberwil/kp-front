@@ -2178,12 +2178,11 @@ export function ReportPreflight({
                             />
                           )}
                           {on && r.custom && (
-                            <button
-                              type="button" className="report-att-x" aria-label={appConfig.copy.delete}
-                              title={appConfig.copy.delete}
+                            <IconButton
+                              className="report-att-x" label={appConfig.copy.delete}
                               // the delete rule (lib/removal): the row is its own ↶ step, no toast
                               onClick={() => savePartners(partners.filter((_, j) => j !== r.i))}
-                            ><Icon id="trash" /></button>
+                            ><Icon id="trash" /></IconButton>
                           )}
                         </div>
                       )
@@ -2293,8 +2292,8 @@ export function ReportPreflight({
                           {a.url.startsWith('blob:') && <span className="jr-media-state pending"><Icon id="upload" /><span>{P.attachmentsPending}</span></span>}
                         </div>
                         {onRemoveAttachment && (
-                          <button type="button" className="report-att-x" aria-label={appConfig.copy.delete}
-                            title={appConfig.copy.delete} onClick={() => onRemoveAttachment(a.id)}><Icon id="trash" /></button>
+                          <IconButton className="report-att-x" label={appConfig.copy.delete}
+                            onClick={() => onRemoveAttachment(a.id)}><Icon id="trash" /></IconButton>
                         )}
                       </li>
                     ))}
