@@ -52,6 +52,7 @@ import { ConfigProvider } from './ConfigContext'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { ApiError } from '../lib/api'
+import { clearAllDrafts } from '../lib/draftKeep'
 
 const C = appConfig.copy.admin.roster
 
@@ -83,7 +84,7 @@ beforeEach(() => {
   importRosterCsv.mockResolvedValue(RESULT)
   apiGet.mockResolvedValue({ integrations: {} })
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); clearAllDrafts() })
 
 /** Mount the page and hand it a file, as the operator does. */
 async function pickFile(preview: unknown = PREVIEW) {
@@ -107,6 +108,40 @@ function choose(rowValue: string, optionLabel: string) {
   fireEvent.click(screen.getByRole('button', { name: fillTemplate(C.mapTargetFor, { value: rowValue }) }))
   fireEvent.click(screen.getByRole('option', { name: optionLabel }))
 }
+
+// UX pattern sweep 29.11.2026, block 28: the ✕, a tap beside, Esc and back threw the picked
+// mapping away; picking the same file again gives it back, until «Abbrechen»
+describe('CSV-Import · the mapping is kept', () => {
+  const file = new File(['name,rank\n'], 'mannschaft-2026.csv', { type: 'text/csv', lastModified: 1_800_000_000_000 })
+  const target = (v: string) => screen.getByRole('button', { name: fillTemplate(C.mapTargetFor, { value: v }) })
+  async function mountAndPick() {
+    previewRosterCsv.mockResolvedValue(PREVIEW)
+    const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    fireEvent.click(screen.getByText(C.settingsAndImport))
+    const input = await waitFor(() => container.querySelector('input[type="file"]') as HTMLInputElement)
+    const pick = async () => { fireEvent.change(input, { target: { files: [file] } }); await screen.findByText(C.mapTitle) }
+    await pick()
+    return pick
+  }
+
+  it('through the ✕, for the same file', async () => {
+    const pickAgain = await mountAndPick()
+    choose('Sdt', C.mapDropOption)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    await waitFor(() => expect(screen.queryByText(C.mapTitle)).toBeNull())
+    await pickAgain()
+    expect(target('Sdt').textContent).toContain(C.mapDropOption)
+  })
+
+  it('not after «Abbrechen»', async () => {
+    const pickAgain = await mountAndPick()
+    choose('Sdt', C.mapDropOption)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common2.cancel }))
+    await waitFor(() => expect(screen.queryByText(C.mapTitle)).toBeNull())
+    await pickAgain()
+    expect(target('Sdt').textContent).not.toContain(C.mapDropOption)
+  })
+})
 
 describe('CSV-Import · Grade zuordnen', () => {
   it('imports nobody until the unknown ranks are decided', async () => {
