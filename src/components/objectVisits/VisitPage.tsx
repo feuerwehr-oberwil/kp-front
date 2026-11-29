@@ -551,8 +551,11 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         // no `capture`: the phone offers camera AND library (iOS: Kamera · Fotomediathek ·
         // Dateien); several picked at once become several photos.
         // ⚠️ `.file-picker` (02-base), never `display: none`: Safari opens a file chooser only for
-        // an input it renders, so `takePhoto`'s `.click()` on a hidden one does nothing on iOS
-        ref={fileRef} className="file-picker" tabIndex={-1} type="file" accept="image/*" multiple
+        // an input it renders, so `takePhoto`'s `.click()` on a hidden one does nothing on iOS.
+        // Out of the accessibility tree: the visible «Foto» buttons are the control (they set the
+        // item the photo belongs to); nothing to add while the visit is read-only.
+        ref={fileRef} className="file-picker" tabIndex={-1} aria-hidden="true" disabled={!editable}
+        type="file" accept="image/*" multiple
         data-testid="ov-photo-input"
         onChange={(e) => {
           const files = Array.from(e.target.files ?? [])
