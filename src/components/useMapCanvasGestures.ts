@@ -6,9 +6,12 @@ import { rdpIndices, isTapStroke, FREEHAND_SIMPLIFY_PX } from '../lib/lineStyle'
 import { isMarqueeTap, marqueeContains, type MarqueeRect } from '../lib/marquee'
 import { isTypingTarget } from '../lib/hotkeys'
 import { createTapDragZoom } from '../lib/tapDragZoom'
+import { frameBatch } from '../lib/frameBatch'
+import { liveValue } from '../lib/liveValue'
 
 type Rect = MarqueeRect
-type Circle = { center: LngLat; radiusM: number }
+/** the Absperrkreis being sized: its centre and geodesic radius (components/MapView · CirclePreview) */
+export type Circle = { center: LngLat; radiusM: number }
 
 interface Args {
   mapInst: RefObject<MlMap | null>
@@ -40,7 +43,8 @@ interface Args {
 /**
  * Canvas-level pointer gestures that run directly on the MapLibre instance
  * (freehand drawing + marquee multi-select), toggling dragPan per gesture.
- * Returns the live freehand path and the in-progress marquee box for rendering.
+ * Returns the live freehand path and the in-progress marquee box for rendering, and the
+ * Absperrkreis preview as a live value its one leaf reads (lib/liveValue).
  *
  * IMPORTANT — every gesture's draw-complete callbacks (onFreehand/onCircle/onMarquee) and the
  * marquee's drawings/entities are read through REFS, not effect deps. App re-renders on a 15s
@@ -250,13 +254,29 @@ export function useMapCanvasGestures({ mapInst, mapReady, freehand, onFreehand, 
   // Same gesture grammar as the marquee: ONE finger / plain mouse drag draws, TWO fingers
   // still pan/zoom on touch. The radius is the geodesic distance centre→pointer, so the
   // ring edge tracks the finger. Released below the min radius = a stray tap, discarded.
-  const [circle, setCircle] = useState<Circle | null>(null)
+  // ⚠️ The preview is NOT state of the map's owner: as state it rendered all of MapView – label
+  // pass, every marker, 53 layers – per pointer move (KP phone, 29.11.2026). It is a live value
+  // (lib/liveValue) read by the one preview leaf (MapView · CirclePreview), pushed at most once
+  // per frame (lib/frameBatch); `circleRef` stays the gesture's own truth.
+  const [circlePreview] = useState(() => liveValue<Circle | null>(null))
   const circleRef = useRef<Circle | null>(null)
+  const [circleFrame] = useState(() => {
+    let next: Circle | null = null
+    const frame = frameBatch(() => circlePreview.set(next))
+    return {
+      push: (c: Circle) => { next = c; frame.schedule() },
+      clear: () => { frame.cancel(); circlePreview.set(null) },
+    }
+  })
   const cUsingTouch = useRef(false)
   useEffect(() => {
     const map = mapInst.current
     if (!map || !mapReady || !circleEnabled) return
-    const set = (c: Circle | null) => { circleRef.current = c; setCircle(c) }
+    const set = (c: Circle | null) => {
+      circleRef.current = c
+      if (c) circleFrame.push(c)
+      else circleFrame.clear()
+    }
     // start the preview at the default radius so the ring is visible the instant the
     // finger lands ("something is here, drag to size it") instead of a zero-size point.
     const begin = (ll: LngLat) => { set({ center: ll, radiusM: circleInitialRadiusM }); map.dragPan.disable() }
@@ -294,8 +314,9 @@ export function useMapCanvasGestures({ mapInst, mapReady, freehand, onFreehand, 
       map.off('touchstart', onTouchStart); map.off('touchmove', onTouchMove); map.off('touchend', onTouchEnd)
       map.off('mousedown', onMouseDown); map.off('mousemove', onMouseMove); map.off('mouseup', onMouseUp)
       map.dragPan.enable(); circleRef.current = null
+      circleFrame.clear()
     }
   }, [circleEnabled, mapReady, circleMinRadiusM, circleInitialRadiusM]) // eslint-disable-line react-hooks/exhaustive-deps -- mapInst stable; onCircle read via ref so a poll mid-drag can't rebind
 
-  return { fhPath, marquee, circle }
+  return { fhPath, marquee, circlePreview }
 }

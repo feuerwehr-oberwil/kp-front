@@ -10,6 +10,7 @@ import { appConfig } from '../config/appConfig'
 import type { AuthUser } from '../lib/auth'
 import { isDemoMode } from '../lib/deploymentConfig'
 import { carryDocked, dockRadiusFor, isDockable, isPlacard, nearestDockHost } from '../lib/docking'
+import { clearLiveGeometry, patchDoc, showLiveGeometry, type LivePatch } from '../lib/liveGeometry'
 import { entityRemovalName, removalRowText } from '../lib/drawingEdit'
 import { ergRingOverlays } from '../lib/ergRings'
 import { duplicateDrawing, duplicateEntity } from '../lib/duplicate'
@@ -45,7 +46,8 @@ import { useSymbols } from '../lib/useSymbols'
 import { positionOverride, withVehiclePosition, type VehicleOverrides, type VehiclePosition } from '../lib/useVehicleLayer'
 import type { ShareLinkKind } from '../lib/viewLink'
 import type { Doc } from '../lib/workspace'
-import type { CameraView, Drawing, Entity, LayerId, Incident, LineAttachment, LineEndpoint, LngLat, ShapeKind, TimelineEvent, Trupp, PlanDocument, NoteSize, MapTool } from '../types'
+import type { CameraView, Drawing, Entity, LayerId, Incident, LineAttachment, LineEndpoint, LngLat, MapCamera, ShapeKind, TimelineEvent, Trupp, PlanDocument, NoteSize, MapTool } from '../types'
+import type { LiveValue } from '../lib/liveValue'
 import type { OneShotRows, WorkspaceMode } from './types'
 import { useEffect, useMemo, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
@@ -99,7 +101,8 @@ export interface UseMapActionsInputs {
   liveIds: Set<string>
   resolvedMapDrawings: Drawing[]
   cameraViews: CameraView[]
-  view: { bearing: number; center: LngLat; zoom: number }
+  /** where the Karte looks (IncidentWorkspace · camera) – read when an Ansicht is saved */
+  camera: LiveValue<MapCamera>
   setLocateReq: Dispatch<SetStateAction<number>>
   incidentOpen: boolean
   share: ReturnType<typeof useShareMyPosition>
@@ -194,7 +197,7 @@ export function useMapActions({
   setSelectedDrawingId, setSelectedDrawIds, setSelectedEntityIds, setNotePanelId, setEditNoteId, panel,
   setPanel, tacticalLocked, pendingShape, rotStart, setRotStart, commit, placeLock, log, emit, pending, pendingLabel,
   revealLayer, sym, addRecent, noteDefaults, setNotePlacedId, setTeamPick, setDraft, settleDraft, lineMode, measure, mapRef,
-  incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, view, setLocateReq, incidentOpen,
+  incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, camera, setLocateReq, incidentOpen,
   share, setShareParent, setSharePick, setCameraViews, rememberOneShotRef, C_HIST, setViewsOpen,
   viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId,
   planDocs, mode, setMode, setActivePlanId,
@@ -365,7 +368,7 @@ export function useMapActions({
   // captures the live entities/drawings, which a stale memo would freeze.
   const viewsApi: ViewsApi = {
     list: cameraViews,
-    current: view,
+    camera,
     onGo: (v) => mapRef.current?.flyTo({ center: v.center, zoom: v.zoom, bearing: v.bearing, duration: motionDuration(600) }),
     // an animated turn back to north, like a map app's compass — at the saved views' pace, and
     // instant under reduced motion (MapLibre's own default is a fixed 1 s that ignores it)
@@ -411,7 +414,8 @@ export function useMapActions({
       // The time it was saved, not «Ansicht 3». A counter says nothing about which view it
       // is; the clock at least anchors it to what was happening then, and the list is in
       // save order anyway. Renaming stays one tap away for a view worth a real name.
-      const v: CameraView = { id: newId('v'), name: formatTime(new Date()), center: view.center, zoom: view.zoom, bearing: view.bearing }
+      const { center, zoom, bearing } = camera.get()
+      const v: CameraView = { id: newId('v'), name: formatTime(new Date()), center, zoom, bearing }
       setCameraViews((vs) => [...vs, v])
       // …and it comes back off the list with ↶, like everything else on the Karte. An Ansicht is
       // cheap to make and was impossible to unmake except by deleting it through a confirm.
@@ -662,6 +666,7 @@ export function useMapActions({
   const transformGroup = (ids: string[], entIds: string[], t: { dLng: number; dLat: number; deg: number }, phase: 'start' | 'move' | 'end') => {
     if (tacticalLocked) return
     if (phase === 'start') {
+      clearLiveGeometry()
       beginDrag()
       const draws = Object.fromEntries(ids.map((id) => [id, drawings.find((d) => d.id === id)?.coords ?? []]))
       const ents = Object.fromEntries(entIds.flatMap((id) => { const e = entities.find((x) => x.id === id); return e ? [[id, e] as [string, Entity]] : [] }))
@@ -686,37 +691,40 @@ export function useMapActions({
      *  Lage left no trace in the audit stream, so the replay held them at their last snapshotted
      *  place — and once a member of the group could be sheet-anchored, its flip was reported
      *  (`onAnchorChange`) with no ground position to go with it. */
-    const written: { doc: Doc | null } = { doc: null }
-    setDocRaw((d) => (written.doc = {
-      ...d,
-      drawings: d.drawings.map((dr) => (ids.includes(dr.id) && draws[dr.id]
-        ? { ...dr, coords: moveLineBody({ id: dr.id, points: draws[dr.id].map(turn), startAttachment: dr.startAttachment, endAttachment: dr.endAttachment }, [t.dLng, t.dLat]) }
-        : dr)),
-      entities: d.entities.map((e) => {
+    /** every member's new geometry, laid on `d`: a moved line keeps the ends it is attached by
+     *  pinned (moveLineBody reads them from `d`) */
+    const patchFor = (d: Pick<Doc, 'drawings' | 'entities'>): LivePatch => ({
+      drawings: Object.fromEntries(d.drawings.flatMap((dr) => (ids.includes(dr.id) && draws[dr.id]
+        ? [[dr.id, { coords: moveLineBody({ id: dr.id, points: draws[dr.id].map(turn), startAttachment: dr.startAttachment, endAttachment: dr.endAttachment }, [t.dLng, t.dLat]) }]]
+        : []))),
+      entities: Object.fromEntries(d.entities.flatMap((e) => {
         const o = entIds.includes(e.id) ? ents[e.id] : undefined
-        if (!o) return e
+        if (!o) return []
         const [lng, lat] = turn(o.coord)
-        return {
-          ...e,
+        return [[e.id, {
           coord: [lng + t.dLng, lat + t.dLat] as LngLat,
           // a symbol's own bearing is geographic too, so it turns with the picture
           ...(t.deg && o.rotation !== undefined ? { rotation: turnedBy(o.rotation, t.deg) } : null),
           ...(t.deg && o.rotation2 !== undefined ? { rotation2: turnedBy(o.rotation2, t.deg) } : null),
-        }
-      }),
+        }]]
+      })),
+    })
+    // a move is only shown (lib/liveGeometry): a store write per move re-rendered the whole
+    // workspace (KP phone 29.11.2026). The release writes once, onto the document as it is then.
+    if (phase === 'move') { showLiveGeometry(patchFor(doc)); return }
+    const written: { doc: Doc | null } = { doc: null }
     // the boxed group IS what the hand moved — every member of it, and nothing else
-    }), { movedIds: [...ids, ...entIds] })
-    if (phase === 'end') {
-      endDrag()
-      // one event per member, on release only — the same grammar a single marker's drag has.
-      // A release that moved NOTHING (tap on the handle, no drag) emits nothing: every plan-side
-      // sibling guards this way, and n no-op rows are audit noise proportional to the selection.
-      if (t.dLng || t.dLat || t.deg) {
-        for (const e of written.doc?.entities ?? []) if (entIds.includes(e.id)) emit('entity.move', { id: e.id, coord: e.coord })
-        for (const dr of written.doc?.drawings ?? []) if (ids.includes(dr.id)) emit('draw.edit', { id: dr.id, patch: { coords: dr.coords } })
-      }
-      groupOrig.current = { draws: {}, ents: {}, centre: null }
+    setDocRaw((d) => (written.doc = patchDoc(d, patchFor(d))), { movedIds: [...ids, ...entIds] })
+    clearLiveGeometry()
+    endDrag()
+    // one event per member, on release only — the same grammar a single marker's drag has.
+    // A release that moved NOTHING (tap on the handle, no drag) emits nothing: every plan-side
+    // sibling guards this way, and n no-op rows are audit noise proportional to the selection.
+    if (t.dLng || t.dLat || t.deg) {
+      for (const e of written.doc?.entities ?? []) if (entIds.includes(e.id)) emit('entity.move', { id: e.id, coord: e.coord })
+      for (const dr of written.doc?.drawings ?? []) if (ids.includes(dr.id)) emit('draw.edit', { id: dr.id, patch: { coords: dr.coords } })
     }
+    groupOrig.current = { draws: {}, ents: {}, centre: null }
   }
   /**
    * What a removal of the objects `ents` and the lines `ids` reads, on the store as it is NOW:

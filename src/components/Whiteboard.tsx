@@ -81,6 +81,7 @@ import { isAtemschutzTrupp } from '../lib/atemschutz'
 import { truppStateWord } from './truppCardText'
 import { dismissNearbyBanner, nearbyBannerDismissed, nearbyBannerKey } from '../lib/nearbyBanner'
 import { ghostTrailLabel, type TruppTrail } from '../lib/truppTrails'
+import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 import { carryDoors, copyGrundriss, grundrissOf, wallRolePatch, wallRoleWire, wandBlock, wandBlockHint, DOOR_SYMBOL, GEBAEUDE_CATEGORY, GRUNDRISS_STYLE } from '../lib/grundriss'
 import { StoreyCopySheet } from './StoreyCopySheet'
 import { planUrl, tileAspectOf, TOP_INSET, STACK_VPAD, STACK_CHIP_ROW, STACK_READINGS_LANE, STACK_LABEL_LANE, bottomInset, containFit, sideInsets, clamp01, floorLabel, floorGeometry, signedFloor, floorCrossings, storeyTowards, annoMiddle } from '../lib/whiteboard'
@@ -151,6 +152,7 @@ import { isDemoMode } from '../lib/deploymentConfig'
 import { BUNDLED_TEMPLATES, warmBoardTemplates } from '../lib/boardTemplates'
 import type { MiniKarteProps } from './MiniKarte'
 import { answerZielPick, zielPicking } from '../lib/zielPick'
+import { readsStripAndDock } from '../lib/laneVars'
 
 const COLORS = appConfig.drawing.colors
 /** height of the strip a folded-away storey leaves behind (board px, matches 09-whiteboard.css) */
@@ -176,6 +178,10 @@ interface Props {
   /** the one writer of this sheet's list. `gesture: false` = the board's own ↶/↷ restoring a
    *  snapshot, which places nothing (lib/useObjectStore · setBoard) */
   onChange: (next: BoardAnno[], opts?: { gesture?: boolean }) => void
+  /** this sheet's list as the store holds it NOW (lib/useObjectStore · liveViews) – a merge from
+   *  another device can be in it before it renders as `annos`. A drag's release lands on it
+   *  (`landDrag`); absent, on `annos`. */
+  sheetNow?: () => BoardAnno[]
   building: BuildingDoc | null
   /** the active object's floor pack – the PDF page each storey tile draws underneath, and the
    *  pack's shared map fit that places it (lib/floorPackBinding) */
@@ -435,12 +441,21 @@ export interface PlanLogExtra {
   subjectId?: string
 }
 
+/** `p`, a drag's patch (Whiteboard · showDrag), laid on `a`: a field it holds as `undefined` is
+ *  removed, not stored as one (useWbSelectionBar · frameFields) */
+function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAnno {
+  if (!p) return a
+  const out = { ...a, ...p }
+  for (const k of Object.keys(p) as (keyof BoardAnno)[]) if (p[k] === undefined) delete out[k]
+  return out
+}
+
 // Whiteboard / Tafel — pick a plan document as the background, then
 // annotate it with draw / text / symbols and place resource chips whose
 // timestamp updates each time they are moved. All annotation coordinates are
 // normalized 0..1 in plan-image space so they stick across zoom/pan.
 
-export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, presentation, replay = false }: Props) {
+export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, captionMode = 'off', mapSuppressedCaptions, onChange: onChangeAll, sheetNow, building, floorPack, sheetFloors, onSelectBuilding, onBuildingFace, onReorient, onAddFloor, onRemoveFloor, readOnly: readOnlyProp = false, sym, rosterNames = [], rosterRank, onRosterFields, personStatus, fieldHints, onRecent, log, authorName, onStepLabel, emit = () => {}, historyRef, hist, setHist, onCheckpoint, views, measures, fitRef, keysRef, focus, trupps = NO_TRUPPS, truppColors, placedTeamNames, teamNameTaken, onLinkTrupp, onShowTrupp, truppFinder, ghostTrails = [], onGhostTrail, onTrailDrop, onTeamTrupp, onTeamNewTrupp, onLinkLineTrupp, onLineAttached, historyGroup, undoGroup, onLineDetached, onLineRenumber, truppSeverities, objectName, objectAddress, objectNearby, buildingInfo, readingsChip, incidentId, incidentAddress, incidentPos, onObjectSwitch, planScale = {}, onCalibrate, live = [], photos = [], liveFacts, onPlanLiveMove, onStepEnd, slimTools: slimToolsProp = false, linkViewer = false, railLabels, tafel, presentation, replay = false }: Props) {
   // ⚠️ RIDERS: what lives on a sheet but is not drawn ON it — the Tafel's pages (kind `form`,
   // lib/boardForm) and any board object this build does not understand (lib/workspace ·
   // isPassengerAnno). Nothing positional may see them: every drawing path below reads `annos` —
@@ -453,10 +468,25 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // blur – ONE ↶ step with the Anwesenheit filing it causes (patchSymbol). A write per keystroke
   // needed its step laid at the first one, before the filing that only the blur knows.
   const [titleDraft, setTitleDraft] = useState<{ id: string; label: string } | null>(null)
+  /** The geometry a drag on the sheet holds, per anno – a vertex, a stroke's body, a turn or size
+   *  grip, an Absperrkreis on the stack, the selection bar's ✥ / ⟳. DRAWN with the sheet, so the
+   *  ink, its Länge, its grips and the ends attached to it follow the finger, and written to the
+   *  sheet ONCE, on release (`landDrag`), onto the sheet as it is then: a write per move rendered
+   *  the whole workspace and fed the sync a sample per frame (KP phone 29.11.2026, the Karte's
+   *  twin is lib/liveGeometry). `dragLive` is the same map for the release, which may run before
+   *  the last move has rendered. It holds only the geometry a move set, never a whole copy, so a
+   *  field another device changes during the drag survives the release.
+   *  ⚠️ The one thing a user can see: this object's Karte twin (built through the object store and
+   *  the georef fit) moves on release, not with the finger – as a Karte object's twin here does. */
+  const [dragShown, setDragShown] = useState<Readonly<Record<string, Partial<BoardAnno>>> | null>(null)
+  const dragLive = useRef(dragShown)
   const annos = useMemo(() => {
     const drawn = formAnnos.length ? annosAll.filter((a) => isDrawnBoardKind(a.kind)) : annosAll
-    return titleDraft ? drawn.map((a) => (a.id === titleDraft.id ? { ...a, label: titleDraft.label } : a)) : drawn
-  }, [annosAll, formAnnos, titleDraft])
+    const titled = titleDraft ? drawn.map((a) => (a.id === titleDraft.id ? { ...a, label: titleDraft.label } : a)) : drawn
+    if (!dragShown) return titled
+    // …and a Durchgang rides along with the Wand being dragged, as the write will seat it
+    return carryDoors(titled, titled.map((a) => withDragPatch(a, dragShown[a.id])), tileAspectOf(building))
+  }, [annosAll, formAnnos, titleDraft, dragShown, building])
   const withForms = (next: BoardAnno[]) => (formAnnos.length ? [...next.filter((a) => isDrawnBoardKind(a.kind)), ...formAnnos] : next)
   // the baked placard glyphs (Kemler auto-derived via lookupUN): the ADR table loads once a
   // numbered Tafel is on the sheet, and they repaint when it lands — see lib/useHazardData.
@@ -1072,6 +1102,59 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     annos: annosAll, onChange: writeBoard, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore,
   })
   const { pushPast, add, patch, patchCommit, remove: removeOne } = boardDoc
+  /** set once the sheet's unmount wrote the drag it was holding (below). A release that still
+   *  arrives after it – the armed ✥ / ⟳ closes its gesture in a PASSIVE cleanup, after this layout
+   *  one (lib/useArmedTransform) – finds the gesture written and writes nothing: it wrote twice,
+   *  and logged rows the unmount never does (review of #904, 29.11.2026). Only a real unmount
+   *  holding a drag sets it, so StrictMode's mount-time cleanup cannot. */
+  const dragWritten = useRef(false)
+  /** a frame that holds the WHOLE drag: replaces what was shown (the selection bar, whose frame
+   *  is every member's patch against the press – useWbSelectionBar · frameFields) */
+  const showDragFrame = (shown: Readonly<Record<string, Partial<BoardAnno>>>) => {
+    if (dragWritten.current) return
+    boardDoc.track()
+    dragLive.current = shown
+    setDragShown(shown)
+  }
+  /** a drag's move: shown, not written (see `dragShown`) – `p` adds to what the drag holds */
+  const showDrag = (shown: Readonly<Record<string, Partial<BoardAnno>>>) => {
+    const next = { ...dragLive.current }
+    for (const [id, p] of Object.entries(shown)) next[id] = { ...next[id], ...p }
+    showDragFrame(next)
+  }
+  const showDragOf = (id: string, p: Partial<BoardAnno>) => showDrag({ [id]: p })
+  /** a drag's release: what it holds, written once onto the sheet as it is now (an anno another
+   *  device removed meanwhile is not brought back, a field it changed stays – the patch holds
+   *  only the geometry). Hands back every anno the write touched AS STORED, for the audit row –
+   *  the dragged ones and the Durchgänge it seated on a moved Wand (lib/grundriss · carryDoors),
+   *  so a row names what the sheet stores, not the last rendered frame; a removed one is not in
+   *  it, so it gets no row. `null`: the gesture was written already (the unmount below) – the
+   *  caller writes and logs nothing more.
+   *  ⚠️ «As it is now» is the STORE's sheet (`sheetNow`), not this render's: a removal that had
+   *  not rendered yet was written back from the stale props, with a board.move row (third review
+   *  of #904, 29.11.2026). */
+  const landDrag = (): Readonly<Record<string, BoardAnno>> | null => {
+    if (dragWritten.current) return null
+    const shown = dragLive.current
+    if (!shown) return {}
+    dragLive.current = null
+    const now = sheetNow?.() ?? annosAll
+    const next = now.map((a) => withDragPatch(a, shown[a.id]))
+    // writeBoard carries the same doors again and finds them seated: a no-op
+    const seated = carryDoors(now, next, tileAR)
+    boardDoc.set(seated)
+    setDragShown(null)
+    return Object.fromEntries(seated.flatMap((a, i) => (shown[a.id] || a !== next[i] ? [[a.id, a]] : [])))
+  }
+  // A drag the sheet unmounts under (the Karte/Plan switch, another Einsatz opened) is written as
+  // it was last shown: what the user saw is what the sheet stores, as when every move was written.
+  // Dropping it left its undo step behind with nothing in it (review of #904, 29.11.2026). No audit
+  // row, as before – that is the release's, and the release never came.
+  useCommitDraftOnUnmount(() => {
+    if (!dragLive.current) return
+    landDrag()
+    dragWritten.current = true
+  })
   const set = (next: BoardAnno[]) => boardDoc.set(withForms(next))
   const commit = (next: BoardAnno[]) => boardDoc.commit(withForms(next))
 
@@ -1472,7 +1555,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // --- drag-to-rotate / resize / the Rotation's ends and its claim ring — components/useWbRotor ---
   // (above the create tools, which claim through it)
   const rotor = useWbRotor({
-    tool, readOnly, annos, boardRef, inkTap, toNorm, localY, mapY, sW, rotN, pushPast, patch, emit, activeId, onStepEnd,
+    tool, readOnly, annos, boardRef, inkTap, toNorm, localY, mapY, sW, rotN, pushPast, show: showDragOf, land: landDrag, emit, activeId, onStepEnd,
   })
   const { rotMagnet, clearRotMagnet, rotDown, rotMove, rotUp } = rotor
 
@@ -1490,7 +1573,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // the storey tile a move would drop its selection onto – lit while the drag is over it
   const [dropFloor, setDropFloor] = useState<number | null>(null)
   const { drawDrag, drawDown, drawMove, drawUp, circleDrag, circleDown, circleMove, circleUp, labelDown, labelMove, labelUp, labelEnd } = useWbBodyDrag({
-    tool, readOnly, annos, selId, setAnnoTap, setSelId, setSelIds, boardRef, sW, sH, boardPts, moveRigid, localY, mapY, stack, floorAt, floorsTTB, setDropFloor, pushPast, patch, emit, activeId, snapMove: snapMoveOf,
+    tool, readOnly, annos, selId, setAnnoTap, setSelId, setSelIds, boardRef, sW, sH, boardPts, moveRigid, localY, mapY, stack, floorAt, floorsTTB, setDropFloor, pushPast, patch, show: showDragOf, land: landDrag, emit, activeId, snapMove: snapMoveOf,
     // lazy: the board's pan lives in useBoardGestures, further down
     panFrom: (e) => panFrom(e), stopPan: () => stopPan(),
   })
@@ -1504,7 +1587,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     draftVertDown, draftVertMove, draftVertUp, draftInsert, draftDeleteVertex,
   } = useWbVertexEdit({
     annos, selId, tool, readOnly, stack, toNorm, localY, floorAt, mapY, sW, sH,
-    resolvedPts, attachmentLines, planCandidatesAt, pushPast, patch, patchCommit, emit, activeId,
+    resolvedPts, attachmentLines, planCandidatesAt, pushPast, patch, patchCommit, show: showDragOf, land: landDrag, emit, activeId,
     onLineAttached, onLineDetached, planEndpointDrag, setPlanEndpointDrag, planDwellTimerRef: planDwellTimer,
     allFloorsTTB, revealFloor, centerOnPoint: (x, y, floor, atScale) => centerOnPoint(x, y, floor, atScale), scaleRef,
     draftFloor: draftFloorRef, setDraft, tileAR, snapWallVertex, snapDraftVertex,
@@ -1957,7 +2040,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // --- the selection bar's transform target — components/useWbSelectionBar -----------------
   const { barIds, barActive, barMove, barRotate, barDone, barCanRotate, barTurn, arm } = useWbSelectionBar({
     tool, readOnly, georefArmed, annos, selIds, editDraw, selShape, setSelId, setSelIds, setNotePanelId, setEditId, setAnnoTap,
-    sW, sH, mapY, localY, boardPts, moveRigid, stack, drawings: storeyDrawings, floorAt, floorsTTB, setDropFloor, snapMove: snapMoveOf, pushPast, set, emit, activeId, boardRef, canvasRef, onStepEnd,
+    sW, sH, mapY, localY, boardPts, moveRigid, stack, drawings: storeyDrawings, floorAt, floorsTTB, setDropFloor, snapMove: snapMoveOf, pushPast, show: showDragFrame, land: landDrag, emit, activeId, boardRef, canvasRef, onStepEnd,
   })
   // --- removing objects: with their coupled Leitungen, with a Trupp's trail, a group, the Delete
   // key — components/usePlanRemoval
@@ -2387,7 +2470,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const bannerKey = objectNearby && incidentId ? nearbyBannerKey(incidentId, objectNearby.objectId) : null
   const [bannerGone, setBannerGone] = useState<string | null>(null)
   const nearbyBanner = bannerKey && nearbyDist && !objectChipHidden && bannerGone !== bannerKey && !nearbyBannerDismissed(bannerKey) ? (
-    <div className="wb-nearby-banner" role="status">
+    <div className="wb-nearby-banner" ref={readsStripAndDock} role="status">
       <Icon id="warn" />
       <span className="wb-nearby-text">
         <b>{appConfig.copy.whiteboard.nearbyBannerTitle}</b>{' '}

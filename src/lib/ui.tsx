@@ -9,6 +9,7 @@ import { isDismissPull } from './overlays/swipeDismiss'
 import { ZOOM_FIT, clampZoom, containSize, onPicture, pinchTo, toggleZoomAt, zoomAbout, type Pt, type Size, type Zoom } from './photoZoom'
 import { watchRecords, type RecordKey } from './undoKeys'
 import { useToastLane } from './toastLane'
+import { readsStripAndDock, useReaderRef } from './laneVars'
 
 // Lightweight app-wide toast + confirm host. Replaces native alert()/confirm()
 // so transient feedback and destructive confirmations stay inside the glass
@@ -531,7 +532,8 @@ export function Overlays({ toasts: showToasts = true }: { toasts?: boolean } = {
     return () => muteToasts(false)
   }, [showToasts])
   // the phone's lane stands ON an open bottom sheet instead of flipping to the top (lib/toastLane)
-  const toasterRef = useRef<HTMLDivElement>(null)
+  // …and it starts under the Meldeleiste and ends left of an armed tool's column: it reads both
+  const [toasterRef, attachToaster] = useReaderRef<HTMLDivElement>(readsStripAndDock)
   useToastLane(toasterRef, toasts.length > 0)
   const req = confirmReq
   const photo = photoReq
@@ -552,7 +554,7 @@ export function Overlays({ toasts: showToasts = true }: { toasts?: boolean } = {
           scroll port at that end for free. Plain `column` with the natural order looks identical
           until the stack overflows its lane, and then starts the scroll at the OLDEST toast, so a
           burst hides the pill carrying «Rückgängig» below the fold with nothing saying so. */}
-      <div className="toaster" ref={toasterRef} aria-live="polite" aria-atomic="false">
+      <div className="toaster" ref={attachToaster} aria-live="polite" aria-atomic="false">
         {[...toasts].reverse().map((t) => <ToastRow key={t.id} t={t} />)}
       </div>
 

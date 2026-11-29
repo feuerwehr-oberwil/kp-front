@@ -13,6 +13,7 @@ import { usePublishRelay, useRelay, type RelayValue } from '../lib/useRelay'
 import { HOSES, hoseDefaults } from '../lib/hydraulics'
 import type { MeasureRelay } from '../lib/useMeasure'
 import s from './MeasurePanel.module.css'
+import { readsStrip } from '../lib/laneVars'
 
 /** a module constant, so a host without a relay hands the controller one stable empty value */
 const NO_RELAY: RelayValue = {}
@@ -129,7 +130,7 @@ export function MeasurePanel({ mode, coords, profile, profileLoading, metrics, s
 
   return (
     // data-float-stack: it stands in the phone's bottom stack (lib/floatRow measures it)
-    <div className={cx(s['measure-panel'], relayOpen && s['mp-wide'], open && relayOpen && s['mp-tall'], open && relayOpen && s['mp-wider'], className)} data-float-stack="">
+    <div className={cx(s['measure-panel'], relayOpen && s['mp-wide'], open && relayOpen && s['mp-tall'], open && relayOpen && s['mp-wider'], className)} ref={readsStrip} data-float-stack="">
       {!readout ? (
         <>
           {!emptyAutomatic && (

@@ -16,6 +16,7 @@ import { useArmedTransform, type ArmMode } from './useArmedTransform'
 import { DRAG_DEADZONE_PX } from './useHoldToDrag'
 import { transformingChrome } from './transformChrome'
 import { resetLayers } from './overlays/layer'
+import { useLiveGeometryScope } from './liveGeometry'
 
 afterEach(() => { cleanup(); resetLayers() })
 
@@ -252,6 +253,28 @@ describe('what the mode refuses', () => {
     expect(state()).toBe('off:—')
     dragSurface([100, 100], [180, 180])
     expect(onMove).not.toHaveBeenCalled()
+  })
+})
+
+describe('an armed gesture held across an Einsatz switch', () => {
+  /** the Einsatz holds the gesture (IncidentWorkspace · useLiveGeometryScope), the surface below it */
+  function Einsatz(props: HarnessProps) {
+    useLiveGeometryScope('E1')
+    return <Harness {...props} />
+  }
+  it.each(['✥', '⟳'] as const)('%s: the Einsatz closing drops it – no end, no move, the pan handed back', (glyph) => {
+    const onMove = vi.fn()
+    const onRotate = vi.fn()
+    const onGrab = vi.fn()
+    const { unmount } = render(<Einsatz onMove={onMove} onRotate={onRotate} onGrab={onGrab} />)
+    armWith(glyph)
+    fireEvent.pointerDown(surface(), { pointerId: 3, isPrimary: true, clientX: 300, clientY: 200 })
+    fireEvent.pointerMove(window, { pointerId: 3, clientX: 300, clientY: 300 })
+    const calls = onMove.mock.calls.length + onRotate.mock.calls.length
+    unmount() // another Einsatz opened, the finger still down
+    // ⚠️ the mode's PASSIVE cleanup sent 'end' to the closed Einsatz's writers (review of #904)
+    expect(onMove.mock.calls.length + onRotate.mock.calls.length).toBe(calls)
+    expect(onGrab).toHaveBeenLastCalledWith(false)
   })
 })
 

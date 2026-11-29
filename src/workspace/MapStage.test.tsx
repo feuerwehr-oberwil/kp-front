@@ -8,6 +8,7 @@ import { useMapActions, type UseMapActionsInputs } from './useMapActions'
 import type { MapView } from '../components/MapView'
 import type { TacticalObject } from '../lib/tacticalObjects'
 import type { Entity } from '../types'
+import { clearLiveGeometry, liveGeometry } from '../lib/liveGeometry'
 
 // MapView is the one child that matters here: the test reads the handlers MapStage hands it.
 const seen = vi.hoisted(() => ({ props: null as Record<string, unknown> | null, renders: 0 }))
@@ -23,6 +24,23 @@ const inert = (): unknown => new Proxy(() => undefined, {
 const withInert = <T,>(given: Partial<T>): T => new Proxy(given, {
   get: (t, k) => (k in t ? t[k as keyof typeof t] : inert()),
 }) as T
+/** …and one that hands out the SAME stub for a name every time it is read – a workspace whose
+ *  inputs did not change between two commits */
+const steadyInert = (): unknown => {
+  const kids = new Map<PropertyKey, unknown>()
+  return new Proxy(() => undefined, {
+    get: (_, k) => {
+      if (k === 'then' || typeof k === 'symbol') return undefined
+      if (!kids.has(k)) kids.set(k, steadyInert())
+      return kids.get(k)
+    },
+    apply: () => undefined,
+  })
+}
+const withSteadyInert = <T,>(given: Partial<T>): T => {
+  const stubs = steadyInert() as Record<PropertyKey, unknown>
+  return new Proxy(given, { get: (t, k) => (k in t ? t[k as keyof typeof t] : stubs[k]) }) as T
+}
 
 const host: Entity = { id: 'v1', kind: 'vehicle', layer: 'l', coord: [7.5, 47.5], label: 'TLF' } as Entity
 const marker: Entity = { id: 'm1', kind: 'team', layer: 'l', coord: [7.5, 47.5], label: 'Trupp 1', dockedTo: 'v1' }
@@ -93,5 +111,77 @@ describe('MapStage — the frozen map', () => {
     r.rerender(<Stage mode="map" planTwins={false} n={7} />)
     expect(seen.renders).toBe(6)
     expect(seen.props?.offScreen).toBe(false)
+  })
+})
+
+// The visible Karte renders for what it shows, not for every workspace commit (FreezableMapView ·
+// lib/steadyProps): the ~45 closures MapStage writes per render reach MapView as steady wrappers.
+describe('MapStage — the live map', () => {
+  const mapRef = { current: null }
+  const stage = (tacticalLocked: boolean) => withSteadyInert<MapStageProps>({
+    sym: { ready: true } as MapStageProps['sym'], guarded: (_s, node) => <>{node}</>,
+    store: { doc: { entities: [], drawings: [] } } as unknown as MapStageProps['store'], trails: [], mode: 'map', planTwins: false, mapRef, tacticalLocked,
+  })
+
+  it('a commit that changes nothing on it renders nothing; a handler that comes or goes does', () => {
+    const open = stage(false), locked = stage(true)
+    function Stage({ props }: { props: MapStageProps; n: number }) { return MapStage(props) }
+    seen.renders = 0
+    const r = render(<Stage props={open} n={0} />)
+    r.rerender(<Stage props={open} n={1} />)
+    r.rerender(<Stage props={open} n={2} />)
+    expect(seen.renders).toBe(1)
+    // the lock takes the writers away (`onNoteEdit` and the rest turn undefined): the map must hear it
+    r.rerender(<Stage props={locked} n={3} />)
+    expect(seen.renders).toBe(2)
+    expect((seen.props as ComponentProps<typeof MapView> | null)?.onNoteEdit).toBeUndefined()
+  })
+
+  it('a steady handler calls the latest one', () => {
+    const setNotePanelId = vi.fn()
+    const props = withSteadyInert<MapStageProps>({
+      sym: { ready: true } as MapStageProps['sym'], guarded: (_s, node) => <>{node}</>,
+      store: { doc: { entities: [], drawings: [] } } as unknown as MapStageProps['store'], trails: [], mode: 'map', planTwins: false, mapRef, tacticalLocked: false,
+      setNotePanelId,
+    })
+    function Stage() { return MapStage(props) }
+    render(<Stage />)
+    act(() => { (seen.props as ComponentProps<typeof MapView> | null)?.onNotePanel?.('n1') })
+    expect(setNotePanelId).toHaveBeenCalledWith('n1')
+  })
+})
+
+// A Form's turn / size writes the store ONCE, on release (lib/liveGeometry, KP phone 29.11.2026):
+// the moves are only shown, and the release – which carries no patch (MapMarkers · shapeUp) –
+// writes the last one onto the document as it is then.
+describe('MapStage — a Form transform writes once', () => {
+  afterEach(() => { clearLiveGeometry() })
+
+  it('40 moves are shown; ONE store write and ONE undo step on release', () => {
+    const shape = { id: 's1', kind: 'shape', layer: 'l', coord: [7.5, 47.5], rotation: 0, label: 'Rechteck' } as Entity
+    let doc = { entities: [shape, { ...host }], drawings: [] }
+    const setDocRaw = vi.fn((u: (d: typeof doc) => typeof doc) => { doc = u(doc) })
+    const beginDrag = vi.fn(), endDrag = vi.fn()
+    function Stage() {
+      return MapStage(withInert<MapStageProps>({
+        sym: { ready: true } as MapStageProps['sym'], guarded: (_s, node) => <>{node}</>, tacticalLocked: false, trails: [],
+        store: { doc, setDocRaw, beginDrag, endDrag } as unknown as MapStageProps['store'],
+      }))
+    }
+    render(<Stage />)
+    const onShapeTransform = (seen.props as ComponentProps<typeof MapView> | null)?.onShapeTransform
+    act(() => { onShapeTransform?.('s1', {}, 'start') })
+    for (let k = 1; k <= 40; k++) act(() => { onShapeTransform?.('s1', { rotation: k, sizeM: 10 + k }, 'move') })
+    expect(setDocRaw).not.toHaveBeenCalled()
+    expect(liveGeometry()?.entities?.s1).toEqual({ rotation: 40, sizeM: 50 })
+    // another device renames the TLF meanwhile – the release must not take it back
+    doc = { ...doc, entities: doc.entities.map((e) => (e.id === 'v1' ? { ...e, label: 'TLF 2' } : e)) }
+    act(() => { onShapeTransform?.('s1', {}, 'end') })
+    expect(setDocRaw).toHaveBeenCalledTimes(1)
+    expect(beginDrag).toHaveBeenCalledTimes(1)
+    expect(endDrag).toHaveBeenCalledTimes(1)
+    expect(doc.entities.find((e) => e.id === 's1')).toMatchObject({ rotation: 40, sizeM: 50 })
+    expect(doc.entities.find((e) => e.id === 'v1')?.label).toBe('TLF 2')
+    expect(liveGeometry()).toBeNull()
   })
 })

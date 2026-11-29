@@ -2,15 +2,15 @@
   "_comment": "Warnings per eslint rule, and (`silenced`) what eslint-disable directives silence per rule; `pnpm lint` (scripts/lint-ratchet.mjs) fails when a count goes up OR down. Lower with `pnpm lint:update`; never raise one to pass.",
   "rules": {
     "@typescript-eslint/no-explicit-any": 3,
-    "@typescript-eslint/no-non-null-assertion": 319,
+    "@typescript-eslint/no-non-null-assertion": 318,
     "kp/blur-commit-draft": 19,
     "kp/disable-reason": 100,
-    "kp/no-raw-effect": 560,
+    "kp/no-raw-effect": 558,
     "kp/no-raw-timer": 153,
     "react-hooks/exhaustive-deps": 19,
     "react-hooks/immutability": 20,
     "react-hooks/preserve-manual-memoization": 5,
-    "react-hooks/purity": 11,
+    "react-hooks/purity": 10,
     "react-hooks/refs": 104,
     "react-hooks/set-state-in-effect": 68,
     "react-refresh/only-export-components": 102

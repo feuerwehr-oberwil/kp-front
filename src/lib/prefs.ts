@@ -319,7 +319,14 @@ export function loadPrefs(): Prefs {
   } catch { return {} }
 }
 
+/** How many times this tab wrote the prefs cookie (`savePrefs`). A reader that caches what it
+ *  parsed compares this instead of reading `document.cookie` again (useDevicePrefs ·
+ *  useRailLabels) – the getter is not free: 5.2 ms over 10 keystrokes at CPU ÷4 (29.11.2026). */
+let prefsWrites = 0
+export const prefsWriteCount = () => prefsWrites
+
 export function savePrefs(prefs: Prefs) {
+  prefsWrites++
   try {
     const value = encodeURIComponent(JSON.stringify(prefs))
     document.cookie = `${COOKIE}=${value}; path=/; max-age=${MAX_AGE}; samesite=lax`

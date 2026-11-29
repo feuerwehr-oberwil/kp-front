@@ -13,6 +13,7 @@ import { canDropVertex, insertAt, minPoints, removeVertex } from './vertexOps'
 import { askOpenDraft, draftActive as isDraftActive, finishKind, releaseDraft } from './draftMachine'
 import { onSiteCoords, revertCoords } from './gpsReturn'
 import { GRUNDRISS_STYLE, wallRolePatch, wallRoleWire } from './grundriss'
+import { clearLiveGeometry, patchDoc, showLiveGeometry } from './liveGeometry'
 
 /** The style every new line / Fläche is born with – never the last edited line's
  *  (3am sweep §2, 23.10.2026). The Plan's inks use the same rule (usePlanDraft · INK_DEFAULTS). */
@@ -327,38 +328,46 @@ export function useMapDrawing(deps: MapDrawingDeps) {
 
   // --- direct manipulation of a selected drawing (move body / reshape vertices / delete) ---
   // The move handle and vertex handles both stream new coords continuously, so the whole
-  // gesture folds into ONE undo step: 'start' snapshots, 'move' updates silently, 'end' commits.
+  // gesture folds into ONE undo step: 'start' snapshots, 'move' is only SHOWN (lib/liveGeometry –
+  // a store write per move re-rendered the whole workspace, KP phone 29.11.2026), 'end' writes
+  // once, onto the document as it is at release.
   const editDrawingCoords = (id: string, coords: LngLat[], phase: 'start' | 'move' | 'end') => {
     if (tacticalLocked) return
-    if (phase === 'start') { beginDrag(); return }
-    setDocRaw((d) => ({ ...d, drawings: d.drawings.map((dr) => (dr.id === id ? { ...dr, coords } : dr)) }))
-    if (phase === 'end') {
-      endDrag()
-      emit('draw.edit', { id, patch: { coords } })
-    }
+    if (phase === 'start') { clearLiveGeometry(); beginDrag(); return }
+    const patch = { drawings: { [id]: { coords } } }
+    if (phase === 'move') { showLiveGeometry(patch); return }
+    setDocRaw((d) => patchDoc(d, patch))
+    clearLiveGeometry()
+    endDrag()
+    emit('draw.edit', { id, patch: { coords } })
   }
   // an Absperrkreis's radius, dragged on its ring grip (MapView) — the same phased shape as
-  // editDrawingCoords, so the whole drag is one undo step and one Verlauf row
+  // editDrawingCoords (moves only shown, one write on release), so the whole drag is one undo
+  // step and one Verlauf row
   const editDrawingRadius = (id: string, radiusM: number, phase: 'start' | 'move' | 'end') => {
     if (tacticalLocked) return
-    if (phase === 'start') { beginDrag(); return }
-    setDocRaw((d) => ({ ...d, drawings: d.drawings.map((dr) => (dr.id === id ? { ...dr, radiusM } : dr)) }))
-    if (phase === 'end') {
-      endDrag()
-      noteDrawingEdit(drawings.find((dr) => dr.id === id), { radiusM })
-      emit('draw.edit', { id, patch: { radiusM } })
-    }
+    if (phase === 'start') { clearLiveGeometry(); beginDrag(); return }
+    const patch = { drawings: { [id]: { radiusM } } }
+    if (phase === 'move') { showLiveGeometry(patch); return }
+    setDocRaw((d) => patchDoc(d, patch))
+    clearLiveGeometry()
+    endDrag()
+    noteDrawingEdit(drawings.find((dr) => dr.id === id), { radiusM })
+    emit('draw.edit', { id, patch: { radiusM } })
   }
   // drag a line's distance/text label to a georeferenced anchor (WGS84 [lng,lat]) — stays pinned
   // to the ground at any zoom/bearing; folds into one undo step like editDrawingCoords
-  // ('start' snapshots, 'move' streams, 'end' commits).
+  // ('start' snapshots, 'move' is only shown, 'end' writes once).
   const moveLabel = (id: string, at: LngLat | null, phase: 'start' | 'move' | 'end', which: 'label' | 'end' = 'label') => {
     if (tacticalLocked) return
-    if (phase === 'start') { beginDrag(); return }
+    if (phase === 'start') { clearLiveGeometry(); beginDrag(); return }
     if (!at) return
     const patch = which === 'end' ? { endLabelAt: at } : { labelAt: at }
-    setDocRaw((d) => ({ ...d, drawings: d.drawings.map((dr) => (dr.id === id ? { ...dr, ...patch } : dr)) }))
-    if (phase === 'end') { endDrag(); emit('draw.edit', { id, patch }) }
+    if (phase === 'move') { showLiveGeometry({ drawings: { [id]: patch } }); return }
+    setDocRaw((d) => patchDoc(d, { drawings: { [id]: patch } }))
+    clearLiveGeometry()
+    endDrag()
+    emit('draw.edit', { id, patch })
   }
   // insert/delete a vertex are discrete edits → one commit (one undo step) each
   const insertDrawingVertex = (id: string, index: number, c: LngLat) => {

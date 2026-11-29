@@ -11,6 +11,7 @@ import { createUndoTimeline, type UndoDomain } from '../lib/undoTimeline'
 import type { RecordKey } from '../lib/undoKeys'
 import type { TacticalObject } from '../lib/tacticalObjects'
 import { appConfig } from '../config/appConfig'
+import { liveGeometry } from '../lib/liveGeometry'
 // the ERG rows under a placard's rings, injected the way the boot prefetch would (lib/staticData)
 import ergData from '../../public/erg.json'
 import { __setErgData, type ErgData } from '../lib/erg'
@@ -433,6 +434,28 @@ describe('a Karte marker drag', () => {
       result.current.finishEntityMove('a', [20, 0])
     })
     expect(s.writes).toHaveLength(11)
+  })
+
+  // the marquee group's ✥ / ⟳ (transformGroup): only shown per move (lib/liveGeometry, KP phone
+  // 29.11.2026), ONE write on release, onto the document as it is then
+  it('a marquee group: 40 moves shown, ONE store write and ONE step on release; a remote edit stays', () => {
+    const s = store([ent('a', [0, 0]), ent('b', [1, 1])], [leitung({ id: 'l1', coords: [[0, 0], [2, 2]] })])
+    const { result } = renderHook(() => useMapActions(s.deps))
+    act(() => { result.current.transformGroup(['l1'], ['a'], { dLng: 0, dLat: 0, deg: 0 }, 'start') })
+    for (let i = 1; i <= 40; i++) act(() => { result.current.transformGroup(['l1'], ['a'], { dLng: i, dLat: 0, deg: 0 }, 'move') })
+    expect(s.writes).toHaveLength(0)
+    expect(liveGeometry()?.entities?.a).toEqual({ coord: [40, 0] })
+    s.remote({ ...s.doc(), entities: s.doc().entities.map((e) => (e.id === 'a' ? { ...e, label: 'remote' } : e)) })
+    act(() => { result.current.transformGroup(['l1'], ['a'], { dLng: 41, dLat: 0, deg: 0 }, 'end') })
+    expect(s.writes).toEqual([{ movedIds: ['l1', 'a'] }])
+    expect(s.beginDrag).toHaveBeenCalledTimes(1)
+    expect(s.endDrag).toHaveBeenCalledTimes(1)
+    expect(s.doc().entities.find((e) => e.id === 'a')).toMatchObject({ coord: [41, 0], label: 'remote' })
+    expect(s.doc().entities.find((e) => e.id === 'b')?.coord).toEqual([1, 1])
+    expect(s.doc().drawings[0].coords).toEqual([[41, 0], [43, 2]])
+    expect(s.given.emit).toHaveBeenCalledWith('entity.move', { id: 'a', coord: [41, 0] })
+    expect(s.given.emit).toHaveBeenCalledWith('draw.edit', { id: 'l1', patch: { coords: [[41, 0], [43, 2]] } })
+    expect(liveGeometry()).toBeNull()
   })
 
   // both sides of the one rule: what is drawn from the stored coordinate follows live

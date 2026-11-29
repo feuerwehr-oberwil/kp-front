@@ -5,18 +5,20 @@ import { formatTime, fillTemplate, timeOfDay } from '../lib/format'
 import { EntryGlyph, Icon } from '../lib/icons'
 import { fmtClock, type AtemschutzAlarmState } from '../lib/atemschutz'
 import { serverNow } from '../lib/serverClock'
-import type { Incident, WeatherData } from '../types'
+import type { Incident, MapCamera, WeatherData } from '../types'
 import { appConfig } from '../config/appConfig'
 import { useEinsatzuhr } from '../lib/einsatzuhr'
 import { useIsPhone } from '../lib/useIsPhone'
 import { PANEL_KEY } from '../lib/hotkeys'
 import { useHoldEntry } from '../lib/useHoldEntry'
 import { useRailLabels } from '../lib/useDevicePrefs'
-import { useLiveBearing } from '../lib/liveBearing'
+import { useMapBearing } from '../lib/liveBearing'
+import type { LiveValue } from '../lib/liveValue'
 import { useLateText } from '../lib/useLateText'
 import { HoldChargeRing, HoldTargets } from './HoldTargets'
 import { useHeadFit } from '../lib/useHeadFit'
 import { parseWeatherTime } from '../lib/weatherTime'
+import { readsStrip, useReaderRef } from '../lib/laneVars'
 
 /* ── Weather helpers ───────────────────────────────────────────────────────────────────────────
  * The wind/condition maths, kept beside its only reader. It used to live in a `WindBadge`
@@ -111,8 +113,9 @@ interface Props {
   weather?: WeatherData | null
   /** open the MeteoSwiss details for the incident location */
   onOpenWeather?: () => void
-  /** live map bearing (deg) — the wind arrow follows the map rotation like the compass */
-  bearing?: number
+  /** where the Karte looks (IncidentWorkspace · camera) — the wind arrow follows the map rotation
+   *  like the compass, and keeps the last bearing while no Karte is mounted */
+  camera: LiveValue<MapCamera>
   /** app-wide Atemschutz alarm state — drives the conditional chip (only shown when a Trupp is
    *  fällig/überfällig, so it never crowds the bar in the normal case) */
   azAlarm?: AtemschutzAlarmState
@@ -151,7 +154,7 @@ function SecondsSince({ since, format }: { since: number; format: (sec: number) 
 // state: the Einsatzuhr renders it once a minute, and the two second-clocks (the voice memo, the
 // Atemschutz chip) are `SecondsSince` leaves. `memo`: it renders when a prop changes – its parent
 // hands it steady handlers and slots (workspace/WorkspaceTopBar).
-export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, journalOpen, onToggleJournal, reminderCount = 0, onAddEntry, onHoldStart, onHoldEnd, onHoldPhoto, titleSlot, onUndo, onRedo, canUndo, canRedo, undoLabel, redoLabel, showHistory, mapNav, weather, onOpenWeather, bearing = 0, azAlarm, azChipHidden = false, onOpenAtemschutz, gpsStale, gpsAgeMs, shareSlot }: Props) {
+export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recording, recStartedAt, journalOpen, onToggleJournal, reminderCount = 0, onAddEntry, onHoldStart, onHoldEnd, onHoldPhoto, titleSlot, onUndo, onRedo, canUndo, canRedo, undoLabel, redoLabel, showHistory, mapNav, weather, onOpenWeather, camera, azAlarm, azChipHidden = false, onOpenAtemschutz, gpsStale, gpsAgeMs, shareSlot }: Props) {
   useLateText()
   const hasWind = weather?.wind_dir_deg != null
   // ⚠️ The pair's word IS its promise. Both buttons are icon-only, so the app-wide hold-tooltip
@@ -201,7 +204,8 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
   const barRef = useRef<HTMLDivElement>(null)
   // the GPS caveat chip is shorter than the bar's 44px controls, so BAR_POP_OFFSET (which assumes
   // a control filling the bar) left its popover on the bar's edge: measure the bar instead
-  const gpsRef = useRef<HTMLButtonElement>(null)
+  // the chip stands under the Meldeleiste on a phone (15-mobile · --under-alert): it reads its height
+  const [gpsRef, attachGps] = useReaderRef<HTMLButtonElement>(readsStrip)
   const underBar = () => {
     const bar = barRef.current?.getBoundingClientRect(), chip = gpsRef.current?.getBoundingClientRect()
     return bar && chip ? bar.bottom - chip.bottom + OVERLAY_GAP : BAR_POP_OFFSET
@@ -321,8 +325,8 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
         )}
         {/* wrapped in a stable class so the phone rule can lift it out of the bar — see
             .tb-share in app.css. The bar's four 44px actions do not fit a 390px screen. */}
-        {shareSlot && <span className="tb-share">{shareSlot}</span>}
-        {hasWind && <WeatherBadge weather={weather!} onOpenMeteo={onOpenWeather} bearing={bearing} />}
+        {shareSlot && <span className="tb-share" ref={readsStrip}>{shareSlot}</span>}
+        {hasWind && <WeatherBadge weather={weather!} onOpenMeteo={onOpenWeather} camera={camera} />}
         {/* GPS feed chip. The Fahrzeuge deliberately stay on the map when the feed dies —
             letting them disappear would read as «abgerückt» rather than as «Feed weg». That
             is exactly why the freeze needs a visible caveat: without one, hours-old positions
@@ -337,7 +341,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
           <Popover side="bottom" align="start" popupClassName="tb-gps-pop" ariaLabel={appConfig.copy.topBar.gpsFrozen} zIndex={201}
             sideOffset={isPhone ? undefined : underBar}
             trigger={
-              <button type="button" className="tb-gps" ref={gpsRef}>
+              <button type="button" className="tb-gps" ref={attachGps}>
                 {/* the app's own position glyph — a speedometer (`gauge`) named nothing about a
                     silent position feed. The amber pill carries the caveat; the icon says WHAT. */}
                 <Icon id="locate" />
@@ -399,14 +403,16 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
 /** The tappable wind/weather readout + its detail popover. Lives in the TopBar on
  *  desktop/tablet; on phones App floats it in the top-right .phone-wx read-out
  *  instead (the bar is too narrow — it clipped at the screen edge). */
-export function WeatherBadge({ weather, onOpenMeteo, bearing = 0, floating = false }: { weather: WeatherData; onOpenMeteo?: () => void; bearing?: number
+export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }: { weather: WeatherData; onOpenMeteo?: () => void
+  /** the host's Karte camera (lib/liveBearing · useMapBearing) – the arrow turns with the map */
+  camera: LiveValue<MapCamera>
   /** the phone's .phone-wx: the chip IS the visible control (no cluster around it since hill
    *  climb r6), so the popover hangs Popover's own 8px under the chip. In the bar (default) it
    *  hangs BAR_POP_OFFSET under the chip, 8px under the bar's edge. */
   floating?: boolean }) {
   const cond = condition(weather.weather_code)
   // turns with the finger while the Karte is being rotated, not only once it is let go
-  const liveBearing = useLiveBearing(bearing)
+  const liveBearing = useMapBearing(camera)
   if (weather.wind_dir_deg == null) return null
   return (
     <div className="tb-weather-wrap">

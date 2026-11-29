@@ -16,7 +16,7 @@ import { ClosedStrip } from './ClosedStrip'
 import { cx } from '../lib/cx'
 import { parseAlarmText } from '../lib/alarmText'
 import { confirmDialog, openPhoto, toast, type ToastAction } from '../lib/ui'
-import { buildDirectReportPayload, signedPartOf, signPlace, signPlaceDate, usedStackFloors, type DirectReportArgs } from '../lib/reportPdfDirect'
+import { krokiWarmupOf, signedPartOf, signPlace, signPlaceDate, usedStackFloors, type DirectReportArgs } from '../lib/reportPdfDirect'
 import { activeSignatures, sha256Hex, SIGNATURE_ROLES, signedRoster, type ReportSignature } from '../lib/reportSignature'
 import { newId } from '../lib/ids'
 import { serverNowIso } from '../lib/serverClock'
@@ -29,6 +29,7 @@ import { rowPhotos } from '../lib/verlauf'
 import { reportBeforeNachtrag } from '../lib/reportNachtrag'
 // the geometry every full surface stands in — the Rapport is the fifth of them
 import surface from './Surface.module.css'
+import { readsStrip } from '../lib/laneVars'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import { KrokiFramingPanel } from './KrokiFramingPanel'
 import { ShareIncident } from './panels/ShareIncident'
@@ -42,7 +43,7 @@ import { deriveAusgerueckt, fahrzeugRows, gruppenRows, setFahrzeugZeit, setGrupp
 import { fahrtenText } from '../lib/vehiclePresence'
 import type { ZeitKind } from '../lib/alarmzeiten'
 import type { AssignableRole } from '../lib/roleAssignment'
-import { deploymentName, getDeploymentConfig, reportLinks } from '../lib/deploymentConfig'
+import { deploymentName, getDeploymentConfig, reportLinks, attendanceMergeGapMin } from '../lib/deploymentConfig'
 import { addPartnerOrg, partnerOrgOffer, partnerOrgsFromLage } from '../lib/partnerOrgs'
 import { linkTokenValues, resolveLinkUrl, type ReportLink } from '../lib/reportLinks'
 import type { ReportDraft, ReportOptions } from '../lib/report'
@@ -605,13 +606,13 @@ export function ReportPreflight({
    */
   const dirtyMeta = (): Partial<ReportMeta> => ({
     ...dirtyFormMeta(form, remote, {
-      summary: summaryDirty, kontaktperson: kontaktpersonDirty, kontaktTel: kontaktTelDirty,
-      verursacher: verursacherDirty, verursacherTel: verursacherTelDirty,
-      einsatzleiter: einsatzleiterDirty, endedAt: endedAtDirty, ausgerueckt: ausgeruecktDirty,
-      remarks: remarksDirty, lehren: lehrenDirty, gruppen: gruppenDirty, fahrzeuge: fahrzeugeDirty,
-      geretteteP: gerettetePDirty, geretteteT: geretteteTDirty, rueckName: rueckNameDirty, rueckAt: rueckAtDirty,
+      summary: summaryDirty(), kontaktperson: kontaktpersonDirty(), kontaktTel: kontaktTelDirty(),
+      verursacher: verursacherDirty(), verursacherTel: verursacherTelDirty(),
+      einsatzleiter: einsatzleiterDirty(), endedAt: endedAtDirty(), ausgerueckt: ausgeruecktDirty(),
+      remarks: remarksDirty(), lehren: lehrenDirty(), gruppen: gruppenDirty(), fahrzeuge: fahrzeugeDirty(),
+      geretteteP: gerettetePDirty(), geretteteT: geretteteTDirty(), rueckName: rueckNameDirty(), rueckAt: rueckAtDirty(),
     }),
-    ...(partnersDirty ? partnersMeta(partners) : {}),
+    ...(partnersDirty() ? partnersMeta(partners) : {}),
   })
 
   // The freshest blob this surface has seen, for the writes that do NOT happen inside the event
@@ -749,11 +750,10 @@ export function ReportPreflight({
   // the roster a signature froze, on a closed Einsatz (lib/reportSignature · signedRoster)
   const roster = useMemo(() => signedRoster(liveSigs, closed,
     personnel.filter((p) => p.active).map((p) => ({ id: p.id, name: p.displayName }))), [liveSigs, closed, personnel])
-  const pdfArgs = (draft: ReportDraft) => ({
+  // ⚠️ No `vocab` here: only the paper's Journal reads it (paperOf), and the signed part is
+  // rebuilt on every render of a signed Rapport — the vocabulary was built for it each time.
+  const pdfArgs = (draft: ReportDraft): DirectReportArgs => ({
     incident, draft, trupps, contactIntervalMin, contactGraceSec, attendance, events, plans, mittel, attachments, scene: effScene, board, building, checklists, checklistTemplates,
-    // the printed journal marks the same terms the app marks (lib/journalLinks) — the Trupps
-    // included, or the paper would mark every name in a row except the crew it is about
-    vocab: journalVocabulary(personnel, attendance, undefined, trupps),
     roster,
   })
   // ── Unterschriften (15.10.2026) ──────────────────────────────────────────────────────────
@@ -807,7 +807,10 @@ export function ReportPreflight({
   // built at the press; the arguments and the signatures settle in the promise.
   const paperOf = (also: Partial<ReportMeta>): Promise<DirectReportArgs> => {
     const draft = buildDraft(also)
-    return (async () => ({ ...pdfArgs(draft), signatures: await signaturesFor(draft) }))()
+    // the printed journal marks the same terms the app marks (lib/journalLinks) — the Trupps
+    // included, or the paper would mark every name in a row except the crew it is about
+    const vocab = journalVocabulary(personnel, attendance, undefined, trupps)
+    return (async () => ({ ...pdfArgs(draft), vocab, signatures: await signaturesFor(draft) }))()
   }
   const { printStatus, pdfBusy, printBusy, pendingJob, jobNowMs, jobBusy, downloadPdf, sendToPrinter, checkPrintJob, dropPrintJob } =
     useReportOutput({ incidentId: incident.id, meta: reportMeta, metaRef, canRecord, onSaveMeta, paper: paperOf, completeOffer })
@@ -820,9 +823,9 @@ export function ReportPreflight({
     if (warmedRef.current || !printStatus?.available || !options.kroki || mapContentCount === 0 || !scene) return
     warmedRef.current = true
     // Best-effort and never surfaced: a payload that will not build costs the warm-up, never
-    // the surface. Only the Kroki matters to the warm-up, so the plain build is enough here.
+    // the surface. Only the Kroki matters to the warm-up, so it builds nothing else (krokiWarmupOf).
     try {
-      void prewarmPrint(editorPrintTransport(), incident.id, buildDirectReportPayload(pdfArgs(buildDraft())))
+      void prewarmPrint(editorPrintTransport(), incident.id, krokiWarmupOf(pdfArgs(buildDraft())))
     } catch { /* the real print builds again and reports its own failure */ }
   })
   useEffect(() => { warmTiles() }, [printStatus?.available, options.kroki, mapContentCount])
@@ -975,7 +978,15 @@ export function ReportPreflight({
   const conflicts = useMemo(() => openConflicts(events), [events])
   // ONE builder with the workspace's doors (the badge, the chooser, the Abschluss) — lib/abschluss
   const facts: AbschlussFacts = abschlussFacts(meta, attendanceCount, mittelCount, conflicts.length, closed)
-  const rows = hoursRows(attendance, { alarmedAt: alarmiert ?? null, endedAt: meta.endedAt ?? null })
+  // memo: it walks every presence block, and the Rapport renders on every key of every field
+  // = `alarmiert` and `meta.endedAt`, read off their sources: the compiler cannot memo off `meta`
+  const hoursFrom = reportMeta.alarmiertAt ?? incident.started_at ?? null
+  const hoursTo = endedAt || null // reportForm · formToMeta
+  // …and the station's merge gap, which hoursRows reads from the config: a refresh that changes it
+  // after the Rapport opened must reach the rows, or the screen and the PDF disagree (review of #887)
+  const mergeGapMin = attendanceMergeGapMin()
+  const rows = useMemo(() => hoursRows(attendance, { alarmedAt: hoursFrom, endedAt: hoursTo, mergeGapMin }),
+    [attendance, hoursFrom, hoursTo, mergeGapMin])
   // People whose presence blocks cannot be turned into a duration — almost always a still-open
   // block borrowing an Einsatzende that lies BEFORE it. They fall out of BOTH Einsatzstunden
   // totals. It used to print on the paper as «N Person(en) ohne verwertbare Zeiten», a count of
@@ -1130,7 +1141,7 @@ export function ReportPreflight({
           this surface is where somebody sits and writes. */}
       <div className="rp-backdrop" aria-hidden />
       {/* `pageGrid`: the Trupps page's inset and gap (Surface.module.css · THE PAGE GRID) */}
-      <div className={cx('report-preflight report-preflight-surface', surface.shell, surface.pageGrid)}>
+      <div className={cx('report-preflight report-preflight-surface', surface.shell, surface.pageGrid)} ref={readsStrip}>
         {/* The same head every other surface wears (Anwesenheit, Mittel): a title, and under it
             one line of what is actually recorded. It carried a bare title and an ✕ — dialog
             chrome, which is what a page inherits when it used to be a sheet. No ✕ either: a

@@ -7,9 +7,10 @@
 // docs/sync-and-offline.md.
 
 import type { AppMenuAlarms, FoldedMenuRow } from './components/panels/AppMenuRows'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import './app.css'
+import { useLiveGeometryScope } from './lib/liveGeometry'
 import { IconSprite } from './lib/icons'
 import { contentLayerHidden, layerPreset } from './lib/layerPreset'
 import { useOnResume } from './lib/useOnResume'
@@ -32,7 +33,8 @@ import { navStops } from './lib/navRail'
 import { incident as demoIncident, planDocuments, gebaeudeDoc } from './data/demoIncident'
 import { anyRingUn, ergRingOverlays } from './lib/ergRings'
 import { useHazardData } from './lib/useHazardData'
-import type { BoardAnno, Drawing, Entity, Incident, LayerDef, LayerId, LngLat, MittelEntry, ReactivateResult, TimelineEvent, Trupp } from './types'
+import type { BoardAnno, Drawing, Entity, Incident, LayerDef, LayerId, LngLat, MapCamera, MittelEntry, ReactivateResult, TimelineEvent, Trupp } from './types'
+import { liveValue } from './lib/liveValue'
 import { appConfig } from './config/appConfig'
 import { clearAllDrafts } from './lib/draftKeep'
 import { newRowId } from './lib/ids'
@@ -55,6 +57,7 @@ import { useGpsFollow } from './lib/useGpsFollow'
 import { freshBefore, gpsReleaseRow, gpsRevertWords, routingPatch, useGpsNotices, type GpsEnd } from './lib/gpsReturn'
 import { useUndoTimeline } from './lib/useUndoTimeline'
 import { undoCaption, type Dropper, type UndoDomain } from './lib/undoTimeline'
+import { SaveStatusNow, useSaveStatusFeed, useSaveStatusParts, useSaveStatusWatch, type SaveState } from './lib/saveStatus'
 import { clearUndoCaption, flashUndoCaption, ringStepObject, useSaveWaitStatus, watchSave } from './lib/undoFlash'
 import { storeStepWords } from './lib/undoStepWords'
 import { useUndoableSlice, type UndoableSlice } from './lib/useUndoableSlice'
@@ -116,7 +119,6 @@ import {
 } from './lib/incidents'
 import { useAuditEvents } from './lib/useAuditEvents'
 import { EL_EVENT_PREFIXES, eventScopeFor } from './lib/eventScope'
-import { combinedSyncStatus } from './lib/combinedSyncStatus'
 import { endingFlags, endingWireFlags, type LineEnding } from './lib/drawingEdit'
 import { useMapDrawing } from './lib/useMapDrawing'
 import { detachDrawings, resolveMapDrawings, wireFreed, withDetach } from './lib/lineAttachments'
@@ -200,11 +202,15 @@ import { useLifecycleElsewhere } from './workspace/useLifecycleElsewhere'
 import { usePresentation } from './workspace/usePresentation'
 import { isFollower } from './lib/presentation'
 import { MapRings, PresentationPill } from './components/Presentation'
+import { joinRefs, readsStrip } from './lib/laneVars'
 
 /** How long an edit has to sit still before it earns a Verlauf row. Long enough that a sentence
  *  being typed is ONE edit, short enough that reading the Verlauf a moment later already shows
  *  it. Shared by the Rapportangaben logger and the Kroki symbol-edit logger — both write on
  *  every keystroke, and both would otherwise produce one row per character. */
+/** the Atemschutz-Link's shell: the Meldeleiste's host, and it pads for the strip's height
+ *  (08-toasts · .as-link-shell, lib/laneVars) */
+const linkShellRef = joinRefs(registerMeldeleisteHost, readsStrip)
 const META_LOG_SETTLE_MS = 4000
 
 /** Is the caret in a free-text Rapportangabe right now? Read off the `[data-sync]` markers the
@@ -305,7 +311,13 @@ interface WorkspaceProps {
 }
 
 
-export function IncidentWorkspace({
+/** One open Einsatz. `memo` (perf sweep 2, 29.11.2026): App renders for much it does not show –
+ *  the list watch after every save above all – so App hands it steady functions and kept values
+ *  (App · workspaceDoors / useKept), and a render of App renders none of this.
+ *  (A declaration wrapped below, not `memo(function …)`: the react-hooks lint reads it as before.) */
+export const IncidentWorkspace = memo(IncidentWorkspaceView)
+
+function IncidentWorkspaceView({
   incidentMeta, incidents, workspace, sync, forceReadOnly, tabLockLost: tabLockAnswerLost, tabLockHeldAtOpen = false, onTakeOverTab, onCompleteRapport, abschlussRef,
   onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
   covered = false, onUncover, needsReview, onReviewDone, reviewedLocallyAt, onEditMeta, lifecycleElsewhere, openCover, onOpenCoverDone,
@@ -343,6 +355,8 @@ export function IncidentWorkspace({
   // by incident id upstream, so this runs exactly once per incident). The blob passes the
   // sanitize/version gate first — a stale or malformed cached blob must never crash the open.
   const bootGate = useMemo(() => sanitizeWorkspace(workspace), [])  // eslint-disable-line react-hooks/exhaustive-deps
+  // the Karte's live drag geometry belongs to this Einsatz, and goes with it (lib/liveGeometry)
+  useLiveGeometryScope(incidentMeta.id)
   // …and a blob from a NEWER build makes this one read-only until that build is in (re-read on
   // every poll by useWorkspaceBlob · applyWorkspace; workspace/access · olderBuild)
   const [olderBuild, setOlderBuild] = useState(bootGate.newerSchema)
@@ -1075,7 +1089,6 @@ export function IncidentWorkspace({
   // defaults, as the radar and the Atemschutz mute do. (The workspace remounts per Einsatz.)
   const [twinLayers, setTwinLayers] = useState<Record<string, boolean>>(() => twinLayersIn(loadPrefs(), incidentMeta.id).visible)
   const [twinLayerOpacity, setTwinLayerOpacity] = useState<Record<string, number>>(() => twinLayersIn(loadPrefs(), incidentMeta.id).opacity)
-  const [mapSuppressedCaptions, setMapSuppressedCaptions] = useState<ReadonlySet<string>>(new Set())
   /**
    * ⚠️ The cookie write happens OUTSIDE the updater, exactly as `setAtemschutzOrder` above does
    * it. React runs updater functions during the render phase — and twice under StrictMode — so a
@@ -1388,13 +1401,18 @@ export function IncidentWorkspace({
   const [noteDefaults, setNoteDefaults] = useState<{ size: NoteSize; plain: boolean; color: string }>(
     { size: 'm', plain: false, color: '' },
   )
-  const [view, setView] = useState<{ bearing: number; center: LngLat; zoom: number }>({ bearing: 0, center: incidentView.center, zoom: getDeploymentConfig().map?.defaultView?.zoom ?? 17.6 })
+  // Where the Karte looks, as of its last settled move (MapView · onView, on moveend).
+  // ⚠️ A store and not workspace state (KP phone, 29.11.2026): every pan or zoom end rendered all of
+  // IncidentWorkspace for a value only a few places read – the coordinate read-out's centre, the
+  // open Ansichten menu, the Rapport's Kroki crop; «Ansicht speichern» reads it when tapped. The
+  // compass and the wind arrow turn with lib/liveBearing. Each subscribes in its own leaf.
+  const [camera] = useState(() => liveValue<MapCamera>({ bearing: 0, center: incidentView.center, zoom: getDeploymentConfig().map?.defaultView?.zoom ?? 17.6 }))
   // coordinate picker (one-shot crosshair + LV95/WGS84 readout) — extracted to useCoordPicker.
   // ⚠️ Koordinaten is a TOOL like any other on the rail (owner 20.10.2026, UX sweep M1: it stayed
   // on under every tool and silently took the taps meant for it). Entering it puts the armed
   // tool down (disarmMapTool — a draft is settled, never dropped); arming any tool ends it
   // (clearMapUi). Every way in — the Ansichten row, the X key — is this one `cycle`.
-  const coordPicker = useCoordPicker(false, view.center)
+  const coordPicker = useCoordPicker(false)
   const coord: CoordPicker = {
     ...coordPicker,
     cycle: () => { if (coordPicker.mode === 'off') disarmMapTool(); coordPicker.cycle() },
@@ -1488,7 +1506,7 @@ export function IncidentWorkspace({
 
   // persistence, teardown beacons, live-follow poll (with the tablet sync-race guard),
   // in-place auto-merge apply, and the reactive sync-status badge all live in useIncidentSync.
-  const { syncStatus: workspaceSyncStatus, lastSyncedAt, syncNow: syncWorkspaceNow, clockSkewMs } = useIncidentSync({
+  const { saveStatus, syncNow: syncWorkspaceNow, clockSkewMs } = useIncidentSync({
     // `outboxReadOnly`, not `readOnly`: a closed Einsatz still saves the Rapport signatures made
     // on it (canSignRapport); nothing else writes a slice on a closed view — every writer gates
     // on the flags derived from `readOnly`. …and never the blob of a newer build (olderBuild):
@@ -1513,11 +1531,14 @@ export function IncidentWorkspace({
     // and a push is owed, the save skips its whole-blob compare
     gestureOpen: () => gestureOpen() || isTypingTarget(document.activeElement),
   })
-  // The record outboxes alone — what the media drain waits for (below). The badge's status adds
-  // the media queue to it once that exists (`syncStatus`, after useMediaQueue).
-  const recordsSyncStatus = combinedSyncStatus(workspaceSyncStatus, journal.syncStatus, auditDelivery.status)
+  // The other outboxes join the workspace's part in the save-status store (lib/saveStatus): the
+  // audit outbox straight from its store – the workspace never renders for it – and the Verlauf
+  // after the render its rows need anyway (before paint, so the chip is never a frame behind).
+  // The media queue adds its own (useMediaOutbox).
+  useSaveStatusFeed(saveStatus, auditDelivery.subscribe, () => ({ audit: auditDelivery.getStatus() }))
+  useSaveStatusParts(saveStatus, { journal: journal.syncStatus })
   // ↶ / ↷ «✓ gespeichert» (stepHistory, lib/undoFlash · watchSave)
-  useSaveWaitStatus(recordsSyncStatus)
+  useSaveWaitStatus(saveStatus)
 
   // --- closed (or reopened) on ANOTHER device while open here (N3, staging 25.09.2026) ---------
   // what this device still holds, sent again after a reopen (workspace/useLifecycleElsewhere)
@@ -1660,11 +1681,10 @@ export function IncidentWorkspace({
   const attachmentMediaRef = useRef<(id: string, url: string) => void>(() => {})
   const applyAttachmentMedia = useCallback((id: string, url: string) => attachmentMediaRef.current(id, url), [])
   const {
-    media, flushRecordOutboxes, syncStatus, closedRefusedUnexported, baseSyncStatus,
-    syncNow,
+    media, flushRecordOutboxes, syncNow,
   } = useMediaOutbox({
     swapPhoto, swapAttachmentMedia: applyAttachmentMedia, overlayRow, patchRow, incidentMeta, canWriteRecord, closedRefusedTotal,
-    exportedClosedRefused, recordsSyncStatus, syncWorkspaceNow, journal, auditDelivery, sync, flushEvents,
+    exportedClosedRefused, saveStatus, syncWorkspaceNow, journal, auditDelivery, sync, flushEvents,
   })
 
   // --- ONE «Einsatz abschliessen» ------------------------------------------------------------
@@ -1784,10 +1804,10 @@ export function IncidentWorkspace({
 
   // When the workspace sync recovers (server reachable again), drain any queued media too —
   // a stronger signal than the browser's `online` event, which fires on link-up not reach.
-  // ⚠️ On the RECORD status, not `syncStatus`: that one includes the media queue itself, and
+  // ⚠️ On the RECORD status, not the badge's: that one includes the media queue itself, and
   // would never read «synced» while anything is queued — the drain would wait for itself.
   const flushMedia = media.flush
-  useEffect(() => { if (recordsSyncStatus === 'synced') void flushMedia() }, [recordsSyncStatus, flushMedia])
+  useSaveStatusWatch(saveStatus, (s) => s.records, (records) => { if (records === 'synced') void flushMedia() })
 
   // Selecting something opens its details (ContextPanel) — so the moment a NEW selection lands, drop
   // every other transient bit of map chrome that would sit over it or the tool rail: the Ebenen dock,
@@ -2185,7 +2205,6 @@ export function IncidentWorkspace({
   // a CONTENT layer off on this device – the amber dot on the Ebenen tile (lib/layerPreset)
   const layersHidden = useMemo(() => contentLayerHidden(layers), [layers])
   const setOpacity = (id: LayerId, v: number) => {
-    if (weather.handlesLayer(id)) { weather.setRadarOpacity(v); return }
     if (isTwinLayerId(id)) {
       // written outside the updater — see the note on persistTwinLayers
       persistTwinLayers(twinLayers, { ...twinLayerOpacity, [id]: v })
@@ -2465,7 +2484,7 @@ export function IncidentWorkspace({
     setSelectedDrawingId, setSelectedDrawIds, setSelectedEntityIds, setNotePanelId, setEditNoteId, panel,
     setPanel, tacticalLocked, pendingShape, rotStart, setRotStart, commit, placeLock, log, emit, pending, pendingLabel,
     revealLayer, sym, addRecent, noteDefaults, setNotePlacedId, setTeamPick, setDraft, settleDraft, lineMode, measure, mapRef,
-    incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, view, setLocateReq, incidentOpen,
+    incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, camera, setLocateReq, incidentOpen,
     share, setShareParent, setSharePick, setCameraViews, rememberOneShotRef, C_HIST, setViewsOpen,
     viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId,
     planDocs, mode, setMode, setActivePlanId,
@@ -3003,7 +3022,9 @@ export function IncidentWorkspace({
    * and the handed-over «Tafel pur» (asLink). Extracted so the prop list exists once: a board
    * that drifts between the two would be the same failure the twin doctrine names, on a surface
    * where a missing control is a Trupp nobody clocked. */
-  const atemschutzBoard = (
+  // …drawn inside a save-status leaf (lib/saveStatus · SaveStatusNow, below): a save renders the
+  // board, never the workspace around it
+  const atemschutzBoardAt = (saved: SaveState) => (
     <AtemschutzView
       trupps={effTrupps}
       // ⚠️ A link holder has no picture to read a hose number off and no surface to draw one on,
@@ -3078,7 +3099,7 @@ export function IncidentWorkspace({
       // the board's own sync/clock line (safety review 01.09.): the Tafel says itself whether
       // its Stand is saved and its clock is right — on the handed-over board there is no
       // top-bar pill to say it, and on the tablet nobody watching Trupps watches the top bar
-      syncStatus={syncStatus} lastSyncedAt={lastSyncedAt} clockSkewMs={clockSkewMs}
+      syncStatus={saved.badge} lastSyncedAt={saved.lastSyncedAt} clockSkewMs={clockSkewMs}
       // «Tafel pur»: the whole app for this session, so the subtitle has to name the Einsatz —
       // nothing else on that screen does.
       // …and the two halves apart as well: the phone's one-row head cuts the joined line and
@@ -3101,6 +3122,7 @@ export function IncidentWorkspace({
       frozenAt={azFrozenAt}
     />
   )
+  const atemschutzBoard = <SaveStatusNow store={saveStatus}>{atemschutzBoardAt}</SaveStatusNow>
 
   /** «Namen ändern» from the TopBar's sharing pill: the picker opens over the status, which
    *  `restore` brings back if it is cancelled (see the SharePositionSheet's onClose). */
@@ -3119,8 +3141,8 @@ export function IncidentWorkspace({
     startPresentation: presentation.start,
     unsentEntries: () => journal.pendingCount + journal.rejectedCount + media.pendingCount,
   })
-  const sharePill = useMemo(() => ({ state: share.state, imprecise: share.imprecise, pref: share.pref, lastAt: share.lastAt, stop: share.stop }),
-    [share.state, share.imprecise, share.pref, share.lastAt, share.stop])
+  const sharePill = useMemo(() => ({ state: share.state, imprecise: share.imprecise, pref: share.pref, lastSent: share.lastSent, stop: share.stop }),
+    [share.state, share.imprecise, share.pref, share.lastSent, share.stop])
 
   /* ── Covered: another surface is in front of this Einsatz ───────────────────────────────
    *
@@ -3184,7 +3206,7 @@ export function IncidentWorkspace({
    * Toasts + confirms are already mounted app-wide (App · Overlays), the icon sprite is not. */
   if (asLink) {
     return (
-      <div className="app as-link-shell" ref={registerMeldeleisteHost}>
+      <div className="app as-link-shell" ref={linkShellRef}>
         <IconSprite />
         {/* ⚠️ Same tab-lock message as the full layout, WITHOUT its editor gate: an Atemschutz-
             Link session is role 'viewer' but genuinely writes, so losing the lock to another tab
@@ -3330,7 +3352,7 @@ export function IncidentWorkspace({
       <MapStage {...{
         sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
         georefPlanRasters, weatherRadar: mapUI && !replayActive ? weather.mapRadar : null, symbolScale,
-        symbolCaptions, setMapSuppressedCaptions, incidentView, initialFitPoints, locateReq, setView,
+        symbolCaptions, incidentView, initialFitPoints, locateReq, camera,
         onBasemapUnavailable, onMapSettled, selection, store, mapDrawing, mapActions, truppActions,
         teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive, noteTextCommit,
         setNotePanelId, effTrupps, azAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail, trails,
@@ -3342,23 +3364,21 @@ export function IncidentWorkspace({
         incidentView, incidentMeta, reportMeta, running, journalOpen, setJournalOpen,
         linkScoped, readOnly, setComposerOpen, tabLockLost, isEditor,
         histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
-        canEditRecord, displayWeather, azAlarm, mode, azRowsShown, setMode,
+        canEditRecord, displayWeather, camera, azAlarm, mode, azRowsShown, setMode,
         setPanel, setTruppFocus, mapUI, replayActive, gpsStale,
-        isPhone, phoneTools, planFit, incidents, syncStatus,
-        closedRefusedUnexported, baseSyncStatus, lastSyncedAt, user, setSettingsOpen,
+        isPhone, phoneTools, planFit, incidents, saveStatus, user, setSettingsOpen,
         activeObjectId, canEditMeta, menuAlarms, canShareLink, setShareLink,
         setHelpOpen, setInstallGuideOpen, settingsOpen,
         helpOpen, installGuideOpen, offlineReadyOpen, shareLink,
         menuCloseKey, viewOnly,
       }}
         recording={voice.recording} recStartedAt={voice.recStartedAt} reminderCount={reminders.openCount}
-        bearing={view.bearing} share={sharePill} archiveOpenCount={abschlussMissing.length}
+        share={sharePill} archiveOpenCount={abschlussMissing.length}
         // the age only while the GPS chip shows it (WorkspaceTopBar · gpsStale): a stale feed
         // elsewhere ticks it once a minute and would render the bar for nothing
         gpsAgeMs={mapUI && !replayActive && gpsStale ? gpsAgeMs : null}
         // App builds a new array per render, an empty one too: no row is no prop
         menuFolded={menuFolded?.length ? menuFolded : undefined}
-        deliveryFailed={journal.syncStatus === 'error' || auditDelivery.status === 'error'}
         canStartPresentation={presentation.canStart && presentation.follow.kind !== 'presenting'}
       />
 
@@ -3373,7 +3393,7 @@ export function IncidentWorkspace({
         releaseOnSite, revertAll, followAll, replayActive, incidentMeta, journal, rapportReturn,
         setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, needsReview,
         readOnly, intakeReviewedAt, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
-        syncStatus, exportEntries, syncNow,
+        saveStatus, exportEntries, syncNow,
       }} />
 
       {/* single left navigation rail — all surfaces; switches Karte / object Pläne / Checkliste */}
@@ -3413,7 +3433,7 @@ export function IncidentWorkspace({
       )}
 
       <MapControls {...{
-        mapUI, mapUtility, mapRef, view, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
+        mapUI, mapUtility, mapRef, camera, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
         layersPreset, layersHidden, togglePanel, isPhone, displayWeather, openWeatherDetails, replayActive,
         railLabels, georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen, offlineReadyOpen,
         // an incident link may not read the station: no «Unterirdische Bauten» row it could never fill
@@ -3443,7 +3463,7 @@ export function IncidentWorkspace({
         setLineMode, draftActive, draftOpen, commitDraft, areaMode, setAreaMode, setTeamPick, placed, setFindTruppOpen,
         measure, pendingShape, setPendingShape, setRotStart, rotStart, tacticalLocked, createLine,
         createArea, replayActive, railLabels, slimMapTools, pick, panel, layersPreset, layersHidden, togglePanel, viewsApi,
-        view, readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
+        readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
         sym, setPaletteOpen, pickShape, teamPick, trupps, placeTruppOnMap, placeGenericTeam,
         truppColors: truppColors(),
       }} />
@@ -3451,7 +3471,7 @@ export function IncidentWorkspace({
       <PlansSurface {...{
         mode, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
         linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
-        setPickerOpen, symbolScale, symbolCaptions, mapSuppressedCaptions, georefFits, mapActions,
+        setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
         replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, gebaeude, logPlan,
         roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel,
@@ -3519,7 +3539,7 @@ export function IncidentWorkspace({
       <RapportSurface {...{
         mode, guarded, incidentMeta, reportMeta, pickablePersonnel, presentIds, timeline, annotatedPlanCount,
         allTrupps, attendance, mittel, entities, drawings, media, azIntervalMin, azGraceSec, checklists,
-        planDocs, mapLayers, sym, incidentView, view, symbolCaptions, board, effBuilding, captureUsage,
+        planDocs, mapLayers, sym, incidentView, camera, symbolCaptions, board, effBuilding, captureUsage,
         attachments, canEditRapport, addAttachments, captionAttachment, removeAttachment, canShareLink,
         running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
         setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
@@ -3566,7 +3586,7 @@ export function IncidentWorkspace({
       <WorkspaceSheets {...{
         helpOpen, setHelpOpen, shareLink, incidentMeta, setShareLink, setAtemschutzLinkOn, installGuideOpen,
         setInstallGuideOpen, offlineReadyOpen, setOfflineReadyOpen, offlineProbeUrls, sym, backendPlans,
-        manualObject, liveWeather, personnel, syncStatus, lastSyncedAt, downloadOffline,
+        manualObject, liveWeather, personnel, saveStatus, downloadOffline,
         reloadPersonnel, cancelOffline, offlineProgress, settingsOpen, feedbackOpen, sharePick, shareParent,
         setSettingsOpen, symbolScale, setSymbolScale, symbolCaptions, setSymbolCaptions, railLabels,
         setRailLabels, keepScreenOn,

@@ -15,7 +15,7 @@
 //     reportForm · dirtyFormMeta).
 // Used by ReportPreflight; every synced field's wrapper carries a `data-sync` marker.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PartnerContact } from '../lib/workspace'
 import { numOrU, partnerFilled } from './reportForm'
 
@@ -76,33 +76,38 @@ export function useBlurTick(): number {
  *
  * ⚠️ Nothing is ever yanked out from under a typing operator: while the field has the caret the
  * remote value waits, and the field stays CLEAN while it waits — so what this device saves is
- * the blob's value, not the stale text still on screen. `dirty` is exactly what the save may
+ * the blob's value, not the stale text still on screen. `isDirty()` is exactly what the save may
  * carry (reportForm · dirtyFormMeta), and it clears itself the moment the write lands back in
  * `reportMeta`.
+ *
+ * `dirty` is a REF, read only at save time (ReportPreflight · dirtyMeta). As state it rendered
+ * the whole Rapport a second time on every key, for the echo that clears it (KP phone,
+ * 29.11.2026: 2.5 commits and 224 components per key, 27.7 ms script per key at ÷4).
  */
 export function useSyncedField<T>(
   name: string, remote: T, norm: (v: T) => string, tick: number,
-): readonly [T, (next: T) => void, boolean] {
+): readonly [T, (next: T) => void, () => boolean] {
   const [value, setValue] = useState(remote)
-  const [dirty, setDirty] = useState(false)
+  const dirty = useRef(false)
   const rn = norm(remote)
   const ln = norm(value)
   useEffect(() => {
     // In sync — which is also how a local edit stops being dirty: every field here persists on
     // change and the workspace echoes the write straight back, so one render later the blob
     // says what the operator typed and this device has nothing left of its own to defend.
-    if (rn === ln) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the write landed; nothing to defend
-      if (dirty) setDirty(false)
-      return
-    }
-    if (dirty) return                        // this operator's edit is the newer one — it stands
+    if (rn === ln) { dirty.current = false; return }
+    if (dirty.current) return                // this operator's edit is the newer one — it stands
     if (focusedSyncField() === name) return  // …or is being typed right now: adopt on blur (tick)
-    setValue(remote)                         // adoption: the blob moved, an untouched field follows
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- adoption: the blob moved, an untouched field follows
+    setValue(remote)
     // `remote` itself is deliberately not a dep — it is compared through `norm`, so a new array
     // identity that says the same thing must not re-run this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rn, ln, dirty, tick, name])
-  const set = (next: T) => { setDirty(true); setValue(next) }
-  return [value, set, dirty] as const
+  }, [rn, ln, tick, name])
+  // ⚠️ An edit that already says what the blob says is no edit: nothing re-runs the effect above
+  // for it (neither side's canonical form moved), so a flag set here would stay up and later
+  // hold off another device's change to this field — and then overwrite it on the next save.
+  const set = (next: T) => { dirty.current = norm(next) !== rn; setValue(next) }
+  const isDirty = () => dirty.current
+  return [value, set, isDirty] as const
 }

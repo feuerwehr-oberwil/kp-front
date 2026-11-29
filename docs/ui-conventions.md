@@ -562,7 +562,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     «Kein Sicherungstrupp bereit» (FEEDBACK.1, 17.11.2026). Where they stand (20.10.2026, owner:
     «all notifications appear at the same place: at the top
     cleanly below the main navbar»): where the Meldeleiste starts (92px; on a phone `--msg-top`, 4px under the bar), one 8px
-    channel under the strip while one stands (`--ml-reserve` from its measured `--ml-h`), at the
+    channel under the strip while one stands (`--ml-reserve` from its measured `--ml-h`, written on
+    each element that reads it, never on `<html>` – `src/lib/laneVars.ts`), at the
     bars' own width on a phone (8px in from each side). A mode's instruction and a tool's tip keep
     the phone's foot lane (`--msg-lane-bottom`, 15-mobile), one `--float-gap` above THE floating
     row (below) – while a tool is out, above the highest piece of the tool stack, measured
@@ -585,7 +586,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     calls the hook, it never adds a selector to a list. While an armed tool's column stands beside
     the tool rail (tablet, laptop – it stands level with the rail's top, in the lane's band), the
     lane – Meldeleiste, toasts, the Plan's «in der Nähe» banner – ends 24px left of it and never
-    moves it (ToolDock · `--dock-w`, 08-toasts; owner, Üben feedback 27.11.2026: the strip lay on
+    moves it (ToolDock · `--dock-w` on the lane's pieces, lib/laneVars, 08-toasts; owner, Üben feedback 27.11.2026: the strip lay on
     «Freihand»); where the centred strip already clears it, nothing moves. The lane keeps a 220px
     floor, and a strip or toast lane of 440px or less takes the phone's rows: where the floor binds
     (an expanded rail on a window under ~650–800px) an unreadable alert would be worse, so only

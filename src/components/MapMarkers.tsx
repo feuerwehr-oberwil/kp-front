@@ -12,7 +12,7 @@ import { beginSheetPeek, endSheetPeek } from '../lib/sheetPeek'
 import { Icon } from '../lib/icons'
 import { ROTATION_MAX_M, ROTATION_W_M, SHAPE_AXIS_GRIPS, SHAPE_DEFS, SHAPE_FREE_ASPECT, SHAPE_MAX_M, SHAPE_MIN_M, rotationBox, rotationGripOffPx, rotationRun, shapeAspect, shapeAspectMax } from '../lib/shapes'
 import { isMagnetEntity, MAGNET_DWELL_MS, MAGNET_RADIUS_PX } from '../lib/lineAttachments'
-import type { TeamLineBadge } from '../lib/truppLines'
+import { truppMarkerTone, type TeamLineBadge } from '../lib/truppLines'
 import { ghostTrailLabel, type TruppTrail } from '../lib/truppTrails'
 import { fillTemplate } from '../lib/format'
 import { ConnectRing } from './NodeDeleteChip'
@@ -22,6 +22,7 @@ import { anyPlacardUn } from '../lib/placard'
 import { fanOffsets, pileAt } from '../lib/labelPass'
 import { groundPxPerM, symPx, effectiveLayer } from '../lib/mapView'
 import { dockSlots, teamDockHost } from '../lib/docking'
+import { useSteadyFns } from '../lib/useSteadyFns'
 import { freeResizeLocal, rotationEnd, rotationEndDeg, rotorDeg } from '../lib/rotorMath'
 
 /** Kinds the nearest-centre hit test arbitrates: compact glyphs, centred on their coordinate. */
@@ -253,6 +254,14 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
   // writer decides whether the store follows live (workspace/useMapActions · writesLive): a plain
   // symbol is written once, on release.
   const heldMarker = useHeldMarker()
+  // one ref callback per marker for its life – a fresh one per render would re-attach it and render
+  // the memo'd marker (EntityMarker) every time
+  const [markerRefs] = useState(() => new globalThis.Map<string, ReturnType<typeof heldMarker.refOf>>())
+  const markerRefOf = (id: string) => {
+    let ref = markerRefs.get(id)
+    if (!ref) { ref = heldMarker.refOf(id); markerRefs.set(id, ref) }
+    return ref
+  }
 
   // ── the pile ────────────────────────────────────────────────────────────────────────────
   // Screen-px offsets for the markers of a fanned pile, keyed by entity id. Computed ONCE, at
@@ -686,28 +695,44 @@ export function MapMarkers({ entities, byName, isVisible, selectedId, groupSelec
   // Resolved once per frame for the whole layer: every marker's slot depends on its siblings.
   const dockedSlots = dockSlots(entities)
 
+  // ⚠️ One identity for the life of the layer, calling the latest (lib/useSteadyFns): every marker
+  // is a memo (EntityMarker), and these close over the layer's live state, so as they are they
+  // would be new for every marker on every render – a Trupp edit redrew the whole Lage.
+  const fns = useSteadyFns({
+    onPress: pressMarker, rotDown, rotMove, rotUp, shapeDown, shapeMove, shapeUp,
+    noteChange, noteBlur, noteKeyDown, noteDone, noteEnd,
+    onSelect, onDeselect, onDelete, onRotate, onShapeTransform, onUnlockShape, onNoteEdit, onShowTrupp, onTeamTrupp,
+    onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, onToggleTrail, onTeamUnlink, onTeamUndock,
+    onRenaming: (id: string, on: boolean) => setRenameTeamId(on ? id : null),
+  })
+
   // entity markers — guard against malformed entities (e.g. a server workspace
   // missing a coord) so one bad row can't white-screen the whole map
   return (
     <>
-      {entities.filter((e) => isVisible(effectiveLayer(e)) && Array.isArray(e.coord)).map((e) => (
-        <EntityMarker
-          key={e.id} e={e} entities={entities} byName={byName} selectedId={selectedId}
-          groupSelectedIds={groupSelectedIds} networkEntityIds={networkEntityIds}
-          zoom={zoom} bearing={bearing} symMul={symMul} captionMode={captionMode} suppressedLabels={suppressedLabels}
-          readOnly={readOnly} draggable={draggable} editNoteId={editNoteId} project={project} unproject={unproject}
-          spoke={fan?.[e.id]} draggingId={draggingId} grabbedId={grabbedId.current}
-          renaming={renameTeamId === e.id} onRenaming={(on) => setRenameTeamId(on ? e.id : null)}
-          dockedSlots={dockedSlots} markerRef={heldMarker.refOf(e.id)} onPress={pressMarker}
-          rotDown={rotDown} rotMove={rotMove} rotUp={rotUp} shapeDown={shapeDown} shapeMove={shapeMove} shapeUp={shapeUp}
-          focusNote={focusNote} focusTeam={focusTeam} noteChange={noteChange} noteBlur={noteBlur} noteKeyDown={noteKeyDown} noteDone={noteDone} noteEnd={noteEnd}
-          onSelect={onSelect} onDeselect={onDeselect} onDelete={onDelete} onRotate={onRotate} onShapeTransform={onShapeTransform} onUnlockShape={onUnlockShape} onNoteEdit={onNoteEdit}
-          trupps={trupps} onShowTrupp={onShowTrupp} onTeamTrupp={onTeamTrupp} onTeamNewTrupp={onTeamNewTrupp} onTeamMark={onTeamMark}
-          onTeamRename={onTeamRename} onTeamClearTrail={onTeamClearTrail} onTeamRemoveWithTrail={onTeamRemoveWithTrail}
-          hiddenTrails={hiddenTrails} onToggleTrail={onToggleTrail} teamLines={teamLines} onTeamUnlink={onTeamUnlink} onTeamUndock={onTeamUndock}
-          truppSeverities={truppSeverities}
-        />
-      ))}
+      {entities.filter((e) => isVisible(effectiveLayer(e)) && Array.isArray(e.coord)).map((e) => {
+        const selected = selectedId === e.id
+        const team = e.kind === 'team'
+        return (
+          <EntityMarker
+            key={e.id} e={e} byName={byName} selected={selected}
+            groupSelected={groupSelectedIds.includes(e.id)} network={networkEntityIds.includes(e.id)}
+            zoom={zoom} bearing={bearing} symMul={symMul} captionMode={captionMode}
+            nameSuppressed={!!suppressedLabels?.has(`team:${e.id}`)} capSuppressed={!!suppressedLabels?.has(`cap:${e.id}`)}
+            readOnly={readOnly} draggable={draggable} editingNote={editNoteId === e.id} project={project} unproject={unproject}
+            spoke={fan?.[e.id]} dragging={draggingId === e.id} grabbed={grabbedId.current === e.id}
+            renaming={renameTeamId === e.id}
+            dockHost={teamDockHost(e, entities)} dockSlot={dockedSlots.get(e.id) ?? 0} markerRef={markerRefOf(e.id)}
+            focusNote={focusNote} focusTeam={focusTeam}
+            // the Trupp list goes to the one marker whose pill offers the picker
+            trupps={team && selected ? trupps : undefined}
+            raus={team && !!e.truppId && !!trupps?.some((t) => t.id === e.truppId && t.status === 'raus')}
+            tone={team ? truppMarkerTone(e.truppId, trupps, truppSeverities) : 'idle'}
+            badge={teamLines?.get(e.id)} trailShown={!hiddenTrails?.has(e.id)}
+            {...fns}
+          />
+        )
+      })}
       {/* the attachment ring at a Rotation end's claimed symbol — the same chip the Leitungen
           raise, so «halten, dann verbindet es» is one thing to learn (see trackEndMagnet) */}
       {endMagnet && (

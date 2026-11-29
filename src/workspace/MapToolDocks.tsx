@@ -4,11 +4,12 @@
 // IncidentWorkspace (E1, 09.10.2026) verbatim; the tool state and every handler stay the
 // workspace's and come in as props (`mapUI` gates each piece exactly as before).
 
-import type { Dispatch, SetStateAction, RefObject } from 'react'
+import type { ComponentProps, Dispatch, SetStateAction, RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import type { ViewsApi } from '../components/MapViewsMenu'
 import { MapViewControls } from '../components/MapViewControls'
 import { MeasurePanel } from '../components/MeasurePanel'
+import { useLivePath } from '../lib/liveGeometry'
 import { Palette } from '../components/Palette'
 import { ToolDock } from '../components/ToolDock'
 import { ToolRail } from '../components/ToolRail'
@@ -69,7 +70,6 @@ export interface MapToolDocksProps {
   layersHidden: boolean
   togglePanel: (name: 'layers') => void
   viewsApi: ViewsApi
-  view: { bearing: number; center: LngLat; zoom: number }
   readOnly: boolean
   isEl: boolean
   viewsOpen: boolean
@@ -91,12 +91,19 @@ export interface MapToolDocksProps {
   placeGenericTeam: (c: LngLat) => void
 }
 
+/** The Karte's Messen panel, over the Strecke with a node being dragged merged in
+ *  (lib/liveGeometry): the drag writes the path on release, and the panel – alone, not the docks –
+ *  follows the finger as it always did. */
+function LiveMeasurePanel(props: ComponentProps<typeof MeasurePanel>) {
+  return <MeasurePanel {...props} coords={useLivePath('measure', props.coords)} />
+}
+
 export function MapToolDocks({
   mapUI, tool, pending, pendingLabel, setPending, setTool, placeLock, setPlaceLock, lineMode, settleDraft,
   setLineMode, draftActive, draftOpen, commitDraft, areaMode, setAreaMode, setTeamPick, placed, setFindTruppOpen,
   measure, pendingShape, setPendingShape, setRotStart, rotStart, tacticalLocked, createLine,
   createArea, replayActive, railLabels, slimMapTools, pick, panel, layersPreset, layersHidden, togglePanel, viewsApi,
-  view, readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
+  readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
   sym, setPaletteOpen, pickShape, teamPick, trupps, truppColors, placeTruppOnMap, placeGenericTeam,
 }: MapToolDocksProps) {
   // the armed tool's readout, the first tile of its dock (ToolDock · armed, lib/armedTool) – every
@@ -209,7 +216,7 @@ export function MapToolDocks({
         ]} />
       )}
       {mapUI && tool === 'measure' && (
-        <MeasurePanel mode={measure.mode} coords={measure.path} profile={measure.profile} profileLoading={measure.loading}
+        <LiveMeasurePanel mode={measure.mode} coords={measure.path} profile={measure.profile} profileLoading={measure.loading}
           relay={measure.relay}
           // «Als Linie/Fläche übernehmen»: the measured points become a real line resp. Fläche
           // (createLine/createArea drop into Select with it active, so its editor opens straight
@@ -258,7 +265,7 @@ export function MapToolDocks({
           controls={
             <MapViewControls
               onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
-              bearing={view.bearing} views={viewsApi} readOnly={readOnly || isEl}
+              views={viewsApi} readOnly={readOnly || isEl}
               viewsOpen={viewsOpen && !(sharePick && shareParent === 'views')} onViewsOpenChange={toggleViews}
               coordsOn={coord.mode !== 'off'} onToggleCoords={coord.cycle}
               layersOn={panel === 'layers'} onToggleLayers={() => togglePanel('layers')}

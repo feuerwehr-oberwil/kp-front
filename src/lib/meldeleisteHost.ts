@@ -14,7 +14,7 @@
 /*
  * *No page is ever under the Meldeleiste* (staging r3 + r4 W1): every full page (the shared
  * shell — Tafel, Anwesenheit, Mittel, Checklisten, Rapport) starts below the strip
- * (`--ml-h` → `--ml-push`, Surface.module.css); only the Karte and the plans let it float over
+ * (`--ml-h` → `--ml-push` on the shell, lib/laneVars, Surface.module.css); only the Karte and the plans let it float over
  * the map. On the Tafel the strip also folds to its most urgent row plus a count (`.az-tafel`);
  * everywhere else every row stays open. Everything the top bar opens paints OVER the strip: the
  * strip portals into the open Einsatz's `.app` (`lib/meldeleisteHost`, staging r5 N3), because

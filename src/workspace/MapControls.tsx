@@ -18,27 +18,30 @@ import type { useGeorefMode } from '../lib/georefMode'
 import { type GeorefPlan, planRasterRows } from '../lib/georefTwins'
 import { Icon } from '../lib/icons'
 import type { useBuildingInfo } from '../lib/useBuildingInfo'
-import type { useCoordPicker } from '../lib/useCoordPicker'
+import { useCoordReadout, type CoordPicker } from '../lib/useCoordPicker'
+import { type LiveValue } from '../lib/liveValue'
 import type { useIsPhone } from '../lib/useIsPhone'
-import type { LngLat, WeatherData, LayerDef, LayerId } from '../types'
+import type { MapCamera, WeatherData, LayerDef, LayerId } from '../types'
 import type { MeasuredPoint } from '../lib/readingsList'
 import { ReadingsChip } from '../components/ReadingsChip'
 import { undergroundLayerDef } from '../lib/underground'
 import type { LayerPreset } from '../lib/layerPreset'
 import type { RailLabels } from '../lib/prefs'
 import type { KarteWeather } from './useKarteWeather'
+import { readsStrip } from '../lib/laneVars'
 
 export interface MapControlsProps {
   mapUI: boolean
   mapUtility: boolean
   mapRef: RefObject<MapRef | null>
-  view: { bearing: number; center: LngLat; zoom: number }
+  /** where the Karte looks (IncidentWorkspace · camera): the aiming read-out's centre */
+  camera: LiveValue<MapCamera>
   viewsApi: ViewsApi
   readOnly: boolean
   isEl: boolean
   viewsOpen: boolean
   toggleViews: (open: boolean) => void
-  coord: ReturnType<typeof useCoordPicker>
+  coord: CoordPicker
   panel: 'layers' | null
   layersPreset: LayerPreset
   /** «Beschriftung der Werkzeugleisten» (lib/prefs · railLabelsFor): the read-only cluster's words */
@@ -76,7 +79,7 @@ export interface MapControlsProps {
 }
 
 export function MapControls({
-  mapUI, mapUtility, mapRef, view, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
+  mapUI, mapUtility, mapRef, camera, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
   layersPreset, layersHidden, incidentType, togglePanel, isPhone, displayWeather, openWeatherDetails, replayActive,
   georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen, offlineReadyOpen, layers,
   toggleLayer, setOpacity, linkedPlans, twinLayers, twinLayerOpacity, setAllLayers, resetLayers,
@@ -107,7 +110,7 @@ export function MapControls({
                 onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
                 // `|| isEl`: saved camera views live in the shared blob (cameraViews), which the
                 // el record slice never pushes — offering «Speichern» would fake a shared save
-                bearing={view.bearing} views={viewsApi} readOnly={readOnly || isEl}
+                views={viewsApi} readOnly={readOnly || isEl}
                 viewsOpen={viewsOpen} onViewsOpenChange={toggleViews}
                 coordsOn={coord.mode !== 'off'} onToggleCoords={coord.cycle}
                 layersOn={panel === 'layers'} onToggleLayers={() => togglePanel('layers')}
@@ -125,8 +128,8 @@ export function MapControls({
               floated here again for one day (18.09.) and came back down — above the bar its menu
               opened half a screen away from the thumb that asked for it. */}
           {isPhone && displayWeather?.wind_dir_deg != null && (
-            <div className="phone-wx">
-              <WeatherBadge weather={displayWeather} onOpenMeteo={openWeatherDetails} bearing={view.bearing} floating />
+            <div className="phone-wx" ref={readsStrip}>
+              <WeatherBadge weather={displayWeather} onOpenMeteo={openWeatherDetails} camera={camera} floating />
             </div>
           )}
 
@@ -151,7 +154,7 @@ export function MapControls({
               {showReadings && <ReadingsChip points={readings.points} compact={isPhone} onGo={readings.go} />}
               {wxRadarInRow && (
                 <Suspense fallback={null}>
-                  <WeatherRadarControls radar={weather.radar} frameIndex={weather.playback.frameIndex}
+                  <WeatherRadarControls radar={weather.radar} picked={weather.playback.picked}
                     playing={weather.playback.playing} onPick={weather.playback.pick}
                     onTogglePlaying={weather.playback.togglePlaying} stale={weather.radarStale} now={weather.now} />
                 </Suspense>
@@ -159,18 +162,7 @@ export function MapControls({
             </div>
           )}
 
-          {coord.readout && !replayActive && (
-            <div className={`coord-read${coord.mode === 'aim' ? ' aiming' : ''}`} role="status">
-              <div className="cr-rows">
-                <div className="cr-row"><span className="cr-tag">LV95</span><span className="cr-val">{fmtLV95(coord.readout[0], coord.readout[1])}</span></div>
-                <div className="cr-row"><span className="cr-tag">WGS84</span><span className="cr-val">{fmtWGS(coord.readout[0], coord.readout[1])}</span></div>
-              </div>
-              <button type="button" className="ip-x cr-x" title={appConfig.copy.nav.coordsExit} aria-label={appConfig.copy.nav.coordsExit} onClick={() => coord.setMode('off')}>
-                <Icon id="close" />
-              </button>
-              <div className="cr-hint">{coord.mode === 'aim' ? appConfig.copy.nav.coordsHint : appConfig.copy.nav.coordsLocked}</div>
-            </div>
-          )}
+          {coord.mode !== 'off' && !replayActive && <CoordReadout coord={coord} camera={camera} />}
 
         </>
       )}
@@ -203,5 +195,24 @@ export function MapControls({
         />
       )}
     </>
+  )
+}
+
+/** The coordinate read-out, a leaf of its own: while aiming it follows the cursor and, before the
+ *  cursor has moved, the map centre – both change far more often than the Karte's controls do. */
+function CoordReadout({ coord, camera }: { coord: CoordPicker; camera: LiveValue<MapCamera> }) {
+  const at = useCoordReadout(coord, camera)
+  if (!at) return null
+  return (
+    <div className={`coord-read${coord.mode === 'aim' ? ' aiming' : ''}`} role="status">
+      <div className="cr-rows">
+        <div className="cr-row"><span className="cr-tag">LV95</span><span className="cr-val">{fmtLV95(at[0], at[1])}</span></div>
+        <div className="cr-row"><span className="cr-tag">WGS84</span><span className="cr-val">{fmtWGS(at[0], at[1])}</span></div>
+      </div>
+      <button type="button" className="ip-x cr-x" title={appConfig.copy.nav.coordsExit} aria-label={appConfig.copy.nav.coordsExit} onClick={() => coord.setMode('off')}>
+        <Icon id="close" />
+      </button>
+      <div className="cr-hint">{coord.mode === 'aim' ? appConfig.copy.nav.coordsHint : appConfig.copy.nav.coordsLocked}</div>
+    </div>
   )
 }

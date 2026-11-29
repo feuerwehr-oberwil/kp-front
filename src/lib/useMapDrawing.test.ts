@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { DRAW_DEFAULTS, useMapDrawing } from './useMapDrawing'
+import { clearLiveGeometry, liveGeometry } from './liveGeometry'
 import type { Doc } from './workspace'
 import type { Drawing, LineAttachment, MapTool } from '../types'
 
@@ -275,6 +276,84 @@ describe('insertDrawingVertex / deleteDrawingVertex', () => {
     act(() => { result.current.insertDrawingVertex('nope', 0, [0, 0]) })
     act(() => { result.current.deleteDrawingVertex('nope', 0) })
     expect(deps.commit).not.toHaveBeenCalled()
+  })
+})
+
+// A Karte drag writes the store ONCE, on release (lib/liveGeometry, KP phone 29.11.2026): a write
+// per pointer move re-rendered the whole workspace and fed the sync a sample per frame. The moves
+// are only shown; the release lays the patch on the document AS IT IS THEN, so what another device
+// did meanwhile stays, and an object it deleted is not brought back.
+describe('a geometry drag writes once', () => {
+  const MOVES = 40
+  function liveDeps() {
+    const deps = makeDeps({ drawings: [line(), line({ id: 'd2' })] })
+    let doc = { entities: [], drawings: deps.drawings } as unknown as Doc
+    deps.setDocRaw = vi.fn((u: (d: Doc) => Doc) => { doc = u(doc) })
+    return { deps, doc: () => doc, remote: (u: (d: Doc) => Doc) => { doc = u(doc) } }
+  }
+  afterEach(() => { clearLiveGeometry() })
+
+  it('a Linie vertex: 40 moves are shown, ONE store write and ONE draw.edit on release', () => {
+    const { deps, doc } = liveDeps()
+    const { result } = renderHook((p) => useMapDrawing(p), { initialProps: deps })
+    const at = (k: number): Drawing['coords'] => [[7.7, 47.4], [7.8 + k / 1000, 47.5]]
+    act(() => { result.current.editDrawingCoords('d1', at(0), 'start') })
+    for (let k = 1; k <= MOVES; k++) act(() => { result.current.editDrawingCoords('d1', at(k), 'move') })
+    expect(deps.setDocRaw).not.toHaveBeenCalled()
+    expect(liveGeometry()?.drawings?.d1?.coords).toEqual(at(MOVES))
+    act(() => { result.current.editDrawingCoords('d1', at(MOVES + 1), 'end') })
+    expect(deps.setDocRaw).toHaveBeenCalledTimes(1)
+    expect(deps.beginDrag).toHaveBeenCalledTimes(1)
+    expect(deps.endDrag).toHaveBeenCalledTimes(1)
+    expect(doc().drawings.find((d) => d.id === 'd1')?.coords).toEqual(at(MOVES + 1))
+    expect(deps.emit).toHaveBeenCalledTimes(1)
+    expect(deps.emit).toHaveBeenCalledWith('draw.edit', { id: 'd1', patch: { coords: at(MOVES + 1) } })
+    expect(liveGeometry()).toBeNull()
+  })
+
+  it('an Absperrkreis radius: 40 moves shown, ONE store write on release', () => {
+    const { deps, doc } = liveDeps()
+    const { result } = renderHook((p) => useMapDrawing(p), { initialProps: deps })
+    act(() => { result.current.editDrawingRadius('d1', 50, 'start') })
+    for (let k = 1; k <= MOVES; k++) act(() => { result.current.editDrawingRadius('d1', 50 + k, 'move') })
+    expect(deps.setDocRaw).not.toHaveBeenCalled()
+    expect(liveGeometry()?.drawings?.d1).toEqual({ radiusM: 50 + MOVES })
+    act(() => { result.current.editDrawingRadius('d1', 95, 'end') })
+    expect(deps.setDocRaw).toHaveBeenCalledTimes(1)
+    expect(deps.endDrag).toHaveBeenCalledTimes(1)
+    expect(doc().drawings.find((d) => d.id === 'd1')?.radiusM).toBe(95)
+    expect(deps.emit).toHaveBeenCalledWith('draw.edit', { id: 'd1', patch: { radiusM: 95 } })
+    expect(liveGeometry()).toBeNull()
+  })
+
+  it('a line label / end tag: 40 moves shown, ONE store write on release', () => {
+    const { deps, doc } = liveDeps()
+    const { result } = renderHook((p) => useMapDrawing(p), { initialProps: deps })
+    act(() => { result.current.moveLabel('d1', null, 'start', 'end') })
+    for (let k = 1; k <= MOVES; k++) act(() => { result.current.moveLabel('d1', [7 + k / 1000, 47], 'move', 'end') })
+    expect(deps.setDocRaw).not.toHaveBeenCalled()
+    expect(liveGeometry()?.drawings?.d1).toEqual({ endLabelAt: [7 + MOVES / 1000, 47] })
+    act(() => { result.current.moveLabel('d1', [7.5, 47], 'end', 'end') })
+    expect(deps.setDocRaw).toHaveBeenCalledTimes(1)
+    expect(doc().drawings.find((d) => d.id === 'd1')?.endLabelAt).toEqual([7.5, 47])
+    expect(deps.emit).toHaveBeenCalledWith('draw.edit', { id: 'd1', patch: { endLabelAt: [7.5, 47] } })
+    expect(liveGeometry()).toBeNull()
+  })
+
+  it('…the release keeps another device\'s edit made during the drag, and revives nothing it deleted', () => {
+    const { deps, doc, remote } = liveDeps()
+    const { result } = renderHook((p) => useMapDrawing(p), { initialProps: deps })
+    act(() => { result.current.editDrawingCoords('d1', line().coords, 'start') })
+    act(() => { result.current.editDrawingCoords('d1', [[0, 0], [1, 1]], 'move') })
+    remote((d) => ({ ...d, drawings: d.drawings.map((x) => (x.id === 'd1' ? { ...x, lineNo: 7 } : x)) }))
+    act(() => { result.current.editDrawingCoords('d1', [[0, 0], [2, 2]], 'end') })
+    expect(doc().drawings.find((d) => d.id === 'd1')).toMatchObject({ lineNo: 7, coords: [[0, 0], [2, 2]] })
+
+    act(() => { result.current.editDrawingCoords('d2', line().coords, 'start') })
+    act(() => { result.current.editDrawingCoords('d2', [[0, 0], [1, 1]], 'move') })
+    remote((d) => ({ ...d, drawings: d.drawings.filter((x) => x.id !== 'd2') }))
+    act(() => { result.current.editDrawingCoords('d2', [[0, 0], [2, 2]], 'end') })
+    expect(doc().drawings.map((d) => d.id)).toEqual(['d1'])
   })
 })
 

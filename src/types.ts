@@ -295,6 +295,9 @@ export interface Entity extends SymbolProps {
   noteW?: number
   /** externally sourced (e.g. live GPS) — read-only: not draggable, editable or persisted */
   live?: boolean
+  /** live persons only: the fix time (ms epoch) – the selected dot's details count its age from
+   *  it (lib/usePersonPositions · personSubtitle). Never persisted, like the entity. */
+  fixAt?: number
   /** live vehicles only: the glyph shows a heading arrow (the vehicle has moved at some point).
    *  False for one that has never moved, whose body is drawn neutral. Carried on the entity so a
    *  renderer can REBUILD the glyph (e.g. to compensate the map bearing) without inventing a
@@ -1585,6 +1588,9 @@ export interface CameraView {
   zoom: number
   bearing: number
 }
+
+/** Where a Karte looks – the camera without a saved view's name (MapView · onView). */
+export type MapCamera = Pick<CameraView, 'center' | 'zoom' | 'bearing'>
 
 /** Outcome of «Wieder öffnen» on an archived Einsatz. `cancelled` is the operator backing out
  *  of the confirm — nothing failed, so nothing should be offered again. */
