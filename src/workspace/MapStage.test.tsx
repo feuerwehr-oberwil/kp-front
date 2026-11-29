@@ -8,6 +8,7 @@ import { useMapActions, type UseMapActionsInputs } from './useMapActions'
 import type { MapView } from '../components/MapView'
 import type { TacticalObject } from '../lib/tacticalObjects'
 import type { Entity } from '../types'
+import { clearLiveGeometry, liveGeometry } from '../lib/liveGeometry'
 
 // MapView is the one child that matters here: the test reads the handlers MapStage hands it.
 const seen = vi.hoisted(() => ({ props: null as Record<string, unknown> | null, renders: 0 }))
@@ -140,5 +141,40 @@ describe('MapStage — the live map', () => {
     render(<Stage />)
     act(() => { (seen.props as ComponentProps<typeof MapView> | null)?.onNotePanel?.('n1') })
     expect(setNotePanelId).toHaveBeenCalledWith('n1')
+  })
+})
+
+// A Form's turn / size writes the store ONCE, on release (lib/liveGeometry, KP phone 29.11.2026):
+// the moves are only shown, and the release – which carries no patch (MapMarkers · shapeUp) –
+// writes the last one onto the document as it is then.
+describe('MapStage — a Form transform writes once', () => {
+  afterEach(() => { clearLiveGeometry() })
+
+  it('40 moves are shown; ONE store write and ONE undo step on release', () => {
+    const shape = { id: 's1', kind: 'shape', layer: 'l', coord: [7.5, 47.5], rotation: 0, label: 'Rechteck' } as Entity
+    let doc = { entities: [shape, { ...host }], drawings: [] }
+    const setDocRaw = vi.fn((u: (d: typeof doc) => typeof doc) => { doc = u(doc) })
+    const beginDrag = vi.fn(), endDrag = vi.fn()
+    function Stage() {
+      return MapStage(withInert<MapStageProps>({
+        sym: { ready: true } as MapStageProps['sym'], guarded: (_s, node) => <>{node}</>, tacticalLocked: false, trails: [],
+        store: { doc, setDocRaw, beginDrag, endDrag } as unknown as MapStageProps['store'],
+      }))
+    }
+    render(<Stage />)
+    const onShapeTransform = (seen.props as ComponentProps<typeof MapView> | null)?.onShapeTransform
+    act(() => { onShapeTransform?.('s1', {}, 'start') })
+    for (let k = 1; k <= 40; k++) act(() => { onShapeTransform?.('s1', { rotation: k, sizeM: 10 + k }, 'move') })
+    expect(setDocRaw).not.toHaveBeenCalled()
+    expect(liveGeometry()?.entities?.s1).toEqual({ rotation: 40, sizeM: 50 })
+    // another device renames the TLF meanwhile – the release must not take it back
+    doc = { ...doc, entities: doc.entities.map((e) => (e.id === 'v1' ? { ...e, label: 'TLF 2' } : e)) }
+    act(() => { onShapeTransform?.('s1', {}, 'end') })
+    expect(setDocRaw).toHaveBeenCalledTimes(1)
+    expect(beginDrag).toHaveBeenCalledTimes(1)
+    expect(endDrag).toHaveBeenCalledTimes(1)
+    expect(doc.entities.find((e) => e.id === 's1')).toMatchObject({ rotation: 40, sizeM: 50 })
+    expect(doc.entities.find((e) => e.id === 'v1')?.label).toBe('TLF 2')
+    expect(liveGeometry()).toBeNull()
   })
 })

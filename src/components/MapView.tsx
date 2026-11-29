@@ -72,7 +72,7 @@ import { DRAG_DEADZONE_PX } from '../lib/useHoldToDrag'
 import { oneFingerZoom, setMapOneFingerZoom } from '../lib/tapDragZoom'
 import { useFreshPoint } from '../lib/useFreshPoint'
 import { setLiveBearing, useLiveBearing } from '../lib/liveBearing'
-import { useLiveDrawing, useLiveDrawings } from '../lib/liveGeometry'
+import { useLiveDrawing, useLiveDrawings, useLiveEntities } from '../lib/liveGeometry'
 import { dismissRelayBubble } from '../lib/useRelay'
 import { LABEL_ABOVE, measureLabelPlacement } from '../lib/measureLabelPlace'
 import { ARROW_BOX, ARROW_STOP_BAR, arrowHeadPoints, pointPlateRadiusPx } from '../lib/mapImages'
@@ -330,16 +330,17 @@ export function subPathInsert(coords: LngLat[], a: number, b: number): { index: 
 export const autoCoarseFixWanted = (): boolean => !isDemoMode()
 
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, ref) {
-  const { entities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
+  const { entities: writtenEntities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
     readOnly = false, drawings: writtenDrawings = VIEWER_TACTICAL.drawings, drawingsVisible = VIEWER_TACTICAL.drawingsVisible, draft = VIEWER_TACTICAL.draft, draftKind = VIEWER_TACTICAL.draftKind, placing, tapsPlace, onDraftDrag, onDraftInsert, onDraftDelete, onDraftPointAttachment, draftStartAttachment, draggable = VIEWER_TACTICAL.draggable, onMarkerDragStart = VIEWER_TACTICAL.onMarkerDragStart, onMarkerMove = VIEWER_TACTICAL.onMarkerMove, onMarkerDragEnd = VIEWER_TACTICAL.onMarkerDragEnd, onRotate, onShapeTransform,
     onView, onBasemapUnavailable, onSettled, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels = [], measurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
     selectedDrawing: writtenSelectedDrawing = null, onDrawingEdit, onDrawingVertexInsert, onDrawingVertexDelete, onDrawingRadius, onLinePumpPin, onDrawingAttachment, onLabelMove,
     marqueeEnabled = false, selectedDrawIds = [], onMarquee, onGroupTransform, onDuplicate, selectedEntityIds = [], circleEnabled = false, onCircle,
     onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false } = props
-  // the drawings as STORED, with the geometry a gesture is dragging merged in (lib/liveGeometry):
+  // the drawings and entities as STORED, with the geometry a gesture is dragging merged in (lib/liveGeometry):
   // a drag writes the store once, on release, and everything below follows the finger from here
   const storedDrawings = useLiveDrawings(writtenDrawings)
   const selectedDrawing = useLiveDrawing(writtenSelectedDrawing)
+  const entities = useLiveEntities(writtenEntities)
   const [zoom, setZoom] = useState(initialZoom)
   /** one step per moveend – the camera the line decorations are cached for (see `camera`) */
   const [cameraStep, stepCamera] = useReducer((n: number) => n + 1, 0)

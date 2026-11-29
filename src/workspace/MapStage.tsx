@@ -26,6 +26,7 @@ import { sameProps, useSteadyProps } from '../lib/steadyProps'
 import { useChangeTick } from '../lib/useChangeTick'
 import { useMapKeyboardBackstop } from '../lib/mapKeyboard'
 import { setMapSuppressedCaptions } from '../lib/mapCaptions'
+import { clearLiveGeometry, liveGeometry, patchDoc, showLiveGeometry } from '../lib/liveGeometry'
 import { answerZielPick, useZielPick, zielPicking } from '../lib/zielPick'
 import { recordKey } from '../lib/undoKeys'
 import type { useCoordPicker } from '../lib/useCoordPicker'
@@ -290,10 +291,16 @@ export function MapStage({
           // a locked session gets no rotate / resize handles at all (MapMarkers draws one only
           // where its writer is wired) — the Plan's parity (RBAC audit 22.10.2026)
           onRotate={tacticalLocked ? undefined : (id, deg) => { placeVehicle(id, { rotation: deg }) }}
+          // a Form's turn / size / Rotation end: the moves are only shown (lib/liveGeometry – a store
+          // write per move re-rendered the whole workspace, KP phone 29.11.2026) and 'end', which
+          // carries no patch of its own (MapMarkers · shapeUp), writes what was shown, once
           onShapeTransform={tacticalLocked ? undefined : (id, patch, phase) => {
-            if (phase === 'start') { beginDrag(); return }
-            if (phase === 'move') { setDocRaw((d) => ({ ...d, entities: d.entities.map((e) => (e.id === id ? { ...e, ...patch } : e)) })); return }
-            endDrag()  // 'end' — fold the whole gesture into a single undo step
+            if (phase === 'start') { clearLiveGeometry(); beginDrag(); return }
+            const shown = { ...liveGeometry()?.entities?.[id], ...patch }
+            if (phase === 'move') { showLiveGeometry({ entities: { [id]: shown } }); return }
+            if (Object.keys(shown).length) setDocRaw((d) => patchDoc(d, { entities: { [id]: shown } }))
+            clearLiveGeometry()
+            endDrag()  // fold the whole gesture into a single undo step
           }}
           onView={setView}
           onBasemapUnavailable={onBasemapUnavailable}

@@ -33,7 +33,7 @@ import type { Doc, FahrzeugZeit } from '../lib/workspace'
 import { gpsTwin, relabel } from '../lib/gpsTwin'
 import { gpsDeviceOf, vehicleTimeRows } from '../lib/vehicleTimes'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
-import { useLiveDrawing } from '../lib/liveGeometry'
+import { useLiveDrawing, useLiveEntity } from '../lib/liveGeometry'
 import type { Entity, LngLat, TimelineEvent, Trupp, Drawing, NoteSize, Person, LineEndpoint, LineAttachment, LayerDef, LayerId, CaptionMode, MapTool } from '../types'
 import type { WorkspaceMode } from './types'
 
@@ -138,7 +138,7 @@ export interface MapDetailPanelsProps {
 }
 
 export function MapDetailPanels({
-  detailSlotFree, tacticalLocked, tool, selected, commit, setSelectedId, flyToMapVisible, fitMapVisible, deleteEntity,
+  detailSlotFree, tacticalLocked, tool, selected: writtenSelected, commit, setSelectedId, flyToMapVisible, fitMapVisible, deleteEntity,
   timeline, sym, entityTypedAt, titleLiveRef, beginDrag,
   setDocRaw, endDrag, emit, patchEntity, linkRosterFields, undoGroup, createCircle, doc, undockTeam, effTrupps,
   symbolCaptions, rosterNames, rosterRank, personStatus, rosterFieldHints, setEntityDone, commitEntityFields,
@@ -151,8 +151,9 @@ export function MapDetailPanels({
   releaseOnSite, setDrawingAttachment, focusEntity, isVisible, toggleLayer, deleteDrawing, layers,
 }: MapDetailPanelsProps) {
   // …with the geometry a Karte gesture is dragging (lib/liveGeometry): the drag writes the store
-  // only on release, and the editor's Länge / Fläche follow the finger as they always did
+  // only on release, and the editors' Länge / Fläche follow the finger as they always did
   const selectedDrawing = useLiveDrawing(writtenSelectedDrawing)
+  const selected = useLiveEntity(writtenSelected)
   // the layer hydrants, fetched once a line is selected – for the editor's «Enden» row (B2·49)
   const { hydrants } = useHydrants(layers, selectedDrawing?.kind === 'line')
   // a Rechteck's figures, for its panel — editable or read-only alike

@@ -83,6 +83,13 @@ export function useLiveEntities<E extends Entity>(entities: E[]): E[] {
   return useMemo(() => merged(entities, patches), [entities, patches])
 }
 
+/** one entity with its dragged geometry – wakes only for a patch of THIS entity */
+export function useLiveEntity(entity: Entity | null): Entity | null {
+  const id = entity?.id
+  const patch = useSyncExternalStore(subscribe, () => (id ? live?.entities?.[id] : undefined), () => undefined)
+  return useMemo(() => (entity && patch ? { ...entity, ...patch } : entity), [entity, patch])
+}
+
 /** one drawing with its dragged geometry – wakes only for a patch of THIS drawing */
 export function useLiveDrawing(drawing: Drawing | null): Drawing | null {
   const id = drawing?.id
