@@ -4,17 +4,20 @@
 // · `usePruneSelection` – after a ↶, a ↷ or a merge from another device the selection stays while
 //   its object exists, and the ids whose object went drop out. Until then the Plan dropped ANY
 //   selection on ↶ / ↷ and the Lage kept a gone one – a stale id that ate one Escape and let
-//   Delete «remove» a thing that was no longer there. Called by useMapActions (once for the
-//   entities, once for the drawings) and by the Whiteboard.
+//   Delete «remove» a thing that was no longer there. A group left with ONE member becomes that
+//   member's single selection, as a marquee that catches one does. Called by useMapActions (its
+//   entities and its drawings, one group across both) and by the Whiteboard.
 // · `useEndSelectionOnArm` – arming any tool but the rest tool (Auswahl) ends the selection. The
 //   Whiteboard's rule; the Lage does the same in its tool pick (useMapActions · pick → clearMapUi).
 
 import { useEffect, useEffectEvent, type Dispatch, type SetStateAction } from 'react'
 
-/** One selection of a surface: a single id and a group, each with its setter. */
-export interface SelectionSlot {
+/** One kind of selectable object on a surface: the document's list of it, the single selection
+ *  and the group's members of that kind, each with its setter. */
+export interface SelectionPool {
+  objects: readonly { id: string }[]
   one: string | null
-  setOne: (id: null) => void
+  setOne: (id: string | null) => void
   many: string[]
   setMany: Dispatch<SetStateAction<string[]>>
 }
@@ -31,24 +34,31 @@ export function keptIds(sel: string[], ids: ReadonlySet<string>): string[] {
 }
 
 /**
- * Drop what went from `sel` whenever `objects` (the document's list) changes.
- * ⚠️ Keyed on the document alone, never on the selection: a marker selected as it is placed may
+ * Drop what went from the selection whenever a pool's `objects` change; `b` is the second kind of
+ * a surface whose group spans two lists (the Lage: entities and drawings).
+ * ⚠️ Keyed on the documents alone, never on the selection: a marker selected as it is placed may
  * stand in the selection a render before its commit lands (IncidentWorkspace · focusMapEntity)
  * and must not drop then. A setter runs only when an id went – each call renders the surface.
  */
-export function usePruneSelection(objects: readonly { id: string }[], sel: SelectionSlot) {
-  const prune = useEffectEvent((ids: ReadonlySet<string>) => {
-    if (keptId(sel.one, ids) !== sel.one) sel.setOne(null)
-    if (keptIds(sel.many, ids) !== sel.many) sel.setMany((m) => keptIds(m, ids))
+export function usePruneSelection(a: SelectionPool, b?: SelectionPool) {
+  const prune = useEffectEvent(() => {
+    const pools = b ? [a, b] : [a]
+    const kept = pools.map((p) => { const ids = idsOf(p.objects); return { one: keptId(p.one, ids), many: keptIds(p.many, ids) } })
+    const count = (list: { many: string[] }[]) => list.reduce((n, p) => n + p.many.length, 0)
+    // a group of one is no group: its member becomes the single selection
+    const lone = count(pools) > 1 && count(kept) === 1 ? kept.findIndex((k) => k.many.length === 1) : -1
+    pools.forEach((p, i) => {
+      if (i === lone) { p.setMany([]); p.setOne(kept[i].many[0]); return }
+      if (kept[i].one !== p.one) p.setOne(null)
+      if (kept[i].many !== p.many) p.setMany(kept[i].many)
+    })
   })
-  useEffect(() => { prune(idsOf(objects)) }, [objects])
+  const bObjects = b?.objects
+  useEffect(() => { prune() }, [a.objects, bObjects])
 }
 
-/** End `sel` whenever a tool other than `rest` is armed. */
-export function useEndSelectionOnArm<T extends string>(tool: T, rest: T, sel: SelectionSlot) {
-  const end = useEffectEvent(() => {
-    if (sel.one) sel.setOne(null)
-    if (sel.many.length) sel.setMany([])
-  })
-  useEffect(() => { if (tool !== rest) end() }, [tool, rest])
+/** Run `end` (the surface's «nothing selected») whenever a tool other than `rest` is armed. */
+export function useEndSelectionOnArm<T extends string>(tool: T, rest: T, end: () => void) {
+  const onArm = useEffectEvent(end)
+  useEffect(() => { if (tool !== rest) onArm() }, [tool, rest])
 }

@@ -572,8 +572,11 @@ export function useMapActions({
   // After ↶, ↷ or a merge from another device the selection stays while its object exists, and
   // what went drops out (lib/pruneSelection – the Plan's rule too). A gone id left standing ate
   // one Escape, and Delete then wrote «Objekt entfernt» about nothing.
-  usePruneSelection(entities, { one: selectedId, setOne: setSelectedId, many: selectedEntityIds, setMany: setSelectedEntityIds })
-  usePruneSelection(drawings, { one: selectedDrawingId, setOne: setSelectedDrawingId, many: selectedDrawIds, setMany: setSelectedDrawIds })
+  // A selected GPS vehicle or responder counts as existing while its feed shows it.
+  usePruneSelection(
+    { objects: entities, one: selectedId, setOne: setSelectedId, many: selectedEntityIds, setMany: setSelectedEntityIds },
+    { objects: drawings, one: selectedDrawingId, setOne: setSelectedDrawingId, many: selectedDrawIds, setMany: setSelectedDrawIds },
+  )
 
   // keep the tapped symbol visible: the ContextPanel overlay covers the right band of the
   // map — when the selection (incl. its halo/handles) lands under it, ease the camera just
@@ -723,9 +726,10 @@ export function useMapActions({
   // lib/removal · askJoinedLines): one card for the group, the lines counted over all of it.
   const deleteGroup = async (ids: string[], entIds: string[]) => {
     if (tacticalLocked) return
-    // only what the doc still holds: a member that went (↶, another device) writes nothing
+    // only what the doc holds: a member that went (↶, another device) writes nothing, nor does a
+    // GPS vehicle or responder of the live feeds (never the doc's to remove)
     ids = ids.filter((id) => drawings.some((d) => d.id === id))
-    const ents = entIds.filter((id) => !liveIds.has(id) && entities.some((e) => e.id === id))
+    const ents = entIds.filter((id) => doc.entities.some((e) => e.id === id))
     if (!ids.length && !ents.length) return
     const joined = linesOnObjects(drawings, ents, ids)
     let row = removalRowText(drawings.filter((d) => ids.includes(d.id)), entities.filter((e) => ents.includes(e.id)))
@@ -1025,9 +1029,10 @@ export function useMapActions({
    */
   const deleteEntity = async (id: string, text?: string) => {
     if (tacticalLocked) return false
-    const ent = entities.find((e) => e.id === id)
-    // ⚠️ a target that is gone (↶ took it, another device removed it) is no removal: no row in the
-    // append-only Verlauf, no `entity.delete`, no empty ↶ step
+    // ⚠️ only what the doc holds: a target that is gone (↶ took it, another device removed it) or a
+    // GPS vehicle / responder of the live feeds is no removal – no row in the append-only
+    // Verlauf, no `entity.delete`, no empty ↶ step
+    const ent = doc.entities.find((e) => e.id === id)
     if (!ent) return false
     const connected = linesOnObjects(drawings, [id])
     if (connected.length) {

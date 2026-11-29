@@ -569,9 +569,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // done with the detail panel», useMapActions · pick): the rail, a key, the Mehrfach toggle, the
   // palette, Messen's dock alike. Until then the Plan only hid the panel, brought it back after
   // ✕, and the Delete key still reached for the hidden object (usePlanRemoval).
-  const selSlot = { one: selId, setOne: setSelIdRaw, many: selIds, setMany: setSelIds }
-  usePruneSelection(annos, selSlot)
-  useEndSelectionOnArm(tool, 'pan', selSlot)
+  usePruneSelection({ objects: annos, one: selId, setOne: setSelIdRaw, many: selIds, setMany: setSelIds })
+  // …and a live vehicle's open sheet is a selection too
+  useEndSelectionOnArm(tool, 'pan', () => {
+    if (selId) setSelIdRaw(null)
+    if (selIds.length) setSelIds([])
+    if (liveOpen) setLiveOpen(null)
+  })
   // which note has its detail panel open. Since 29.08. TAPPING a note opens it (chipDown) —
   // the same grammar as a symbol, unified across Karte and Plan. Still separate from selId:
   // a freshly PLACED note goes straight into typing (editId) and must not mount the panel
@@ -3154,7 +3158,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             )}
             {stackReadings.length > 0 && (
               <StackReadings points={stackReadings} floorsTTB={floorsTTB} storeyName={storeyName} boardH={sH}
-                onPick={(id) => { setSelId(id); setSelIds([]) }} />
+                // a pick from the list is a selection: it puts an armed tool down first, so nothing
+                // is selected under a tool (useEndSelectionOnArm above)
+                onPick={(id) => { setTool('pan'); setSelId(id); setSelIds([]) }} />
             )}
             {/* add a storey above (OG) / below (UG) — just OUTSIDE the stack, above the top floor
                 and below the bottom floor, like a real building section; past the folded strips

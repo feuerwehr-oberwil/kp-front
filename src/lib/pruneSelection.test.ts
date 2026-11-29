@@ -20,24 +20,32 @@ describe('keptId / keptIds', () => {
   })
 })
 
-/** a surface's selection as state, with the two rules on it */
-function useSurface(objects: { id: string }[], tool: string, init: { one: string | null; many: string[] }) {
+/** a surface's selection as state, with the two rules on it – one kind of object, or two that
+ *  share one group (the Lage's entities and drawings) */
+function useSurface(objects: { id: string }[], tool: string, init: { one: string | null; many: string[] }, second?: { objects: { id: string }[]; many: string[] }) {
   const [one, setOne] = useState(init.one)
   const [many, setMany] = useState(init.many)
-  const slot = { one, setOne, many, setMany }
-  usePruneSelection(objects, slot)
-  useEndSelectionOnArm(tool, 'pan', slot)
-  return { one, many, select: setOne }
+  const [one2, setOne2] = useState<string | null>(null)
+  const [many2, setMany2] = useState(second?.many ?? [])
+  usePruneSelection({ objects, one, setOne, many, setMany }, second && { objects: second.objects, one: one2, setOne: setOne2, many: many2, setMany: setMany2 })
+  useEndSelectionOnArm(tool, 'pan', () => { setOne(null); setMany([]) })
+  return { one, many, one2, many2, select: setOne }
 }
 
 describe('usePruneSelection', () => {
   it('keeps what exists after a doc change and drops what went', () => {
-    const a = { id: 'a' }, b = { id: 'b' }
-    const { result, rerender } = renderHook((p: { objects: { id: string }[] }) => useSurface(p.objects, 'pan', { one: 'b', many: ['a', 'b'] }),
-      { initialProps: { objects: [a, b] } })
-    expect(result.current).toMatchObject({ one: 'b', many: ['a', 'b'] })
-    rerender({ objects: [a] })
-    expect(result.current).toMatchObject({ one: null, many: ['a'] })
+    const a = { id: 'a' }, b = { id: 'b' }, c = { id: 'c' }
+    const { result, rerender } = renderHook((p: { objects: { id: string }[] }) => useSurface(p.objects, 'pan', { one: null, many: ['a', 'b', 'c'] }),
+      { initialProps: { objects: [a, b, c] } })
+    rerender({ objects: [a, b] })
+    expect(result.current).toMatchObject({ one: null, many: ['a', 'b'] })
+  })
+
+  it('drops a single selection whose object went', () => {
+    const { result, rerender } = renderHook((p: { objects: { id: string }[] }) => useSurface(p.objects, 'pan', { one: 'b', many: [] }),
+      { initialProps: { objects: [{ id: 'a' }, { id: 'b' }] } })
+    rerender({ objects: [{ id: 'a' }] })
+    expect(result.current.one).toBeNull()
   })
 
   // a marker selected as it is placed, a render before its commit lands
@@ -47,15 +55,32 @@ describe('usePruneSelection', () => {
     act(() => { result.current.select('new') })
     expect(result.current.one).toBe('new')
   })
+
+  // the marquee's own rule: a box that catches one object selects it alone
+  it('turns a group left with one member into that member\'s single selection', () => {
+    const { result, rerender } = renderHook((p: { objects: { id: string }[] }) => useSurface(p.objects, 'pan', { one: null, many: ['a', 'b'] }),
+      { initialProps: { objects: [{ id: 'a' }, { id: 'b' }] } })
+    rerender({ objects: [{ id: 'a' }] })
+    expect(result.current).toMatchObject({ one: 'a', many: [] })
+  })
+
+  it('counts a group across both kinds: the lone survivor may be of the other kind', () => {
+    const line = { id: 'l' }
+    const { result, rerender } = renderHook((p: { ents: { id: string }[] }) => useSurface(p.ents, 'pan', { one: null, many: ['a'] }, { objects: [line], many: ['l'] }),
+      { initialProps: { ents: [{ id: 'a' }] } })
+    expect(result.current).toMatchObject({ many: ['a'], many2: ['l'] })
+    rerender({ ents: [] })
+    expect(result.current).toMatchObject({ one: null, many: [], one2: 'l', many2: [] })
+  })
 })
 
 describe('useEndSelectionOnArm', () => {
   it('ends the selection when a tool is armed, never at the rest tool', () => {
     const objects = [{ id: 'a' }]
-    const { result, rerender } = renderHook((p: { tool: string }) => useSurface(objects, p.tool, { one: 'a', many: ['a'] }),
+    const { result, rerender } = renderHook((p: { tool: string }) => useSurface(objects, p.tool, { one: 'a', many: [] }),
       { initialProps: { tool: 'pan' } })
-    expect(result.current).toMatchObject({ one: 'a', many: ['a'] })
+    expect(result.current.one).toBe('a')
     rerender({ tool: 'line' })
-    expect(result.current).toMatchObject({ one: null, many: [] })
+    expect(result.current.one).toBeNull()
   })
 })

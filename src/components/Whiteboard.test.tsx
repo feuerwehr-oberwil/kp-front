@@ -2768,6 +2768,18 @@ describe('the Plan selection, by the Lage rule', () => {
     expect(selected()).toBe(false)
   })
 
+  it('a Mehrfach group a merge leaves with one member becomes that member\'s selection', () => {
+    const { container, remoteWrite } = renderPlan([brand, { ...brand, id: 's2', x: 0.6, y: 0.6, label: 'Rauch' }])
+    armMehrfach()
+    const stage = container.querySelector('.wb-stage > div')!
+    mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 1 })
+    fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 1 })
+    expect(selected()).toBe(false) // a group has the bar, not a panel
+    remoteWrite([brand])
+    expect(selected()).toBe(true)
+  })
+
   it('arming a tool ends the selection: no panel after ✕, and Delete removes nothing', () => {
     const { container, onChange } = renderPlan([brand])
     pickBrand(container)
@@ -2792,7 +2804,8 @@ describe('the Plan selection, by the Lage rule', () => {
     expect(selected()).toBe(true)
     rerender(<Controlled initial={[brand, line]} focus={{ x: 0.5, y: 0.5, floor: 0, annoId: 'l1', flash: true, nonce: 2 }} />)
     expect(selected()).toBe(false)
-    // shown, not opened: the line has no grips either
+    // shown, not opened: the line wears the flash outline (WbInkLayer · flashId) and no grips
+    expect(container.querySelector('.wb-ink-svg polyline[stroke-opacity="0.3"]')).not.toBeNull()
     expect(container.querySelectorAll('.wb-vertex')).toHaveLength(0)
   })
 })

@@ -183,6 +183,18 @@ describe('the selection over a changed doc', () => {
     expect(given.log).not.toHaveBeenCalled()
   })
 
+  // a GPS vehicle or responder is in the Karte's list but never in the doc: Delete cannot remove it
+  it('deleteEntity and deleteGroup leave a live-feed vehicle alone – no row, no event', async () => {
+    const gps = { ...ent('v', [3, 3]), live: true } as Entity
+    const { deps, given } = makeDeps([ent('a', [1, 1])], [], { entities: [ent('a', [1, 1]), gps], liveIds: new Set(['v']) })
+    const { result } = renderHook(() => useMapActions(deps))
+    await act(async () => { await result.current.deleteEntity('v') })
+    await act(async () => { await result.current.deleteGroup([], ['v']) })
+    expect(given.commit).not.toHaveBeenCalled()
+    expect(given.emit).not.toHaveBeenCalled()
+    expect(given.log).not.toHaveBeenCalled()
+  })
+
   it('deleteGroup removes only the members that are still there', async () => {
     const { deps, given, live } = makeDeps([ent('a', [1, 1])], [leitung({ id: 'h' })])
     const { result } = renderHook(() => useMapActions(deps))
