@@ -3,7 +3,7 @@
  */
 
 import { ApiError, apiBeacon, apiGet, apiPost, LONG_POLL_TIMEOUT_MS } from './api'
-import { idbDel, idbKeys, idbRead, idbSet } from './idb'
+import { idbDel, idbKeys, idbRead, idbSetMany, type IdbRead } from './idb'
 import { journalSlot as KEY, legacyJournalSlot as LEGACY_KEY } from './journalSlots'
 import { newId } from './ids'
 import { deviceName } from './deviceName'
@@ -35,6 +35,8 @@ import { isIncidentClosedRefusal, refusalClosedAt, reportIncidentClosed } from '
  * - persist() is skipped while read-only, so a demoted/viewer tab can never clobber the
  *   editing tab's persisted outbox under the shared IDB key.
  * - persist() writes ONCE per task, however many rows the task touched (see persist).
+ * - The server rows persist in chunks apart from the slot (SplitSlot); the stored cursor is
+ *   trusted only together with every row it covers (readSlot).
  */
 
 /** What one live-follow round achieved: rows adopted · the server said «nothing» · no answer
@@ -58,6 +60,67 @@ type JournalPage = Omit<Out<'JournalPage'>, 'entries'> & { entries: ServerRow[] 
  *  `sent` (27.11.2026): rows the server took whose answer did not carry them – see SentRow.
  *  Absent in older caches. */
 interface Persisted { rows: ServerRow[]; latestSeq: number; outbox: TimelineEvent[]; dead?: TimelineEvent[]; refused?: TimelineEvent[]; sent?: SentRow[] }
+
+/**
+ * The slot as written since 29.11.2026 – the server rows live apart from it, in chunks of
+ * ROW_CHUNK seqs (rowChunkKey), and a write puts only the chunks that grew.
+ *
+ * ⚠️ KP phone, perf sweep 29.11.2026 (J1): one snapshot of the WHOLE Verlauf per task – cloned by
+ * writeSnapshot, cloned again by the IndexedDB put – on every Meldung, every flush answer and
+ * every pulled page: 916 KB written per Meldung on the `long` preset (1 506 rows), ≈ 20 ms on a
+ * phone; now 21 KB (docs/testing/fat-incident.md). The rows are append-only and never edited, so
+ * a chunk whose count did not change holds exactly what is stored.
+ *
+ * The cursor is `cursor`, not `latestSeq`: a build from before the split reads this slot as «no
+ * rows, cursor 0» – consistent, it pulls the Verlauf again – and keeps the outbox it finds. A
+ * pre-split slot (`rows` + `latestSeq` in it) is read as it is and rewritten split by the next
+ * write (readSlot).
+ */
+interface SplitSlot extends Omit<Persisted, 'rows' | 'latestSeq'> {
+  cursor: number
+  /** rows per chunk as written – a chunk read back with fewer is incomplete, and the cursor is
+   *  then not trusted (readSlot) */
+  chunks: Record<number, number>
+}
+/** Seqs per row chunk: ≈ 26 KB of rows on the `long` preset; a Meldung rewrites one. */
+const ROW_CHUNK = 128
+const chunkOf = (seq: number) => Math.floor(seq / ROW_CHUNK)
+/** Outside the `kp-journal-` prefix on purpose: the outbox scans (persistedPendingRows,
+ *  journalSlots · unsentJournals) list that prefix and read every slot they find. */
+const rowChunkKey = (slot: string, chunk: number) => `kp-jrows:${slot}:${chunk}`
+
+/** A slot as read: the state it holds, how many rows each chunk held, and every key it spans. */
+interface SlotRead { state: Persisted; written: Map<number, number>; keys: string[] }
+
+/**
+ * Read a slot in either format. A chunk that failed to read fails the whole read (journalStore ·
+ * readFailed: nothing may be written over a slot this store has not seen). A chunk that is
+ * missing or shorter than the slot counts – a write that could not land everywhere – keeps its
+ * rows, but the cursor falls to 0: rows the cursor has passed are never pulled again, so it is
+ * kept only together with every row it covers.
+ */
+async function readSlot(key: string): Promise<IdbRead<SlotRead>> {
+  const read = await idbRead<Persisted | SplitSlot>(key)
+  if (!read.ok) return read
+  const slot = read.value
+  if (!slot) return { ok: true, value: null }
+  if (!('cursor' in slot)) return { ok: true, value: { state: slot, written: new Map(), keys: [key] } }
+  const { cursor, chunks, ...hot } = slot
+  const ids = Object.keys(chunks).map(Number)
+  const parts = await Promise.all(ids.map((k) => idbRead<ServerRow[]>(rowChunkKey(key, k))))
+  const written = new Map<number, number>()
+  const rows: ServerRow[] = []
+  for (const [i, part] of parts.entries()) {
+    if (!part.ok) return part
+    rows.push(...(part.value ?? []))
+    written.set(ids[i], part.value?.length ?? 0)
+  }
+  const complete = ids.every((k) => (written.get(k) ?? 0) >= chunks[k])
+  return {
+    ok: true,
+    value: { state: { ...hot, rows, latestSeq: complete ? cursor : 0 }, written, keys: [key, ...ids.map((k) => rowChunkKey(key, k))] },
+  }
+}
 
 /** A row that left the outbox as delivered while the answer held no copy of it – a retry after a
  *  lost answer, which the server answers «nothing new» for a row it already holds. It is in no
@@ -269,6 +332,9 @@ export class JournalStore {
   /** a snapshot is owed and will be taken at the end of this task (persist · writeSnapshot) */
   private persistQueued = false
   private writeTail: Promise<void> = Promise.resolve()
+  /** rows per chunk as last written (or read) – a chunk whose count still matches is not
+   *  written again (see SplitSlot) */
+  private written = new Map<number, number>()
   private deliveryFailure: 'offline' | 'error' | null = null
   /** The last hydration could not READ the cache (a failed IndexedDB read, not a miss). The
    *  stored snapshot may hold a predecessor's undelivered rows, so nothing is written over it —
@@ -329,11 +395,11 @@ export class JournalStore {
   }
 
   private async hydrate(legacyNewestFirst: TimelineEvent[]): Promise<void> {
-    const read = await idbRead<Persisted>(this.key)
+    const read = await readSlot(this.key)
     // the shared pre-owner slot, taken over by the device login (JournalOwner · adoptsLegacy). A
     // failed read of it adopts nothing now and deletes nothing — the next hydrate tries again.
     const legacy = this.adoptsLegacy && !this.readOnly && this.key !== LEGACY_KEY(this.incidentId)
-      ? await idbRead<Persisted>(LEGACY_KEY(this.incidentId))
+      ? await readSlot(LEGACY_KEY(this.incidentId))
       : null
     if (this.disposed) return
     // ⚠️ A failed read is not an empty cache. Read as one, the snapshot persisted below replaced
@@ -358,9 +424,12 @@ export class JournalStore {
     const cached = read.ok ? read.value : null
     // MERGE the snapshot into current state — rows may have been appended while the
     // idbGet was in flight, and replacing the state would silently drop them.
-    if (cached) mergePersisted(this.state, cached)
+    if (cached) mergePersisted(this.state, cached.state)
+    // what the slot holds now, whoever wrote it: the merge only added rows, so a chunk whose
+    // count still matches holds the same rows
+    if (read.ok) this.written = cached?.written ?? new Map()
     const adopted = legacy?.ok && legacy.value ? legacy.value : null
-    if (adopted) mergePersisted(this.state, adopted)
+    if (adopted) mergePersisted(this.state, adopted.state)
     if (!this.readOnly) {
       const known = this.knownIds()
       for (const row of hydrationHandoffs.get(this.key)?.values() ?? []) {
@@ -375,7 +444,7 @@ export class JournalStore {
     this.persist()
     await this.landed()
     // the adopted rows are in this identity's slot now — only then does the shared one go
-    if (adopted && this.cacheDurable && !this.disposed) await idbDel(LEGACY_KEY(this.incidentId))
+    if (adopted && this.cacheDurable && !this.disposed) await Promise.all(adopted.keys.map((k) => idbDel(k)))
   }
 
   /** Blob-timeline rows arriving at open or via any live-poll/merge inflow. */
@@ -864,8 +933,9 @@ export class JournalStore {
   /**
    * Ask for the state to be written to IndexedDB.
    *
-   * ⚠️ Coalesced to ONE write per task (perf sweep 23.09.2026). Every write is a structured
-   * clone of the WHOLE Verlauf plus an IDB put, and it used to run per row: a burst — a pulled
+   * ⚠️ Coalesced to ONE write per task (perf sweep 23.09.2026). Every write was a structured
+   * clone of the WHOLE Verlauf plus an IDB put (since 29.11.2026 only the slot and the row chunks
+   * that grew – SplitSlot), and it used to run per row: a burst — a pulled
    * page, a batch of legacy rows, an action that logs several lines, a patch cascade — cloned
    * and rewrote everything once per row. Now the snapshot is taken in a microtask at the end
    * of the task that asked, so the burst costs one. Deliberately a MICROTASK and not a timer:
@@ -903,23 +973,47 @@ export class JournalStore {
     // readFailed: nothing is written over it) — the rows are in memory only, and the status
     // must say so
     if (this.readOnly || !this.initDone || this.readFailed || this.disposed) { this.persisting = false; this.cacheDurable = false; this.emit(); return }
-    const snapshot = structuredClone(this.state)
+    // the slot, and the chunks whose row count moved since they were last written (SplitSlot)
+    const { rows, latestSeq, ...hot } = this.state
+    const counts = new Map<number, number>()
+    for (const r of rows) counts.set(chunkOf(r.seq), (counts.get(chunkOf(r.seq)) ?? 0) + 1)
+    const grown = new Map<number, ServerRow[]>()
+    for (const r of rows) {
+      const k = chunkOf(r.seq)
+      if (counts.get(k) === this.written.get(k)) continue
+      const part = grown.get(k)
+      if (part) part.push(r)
+      else grown.set(k, [r])
+    }
+    // cloned, because the put clones only once the database has opened – later, after this
+    // task has gone on changing the state
+    const snapshot = structuredClone({ slot: { ...hot, cursor: latestSeq, chunks: Object.fromEntries(counts) } satisfies SplitSlot, grown })
+    for (const [k, part] of snapshot.grown) this.written.set(k, part.length)
     const seq = ++this.writeSeq
     // Start the transaction while we still own the tab. IDB orders these writes; deferring
     // its creation until an earlier write settles can cross a tab handover and lose the last edit.
-    const write = idbSet(this.key, snapshot)
+    // The slot goes last: the fallback stops at the first value that does not fit (idbSetMany).
+    const write = idbSetMany([...[...snapshot.grown].map(([k, part]) => [rowChunkKey(this.key, k), part] as const), [this.key, snapshot.slot]])
     this.writeTail = Promise.all([this.writeTail, write]).then(([, durable]) => {
-      // a newer write — issued, or owed and about to be — decides the status, not this one
-      if (seq !== this.writeSeq || this.persistQueued) return
-      this.cacheDurable = durable
       if (durable) {
         // Clear only rows actually contained in this committed snapshot. A new append can
-        // arrive during another hydration while an older write is still settling.
-        const ids = new Set([...snapshot.rows.map((r) => r.row.id), ...snapshot.outbox.map((r) => r.id), ...(snapshot.dead ?? []).map((r) => r.id), ...(snapshot.refused ?? []).map((r) => r.id), ...(snapshot.sent ?? []).map((r) => r.row.id)])
+        // arrive during another hydration while an older write is still settling. Done for
+        // every durable write, not only the newest: a row's chunk is written once, by the write
+        // after the row arrived, and what a write committed stays (chunks only grow). A handed-over
+        // row the hydration found already stored stays in the map, inert: no store queues a row
+        // it holds (hydrate · knownIds).
+        const { slot } = snapshot
+        const ids = new Set([...[...snapshot.grown.values()].flat().map((r) => r.row.id), ...slot.outbox.map((r) => r.id), ...(slot.dead ?? []).map((r) => r.id), ...(slot.refused ?? []).map((r) => r.id), ...(slot.sent ?? []).map((r) => r.row.id)])
         const handed = hydrationHandoffs.get(this.key)
         for (const id of ids) { this.preHydrationAppends.delete(id); handed?.delete(id) }
         if (handed?.size === 0) hydrationHandoffs.delete(this.key)
+      } else {
+        // not stored: the next write carries these chunks again
+        for (const k of snapshot.grown.keys()) this.written.delete(k)
       }
+      // a newer write — issued, or owed and about to be — decides the status, not this one
+      if (seq !== this.writeSeq || this.persistQueued) return
+      this.cacheDurable = durable
       this.persisting = false
       this.emit()
     })

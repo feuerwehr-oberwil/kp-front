@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { idbGet, idbRead, idbKeys, idbSet, idbDel, idbUpdate, readThrough, __resetIdbForTests } from './idb'
+import { idbGet, idbRead, idbKeys, idbSet, idbSetMany, idbDel, idbUpdate, readThrough, __resetIdbForTests } from './idb'
 import { ApiError } from './api'
 
 beforeEach(() => {
@@ -40,6 +40,23 @@ describe('idb key-value store (IndexedDB backend)', () => {
     await idbSet('k', { x: 1 })
     await idbDel('k')
     expect(await idbGet('k')).toBeNull()
+  })
+
+  // the Verlauf's slot counts the row chunks written with it (journalStore · SplitSlot)
+  it('idbSetMany commits every value in one transaction – and none when one put throws', async () => {
+    expect(await idbSetMany([['a', 1], ['b', { x: 2 }]])).toBe(true)
+    expect([await idbGet('a'), await idbGet('b')]).toEqual([1, { x: 2 }])
+    const put = IDBObjectStore.prototype.put
+    let puts = 0
+    const failing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+      if (++puts === 2) throw new DOMException('quota', 'QuotaExceededError')
+      return put.apply(this, args)
+    })
+    try {
+      // no localStorage in this environment: the fallback cannot take it either
+      expect(await idbSetMany([['a', 10], ['b', 20]])).toBe(false)
+    } finally { failing.mockRestore() }
+    expect([await idbGet('a'), await idbGet('b')]).toEqual([1, { x: 2 }])
   })
 })
 
@@ -234,6 +251,13 @@ describe('idb localStorage fallback when IndexedDB is unavailable', () => {
     expect(await idbKeys('recovery')).toEqual({ ok: true, value: [] })
     await idbSet('recovery', ['new edit'])
     expect(await idbKeys('recovery')).toEqual({ ok: true, value: ['recovery'] })
+  })
+
+  it('idbSetMany falls back value by value in order and stops at the first that does not fit', async () => {
+    const setItem = localStorage.setItem.bind(localStorage)
+    localStorage.setItem = (k: string, v: string) => { if (k === 'kp-idb-fb:b') throw new DOMException('quota', 'QuotaExceededError'); setItem(k, v) }
+    expect(await idbSetMany([['a', 1], ['b', 2], ['slot', 3]])).toBe(false)
+    expect([await idbGet('a'), await idbGet('b'), await idbGet('slot')]).toEqual([1, null, null])
   })
 
   it('round-trips delete via the fallback', async () => {

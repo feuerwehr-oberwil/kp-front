@@ -67,7 +67,7 @@ describe('JournalStore — append/flush/pull', () => {
     await idb.idbSet(`kp-journal-${INC}`, { rows: [], latestSeq: 0, outbox: [row('offline-last-session')] })
     vi.useFakeTimers({ toFake: ['setTimeout'] })
     const read = vi.spyOn(idb, 'idbRead').mockResolvedValueOnce({ ok: false, error: new Error('io') })
-    const write = vi.spyOn(idb, 'idbSet')
+    const write = vi.spyOn(idb, 'idbSetMany')
     const store = new JournalStore(INC, false)
     try {
       await store.init([])
@@ -88,7 +88,7 @@ describe('JournalStore — append/flush/pull', () => {
   it('reports refused journal storage and preserves a recoverable copy until retry succeeds', async () => {
     apiGet.mockRejectedValue(new ApiError(0, 'offline'))
     apiPost.mockRejectedValue(new ApiError(0, 'offline'))
-    const write = vi.spyOn(idb, 'idbSet').mockResolvedValue(false)
+    const write = vi.spyOn(idb, 'idbSetMany').mockResolvedValue(false)
     try {
       const store = new JournalStore(INC, false)
       await store.init([])
@@ -242,9 +242,9 @@ describe('JournalStore — append/flush/pull', () => {
     await store.init([])
     let finishWrite!: () => void
     const acknowledgement = new Promise<void>((resolve) => { finishWrite = resolve })
-    const realWrite = idb.idbSet
-    const write = vi.spyOn(idb, 'idbSet').mockImplementationOnce(async (key, value) => {
-      const writing = realWrite(key, value)
+    const realWrite = idb.idbSetMany
+    const write = vi.spyOn(idb, 'idbSetMany').mockImplementationOnce(async (entries) => {
+      const writing = realWrite(entries)
       await acknowledgement
       return writing
     })
@@ -915,13 +915,14 @@ describe('JournalStore — one IndexedDB write per task', () => {
     const store = new JournalStore(INC, false)
     await store.init([])
     await settle()
-    const write = vi.spyOn(idb, 'idbSet')
+    const write = vi.spyOn(idb, 'idbSetMany')
     try {
       for (let n = 0; n < 50; n++) store.append(row(`burst-${n}`))
       expect(write).not.toHaveBeenCalled() // taken at the end of the task, not per row
       await settle()
       expect(write).toHaveBeenCalledTimes(1)
-      const snapshot = write.mock.calls[0][1] as { outbox: TimelineEvent[] }
+      const [[key, snapshot]] = write.mock.calls[0][0] as [string, { outbox: TimelineEvent[] }][]
+      expect(key).toBe(`kp-journal-${INC}`) // no server rows yet: the slot alone
       expect(snapshot.outbox.map((r) => r.id)).toEqual(Array.from({ length: 50 }, (_, n) => `burst-${n}`))
       // …and a later task gets its own write
       store.append(row('later'))
@@ -937,7 +938,7 @@ describe('JournalStore — one IndexedDB write per task', () => {
     await store.init([])
     await settle()
     let answer!: (durable: boolean) => void
-    const write = vi.spyOn(idb, 'idbSet').mockImplementationOnce(() => new Promise<boolean>((resolve) => { answer = resolve }))
+    const write = vi.spyOn(idb, 'idbSetMany').mockImplementationOnce(() => new Promise<boolean>((resolve) => { answer = resolve }))
     try {
       store.append(row('owed'))
       // owed but not yet issued: already 'pending', never a durable-looking status
@@ -968,7 +969,7 @@ describe('JournalStore — one IndexedDB write per task', () => {
 
 describe('JournalStore – awaited manual retry', () => {
   it('waits for an in-flight POST and every successful follow-on batch', async () => {
-    const write = vi.spyOn(idb, 'idbSet').mockResolvedValue(true)
+    const write = vi.spyOn(idb, 'idbSetMany').mockResolvedValue(true)
     try {
       apiGet.mockResolvedValue({ entries: [], latest_seq: 0 })
       const store = new JournalStore(INC, false)
@@ -1174,12 +1175,12 @@ it('does not fold client corrections or retractions onto server lifecycle rows',
 // A pull that brings back only rows this device holds (the drain's pull, a long-poll wake) has
 // nothing to keep or show – but a held row can still advance the cursor (perf sweep 26.11.2026).
 describe('a pull of rows already held', () => {
-  const storedCursor = async () => { const read = await idb.idbRead<{ latestSeq: number }>(`kp-journal-${INC}`); return read.ok ? read.value?.latestSeq : undefined }
+  const storedCursor = async () => { const read = await idb.idbRead<{ cursor: number }>(`kp-journal-${INC}`); return read.ok ? read.value?.cursor : undefined }
   it('writes and announces nothing when it changes nothing', async () => {
     fakeServer([row('a')])
     const store = new JournalStore(INC, false)
     try {
-      const write = vi.spyOn(idb, 'idbSet')
+      const write = vi.spyOn(idb, 'idbSetMany')
       await store.init([])
       // init's own write has landed, and announced that it did, before anything is counted
       await vi.waitFor(() => expect(write).toHaveBeenCalled())
@@ -1403,5 +1404,155 @@ describe('JournalStore – a sent row stays on display until a pull holds it', (
       expect([...store.unsentRowIds()]).toEqual(['o'])
       expect(store.syncStatus).toBe('offline')
     } finally { store.dispose() }
+  })
+})
+
+// Every write used to put the WHOLE Verlauf – cloned twice – on every Meldung, flush answer and
+// pulled page: ≈ 20 ms per Kontakt on a phone in a 24 h Einsatz (perf sweep 29.11.2026, J1). The
+// server rows now persist in chunks of 128 seqs apart from the slot, and a write puts only the
+// chunks that grew.
+describe('JournalStore – the server rows persist in chunks', () => {
+  // an incident per test: a store an earlier test left running writes into the same spies, and
+  // a disposed store hands its unread rows to the next store of its slot (hydrationHandoffs)
+  let INC = ''
+  let SLOT = ''
+  let tests = 0
+  /** server rows each of this incident's writes put, per write */
+  const rowsPerWrite = (write: { mock: { calls: unknown[][] } }) =>
+    write.mock.calls.map(([entries]) => entries as [string, unknown[]][])
+      .filter((entries) => entries[entries.length - 1]?.[0] === SLOT)
+      .map((entries) => entries.filter(([key]) => key.startsWith('kp-jrows:')).reduce((n, [, part]) => n + part.length, 0))
+  // an earlier test may have left the same spy in place, with its calls
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    INC = `inc-chunks-${++tests}`
+    SLOT = `kp-journal-${INC}`
+  })
+  /** fakeServer for this incident alone – a store an earlier test left running is offline here */
+  function server(initial: TimelineEvent[] = []) {
+    const srv = fakeServer(initial)
+    for (const api of [apiGet, apiPost]) {
+      const answer = api.getMockImplementation()!
+      api.mockImplementation(async (path: string, body?: unknown) => {
+        if (!path.includes(INC)) throw new ApiError(0, 'offline')
+        return answer(path, body)
+      })
+    }
+    return srv
+  }
+  const pulledSince = () => apiGet.mock.calls.map(([path]) => String(path))
+    .filter((path) => path.includes(INC)).map((path) => Number(/since_seq=(\d+)/.exec(path)?.[1]))
+
+  it('a reload gets every row and the cursor back; a Meldung then writes one chunk, not the Verlauf', async () => {
+    const srv = server(Array.from({ length: 300 }, (_, n) => row(`r${n}`)))
+    const first = new JournalStore(INC, false)
+    await first.init([])
+    await settle()
+    first.dispose()
+    // a build from before the split reads this slot as «no rows, cursor 0» and pulls again
+    const slot = await idb.idbGet<Record<string, unknown>>(SLOT)
+    expect(slot).toMatchObject({ cursor: 300, chunks: { 0: 127, 1: 128, 2: 45 } })
+    expect(slot).not.toHaveProperty('rows')
+    expect(slot).not.toHaveProperty('latestSeq')
+
+    apiGet.mockClear()
+    const write = vi.spyOn(idb, 'idbSetMany')
+    const second = new JournalStore(INC, false)
+    try {
+      await second.init([])
+      expect(second.display()).toHaveLength(300)
+      expect(pulledSince()).toEqual([300]) // the cursor came back with its rows
+      second.append(row('meldung'))
+      await vi.waitFor(() => expect(srv.rows).toHaveLength(301))
+      await settle(); await settle()
+      // the hydration's write and the append (the slot alone), the flush answer (chunk 2 – on
+      // main every one of these put all 300 rows), the drain's pull moving the cursor
+      expect(rowsPerWrite(write)).toEqual([0, 0, 46, 0])
+    } finally { write.mockRestore(); second.dispose() }
+  })
+
+  it('a slot from before the split loads as it is and is rewritten split', async () => {
+    await idb.idbSet(SLOT, { rows: [{ seq: 1, row: row('s1') }, { seq: 2, row: row('s2') }], latestSeq: 2, outbox: [row('o')] })
+    apiGet.mockRejectedValue(new ApiError(0, 'offline'))
+    apiPost.mockRejectedValue(new ApiError(0, 'offline'))
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      await settle()
+      expect(store.display().map((r) => r.id).sort()).toEqual(['o', 's1', 's2'])
+      expect(pulledSince()).toEqual([2])
+      expect(await idb.idbGet(SLOT)).toMatchObject({ cursor: 2, chunks: { 0: 2 }, outbox: [expect.objectContaining({ id: 'o' })] })
+      expect(await idb.idbGet(`kp-jrows:${SLOT}:0`)).toEqual([{ seq: 1, row: row('s1') }, { seq: 2, row: row('s2') }])
+    } finally { store.dispose() }
+  })
+
+  // ⚠️ rows the cursor has passed are never pulled again: a cursor without them hid them for good
+  it('a chunk shorter than the slot counts keeps its rows, but the Verlauf is pulled from the start', async () => {
+    await idb.idbSet(SLOT, { cursor: 3, chunks: { 0: 3 }, outbox: [] })
+    await idb.idbSet(`kp-jrows:${SLOT}:0`, [{ seq: 1, row: row('s1') }])
+    server([row('s1'), row('s2'), row('s3')])
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      expect(pulledSince()[0]).toBe(0)
+      expect(store.display()).toHaveLength(3)
+      await settle()
+      expect(await idb.idbGet(`kp-jrows:${SLOT}:0`)).toHaveLength(3)
+    } finally { store.dispose() }
+  })
+
+  it('a chunk that cannot be read is a failed read: nothing is written over the slot', async () => {
+    await idb.idbSet(SLOT, { cursor: 1, chunks: { 0: 1 }, outbox: [row('offline-last-session')] })
+    await idb.idbSet(`kp-jrows:${SLOT}:0`, [{ seq: 1, row: row('s1') }])
+    apiGet.mockRejectedValue(new ApiError(0, 'offline'))
+    apiPost.mockRejectedValue(new ApiError(0, 'offline'))
+    const realRead = idb.idbRead
+    const read = vi.spyOn(idb, 'idbRead').mockImplementation(async (key) =>
+      key.startsWith('kp-jrows:') ? { ok: false, error: new Error('io') } : realRead(key))
+    const write = vi.spyOn(idb, 'idbSetMany')
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      store.append(row('new'))
+      await settle()
+      expect(write).not.toHaveBeenCalled()
+      expect(store.syncStatus).toBe('storage')
+    } finally { read.mockRestore(); write.mockRestore(); store.dispose() }
+  })
+
+  it('a write that did not land puts its chunks again with the next one', async () => {
+    const srv = server([row('s1')])
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      await settle()
+      const write = vi.spyOn(idb, 'idbSetMany').mockResolvedValueOnce(false)
+      srv.rows.push({ seq: 2, row: row('s2') })
+      await store.pull()
+      await settle()
+      store.append(row('later'))
+      await settle()
+      expect(rowsPerWrite(write).slice(0, 2)).toEqual([2, 2])
+      write.mockRestore()
+    } finally { store.dispose() }
+  })
+
+  it('the device login adopts a split pre-owner slot whole and then deletes all of it', async () => {
+    server(Array.from({ length: 200 }, (_, n) => row(`r${n}`)))
+    const shared = new JournalStore(INC, false) // no identity settled: the pre-owner slot
+    await shared.init([])
+    await settle()
+    shared.dispose()
+    expect(await idb.idbGet(`kp-jrows:${SLOT}:1`)).toHaveLength(73)
+    apiGet.mockReset()
+    apiGet.mockRejectedValue(new ApiError(0, 'offline'))
+    const fu = new JournalStore(INC, false, { key: 'u1:login', adoptsLegacy: true })
+    try {
+      await fu.init([])
+      expect(fu.display()).toHaveLength(200)
+      await vi.waitFor(async () => expect(await idb.idbGet(SLOT)).toBeNull())
+      expect(await idb.idbGet(`kp-jrows:${SLOT}:0`)).toBeNull()
+      expect(await idb.idbGet(`kp-jrows:${SLOT}:1`)).toBeNull()
+    } finally { fu.dispose() }
   })
 })

@@ -72,20 +72,36 @@ function gate() {
   return { shut, open }
 }
 
-const stored = async () => {
-  const read = await idb.idbRead<{ rows: { row: TimelineEvent }[]; outbox: TimelineEvent[]; latestSeq: number; refused?: TimelineEvent[] }>(`kp-journal-${INC}`)
-  return read.ok ? read.value : null
+type JournalSnapshot = { rows: { row: TimelineEvent }[]; outbox: TimelineEvent[]; latestSeq: number; dead?: TimelineEvent[]; refused?: TimelineEvent[] }
+/** The journal slot as written: the server rows live in chunks beside it (journalStore · SplitSlot). */
+type JournalSlot = Omit<JournalSnapshot, 'rows' | 'latestSeq'> & { cursor: number; chunks: Record<number, number> }
+
+/** What IndexedDB holds for the journal, its row chunks put back into the slot. */
+const stored = async (): Promise<JournalSnapshot | null> => {
+  const key = `kp-journal-${INC}`
+  const read = await idb.idbRead<JournalSlot>(key)
+  if (!read.ok || !read.value) return null
+  const { cursor, chunks, ...slot } = read.value
+  const parts = await Promise.all(Object.keys(chunks).map((k) => idb.idbGet<{ row: TimelineEvent }[]>(`kp-jrows:${key}:${k}`)))
+  return { ...slot, rows: parts.flatMap((p) => p ?? []), latestSeq: cursor }
 }
 
-type JournalSnapshot = { rows: { row: TimelineEvent }[]; outbox: TimelineEvent[]; latestSeq: number; dead?: TimelineEvent[]; refused?: TimelineEvent[] }
+/** What a run of journal writes carried (the `idbSetMany` calls' entries – the slot last, the
+ *  chunks that grew before it): the last slot, with every row any of them wrote. */
+const written = (calls: unknown[][]): JournalSnapshot => {
+  const writes = calls.map(([entries]) => entries as [string, unknown][])
+  const last = writes[writes.length - 1]
+  const { cursor, chunks: _chunks, ...slot } = last[last.length - 1][1] as JournalSlot
+  return { ...slot, rows: writes.flatMap((w) => w.slice(0, -1).flatMap(([, part]) => part as { row: TimelineEvent }[])), latestSeq: cursor }
+}
 
 /** Append a row, let the snapshot that queues it land, then die inside the acknowledgement
- *  gap. Returns the status and counts the dead store showed, the last snapshot it handed to
- *  the write that never landed, and what IndexedDB holds. */
+ *  gap. Returns the status and counts the dead store showed, what it handed to the writes that
+ *  never landed, and what IndexedDB holds. */
 async function ackThenDie(append: (s: JournalStore) => void) {
   const store = new JournalStore(INC, false)
   const post = apiPost.getMockImplementation()!
-  const writes = vi.spyOn(idb, 'idbSet')
+  const writes = vi.spyOn(idb, 'idbSetMany')
   try {
     await store.init([])
     const held = gate()
@@ -97,7 +113,7 @@ async function ackThenDie(append: (s: JournalStore) => void) {
     held.open()
     await flushed
     await settle()
-    const lost = writes.mock.lastCall?.[1] as JournalSnapshot | undefined
+    const lost = writes.mock.calls.length ? written(writes.mock.calls) : undefined
     return {
       statusInGap: store.syncStatus, pendingInGap: store.pendingCount, rejectedInGap: store.rejectedCount,
       lost, cache: await stored(),
@@ -121,7 +137,7 @@ describe('JournalStore – killed between «Gespeichert» and the acknowledgemen
     journalServer()
     const { statusInGap, lost, cache } = await ackThenDie((s) => s.append(row('m1')))
     expect(statusInGap).toBe('synced')
-    // the write that never landed is the one that records the acknowledgement
+    // the writes that never landed are the ones that record the acknowledgement
     expect(lost?.outbox).toEqual([])
     expect(lost?.rows.map((r) => r.row.id)).toEqual(['m1'])
     expect(cache?.outbox.map((r) => r.id)).toEqual(['m1'])
@@ -273,15 +289,15 @@ describe('JournalStore – killed between «Gespeichert» and the acknowledgemen
     const server = journalServer([row('a'), row('b')])
     const store = new JournalStore(INC, false)
     // the hydration's own write lands; the first pull's write never does
-    const real = idb.idbSet
+    const real = idb.idbSetMany
     let calls = 0
-    const writes = vi.spyOn(idb, 'idbSet').mockImplementation((k, v) => (++calls === 1 ? real(k, v) : new Promise<boolean>(() => {})))
+    const writes = vi.spyOn(idb, 'idbSetMany').mockImplementation((entries) => (++calls === 1 ? real(entries) : new Promise<boolean>(() => {})))
     try {
       await store.init([])
       await settle()
       expect(store.display().map((r) => r.id)).toEqual(['b', 'a'])
       expect(store.syncStatus).toBe('synced')
-      expect((writes.mock.lastCall?.[1] as JournalSnapshot).latestSeq).toBe(2) // the write that never landed
+      expect(written(writes.mock.calls).latestSeq).toBe(2) // the write that never landed
       expect((await stored())?.latestSeq).toBe(0)
     } finally {
       store.dispose()

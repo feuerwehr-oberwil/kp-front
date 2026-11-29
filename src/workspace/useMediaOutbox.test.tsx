@@ -30,6 +30,12 @@ vi.mock('../lib/idb', async (importOriginal) => ({
     disk.store.set(key, value)
     return true
   },
+  // one transaction: a hung key holds every value of it (the journal's slot and its row chunks)
+  idbSetMany: async (entries: readonly (readonly [string, unknown])[]) => {
+    if (entries.some(([key, value]) => disk.hang(key, value))) return new Promise<boolean>(() => {})
+    for (const [key, value] of entries) disk.store.set(key, value)
+    return true
+  },
   idbDel: async (key: string) => { disk.store.delete(key) },
   idbKeys: async (prefix: string) => ({ ok: true, value: [...disk.store.keys()].filter((k) => k.startsWith(prefix)) }),
 }))

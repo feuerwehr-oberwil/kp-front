@@ -122,6 +122,22 @@ quadratic blow-up anywhere. At `extreme`, hydrate, serialise and the 409 merge e
 5. **Save latency and the follower wake grow linearly with the blob** (about 0.25 ms per KB on
    this machine). That's acceptable up to `large`, and only becomes noticeable at `extreme`.
 
+### Verlauf storage per Meldung (29.11.2026)
+
+The Verlauf's IndexedDB slot used to hold every server row, and every write cloned and put the
+whole slot: on each Meldung, each flush answer and each pulled page. Since perf sweep 2 (J1) the
+server rows live in chunks of 128 seqs beside the slot, and a write puts the slot plus only the
+chunks that grew (`lib/journalStore.ts` · `SplitSlot`). Measured with a scratch vitest (node,
+fake-indexeddb, 20 Meldungen each: append, flush, the drain's pull – 3 writes per Meldung):
+
+| | `real` (316 rows) | `long` (1 506 rows) | `extreme` (7 513 rows) |
+| --- | --- | --- | --- |
+| Written per Meldung, before | 195 KB | 916 KB | 4.6 MB |
+| … after | 14 KB | 21 KB | 22 KB |
+| `writeSnapshot` per Meldung (node), before → after | 1.5 → 0.4 ms | 6.7 → 0.6 ms | 33 → 0.9 ms |
+
+The `writeSnapshot` time leaves out the IndexedDB put's own clone, which shrank in the same ratio.
+
 ### Snapshot compression (26.09.2026)
 
 Every save still writes one snapshot, now as gzipped compact JSON (`….json.gz`,

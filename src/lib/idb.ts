@@ -395,6 +395,38 @@ export async function idbSet(key: string, value: unknown): Promise<boolean> {
   return true
 }
 
+/**
+ * Write several values in ONE transaction: every one commits or none does. Resolves **true only
+ * if every value is durable**. For a store split across keys whose parts must agree – the Verlauf
+ * (journalStore · writeSnapshot) keeps its row chunks apart from the slot that counts them.
+ *
+ * The fallback cannot be atomic: it writes the values one by one IN THE GIVEN ORDER and stops at
+ * the first that does not fit. Put the value that refers to the others last.
+ */
+export async function idbSetMany(entries: readonly (readonly [key: string, value: unknown])[]): Promise<boolean> {
+  if (!entries.length) return true
+  if (!idbUnavailable) {
+    try {
+      await tx('readwrite', (s) => {
+        try {
+          let req = s.put(entries[0][1], entries[0][0])
+          for (const [key, value] of entries.slice(1)) req = s.put(value, key)
+          return req
+        } catch (e) {
+          s.transaction.abort() // a put that threw must not let the ones before it commit alone
+          throw e
+        }
+      })
+      const cleared = entries.map(([key]) => clearFallback(key) && lsDel(key)).every(Boolean)
+      setDegraded(!cleared)
+      return cleared
+    } catch { /* as in idbSet: one failed transaction falls to the localStorage namespace */ }
+  }
+  const stored = entries.every(([key, value]) => writeFallback(key, value))
+  setDegraded(!stored)
+  return stored
+}
+
 /** Change a single key against the value actually in storage. The read and mutation share
  *  one native readwrite transaction, including across tabs. Return undefined to keep the
  *  current value or null to delete it. A failed read is never treated as an empty record.
