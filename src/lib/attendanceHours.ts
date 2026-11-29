@@ -33,14 +33,17 @@ export interface HoursRow {
  */
 export function hoursRows(
   attendance: AttendanceState,
-  opts: { alarmedAt: string | null; endedAt: string | null },
+  /** `mergeGapMin`: the station's gap (lib/deploymentConfig · attendanceMergeGapMin), passed in by a
+   *  memoised caller so a config refresh reaches it; read here when omitted */
+  opts: { alarmedAt: string | null; endedAt: string | null; mergeGapMin?: number },
 ): HoursRow[] {
+  const gap = opts.mergeGapMin ?? attendanceMergeGapMin()
   return Object.entries(attendance)
     .map(([personId, e]) => {
       // the same merge the Personalblatt prints (report · personalForPdf), so the hours
       // under the roster add up to the lines above them — a sheet whose two halves
       // disagree about how many stretches somebody had is a sheet nobody can sign
-      const intervals = mergeCloseBlocks(intervalsOf(e), attendanceMergeGapMin())
+      const intervals = mergeCloseBlocks(intervalsOf(e), gap)
       // «von / bis» from the measurable blocks — an unresolved one sits after them
       // (mergeCloseBlocks) and must not become the row's end; it still makes `minutes` null.
       // Nothing measurable at all: the raw blocks, never an invented Alarm → Ende span.

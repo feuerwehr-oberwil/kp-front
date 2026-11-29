@@ -73,4 +73,17 @@ describe('hoursRows', () => {
     expect(row.to).toBe('2026-07-08T05:42:00Z')
     expect(row.intervals).toHaveLength(2)
   })
+
+  // review of #887: the Rapport memoises the rows, so the station's merge gap comes in as an option
+  it('merges two blocks by the gap it is given', () => {
+    const att: AttendanceState = {
+      p1: { status: 'left', displayNameSnapshot: 'Meier', intervals: [
+        { from: '2026-07-08T03:20:00Z', to: '2026-07-08T03:30:00Z' },
+        { from: '2026-07-08T03:35:00Z', to: '2026-07-08T03:50:00Z' },
+      ] },
+    }
+    const blocks = (mergeGapMin: number) => hoursRows(att, { alarmedAt: ALARM, endedAt: ENDE, mergeGapMin })[0].intervals.length
+    expect(blocks(15)).toBe(1)
+    expect(blocks(0)).toBe(2)
+  })
 })

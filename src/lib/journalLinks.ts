@@ -356,16 +356,7 @@ export function linkRanges(text: string, vocab: JournalLink[], opts?: MarkOption
   const overlaps = (a: number, b: number) => out.some((r) => a < r.end && r.start < b)
   if (opts?.phone) for (const r of phoneRanges(text)) if (!overlaps(r.start, r.end)) out.push(r)
   const hay = text.toLowerCase()
-  const subject = opts?.subjectId
-  // a Trupp's former number marks only in a row about that Trupp (JournalLink.former); longest
-  // first, and at equal length the row's own subject first — the row is linked by id
-  const own = (l: JournalLink) => (subject && l.truppId === subject ? 0 : 1)
-  const usable = vocab.filter((l) => !l.former || (!!subject && l.truppId === subject))
-  for (const l of usable.sort((a, b) => b.name.length - a.name.length || own(a) - own(b))) {
-    // spelling help completes but never marks — see JournalLink.plain
-    if (l.plain) continue
-    const needle = l.name.trim().toLowerCase()
-    if (needle.length < 2) continue
+  for (const { link: l, needle } of needlesFor(vocab, opts?.subjectId)) {
     let from = 0
     // ⚠️ ONCE per entry. «Widmer Céline (EL) meldet … Widmer Céline (EL) übernimmt» is the same
     // fact printed twice in one sentence, and a row that repeats itself reads as a bug.
@@ -385,6 +376,71 @@ export function linkRanges(text: string, vocab: JournalLink[], opts?: MarkOption
     }
   }
   return out.sort((a, b) => a.start - b.start)
+}
+
+/** One term `linkRanges` searches for: the lower-cased, trimmed spelling beside its link. */
+interface Needle { link: JournalLink; needle: string }
+
+/** Per vocabulary array: the Trupp ids it names, and the needle list per subject that changes it. */
+interface PreparedVocab { truppIds: Set<string>; bySubject: Map<string, Needle[]> }
+const prepared = new WeakMap<JournalLink[], PreparedVocab>()
+
+/**
+ * The terms `linkRanges` marks, in the order it tries them: longest first, and at equal length
+ * the row's own subject first — the row is linked by id. A Trupp's former number is in the list
+ * only for a row about that Trupp (JournalLink.former). Spelling help (`plain`) and one-letter
+ * terms are left out: they never mark.
+ *
+ * Built ONCE per vocabulary array and subject, not once per text (KP phone, 29.11.2026: the
+ * filter and sort per row were ≈ 78 ms of a Verlauf open at CPU ÷4; node `real` 6.5 → 1.1 ms,
+ * `large` 108 → 18 ms for every row). A subject that names none of the vocabulary's Trupps
+ * orders exactly like no subject, so all of those rows share one list.
+ * ⚠️ So a vocabulary array must not be mutated after it was marked with — every caller builds a
+ * new one (journalVocabulary).
+ */
+function needlesFor(vocab: JournalLink[], subjectId?: string): Needle[] {
+  let prep = prepared.get(vocab)
+  if (!prep) {
+    prep = { truppIds: new Set(vocab.flatMap((l) => (l.truppId ? [l.truppId] : []))), bySubject: new Map() }
+    prepared.set(vocab, prep)
+  }
+  const subject = subjectId && prep.truppIds.has(subjectId) ? subjectId : ''
+  const cached = prep.bySubject.get(subject)
+  if (cached) return cached
+  const own = (l: JournalLink) => (subject && l.truppId === subject ? 0 : 1)
+  const needles = vocab
+    .filter((l) => !l.former || (!!subject && l.truppId === subject))
+    .sort((a, b) => b.name.length - a.name.length || own(a) - own(b))
+    // spelling help completes but never marks — see JournalLink.plain
+    .flatMap((link) => (link.plain ? [] : [{ link, needle: link.name.trim().toLowerCase() }]))
+    .filter((n) => n.needle.length >= 2)
+  prep.bySubject.set(subject, needles)
+  return needles
+}
+
+/**
+ * The previous vocabulary when the new one says exactly the same, else the new one.
+ *
+ * The vocabulary is rebuilt whenever a Trupp or the Anwesenheit changes, and most of those
+ * changes — a Kontakt, a Druck, a status — change no word in it. A new array all the same
+ * re-renders and re-marks every Verlauf row (KP phone, 29.11.2026: one remote Kontakt with the
+ * Verlauf open re-rendered every memo'd row). One slot is enough: the workspace holds one
+ * vocabulary at a time.
+ */
+let lastVocab: JournalLink[] | undefined
+export function keepVocabulary(next: JournalLink[]): JournalLink[] {
+  if (lastVocab && sameVocabulary(lastVocab, next)) return lastVocab
+  lastVocab = next
+  return next
+}
+
+function sameVocabulary(a: JournalLink[], b: JournalLink[]): boolean {
+  if (a.length !== b.length) return false
+  return a.every((x, i) => {
+    const y = b[i]
+    const keys = Object.keys(x) as (keyof JournalLink)[]
+    return keys.length === Object.keys(y).length && keys.every((k) => x[k] === y[k])
+  })
 }
 
 /** Letters (incl. umlauts and accents) and digits — what a word may not be glued to. */
@@ -416,6 +472,9 @@ const URL_PATH = String.raw`(?:[/?#][^\s<>"«»]*)?`
 
 function urlRanges(text: string): LinkRange[] {
   const out: LinkRange[] = []
+  // every pass below needs a «.», an «@» or a «://», and most rows have none of them: skip the
+  // three Unicode regexes there (KP phone, 29.11.2026: part of the ≈ 78 ms Verlauf open at ÷4)
+  if (!text.includes('.') && !text.includes('@') && !text.includes('://')) return out
   const claim = (start: number, raw: string, href: string) => {
     const end = start + raw.length
     if (out.some((r) => start < r.end && r.start < end)) return
