@@ -25,7 +25,7 @@ export function useAuditProof(incidentId: string): { proof: AuditProof; checking
   const [checking, setChecking] = useState(true)
   useEffect(() => {
     let alive = true
-    // after the Rapport's first frame (lib/idle · afterPaint): the chip says «wird geprüft» meanwhile
+    // after the Rapport's first frame (lib/idle · afterPaint); `checking` stays true meanwhile
     const cancel = afterPaint(() => {
       verifyChain(incidentId)
         .then((r) => {
