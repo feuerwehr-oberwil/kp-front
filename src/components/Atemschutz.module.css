@@ -762,7 +762,8 @@
 .stepper { display: grid; grid-template-columns: 64px 1fr 64px; align-items: stretch; gap: var(--sp-2); }
 .stepBtn { display: grid; place-items: center; border: 2px solid var(--glass-edge); background: var(--surface);
   border-radius: var(--r-sm); cursor: pointer; color: var(--ink); min-height: 64px; }
-@media (hover: hover) { .stepBtn:hover { border-color: var(--blue); color: var(--blue); } }
+/* the strong tier: the small stepper's 18px glyph keeps 4.5:1 under the press wash (plain --blue: 3.9:1) */
+@media (hover: hover) { .stepBtn:hover { border-color: var(--blue); color: var(--blue-strong); } }
 .stepBtn:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .stepBtn :global(.i) { width: 22px; height: 22px; }
 .stepVal { display: flex; flex-direction: column; align-items: center; justify-content: center;

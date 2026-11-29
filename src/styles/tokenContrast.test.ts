@@ -287,7 +287,6 @@ const PLAIN_HUE_PASSES: Record<string, string> = {
   'src/admin/admin.css: .adm-offer.blue .adm-offer-ic · blue': 'a 20px glyph on the offer\'s 7 % tint: 4.2:1',
   'src/admin/admin.css: .adm-rankmap-note > .i · blue': 'a 20px glyph on the note\'s 7 % tint: 4.2:1',
   'src/admin/planAlignment.css: .adm-align-settings .uslider · blue': 'the slider\'s fill and thumb (currentColor), no word',
-  'src/components/Atemschutz.module.css: .stepBtn:hover · blue': `the hovered 22px ± glyph, ${ON_WHITE}`,
   'src/components/Atemschutz.module.css: .stepInput · blue': 'the typed 28px figure on the stepper\'s --fill-soft slot: 4.2:1',
   'src/components/Atemschutz.module.css: .teamSearchWant > :global(.i) · blue': `the search glyph of the field that starts the form, ${ON_WHITE}`,
   'src/components/BuildingFloat.module.css: :global(.wb-scale-chip.arm).hazard > svg:first-child · amber':
