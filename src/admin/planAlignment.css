@@ -62,37 +62,50 @@
 /* The detail's own load error, wherever the review is mounted. */
 .am-error { margin: 12px 0; padding: 10px 14px; font-size: var(--fs-1); color: var(--red-strong); background: color-mix(in srgb, var(--red) 8%, var(--surface)); border-radius: var(--r-xs); display: flex; align-items: center; gap: 10px; }
 
-/* The review wall (AlignmentGrid): thumbnails with the outlines drawn through the fit. */
+/* The review wall (AlignmentGrid): thumbnails with the outlines drawn through the fit.
+   A tile is `.adm-tile-*`, never `.adm-card-*`: those names belong to the page card (admin.css ·
+   section cards), whose padding, shadow, `+ .adm-card` margin and caption voice a tile picked up
+   by name – an inset picture, the first tile 20px above its row, a clipped state chip. */
+/* ⚠️ …and the clash ran both ways: this sheet sits in the admin chunk BEFORE admin.css, so the old
+   tile rules gave EVERY page card these declarations, which admin.css never overrode. The page
+   card keeps them, at this cascade position, so no page card moves a pixel (they belong in
+   admin.css · section cards once someone checks each card there); the tile shares them. */
+:is(.adm-card, .adm-tile) { overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+:is(.adm-card-cap, .adm-tile-cap) { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 4px; min-width: 0; }
 .adm-grid-section { margin: 22px 0 6px; }
 .adm-grid-head { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; }
 .adm-grid-head h3 { margin: 0; font-size: 14.5px; }
 .adm-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); }
-.adm-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-ctl); overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
-.adm-card.busy { opacity: .6; }
+.adm-tile { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-ctl); }
+.adm-tile.busy { opacity: .6; }
 /* Every tile the same box (a portrait Modul 1 next to a landscape Modul 2 must not stagger the
    rows): the sheet is letterboxed inside, and the outline SVG keeps the sheet's own viewBox so
    it letterboxes identically and stays registered with the raster. */
-.adm-card-pic { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; appearance: none; background: #fff; cursor: zoom-in; overflow: hidden; }
-.adm-card-pic:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
-.adm-card-pic > img, .adm-card-pic > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.adm-card-pic img { object-fit: contain; }
-.adm-card-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--ink-dim); background: var(--fill-soft); }
-.adm-card-cap { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 4px; min-width: 0; }
-.adm-card-name { min-width: 0; font-size: var(--fs-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* a tile's caption (code · tags · state): the caption type, --fs-micro */
-.adm-card-meta { display: flex; align-items: center; gap: 6px; font: var(--fw-medium) var(--fs-micro)/var(--lh-micro) var(--body); color: var(--ink-dim); white-space: nowrap; }
-.adm-card-code { display: inline-block; min-width: 18px; margin-right: 6px; padding: 0 4px; border-radius: var(--r-xs); background: var(--fill-soft); color: var(--ink-dim); font-size: var(--fs-micro); text-align: center; }
-.adm-card.yes { outline: 2px solid var(--blue); outline-offset: -2px; }
-.adm-card.no { outline: 2px solid var(--red); outline-offset: -2px; }
-.adm-card-foot .btn[aria-pressed="true"].adm-card-yes { background: color-mix(in srgb, var(--blue) 14%, var(--surface)); border-color: var(--blue); }
-.adm-card-foot .btn[aria-pressed="true"].adm-card-no { background: color-mix(in srgb, var(--red) 10%, var(--surface)); border-color: var(--red); color: var(--red-strong); }
-.adm-card-reason { margin: 0; padding: 0 10px 6px; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
-.adm-card-foot { display: flex; gap: 6px; padding: 6px 10px 10px; margin-top: auto; }
-.adm-card-foot .btn { flex: 1 1 0; padding: 6px 4px; font-size: var(--fs-1); }
-.adm-card-foot .adm-card-yes, .adm-card-foot .adm-card-no { font-size: var(--fs-3); line-height: 1; padding: 5px 0; }
+.adm-tile-pic { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; appearance: none; background: #fff; cursor: zoom-in; overflow: hidden; }
+.adm-tile-pic:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.adm-tile-pic > img, .adm-tile-pic > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.adm-tile-pic img { object-fit: contain; }
+.adm-tile-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--ink-dim); background: var(--fill-soft); }
+.adm-tile-name { min-width: 0; font-size: var(--fs-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a tile's caption (code · tags · state): the caption type, --fs-micro. It WRAPS: «Aucune
+   correspondance» beside a «MARQUEURS» tag is wider than a 160px phone tile, so the state takes
+   the next line, and a state still too long breaks inside its chip – nothing clips. */
+.adm-tile-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font: var(--fw-medium) var(--fs-micro)/var(--lh-micro) var(--body); color: var(--ink-dim); }
+.adm-tile-meta > .adm-align-status { max-width: 100%; }
+.adm-tile-code { display: inline-block; min-width: 18px; margin-right: 6px; padding: 0 4px; border-radius: var(--r-xs); background: var(--fill-soft); color: var(--ink-dim); font-size: var(--fs-micro); text-align: center; }
+/* the staged mark rings the whole tile – an overlay, not an `outline`: the picture runs edge to
+   edge and is positioned, so it would paint over an outline along three sides */
+.adm-tile:is(.yes, .no)::after { content: ''; position: absolute; inset: 0; z-index: 1; border: 2px solid var(--blue); border-radius: inherit; pointer-events: none; }
+.adm-tile.no::after { border-color: var(--red); }
+.adm-tile-foot .btn[aria-pressed="true"].adm-tile-yes { background: color-mix(in srgb, var(--blue) 14%, var(--surface)); border-color: var(--blue); }
+.adm-tile-foot .btn[aria-pressed="true"].adm-tile-no { background: color-mix(in srgb, var(--red) 10%, var(--surface)); border-color: var(--red); color: var(--red-strong); }
+.adm-tile-reason { margin: 0; padding: 0 10px 6px; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
+.adm-tile-foot { display: flex; gap: 6px; padding: 6px 10px 10px; margin-top: auto; }
+.adm-tile-foot .btn { flex: 1 1 0; padding: 6px 4px; font-size: var(--fs-1); }
+.adm-tile-foot .adm-tile-yes, .adm-tile-foot .adm-tile-no { font-size: var(--fs-3); line-height: 1; padding: 5px 0; }
 .adm-apply-summary { align-self: center; }
-.adm-card-yes { color: var(--blue-strong); }
-.adm-card-no { color: var(--ink-dim); }
+.adm-tile-yes { color: var(--blue-strong); }
+.adm-tile-no { color: var(--ink-dim); }
 @media (max-width: 700px) { .adm-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
 
 
