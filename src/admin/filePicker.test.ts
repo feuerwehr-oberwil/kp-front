@@ -24,11 +24,19 @@ function valueOf(attr: ts.JsxAttribute): string | number | boolean | ts.Expressi
   return expr
 }
 
-/** `style={{ display: 'none' }}` – the key as an identifier or a string literal */
-const hidesByStyle = (style: ReturnType<typeof valueOf> | undefined) => typeof style === 'object' && ts.isObjectLiteralExpression(style)
-  && style.properties.some(p => ts.isPropertyAssignment(p)
-    && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === 'display'
-    && ts.isStringLiteralLike(p.initializer) && p.initializer.text === 'none')
+/** `style={{ display: 'none' }}` anywhere in the style expression – a branch of `busy ? {…} : …` or
+ *  `x && {…}` too – with the key written as an identifier or a string literal */
+function hidesByStyle(style: ReturnType<typeof valueOf> | undefined): boolean {
+  if (typeof style !== 'object') return false
+  let hides = false
+  const visit = (node: ts.Node) => {
+    if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))
+      && node.name.text === 'display' && ts.isStringLiteralLike(node.initializer) && node.initializer.text === 'none') hides = true
+    ts.forEachChild(node, visit)
+  }
+  visit(style)
+  return hides
+}
 
 /** every `<input type="file" …>` in the admin's modules, with its attributes' values */
 function fileInputs(sources = globSync('src/admin/**/*.tsx').filter(p => !p.endsWith('.test.tsx'))
@@ -64,7 +72,7 @@ it('renders every admin file input: .file-picker (tabIndex -1, aria-hidden) or t
   expect(offenders(inputs)).toEqual([])
 })
 
-it('reads hiding however it is written', () => {
+it('reads hiding however it is written (seven ways)', () => {
   const ok = `className="file-picker" tabIndex={-1} aria-hidden`
   const cases = [
     `<input type='file' hidden />`,
@@ -73,6 +81,7 @@ it('reads hiding however it is written', () => {
     `<input type={'file'} ${ok} style={{ display: 'none' }} />`,
     `<input ref={(el) => { x = el }} type="file" className="adm-file-hidden" style={{ display: "none" }} />`,
     `<input type="file" className="file-picker" tabIndex={-1} />`,
+    `<input type="file" ${ok} style={busy ? { display: 'none' } : undefined} />`,
   ]
   for (const text of cases) expect(offenders(fileInputs([{ f: 'case.tsx', text }])), text).toHaveLength(1)
   expect(offenders(fileInputs([{ f: 'case.tsx', text: `<input type="file" ${ok} />` }]))).toEqual([])
