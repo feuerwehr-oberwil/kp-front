@@ -16,6 +16,8 @@ import type { PartnerContact } from '../lib/workspace'
 import type { Workspace } from '../lib/incidents'
 import type { CaptureAction } from '../lib/captureClient'
 import { TickRow } from '../components/TickRow'
+import { ClearableInput } from '../components/ClearableInput'
+import { useFieldDraft } from '../lib/useFieldDraft'
 import { AccSection } from './AccSection'
 
 
@@ -33,6 +35,24 @@ type Props = Shell & {
   savePartner: (i: number, over: Partial<PartnerContact>) => void
   removePartner: (i: number) => void
   run: (action: CaptureAction) => Promise<Workspace | null>
+}
+
+/** A ticked row's organisation name or free line: THE one-line field with its ✕ (ClearableInput,
+ *  as on the Rapport's twin of this list), written when it is left – also when it goes without a
+ *  blur, the page left or the section closed under it (lib/useFieldDraft, UX pattern sweep
+ *  29.11.2026). The ✕ on an unfocused field writes the empty line at once. */
+function PartnerField({ saved, write, placeholder, label, disabled }: {
+  saved: string
+  write: (v: string) => void
+  placeholder: string
+  label: string
+  disabled: boolean
+}) {
+  const draft = useFieldDraft(saved, write)
+  return (
+    <ClearableInput className="cv-input" value={draft.value} onChange={draft.change} onCommit={draft.commit}
+      placeholder={placeholder} aria-label={label} disabled={disabled} />
+  )
 }
 
 /** The Partnerorganisationen section: one tick row per organisation, then the type-to-add field. */
@@ -61,18 +81,13 @@ export function PartnerSection({
                 {r.custom ? undefined : r.org}
               </TickRow>
               {on && r.custom && (
-                <input
-                  className="cv-input cv-partner-name" defaultValue={partners[r.i].org ?? ''}
-                  placeholder={C.partnerOrg} aria-label={C.partnerOrg} disabled={busy}
-                  onBlur={(e) => savePartner(r.i, { org: e.target.value.trim() })}
-                />
+                <PartnerField saved={partners[r.i].org ?? ''} placeholder={C.partnerOrg} label={C.partnerOrg} disabled={busy}
+                  write={(v) => savePartner(r.i, { org: v.trim() })} />
               )}
               {on && (
-                <input
-                  className="cv-input" defaultValue={partners[r.i].note ?? ''} placeholder={C.partnerNote}
-                  aria-label={`${r.org || C.partnerOrg} – ${C.partnerNote}`} disabled={busy}
-                  onBlur={(e) => savePartner(r.i, { note: e.target.value.trim() || undefined })}
-                />
+                <PartnerField saved={partners[r.i].note ?? ''} placeholder={C.partnerNote}
+                  label={`${r.org || C.partnerOrg} – ${C.partnerNote}`} disabled={busy}
+                  write={(v) => savePartner(r.i, { note: v.trim() || undefined })} />
               )}
               {on && r.custom && (
                 <IconButton className="cv-row-glyph" label={C.partnerRemove} disabled={busy} onClick={() => removePartner(r.i)}>
@@ -90,10 +105,12 @@ export function PartnerSection({
             flight: an add nobody can see fail is worse than a control that is briefly
             not tappable. */}
         <fieldset className="cv-partner-add" disabled={busy}>
-          <input
+          {/* Return adds and keeps the keys up for the next one (the caller's key wins over the
+              field's «Fertig», ClearableInput) */}
+          <ClearableInput
             className="cv-input" value={partnerDraft} placeholder={C.partnerPlaceholder} aria-label={C.partnerAdd}
             maxLength={80}
-            onChange={(e) => setPartnerDraft(e.target.value)}
+            onChange={setPartnerDraft}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitPartner() } }}
           />
           <IconButton className="cv-row-glyph" label={C.partnerAdd} disabled={!partnerDraft.trim()} onClick={commitPartner}>

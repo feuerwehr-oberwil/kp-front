@@ -81,6 +81,28 @@ const callRule = (names, message, { react }) => ({
   },
 })
 
+/** the typed fields whose `onBlur` writes (a ClearableInput's `onCommit` is its blur write) */
+const TYPED_FIELDS = new Set(['input', 'textarea', 'ClearableInput'])
+/** the hooks that also write a draft when its field goes without a blur (src/lib) */
+const DRAFT_HOOKS = new Set(['useFieldDraft', 'useCommitDraftOnUnmount'])
+
+/**
+ * The component or hook a node is in: the nearest function with a component's or a hook's name
+ * (`function Field`, `const Field = () =>`, `forwardRef(function Field…)`, `useThing`). Inline
+ * callbacks – a `.map` row, an event handler – have no such name and are passed through.
+ * @param {Rule.Node} node
+ * @returns {Rule.Node | undefined}
+ */
+function ownerOf(node) {
+  for (let n = node.parent; n; n = n.parent) {
+    if (n.type !== 'FunctionDeclaration' && n.type !== 'FunctionExpression' && n.type !== 'ArrowFunctionExpression') continue
+    const id = n.type !== 'ArrowFunctionExpression' && n.id ? n.id.name
+      : n.parent?.type === 'VariableDeclarator' && n.parent.id.type === 'Identifier' ? n.parent.id.name : undefined
+    if (id && /^(?:[A-Z]|use[A-Z])/.test(id)) return n
+  }
+  return undefined
+}
+
 /** @typedef {{ node: ESTree.Node, text: string }} Piece a string on screen and the node to report it on */
 
 /**
@@ -139,6 +161,35 @@ export default {
             const v = node.value
             if (!name || !COPY_ATTRS.has(name) || !v) return
             reportWords(v.type === 'Literal' ? rendered(v) : v.type === 'JSXExpressionContainer' ? rendered(v.expression) : [])
+          },
+        }
+      },
+    }),
+
+    // A typed field that writes on blur loses its text when it goes WITHOUT one – a swipe down, a
+    // tap on the map, a sheet closing around it (UX pattern sweep 29.11.2026, owner pick block 5).
+    // Its component writes the draft on the way out too: lib/useFieldDraft (or
+    // lib/useCommitDraftOnUnmount beside its own state).
+    'blur-commit-draft': /** @satisfies {Rule.RuleModule} */ ({
+      meta: { type: 'problem', schema: [], messages: { blur: 'A field that writes on blur loses its text when it goes without one: use useFieldDraft (src/lib).' } },
+      create: (context) => {
+        /** @type {Set<Rule.Node>} */ const drafted = new Set()
+        /** @type {{ node: Rule.Node, owner: Rule.Node | undefined }[]} */ const blurs = []
+        return {
+          CallExpression(node) {
+            const c = node.callee
+            if (c.type !== 'Identifier' || !DRAFT_HOOKS.has(c.name)) return
+            const owner = ownerOf(node)
+            if (owner) drafted.add(owner)
+          },
+          JSXAttribute(node) {
+            const attr = node.name.type === 'JSXIdentifier' ? node.name.name : undefined
+            const el = node.parent?.type === 'JSXOpeningElement' && node.parent.name.type === 'JSXIdentifier' ? node.parent.name.name : undefined
+            if (!el || !TYPED_FIELDS.has(el)) return
+            if (attr === 'onBlur' || (attr === 'onCommit' && el === 'ClearableInput')) blurs.push({ node, owner: ownerOf(node) })
+          },
+          'Program:exit'() {
+            for (const b of blurs) if (!b.owner || !drafted.has(b.owner)) context.report({ node: b.node, messageId: 'blur' })
           },
         }
       },

@@ -82,6 +82,13 @@ export default tseslint.config(
     ignores: TESTS,
     rules: { 'kp/no-literal-copy': 'error' },
   },
+  // A field that writes on blur writes its draft when it goes without one, too (lib/useFieldDraft;
+  // UX pattern sweep 29.11.2026) – a ratcheted warning while older fields remain.
+  {
+    files: ['src/**/*.tsx'],
+    ignores: TESTS,
+    rules: { 'kp/blur-commit-draft': 'warn' },
+  },
   // test files run under node + vitest globals
   {
     files: ['**/*.test.{ts,tsx}'],
