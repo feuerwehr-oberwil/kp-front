@@ -45,8 +45,7 @@ export function usePruneSelection(a: SelectionPool, b?: SelectionPool) {
     const pools = b ? [a, b] : [a]
     if (pools.every((p) => p.one == null && !p.many.length)) return // nothing selected: nothing to read
     const kept = pools.map((p) => { const ids = idsOf(p.objects); return { one: keptId(p.one, ids), many: keptIds(p.many, ids) } })
-    // a group of one is no group: its member becomes the single selection – also when another
-    // cleanup cut the group down in the same merge, before this saw it (useWorkspaceBlob)
+    // a group of one is no group: its member becomes the single selection – whatever cut it down
     const count = kept.reduce((n, k) => n + k.many.length, 0)
     const lone = count === 1 && kept.every((k) => k.one == null) ? kept.findIndex((k) => k.many.length === 1) : -1
     pools.forEach((p, i) => {

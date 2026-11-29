@@ -64,7 +64,7 @@ describe('usePruneSelection', () => {
     expect(result.current).toMatchObject({ one: 'a', many: [] })
   })
 
-  it('…also a group another cleanup already cut to one in the same change', () => {
+  it('…also a group that already stands at one when the doc changes', () => {
     const { result, rerender } = renderHook((p: { objects: { id: string }[] }) => useSurface(p.objects, 'pan', { one: null, many: ['a'] }),
       { initialProps: { objects: [{ id: 'a' }, { id: 'b' }] } })
     rerender({ objects: [{ id: 'a' }] })

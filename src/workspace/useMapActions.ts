@@ -718,6 +718,17 @@ export function useMapActions({
       groupOrig.current = { draws: {}, ents: {}, centre: null }
     }
   }
+  /**
+   * What a removal of the objects `ents` and the lines `ids` reads, on the store as it is NOW:
+   * the targets and every Leitung hanging on them. Taken before the «Leitungen» card opens and
+   * again after it is answered – the card may have stood open while a ↶ or another device's merge
+   * changed them, and a removal computed before it would then write a false row, delete events
+   * for what is gone, and line ends from the old state (UX sweep 29.11.2026). Unequal = no write.
+   */
+  const removalReads = (ents: string[], ids: string[]) => {
+    const now = viewsOf(liveObjects())
+    return JSON.stringify([now.entities.filter((e) => ents.includes(e.id)), now.drawings.filter((d) => ids.includes(d.id)), linesOnObjects(now.drawings, ents, ids)])
+  }
   // ⚠️ A trail no longer LOCKS its marker (18.09.2026, Karte/Plan parity). The record is
   // protected by outliving the marker instead: the removed marker's recorded positions move into
   // a ghost trail the incident owns (lib/truppTrails · reconcileGhostTrails, the effect below).
@@ -737,8 +748,9 @@ export function useMapActions({
       const C = appConfig.copy.removedToast
       const gone = ids.length + ents.length
       const lone = gone === 1 ? entities.find((e) => e.id === ents[0]) : undefined
+      const asked = removalReads(ents, ids)
       const answer = await askJoinedLines(lone ? entityRemovalName(lone) : C.group, joined.length, !lone)
-      if (!answer) return
+      if (!answer || removalReads(ents, ids) !== asked) return
       if (answer === 'with') {
         row = withLinesText(lone ? entityRemovalName(lone) : fillTemplate(C.groupN, { n: gone }), joined.length)
         ids = [...ids, ...joined.map((d) => d.id)]
@@ -1037,8 +1049,9 @@ export function useMapActions({
     const connected = linesOnObjects(drawings, [id])
     if (connected.length) {
       const name = ent.kind === 'note' ? appConfig.copy.removedToast.noteWhat : entityRemovalName(ent)
+      const asked = removalReads([id], [])
       const answer = await askJoinedLines(name, connected.length)
-      if (!answer) return false
+      if (!answer || removalReads([id], []) !== asked) return false
       if (answer === 'with') {
         removeObjects(connected.map((d) => d.id), [id], withLinesText(name, connected.length))
         if (selectedId === id) setSelectedId(null)

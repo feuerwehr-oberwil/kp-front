@@ -34,12 +34,16 @@ function makeDeps(entities: Entity[], drawings: Drawing[], over: Partial<UseMapA
     log: vi.fn(),
     // the ↶ caption a removal lays (the delete rule names its step there, never in a toast)
     stepLabelRef: { current: null as string | null },
+    // the store as it is NOW (lib/useObjectStore · liveObjects) – what a removal re-reads after its card
+    liveObjects: () => [...doc.entities.map((entity) => ({ id: entity.id, entity })), ...doc.drawings.map((drawing) => ({ id: drawing.id, drawing }))],
   } satisfies Partial<UseMapActionsInputs>
   // `over` replaces an input for one test (the selection and its setters)
   const deps = new Proxy({ ...given, ...over }, {
     get: (t, k) => (k in t ? t[k as keyof typeof t] : (k === 'then' ? undefined : vi.fn())),
   }) as unknown as UseMapActionsInputs
-  return { deps, given, live: () => doc }
+  /** another device's merge (or a ↶) landing in the store */
+  const remote = (next: Doc) => { doc = next }
+  return { deps, given, live: () => doc, remote }
 }
 
 afterEach(() => { vi.clearAllMocks() })
@@ -190,6 +194,20 @@ describe('the selection over a changed doc', () => {
     const { result } = renderHook(() => useMapActions(deps))
     await act(async () => { await result.current.deleteEntity('v') })
     await act(async () => { await result.current.deleteGroup([], ['v']) })
+    expect(given.commit).not.toHaveBeenCalled()
+    expect(given.emit).not.toHaveBeenCalled()
+    expect(given.log).not.toHaveBeenCalled()
+  })
+
+  // lead's Sol check of #888: the «Leitungen» card stood open while the target went – the removal
+  // computed before it wrote a false row, events and a step
+  it.each([['deleteEntity'], ['deleteGroup']] as const)('%s: the target went while its «Leitungen» card was open – nothing is written', async (door) => {
+    const ui = await import('../lib/ui')
+    const { deps, given, remote, live } = makeDeps([ent('a', [1, 1])], [leitung({ id: 'h', startAttachment: onObject('a') })])
+    vi.mocked(ui.confirmDialog).mockImplementationOnce(async () => { remote({ ...live(), entities: [] }); return 'alt' as never })
+    const { result } = renderHook(() => useMapActions(deps))
+    await act(async () => { await (door === 'deleteEntity' ? result.current.deleteEntity('a') : result.current.deleteGroup([], ['a'])) })
+    expect(ui.confirmDialog).toHaveBeenCalledTimes(1)
     expect(given.commit).not.toHaveBeenCalled()
     expect(given.emit).not.toHaveBeenCalled()
     expect(given.log).not.toHaveBeenCalled()

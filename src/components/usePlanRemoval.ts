@@ -4,22 +4,29 @@
 // is ONE ↶ step and ONE Verlauf row: the delete rule (lib/removal) – it goes at once, no toast, and
 // the ↶ names what went. It asks only when Leitungen hang on the object (or the
 // group) – «TLF hat 2 Leitungen» · [Nur Symbol] [Mit Leitungen] [Abbrechen], owner 14.11.2026,
-// the Karte's card (`askJoinedLines`). Lifted out of the Whiteboard (sweep A.1, 25.10.2026).
+// the Karte's card (`askJoinedLines`). What the card asked about must still stand when it is
+// answered: the removal then goes on in the latest render, on the sheet as it is now, or writes
+// nothing (UX sweep 29.11.2026). Delete/Backspace acts only under Auswahl. Lifted out of the
+// Whiteboard (sweep A.1, 25.10.2026).
 
 import { useEffect } from 'react'
 import type React from 'react'
 import type { BoardAnno } from '../types'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
-import { askJoinedLines, removedText, withLinesText } from '../lib/removal'
+import { askJoinedLines, removedText, withLinesText, type JoinedAnswer } from '../lib/removal'
 import { detachEnds, linesOnObjects, wireFreed } from '../lib/lineAttachments'
 import { annoLogName } from '../lib/drawingEdit'
 import type { useBoardDoc } from './useBoardDoc'
 import type { PlanLogExtra } from './Whiteboard'
 import { keyOwnedElsewhere } from '../lib/hotkeys'
+import { useLatest } from '../lib/useLatest'
 
 interface Args {
   readOnly: boolean
+  /** the armed tool: the Delete key removes only under Auswahl (`'pan'`) – a selection hidden
+   *  under an armed tool is never its target */
+  tool: string
   annos: BoardAnno[]
   /** the annos with every attached line end resolved to where it sits on screen now */
   renderAnnos: BoardAnno[]
@@ -43,7 +50,7 @@ interface Args {
 
 /** The Plan's removals; see the file header. Called where the Delete key's listener always
  *  registered, below the selection bar. */
-export function usePlanRemoval({ readOnly, annos, renderAnnos, selId, setSelId, selIds, setSelIds, barIds, remove, commit, emit, log, onStepLabel, activeId, onTrailDrop }: Args) {
+export function usePlanRemoval({ readOnly, tool, annos, renderAnnos, selId, setSelId, selIds, setSelIds, barIds, remove, commit, emit, log, onStepLabel, activeId, onTrailDrop }: Args) {
   // ⚠️ A trail no longer LOCKS its chip (18.09.2026). The record is protected by outliving the
   // marker instead: a removed chip's recorded positions move into a ghost trail the incident
   // owns (lib/truppTrails · reconcileGhostTrails, driven from IncidentWorkspace), so the trash
@@ -73,21 +80,36 @@ export function usePlanRemoval({ readOnly, annos, renderAnnos, selId, setSelId, 
     ? appConfig.copy.removedToast.noteWhat
     : annoLogName(a) ?? appConfig.copy.entities.fallbackObjectName)
 
-  // returns whether the object actually went — «Marker und Spur löschen» has to take its arming
-  // back when it did not. `text` overrides the ↶ caption (that door says the Spur went too).
-  const removeWithConnections = async (target: BoardAnno, text?: string): Promise<boolean> => {
-    if (readOnly) return false
-    // Leitungen on it ask first; «Mit Leitungen» is the group write over it and them
-    const joined = linesOnObjects(annos, [target.id])
-    if (joined.length) {
+  /** The ONE write of a removal of several annos: every line end outside `removable` that hung on
+   *  one lets go where it stands on screen now. One ↶ step; `sentence` is the ↶ caption, given
+   *  the count of lines set loose; `logIt` writes the one Verlauf row. */
+  const removeMany = (removable: string[], sentence: (freed: number) => string, logIt: () => void) => {
+    // the lines OUTSIDE the removal that hung on it, and now stand loose — the ↶ caption counts them
+    const freed = annos.filter((a) => !removable.includes(a.id) && [a.startAttachment, a.endAttachment].some((rel) => rel && removable.includes(rel.target.id))).length
+    onStepLabel?.(sentence(freed))
+    commit(annos.filter((a) => !removable.includes(a.id)).map((a) => {
+      if (!a.pts?.length) return a
+      const out = detachEnds({ ...a, points: a.pts }, (endpoint, rel, pts) => {
+        if (!removable.includes(rel.target.id)) return null
+        const resolvedSource = renderAnnos.find((x) => x.id === a.id)?.pts
+        return resolvedSource?.[endpoint === 'start' ? 0 : resolvedSource.length - 1] ?? pts[endpoint === 'start' ? 0 : pts.length - 1]
+      })
+      return out ? { ...a, pts: out.points, ...out.freed } : a
+    }))
+    removable.forEach((id) => emit('board.delete', { id, planId: activeId }))
+    setSelIds((ids) => ids.filter((id) => !removable.includes(id)))
+    setSelId(null)
+    logIt()
+  }
+
+  /** The removal of `target` once its card (if any) is answered – on this render's sheet. */
+  const finishOne = (target: BoardAnno, answer: JoinedAnswer, text?: string): boolean => {
+    if (answer === 'with') {
+      const joined = linesOnObjects(annos, [target.id])
       const name = joinedName(target)
-      const answer = await askJoinedLines(name, joined.length)
-      if (!answer) return false
-      if (answer === 'with') {
-        const row = withLinesText(name, joined.length)
-        removeMany([target.id, ...joined.map((a) => a.id)], (freed) => removedText(row, freed), () => log('close', row, { subjectId: target.id }))
-        return true
-      }
+      const row = withLinesText(name, joined.length)
+      removeMany([target.id, ...joined.map((a) => a.id)], (freed) => removedText(row, freed), () => log('close', row, { subjectId: target.id }))
+      return true
     }
     const affected = annos.flatMap((a) => (['start', 'end'] as const).flatMap((endpoint) => {
       const rel = endpoint === 'start' ? a.startAttachment : a.endAttachment
@@ -125,6 +147,42 @@ export function usePlanRemoval({ readOnly, annos, renderAnnos, selId, setSelId, 
     return true
   }
 
+  /** The group removal once its card (if any) is answered – on this render's sheet. */
+  const finishGroup = (members: string[], answer: JoinedAnswer) => {
+    const lone = members.length === 1 ? annos.find((a) => a.id === members[0]) : undefined
+    // a lone survivor is named by its own row (logRemoved – the Karte's «TLF entfernt»); the
+    // group's row counts (the bare «Auswahl entfernt» went with ENT.8, 17.11.2026)
+    const row = fillTemplate(appConfig.copy.whiteboard.groupDeletedN, { n: members.length })
+    if (answer === 'with') {
+      const joined = linesOnObjects(annos, members, members)
+      const C = appConfig.copy.removedToast
+      const withRow = withLinesText(lone ? joinedName(lone) : fillTemplate(C.groupN, { n: members.length }), joined.length)
+      removeMany([...members, ...joined.map((a) => a.id)], (freed) => removedText(withRow, freed), () => log('close', withRow, lone ? { subjectId: lone.id } : undefined))
+      return
+    }
+    removeMany(members, (freed) => (lone ? removedLine(lone, freed) : removedText(row, freed)), () => (lone ? logRemoved(lone) : log('close', row)))
+  }
+  // the latest render's sheet and its writers: what a removal answered on its card goes on with
+  const latest = useLatest({ annos, finishOne, finishGroup })
+
+
+  // returns whether the object actually went — «Marker und Spur löschen» has to take its arming
+  // back when it did not. `text` overrides the ↶ caption (that door says the Spur went too).
+  const removeWithConnections = async (target: BoardAnno, text?: string): Promise<boolean> => {
+    if (readOnly) return false
+    // Leitungen on it ask first; «Mit Leitungen» is the group write over it and them
+    const joined = linesOnObjects(annos, [target.id])
+    if (!joined.length) return finishOne(target, 'only', text)
+    const reads = (sheet: BoardAnno[]) => JSON.stringify([sheet.find((a) => a.id === target.id), linesOnObjects(sheet, [target.id])])
+    const asked = reads(annos)
+    const answer = await askJoinedLines(joinedName(target), joined.length)
+    if (!answer) return false
+    // ⚠️ The card stood open: a ↶ or another device's merge may have changed the sheet. The removal
+    // goes on in the LATEST render – its sheet, its write, its ↶ snapshot – and only while the
+    // object and its Leitungen stand exactly as the card asked about them; else nothing is written.
+    const now = latest.current
+    return reads(now.annos) === asked ? now.finishOne(target, answer, text) : false
+  }
   /**
    * «Marker und Spur löschen» — the third row of the chip's trash menu (components/TwinTeamPill).
    * Both go, and unlike a plain removal NOTHING is left behind: the incident is armed first
@@ -146,48 +204,19 @@ export function usePlanRemoval({ readOnly, annos, renderAnnos, selId, setSelId, 
   // on a member ask first – one card for the group, the lines counted over all of it.
   const deleteGroup = async () => {
     if (readOnly) return
-    let removable = selIds.filter((id) => annos.some((x) => x.id === id))
+    const removable = selIds.filter((id) => annos.some((x) => x.id === id))
     if (!removable.length) return
-    const lone = removable.length === 1 ? annos.find((a) => a.id === removable[0]) : undefined
-    // a lone survivor is named by its own row (logRemoved – the Karte's «TLF entfernt»); the
-    // group's row counts (the bare «Auswahl entfernt» went with ENT.8, 17.11.2026)
-    const row = fillTemplate(appConfig.copy.whiteboard.groupDeletedN, { n: removable.length })
     const joined = linesOnObjects(annos, removable, removable)
-    if (joined.length) {
-      const C = appConfig.copy.removedToast
-      const answer = await askJoinedLines(lone ? joinedName(lone) : C.group, joined.length, !lone)
-      if (!answer) return
-      if (answer === 'with') {
-        const withRow = withLinesText(lone ? joinedName(lone) : fillTemplate(C.groupN, { n: removable.length }), joined.length)
-        removable = [...removable, ...joined.map((a) => a.id)]
-        removeMany(removable, (freed) => removedText(withRow, freed), () => log('close', withRow, lone ? { subjectId: lone.id } : undefined))
-        return
-      }
-    }
-    removeMany(removable, (freed) => (lone ? removedLine(lone, freed) : removedText(row, freed)), () => (lone ? logRemoved(lone) : log('close', row)))
+    if (!joined.length) { finishGroup(removable, 'only'); return }
+    const lone = removable.length === 1 ? annos.find((a) => a.id === removable[0]) : undefined
+    const reads = (sheet: BoardAnno[]) => JSON.stringify([sheet.filter((a) => removable.includes(a.id)), linesOnObjects(sheet, removable, removable)])
+    const asked = reads(annos)
+    const answer = await askJoinedLines(lone ? joinedName(lone) : appConfig.copy.removedToast.group, joined.length, !lone)
+    if (!answer) return
+    // the card stood open – see removeWithConnections: on the latest sheet, or not at all
+    const now = latest.current
+    if (reads(now.annos) === asked) now.finishGroup(removable, answer)
   }
-  /** The ONE write of a removal of several annos: every line end outside `removable` that hung on
-   *  one lets go where it stands on screen now. One ↶ step; `sentence` is the ↶ caption, given
-   *  the count of lines set loose; `logIt` writes the one Verlauf row. */
-  const removeMany = (removable: string[], sentence: (freed: number) => string, logIt: () => void) => {
-    // the lines OUTSIDE the removal that hung on it, and now stand loose — the ↶ caption counts them
-    const freed = annos.filter((a) => !removable.includes(a.id) && [a.startAttachment, a.endAttachment].some((rel) => rel && removable.includes(rel.target.id))).length
-    onStepLabel?.(sentence(freed))
-    commit(annos.filter((a) => !removable.includes(a.id)).map((a) => {
-      if (!a.pts?.length) return a
-      const out = detachEnds({ ...a, points: a.pts }, (endpoint, rel, pts) => {
-        if (!removable.includes(rel.target.id)) return null
-        const resolvedSource = renderAnnos.find((x) => x.id === a.id)?.pts
-        return resolvedSource?.[endpoint === 'start' ? 0 : resolvedSource.length - 1] ?? pts[endpoint === 'start' ? 0 : pts.length - 1]
-      })
-      return out ? { ...a, pts: out.points, ...out.freed } : a
-    }))
-    removable.forEach((id) => emit('board.delete', { id, planId: activeId }))
-    setSelIds((ids) => ids.filter((id) => !removable.includes(id)))
-    setSelId(null)
-    logIt()
-  }
-
   /** Remove whatever the bar is pointed at — a Mehrfach group, a single Linie/Fläche/
    *  Absperrkreis, a Form, and the mirrored members of any of those (which delete through their
    *  ONE source object on the Karte).
@@ -218,7 +247,7 @@ export function usePlanRemoval({ readOnly, annos, renderAnnos, selId, setSelId, 
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
       // a field, a dialog or a menu owns the key – the Escape guard (lib/hotkeys, GESTURES.12)
       if (keyOwnedElsewhere(e.target instanceof Element ? e.target : null)) return
-      if (readOnly) return
+      if (readOnly || tool !== 'pan') return
       if (barIds.length) { e.preventDefault(); deleteSelection(); return }
       const a = annos.find((x) => x.id === selId)
       if (a) { e.preventDefault(); void removeWithConnections(a) }
@@ -226,7 +255,7 @@ export function usePlanRemoval({ readOnly, annos, renderAnnos, selId, setSelId, 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // `annos` is a dep so the delete closes over the live document, as on the Karte
-  }, [annos, selId, selIds, barIds, readOnly]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [annos, selId, selIds, barIds, readOnly, tool]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return { removeWithConnections, removeWithTrail }
 }

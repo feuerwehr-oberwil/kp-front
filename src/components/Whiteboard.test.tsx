@@ -2790,6 +2790,19 @@ describe('the Plan selection, by the Lage rule', () => {
     expect(selected()).toBe(false)
   })
 
+  // lead's Sol check of #888: a finger resting on a chip while a tool is armed (by a key) – its
+  // release must not select under the tool, and Delete must not reach what it would have selected
+  it('a tool armed under a resting finger drops the press: nothing selected, Delete removes nothing', () => {
+    const { container, onChange } = renderPlan([brand])
+    fireEvent.pointerDown(container.querySelector('.wb-symbol')!, { pointerType: 'touch', isPrimary: true, pointerId: 5, clientX: 200, clientY: 200 })
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    act(() => { window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 5, clientX: 200, clientY: 200 })) })
+    fireEvent.keyDown(window, { key: 'Delete' })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    expect(selected()).toBe(false)
+  })
+
   it('the Mehrfach toggle ends it too', () => {
     const { container } = renderPlan([brand])
     pickBrand(container)

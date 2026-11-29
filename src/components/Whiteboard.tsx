@@ -1940,7 +1940,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // --- removing objects: with their coupled Leitungen, with a Trupp's trail, a group, the Delete
   // key — components/usePlanRemoval
   const { removeWithConnections, removeWithTrail } = usePlanRemoval({
-    readOnly, annos, renderAnnos, selId, setSelId, selIds, setSelIds, barIds, remove: removeOne, commit, emit, log, onStepLabel, activeId, onTrailDrop,
+    readOnly, tool, annos, renderAnnos, selId, setSelId, selIds, setSelIds, barIds, remove: removeOne, commit, emit, log, onStepLabel, activeId, onTrailDrop,
   })
 
   /**

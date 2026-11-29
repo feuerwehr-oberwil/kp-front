@@ -20,7 +20,7 @@ function setup(annos: BoardAnno[], selIds: string[] = []) {
   // the ↶ caption a removal lays – the delete rule names its step there, never in a toast
   const onStepLabel = vi.fn()
   const { result } = renderHook(() => usePlanRemoval({
-    readOnly: false, annos, renderAnnos: annos, selId: null, setSelId: vi.fn(), selIds, setSelIds: vi.fn(),
+    readOnly: false, tool: 'pan', annos, renderAnnos: annos, selId: null, setSelId: vi.fn(), selIds, setSelIds: vi.fn(),
     barIds: selIds, remove, commit, emit: vi.fn(), log: vi.fn(), activeId: 'p1', onStepLabel,
   }))
   return { result, commit, remove, onStepLabel, live: () => live }
@@ -83,5 +83,61 @@ describe('Plan delete — the joined-lines card', () => {
     expect(live().map((a) => a.id)).toEqual(['free'])
     expect(onStepLabel).toHaveBeenLastCalledWith('2 Objekte und 2 Leitungen entfernt')
     expect(ui.toast).not.toHaveBeenCalled()
+  })
+})
+
+// lead's Sol check of #888: the «Leitungen» card stood open while the sheet changed – the removal
+// must read the sheet as it is when the card is answered, or write nothing
+describe('Plan delete — the sheet changed while the card was open', () => {
+  const joined = () => [tlf, other, hose('h1', { startAttachment: onObject('a') })]
+  /** the hook over a sheet the test can change while the card waits */
+  const mounted = (initial: BoardAnno[]) => {
+    const commit = vi.fn(), remove = vi.fn(), log = vi.fn()
+    const hook = renderHook((p: { annos: BoardAnno[] }) => usePlanRemoval({
+      readOnly: false, tool: 'pan', annos: p.annos, renderAnnos: p.annos, selId: null, setSelId: vi.fn(), selIds: [], setSelIds: vi.fn(),
+      barIds: [], remove, commit, emit: vi.fn(), log, activeId: 'p1',
+    }), { initialProps: { annos: initial } })
+    return { ...hook, commit, remove, log }
+  }
+  /** hold the card open; `answer` resolves it */
+  const holdCard = () => {
+    let answer: (v: boolean | 'alt') => void = () => {}
+    vi.mocked(ui.confirmDialog).mockImplementationOnce(() => new Promise((r) => { answer = r }) as never)
+    return (v: boolean | 'alt') => answer(v)
+  }
+
+  it('the object went: nothing is written', async () => {
+    const answer = holdCard()
+    const { result, rerender, commit, remove, log } = mounted(joined())
+    let went: Promise<boolean> = Promise.resolve(true)
+    act(() => { went = result.current.removeWithConnections(tlf) })
+    rerender({ annos: [other, hose('h1')] })
+    await act(async () => { answer('alt'); expect(await went).toBe(false) })
+    expect(commit).not.toHaveBeenCalled(); expect(remove).not.toHaveBeenCalled(); expect(log).not.toHaveBeenCalled()
+  })
+
+  it('another object changed meanwhile: the write keeps that change', async () => {
+    const answer = holdCard()
+    const { result, rerender, commit } = mounted(joined())
+    let went: Promise<boolean> = Promise.resolve(false)
+    act(() => { went = result.current.removeWithConnections(tlf) })
+    const moved = { ...other, x: 0.5 }
+    rerender({ annos: [tlf, moved, hose('h1', { startAttachment: onObject('a') })] })
+    await act(async () => { answer('alt'); expect(await went).toBe(true) })
+    expect(commit).toHaveBeenCalledTimes(1)
+    expect(commit.mock.calls[0][0]).toEqual([moved])
+  })
+})
+
+// lead's Sol check of #888: a selection hidden under an armed tool is never the Delete key's target
+describe('Plan delete — the key under an armed tool', () => {
+  it('Delete removes nothing while a tool is armed', () => {
+    const remove = vi.fn(), commit = vi.fn()
+    renderHook(() => usePlanRemoval({
+      readOnly: false, tool: 'line', annos: [tlf], renderAnnos: [tlf], selId: 'a', setSelId: vi.fn(), selIds: [], setSelIds: vi.fn(),
+      barIds: [], remove, commit, emit: vi.fn(), log: vi.fn(), activeId: 'p1',
+    }))
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })) })
+    expect(remove).not.toHaveBeenCalled(); expect(commit).not.toHaveBeenCalled()
   })
 })
