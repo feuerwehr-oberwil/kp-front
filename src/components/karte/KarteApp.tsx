@@ -93,7 +93,6 @@ import { KarteNavRail, KarteSurface, type ReaderHandles } from './KartePlans'
 import { KarteDeviceRows } from './KarteDevice'
 import { HomeDeviceSheet } from '../panels/SettingsSheet'
 import { appMenuSlide } from '../../lib/overlays/menuSlide'
-import { useBackLayer } from '../../lib/overlays/layer'
 import { AlarmNudgeCard, AlarmReadyPill } from './AlarmReadiness'
 import { useBasemapOffline, usePlansHeld } from './useKarteOffline'
 import { karteStart, useKarteCatalogue } from './useKarteCatalogue'
@@ -509,8 +508,6 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const barFieldRef = useRef<HTMLInputElement>(null)
   // the open plan's reader: Einpassen and zoom, the keys an Einsatz's Plan answers to
   const [reader] = useState<ReaderHandles>(() => ({ fitRef: { current: null }, keysRef: { current: null } }))
-  // the native back is the reader's «Zurück», as Esc is (lib/overlays/layer · useBackLayer)
-  useBackLayer(!!openDoc, () => setSurface(null))
   /** a tool by its key: back to the map with it armed (the phone bar's rule), or put away */
   const keyTool = (t: 'pin' | 'measure' | 'erg' | 'layers') => {
     setSurface(null)

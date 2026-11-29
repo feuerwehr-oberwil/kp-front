@@ -19,7 +19,7 @@
  *   Overlay, ConfirmCard, Menu, Popover – and every `useLayer` container registers; so do the
  *   hand-rolled things that close on Esc by themselves and stand on a surface that never changes
  *   its address while they are open (UX pattern sweep 29.11.2026: the `.ctx` editors, the Passung
- *   dock, the Karte's plan reader, the time wheel, the dock ⓘ), each with the very close its Esc
+ *   dock, the time wheel, the dock ⓘ), each with the very close its Esc
  *   runs – back = Esc. ⚠️ A layer over a surface that REPLACES its address (the Karte's `?objekt=`)
  *   or pushes a page while it is open (the admin) leaves its entry behind on this model.
  * - **Focus goes back to the opener** when a hand-rolled layer closes with the focus inside it, so

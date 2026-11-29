@@ -111,7 +111,7 @@ import adr from '../../../public/un-hazard.json'
 import { loadPrefs, savePrefs } from '../../lib/prefs'
 import { LONG_PRESS_MS } from '../../lib/useLongPress'
 import { resetLayers } from '../../lib/overlays/layer'
-import { appHistoryDepth, whenSettled } from '../../objectVisits/route'
+import { whenSettled } from '../../objectVisits/route'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 beforeAll(() => {
@@ -1345,21 +1345,10 @@ describe('KarteApp', () => {
   })
 })
 
-// UX pattern sweep 29.11.2026: back = Esc on the viewer's plan reader (block 3), the phone's search
-// empties on every way out (block 7), Esc deselects once the sheet is shut (block 23)
+// UX pattern sweep 29.11.2026: the phone's search empties on every way out (block 7), Esc deselects
+// once the sheet is shut (block 23)
 describe('KarteApp · the way out', () => {
   const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
-  /** one back press – once the layers stand on their entry (a walk from an earlier close may still
-   *  be under way; the Karte's address replace takes the entry's flag, not its depth) */
-  const back = async () => {
-    await waitFor(() => expect(appHistoryDepth()).toBeGreaterThan(0))
-    await act(async () => {
-      const landed = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
-      window.history.back()
-      await landed
-    })
-    await tick()
-  }
   const key = (k: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
   const SEARCH = 'Adresse oder Objekt suchen …'
 
@@ -1394,16 +1383,6 @@ describe('KarteApp · the way out', () => {
     await tick()
     key('Escape')
     await waitFor(() => expect(window.location.search).toBe(''))
-  })
-
-  it('the back is the plan reader\'s «Zurück»', async () => {
-    mount()
-    fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Karte & Objekte' })).getByRole('button', { name: 'Modul 1 · Übersicht' }))
-    expect(await screen.findByTestId('pdf')).toBeTruthy()
-    await back()
-    expect(screen.queryByTestId('pdf')).toBeNull()
-    expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
   })
 
   // as every search (SearchField, UX pattern sweep 29.11.2026): Esc with text empties, the next closes
