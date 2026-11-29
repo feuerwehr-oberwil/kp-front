@@ -249,10 +249,16 @@ describe('labelled green / red fills', () => {
   })
 })
 
-/** a `color:` declaration that is one var() – any case, spaces, a fallback, `!important`; the token
- *  name is case-sensitive, so the match is kept only for the plain state hues (`plainHues`) */
-const COLOR_VAR = /(?:^|[;{\s])color\s*:\s*var\(\s*(--[\w-]+)\s*(?:,[^;{}]*)?\)\s*(?:!\s*important\s*)?(?=;|\}|$)/gi
-const plainHues = (css: string) => [...css.matchAll(COLOR_VAR)].map(m => m[1].slice(2)).filter(hue => ['red', 'green', 'amber', 'blue'].includes(hue))
+/** every `color:` declaration's whole value (any case, `!important` and all) – not `border-color` or
+ *  `background-color`, whose name has a `-` before it */
+const COLOR_DECL = /(?:^|[;{\s])color\s*:([^;{}]*)/gi
+/** a plain state hue anywhere in that value – the value itself, a var() fallback
+ *  (`var(--x, var(--blue))`), a function (`color-mix(in srgb, var(--blue) 100%, white)`); the token
+ *  name is case-sensitive and `--blue-strong` is not `--blue` */
+const PLAIN_HUE_REF = /var\(\s*--(red|green|amber|blue)\s*[,)]/g
+/** the plain hues one `color:` declaration names, each once, in order */
+const plainHues = (css: string) => [...css.matchAll(COLOR_DECL)]
+  .flatMap(m => [...new Set([...m[1].matchAll(PLAIN_HUE_REF)].map(r => r[1]))])
 
 /** every such declaration, as `file: selector · hue` – one entry per declaration – and, per file, how
  *  many the plain text holds, so a rule the selector scan cannot see (CSS nesting) still shows up */
@@ -311,6 +317,17 @@ const PLAIN_HUE_PASSES: Record<string, string> = {
   'src/styles/14-intake.css: .mp-pin · red': 'the 30px map pin with its drop shadow – a mark on the map, not chrome',
   'src/styles/18-audio.css: .ap-draft-t · blue': `a draft's 11px time, ${ON_WHITE}`,
 }
+
+describe('the plain-hue scan', () => {
+  it('reads a hue behind a fallback or inside a function', () => {
+    expect(plainHues('.a { color: var(--missing, var(--blue)); }')).toEqual(['blue'])
+    expect(plainHues('.a { color: color-mix(in srgb, var(--blue) 100%, white); }')).toEqual(['blue'])
+    expect(plainHues('.a { color: var(--red) !important }')).toEqual(['red'])
+  })
+  it('leaves the strong tier and the other colour properties alone', () => {
+    expect(plainHues('.a { color: var(--blue-strong); border-color: var(--blue); background-color: var(--red); }')).toEqual([])
+  })
+})
 
 describe('a hue as text', () => {
   const { found, unseen } = plainHueText()
