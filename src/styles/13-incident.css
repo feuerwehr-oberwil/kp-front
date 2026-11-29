@@ -1224,9 +1224,9 @@ button[data-folded]:not([data-fold-beside]):has(> :is(svg, .print-send-main):not
    Partnerorganisationen rows showed: two fields on one line, each with a stray ✕ dangling below.
    It still needs the z-index; only the positioning has to be handed back. */
 .rp-check-extra .ci-clear { position: absolute; }
-/* …and the off-screen file input behind «Foto hinzufügen» (02-base · .file-picker): in flow it
+/* …and the file input over «Foto hinzufügen» (02-base · .file-picker in its label): in flow it
    widened the button by its 1px and the 8px gap */
-.rp-check-extra .file-picker { position: fixed; }
+.rp-check-extra .file-picker { position: absolute; }
 /* same white-on-white as the partner box above — the ring of an unfinished step was invisible
    in light mode, so the checklist read as a list of labels with no state at all */
 /* 16px since the head became an eyebrow (r20), 10px in r22, 8px since r23, the open ring 12px
