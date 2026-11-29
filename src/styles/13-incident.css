@@ -1999,9 +1999,14 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    the head's tile now — the halves share ONE frame and meet on a hairline seam (the main half
    gives up its right edge, the ▾ keeps its left one), so the pair still reads as one control with
    two doors and never as two buttons that happen to touch. What each half does is unchanged. */
-.rp-split { display: inline-flex; align-items: stretch; min-width: 0; max-width: 100%; }
+.rp-split { display: inline-flex; align-items: stretch; min-width: 0; max-width: 100%; position: relative; }
 .rp-split .rp-split-main { min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: none;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Folded on a phone the main half is 38px wide – under the --tap a finger needs (KP phone audit,
+   29.11.2026). Its hit area reaches 6px out into the row's 8px gap on the left, the side away
+   from the ▾. Drawn nothing, and anchored on the PAIR (`position: relative` above): the half's
+   own `overflow: hidden` would clip a box anchored on itself. */
+.rp-split .rp-split-main::after { content: ''; position: absolute; top: 0; bottom: 0; left: -6px; width: 6px; }
 .rp-split .rp-split-more { flex: none; width: var(--tap); padding: 0; justify-content: center;
   border-top-left-radius: 0; border-bottom-left-radius: 0; }
 /* the short word for the main half — «PDF», where the full «Einsatzrapport (PDF)» does not fit
