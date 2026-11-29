@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
 import { appConfig } from '../config/appConfig'
 import type { SyncStatus } from './incidents'
+import { useSaveStatusWatch, type SaveState, type SaveStatusStore } from './saveStatus'
 import { placeHoldBubble, showHoldBubble } from './holdTooltip'
 
 /**
@@ -138,7 +138,8 @@ export function watchSave(flash: UndoFlash): void {
   saveWait.watch(flash)
 }
 
-/** Feed the waiter the records' sync status (IncidentWorkspace, beside `recordsSyncStatus`). */
-export function useSaveWaitStatus(status: SyncStatus): void {
-  useEffect(() => saveWait.status(status), [status])
+/** Feed the waiter the records' sync status off the Einsatz's save state (IncidentWorkspace). */
+export function useSaveWaitStatus(save: SaveStatusStore): void {
+  useSaveStatusWatch(save, recordsOf, saveWait.status)
 }
+const recordsOf = (s: SaveState) => s.records

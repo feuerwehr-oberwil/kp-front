@@ -1,6 +1,7 @@
 // The operational outboxes' last mile: the media queue (a Foto / Sprachnotiz is not saved until
-// the server has it), the ONE sync status the badge shows (records + media, amber while a closed
-// Einsatz's refusals are unexported), «Jetzt synchronisieren» and the Abschluss's pre-close drain.
+// the server has it), its part of the ONE sync status the badge shows (lib/saveStatus: records +
+// media, amber while a closed Einsatz's refusals are unexported), «Jetzt synchronisieren» and the
+// Abschluss's pre-close drain.
 // Split out of IncidentWorkspace (E1, 09.10.2026) verbatim.
 // Rapport-Beilagen share the queue, but never enrich a journal row: their target is explicit,
 // and their callback updates an existing attachment (and its undo snapshot) by attachment id.
@@ -25,7 +26,8 @@
 // deleted — never recreated) saves nothing and retires at once.
 
 import { combinedSyncStatus } from '../lib/combinedSyncStatus'
-import type { IncidentMeta, SyncStatus, WorkspaceSync } from '../lib/incidents'
+import type { IncidentMeta, WorkspaceSync } from '../lib/incidents'
+import { useSaveStatusParts, useSaveStatusWatch, type SaveStatusStore } from '../lib/saveStatus'
 import type { useAuditEvents } from '../lib/useAuditEvents'
 import type { useJournal } from '../lib/useJournal'
 import { useMediaQueue } from '../lib/useMediaQueue'
@@ -44,7 +46,8 @@ export interface UseMediaOutboxInputs {
   canWriteRecord: boolean
   closedRefusedTotal: number
   exportedClosedRefused: number
-  recordsSyncStatus: SyncStatus
+  /** the Einsatz's save state: this hook adds the media part and reads the records' */
+  saveStatus: SaveStatusStore
   syncWorkspaceNow: () => Promise<void>
   journal: Pick<ReturnType<typeof useJournal>, 'rows' | 'getStatus' | 'rowShown' | 'retry' | 'flush'>
   auditDelivery: Pick<ReturnType<typeof useAuditEvents>, 'retry' | 'getStatus'>
@@ -54,7 +57,7 @@ export interface UseMediaOutboxInputs {
 
 export function useMediaOutbox({
   swapPhoto, swapAttachmentMedia, overlayRow, patchRow, incidentMeta, canWriteRecord, closedRefusedTotal,
-  exportedClosedRefused, recordsSyncStatus, syncWorkspaceNow, journal, auditDelivery, sync,
+  exportedClosedRefused, saveStatus, syncWorkspaceNow, journal, auditDelivery, sync,
   flushEvents,
 }: UseMediaOutboxInputs) {
   // Offline media queue: reattaches queued captures to their rows after a reload, retries on
@@ -111,7 +114,8 @@ export function useMediaOutbox({
   // delivered), and so may the records' status turning (a Beilage's workspace save landing).
   // The replay itself sends nothing, so this cannot spin.
   const { receiptCount, replayReceipts } = media
-  useEffect(() => { if (receiptCount) void replayReceipts() }, [receiptCount, replayReceipts, rows, recordsSyncStatus])
+  useEffect(() => { if (receiptCount) void replayReceipts() }, [receiptCount, replayReceipts, rows])
+  useSaveStatusWatch(saveStatus, (s) => s.records, () => { if (receiptCount) void replayReceipts() })
 
   // ⚠️ The media queue is an operational outbox too (23.09.2026): a Foto or Sprachnotiz that has
   // not reached the server is not saved, and one this device could not even store is `storage`.
@@ -119,9 +123,9 @@ export function useMediaOutbox({
   // ⚠️ …and entries the CLOSED Einsatz refused keep the lamp amber (review of #235) until they
   // are exported or sent after a reopen: not red — nobody can fix them by retrying — but not
   // «gespeichert» either, because they are on this device only.
+  // (lib/saveStatus · derive folds the parts; before paint, so the chip is never a frame behind)
   const closedRefusedUnexported = closedRefusedTotal > exportedClosedRefused
-  const baseSyncStatus = combinedSyncStatus(recordsSyncStatus, media.syncStatus)
-  const syncStatus = closedRefusedUnexported && baseSyncStatus === 'synced' ? 'pending' : baseSyncStatus
+  useSaveStatusParts(saveStatus, { media: media.syncStatus, closedRefusedUnexported })
   const syncNow = async () => {
     await Promise.all([syncWorkspaceNow(), journal.retry(), auditDelivery.retry()])
     await media.flush({ retry: true }).catch(() => {})
@@ -141,5 +145,5 @@ export function useMediaOutbox({
     await Promise.all([flushJournal(), flushEvents()]).catch(() => {})
     await replayReceipts().catch(() => {})
   }, [flushJournal, flushEvents, replayReceipts])
-  return { media, flushRecordOutboxes, syncStatus, closedRefusedUnexported, baseSyncStatus, syncNow }
+  return { media, flushRecordOutboxes, syncNow }
 }

@@ -40,6 +40,7 @@ import { readsStrip } from '../lib/laneVars'
 import c from './SurfaceControls.module.css'
 import { FilterStrip } from './FilterStrip'
 import { ClosedStrip } from './ClosedStrip'
+import { useMinuteTick } from '../lib/minuteClock'
 
 /** Zeitraum stops for the Zeitplan axis, in hours — from one watch to a WEEK. The long tail
  *  (120 h, 168 h) is for the deployment that does not end on day four: an Elementarereignis
@@ -326,7 +327,7 @@ function LivePositionChip({ text, atScene, onShow }: {
 
 /** The chip's reading for one shared position, as primitives (a row re-renders when they change,
  *  not when the position map is rebuilt): «63 m · vor 2 min», or «am Einsatzort» under the GPS
- *  noise floor. Read with the wall clock, so it is computed while the list renders. */
+ *  noise floor. Read with the minute clock the list renders on. */
 function livePositionReading(live: LivePerson, center: LngLat | undefined, nowMs: number): { text: string; atScene: boolean } {
   const L = appConfig.copy.livePosition
   const mins = ageMinutes(live.at, nowMs)
@@ -616,6 +617,9 @@ export function AnwesenheitView({
   closed?: boolean
   onReopen?: () => Promise<ReactivateResult>
 }) {
+  // the chips' «vor 2 min»: the list renders once a minute while somebody shares (perf sweep 2,
+  // 29.11.2026 – it rode the whole workspace's minute render before; lib/minuteClock)
+  const minuteNow = useMinuteTick(!!livePositions?.size)
   const [q, setQ] = useState('')
   const [rankSel, setRankSel] = useState<ReadonlySet<string>>(() => new Set())
   // Anwesenheit, Zeitplan and Schichten are three readings of the SAME filtered, ordered
@@ -1265,7 +1269,7 @@ export function AnwesenheitView({
             const a = attendance[p.id]
             const state = presenceState(a)
             const live = livePositions?.get(p.id)
-            const reading = live ? livePositionReading(live, incidentCenter, Date.now()) : undefined
+            const reading = live ? livePositionReading(live, incidentCenter, minuteNow) : undefined
             return (
               <PersonRow key={p.id} id={p.id} name={p.displayName} rank={p.rank} guest={!!p.guest}
                 inactive={!p.active} state={state} ort={ortOf(a)} hasNote={!!a?.note}

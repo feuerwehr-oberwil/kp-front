@@ -28,6 +28,8 @@ import { truppForLine, truppIsOut } from '../lib/truppLines'
 import type { useSymbols } from '../lib/useSymbols'
 import { positionOverride, type VehicleOverrides, type VehiclePosition } from '../lib/useVehicleLayer'
 import { vehicleSymbolSvg } from '../lib/useVehiclePositions'
+import { useMinuteTick } from '../lib/minuteClock'
+import { personSubtitle } from '../lib/usePersonPositions'
 import type { TacticalObject } from '../lib/tacticalObjects'
 import type { Doc, FahrzeugZeit } from '../lib/workspace'
 import { gpsTwin, relabel } from '../lib/gpsTwin'
@@ -149,6 +151,10 @@ export function MapDetailPanels({
   unlinkLine, setSelectedDrawingId, setMode, setPanel, showTrupp, setGpsRouting, revertAll, gpsEndOf, releaseHere,
   releaseOnSite, setDrawingAttachment, focusEntity, isVisible, toggleLayer, deleteDrawing, layers,
 }: MapDetailPanelsProps) {
+  // a selected shared dot's age («vor 7 min») ticks HERE, once a minute while its details show –
+  // not the whole workspace (perf sweep 2, 29.11.2026; lib/usePersonPositions · personSubtitle)
+  const fixAt = selected?.live ? selected.fixAt : undefined
+  const minuteNow = useMinuteTick(fixAt != null)
   // the layer hydrants, fetched once a line is selected – for the editor's «Enden» row (B2·49)
   const { hydrants } = useHydrants(layers, selectedDrawing?.kind === 'line')
   // a Rechteck's figures, for its panel — editable or read-only alike
@@ -279,7 +285,8 @@ export function MapDetailPanels({
       {detailSlotFree && tool === 'select' && selected && selected.kind !== 'shape' && selected.kind !== 'note' && selected.kind !== 'team' && (
         <ContextPanel
           key={selected.id}
-          entity={selected.kind === 'photo' ? withResolvedPhotos([selected], timeline)[0] : selected}
+          entity={selected.kind === 'photo' ? withResolvedPhotos([selected], timeline)[0]
+            : fixAt != null ? { ...selected, subtitle: personSubtitle(fixAt, minuteNow) } : selected}
           readOnly={selected.live || tacticalLocked}
           svg={selected.symbolSvg ?? (selected.symbol === appConfig.symbols.vehicleName ? vehicleSymbolSvg(selected.label ?? '', selected.rotation ?? 0) : selected.symbol ? sym.byName[selected.symbol] : undefined)}
           onClose={() => setSelectedId(null)}

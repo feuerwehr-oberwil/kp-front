@@ -22,7 +22,8 @@ import type { AtemschutzAlarmState } from '../lib/atemschutz'
 import type { AuthUser } from '../lib/auth'
 import type { useGpsNotices, GpsEnd } from '../lib/gpsReturn'
 import { Icon } from '../lib/icons'
-import type { IncidentMeta, SyncStatus } from '../lib/incidents'
+import type { IncidentMeta } from '../lib/incidents'
+import { useSaveStatus, type SaveState, type SaveStatusStore } from '../lib/saveStatus'
 import type { useJournal } from '../lib/useJournal'
 import type { useReminders } from '../lib/useReminders'
 import type { useSymbols } from '../lib/useSymbols'
@@ -76,12 +77,14 @@ export interface WorkspaceMeldungenProps {
   azAlarmActive: boolean
   truppPlace: ReturnType<typeof useTruppActions>['truppPlace']
   setTruppStatus: ReturnType<typeof useTruppActions>['setTruppStatus']
-  /** the badge's one sync status (useMediaOutbox) — `storage` raises the «Speicher voll» row */
-  syncStatus: SyncStatus
+  /** the Einsatz's save state (lib/saveStatus) — the badge's `storage` raises the «Speicher voll» row */
+  saveStatus: SaveStatusStore
   /** «Einträge sichern» (useLifecycleElsewhere) and «Jetzt synchronisieren» (useMediaOutbox) */
   exportEntries: () => void
   syncNow: () => Promise<void>
 }
+
+const badgeIsStorage = (s: SaveState) => s.badge === 'storage'
 
 export function WorkspaceMeldungen({
   reminders, setJournalOpen, setJournalLandOn, sym, symbolsRowHidden, setSymbolsRowHidden, noBasemap,
@@ -90,12 +93,14 @@ export function WorkspaceMeldungen({
   releaseOnSite, revertAll, followAll, replayActive, incidentMeta, journal, rapportReturn,
   setRapportReturn, openRapport, tabLockLost, followingPresentation, user, onTakeOverTab, needsReview,
   readOnly, intakeReviewedAt, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
-  syncStatus, exportEntries, syncNow,
+  saveStatus, exportEntries, syncNow,
 }: WorkspaceMeldungenProps) {
+  // renders the Meldeleiste only when the row comes or goes, not on every save
+  const storageFull = useSaveStatus(saveStatus, badgeIsStorage)
   return (
     <>
       {/* local storage is full: nothing typed now survives a close (components/StorageFullMeldung) */}
-      {syncStatus === 'storage' && <StorageFullMeldung onExport={exportEntries} onSyncNow={syncNow} />}
+      {storageFull && <StorageFullMeldung onExport={exportEntries} onSyncNow={syncNow} />}
 
       <ReminderBanner
         due={reminders.due}

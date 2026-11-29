@@ -146,6 +146,17 @@ export function sameIncidentList(a: IncidentMeta[] | null, b: IncidentMeta[]): b
 }
 const dueKey = (i: IncidentMeta) => (i.atemschutz_due ?? []).map((t) => `${t.id}:${t.reason}`).join('|')
 
+/** The list as the OPEN Einsatz's workspace sees it (App · useKept): every field of every row,
+ *  except the open Einsatz's own save stamps. Its own saves move its `updated_at`, the 30 s watch
+ *  hands App a new list after every one of them, and nothing in the workspace reads that stamp
+ *  (it reads its row's QR counts, the other rows whole) – a new list then rendered all of it
+ *  (perf sweep 2, KP phone 29.11.2026: ~290 components on the Karte per answer, at CPU ÷4). */
+export function sameForWorkspace(a: IncidentMeta[], b: IncidentMeta[], activeId: string | null): boolean {
+  if (a.length !== b.length) return false
+  const key = (i: IncidentMeta) => JSON.stringify(i.id === activeId ? { ...i, updated_at: null, workspace_rev: null } : i)
+  return a.every((x, n) => x === b[n] || key(x) === key(b[n]))
+}
+
 // Per-device dismissal (same pattern as the Divera pool banner's kp.divera.dismissed):
 // a given incident only nags once on this device, across reloads. Capped so the tiny
 // localStorage entry can't grow unbounded.

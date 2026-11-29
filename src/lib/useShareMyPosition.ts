@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { appConfig } from '../config/appConfig'
 import { isDemoMode } from './deploymentConfig'
 import { haversineM } from './geo'
@@ -66,8 +66,9 @@ export interface ShareApi {
   confirmed: boolean
   /** who this device reports as, from the device preference */
   pref: SharePositionPref | null
-  /** time of the last accepted fix (ms epoch), null before the first */
-  lastAt: number | null
+  /** time of the last accepted fix (ms epoch), null before the first – a store, read with
+   *  `useLastSent` by the one place that prints it */
+  lastSent: LastSent
   /** the last fix was dropped for being too vague to draw (see `maxAccuracyM`). Reported
    *  separately from `state` because it is a REASON for still searching, not a state of its
    *  own — indoors a phone can sit here for a while and the holder deserves to know why. */
@@ -87,6 +88,36 @@ export interface ShareApi {
    *  is the confirmation for this Einsatz, exactly as in `start`. Already sharing → the old
    *  name's dot goes and sharing carries on under the new one. */
   rename: (person: { id: string; displayName: string }) => void
+}
+
+/** The last accepted send, outside React state (perf sweep 2, KP phone 29.11.2026): it moves on
+ *  every send (every ≤ 20 s), and as state it rendered the whole workspace each time – while only
+ *  the pill's open sheet prints it (SharePosition · useLastSent). */
+export interface LastSent {
+  get(): number | null
+  subscribe(onChange: () => void): () => void
+}
+
+function createLastSent(): LastSent & { set(at: number | null): void } {
+  let at: number | null = null
+  const listeners = new Set<() => void>()
+  return {
+    get: () => at,
+    set(next) {
+      if (next === at) return
+      at = next
+      listeners.forEach((l) => l())
+    },
+    subscribe(onChange) {
+      listeners.add(onChange)
+      return () => { listeners.delete(onChange) }
+    },
+  }
+}
+
+/** The last accepted send's time, rendering its reader alone when it moves. */
+export function useLastSent(lastSent: LastSent): number | null {
+  return useSyncExternalStore(lastSent.subscribe, lastSent.get)
 }
 
 /** A browser with no Geolocation API at all. A fixed capability, not a state the watch moves
@@ -115,7 +146,7 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
   // from `active` below, so switching the feature off never has to be written into state from
   // inside an effect (the cascading-render pattern).
   const [watch, setWatch] = useState<Exclude<ShareState, 'off'>>('starting')
-  const [lastAt, setLastAt] = useState<number | null>(null)
+  const [lastSent] = useState(createLastSent)
   const [imprecise, setImprecise] = useState(false)
   // Refs, not state: these change on every fix and nothing renders off them, so putting them
   // in state would re-render the whole workspace on a 20 s heartbeat.
@@ -154,7 +185,7 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
     // 'taken') would show that same verdict the instant it restarts, before a single fix has
     // arrived — a green «Standort geteilt» for a phone that is reporting nothing yet.
     setWatch('starting')
-    setLastAt(null)
+    lastSent.set(null)
     setImprecise(false)
     lastSentAt.current = 0
     lastSentCoord.current = null
@@ -167,7 +198,7 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       confirmedIncidentId: incidentId ?? undefined,
     })
     setSharingFor(incidentId)
-  }, [incidentId, persist])
+  }, [incidentId, persist, lastSent])
 
   /** Delete the row this device put on the map. Best-effort and fire-and-forget: the sweep and
    *  the Einsatz-Abschluss are the guarantees, this is the one that makes the dot go NOW. */
@@ -185,15 +216,15 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
   const stop = useCallback(() => {
     clearRow()
     setSharingFor(null)
-    setLastAt(null)
+    lastSent.set(null)
     lastSentAt.current = 0
     lastSentCoord.current = null
-  }, [clearRow])
+  }, [clearRow, lastSent])
 
   const revoke = useCallback(() => {
     clearRow()
     setSharingFor(null)
-    setLastAt(null)
+    lastSent.set(null)
     lastSentAt.current = 0
     lastSentCoord.current = null
     // Keep the deviceId: it identifies the phone, not the consent, and re-minting it on every
@@ -205,7 +236,7 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       deviceId: ensureDeviceId(loadPrefs().sharePosition),
       confirmedIncidentId: undefined,
     })
-  }, [clearRow, persist])
+  }, [clearRow, persist, lastSent])
 
   const rename = useCallback((person: { id: string; displayName: string }) => {
     if (incidentId && sharingFor === incidentId) {
@@ -259,7 +290,7 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       lastSentAt.current = at
       lastSentCoord.current = coord
-      setLastAt(at)
+      lastSent.set(at)
       setWatch('on')
     }
 
@@ -316,12 +347,12 @@ export function useShareMyPosition(incidentId: string | null, enabled: boolean):
       if (idleTimer.current != null) window.clearInterval(idleTimer.current)
       idleTimer.current = null
     }
-  }, [active, incidentId, pref])
+  }, [active, incidentId, pref, lastSent])
 
   // The simulated share reports «on» from the moment it is switched on: there is no fix to wait
   // for, and a permanent «suche Standort …» on a demo would read as a broken feature.
   const state: ShareState = demo
     ? (enabled && sharing && confirmed ? 'on' : 'off')
     : !active ? 'off' : !hasGeolocation() ? 'denied' : watch
-  return { state, ready, confirmed, pref, lastAt, imprecise, start, stop, revoke, rename }
+  return { state, ready, confirmed, pref, lastSent, imprecise, start, stop, revoke, rename }
 }

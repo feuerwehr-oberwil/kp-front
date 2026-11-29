@@ -16,11 +16,11 @@ const noSubscription = () => () => {}
 
 export function useAuditEvents(incidentId: string, readOnly: boolean, ownerId: string | null = null, scope: EventScope = ALL_EVENTS) {
   const store = useMemo(() => ownerId ? new AuditEventStore(incidentId, ownerId, readOnly, scope) : null, [incidentId, ownerId]) // eslint-disable-line react-hooks/exhaustive-deps
-  // renders only when a value below changes (AuditEventStore · view), not for every write landing
-  const view = useSyncExternalStore(
-    useCallback((notify: () => void) => store?.subscribe(notify) ?? noSubscription(), [store]),
-    () => store?.view() ?? NO_OUTBOX,
-  )
+  // ⚠️ The host does NOT subscribe (perf sweep 2, KP phone, 29.11.2026): every event queued and
+  // acknowledged rendered the whole workspace twice. What a reader shows it reads through
+  // `useAuditView` (below); the save chip hears the status through `subscribe`.
+  const subscribe = useCallback((notify: () => void) => store?.subscribe(notify) ?? noSubscription(), [store])
+  const view = useCallback(() => store?.view() ?? NO_OUTBOX, [store])
   useEffect(() => {
     if (!store) return
     store.start()
@@ -63,5 +63,14 @@ export function useAuditEvents(incidentId: string, readOnly: boolean, ownerId: s
   const getStatus = useCallback((): SyncStatus => store?.status ?? 'synced', [store])
   const getRecoveryData = useCallback(() => store?.getRecoveryData() ?? null, [store])
 
-  return { emit, flushEvents, flushEventsBeacon, retry, requeueClosed, getStatus, getRecoveryData, ...view }
+  return { emit, flushEvents, flushEventsBeacon, retry, requeueClosed, getStatus, getRecoveryData, subscribe, view }
+}
+
+type AuditDelivery = Pick<ReturnType<typeof useAuditEvents>, 'subscribe' | 'view'>
+const wholeView = (v: AuditView) => v
+
+/** What the audit outbox owes, for the component that shows it: renders only when
+ *  `select(view)` changes (AuditEventStore · view keeps one object while nothing moved). */
+export function useAuditView<T = AuditView>(audit: AuditDelivery, select: (v: AuditView) => T = wholeView as (v: AuditView) => T): T {
+  return useSyncExternalStore(audit.subscribe, () => select(audit.view()))
 }

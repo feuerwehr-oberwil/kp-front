@@ -9,6 +9,7 @@ import { fillTemplate } from './format'
 import type { RecordConflict } from './mergeWorkspace'
 import { createClockSkewAlert, createSyncAlertTracker } from './syncAlert'
 import { recordTrouble } from './trouble'
+import { createSaveStatus } from './saveStatus'
 import { serverNowIso } from './serverClock'
 import { renumberRow, type TruppRenumbering } from './truppNumbers'
 import { toast } from './ui'
@@ -378,11 +379,12 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
 
   // Reactive sync-status badge: the engine flushes debounced/out-of-band, so the old
   // one-shot `sync.hasUnsynced` read went stale after a flush. Subscribe instead so
-  // pending/offline/error/synced is always reflected live in the TopBar.
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>(sync.syncStatus)
-  // last successful save timestamp — surfaced as a positive "gespeichert HH:MM" trust
-  // signal next to the sync badge. Read alongside the status (it lands together).
-  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(sync.lastSyncedAt)
+  // pending/offline/error/synced is always reflected live in the TopBar – with the last
+  // successful save («gespeichert HH:MM»), which lands together with it.
+  // ⚠️ Into the save-status store, not React state (lib/saveStatus, perf sweep 2, 29.11.2026):
+  // state here rendered the whole workspace twice per save; the store renders the chip alone.
+  // The workspace adds the other outboxes' parts to the same store.
+  const [saveStatus] = useState(() => createSaveStatus({ workspace: sync.syncStatus, lastSyncedAt: sync.lastSyncedAt }))
   // Sync-trouble surfacing: entering 'error' fires ONE toast per episode; the «● Offline» /
   // «Sync-Fehler» chip in the head stays the always-visible indicator, and there is no standing
   // banner (the 07.09. one was removed 05.10.2026). Staying offline says nothing more (toast diet
@@ -402,11 +404,11 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
         ...(navigator.onLine !== false ? { action: { label: cp.syncNow, onClick: () => { void syncNowRef.current() } } } : {}),
       })
     })
-    const onStatus = (s: SyncStatus) => { setSyncStatus(s); setLastSyncedAt(sync.lastSyncedAt); tracker.onStatus(s) }
+    const onStatus = (s: SyncStatus) => { saveStatus.set({ workspace: s, lastSyncedAt: sync.lastSyncedAt }); tracker.onStatus(s) }
     sync.onStatus = onStatus
     onStatus(sync.syncStatus)
     return () => { if (sync.onStatus === onStatus) sync.onStatus = undefined; tracker.dispose() }
-  }, [sync])
+  }, [sync, saveStatus])
 
   // Device-vs-server clock skew, sampled from X-Server-Time on every live-follow poll answer
   // (api/workspace · onWorkspaceServerTime — the backend stamps all /api/ responses). This is
@@ -447,5 +449,5 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
     return () => onWorkspaceServerTime(null)
   }, [])
 
-  return { syncStatus, lastSyncedAt, syncNow, clockSkewMs }
+  return { saveStatus, syncNow, clockSkewMs }
 }
