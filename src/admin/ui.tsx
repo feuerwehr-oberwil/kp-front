@@ -733,7 +733,7 @@ export function ActionMenu({ actions, ariaLabel, disabled }: {
           </button>
         }
         items={actions.map((a) => ({
-          label: <span className="adm-menu-item-label">{a.label}</span>,
+          label: <span>{a.label}</span>,
           onClick: a.onClick,
           danger: a.danger,
           disabled: a.disabled,

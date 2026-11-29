@@ -69,7 +69,7 @@
 }
 .aop-open:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .aop-name { display: block; font-size: 13.5px; font-weight: var(--fw-bold); color: var(--ink); }
-.aop-addr { display: block; margin-top: 1px; font-size: 11.5px; color: var(--ink-faint); }
+.aop-addr { display: block; margin-top: 1px; font: var(--fw-medium) var(--fs-1)/1.3 var(--body); color: var(--ink-dim); } /* = .list-row-sub */
 /* the only affordance the row still carries — it points where the press goes, it is not a
    second button; the whole row already is one */
 .aop-go { text-align: right; color: var(--ink-faint); }

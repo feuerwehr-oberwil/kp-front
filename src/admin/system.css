@@ -34,7 +34,7 @@
 /* ⚠️ Neutral, not the Standard column's amber: amber means «weicht vom Standard ab», and this
    cell says the opposite — the slot is still running on the shipped brandmark. */
 .adm-set-row:has(.adm-brand-ctl) > .adm-set-std {
-  font: 600 11.5px var(--body); color: var(--ink-faint);
+  font: var(--fw-medium) 11.5px var(--body); color: var(--ink-faint);
 }
 
 /* ── «Einrichtung» · one row per open point ──────────────────────────────────── */

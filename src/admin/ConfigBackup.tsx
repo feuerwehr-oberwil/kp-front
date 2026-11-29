@@ -201,7 +201,7 @@ export function ConfigBackup({ config, onImported }: {
           ref={fileRef}
           type="file"
           accept="application/json,.json"
-          style={{ display: 'none' }}
+          className="file-picker" tabIndex={-1} aria-hidden
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImportFile(f) }}
         />
       </SettingRow>

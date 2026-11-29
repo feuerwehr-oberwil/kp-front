@@ -26,7 +26,7 @@
 }
 .lnk-rec-name {
   display: inline-flex; align-items: center; gap: 4px;
-  font-size: 13px; font-weight: 600; color: var(--ink);
+  font-size: 13px; font-weight: var(--fw-bold); color: var(--ink);
 }
 /* ⚠️ The state chip in a head line is a CHIP, not the 44px pill a settings row carries: at
    `.adm-badge`'s own padding it set the head's height and «Schlüssel fehlt» still wrapped over
@@ -36,7 +36,7 @@
   font-size: 11.5px; white-space: nowrap;
 }
 .lnk-rec-head .adm-badge-dot { width: 7px; height: 7px; }
-.lnk-rec-purpose { font-size: 12px; color: var(--ink-dim); min-width: 0; }
+.lnk-rec-purpose { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); min-width: 0; }
 .lnk-rec-acts {
   margin-left: auto; display: flex; flex-wrap: wrap;
   align-items: center; justify-content: flex-end; gap: 6px;
@@ -53,7 +53,7 @@
   border-bottom: 1px solid var(--border);
 }
 .lnk-rec-row:last-child { border-bottom: 0; }
-.lnk-rec-lbl { font-size: var(--fs-1); font-weight: 600; color: var(--ink); }
+.lnk-rec-lbl { font: var(--field-label); color: var(--ink-dim); }
 .lnk-rec-val { display: flex; align-items: center; gap: 6px; min-width: 0; }
 /* `min-width: 0` all the way down is what lets the chip ellipsise inside its column instead of
    widening it (`.adm-copychip code` is `white-space: nowrap`). */
@@ -65,7 +65,7 @@
    secret is write-only in the credential table and can therefore never be built into the chip.
    It stands in the card rather than behind an ⓘ — what is missing from a copied address has to
    be readable without a second tap, or the address gets pasted as-is. */
-.lnk-note { font-size: 11.5px; line-height: 1.35; color: var(--ink-dim); }
+.lnk-note { font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 
 /* Phone: the label goes above its value. A 180px track plus a URL does not fit 400px, and a
    card whose rows scroll sideways hides the very thing it exists to hand out. */
