@@ -9,9 +9,9 @@
  * current view and the surviving pointer, which is exactly what these tests pin.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react'
 import { GeorefBoardLayer, type PlanViewApi } from './GeorefMode'
-import { GEOREF_OFF, georefDispatch, georefSnapshot, resetGeorefMode, type GeorefModeState } from '../lib/georefMode'
+import { GEOREF_OFF, georefDispatch, georefSnapshot, resetGeorefMode, useGeorefEscape, type GeorefModeState } from '../lib/georefMode'
 import pv from './PdfViewport.module.css'
 
 beforeAll(() => {
@@ -183,5 +183,19 @@ describe('the capture layer after a pinch ends', () => {
     fireEvent.pointerDown(capture, { pointerId: 3, clientX: 100, clientY: 100 })
     fireEvent.pointerUp(capture, { pointerId: 3, clientX: 100, clientY: 100 })
     expect(georefSnapshot().slots).toHaveLength(1)
+  })
+})
+
+// UX pattern sweep 29.11.2026 (modes.8): the Passung's Esc asks the one guard every surface key
+// asks (lib/hotkeys · keyOwnedElsewhere) – a menu open over it keeps its Esc, the mode stays
+describe('useGeorefEscape', () => {
+  it('leaves a focused menu its Esc; with the focus on the board it ends the mode', () => {
+    georefDispatch({ type: 'start', planId: 'modul2', pairs: [], aspect: 1.4 })
+    renderHook(() => useGeorefEscape(true))
+    const { getByRole } = render(<div role="menu"><button role="menuitem">Behalten</button></div>)
+    fireEvent.keyDown(getByRole('menuitem'), { key: 'Escape' })
+    expect(georefSnapshot().planId).toBe('modul2')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(georefSnapshot().planId).toBeNull()
   })
 })
