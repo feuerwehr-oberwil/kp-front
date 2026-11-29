@@ -14,7 +14,7 @@ import { type IncidentMeta, uploadMedia } from '../lib/incidents'
 import type { JournalLink } from '../lib/journalLinks'
 import type { PhotoPlacement } from '../lib/photoGeo'
 import { undoToast } from '../lib/ui'
-import type { useAuditEvents } from '../lib/useAuditEvents'
+import { useAuditView, type useAuditEvents } from '../lib/useAuditEvents'
 import type { useJournal } from '../lib/useJournal'
 import type { useMediaQueue } from '../lib/useMediaQueue'
 import type { useReminders } from '../lib/useReminders'
@@ -87,6 +87,9 @@ export function JournalLayer({
   tacticalLocked, placePhotos, showPhotoOnMap, player, isEditor, addPlayerEntry, composerOpen, roleReadOnly,
   addJournal, noteOn, linkScoped, openTafelPendenzen, showTrupp, notfallNames,
 }: JournalLayerProps) {
+  // the audit outbox's counts, read here and not by the workspace (useAuditEvents · useAuditView):
+  // an event queued or delivered renders this layer, which is nothing while the Verlauf is shut
+  const audit = useAuditView(auditDelivery)
   return (
     <>
       {/* unified Verlauf + quick-add — rendered app-level so both open over either surface,
@@ -94,10 +97,10 @@ export function JournalLayer({
       {journalOpen && guarded('journal', (
         <Journal
           deliveryNotice={<JournalDeliveryNotice
-            status={combinedSyncStatus(journal.syncStatus, auditDelivery.status)}
+            status={combinedSyncStatus(journal.syncStatus, audit.status)}
             // Verlauf rows, not rows plus their audit events (JournalDeliveryNotice · count)
-            count={journal.unsentIds.size || auditDelivery.pendingCount + auditDelivery.rejectedCount}
-            refused={auditDelivery.refusedCount + workspaceRoleParked}
+            count={journal.unsentIds.size || audit.pendingCount + audit.rejectedCount}
+            refused={audit.refusedCount + workspaceRoleParked}
             closedRefused={closedRefusedTotal}
             onRetry={async () => { await Promise.all([journal.retry(), auditDelivery.retry()]) }}
             onExport={exportEntries}
@@ -136,7 +139,7 @@ export function JournalLayer({
           onReminderAgain={!readOnly && !replayActive ? reRaisePendenz : undefined}
           mediaStatusOf={media.statusOf}
           // only while the notice says they wait: an in-flight row is no news (JournalDeliveryNotice)
-          unsentIds={['offline', 'error'].includes(combinedSyncStatus(journal.syncStatus, auditDelivery.status)) ? journal.unsentIds : undefined}
+          unsentIds={['offline', 'error'].includes(combinedSyncStatus(journal.syncStatus, audit.status)) ? journal.unsentIds : undefined}
           onOpenPlayer={(e, seekSec) => setPlayer({ row: e, seekSec })}
           onEditText={!readOnly ? (id, text) => journal.appendPatch(id, { textEdit: text }) : undefined}
           onEditTime={!readOnly ? (id, at) => journal.appendPatch(id, { atEdit: at }) : undefined}

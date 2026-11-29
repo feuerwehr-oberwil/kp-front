@@ -1476,8 +1476,9 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       // A rotate frame goes to the live store only (lib/liveBearing): the ground-pinned glyphs
       // (EntityMarker), the twist leaves above, the wind arrow and the compass needle turn WITH the
       // finger in their own leaves. Deliberately NOT `setBearing` – that rendered all of MapView
-      // and every marker per frame (KP phone, 29.11.2026) – and NOT onView, which re-renders all
-      // of IncidentWorkspace. Both settle in onMoveEnd at the end of the gesture, like the zoom.
+      // and every marker per frame (KP phone, 29.11.2026) – and NOT onView, whose host's readers
+      // (KarteApp's state, the Einsatz's camera store) want the settled view. Both settle in
+      // onMoveEnd at the end of the gesture, like the zoom.
       onRotate={(e) => { setLiveBearing(e.viewState.bearing) }}
       onRotateStart={(e) => northSnap.rotateStart(e.originalEvent)}
       // MapLibre says a genuine pan began. That (a) opens the pan gesture the trailing click is
@@ -2372,7 +2373,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           its chunk and its frame arrive. */}
       {weatherRadar && mapReady && !georefOn && (
         <Suspense fallback={null}>
-          <WeatherRadarSource radar={weatherRadar.radar} frameIndex={weatherRadar.frameIndex}
+          <WeatherRadarSource radar={weatherRadar.radar} picked={weatherRadar.picked}
             opacity={weatherRadar.opacity} stale={weatherRadar.stale} />
         </Suspense>
       )}

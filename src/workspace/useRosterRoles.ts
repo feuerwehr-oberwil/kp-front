@@ -12,7 +12,7 @@ import { stampCrewFiled, unfiledTruppCrew } from '../lib/crewFiling'
 import { rosterFieldsToRefile } from '../lib/entityEdit'
 import { fillTemplate } from '../lib/format'
 import type { IncidentMeta } from '../lib/incidents'
-import { journalVocabulary } from '../lib/journalLinks'
+import { journalVocabulary, keepVocabulary } from '../lib/journalLinks'
 import { canonicalName, personIdForName } from '../lib/personnel'
 import { initialRapportPage, isRapportPage, writeRapportPage } from '../lib/rapportPages'
 import { mergeRoleNote, personStatusHint, roleConflictHint, rosterFieldRole, truppRoleNote, unrecordedCrewNames, type AssignableRole } from '../lib/roleAssignment'
@@ -74,8 +74,10 @@ export function useRosterRoles({
   // ⚠️ …and the TRUPPS themselves, as «Trupp Meier Anna» (journalLinks · journalVocabulary). Off
   // `allTrupps`, the unfiltered slice: a Trupp that has come out or been taken off the board is
   // still named in the rows written while it was working, and those must keep their marking.
+  // ⚠️ KEPT while its words are the same (journalLinks · keepVocabulary): a Kontakt or a Druck
+  // gives new Trupp objects but no new word, and a new array would re-mark every Verlauf row.
   const journalVocab = useMemo(
-    () => journalVocabulary(pickablePersonnel, attendance, truppNameOfPerson, allTrupps),
+    () => keepVocabulary(journalVocabulary(pickablePersonnel, attendance, truppNameOfPerson, allTrupps)),
     [pickablePersonnel, attendance, truppNameOfPerson, allTrupps],
   )
   // active-member names feeding the symbol detail comboboxes (Einsatzleiter / Offizier / Fahrer)

@@ -10,8 +10,9 @@ import { InstallGuide } from '../components/InstallGuide'
 import { ShareIncidentSheet, OfflineReadiness, SettingsSheet, FeedbackSheet } from '../components/panels'
 import { isDemoMode } from '../lib/deploymentConfig'
 import { currentFix } from '../lib/devicePosition'
-import type { IncidentMeta, SyncStatus } from '../lib/incidents'
+import type { IncidentMeta } from '../lib/incidents'
 import type { SymbolSurface, RailLabels } from '../lib/prefs'
+import { SaveStatusNow, type SaveStatusStore } from '../lib/saveStatus'
 import type { PlanDatasetRef } from '../lib/useObjectPlans'
 import type { useShareMyPosition } from '../lib/useShareMyPosition'
 import type { useSymbols } from '../lib/useSymbols'
@@ -38,8 +39,8 @@ export interface WorkspaceSheetsProps {
   manualObject: { id: string; name: string; address?: string | null; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef> } | null
   liveWeather: ReturnType<typeof useWeather>
   personnel: Person[]
-  syncStatus: SyncStatus
-  lastSyncedAt: number | null
+  /** the Einsatz's save state (lib/saveStatus), read by the Offline part alone */
+  saveStatus: SaveStatusStore
   downloadOffline: (opts?: { quiet?: boolean }) => Promise<unknown>
   reloadPersonnel: () => Promise<void>
   cancelOffline: () => void
@@ -74,7 +75,7 @@ export interface WorkspaceSheetsProps {
 export function WorkspaceSheets({
   helpOpen, setHelpOpen, shareLink, incidentMeta, setShareLink, setAtemschutzLinkOn, installGuideOpen,
   setInstallGuideOpen, offlineReadyOpen, setOfflineReadyOpen, offlineProbeUrls, sym, backendPlans,
-  manualObject, liveWeather, personnel, syncStatus, lastSyncedAt, downloadOffline,
+  manualObject, liveWeather, personnel, saveStatus, downloadOffline,
   reloadPersonnel, cancelOffline, offlineProgress, settingsOpen, feedbackOpen, sharePick, shareParent,
   setSettingsOpen, symbolScale, setSymbolScale, symbolCaptions, setSymbolCaptions, railLabels,
   setRailLabels, keepScreenOn,
@@ -106,7 +107,7 @@ export function WorkspaceSheets({
           onClose={() => { setSettingsOpen(false); setOfflineReadyOpen(false) }}
           focus={offlineReadyOpen ? 'offline' : undefined}
           readiness={
-            <OfflineReadiness
+            <SaveStatusNow store={saveStatus}>{(saved) => <OfflineReadiness
               probeUrls={offlineProbeUrls}
               symbolsReady={sym.ready}
               planCount={Object.keys(backendPlans).length}
@@ -114,13 +115,13 @@ export function WorkspaceSheets({
               weatherOk={liveWeather.data != null}
               weatherError={liveWeather.error != null}
               personnelCount={personnel.length}
-              syncStatus={syncStatus}
-              lastSyncedAt={lastSyncedAt}
+              syncStatus={saved.badge}
+              lastSyncedAt={saved.lastSyncedAt}
               onLoadAll={() => { void downloadOffline(); void reloadPersonnel() }}
               onCancel={cancelOffline}
               loading={offlineProgress != null}
               progress={offlineProgress}
-            />
+            />}</SaveStatusNow>
           }
           symbolScale={symbolScale}
           onSymbolScale={setSymbolScale}

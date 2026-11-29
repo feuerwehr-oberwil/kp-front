@@ -485,7 +485,7 @@ describe('useIncidentSync – edit during a conflict merge', () => {
     await act(async () => { await sync.flush() })
     // The rehydrate must not re-save, clear the pending edit, or start a push/pull echo.
     expect(save).toHaveBeenCalledTimes(2)
-    expect(result.current.status.syncStatus).toBe('synced')
+    expect(result.current.status.saveStatus.get().workspace).toBe('synced')
     edit('Next ordinary edit')
     await act(async () => { await sync.flush() })
     expect(put.mock.calls[put.mock.calls.length - 1][1]).toMatchObject({
@@ -495,6 +495,34 @@ describe('useIncidentSync – edit during a conflict merge', () => {
     expect(save).toHaveBeenCalledTimes(3)
     unmount()
     sync.dispose()
+  })
+})
+
+// Perf sweep 2 (KP phone, 29.11.2026): a save walked the workspace through «pending» and «synced»
+// as two more renders of the whole surface (a checklist tick: 3 commits). The status goes into the
+// save-status store now – the host renders for neither, the store still walks pending → synced.
+describe('useIncidentSync — the sync status renders no host', () => {
+  it('pending → synced reaches the store with its time, and the host renders 0 times', () => {
+    const sync = makeSync()
+    let renders = 0
+    const { result } = renderHook(() => {
+      renders++
+      return useIncidentSync({
+        sync: sync as unknown as WorkspaceSync, readOnly: false, incidentId: 'i1', buildPayload: () => ({}) as unknown as Saved,
+        applyWorkspace: vi.fn(), echoOfPull: () => false, flushEvents: vi.fn(), flushEventsBeacon: vi.fn(),
+      })
+    })
+    const store = result.current.saveStatus
+    const walked: string[] = []
+    store.subscribe(() => walked.push(store.get().badge))
+    renders = 0
+    const onStatus = sync.onStatus as unknown as (s: string) => void
+    act(() => onStatus('pending'))
+    ;(sync as { lastSyncedAt: number | null }).lastSyncedAt = 1_795_963_927_889
+    act(() => onStatus('synced'))
+    expect(walked).toEqual(['pending', 'synced'])
+    expect(store.get().lastSyncedAt).toBe(1_795_963_927_889)
+    expect(renders).toBe(0)
   })
 })
 

@@ -50,7 +50,10 @@ import { dismissAlarm, loadDismissedAlarms, shownAlarms, waitingAlarms } from '.
 import { alarmUpdateHidden } from './lib/alarmUpdate'
 import { useIncidentWatch } from './lib/useIncidentWatch'
 import { useArrivalTone } from './lib/useArrivalTone'
-import { loadReviewedIncidents, needsIntakeReview, sameIncidentList, saveReviewedIncident, shouldReopenClosed, undoTakeReturn } from './lib/incidentAlerts'
+import { loadReviewedIncidents, needsIntakeReview, sameForWorkspace, sameIncidentList, saveReviewedIncident, shouldReopenClosed, undoTakeReturn } from './lib/incidentAlerts'
+import { useKept } from './lib/useKept'
+import { useSteadyFns } from './lib/useSteadyFns'
+import type { CloseKnown } from './lib/useAbschluss'
 import { AlarmUpdateBanner, EinsatzWizard, FeedbackSheet, HistoryPanel, IncomingAlarmBanner, NewIncidentBanner, HomeDeviceSheet, type FoldedMenuRow } from './components/panels'
 import { Meldeleiste } from './components/Meldeleiste'
 import { linkShowsMeldung } from './lib/meldungen'
@@ -82,6 +85,12 @@ export default function App() {
   // role must start with its own selection and queues, including on an Einsatz-Link.
   return <IncidentApp key={JSON.stringify([user?.id, user?.role, user?.link_kind, user?.link_incident_id])} />
 }
+
+/** the same items in the same order – a kept prop for the workspace (useKept, below) */
+const sameItems = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x, n) => x === b[n])
+/** what the Einsatz menu shows of a folded row (its `onShow` is rebuilt per render with the same target) */
+const foldedKey = (r: FoldedMenuRow) => `${r.key}|${r.title}`
+const NO_INCIDENTS: IncidentMeta[] = []
 
 function IncidentApp() {
   const { user, logout, sessionExpired } = useAuth()
@@ -756,6 +765,66 @@ function IncidentApp() {
   const topAlarm = isEditor ? shownAlarms(poolAlarms, dismissedAlarms)[0] : undefined
   useArrivalTone(topAlarm ? `alarm:${topAlarm.divera_id}` : freshIncident ? `incident:${freshIncident.id}` : null, screen === 'karte')
 
+  // The alarms waiting to be opened, as both «Einsätze» lists carry them: the banner's ✕ puts only
+  // the banner away (lib/diveraDismiss · waitingAlarms – owner, 17.11.2026, «no hidden state»).
+  const landingAlarms = isEditor ? waitingAlarms(poolAlarms) : []
+  // The Einsatz menu's quiet row for the open Einsatz's hidden «Alarm aktualisiert» (F7): served to
+  // every device while hidden, a row for 3 h after it came, for whoever keeps the Einsatzdaten –
+  // the same gate as the AlarmUpdateBanner below. «Zeigen» makes it pending again (the row).
+  const activeListed = activeMeta ? incidents?.find((i) => i.id === activeMeta.id) ?? activeMeta : null
+  const hiddenUpdate = activeListed && (isEditor || isEl) && isIncidentRunning(activeListed)
+    && alarmUpdateHidden(activeListed)
+  const einsatzFolded: FoldedMenuRow[] = hiddenUpdate ? [{
+    key: `alarm-update:${activeListed.id}`,
+    title: appConfig.copy.intake.alarmUpdate.title,
+    onShow: () => showAlarmUpdate(activeListed.id).then(
+      (inc) => reflectMeta(inc),
+      (e) => toast(e instanceof ApiError && e.status !== 0 ? e.detail : appConfig.copy.intake.alarmUpdate.failed, { icon: 'warn', tone: 'fail' }),
+    ),
+  }] : []
+  // What the open Einsatz's workspace is handed, steady (perf sweep 2, KP phone 29.11.2026):
+  // IncidentWorkspace is `memo`, so an App render that changes nothing it shows renders none of it
+  // – above all the 30 s list watch after every one of its own saves (~290 components on the Karte
+  // at CPU ÷4 per answer). Its functions keep one identity and call this render's closures
+  // (lib/useSteadyFns); its list, alarms and folded rows keep theirs while their content stands
+  // (lib/useKept). ⚠️ A new prop must be steady too, or every App render renders the workspace.
+  // (before the splash returns below: hooks)
+  const workspaceIncidents = useKept(incidents ?? NO_INCIDENTS, (a, b) => sameForWorkspace(a, b, activeId))
+  const { onTakeAlarm, ...workspaceDoors } = useSteadyFns({
+    onTakeOverTab: tabLock.takeOver,
+    // An abgeschlossener Einsatz opens read-only — the same rule «Alle Einsätze» follows
+    // (HistoryPanel · onOpen), and it matters here because the menu's «Frühere» rows switch
+    // straight to archived Einsätze: without it they would open editable AND join the list
+    // of running ones. «Wieder öffnen» stays the one way back to editing.
+    onSwitchIncident: (i: IncidentMeta) => void openIncident(i.id, { meta: i, readOnly: i.is_archived }),
+    onOpenHistory: () => setOverlay('history'),
+    onOpenObjectVisits: objectVisitsConfig().enabled && !linkScoped ? enterObjectVisits : undefined,
+    // «Karte & Objekte» from the Einsatz menu's «App» group: the viewer over this Einsatz,
+    // which stays open behind it — never for a link session (docs/karte-objekte.md)
+    onOpenKarte: linkScoped ? undefined : enterKarte,
+    onUncover: uncoverEinsatz,
+    // «Einsatz eröffnen» goes straight to the manual wizard — the pool sheet is gone
+    // (testing feedback 2026-07-18): incoming alarms are taken via home or
+    // the mid-incident banner, never via a separate pool screen.
+    onOpenDivera: () => setOverlay('create'),
+    // ⚠️ There is no separate «archive the active one» prop any more. The Einsatz-Menü row
+    // used to hang off `archiveById`, which archived plainly — no report_done_at, nothing
+    // checked — while the Rapport path stamped and counted. Both doors run the SAME confirm
+    // in IncidentWorkspace now and end here (mockup 06 · Fall 4).
+    onCompleteRapport: (known: CloseKnown) => (activeMeta ? completeRapport(activeMeta.id, known) : Promise.resolve(false)),
+    onReactivateActive: canLifecycle && activeMeta?.is_archived ? () => reactivateById(activeMeta.id) : undefined,
+    onBackFromArchive: activeMeta?.is_archived ? () => void backFromArchive() : undefined,
+    onOpenCoverDone: clearCover,
+    onReviewDone: () => { if (activeMeta) markReviewed(activeMeta.id) },
+    onEditMeta: () => { if (activeMeta) setEditMeta(activeMeta) },
+    onTakeAlarm: (a: DiveraAlarm) => void takeAndOpen(a),
+  })
+  const menuAlarms = useKept(
+    landingAlarms.length > 0 ? { list: landingAlarms, taking, onTake: onTakeAlarm } : undefined,
+    (a, b) => a?.taking === b?.taking && sameItems(a?.list ?? [], b?.list ?? []),
+  )
+  const menuFolded = useKept(einsatzFolded, (a, b) => sameItems(a.map(foldedKey), b.map(foldedKey)))
+
   // Objektbesuche: the whole screen, home or not — and it does not wait for the Einsatz list.
   // The Meldeleiste and the toast/confirm host stay, the surface's own dialogs need them.
   // Incident list still loading after auth: keep the boot Splash up rather than a blank
@@ -804,24 +873,7 @@ function IncidentApp() {
   // opens the app menu (components/HomeMenus · HomeMenu); only a LINK session whose Einsatz could not be fetched
   // still lands on it (lib/karte/home · appScreen), which is why its account-only rows stay.
   const openIncidents = allIncidents.filter((i) => !i.is_archived)
-  // The alarms waiting to be opened, as both «Einsätze» lists carry them: the banner's ✕ puts only
-  // the banner away (lib/diveraDismiss · waitingAlarms – owner, 17.11.2026, «no hidden state»).
-  const landingAlarms = isEditor ? waitingAlarms(poolAlarms) : []
   const hideAlarm = (a: DiveraAlarm) => setDismissedAlarms(dismissAlarm(a.divera_id))
-  // The Einsatz menu's quiet row for the open Einsatz's hidden «Alarm aktualisiert» (F7): served to
-  // every device while hidden, a row for 3 h after it came, for whoever keeps the Einsatzdaten –
-  // the same gate as the AlarmUpdateBanner below. «Zeigen» makes it pending again (the row).
-  const activeListed = activeMeta ? incidents?.find((i) => i.id === activeMeta.id) ?? activeMeta : null
-  const hiddenUpdate = activeListed && (isEditor || isEl) && isIncidentRunning(activeListed)
-    && alarmUpdateHidden(activeListed)
-  const einsatzFolded: FoldedMenuRow[] = hiddenUpdate ? [{
-    key: `alarm-update:${activeListed.id}`,
-    title: appConfig.copy.intake.alarmUpdate.title,
-    onShow: () => showAlarmUpdate(activeListed.id).then(
-      (inc) => reflectMeta(inc),
-      (e) => toast(e instanceof ApiError && e.status !== 0 ? e.detail : appConfig.copy.intake.alarmUpdate.failed, { icon: 'warn', tone: 'fail' }),
-    ),
-  }] : []
   // an alarm taken from the viewer undoes back to it (undoTake)
   const takeBack = screen === 'karte' ? 'karte' as const : undefined
 
@@ -907,43 +959,20 @@ function IncidentApp() {
         >
         <IncidentWorkspace
           key={`${activeId}:${remount}`}
+          {...workspaceDoors}
           incidentMeta={activeMeta}
-          incidents={allIncidents}
+          incidents={workspaceIncidents}
           workspace={workspace}
           sync={syncRef.current}
           forceReadOnly={forceReadOnly}
           tabLockLost={!tabLock.held}
           tabLockHeldAtOpen={tabLock.heldAtOpen === true}
-          onTakeOverTab={tabLock.takeOver}
-          // An abgeschlossener Einsatz opens read-only — the same rule «Alle Einsätze» follows
-          // (HistoryPanel · onOpen), and it matters here because the menu's «Frühere» rows switch
-          // straight to archived Einsätze: without it they would open editable AND join the list
-          // of running ones. «Wieder öffnen» stays the one way back to editing.
-          onSwitchIncident={(i) => void openIncident(i.id, { meta: i, readOnly: i.is_archived })}
-          onOpenHistory={() => setOverlay('history')}
-          onOpenObjectVisits={objectVisitsConfig().enabled && !linkScoped ? enterObjectVisits : undefined}
-          // «Karte & Objekte» from the Einsatz menu's «App» group: the viewer over this Einsatz,
-          // which stays open behind it — never for a link session (docs/karte-objekte.md)
-          onOpenKarte={linkScoped ? undefined : enterKarte}
           covered={screen !== 'einsatz'}
-          onUncover={uncoverEinsatz}
-          // «Einsatz eröffnen» goes straight to the manual wizard — the pool sheet is gone
-          // (testing feedback 2026-07-18): incoming alarms are taken via home or
-          // the mid-incident banner, never via a separate pool screen.
-          onOpenDivera={() => setOverlay('create')}
-          menuAlarms={landingAlarms.length > 0 ? { list: landingAlarms, taking, onTake: (a) => void takeAndOpen(a) } : undefined}
-          menuFolded={einsatzFolded}
-          // ⚠️ There is no separate «archive the active one» prop any more. The Einsatz-Menü row
-          // used to hang off `archiveById`, which archived plainly — no report_done_at, nothing
-          // checked — while the Rapport path stamped and counted. Both doors run the SAME confirm
-          // in IncidentWorkspace now and end here (mockup 06 · Fall 4).
-          onCompleteRapport={(known) => completeRapport(activeMeta.id, known)}
+          menuAlarms={menuAlarms}
+          menuFolded={menuFolded}
           abschlussRef={abschlussHereRef}
-          onReactivateActive={canLifecycle && activeMeta.is_archived ? () => reactivateById(activeMeta.id) : undefined}
-          onBackFromArchive={activeMeta.is_archived ? () => void backFromArchive() : undefined}
           lifecycleElsewhere={lifecycleElsewhere?.id === activeMeta.id ? lifecycleElsewhere : null}
           openCover={coverId === activeId}
-          onOpenCoverDone={clearCover}
           needsReview={
             reviewPendingId === activeMeta.id ||
             // `intakeReviewedAt` = somebody already checked this Einsatz on another device. This
@@ -953,9 +982,7 @@ function IncidentApp() {
               isEditor, reviewed: reviewedIncidents, reviewedAt: typeof workspace?.intakeReviewedAt === 'string' ? workspace.intakeReviewedAt : undefined, now: Date.now(),
             })
           }
-          onReviewDone={() => markReviewed(activeMeta.id)}
           reviewedLocallyAt={reviewedStamp?.id === activeMeta.id ? reviewedStamp.at : undefined}
-          onEditMeta={() => setEditMeta(activeMeta)}
         />
         </ErrorBoundary>
       ) : screen === 'einsatz' ? (

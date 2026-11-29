@@ -38,7 +38,8 @@ import type { useTacticalSelection } from '../lib/useTacticalSelection'
 import type { useTeamMarkerActions } from '../lib/useTeamMarkerActions'
 import type { useTruppActions } from '../lib/useTruppActions'
 import type { VehiclePosition } from '../lib/useVehicleLayer'
-import type { Entity, LayerDef, Incident, LngLat, Trupp, PreparedMapOverlay, LayerId, Drawing, CaptionMode } from '../types'
+import type { Entity, LayerDef, Incident, LngLat, MapCamera, Trupp, PreparedMapOverlay, LayerId, Drawing, CaptionMode } from '../types'
+import type { LiveValue } from '../lib/liveValue'
 import type { WorkspaceMode } from './types'
 
 type MapViewProps = ComponentProps<typeof MapView>
@@ -101,7 +102,8 @@ export interface MapStageProps {
   incidentView: Incident
   initialFitPoints: LngLat[] | undefined
   locateReq: number
-  setView: Dispatch<SetStateAction<{ bearing: number; center: LngLat; zoom: number }>>
+  /** where the Karte looks (IncidentWorkspace · camera): MapView writes it on every move end */
+  camera: LiveValue<MapCamera>
   onBasemapUnavailable: () => void
   onMapSettled: () => void
   /** the tool, the place gesture and the selection (lib/useTacticalSelection) */
@@ -145,7 +147,7 @@ export interface MapStageProps {
 export function MapStage({
   sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
   georefPlanRasters, weatherRadar, symbolScale, symbolCaptions, incidentView,
-  initialFitPoints, locateReq, setView, onBasemapUnavailable, onMapSettled, selection, store, mapDrawing,
+  initialFitPoints, locateReq, camera, onBasemapUnavailable, onMapSettled, selection, store, mapDrawing,
   mapActions, truppActions, teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive,
   noteTextCommit, setNotePanelId, effTrupps, azAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail,
   trails, deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mode, planTwins,
@@ -302,7 +304,7 @@ export function MapStage({
             clearLiveGeometry()
             endDrag()  // fold the whole gesture into a single undo step
           }}
-          onView={setView}
+          onView={camera.set}
           onBasemapUnavailable={onBasemapUnavailable}
           onSettled={onMapSettled}
           picking={coord.mode === 'aim'}

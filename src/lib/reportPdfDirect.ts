@@ -823,6 +823,25 @@ export function signedPartOf(args: DirectReportArgs): string {
 }
 
 /**
+ * The body of the tile warm-up a Rapport open fires (printRelay · prewarmPrint): the print's own
+ * payload with every Beilage but the Kroki switched off, and no Journal or Pendenzen.
+ *
+ * The server reads only `options.kroki`, `options.krokiLandscape` and `kroki` from it
+ * (backend/app/report/kroki_view.py · warm_report_tiles), and those stay exactly what the print
+ * sends — the same scene, crop and orientation, so the tiles it warms are the ones the print
+ * fetches. KP phone, 29.11.2026: on every Rapport open the full build cost 10 ms at `real` in
+ * node (÷4 ≈ 40 ms on the phone) and a 75 KB upload, 57 ms and 470 KB at `large`; this one is
+ * 0.7 ms and 20 KB, 3.5 ms and 135 KB.
+ */
+export function krokiWarmupOf(args: DirectReportArgs): Record<string, unknown> {
+  const options = {
+    ...args.draft.options, annotatedPlans: false, allPlans: false, gebaeude: false, tafel: false,
+    atemschutz: false, journal: false, pendenzen: false, attachments: false, auswertung: false,
+  }
+  return buildDirectReportPayload({ ...args, board: undefined, building: null, signatures: undefined, vocab: undefined, scopeOnly: true, draft: { ...args.draft, options } })
+}
+
+/**
  * «→» and «←» become «->» and «<-», «☑» becomes «✔» — for the PAPER only.
  *
  * The journal writes real arrows on purpose («EL → Sanität» is the shape of a Funkprotokoll line)

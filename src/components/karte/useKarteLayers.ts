@@ -139,7 +139,6 @@ export function useKarteEbenen(p: {
   }
   const setOpacity = (id: string, v: number) => {
     if (id === GEOREF_ROW) { georef.setGeorefOpacity(v); return }
-    if (weather.handlesLayer(id)) { weather.setRadarOpacity(v); return }
     updateLayers((ls) => ls.map((l) => (l.id === id ? { ...l, opacity: v } : l)))
   }
   const { georefPlan } = georef

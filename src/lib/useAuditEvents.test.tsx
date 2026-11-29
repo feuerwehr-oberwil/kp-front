@@ -12,7 +12,7 @@ vi.mock('./api/events', async () => ({
   ...await vi.importActual<typeof import('./api/events')>('./api/events'),
   ingestEvents, ingestEventsBeacon,
 }))
-import { useAuditEvents } from './useAuditEvents'
+import { useAuditEvents, useAuditView } from './useAuditEvents'
 import { noteAnswered, noteUnreached, resetConnectivityForTests } from './connectivity'
 import { eventScopeFor } from './eventScope'
 
@@ -31,6 +31,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const wrapper = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>
+/** the outbox and what a reader of it shows (useAuditView), in one host */
+function useAuditWithView(...args: Parameters<typeof useAuditEvents>) {
+  const audit = useAuditEvents(...args)
+  return { ...audit, ...useAuditView(audit) }
+}
 
 describe('durable audit capture', () => {
   it('recreates the pending event after offline teardown with the same client identity', async () => {
@@ -53,7 +58,7 @@ describe('durable audit capture', () => {
 describe('the server answers again without an `online` event', () => {
   it('the audit outbox goes out on the first answer after a failure to reach the server', async () => {
     resetConnectivityForTests(true)
-    const hook = renderHook(() => useAuditEvents('incident', false, 'editor'))
+    const hook = renderHook(() => useAuditWithView('incident', false, 'editor'))
     act(() => hook.result.current.emit('draw.add', { id: 'drawing' }))
     await act(async () => { await hook.result.current.flushEvents() })
     await waitFor(() => expect(hook.result.current.status).toBe('offline'))
@@ -108,7 +113,7 @@ describe('observed events and the role scope', () => {
   it('an `el` session emits no atemschutz audit event at all — and stays synced', async () => {
     ingestEvents.mockResolvedValue([])
     const scope = eventScopeFor({ role: 'el' })
-    const hook = renderHook(() => useAuditEvents('incident', false, 'el-user:login', scope), { wrapper })
+    const hook = renderHook(() => useAuditWithView('incident', false, 'el-user:login', scope), { wrapper })
     act(() => {
       hook.result.current.emit('atemschutz.alarm', { id: 'tr1', status: 'ueberfaellig' }, observed)
       hook.result.current.emit('atemschutz.alarm.cleared', { id: 'tr1' }, { observed: 'azcl-tr1-x' })
@@ -124,25 +129,29 @@ describe('observed events and the role scope', () => {
   })
 })
 
-// What one audit event costs the workspace (perf sweep 26.11.2026): the hook renders when a value
-// it returns changes – the event queued, the event acknowledged – and not for each IDB write.
+// What one audit event costs the workspace (perf sweep 2, 29.11.2026): the workspace hosts the
+// outbox and never renders for it; only a reader (useAuditView) renders – when what it shows changes
+// (the event queued, the event acknowledged), not for each IDB write. On main the host rendered twice.
 describe('renders per event', () => {
-  it('one event end to end renders twice: queued, then acknowledged', async () => {
+  it('one event end to end: the host renders 0 times, a reader twice – queued, then acknowledged', async () => {
     ingestEvents.mockResolvedValue([])
-    let renders = 0
-    const hook = renderHook(() => { renders++; return useAuditEvents('incident', false, 'editor') })
-    await act(async () => { await hook.result.current.flushEvents() })
-    renders = 0
-    act(() => hook.result.current.emit('draw.add', { id: 'drawing' }))
-    expect(hook.result.current.status).toBe('pending')
+    let hostRenders = 0, readerRenders = 0
+    const host = renderHook(() => { hostRenders++; return useAuditEvents('incident', false, 'editor') })
+    const reader = renderHook(() => { readerRenders++; return useAuditView(host.result.current) })
+    await act(async () => { await host.result.current.flushEvents() })
+    hostRenders = 0; readerRenders = 0
+    act(() => host.result.current.emit('draw.add', { id: 'drawing' }))
+    expect(reader.result.current.status).toBe('pending')
     // one act per task, as the browser runs them: the IDB write landing, the POST answer and the
     // write after it are separate tasks there, and each update outside a batch is its own commit
     const settle = async () => { for (let i = 0; i < 5; i++) await act(() => new Promise((r) => setTimeout(r, 0))) }
     await settle()
-    act(() => { void hook.result.current.flushEvents() })
+    act(() => { void host.result.current.flushEvents() })
     await settle()
-    expect(hook.result.current.status).toBe('synced')
-    expect(renders).toBe(2)
-    hook.unmount()
+    expect(reader.result.current.status).toBe('synced')
+    expect(hostRenders).toBe(0)
+    expect(readerRenders).toBe(2)
+    reader.unmount()
+    host.unmount()
   })
 })

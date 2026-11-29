@@ -508,7 +508,7 @@ function omit<T extends object, K extends readonly (keyof T)[]>(o: T, keys: K): 
  *  and the trail/Trupp link that belongs to the ONE surface the object is placed on. `kind` is
  *  re-stated by the transfer and `floor` (the signed storey badge) becomes the plan's `storey`. */
 const ENTITY_MAP_ONLY = [
-  'coord', 'layer', 'kind', 'symbolSvg', 'badge', 'photoUrl', 'live', 'directed', 'noteW',
+  'coord', 'layer', 'kind', 'symbolSvg', 'badge', 'photoUrl', 'live', 'directed', 'fixAt', 'noteW',
   'sizeM', 'reachM', 'truppId', 'trail', 't', 'floor',
   // a photo marker's picture reference and EXIF facts — a photo is never a sheet anno
   'photoOf', 'heading', 'takenAt',

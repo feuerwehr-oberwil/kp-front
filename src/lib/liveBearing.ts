@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react'
+import type { LiveValue } from './liveValue'
+import type { MapCamera } from '../types'
 
 /** The Karte's bearing FRAME BY FRAME, for the few read-outs that must turn with the map while a
  *  finger is still twisting it (the wind arrow, 24.09.2026: «only live-rotate the wind direction
@@ -43,4 +45,14 @@ const readNone = () => null
  *  rotate frame does not render it at all. */
 export function useLiveBearingIf(on: boolean, fallback: number): number {
   return useSyncExternalStore(subscribe, on ? read : readNone, on ? read : readNone) ?? fallback
+}
+
+/** The bearing a read-out BESIDE the map turns by (the wind arrow – TopBar · WeatherBadge, the
+ *  compass – MapViewsMenu · CompassGlyph): the live one while a Karte is mounted, else the host's
+ *  last settled one. `camera` keeps it after the Karte unmounts (an error boundary takes the map,
+ *  the top bar stays – the arrow pointed north-up there, review of #902). Only a rotation renders
+ *  the reader: a pan's move end leaves the bearing as it was. */
+export function useMapBearing(camera: LiveValue<MapCamera>): number {
+  const settled = useSyncExternalStore(camera.subscribe, () => camera.get().bearing, () => camera.get().bearing)
+  return useLiveBearing(settled)
 }

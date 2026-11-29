@@ -102,6 +102,20 @@ describe('audit outbox recovery and lifecycle', () => {
     expect(current).toHaveBeenCalledTimes(1)
   })
 
+  // review of #896: the badge, the Verlauf and the reopen counter subscribe side by side
+  it('tells every subscriber, not only the last one', async () => {
+    const store = open()
+    await store.flush()
+    const badge = vi.fn(), verlauf = vi.fn()
+    const offBadge = store.subscribe(badge)
+    const offVerlauf = store.subscribe(verlauf)
+    store.append(event('a'))
+    expect(badge).toHaveBeenCalledTimes(1)
+    expect(verlauf).toHaveBeenCalledTimes(1)
+    offBadge()
+    offVerlauf()
+  })
+
   it('beacons at most 100 events without acknowledging or mutating the outbox', async () => {
     const store = open()
     await store.flush()

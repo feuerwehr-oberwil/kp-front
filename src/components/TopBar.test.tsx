@@ -4,10 +4,12 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { formatTime } from '../lib/format'
 import { fmtClock } from '../lib/atemschutz'
-import { TopBar, windArrowRotation } from './TopBar'
+import { TopBar, WeatherBadge, windArrowRotation } from './TopBar'
+import { liveValue } from '../lib/liveValue'
+import { setLiveBearing } from '../lib/liveBearing'
 import { installHoldTooltip } from '../lib/holdTooltip'
 import { loadPrefs, savePrefs } from '../lib/prefs'
-import type { Incident } from '../types'
+import type { Incident, MapCamera, WeatherData } from '../types'
 
 afterEach(() => {
   cleanup(); vi.useRealTimers()
@@ -19,14 +21,15 @@ const INCIDENT: Incident = {
   startedAt: '2026-11-06T10:00:00Z', durationSec: 0, offline: false, cachedTiles: 0, recording: false, recDurationSec: 0,
 }
 const STARTED = '2026-11-06T10:00:00Z'
-const bar = () => render(<TopBar incident={INCIDENT} startedAt={STARTED} recording={false} recStartedAt={null} journalOpen={false}
+const CAMERA = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
+const bar = () => render(<TopBar camera={CAMERA} incident={INCIDENT} startedAt={STARTED} recording={false} recStartedAt={null} journalOpen={false}
   onToggleJournal={vi.fn()} onAddEntry={vi.fn()} onUndo={vi.fn()} onRedo={vi.fn()} canUndo={false} canRedo={false} />)
 /** the bar inside a Profiler: `commits()` counts every commit of the bar and what it renders */
 function profiledBar(props: Partial<ComponentProps<typeof TopBar>> = {}) {
   let n = 0
   const all = (p: Partial<ComponentProps<typeof TopBar>>) => (
     <Profiler id="bar" onRender={() => { n++ }}>
-      <TopBar incident={INCIDENT} startedAt={STARTED} recording={false} recStartedAt={null} journalOpen={false}
+      <TopBar camera={CAMERA} incident={INCIDENT} startedAt={STARTED} recording={false} recStartedAt={null} journalOpen={false}
         onToggleJournal={vi.fn()} onAddEntry={vi.fn()} onUndo={vi.fn()} onRedo={vi.fn()} canUndo={false} canRedo={false} {...p} />
     </Profiler>
   )
@@ -52,7 +55,7 @@ describe('the top bar\'s shortcut letters', () => {
 // button that shows no text (lib/holdTooltip · labelOf) – and stays the button's name.
 describe('the top bar with the words off', () => {
   const actions = () => [...document.querySelectorAll<HTMLButtonElement>('.tb-act')]
-  const withHistory = () => render(<TopBar incident={INCIDENT} startedAt={STARTED} recording={false} recStartedAt={null} journalOpen={false}
+  const withHistory = () => render(<TopBar camera={CAMERA} incident={INCIDENT} startedAt={STARTED} recording={false} recStartedAt={null} journalOpen={false}
     onToggleJournal={vi.fn()} onAddEntry={vi.fn()} onUndo={vi.fn()} onRedo={vi.fn()} canUndo={false} canRedo={false} showHistory />)
   it('words on: ↶ ↷ Verlauf Eintrag wear their words', () => {
     withHistory()
@@ -79,7 +82,7 @@ describe('the top bar with the words off', () => {
       const onToggleJournal = vi.fn()
       for (const words of ['short', 'off'] as const) {
         savePrefs({ ...loadPrefs(), railLabels: words, railLabelsChosen: true })
-        render(<TopBar incident={INCIDENT} startedAt={STARTED} recording={false} recStartedAt={null} journalOpen={false}
+        render(<TopBar camera={CAMERA} incident={INCIDENT} startedAt={STARTED} recording={false} recStartedAt={null} journalOpen={false}
           onToggleJournal={onToggleJournal} onAddEntry={vi.fn()} onUndo={vi.fn()} onRedo={vi.fn()} canUndo={false} canRedo={false} showHistory />)
         const verlauf = screen.getByRole('button', { name: 'Verlauf' })
         press(verlauf, 'pointerdown')
@@ -164,5 +167,24 @@ describe('windArrowRotation', () => {
     expect(windArrowRotation(225, 90)).toBe(135)
     expect(windArrowRotation(45, 45)).toBe(0)
     expect(windArrowRotation(10, 40)).toBe(-30)
+  })
+})
+
+// review of #902: an error boundary takes the Karte and leaves the top bar – the arrow then fell
+// back to north-up and pointed the wrong way on a rotated map.
+describe('WeatherBadge · the wind arrow', () => {
+  const WIND: WeatherData = {
+    wind_dir_deg: 225, wind_speed_kmh: null, wind_gust_kmh: null, temp_c: null, precip_mm: null,
+    weather_code: null, observed_at: null, source: 'test', station: null,
+  }
+  const arrow = () => document.querySelector<HTMLElement>('.tb-wind-arr')!.style.transform
+
+  it('keeps the map\'s last bearing once the Karte is gone', () => {
+    const camera = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
+    render(<WeatherBadge weather={WIND} camera={camera} />)
+    act(() => { setLiveBearing(90); camera.set({ ...camera.get(), bearing: 90 }) })
+    expect(arrow()).toBe('rotate(135deg)')
+    act(() => setLiveBearing(null))
+    expect(arrow()).toBe('rotate(135deg)')
   })
 })

@@ -10,6 +10,7 @@ import { useIsPhone } from '../lib/useIsPhone'
 import { useRailLabels } from '../lib/useDevicePrefs'
 import { BuildingCard } from './BuildingCard'
 import s from './BuildingFloat.module.css'
+import { readsStrip } from '../lib/laneVars'
 
 /**
  * The Gebäude-Steckbrief ON the surface (owner, 09.10.2026: «on the map directly, not in the
@@ -112,7 +113,7 @@ export function BuildingFloat({ info, autoOpen = false, onRead }: {
         {summary.measures > 0 && !open && <span className={s.count} aria-hidden>{summary.measures}</span>}
       </button>
       {open && (
-        <div className={s.pop} data-msg-lane="" role="dialog" aria-label={C.title}>
+        <div className={s.pop} ref={readsStrip} data-msg-lane="" role="dialog" aria-label={C.title}>
           <BuildingCard info={info} onClose={close} />
         </div>
       )}

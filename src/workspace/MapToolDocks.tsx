@@ -70,7 +70,6 @@ export interface MapToolDocksProps {
   layersHidden: boolean
   togglePanel: (name: 'layers') => void
   viewsApi: ViewsApi
-  view: { bearing: number; center: LngLat; zoom: number }
   readOnly: boolean
   isEl: boolean
   viewsOpen: boolean
@@ -104,7 +103,7 @@ export function MapToolDocks({
   setLineMode, draftActive, draftOpen, commitDraft, areaMode, setAreaMode, setTeamPick, placed, setFindTruppOpen,
   measure, pendingShape, setPendingShape, setRotStart, rotStart, tacticalLocked, createLine,
   createArea, replayActive, railLabels, slimMapTools, pick, panel, layersPreset, layersHidden, togglePanel, viewsApi,
-  view, readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
+  readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
   sym, setPaletteOpen, pickShape, teamPick, trupps, truppColors, placeTruppOnMap, placeGenericTeam,
 }: MapToolDocksProps) {
   // the armed tool's readout, the first tile of its dock (ToolDock · armed, lib/armedTool) – every
@@ -263,7 +262,7 @@ export function MapToolDocks({
           controls={
             <MapViewControls
               onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
-              bearing={view.bearing} views={viewsApi} readOnly={readOnly || isEl}
+              views={viewsApi} readOnly={readOnly || isEl}
               viewsOpen={viewsOpen && !(sharePick && shareParent === 'views')} onViewsOpenChange={toggleViews}
               coordsOn={coord.mode !== 'off'} onToggleCoords={coord.cycle}
               layersOn={panel === 'layers'} onToggleLayers={() => togglePanel('layers')}

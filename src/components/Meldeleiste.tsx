@@ -1,8 +1,9 @@
 import { ShellLoader } from './ShellLoader'
 import { Button } from './Button'
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
+import { readsDock, stripHeight, useReaderRef } from '../lib/laneVars'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { Menu } from '../lib/overlays'
@@ -44,7 +45,8 @@ import { getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung
 // and at 820 one row covered the page title. There, and only there, the strip shows the most
 // urgent row and a COUNT that opens the rest (08-toasts · `.az-tafel`). And every full page — not
 // only the Tafel (staging r4, W1: an alarm row over the Anwesenheit's tabs) — moves down by the
-// strip's height instead of being painted over; the strip publishes it as `--ml-h`.
+// strip's height instead of being painted over; the strip publishes it as `--ml-h` onto what
+// reads it (lib/laneVars).
 //
 // A message that has a PLACE stays out of here: ShiftConflictNotice sits inside the Zeitplan it
 // is about, CaptureUsageChip inside the capture surface. Both are uncoverable by construction —
@@ -62,19 +64,21 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   const rows = rankMeldungen(only ? items.filter(only) : items)
   const shown = rows.length > 0
   const [all, setAll] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  // the strip's height, for the surfaces that must stand BELOW it rather than under it (the Tafel)
+  // the strip reads the width of an armed tool's column (ToolDock · useRailLevel)
+  const [box, attachBox] = useReaderRef<HTMLDivElement>(readsDock)
+  // the strip's height, for what must stand BELOW it rather than under it (the pages, the toasts,
+  // the controls under the top bar …) – published onto those readers, never onto <html>
+  // (lib/laneVars: on <html> a Meldung arriving restyled the whole page, 29.11.2026)
   useLayoutEffect(() => {
     const el = box.current
-    const rootStyle = document.documentElement.style
-    if (!el) { rootStyle.removeProperty('--ml-h'); return }
-    const put = () => rootStyle.setProperty('--ml-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    if (!el) { stripHeight.set(null); return }
+    const put = () => stripHeight.set(`${Math.ceil(el.getBoundingClientRect().height)}px`)
     put()
-    if (typeof ResizeObserver === 'undefined') return () => rootStyle.removeProperty('--ml-h')
+    if (typeof ResizeObserver === 'undefined') return () => stripHeight.set(null)
     const ro = new ResizeObserver(put)
     ro.observe(el)
-    return () => { ro.disconnect(); rootStyle.removeProperty('--ml-h') }
-  }, [shown, host])
+    return () => { ro.disconnect(); stripHeight.set(null) }
+  }, [shown, host, box])
   if (rows.length === 0) return null
   // The ✕ column is held open only when a ✕ exists to hold it open FOR. Reserving it
   // unconditionally straightened the right edge but left every row of a strip that carries no
@@ -85,7 +89,7 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
     // ONE live region for the whole layer, and a polite one: the strip is persistent content that
     // stays until it is handled, not an event that flies past. Four assertive regions talking
     // over each other is what this replaces.
-    <div ref={box} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="status" aria-live="polite" aria-label={C.region}>
+    <div ref={attachBox} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="status" aria-live="polite" aria-label={C.region}>
       {rows.map((m) => (
         <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}`}>
           <Icon id={m.icon} className="ml-ic" />

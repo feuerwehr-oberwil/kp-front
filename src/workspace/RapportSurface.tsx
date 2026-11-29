@@ -16,7 +16,8 @@ import type { useMediaQueue } from '../lib/useMediaQueue'
 import type { useSymbols } from '../lib/useSymbols'
 import type { ReportMeta } from '../lib/workspace'
 import type { ReportSignature } from '../lib/reportSignature'
-import type { Person, TimelineEvent, Trupp, AttendanceState, MittelEntry, Entity, Drawing, PlanDocument, LayerDef, Incident, LngLat, BoardDoc, BuildingDoc, ReportAttachment, CaptionMode, ReactivateResult } from '../types'
+import type { Person, TimelineEvent, Trupp, AttendanceState, MittelEntry, Entity, Drawing, PlanDocument, LayerDef, Incident, MapCamera, BoardDoc, BuildingDoc, ReportAttachment, CaptionMode, ReactivateResult } from '../types'
+import { useLiveValue, type LiveValue } from '../lib/liveValue'
 import { ReportPreflight } from './lazySurfaces'
 import type { WorkspaceMode } from './types'
 
@@ -42,7 +43,8 @@ export interface RapportSurfaceProps {
   mapLayers: LayerDef[]
   sym: ReturnType<typeof useSymbols>
   incidentView: Incident
-  view: { bearing: number; center: LngLat; zoom: number }
+  /** where the Karte looks (IncidentWorkspace · camera): the Kroki's crop */
+  camera: LiveValue<MapCamera>
   symbolCaptions: CaptionMode
   board: BoardDoc
   effBuilding: BuildingDoc | null
@@ -82,12 +84,13 @@ export interface RapportSurfaceProps {
 export function RapportSurface({
   mode, guarded, incidentMeta, reportMeta, pickablePersonnel, presentIds, timeline, annotatedPlanCount,
   allTrupps, attendance, mittel, entities, drawings, media, azIntervalMin, azGraceSec, checklists,
-  planDocs, mapLayers, sym, incidentView, view, symbolCaptions, board, effBuilding, captureUsage,
+  planDocs, mapLayers, sym, incidentView, camera, symbolCaptions, board, effBuilding, captureUsage,
   attachments, canEditRapport, canSignRapport, onReactivateActive, addAttachments, captionAttachment, removeAttachment, canShareLink,
   running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
   setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
   confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport,
 }: RapportSurfaceProps) {
+  const view = useLiveValue(camera)
   return (
     <>
       {mode === 'rapport' && guarded('rapport', (

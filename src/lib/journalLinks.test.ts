@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { JournalLink } from './journalLinks'
-import { journalVocabulary, linkMarkup, linkParts, linkRanges, suggestNext } from './journalLinks'
+import { journalVocabulary, keepVocabulary, linkMarkup, linkParts, linkRanges, suggestNext } from './journalLinks'
 import { suggestLinks } from './journalEntry'
 import type { AttendanceState, Person, TimelineEvent, Trupp } from '../types'
 
@@ -673,5 +673,39 @@ describe('journal marks — a renumbered Trupp is linked by id, not by number', 
     const offered = suggestLinks('Trupp 1', vocab).filter((l) => l.kind === 'trupp')
     expect(offered.every((l) => !l.former)).toBe(true)
     expect(offered.map((l) => l.truppId)).not.toContain('moved')
+  })
+})
+
+// The needle list is prepared once per vocabulary array and subject (needlesFor): a row about one
+// Trupp must not leave its order behind for the next row about another, or none.
+describe('journal marks — one vocabulary, rows about different Trupps in turn', () => {
+  const trupps = [
+    { id: 'keeper', no: 1, name: 'Keller Andreas', members: [], status: 'angemeldet' },
+    { id: 'moved', no: 3, formerNos: [1], name: 'Meier Anna', members: [], status: 'angemeldet' },
+  ] as unknown as Trupp[]
+  const vocab = journalVocabulary([], {}, undefined, trupps)
+  const truppOf = (subjectId?: string) =>
+    linkParts('Trupp 1: Kontakt', vocab, { subjectId }).find((p) => p.kind === 'trupp')?.truppId
+
+  it('every row gets its own subject\'s marking, whatever row came before', () => {
+    expect([truppOf('moved'), truppOf(), truppOf('keeper'), truppOf('moved'), truppOf('a-person-id'), truppOf('moved')])
+      .toEqual(['moved', 'keeper', 'keeper', 'moved', 'keeper', 'moved'])
+  })
+})
+
+describe('keepVocabulary', () => {
+  const trupps = [{ id: 't1', no: 1, name: 'Keller Andreas', members: [], status: 'angemeldet', pressure: 300 }] as unknown as Trupp[]
+  const build = (ts: Trupp[]) => keepVocabulary(journalVocabulary([], {}, undefined, ts))
+
+  it('keeps the previous array when a Trupp changed but no word did (a Kontakt, a Druck)', () => {
+    const before = build(trupps)
+    expect(build([{ ...trupps[0], pressure: 240 } as Trupp])).toBe(before)
+  })
+
+  it('hands the new array on when a word changed', () => {
+    const before = build(trupps)
+    const after = build([{ ...trupps[0], no: 2 } as Trupp])
+    expect(after).not.toBe(before)
+    expect(after.some((l) => l.name.endsWith('2'))).toBe(true)
   })
 })

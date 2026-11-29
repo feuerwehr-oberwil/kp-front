@@ -45,7 +45,8 @@ import { useSymbols } from '../lib/useSymbols'
 import { positionOverride, withVehiclePosition, type VehicleOverrides, type VehiclePosition } from '../lib/useVehicleLayer'
 import type { ShareLinkKind } from '../lib/viewLink'
 import type { Doc } from '../lib/workspace'
-import type { CameraView, Drawing, Entity, LayerId, Incident, LineAttachment, LineEndpoint, LngLat, ShapeKind, TimelineEvent, Trupp, PlanDocument, NoteSize, MapTool } from '../types'
+import type { CameraView, Drawing, Entity, LayerId, Incident, LineAttachment, LineEndpoint, LngLat, MapCamera, ShapeKind, TimelineEvent, Trupp, PlanDocument, NoteSize, MapTool } from '../types'
+import type { LiveValue } from '../lib/liveValue'
 import type { OneShotRows, WorkspaceMode } from './types'
 import { useEffect, useMemo, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
@@ -99,7 +100,8 @@ export interface UseMapActionsInputs {
   liveIds: Set<string>
   resolvedMapDrawings: Drawing[]
   cameraViews: CameraView[]
-  view: { bearing: number; center: LngLat; zoom: number }
+  /** where the Karte looks (IncidentWorkspace · camera) – read when an Ansicht is saved */
+  camera: LiveValue<MapCamera>
   setLocateReq: Dispatch<SetStateAction<number>>
   incidentOpen: boolean
   share: ReturnType<typeof useShareMyPosition>
@@ -194,7 +196,7 @@ export function useMapActions({
   setSelectedDrawingId, setSelectedDrawIds, setSelectedEntityIds, setNotePanelId, setEditNoteId, panel,
   setPanel, tacticalLocked, pendingShape, rotStart, setRotStart, commit, placeLock, log, emit, pending, pendingLabel,
   revealLayer, sym, addRecent, noteDefaults, setNotePlacedId, setTeamPick, setDraft, settleDraft, lineMode, measure, mapRef,
-  incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, view, setLocateReq, incidentOpen,
+  incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, camera, setLocateReq, incidentOpen,
   share, setShareParent, setSharePick, setCameraViews, rememberOneShotRef, C_HIST, setViewsOpen,
   viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId,
   planDocs, mode, setMode, setActivePlanId,
@@ -365,7 +367,7 @@ export function useMapActions({
   // captures the live entities/drawings, which a stale memo would freeze.
   const viewsApi: ViewsApi = {
     list: cameraViews,
-    current: view,
+    camera,
     onGo: (v) => mapRef.current?.flyTo({ center: v.center, zoom: v.zoom, bearing: v.bearing, duration: motionDuration(600) }),
     // an animated turn back to north, like a map app's compass — at the saved views' pace, and
     // instant under reduced motion (MapLibre's own default is a fixed 1 s that ignores it)
@@ -411,7 +413,8 @@ export function useMapActions({
       // The time it was saved, not «Ansicht 3». A counter says nothing about which view it
       // is; the clock at least anchors it to what was happening then, and the list is in
       // save order anyway. Renaming stays one tap away for a view worth a real name.
-      const v: CameraView = { id: newId('v'), name: formatTime(new Date()), center: view.center, zoom: view.zoom, bearing: view.bearing }
+      const { center, zoom, bearing } = camera.get()
+      const v: CameraView = { id: newId('v'), name: formatTime(new Date()), center, zoom, bearing }
       setCameraViews((vs) => [...vs, v])
       // …and it comes back off the list with ↶, like everything else on the Karte. An Ansicht is
       // cheap to make and was impossible to unmake except by deleting it through a confirm.

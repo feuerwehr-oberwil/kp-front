@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { freshAlarmCandidate, needsIntakeReview, pickBootIncident, sameIncidentList, shouldReopenClosed, undoTakeReturn } from './incidentAlerts'
+import { freshAlarmCandidate, needsIntakeReview, pickBootIncident, sameForWorkspace, sameIncidentList, shouldReopenClosed, undoTakeReturn } from './incidentAlerts'
 import type { IncidentMeta } from './incidents'
 
 const NOW = new Date('2026-07-08T12:00:00Z').getTime()
@@ -215,6 +215,23 @@ describe('sameIncidentList', () => {
   it('a Trupp crossing into the alarm tier still counts as a change', () => {
     const a = inc({ id: 'a' })
     expect(sameIncidentList([a], [inc({ id: 'a', atemschutz_due: [{ id: 't', name: 'A', reason: 'contact' }] })])).toBe(false)
+  })
+})
+
+// Perf sweep 2 (29.11.2026): the open Einsatz's own save is no news to its workspace – anything else is
+describe('sameForWorkspace', () => {
+  const later = '2026-07-08T12:05:00Z'
+  it('ignores the open Einsatz\'s own save stamps', () => {
+    expect(sameForWorkspace([inc({ id: 'a' })], [inc({ id: 'a', updated_at: later, workspace_rev: 9 })], 'a')).toBe(true)
+  })
+
+  it('sees every other change: another row\'s save, its own QR count or alarm, a title', () => {
+    const a = inc({ id: 'a' }), b = inc({ id: 'b' })
+    expect(sameForWorkspace([a, b], [a, inc({ id: 'b', updated_at: later })], 'a')).toBe(false)
+    expect(sameForWorkspace([a], [inc({ id: 'a', updated_at: later, capture_writes: 1 })], 'a')).toBe(false)
+    expect(sameForWorkspace([a], [inc({ id: 'a', atemschutz_due: [{ id: 't', name: 'A', reason: 'contact' }] })], 'a')).toBe(false)
+    expect(sameForWorkspace([a], [inc({ id: 'a', title: 'Brand B3' })], 'a')).toBe(false)
+    expect(sameForWorkspace([a], [a, b], 'a')).toBe(false)
   })
 })
 

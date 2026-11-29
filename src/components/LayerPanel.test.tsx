@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { LayerPanel } from './LayerPanel'
+import { LayerPanel, type WeatherLayerRow } from './LayerPanel'
+import { liveValue } from '../lib/liveValue'
 import type { LayerDef } from '../types'
 import { appConfig } from '../config/appConfig'
 import { isTwinLayerId, twinPlanImageLayerId, type TwinLayerRow } from '../lib/georefTwins'
@@ -283,5 +284,30 @@ describe('LayerPanel · why «Standard» switches a row on', () => {
   it('says nothing without a category (the Karte home)', () => {
     render(<LayerPanel layers={[abwasser]} onToggle={noop} onOpacity={noop} />)
     expect(screen.queryByText(why)).toBeNull()
+  })
+})
+
+// review of #902: the radar's transparency is remembered at a gesture's end – Escape closing Ebenen
+// under the finger, or the page left mid-drag, ended no gesture: the map showed the new value, the
+// next Einsatz opened with the old one.
+describe('LayerPanel · the radar transparency', () => {
+  const radarRow = (saveOpacity: () => void): WeatherLayerRow => ({
+    id: 'wx-radar', group: 'Wetter', label: 'Niederschlag (Radar)', icon: 'wx-rain', visible: true,
+    attribution: '', legend: [], opacity: liveValue(75), saveOpacity,
+  })
+
+  it('is remembered when the panel goes mid-drag', () => {
+    const save = vi.fn()
+    const { unmount } = render(<LayerPanel layers={[]} onToggle={noop} onOpacity={noop} weather={radarRow(save)} />)
+    expect(save).not.toHaveBeenCalled()
+    unmount()
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('is remembered when the page is left mid-drag', () => {
+    const save = vi.fn()
+    render(<LayerPanel layers={[]} onToggle={noop} onOpacity={noop} weather={radarRow(save)} />)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(save).toHaveBeenCalledTimes(1)
   })
 })
