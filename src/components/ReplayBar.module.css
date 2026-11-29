@@ -60,7 +60,8 @@
   border-radius: var(--r-sm); color: var(--ink-dim); font-family: var(--mono); font-size: var(--fs-1); font-weight: var(--fw-bold); }
 @media (hover: hover) { .replay-skip:hover { background: var(--hover-strong); color: var(--ink); } }
 .replay-skip:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.replay-skip .i { width: 14px; height: 14px; }
+/* `.i` is the global sprite-icon class (lib/icons), so it must stay unhashed here */
+.replay-skip :global(.i) { width: 14px; height: 14px; }
 /* the gloved floor (UX sweep M12, 20.10.2026): the transport row reaches --tap under a finger –
    the speed Segmented beside it already is – and «Beenden» gets a --tap pad inside the banner's
    own padding, so the dark banner does not grow */
