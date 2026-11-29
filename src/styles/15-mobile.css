@@ -455,7 +455,7 @@
   /* …and while a Meldeleiste stands, one --float-gap under the strip, by its measured `--ml-h`:
      where a piece hung under the bar goes instead (owner, 26.11.2026 – no piece lies on an alert:
      the row under the bar, the Messen panel's top, the Plan's «in der Nähe» banner). */
-  :root:has(.ml) { --under-alert: calc(var(--msg-top) + var(--ml-h, 0px) + var(--float-gap)); }
+  :root:has(.ml) [data-ml-reader] { --under-alert: calc(var(--msg-top) + var(--ml-h, 0px) + var(--float-gap)); }
   .topbar { top: var(--bar-top); left: max(8px, env(safe-area-inset-left));
     right: max(8px, env(safe-area-inset-right)); max-width: none; gap: 8px; flex-wrap: nowrap; }
   .eaddr { display: none; }

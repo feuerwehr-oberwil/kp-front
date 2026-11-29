@@ -41,6 +41,7 @@ import type { SyncStatus } from '../lib/incidents'
 import { CLOCK_SKEW_WARN_MIN } from '../lib/syncAlert'
 import { truppOrderKey } from '../lib/useTruppActions'
 import s from './Atemschutz.module.css'
+import { readsStrip } from '../lib/laneVars'
 import { AuftragSheet, KanalSheet, PressureSheet, TruppSheet } from './TruppSheets'
 import { ClockVal, RowEnter, TruppCard, TruppRow, TruppTicking } from './TruppCard'
 import { tabState, tierMark } from './truppCardText'
@@ -1643,7 +1644,7 @@ export function AtemschutzView({
     <BoardClockContext value={boardClock}>
     {/* `az-tafel`: the global hook the Meldeleiste folds itself to one row for, and moves the
         Tafel below itself on (08-toasts · staging r3) */}
-    <div className={cx(s.surface, lite && s.surfaceLite, frozenAt != null && s.surfaceFrozen, 'az-tafel')} onPointerDownCapture={primeOnFirstTap}>
+    <div className={cx(s.surface, lite && s.surfaceLite, frozenAt != null && s.surfaceFrozen, 'az-tafel')} ref={readsStrip} onPointerDownCapture={primeOnFirstTap}>
       <header ref={headRef} className={cx(s.head, focusMode && s.headCompact)}>
         <div className={cx(s.headTitles, focusMode && s.headTitlesCompact)}>
           {focusMode ? (

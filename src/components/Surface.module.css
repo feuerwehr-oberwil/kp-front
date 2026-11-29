@@ -51,8 +51,9 @@
    ⚠️ `--ml-push`: a page stands BELOW the Meldeleiste, never under it (staging r4, W1). At 820 an
    Atemschutz alarm row lay over the Anwesenheit's tabs, and a tap on «Zeitplan» landed on its
    «Zum Trupp»; the lifecycle row lay over the Rapport's «Einsatzrapport (PDF)». The strip
-   publishes its height (Meldeleiste · `--ml-h`) and 08-toasts turns it into this push while a
-   strip stands; with none it is 0 and every page sits where it always did.
+   publishes its height onto the shell (Meldeleiste · `--ml-h`, lib/laneVars: every shell wears
+   `readsStrip`) and 08-toasts turns it into this push while a strip stands; with none it is 0
+   and every page sits where it always did.
    ⚠️ `+ --vv-foot` at the bottom (30.09.2026): with a keyboard up the page ends ON it — the
    bottom of the band the screen still shows (lib/useViewportPan); 0 without one. */
 :where(.shell) {

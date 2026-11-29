@@ -200,11 +200,15 @@ import { useLifecycleElsewhere } from './workspace/useLifecycleElsewhere'
 import { usePresentation } from './workspace/usePresentation'
 import { isFollower } from './lib/presentation'
 import { MapRings, PresentationPill } from './components/Presentation'
+import { joinRefs, readsStrip } from './lib/laneVars'
 
 /** How long an edit has to sit still before it earns a Verlauf row. Long enough that a sentence
  *  being typed is ONE edit, short enough that reading the Verlauf a moment later already shows
  *  it. Shared by the Rapportangaben logger and the Kroki symbol-edit logger — both write on
  *  every keystroke, and both would otherwise produce one row per character. */
+/** the Atemschutz-Link's shell: the Meldeleiste's host, and it pads for the strip's height
+ *  (08-toasts · .as-link-shell, lib/laneVars) */
+const linkShellRef = joinRefs(registerMeldeleisteHost, readsStrip)
 const META_LOG_SETTLE_MS = 4000
 
 /** Is the caret in a free-text Rapportangabe right now? Read off the `[data-sync]` markers the
@@ -3184,7 +3188,7 @@ export function IncidentWorkspace({
    * Toasts + confirms are already mounted app-wide (App · Overlays), the icon sprite is not. */
   if (asLink) {
     return (
-      <div className="app as-link-shell" ref={registerMeldeleisteHost}>
+      <div className="app as-link-shell" ref={linkShellRef}>
         <IconSprite />
         {/* ⚠️ Same tab-lock message as the full layout, WITHOUT its editor gate: an Atemschutz-
             Link session is role 'viewer' but genuinely writes, so losing the lock to another tab

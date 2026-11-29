@@ -219,8 +219,9 @@ for (const device of [
       const strip = page.locator('.ml')
       await expect(strip.getByText(/^Atemschutz überfällig – Schönenberger/)).toBeVisible()
       await expect(strip.getByText(/Notfall/).first()).toBeAttached()
-      // the row under the bar is laid out once the strip's height is published (`--ml-h`)
-      await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--ml-h'))).toMatch(/px$/)
+      // the row under the bar is laid out once the strip's height is published (`--ml-h`, onto
+      // each reader – lib/laneVars; the toaster is always one)
+      await expect.poll(() => page.evaluate(() => document.querySelector<HTMLElement>('.toaster')?.style.getPropertyValue('--ml-h') ?? '')).toMatch(/px$/)
       await expect.poll(() => coveringControls(page), 'no map control lies on the alert').toEqual([])
       await expect.poll(() => unreachable(page), 'every top-edge control stays reachable').toEqual([])
     })

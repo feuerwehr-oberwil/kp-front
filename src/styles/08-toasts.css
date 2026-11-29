@@ -214,7 +214,7 @@
    row and folds the others into a count that opens them.
    ⚠️ And EVERY full page stands below the strip, not only the Tafel (staging r4, W1: the alarm
    row over the Anwesenheit's tabs turned a tap on «Zeitplan» into «Zum Trupp»). The strip
-   publishes its height as `--ml-h` (Meldeleiste · useLayoutEffect); `--ml-push` is how far the
+   publishes its height as `--ml-h` onto what reads it (Meldeleiste, lib/laneVars); `--ml-push` is how far the
    shared shell moves down for it (Surface.module.css), measured so the page's top edge lands 8px
    under the strip's bottom edge: the strip hangs at 92px (72px on a phone), the shell at 88px
    (78px). The Karte and the plans are not pages — the strip floats over the map there, as ever. */
@@ -224,9 +224,18 @@
   font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim); text-align: left; cursor: pointer; }
 :root:has(.az-tafel) .ml:not(.ml-all) .ml-row ~ .ml-row { display: none; }
 :root:has(.az-tafel) .ml { max-height: min(40dvh, 320px); }
-:root:has(.ml):not(:has(.as-link-shell)) { --ml-push: calc(var(--ml-h, 0px) + 12px + env(safe-area-inset-top)); }
+/* ⚠️ Declared on each READER of the strip's height (`[data-ml-reader]`, lib/laneVars), where the
+   strip writes `--ml-h` – never on :root. A value changed on :root restyles the whole page, and the
+   strip's height changes with every Meldung that comes or goes (KP phone, 29.11.2026: 419–437
+   elements, ~30 ms at CPU ÷4). Registered NOT inherited, so a reader that is the page itself (the
+   shell) restyles alone, not its whole subtree. `--dock-w` likewise (ToolDock, below). */
+@property --ml-h { syntax: '*'; inherits: false; }
+@property --ml-push { syntax: '*'; inherits: false; }
+@property --under-alert { syntax: '*'; inherits: false; }
+@property --dock-w { syntax: '*'; inherits: false; }
+:root:has(.ml):not(:has(.as-link-shell)) [data-ml-reader] { --ml-push: calc(var(--ml-h, 0px) + 12px + env(safe-area-inset-top)); }
 @media (--phone) {
-  :root:has(.ml):not(:has(.as-link-shell)) { --ml-push: calc(var(--ml-h, 0px) + 2px); }
+  :root:has(.ml):not(:has(.as-link-shell)) [data-ml-reader] { --ml-push: calc(var(--ml-h, 0px) + 2px); }
 }
 /* The handed-over Tafel has no top bar: the strip stands at the top of the screen and the shell's
    column starts under it. */

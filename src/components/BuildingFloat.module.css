@@ -37,7 +37,7 @@
    chip (.phone-wx, --z-map-util) lay over its ✕. While the card is open the ROW stands at
    --z-map-card, under the Meldeleiste and the bars. Its height is the room between its foot and
    `--pop-top` – where the Meldeleiste starts under the top bar, or one gap under the strip while
-   it stands (`--ml-h`) – so a long card scrolls inside itself (its ✕ pinned, BuildingCard · dock)
+   it stands (`--ml-h`, on the card itself – lib/laneVars) – so a long card scrolls inside itself (its ✕ pinned, BuildingCard · dock)
    instead of running under the strip, the bar or off the screen. */
 :global(.wb-botleft):has(> .anchor > .pop) { z-index: var(--z-map-card); }
 .pop { --pop-top: calc(92px + env(safe-area-inset-top));

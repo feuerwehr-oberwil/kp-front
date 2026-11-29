@@ -140,7 +140,7 @@
   background: var(--ink-8); color: var(--ink-dim); display: grid; place-items: center; }
 .wb-nearby-x .i { width: 16px; height: 16px; }
 /* …and one --float-gap under the Meldeleiste while one stands: the strip hangs in the same band
-   (08-toasts · .ml) and publishes its height as `--ml-h` */
+   (08-toasts · .ml) and publishes its height as `--ml-h` onto the banner itself (lib/laneVars) */
 :root:has(.ml) .wb-nearby-banner { top: calc(var(--rail-top) + var(--ml-h, 0px) + var(--float-gap)); }
 /* …and it steps aside while an object's detail panel stands beside the rail (`.ctx`, the tablet's
    and the laptop's): the panel owns that band, and at 820px it lay over both actions. The amber

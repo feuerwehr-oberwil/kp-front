@@ -17,6 +17,7 @@ import { useLateText } from '../lib/useLateText'
 import { HoldChargeRing, HoldTargets } from './HoldTargets'
 import { useHeadFit } from '../lib/useHeadFit'
 import { parseWeatherTime } from '../lib/weatherTime'
+import { readsStrip, useReaderRef } from '../lib/laneVars'
 
 /* ── Weather helpers ───────────────────────────────────────────────────────────────────────────
  * The wind/condition maths, kept beside its only reader. It used to live in a `WindBadge`
@@ -201,7 +202,8 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
   const barRef = useRef<HTMLDivElement>(null)
   // the GPS caveat chip is shorter than the bar's 44px controls, so BAR_POP_OFFSET (which assumes
   // a control filling the bar) left its popover on the bar's edge: measure the bar instead
-  const gpsRef = useRef<HTMLButtonElement>(null)
+  // the chip stands under the Meldeleiste on a phone (15-mobile · --under-alert): it reads its height
+  const [gpsRef, attachGps] = useReaderRef<HTMLButtonElement>(readsStrip)
   const underBar = () => {
     const bar = barRef.current?.getBoundingClientRect(), chip = gpsRef.current?.getBoundingClientRect()
     return bar && chip ? bar.bottom - chip.bottom + OVERLAY_GAP : BAR_POP_OFFSET
@@ -321,7 +323,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
         )}
         {/* wrapped in a stable class so the phone rule can lift it out of the bar — see
             .tb-share in app.css. The bar's four 44px actions do not fit a 390px screen. */}
-        {shareSlot && <span className="tb-share">{shareSlot}</span>}
+        {shareSlot && <span className="tb-share" ref={readsStrip}>{shareSlot}</span>}
         {hasWind && <WeatherBadge weather={weather!} onOpenMeteo={onOpenWeather} bearing={bearing} />}
         {/* GPS feed chip. The Fahrzeuge deliberately stay on the map when the feed dies —
             letting them disappear would read as «abgerückt» rather than as «Feed weg». That
@@ -337,7 +339,7 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
           <Popover side="bottom" align="start" popupClassName="tb-gps-pop" ariaLabel={appConfig.copy.topBar.gpsFrozen} zIndex={201}
             sideOffset={isPhone ? undefined : underBar}
             trigger={
-              <button type="button" className="tb-gps" ref={gpsRef}>
+              <button type="button" className="tb-gps" ref={attachGps}>
                 {/* the app's own position glyph — a speedometer (`gauge`) named nothing about a
                     silent position feed. The amber pill carries the caveat; the icon says WHAT. */}
                 <Icon id="locate" />
