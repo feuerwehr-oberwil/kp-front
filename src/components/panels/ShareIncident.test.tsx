@@ -124,7 +124,9 @@ describe('clipboard feedback belongs to the latest press on the displayed link',
 
   async function open() {
     render(<ShareIncident incidentId="i1" />)
-    await screen.findByText(/\/l\/view$/)
+    // the links load a frame after the mount (lib/idle · afterPaint); a loaded CI runner took
+    // longer than findBy's default second for that (29.11.2026)
+    await screen.findByText(/\/l\/view$/, undefined, { timeout: 3000 })
   }
   const button = () => screen.getByRole('button', { name: C.shareCopy })
   function holdNextWrite() {
