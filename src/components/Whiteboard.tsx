@@ -150,6 +150,7 @@ import { isDemoMode } from '../lib/deploymentConfig'
 import { BUNDLED_TEMPLATES, warmBoardTemplates } from '../lib/boardTemplates'
 import type { MiniKarteProps } from './MiniKarte'
 import { answerZielPick, zielPicking } from '../lib/zielPick'
+import { readsStripAndDock } from '../lib/laneVars'
 
 const COLORS = appConfig.drawing.colors
 /** height of the strip a folded-away storey leaves behind (board px, matches 09-whiteboard.css) */
@@ -2345,7 +2346,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const bannerKey = objectNearby && incidentId ? nearbyBannerKey(incidentId, objectNearby.objectId) : null
   const [bannerGone, setBannerGone] = useState<string | null>(null)
   const nearbyBanner = bannerKey && nearbyDist && !objectChipHidden && bannerGone !== bannerKey && !nearbyBannerDismissed(bannerKey) ? (
-    <div className="wb-nearby-banner" role="status">
+    <div className="wb-nearby-banner" ref={readsStripAndDock} role="status">
       <Icon id="warn" />
       <span className="wb-nearby-text">
         <b>{appConfig.copy.whiteboard.nearbyBannerTitle}</b>{' '}

@@ -36,6 +36,7 @@ import { ZeitplanView } from './ZeitplanView'
 import { BandGrid } from './BandGrid'
 import { AnrueckendBlock } from './AnrueckendBlock'
 import s from './Anwesenheit.module.css'
+import { readsStrip } from '../lib/laneVars'
 import c from './SurfaceControls.module.css'
 import { FilterStrip } from './FilterStrip'
 import { ClosedStrip } from './ClosedStrip'
@@ -924,7 +925,7 @@ export function AnwesenheitView({
   ].join('|'))
 
   return (
-    <div className={s.surface}>
+    <div className={s.surface} ref={readsStrip}>
       <header ref={headRef} className={s.head}>
         {/* the way back where a page's way up stands – before the title, never over the list */}
         {onBackToRapport && (

@@ -115,6 +115,7 @@ import { tagText, useTagPlacement } from './useKarteTags'
 import { NoBasemapMeldung } from '../NoBasemapMeldung'
 import { UpdateBanner } from '../UpdateBanner'
 import s from './Karte.module.css'
+import { readsStrip } from '../../lib/laneVars'
 
 const NO_HYDRANTS: NamedPoint[] = []
 /** `surface` while the Checkliste is shown (a document id never looks like this) */
@@ -675,7 +676,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             beside the rail, above the phone's bar, below the Meldeleiste and the keyboard); the
             library fills it. The map stays mounted behind, for the way back. */}
         {onLibrary && (
-          <div className={cx(s.library, phone && live && s.belowStrip)} data-karte-library-surface="">
+          <div className={cx(s.library, phone && live && s.belowStrip)} ref={readsStrip} data-karte-library-surface="">
             <ChecklistLibrary query={libQuery} />
           </div>
         )}

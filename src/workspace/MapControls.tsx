@@ -28,6 +28,7 @@ import { undergroundLayerDef } from '../lib/underground'
 import type { LayerPreset } from '../lib/layerPreset'
 import type { RailLabels } from '../lib/prefs'
 import type { KarteWeather } from './useKarteWeather'
+import { readsStrip } from '../lib/laneVars'
 
 export interface MapControlsProps {
   mapUI: boolean
@@ -127,7 +128,7 @@ export function MapControls({
               floated here again for one day (18.09.) and came back down — above the bar its menu
               opened half a screen away from the thumb that asked for it. */}
           {isPhone && displayWeather?.wind_dir_deg != null && (
-            <div className="phone-wx">
+            <div className="phone-wx" ref={readsStrip}>
               <WeatherBadge weather={displayWeather} onOpenMeteo={openWeatherDetails} camera={camera} floating />
             </div>
           )}

@@ -22,6 +22,7 @@ import { fillTemplate } from '../lib/format'
 import { useMediaQuery } from '../lib/useIsPhone'
 import { onChecklistShow, readPicked, writePicked, type ChecklistSel } from '../lib/checklistPick'
 import s from './Checklists.module.css'
+import { readsStrip } from '../lib/laneVars'
 
 const EMPTY_STATE: TemplateState = { ticks: {}, activeBranch: {} }
 
@@ -182,7 +183,7 @@ export function ChecklistsView({
 
   if (ready && !templates.length) {
     return (
-      <div className={s['cl-surface']}>
+      <div className={s['cl-surface']} ref={readsStrip}>
         <EmptyState className="empty-fill" icon="check" title={CL.none} />
       </div>
     )
@@ -192,7 +193,7 @@ export function ChecklistsView({
   const activeProgress = activeTemplate ? templateProgress(activeTemplate, checklists[activeTemplate.id] ?? EMPTY_STATE) : null
 
   return (
-    <div className={s['cl-surface']}>
+    <div className={s['cl-surface']} ref={readsStrip}>
       {railNarrow && !railOpen ? (
         <button className={s['cl-rail-toggle']} onClick={() => setRailOpen(true)} aria-expanded={false} aria-label={CL.showList}>
           {/* what is open, in the rail's own glyph — not a 🔍 (05.10.2026, owner: «remove the search

@@ -1,10 +1,11 @@
-import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { Fragment, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { DockInfo } from './DockInfo'
 import { useIsPhone } from '../lib/useIsPhone'
 import { useRailLabels } from '../lib/useDevicePrefs'
 import type { ArmedReadout } from '../lib/armedTool'
+import { dockWidth } from '../lib/laneVars'
 
 /**
  * One declarative description of every control that can sit in a tool dock. The Lage map and the
@@ -104,10 +105,10 @@ export function ToolDock({ groups, armed = null }: { groups: DockItem[][]; armed
   const visible = groups.map((g) => g.filter((item) => !isClose(item) && !isStanding(item))).filter((g) => g.length)
   const ref = useRef<HTMLDivElement>(null)
   const phone = useIsPhone()
-  const level = useRailLevel(ref, !phone)
+  useRailLevel(ref, !phone)
   const worded = useRailLabels() === 'short'
   return (
-    <div ref={ref} className={`wb-dock wb-dock-map${worded ? ' wb-dock-worded' : ''}`} style={level}>
+    <div ref={ref} className={`wb-dock wb-dock-map${worded ? ' wb-dock-worded' : ''}`}>
       {armed && <ArmedTile armed={armed} worded={worded} />}
       {visible.map((g, gi) => (
         <Fragment key={gi}>
@@ -134,32 +135,43 @@ export function ToolDock({ groups, armed = null }: { groups: DockItem[][]; armed
  *  mounted at a time – the Karte's and a Plan's never stand together.
  *  …and the message lane keeps clear of the column: at the rail's top it stands in the lane's
  *  band, and a Meldeleiste lay on its first tile (same feedback). Its measured width goes out as
- *  `--dock-w` while it stands; the stylesheet adds its inset (`--vrail-w` + 26px, `.wb-dock-map`),
- *  so the lane tracks an expanded rail, and ends 24px left of it (08-toasts · «an armed tool's
- *  column»). Released on unmount. */
-function useRailLevel(ref: RefObject<HTMLDivElement | null>, on: boolean): CSSProperties | undefined {
-  const [level, setLevel] = useState<CSSProperties>()
+ *  `--dock-w` while it stands, onto the lane's pieces (lib/laneVars · dockWidth); the stylesheet
+ *  adds its inset (`--vrail-w` + 26px, `.wb-dock-map`), so the lane tracks an expanded rail, and
+ *  ends 24px left of it (08-toasts · «an armed tool's column»). Released on unmount. */
+function useRailLevel(ref: RefObject<HTMLDivElement | null>, on: boolean) {
   useLayoutEffect(() => {
     const dock = ref.current
     const rail = on ? document.querySelector<HTMLElement>('aside.vrail') : null
-    if (!dock || !rail) { setLevel(undefined); return }
+    if (!dock || !rail) return
+    // ⚠️ Written on the dock itself, not through state: a state set here rendered the dock a
+    // second time before the first frame of every tool arm (perf sweep 2, 29.11.2026). Only what
+    // changed is written – an unchanged value still restyles the dock.
+    const put = (name: 'top' | 'transform' | 'max-height', value: string) => {
+      if (dock.style.getPropertyValue(name) !== value) dock.style.setProperty(name, value)
+    }
     const read = () => {
       const host = (dock.offsetParent as HTMLElement | null)?.getBoundingClientRect().top ?? 0
       const top = rail.getBoundingClientRect().top
       const bar = document.querySelector('.view-bar')?.getBoundingClientRect()
       const foot = bar?.height ? bar.top - 8 : window.innerHeight - 16
-      setLevel({ top: top - host, transform: 'none', maxHeight: foot - top })
+      put('top', `${top - host}px`)
+      put('transform', 'none')
+      put('max-height', `${foot - top}px`)
     }
     read()
     const ro = new ResizeObserver(read)
     ro.observe(rail)
     window.addEventListener('resize', read)
-    const root = document.documentElement
-    const width = () => root.style.setProperty('--dock-w', `${dock.offsetWidth}px`)
+    // the width goes onto the lane's pieces, never onto <html> (lib/laneVars: there every tool
+    // armed or put away restyled the whole page, 556 / 523 elements on a tablet at CPU ÷4)
+    const width = () => dockWidth.set(`${dock.offsetWidth}px`)
     width()
     const wo = new ResizeObserver(width)
     wo.observe(dock)
-    return () => { ro.disconnect(); wo.disconnect(); window.removeEventListener('resize', read); root.style.removeProperty('--dock-w') }
+    return () => {
+      ro.disconnect(); wo.disconnect(); window.removeEventListener('resize', read)
+      dockWidth.set(null)
+      for (const name of ['top', 'transform', 'max-height']) dock.style.removeProperty(name)
+    }
   }, [ref, on])
-  return level
 }

@@ -25,6 +25,7 @@ import {
 } from '../lib/mittel'
 import { CaptureUsageChip, type CaptureUsage } from './CaptureUsageChip'
 import s from './Mittel.module.css'
+import { readsStrip } from '../lib/laneVars'
 import { useIsPhone } from '../lib/useIsPhone'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import c from './SurfaceControls.module.css'
@@ -293,7 +294,7 @@ export function MittelView({ entries, canEdit, onSave, captureUsage, placedSymbo
     <>
       {/* opaque backdrop so the Mittel surface reads as its own screen, not a card over the map */}
       <div className={s.backdrop} aria-hidden />
-      <div className={s.surface}>
+      <div className={s.surface} ref={readsStrip}>
       <header ref={headRef} className={s.head}>
         <div className={s.headTitles}>
           <h2>{M.title}</h2>

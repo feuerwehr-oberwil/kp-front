@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act, render, screen, cleanup, fireEvent, within } from '@testing-library/react'
 import { getMeldeleisteHost, registerMeldeleisteHost } from '../lib/meldeleisteHost'
+import { readsStrip } from '../lib/laneVars'
 import { readFileSync } from 'node:fs'
 import { Meldeleiste } from './Meldeleiste'
 import { useMeldung } from '../lib/useMeldung'
@@ -190,11 +191,17 @@ describe('the count the Tafel folds the rest into', () => {
   })
 
   it('is not there for a single row, and the strip publishes its height while it stands', () => {
+    // onto what reads it (lib/laneVars) – never onto <html>, where it restyled the whole page
+    const page = document.createElement('div')
+    document.body.appendChild(page)
+    const off = readsStrip(page)
     const { unmount } = render(<Host items={[alarm]} />)
     expect(document.querySelector('.ml-more')).toBeNull()
-    expect(document.documentElement.style.getPropertyValue('--ml-h')).toMatch(/px$/)
-    unmount()
+    expect(page.style.getPropertyValue('--ml-h')).toMatch(/px$/)
     expect(document.documentElement.style.getPropertyValue('--ml-h')).toBe('')
+    unmount()
+    expect(page.style.getPropertyValue('--ml-h')).toBe('')
+    off?.(); page.remove()
   })
 })
 

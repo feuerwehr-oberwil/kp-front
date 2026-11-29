@@ -29,6 +29,7 @@ import { rowPhotos } from '../lib/verlauf'
 import { reportBeforeNachtrag } from '../lib/reportNachtrag'
 // the geometry every full surface stands in — the Rapport is the fifth of them
 import surface from './Surface.module.css'
+import { readsStrip } from '../lib/laneVars'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import { KrokiFramingPanel } from './KrokiFramingPanel'
 import { ShareIncident } from './panels/ShareIncident'
@@ -1140,7 +1141,7 @@ export function ReportPreflight({
           this surface is where somebody sits and writes. */}
       <div className="rp-backdrop" aria-hidden />
       {/* `pageGrid`: the Trupps page's inset and gap (Surface.module.css · THE PAGE GRID) */}
-      <div className={cx('report-preflight report-preflight-surface', surface.shell, surface.pageGrid)}>
+      <div className={cx('report-preflight report-preflight-surface', surface.shell, surface.pageGrid)} ref={readsStrip}>
         {/* The same head every other surface wears (Anwesenheit, Mittel): a title, and under it
             one line of what is actually recorded. It carried a bare title and an ✕ — dialog
             chrome, which is what a page inherits when it used to be a sheet. No ✕ either: a

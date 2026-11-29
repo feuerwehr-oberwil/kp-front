@@ -1168,7 +1168,8 @@ describe('KarteApp', () => {
   it('on a phone: closing the sheet eases the camera back to where it was, unless the user moved it', async () => {
     rec.phone = true
     let cam = { center: { lng: 7.56, lat: 47.52 }, zoom: 15.5, padding: { top: 0, bottom: 0, left: 0, right: 0 } }
-    const handlers: Record<string, (e: unknown) => void> = {}
+    // every listener per event, as MapLibre keeps them (the tag pass listens to `movestart` too)
+    const handlers: Record<string, ((e: unknown) => void)[]> = {}
     const easeTo = vi.fn((o: { center?: LngLat; zoom?: number; padding?: typeof cam.padding }) => {
       cam = { center: o.center ? { lng: o.center[0], lat: o.center[1] } : cam.center, zoom: o.zoom ?? cam.zoom, padding: o.padding ?? cam.padding }
     })
@@ -1177,7 +1178,7 @@ describe('KarteApp', () => {
       unproject: () => ({ lng: 7.56, lat: 47.52 }), project: () => ({ x: 200, y: 700 }), getBounds: () => ({ getWest: () => 7.5, getSouth: () => 47.5, getEast: () => 7.6, getNorth: () => 47.6 }),
       easeTo, jumpTo: () => {}, fitBounds: () => {},
     }
-    rec.fakeMap = { ...map, getMap: () => ({ on: (ev: string, h: (e: unknown) => void) => { handlers[ev] = h } }) }
+    rec.fakeMap = { ...map, getMap: () => ({ on: (ev: string, h: (e: unknown) => void) => { (handlers[ev] ??= []).push(h) }, off: () => {} }) }
     mount()
     await screen.findByRole('button', { name: /Schloss Musterdorf/ })
     act(() => (lastMap() as unknown as { onSettled: () => void }).onSettled())
@@ -1197,7 +1198,7 @@ describe('KarteApp', () => {
     // the user pans while the sheet is open: closing leaves the map where they put it
     fireEvent.click(screen.getByRole('button', { name: /Schloss Musterdorf/ }))
     sheet = await screen.findByRole('region', { name: 'Karte & Objekte' })
-    act(() => handlers.movestart({ originalEvent: new Event('touchstart') }))
+    act(() => (handlers.movestart ?? []).forEach((h) => h({ originalEvent: new Event('touchstart') })))
     const calls = easeTo.mock.calls.length
     const closeAgain = within(sheet).getAllByRole('button', { name: appConfig.copy.closeDialog })
     fireEvent.click(closeAgain[closeAgain.length - 1])
