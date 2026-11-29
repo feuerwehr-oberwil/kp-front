@@ -23,6 +23,7 @@ import { newId } from '../lib/ids'
 import { Palette } from './Palette'
 import { FloorPage } from './FloorPage'
 import { usePlanPaperMm } from './usePlanPaper'
+import { usePruneSelection } from '../lib/pruneSelection'
 import { paperMaxScale, type PageSize } from '../lib/planTiles'
 import { prefetchPlanTiles } from '../lib/planTilePrefetch'
 import { PdfViewport } from './PdfViewport'
@@ -562,6 +563,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // (lib/georefTwins · `drawing:<id>` / `content:<id>`). The bar's writers fold each one back
   // through the fit and write the ONE source object on the Karte.
   const [editId, setEditId] = useState<string | null>(null)
+  // After ↶, ↷ or a merge from another device the selection stays while its object is on the
+  // sheet, and what went drops out (lib/pruneSelection – the Lage's rule too, useMapActions).
+  usePruneSelection(annos, { one: selId, setOne: setSelIdRaw, many: selIds, setMany: setSelIds })
   // which note has its detail panel open. Since 29.08. TAPPING a note opens it (chipDown) —
   // the same grammar as a symbol, unified across Karte and Plan. Still separate from selId:
   // a freshly PLACED note goes straight into typing (editId) and must not mount the panel

@@ -24,7 +24,7 @@ const onObject = (id: string): LineAttachment => ({ target: { kind: 'object', id
 
 // The inputs the delete paths read, over a live doc the commit stub applies to; every other
 // input is an inert stub (the hook's mount effects only read refs and flags).
-function makeDeps(entities: Entity[], drawings: Drawing[]) {
+function makeDeps(entities: Entity[], drawings: Drawing[], over: Partial<UseMapActionsInputs> = {}) {
   let doc = { entities, drawings } as unknown as Doc
   const given = {
     entities, drawings, doc, tacticalLocked: false, liveIds: new Set<string>(), selectedId: null, editNoteId: null,
@@ -35,7 +35,8 @@ function makeDeps(entities: Entity[], drawings: Drawing[]) {
     // the ↶ caption a removal lays (the delete rule names its step there, never in a toast)
     stepLabelRef: { current: null as string | null },
   } satisfies Partial<UseMapActionsInputs>
-  const deps = new Proxy(given, {
+  // `over` replaces an input for one test (the selection and its setters)
+  const deps = new Proxy({ ...given, ...over }, {
     get: (t, k) => (k in t ? t[k as keyof typeof t] : (k === 'then' ? undefined : vi.fn())),
   }) as unknown as UseMapActionsInputs
   return { deps, given, live: () => doc }
@@ -165,6 +166,57 @@ describe('delete — the joined-lines card', () => {
     expect(live()).toMatchObject({ entities: [], drawings: [] })
     expect(given.stepLabelRef.current).toBe('3 Objekte und 2 Leitungen entfernt')
     expect(ui.toast).not.toHaveBeenCalled()
+  })
+})
+
+// UX sweep 29.11.2026 (select.1 + 2): ↶ took the selected copy away, the Karte kept the selection,
+// and Delete then wrote «Objekt entfernt» about nothing into the append-only Verlauf
+describe('the selection over a changed doc', () => {
+  it('deleteEntity on a symbol that is gone writes no row, no event, no step', async () => {
+    const { deps, given } = makeDeps([ent('a', [1, 1])], [], { selectedId: 'copy' })
+    const { result } = renderHook(() => useMapActions(deps))
+    let went: boolean | undefined
+    await act(async () => { went = await result.current.deleteEntity('copy') })
+    expect(went).toBe(false)
+    expect(given.commit).not.toHaveBeenCalled()
+    expect(given.emit).not.toHaveBeenCalled()
+    expect(given.log).not.toHaveBeenCalled()
+  })
+
+  it('deleteGroup removes only the members that are still there', async () => {
+    const { deps, given, live } = makeDeps([ent('a', [1, 1])], [leitung({ id: 'h' })])
+    const { result } = renderHook(() => useMapActions(deps))
+    await act(async () => { await result.current.deleteGroup(['h', 'gone-line'], ['a', 'gone']) })
+    expect(live()).toMatchObject({ entities: [], drawings: [] })
+    expect(given.emit.mock.calls.map(([op, p]) => `${op} ${(p as { id: string }).id}`)).toEqual(['draw.delete h', 'entity.delete a'])
+  })
+
+  it('deleteGroup over a group that is all gone writes nothing', async () => {
+    const { deps, given } = makeDeps([ent('a', [1, 1])], [])
+    const { result } = renderHook(() => useMapActions(deps))
+    await act(async () => { await result.current.deleteGroup(['gone-line'], ['gone']) })
+    expect(given.commit).not.toHaveBeenCalled()
+    expect(given.emit).not.toHaveBeenCalled()
+    expect(given.log).not.toHaveBeenCalled()
+  })
+
+  it('keeps every selected id whose object exists and drops the ones that went', () => {
+    let sel = { id: 'a' as string | null, drawing: 'h' as string | null, ents: ['a', 'b'], draws: ['h', 'k'] }
+    const setter = <K extends keyof typeof sel>(k: K) => (u: SetStateAction<(typeof sel)[K]>) => {
+      sel = { ...sel, [k]: typeof u === 'function' ? (u as (v: (typeof sel)[K]) => (typeof sel)[K])(sel[k]) : u }
+    }
+    const setters = {
+      setSelectedId: setter('id'), setSelectedDrawingId: setter('drawing'),
+      setSelectedEntityIds: setter('ents'), setSelectedDrawIds: setter('draws'),
+    } as Partial<UseMapActionsInputs>
+    const deps = (entities: Entity[], drawings: Drawing[]) => makeDeps(entities, drawings, {
+      ...setters, selectedId: sel.id, selectedDrawingId: sel.drawing, selectedEntityIds: sel.ents, selectedDrawIds: sel.draws,
+    }).deps
+    const { rerender } = renderHook((d) => useMapActions(d), { initialProps: deps([ent('a', [1, 1]), ent('b', [2, 2])], [leitung({ id: 'h' }), leitung({ id: 'k' })]) })
+    expect(sel).toEqual({ id: 'a', drawing: 'h', ents: ['a', 'b'], draws: ['h', 'k'] })
+    // ↶ (or a merge) takes «b» and the line «h» away
+    rerender(deps([ent('a', [1, 1])], [leitung({ id: 'k' })]))
+    expect(sel).toEqual({ id: 'a', drawing: null, ents: ['a'], draws: ['k'] })
   })
 })
 

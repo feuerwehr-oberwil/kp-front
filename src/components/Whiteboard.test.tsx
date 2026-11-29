@@ -2718,3 +2718,52 @@ describe('the relationship halo on the Plan', () => {
     expect(container.querySelectorAll('.wb-resource.network .network-halo')).toHaveLength(1)
   })
 })
+
+// UX sweep 29.11.2026 – one selection rule with the Lage: a doc change keeps the selection while
+// its object exists (lib/pruneSelection)
+describe('the Plan selection, by the Lage rule', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  const brand: BoardAnno = { id: 's1', kind: 'symbol', x: 0.5, y: 0.5, floor: 0, symbol: 'brand', label: 'Brand' }
+  const selected = () => screen.queryAllByRole('button', { name: appConfig.copy.remove }).length > 0
+  const pickBrand = (c: HTMLElement) => mouseDown(c.querySelector('.wb-symbol')!)
+  type Focus = React.ComponentProps<typeof Whiteboard>['focus']
+  const history = { current: null as { undo: (expect?: string) => boolean; redo: (expect?: string) => boolean } | null }
+  function Controlled({ initial, focus }: { initial: BoardAnno[]; focus: Focus }) {
+    const [annos, setAnnos] = useState(initial)
+    const [hist, setHist] = useState({})
+    return <Whiteboard
+      plans={[tafel]} activeId="tafel" annos={annos} onChange={setAnnos}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={hist} setHist={setHist} focus={focus} historyRef={history}
+    />
+  }
+
+  it('↶ and ↷ keep the selection while its object stays on the sheet', () => {
+    const { container } = render(<Controlled initial={[brand]} focus={null} />)
+    const el = container.querySelector('.wb-symbol')!
+    mouseDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
+    fireEvent.pointerMove(el, { clientX: 260, clientY: 240, pointerId: 1 })
+    fireEvent.pointerUp(el, { clientX: 260, clientY: 240, pointerId: 1 })
+    expect(selected()).toBe(true)
+    act(() => { history.current!.undo() })
+    expect(selected()).toBe(true)
+    act(() => { history.current!.redo() })
+    expect(selected()).toBe(true)
+  })
+
+  it('a merge that takes the object drops the selection – it does not come back with the object', () => {
+    const { container, remoteWrite } = renderPlan([brand])
+    pickBrand(container)
+    remoteWrite([])
+    remoteWrite([brand])
+    expect(selected()).toBe(false)
+  })
+})

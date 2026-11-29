@@ -19,13 +19,14 @@ import { georefDispatch, useGeorefMode } from '../lib/georefMode'
 import { routeEscape, routeHotkey } from '../lib/hotkeyRoute'
 import { resolveHotkey, isTypingTarget, keyOwnedElsewhere, KEY_ZOOM_MS, type ToolCmd } from '../lib/hotkeys'
 import { newId } from '../lib/ids'
-import { applyRouting, detachDrawings, linesOnObjects, moveLineBody, objectAttachment, wireFreed, withDetach, type DetachPatch } from '../lib/lineAttachments'
+import { applyRouting, detachDrawings, linesOnObjects, moveLineBody, objectAttachment, wireFreed, withDetach } from '../lib/lineAttachments'
 import { moduleNumbers } from '../lib/navRail'
 import { autoNoteWPx } from '../lib/notes'
 import { doneAct, donePlace } from '../lib/objectDone'
 import { nudgePointIntoRect, nudgeSelectionIntoRect, type NudgeBox } from '../lib/panelNudge'
 import { placedTrupps, type PlacedTrupp } from '../lib/placedTrupps'
 import { motionDuration, prefersReducedMotion } from '../lib/reducedMotion'
+import { usePruneSelection } from '../lib/pruneSelection'
 import { centroid, rotateAround, turnedBy } from '../lib/selectionTransform'
 import { serverNow, serverNowIso } from '../lib/serverClock'
 import { READING_ICON, readingAct } from '../lib/readingLog'
@@ -568,6 +569,11 @@ export function useMapActions({
   const noteEntity = entities.find((e) => e.id === notePanelId && e.kind === 'note') ?? null
   // …and it closes on the Plan's three rules too: deselected, a tool armed, the placed mark spent
   useNotePanelClosing({ selectedId, tool, rest: 'select', notePanelId, setNotePanelId, notePlacedId, setNotePlacedId })
+  // After ↶, ↷ or a merge from another device the selection stays while its object exists, and
+  // what went drops out (lib/pruneSelection – the Plan's rule too). A gone id left standing ate
+  // one Escape, and Delete then wrote «Objekt entfernt» about nothing.
+  usePruneSelection(entities, { one: selectedId, setOne: setSelectedId, many: selectedEntityIds, setMany: setSelectedEntityIds })
+  usePruneSelection(drawings, { one: selectedDrawingId, setOne: setSelectedDrawingId, many: selectedDrawIds, setMany: setSelectedDrawIds })
 
   // keep the tapped symbol visible: the ContextPanel overlay covers the right band of the
   // map — when the selection (incl. its halo/handles) lands under it, ease the camera just
@@ -717,7 +723,10 @@ export function useMapActions({
   // lib/removal · askJoinedLines): one card for the group, the lines counted over all of it.
   const deleteGroup = async (ids: string[], entIds: string[]) => {
     if (tacticalLocked) return
-    const ents = entIds.filter((id) => !liveIds.has(id))
+    // only what the doc still holds: a member that went (↶, another device) writes nothing
+    ids = ids.filter((id) => drawings.some((d) => d.id === id))
+    const ents = entIds.filter((id) => !liveIds.has(id) && entities.some((e) => e.id === id))
+    if (!ids.length && !ents.length) return
     const joined = linesOnObjects(drawings, ents, ids)
     let row = removalRowText(drawings.filter((d) => ids.includes(d.id)), entities.filter((e) => ents.includes(e.id)))
     if (joined.length) {
@@ -1017,8 +1026,11 @@ export function useMapActions({
   const deleteEntity = async (id: string, text?: string) => {
     if (tacticalLocked) return false
     const ent = entities.find((e) => e.id === id)
+    // ⚠️ a target that is gone (↶ took it, another device removed it) is no removal: no row in the
+    // append-only Verlauf, no `entity.delete`, no empty ↶ step
+    if (!ent) return false
     const connected = linesOnObjects(drawings, [id])
-    if (connected.length && ent) {
+    if (connected.length) {
       const name = ent.kind === 'note' ? appConfig.copy.removedToast.noteWhat : entityRemovalName(ent)
       const answer = await askJoinedLines(name, connected.length)
       if (!answer) return false
@@ -1029,11 +1041,11 @@ export function useMapActions({
         return true
       }
     }
-    const emptyNote = ent?.kind === 'note' && !(ent.label ?? '').trim()
-    const what = ent?.kind === 'note' ? appConfig.copy.removedToast.note : removalRowText([], ent ? [ent] : [])
+    const emptyNote = ent.kind === 'note' && !(ent.label ?? '').trim()
+    const what = ent.kind === 'note' ? appConfig.copy.removedToast.note : removalRowText([], [ent])
     // every Leitung end on the symbol lets go where it stood, so the line does not jump — one patch
     // per line, applied here and sent as ONE draw.edit below (lib/lineAttachments · detachDrawings)
-    const released = ent ? detachDrawings(connected, (_, __, a) => (a.target.kind === 'object' && a.target.id === ent.id ? ent.coord : null)) : new Map<string, DetachPatch>()
+    const released = detachDrawings(connected, (_, __, a) => (a.target.kind === 'object' && a.target.id === ent.id ? ent.coord : null))
     // the ↶ names the act (FLOW.3), not «Änderung auf der Karte»
     stepLabelRef.current = text ?? removedText(what, released.size)
     commit((d) => ({
@@ -1050,7 +1062,7 @@ export function useMapActions({
     // note that said nothing: a note with no text is a placement being taken back, not a record.
     // Rows already written stay: the journal is append-only, this only stops writing a new one.
     if (!emptyNote) {
-      log('close', fillTemplate(appConfig.copy.log.objectDeleted, { name: ent?.label ?? appConfig.copy.entities.fallbackObjectName }),
+      log('close', fillTemplate(appConfig.copy.log.objectDeleted, { name: ent.label ?? appConfig.copy.entities.fallbackObjectName }),
         undefined, undefined, undefined, { subjectId: id })
     }
     emit('entity.delete', { id })
