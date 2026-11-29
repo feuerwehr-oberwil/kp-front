@@ -6,7 +6,7 @@
    the rest of this file already uses for exactly this. */
 @media (pointer: coarse) {
   .rp-check-main { min-height: var(--tap); }
-  .report-att-x { width: var(--tap); height: var(--tap); }
+  /* (the Beilagen / partner bins `.report-att-x` are <IconButton> – --tap on every pointer) */
   /* (the partner rows are the shared TickRow since 20.10.2026 — --tap tall on every pointer) */
   /* (`.report-row-add` wears THE button since 08.10.2026 — --tap tall on every pointer) */
   /* The Rapport head's «noch offen» chips (55×18px, 5–7px apart — the smallest targets in the

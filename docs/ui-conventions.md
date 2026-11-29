@@ -823,7 +823,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     word, always (owner, button sweep SHEETS.1, 17.11.2026 – the symbol panel's bin SQUARE went;
     a confirm's answer that removes carries the bin too, `ConfirmSpec.bin`, while a danger answer
     that removes nothing – «Abmelden», «Trotzdem abschliessen» – stays a word). A bin at the end of a ROW — a time
-    block, a Rapport line, a saved Ansicht, an admin record — is the quiet grey glyph instead
+    block, a Rapport line or Beilage, a saved Ansicht, an admin record — is the quiet grey glyph
+    instead (an `<IconButton>` in `--ink-faint`, its neutral hover)
     (21.10.2026, owner, UX sweep F4/A3): the row is the context, and the admin ones ask first, their
     armed «Ja» wearing the delete look. Red never fills it (`.btn.warn`,
     `.ip-btn-danger`/`.ip-btn.danger`, `.adm-danger-btn`,

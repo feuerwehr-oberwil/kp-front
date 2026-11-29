@@ -540,13 +540,10 @@
 .report-att-thumb:active { background-image: linear-gradient(var(--press), var(--press)); }
 .report-att-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .report-att-body > .jr-media-state { align-self: flex-start; }
-.report-att-x { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; cursor: pointer;
-  border: none; border-radius: var(--r-sm); background: transparent; color: var(--ink-faint); }
-@media (hover: hover) {
-  .report-att-x:hover { background: var(--red-12); color: var(--red-strong); }
-}
-.report-att-x:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.report-att-x .i { width: 16px; height: 16px; }
+/* a Beilage's and a typed partner's bin: THE quiet icon button (<IconButton>, a --tap square, the
+   neutral hover – never red) in the grey of every row-end bin (docs/ui-conventions · Delete; the
+   QR-Bogen's `.cv-row-glyph`). `button.`: the IconButton module loads after this sheet. */
+button.report-att-x { color: var(--ink-faint); }
 /* the Verlauf's photos above the Beilagen (UX pick B3·13): ListRows on a card, spanning the row like
    the Beilagen list; the thumb is the row's lead, the same 52px square as the Verlauf's own */
 .report-att-journal { align-self: stretch; width: 100%; }
