@@ -3,18 +3,38 @@
 // Kommandant fills /admin in with (UI sweep 29.11.2026). An input opened by a button wears
 // 02-base · `.file-picker`, out of the tab order and the accessibility tree – the button is the
 // control. (`.adm-file-hidden` / `.adm-brand-file` are the other rendered shape: clipped in place.)
+// The inputs are found with the TypeScript parser: a regex over the tag stops at the `=>` of a ref
+// callback and silently skips that input.
 import { globSync, readFileSync } from 'node:fs'
+import ts from 'typescript'
 import { expect, it } from 'vitest'
 
-/** the opening tag of every `<input … type="file" …>` in the admin's modules */
-const fileInputs = () => globSync('src/admin/**/*.tsx').filter(f => !f.endsWith('.test.tsx'))
-  .flatMap(f => [...readFileSync(f, 'utf8').matchAll(/<input\b[^>]*?type="file"[^>]*>/gs)].map(m => ({ f, tag: m[0] })))
+/** every `<input type="file" …>` in the admin's modules, as attribute name → source text */
+function fileInputs() {
+  const found: { at: string; attrs: Map<string, string> }[] = []
+  for (const f of globSync('src/admin/**/*.tsx').filter(p => !p.endsWith('.test.tsx'))) {
+    const src = ts.createSourceFile(f, readFileSync(f, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    const visit = (node: ts.Node) => {
+      if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText(src) === 'input') {
+        const attrs = new Map(node.attributes.properties.filter(ts.isJsxAttribute)
+          .map(a => [a.name.getText(src), a.initializer?.getText(src) ?? 'true']))
+        if (attrs.get('type') === '"file"') found.push({ at: `${f}:${src.getLineAndCharacterOfPosition(node.pos).line + 1}`, attrs })
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(src)
+  }
+  return found
+}
 
 it('renders every admin file input: .file-picker (tabIndex -1, aria-hidden) or the clipped admin class', () => {
   const inputs = fileInputs()
-  expect(inputs.length).toBeGreaterThanOrEqual(10)
-  const bad = inputs.filter(({ tag }) => /display:\s*['"]none['"]|\shidden[\s=/>]/.test(tag)
-    || !(/className="(adm-file-hidden|adm-brand-file)"/.test(tag)
-      || (/className="file-picker"/.test(tag) && /tabIndex=\{-1\}/.test(tag) && /\saria-hidden[\s/>]/.test(tag))))
-  expect(bad.map(({ f, tag }) => `${f}: ${tag.replace(/\s+/g, ' ').slice(0, 90)}`)).toEqual([])
+  expect(inputs.length).toBeGreaterThanOrEqual(11)
+  const bad = inputs.filter(({ attrs }) => {
+    const cls = attrs.get('className') ?? ''
+    if (/display:\s*['"]none['"]/.test(attrs.get('style') ?? '') || attrs.has('hidden')) return true
+    if (/^"(adm-file-hidden|adm-brand-file)"$/.test(cls)) return false
+    return !(cls === '"file-picker"' && attrs.get('tabIndex') === '{-1}' && attrs.has('aria-hidden'))
+  })
+  expect(bad.map(b => b.at)).toEqual([])
 })
