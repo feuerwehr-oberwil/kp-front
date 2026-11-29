@@ -440,7 +440,7 @@ export interface PlanLogExtra {
 }
 
 /** `p`, a drag's patch (Whiteboard · showDrag), laid on `a`: a field it holds as `undefined` is
- *  removed, not stored as one (useWbSelectionBar · movedFields) */
+ *  removed, not stored as one (useWbSelectionBar · frameFields) */
 function withDragPatch(a: BoardAnno, p: Partial<BoardAnno> | undefined): BoardAnno {
   if (!p) return a
   const out = { ...a, ...p }
@@ -1095,30 +1095,49 @@ export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captio
     annos: annosAll, onChange: writeBoard, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore,
   })
   const { pushPast, add, patch, patchCommit, remove: removeOne } = boardDoc
+  /** set once the sheet's unmount wrote the drag it was holding (below). A release that still
+   *  arrives after it – the armed ✥ / ⟳ closes its gesture in a PASSIVE cleanup, after this layout
+   *  one (lib/useArmedTransform) – finds the gesture written and writes nothing: it wrote twice,
+   *  and logged rows the unmount never does (review of #904, 29.11.2026). Only a real unmount
+   *  holding a drag sets it, so StrictMode's mount-time cleanup cannot. */
+  const dragWritten = useRef(false)
+  /** a frame that holds the WHOLE drag: replaces what was shown (the selection bar, whose frame
+   *  is every member's patch against the press – useWbSelectionBar · frameFields) */
+  const showDragFrame = (shown: Readonly<Record<string, Partial<BoardAnno>>>) => {
+    if (dragWritten.current) return
+    boardDoc.track()
+    dragLive.current = shown
+    setDragShown(shown)
+  }
   /** a drag's move: shown, not written (see `dragShown`) – `p` adds to what the drag holds */
   const showDrag = (shown: Readonly<Record<string, Partial<BoardAnno>>>) => {
-    boardDoc.track()
     const next = { ...dragLive.current }
     for (const [id, p] of Object.entries(shown)) next[id] = { ...next[id], ...p }
-    dragLive.current = next
-    setDragShown(next)
+    showDragFrame(next)
   }
   const showDragOf = (id: string, p: Partial<BoardAnno>) => showDrag({ [id]: p })
   /** a drag's release: what it holds, written once onto the sheet as it is now (an anno another
    *  device removed meanwhile is not brought back, a field it changed stays – the patch holds
-   *  only the geometry), and handed back for the audit row – with the Durchgänge the write seated
-   *  on a moved Wand (lib/grundriss · carryDoors), so their row names the seat the sheet stores,
-   *  not the last rendered frame's */
-  const landDrag = (): Readonly<Record<string, Partial<BoardAnno>>> => {
+   *  only the geometry). Hands back every anno the write touched AS STORED, for the audit row –
+   *  the dragged ones and the Durchgänge it seated on a moved Wand (lib/grundriss · carryDoors),
+   *  so a row names what the sheet stores, not the last rendered frame; a removed one is not in
+   *  it, so it gets no row. `null`: the gesture was written already (the unmount below) – the
+   *  caller writes and logs nothing more.
+   *  ⚠️ «As it is now» is the STORE's sheet (`sheetNow`), not this render's: a removal that had
+   *  not rendered yet was written back from the stale props, with a board.move row (third review
+   *  of #904, 29.11.2026). */
+  const landDrag = (): Readonly<Record<string, BoardAnno>> | null => {
+    if (dragWritten.current) return null
     const shown = dragLive.current
     if (!shown) return {}
     dragLive.current = null
-    const next = annosAll.map((a) => withDragPatch(a, shown[a.id]))
+    const now = sheetNow(activeId)
+    const next = now.map((a) => withDragPatch(a, shown[a.id]))
     // writeBoard carries the same doors again and finds them seated: a no-op
-    const seated = carryDoors(annosAll, next, tileAR)
+    const seated = carryDoors(now, next, tileAR)
     boardDoc.set(seated)
     setDragShown(null)
-    return { ...shown, ...Object.fromEntries(seated.flatMap((a, i) => (a !== next[i] ? [[a.id, a]] : []))) }
+    return Object.fromEntries(seated.flatMap((a, i) => (shown[a.id] || a !== next[i] ? [[a.id, a]] : [])))
   }
   /** a key in a Notiz's text or a Linie's label: shown, not written (see `textShown`) */
   const showText = (id: string, p: Partial<BoardAnno>) => {
@@ -1158,7 +1177,11 @@ export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captio
   // it was last shown: what the user saw is what the sheet stores, as when every move was written.
   // Dropping it left its undo step behind with nothing in it (review of #904, 29.11.2026). No audit
   // row, as before – that is the release's, and the release never came.
-  useCommitDraftOnUnmount(() => { landDrag() })
+  useCommitDraftOnUnmount(() => {
+    if (!dragLive.current) return
+    landDrag()
+    dragWritten.current = true
+  })
   const set = (next: BoardAnno[]) => boardDoc.set(withForms(next))
   const commit = (next: BoardAnno[]) => boardDoc.commit(withForms(next))
 
@@ -2034,7 +2057,7 @@ export function Whiteboard({ plans, activeId, annos: written, symMul = 1, captio
   // --- the selection bar's transform target — components/useWbSelectionBar -----------------
   const { barIds, barActive, barMove, barRotate, barDone, barCanRotate, barTurn, arm } = useWbSelectionBar({
     tool, readOnly, georefArmed, annos, selIds, editDraw, selShape, setSelId, setSelIds, setNotePanelId, setEditId, setAnnoTap,
-    sW, sH, mapY, localY, boardPts, moveRigid, stack, drawings: storeyDrawings, floorAt, floorsTTB, setDropFloor, snapMove: snapMoveOf, pushPast, show: showDrag, land: landDrag, emit, activeId, boardRef, canvasRef, onStepEnd,
+    sW, sH, mapY, localY, boardPts, moveRigid, stack, drawings: storeyDrawings, floorAt, floorsTTB, setDropFloor, snapMove: snapMoveOf, pushPast, show: showDragFrame, land: landDrag, emit, activeId, boardRef, canvasRef, onStepEnd,
   })
   // --- removing objects: with their coupled Leitungen, with a Trupp's trail, a group, the Delete
   // key — components/usePlanRemoval

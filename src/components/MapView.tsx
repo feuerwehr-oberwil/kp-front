@@ -72,7 +72,7 @@ import { DRAG_DEADZONE_PX } from '../lib/useHoldToDrag'
 import { oneFingerZoom, setMapOneFingerZoom } from '../lib/tapDragZoom'
 import { useFreshPoint } from '../lib/useFreshPoint'
 import { setLiveBearing, useLiveBearing, useLiveBearingIf } from '../lib/liveBearing'
-import { clearLiveGeometry, showLiveGeometry, useLiveDrawing, useLiveDrawings, useLiveEntities, useLivePath } from '../lib/liveGeometry'
+import { clearLiveGeometry, holdLiveGesture, showLiveGeometry, useLiveDrawing, useLiveDrawings, useLiveEntities, useLivePath } from '../lib/liveGeometry'
 import { useTypedDrawing, useTypedDrawings } from '../lib/liveText'
 import { measureLabels as measureLabelsOf } from '../lib/useMeasure'
 import { dismissRelayBubble } from '../lib/useRelay'
@@ -1312,15 +1312,6 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   })
 
   /**
-   * Continue a gesture that started on a «+» as a drag of the node it just inserted — the second
-   * half of NewNodeHandle's one-gesture insert. Listens on `window` in the capture phase for
-   * the same reason nodeHold does: the pointer session began on a button inside a react-map-gl
-   * Marker, which is not the element the rest of the gesture is delivered to.
-   *
-   * `NUDGE_PX` of slop first, so a plain tap on the «+» stays a plain tap and never writes a
-   * reshape (or a Verlauf row) for a node that did not move.
-   */
-  /**
    * A node of the line being drawn or of the Messen Strecke, dragged: each move is only SHOWN
    * (lib/liveGeometry – `draft` / `measurePoints` above merge it in, the Messen panel too), and
    * the release writes the path once. Both paths are workspace state, and a write per move
@@ -1331,6 +1322,15 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     ;(list === 'draft' ? onDraftDrag : onMeasureDrag)?.(i, at)
     clearLiveGeometry()
   }
+  /**
+   * Continue a gesture that started on a «+» as a drag of the node it just inserted — the second
+   * half of NewNodeHandle's one-gesture insert. Listens on `window` in the capture phase for
+   * the same reason nodeHold does: the pointer session began on a button inside a react-map-gl
+   * Marker, which is not the element the rest of the gesture is delivered to.
+   *
+   * `NUDGE_PX` of slop first, so a plain tap on the «+» stays a plain tap and never writes a
+   * reshape (or a Verlauf row) for a node that did not move.
+   */
   const handOffNodeDrag = (ev: PointerEvent, apply: (at: LngLat | null, phase: 'start' | 'move' | 'end') => void) => {
     const m = mapInst.current
     if (!m) return
@@ -1351,13 +1351,21 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       }
       apply(at(e), 'move')
     }
-    const up = (e: PointerEvent) => {
+    const stop = () => {
       window.removeEventListener('pointermove', move, true)
       window.removeEventListener('pointerup', up, true)
       window.removeEventListener('pointercancel', up, true)
       endSheetPeek()
+      release()
+    }
+    const up = (e: PointerEvent) => {
+      stop()
       if (moved) apply(at(e), 'end')
     }
+    // ⚠️ these listeners outlive this map: the Einsatz closing mid-gesture drops the gesture – no
+    // 'end', nothing written – or a held pointer moved and released into the next Einsatz
+    // (lib/liveGeometry · holdLiveGesture, second review of #904, 29.11.2026)
+    const release = holdLiveGesture(stop)
     window.addEventListener('pointermove', move, true)
     window.addEventListener('pointerup', up, true)
     window.addEventListener('pointercancel', up, true)

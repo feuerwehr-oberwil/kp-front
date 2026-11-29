@@ -54,7 +54,7 @@ interface Args {
   patch: BoardDoc['patch']
   /** a stroke's (and a stacked cordon's) move: shown, written only by `land` on release */
   show: (id: string, p: Partial<BoardAnno>) => void
-  land: () => Readonly<Record<string, Partial<BoardAnno>>>
+  land: () => Readonly<Record<string, Partial<BoardAnno>>> | null
   emit: (op: string, payload?: Record<string, unknown>) => void
   activeId: string
   /** a moved Wand's snap (usePlanDraft · snapMoveOf): the extra shift that lands one of its corners
@@ -100,7 +100,8 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
   // `bpts` keep each vertex's storey AS STORED (floorGeometry · boardPts); `last` is the stroke as
   // the latest sample wrote it, which is what the release reports. `orig` is the stroke as the
   // press found it and `f0` the storey tile under the press – a drag onto another tile shifts it there.
-  const drawDrag = useRef<{ id: string; floor: number; sx: number; sy: number; bpts: BoardPoint[]; moved: boolean; last?: BoardPoint[]; orig: BoardAnno; f0: number } | null>(null)
+  // `crossed`: a frame has left the press's storey, so every later frame names its storey.
+  const drawDrag = useRef<{ id: string; floor: number; sx: number; sy: number; bpts: BoardPoint[]; moved: boolean; last?: BoardPoint[]; orig: BoardAnno; f0: number; crossed: boolean } | null>(null)
 
   // --- single freehand-stroke select + drag (tap the fat hit-line in WbInkLayer, pan mode) ---
   const drawDown = (id: string, e: React.PointerEvent) => {
@@ -127,7 +128,7 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
       // applied to the original geometry — no drift across re-renders (mirrors the group-move math)
       const rect = boardRef.current?.getBoundingClientRect()
       const f0 = stack && rect?.height ? floorAt((sy - rect.top) / rect.height) : a.floor ?? 0
-      drawDrag.current = { id, floor: a.floor ?? 0, sx, sy, bpts: boardPts(a.pts ?? [], a.floor ?? 0), moved: false, orig: a, f0 }
+      drawDrag.current = { id, floor: a.floor ?? 0, sx, sy, bpts: boardPts(a.pts ?? [], a.floor ?? 0), moved: false, orig: a, f0, crossed: false }
     } : null)
   }
   const drawMove = (e: React.PointerEvent) => {
@@ -167,7 +168,14 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
         : null))
     st.last = pts
     setDropFloor(across ? f1 : null)
-    show(st.id, { pts, ...((a?.floor ?? 0) !== home ? { floor: home } : null) })
+    // the storey against the PRESS, never the last render (useWbSelectionBar · frameFields): the
+    // moves add up (Whiteboard · showDrag), so a Wand dragged upstairs and back before React drew
+    // the crossing kept the upper storey – its points back on the EG, its `floor` and its
+    // board.move on the 1. OG (third review of #904, 29.11.2026). Once it has crossed, each frame
+    // states the storey; one that never left the press's names none, and a storey another device
+    // set meanwhile stays.
+    if (home !== st.floor) st.crossed = true
+    show(st.id, { pts, ...(st.crossed ? { floor: home === st.floor ? st.orig.floor : home } : null) })
   }
   const drawUp = () => {
     const st = drawDrag.current; drawDrag.current = null
@@ -181,9 +189,11 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
     // the drag's one write – and what it wrote, not the last render (the release can come before
     // the last move has rendered)
     const landedAll = land()
+    if (!landedAll) return // written already (the sheet unmounted under the drag)
+    // …and not at all for a stroke another device removed meanwhile: the release did not write it
     const landed = landedAll[st.id]
-    const a = annos.find((x) => x.id === st.id)
-    emit('board.move', { id: st.id, pts: st.last ?? a?.pts, ...(stack ? { floor: landed?.floor ?? a?.floor ?? 0 } : null), planId: activeId })
+    if (!landed) return
+    emit('board.move', { id: st.id, pts: landed.pts ?? st.last, ...(stack ? { floor: landed.floor ?? 0 } : null), planId: activeId })
     // the Durchgänge that rode along with a Wand (lib/grundriss · carryDoors) – their seat, for the
     // replay: where the release seated them, not the last rendered frame (Whiteboard · landDrag)
     doorsOn(annos, [st.id]).map((d) => ({ ...d, ...landedAll[d.id] }))
@@ -248,7 +258,12 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
       st.nodes.forEach((n) => shift(n, 0, 0))
       pushPast() // the drag's one step
       patch(st.id, st.last)
-    } else land()
+    } else {
+      // written already (the sheet unmounted under the drag), or removed by another device
+      // meanwhile: the release wrote nothing, so it logs nothing
+      const landed = land()
+      if (!landed?.[st.id]) return
+    }
     emit('board.move', { id: st.id, ...st.last, floor: st.storedFloor, planId: activeId })
   }
 

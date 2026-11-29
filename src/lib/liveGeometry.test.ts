@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { clearLiveGeometry, liveGeometry, patchDoc, showLiveGeometry, useLiveDrawing, useLiveDrawings, useLiveGeometryScope, useLivePath } from './liveGeometry'
+import { clearLiveGeometry, holdLiveGesture, liveGeometry, patchDoc, showLiveGeometry, useLiveDrawing, useLiveDrawings, useLiveGeometryScope, useLivePath } from './liveGeometry'
 import type { Doc } from './workspace'
 import type { Drawing, LngLat } from '../types'
 
@@ -52,6 +52,17 @@ describe('liveGeometry', () => {
     act(() => { showLiveGeometry({ measure: [[0, 0], [2, 2]] }) })
     renderHook(() => useLiveGeometryScope('B'))
     expect(liveGeometry()).toBeNull()
+  })
+
+  // second review of #904: a window-listener gesture outlives the map it began on
+  it('the Einsatz closing cancels the gestures it holds, and not one that ended by itself', () => {
+    const scoped = renderHook(() => useLiveGeometryScope('A'))
+    const held = vi.fn(), ended = vi.fn()
+    holdLiveGesture(held)
+    holdLiveGesture(ended)()
+    scoped.unmount()
+    expect(held).toHaveBeenCalledTimes(1)
+    expect(ended).not.toHaveBeenCalled()
   })
 
   it('a draft / Messen path is shown only while its tool is on', () => {
