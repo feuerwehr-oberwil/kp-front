@@ -99,7 +99,7 @@ export function FeedbackSheet({ trouble, onClose }: {
       } catch {
         // The report is still worth sending without it — say so and carry on rather than
         // stopping the operator at the last step over the attachment.
-        toast(cp.diagFailed, { icon: 'warn', tone: 'fail' })
+        toast(cp.diagFailed, { icon: 'warn', tone: 'warn' })
       }
     }
     if (route === 'github' && repo) {
