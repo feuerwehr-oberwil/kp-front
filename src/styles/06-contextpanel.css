@@ -309,12 +309,13 @@
 .combo-pick:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .combo-pick:is([aria-expanded='true'], [data-popup-open]) { background: var(--sel-wash); color: var(--blue-strong); }
 .combo-pick.empty .combo-pick-name { color: var(--ink-faint); }
-.combo-pick-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the value is the field's ink (two classes: a panel row's `.field span` would dim it) */
+.combo-pick .combo-pick-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
 /* the end slot: a --tap square less the button's two edge pixels, so the ▾ centres on the same
    line as the ✕ that takes its place (that one is placed against the 44px `.combo`) */
-.combo-chev { position: absolute; right: 0; top: 0; bottom: 0; width: calc(var(--tap) - 2px); display: grid; place-items: center;
+.combo-pick .combo-chev { position: absolute; right: 0; top: 0; bottom: 0; width: calc(var(--tap) - 2px); display: grid; place-items: center;
   color: var(--ink-faint); pointer-events: none; }
-.combo-pick:is([aria-expanded='true'], [data-popup-open]) .combo-chev { color: inherit; }
+.combo-pick:is([aria-expanded='true'], [data-popup-open]) :is(.combo-chev, .combo-pick-name) { color: inherit; }
 .combo-chev .i { width: 16px; height: 16px; }
 /* a menu hugs its rows: even --bar-pad, and the corner is the rows' plus that gap (01-tokens · «ONE corner»).
    `--menu-pad` is the ONE number the sticky search row is offset by (ComboMenu.module.css · .searchRow). */
