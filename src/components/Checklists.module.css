@@ -138,8 +138,8 @@ ol.cl-items { list-style: none; padding: 0; margin-bottom: 0; gap: 0; }
 ol.cl-items > .cl-item { padding: var(--sp-4) 0; background: none; box-shadow: none; border-radius: 0;
   border-top: 1px solid var(--border-soft); }
 ol.cl-items > .cl-item:first-child { border-top: 0; padding-top: var(--sp-1); }
-/* THE step number of Nachschlagen is ManualReader.module.css · .mn-num (style sweep T5, 15.11.2026) */
-.cl-num { composes: mn-num from './ManualReader.module.css'; }
+/* THE step number of Nachschlagen is ManualReader.module.css · .mn-num (style sweep T5, 15.11.2026),
+   which ChecklistRunner sets beside `.cl-num`; this only centres the item text on it */
 .cl-num + .cl-item-body { align-self: center; }
 .cl-ro-note { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3);
   border-radius: var(--r-ctl); background: var(--fill-soft); font-size: var(--fs-2); color: var(--ink-dim); }
