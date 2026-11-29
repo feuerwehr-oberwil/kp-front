@@ -1,7 +1,7 @@
 import { ShellLoader } from './ShellLoader'
 import { Button } from './Button'
 import { Chip } from './Chip'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { pointAtField } from '../lib/pointAtField'
 import { scrollBehavior } from '../lib/reducedMotion'
 import { useIsPhone } from '../lib/useIsPhone'
@@ -36,6 +36,7 @@ import { TimeField } from './TimeField'
 import { WheelPopover, type WheelValue } from './WheelPicker'
 import { dayRange } from '../lib/zeitplanFormat'
 import { keyboardMargin, useKeyboardInset } from '../lib/useKeyboardInset'
+import { useStableHandlers } from '../lib/useStableHandlers'
 
 // `C` (appConfig.copy.journal) is read at the top of each component below rather than captured
 // here at module-load, so the locale resolved at boot (config/copy) applies.
@@ -97,6 +98,9 @@ type KeptRest = {
   photos: string[]
 }
 const EMPTY_REST: KeptRest = { dueSel: null, openState: 0, entryType: null, clip: null, photos: [] }
+/** the default of every list prop: ONE array, so a render without the prop hands the memo'd menus
+ *  and the useMemo deps the same one, not a new `[]` each time */
+const NONE: never[] = []
 
 /** local YYYY-MM-DD — never `toISOString().slice(0,10)`, which is UTC and jumps a day every
  *  evening west of Greenwich (and every morning east of it). */
@@ -149,7 +153,7 @@ function dayLabel(day: string): string {
 // coordinate, which is the weak version of what the Wiedergabe does — scrub to the moment and
 // the entire picture is the one from back then. The row still records its surface; that is
 // addJournal's business, not this sheet's.
-export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, uploadFile, vocab = [], timeline = [], noteOn, onClearNote, openPendenzen = [], onLinkPendenz, quietTerms }: {
+export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, uploadFile, vocab = NONE, timeline = NONE, noteOn, onClearNote, openPendenzen = NONE, onLinkPendenz, quietTerms }: {
   onSubmit: (d: JournalDraft) => void
   onClose: () => void
   /** opened from a Pendenz row: everything written here becomes a Meldung ON that item rather
@@ -304,15 +308,6 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // ⚠️ It costs the common case a second tap («offen halten» was one). Worth it: «Neue Pendenz»
   // is the first row every time, so it is two taps in the same two places rather than one tap
   // whose result depends on how many times you pressed before.
-  /** one row of that menu: the ring in the state it stands for, the words, and a tick when it is
-   *  the state the switch is in right now. */
-  const menuRow = (state: 0 | 1 | 2, label: string, active: boolean) => (
-    <>
-      <span className="jc-menu-ring" data-state={state}>{state === 2 && <span className="jc-bang" />}</span>
-      <span className="jc-menu-label">{label}</span>
-      {active && <Icon id="check" />}
-    </>
-  )
   /** the «Pendenz» button's name: the word, and what it is set to (B2·40 – a name that carries the
    *  visible word, so a voice and a finger find the same control) */
   const pendenzName = fillTemplate(C.pendenzButtonTitle, {
@@ -320,15 +315,21 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       : dueAt ? fillTemplate(C.dueSetTitle, { t: formatTime(new Date(dueAt)) })
       : openState === 2 ? C.pendenzStateUrgent : openState === 1 ? C.pendenzStateOpen : C.pendenzStateNone,
   })
-  /** …and a reminder row of the same menu, laid out the same way so the rows share one axis:
-   *  a leading slot (empty for the plain minute rows), the words, a tick when it is the choice. */
-  const dueRow = (lead: React.ReactNode, label: string, active: boolean) => (
-    <>
-      <span className="jc-menu-ring jc-menu-lead">{lead}</span>
-      <span className="jc-menu-label">{label}</span>
-      {active && <Icon id="check" />}
-    </>
-  )
+  // what the «Pendenz» menu's rows do – stable, so the menu renders for what it shows and not on
+  // every keystroke (PendenzMenu)
+  const pendenzActs = useStableHandlers({
+    due: (sel: DueSel) => setDue(sel),
+    exact: () => {
+      const anchor = dueWrapRef.current?.getBoundingClientRect()
+      if (anchor) setExact({ ...(dueSel?.kind === 'at' ? { day: dueSel.day, hhmm: dueSel.hhmm } : defaultExact()), anchor })
+      // the wheels need no keyboard, and on a phone it would cover them
+      if (phone) textRef.current?.blur()
+    },
+    noRemind: () => { if (noteOn) onClearNote?.(); setDueSel(null); setOpen(openState === 2 ? 2 : 1) },
+    urgent: () => { if (noteOn) onClearNote?.(); setOpenState(2); setRingByKind(false) },
+    notOpen: () => { if (noteOn) onClearNote?.(); setOpen(0) },
+    link: (r: { id: string; text: string }) => onLinkPendenz?.(r),
+  })
   // What kind of statement it is: ONE of three, «Info» picked from the start (29.09.2026, owner
   // pick A). Nothing picked and «Info» picked said the same thing two ways, and three unlit chips
   // read as a question still waiting for its answer. The sentence is still all the sheet needs —
@@ -557,6 +558,13 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       toast(micFailedText(e), { icon: 'mic', tone: 'fail' })
     }
   }
+  // …and the «Anhang» menu's (AttachMenu)
+  const attachActs = useStableHandlers({
+    record: () => { void toggleRecord() },
+    upload: () => attachRef.current?.click(),
+    photo: () => fileRef.current?.click(),
+    opened: () => markHandFocus(document.activeElement === attachBtnRef.current),
+  })
 
   const discardClip = () => { clipAudio.current?.pause(); setClipPlaying(false); if (clip) URL.revokeObjectURL(clip.url); setClip(null) }
   const discardImport = () => {
@@ -1041,70 +1049,9 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   field it belongs to under the keyboard. The minutes read as a scale, short to
                   long, whichever way the popup opens. */}
               <div className="useg jc-track jc-when">
-                <span className="jc-openwrap" ref={dueWrapRef}>
-                <Menu
-                  keepFocusRef={phone ? textRef : undefined}
-                  side="bottom"
-                  align="end"
-                  popupClassName="rp-print-menu jc-pendenz-menu"
-                  itemClassName={() => 'rp-print-menu-item'}
-                  items={[
-                    { kind: 'head' as const, label: C.pendenzRemindHead },
-                    ...C.reminderChips.map((n) => ({
-                      label: dueRow(null, fillTemplate(C.pendenzRemindMins, { n }), dueSel?.kind === 'in' && dueSel.mins === n),
-                      onClick: () => setDue({ kind: 'in', mins: n }),
-                    })),
-                    { label: dueRow(<Icon id="clock" />, C.reminderExact, dueSel?.kind === 'at'),
-                      onClick: () => {
-                        const anchor = dueWrapRef.current?.getBoundingClientRect()
-                        if (anchor) setExact({ ...(dueSel?.kind === 'at' ? { day: dueSel.day, hhmm: dueSel.hhmm } : defaultExact()), anchor })
-                        // the wheels need no keyboard, and on a phone it would cover them
-                        if (phone) textRef.current?.blur()
-                      } },
-                    { kind: 'sep' as const },
-                    { label: menuRow(1, C.pendenzNoRemind, !noteOn && openState === 1 && !dueSel),
-                      onClick: () => { if (noteOn) onClearNote?.(); setDueSel(null); setOpen(openState === 2 ? 2 : 1) } },
-                    { label: menuRow(2, C.pendenzUrgent, !noteOn && openState === 2),
-                      onClick: () => { if (noteOn) onClearNote?.(); setOpenState(2); setRingByKind(false) } },
-                    { kind: 'sep' as const },
-                    { label: menuRow(0, C.pendenzNotOpen, !noteOn && openState === 0),
-                      onClick: () => { if (noteOn) onClearNote?.(); setOpen(0) } },
-                    // the open items in the order the Pendenzen block itself uses: dringend first,
-                    // then the oldest. An item shows ITS OWN urgency, the block's red.
-                    ...((noteOn || canLink) && openPendenzen.length
-                      ? [
-                        { kind: 'head' as const, label: C.linkPendenzTitle },
-                        ...openPendenzen.map((r) => ({
-                          label: menuRow(r.urgent ? 2 : 1, r.text, r.id === noteOn?.id),
-                          onClick: () => onLinkPendenz?.(r),
-                        })),
-                      ]
-                      : []),
-                  ]}
-                  // ⚠️ The button IS the trigger: Base UI's own trigger toggles, and a second press
-                  // on an anchor beside it counted as an OUTSIDE press, closed the menu and the click
-                  // handler opened it again on the same tap.
-                  trigger={(
-                    <button
-                      type="button"
-                      onMouseDown={(e) => { if (phone && document.activeElement === textRef.current) e.preventDefault() }}
-                      className="useg-btn jc-open"
-                      data-state={noteOn ? 1 : openState}
-                      title={pendenzName}
-                      aria-label={pendenzName}
-                    >
-                      {/* ⚠️ Not the `warn` triangle. A triangle's optical centre sits below its
-                          bounding box, so inside a ring it reads as hanging — and a triangle inside
-                          a circle is two outlines fighting at 21px. Solid disc + a drawn bang. */}
-                      <span className="jc-ring">{openState === 2 && !noteOn && <span className="jc-bang" />}</span>
-                      <span className="jc-open-word">{C.pendenzButton}</span>
-                      {/* the time itself on the button: «meldet sich» without «wann» is the half of
-                          the answer nobody can act on */}
-                      {dueAt && <span className="jc-due-badge">{formatTime(new Date(dueAt))}</span>}
-                    </button>
-                  )}
-                />
-                </span>
+                <PendenzMenu phone={phone} textRef={textRef} wrapRef={dueWrapRef} dueSel={dueSel} noteId={noteOn?.id ?? null}
+                  openState={openState} openPendenzen={openPendenzen} canLink={canLink}
+                  dueTime={dueAt ? formatTime(new Date(dueAt)) : null} name={pendenzName} on={pendenzActs} />
               </div>
               {/* the one ACT in the row: the paper-clip and its menu (owner pick M9 · A, 17.11.2026,
                   the normal layout since pick B, 19.11.2026). The rows carry glyph + word.
@@ -1125,31 +1072,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
                   </button>
                 )
                 : (
-                  <Menu
-                    keepFocusRef={phone ? textRef : undefined}
-                    onOpenChange={(open) => { if (open) markHandFocus(document.activeElement === attachBtnRef.current) }}
-                    side="top"
-                    align="end"
-                    popupClassName="rp-print-menu jc-pendenz-menu jc-attach-menu"
-                    itemClassName={() => 'rp-print-menu-item'}
-                    items={[
-                      { label: dueRow(<Icon id="mic" />, C.record, false), onClick: toggleRecord, keepsFocus: handFocus },
-                      // ONE picker for everything that already exists as a file — a picture from the
-                      // gallery, an externally recorded memo, the PDF the Eigentümer just sent. What
-                      // was picked decides where it lands (lib/audioImport · classifyPick).
-                      { label: dueRow(<Icon id="upload" />, C.attachUpload, false), onClick: () => attachRef.current?.click() },
-                      { label: dueRow(<Icon id="cam" />, C.photo, false), onClick: () => fileRef.current?.click() },
-                    ]}
-                    trigger={(
-                      <button
-                        ref={attachBtnRef}
-                        type="button"
-                        // the caret and the keyboard stay, as on the «Pendenz» button beside it
-                        onMouseDown={(e) => { if (phone && document.activeElement === textRef.current) e.preventDefault() }}
-                        className="jc-rec jc-attach" title={C.attachMenu} aria-label={C.attachMenu}
-                      ><Icon id="attach" /></button>
-                    )}
-                  />
+                  <AttachMenu phone={phone} textRef={textRef} buttonRef={attachBtnRef} handFocus={handFocus} on={attachActs} />
                 )}
             </div>
             {/* a recorded clip: its readout on a line of its own under the row */}
@@ -1295,3 +1218,149 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     </Overlay>
   )
 }
+
+/** one row of the «Pendenz» menu: the ring in the state it stands for, the words, and a tick when
+ *  it is the state the switch is in right now. */
+const menuRow = (state: 0 | 1 | 2, label: string, active: boolean) => (
+  <>
+    <span className="jc-menu-ring" data-state={state}>{state === 2 && <span className="jc-bang" />}</span>
+    <span className="jc-menu-label">{label}</span>
+    {active && <Icon id="check" />}
+  </>
+)
+/** …and a reminder row of the same menu, laid out the same way so the rows share one axis:
+ *  a leading slot (empty for the plain minute rows), the words, a tick when it is the choice. */
+const dueRow = (lead: ReactNode, label: string, active: boolean) => (
+  <>
+    <span className="jc-menu-ring jc-menu-lead">{lead}</span>
+    <span className="jc-menu-label">{label}</span>
+    {active && <Icon id="check" />}
+  </>
+)
+
+/** a press on a control beside the field keeps the caret and the keyboard on a phone */
+const keepCaret = (phone: boolean, textRef: RefObject<HTMLTextAreaElement | null>) => (e: React.MouseEvent) => {
+  if (phone && document.activeElement === textRef.current) e.preventDefault()
+}
+
+/** The «Pendenz» button and its menu (the composer's row, B2·40 – the WHY is at its mount).
+ *  ⚠️ `memo` with plain values and stable handlers (useStableHandlers): inline, its two Base UI
+ *  layers re-rendered on every keystroke of the sentence (KP phone, 29.11.2026: 28 components a
+ *  key for both menus). `dueTime` and `name` are strings, so a ticking «+10 min» moves them only
+ *  when the minute shown changes. */
+const PendenzMenu = memo(function PendenzMenu({ phone, textRef, wrapRef, dueSel, noteId, openState, openPendenzen, canLink, dueTime, name, on }: {
+  phone: boolean
+  textRef: RefObject<HTMLTextAreaElement | null>
+  /** the button's wrapper – what the «Uhrzeit …» wheels anchor to */
+  wrapRef: RefObject<HTMLSpanElement | null>
+  dueSel: DueSel
+  /** the Pendenz this sheet writes a Meldung on, if it does */
+  noteId: string | null
+  openState: 0 | 1 | 2
+  openPendenzen: readonly Pick<OpenReminder, 'id' | 'text' | 'urgent'>[]
+  canLink: boolean
+  /** the reminder's time on the button, formatted; null = none */
+  dueTime: string | null
+  name: string
+  on: { due: (sel: DueSel) => void; exact: () => void; noRemind: () => void; urgent: () => void; notOpen: () => void; link: (r: { id: string; text: string }) => void }
+}) {
+  const C = appConfig.copy.journal
+  const noteOn = noteId !== null
+  return (
+    <span className="jc-openwrap" ref={wrapRef}>
+      <Menu
+        keepFocusRef={phone ? textRef : undefined}
+        side="bottom"
+        align="end"
+        popupClassName="rp-print-menu jc-pendenz-menu"
+        itemClassName={() => 'rp-print-menu-item'}
+        items={[
+          { kind: 'head' as const, label: C.pendenzRemindHead },
+          ...C.reminderChips.map((n) => ({
+            label: dueRow(null, fillTemplate(C.pendenzRemindMins, { n }), dueSel?.kind === 'in' && dueSel.mins === n),
+            onClick: () => on.due({ kind: 'in', mins: n }),
+          })),
+          { label: dueRow(<Icon id="clock" />, C.reminderExact, dueSel?.kind === 'at'), onClick: on.exact },
+          { kind: 'sep' as const },
+          { label: menuRow(1, C.pendenzNoRemind, !noteOn && openState === 1 && !dueSel), onClick: on.noRemind },
+          { label: menuRow(2, C.pendenzUrgent, !noteOn && openState === 2), onClick: on.urgent },
+          { kind: 'sep' as const },
+          { label: menuRow(0, C.pendenzNotOpen, !noteOn && openState === 0), onClick: on.notOpen },
+          // the open items in the order the Pendenzen block itself uses: dringend first,
+          // then the oldest. An item shows ITS OWN urgency, the block's red.
+          ...((noteOn || canLink) && openPendenzen.length
+            ? [
+              { kind: 'head' as const, label: C.linkPendenzTitle },
+              ...openPendenzen.map((r) => ({
+                label: menuRow(r.urgent ? 2 : 1, r.text, r.id === noteId),
+                onClick: () => on.link(r),
+              })),
+            ]
+            : []),
+        ]}
+        // ⚠️ The button IS the trigger: Base UI's own trigger toggles, and a second press
+        // on an anchor beside it counted as an OUTSIDE press, closed the menu and the click
+        // handler opened it again on the same tap.
+        trigger={(
+          <button
+            type="button"
+            onMouseDown={keepCaret(phone, textRef)}
+            className="useg-btn jc-open"
+            data-state={noteOn ? 1 : openState}
+            title={name}
+            aria-label={name}
+          >
+            {/* ⚠️ Not the `warn` triangle. A triangle's optical centre sits below its
+                bounding box, so inside a ring it reads as hanging — and a triangle inside
+                a circle is two outlines fighting at 21px. Solid disc + a drawn bang. */}
+            <span className="jc-ring">{openState === 2 && !noteOn && <span className="jc-bang" />}</span>
+            <span className="jc-open-word">{C.pendenzButton}</span>
+            {/* the time itself on the button: «meldet sich» without «wann» is the half of
+                the answer nobody can act on */}
+            {dueTime && <span className="jc-due-badge">{dueTime}</span>}
+          </button>
+        )}
+      />
+    </span>
+  )
+})
+
+/** The paper-clip and its «Anhang» menu (the composer's row – the WHY is at its mount). `memo`
+ *  for the same reason as PendenzMenu: inline it re-rendered on every keystroke. */
+const AttachMenu = memo(function AttachMenu({ phone, textRef, buttonRef, handFocus, on }: {
+  phone: boolean
+  textRef: RefObject<HTMLTextAreaElement | null>
+  buttonRef: RefObject<HTMLButtonElement | null>
+  /** the menu was opened by a hand on the button (not the keyboard): «Aufnehmen» keeps its focus */
+  handFocus: boolean
+  on: { record: () => void; upload: () => void; photo: () => void; opened: () => void }
+}) {
+  const C = appConfig.copy.journal
+  return (
+    <Menu
+      keepFocusRef={phone ? textRef : undefined}
+      onOpenChange={(open) => { if (open) on.opened() }}
+      side="top"
+      align="end"
+      popupClassName="rp-print-menu jc-pendenz-menu jc-attach-menu"
+      itemClassName={() => 'rp-print-menu-item'}
+      items={[
+        { label: dueRow(<Icon id="mic" />, C.record, false), onClick: on.record, keepsFocus: handFocus },
+        // ONE picker for everything that already exists as a file — a picture from the
+        // gallery, an externally recorded memo, the PDF the Eigentümer just sent. What
+        // was picked decides where it lands (lib/audioImport · classifyPick).
+        { label: dueRow(<Icon id="upload" />, C.attachUpload, false), onClick: on.upload },
+        { label: dueRow(<Icon id="cam" />, C.photo, false), onClick: on.photo },
+      ]}
+      trigger={(
+        <button
+          ref={buttonRef}
+          type="button"
+          // the caret and the keyboard stay, as on the «Pendenz» button beside it
+          onMouseDown={keepCaret(phone, textRef)}
+          className="jc-rec jc-attach" title={C.attachMenu} aria-label={C.attachMenu}
+        ><Icon id="attach" /></button>
+      )}
+    />
+  )
+})
