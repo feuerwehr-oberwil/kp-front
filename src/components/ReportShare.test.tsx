@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appConfig } from '../config/appConfig'
 
@@ -32,10 +32,11 @@ const setup = (over: Partial<React.ComponentProps<typeof ReportPreflight>> = {})
 )
 
 describe('Rapport · «Weitergeben» belongs to whoever may hand a link out', () => {
-  it('an editor sees it, and the sheet asks for its links', () => {
+  it('an editor sees it, and the sheet asks for its links', async () => {
     setup({ canEdit: true, canShare: true })
     expect(screen.getByText(appConfig.copy.preflight.shareHead)).toBeTruthy()
-    expect(fetchShareLink).toHaveBeenCalled()
+    // a frame after the mount (ShareIncident · afterPaint)
+    await waitFor(() => expect(fetchShareLink).toHaveBeenCalled())
   })
 
   it('⚠️ the el role keeps the record (canEdit) but gets no section — and asks the server nothing', () => {

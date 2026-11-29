@@ -1,6 +1,7 @@
 import { ShellLoader } from '../ShellLoader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
+import { afterPaint } from '../../lib/idle'
 import { Icon } from '../../lib/icons'
 import { cx } from '../../lib/cx'
 import { confirmDialog, toast } from '../../lib/ui'
@@ -242,13 +243,15 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
      pure render. `doorKeys` rather than `doors` as the dep — `shareDoors` builds a fresh array
      every render. */
   const doorKeys = doors.map((d) => d.kind).join(',')
-  useEffect(() => {
+  // …a frame after the mount (lib/idle · afterPaint): inside the Rapport this section is on its
+  // Beilagen tab, and the two GETs held up the phone's first picture of the Rapport.
+  useEffect(() => afterPaint(() => {
     for (const d of doors) {
       if (links[d.kind]) continue // already known — switching kinds must not re-ask
       load(d.kind)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `links` is the cache this reads, not a trigger
-  }, [incidentId, doorKeys])
+  }), [incidentId, doorKeys])
 
   // Empty until there IS a link — `viewLinkUrl` returns '' for a disabled one, and every
   // branch below keys off this rather than off a half-built URL.
