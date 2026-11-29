@@ -5,7 +5,7 @@
 // the Plan too (Whiteboard, WbControls). Colour means a Trupp's IDENTITY on this map.
 // Rules: docs/tactical-objects.md; the station viewer: docs/karte-objekte.md.
 
-import { forwardRef, Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from 'react'
+import { forwardRef, Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentProps, type CSSProperties } from 'react'
 import Map, { Marker, Source, Layer, type MapRef, type MapLayerMouseEvent, type MarkerEvent } from 'react-map-gl/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
 import { useHiddenTrails } from '../lib/useHiddenTrails'
@@ -39,6 +39,7 @@ import { hoseLines } from '../lib/hydraulics'
 import { useVehicleTrails } from '../lib/useVehicleTrails'
 import { useMapCanvasGestures, type Circle } from './useMapCanvasGestures'
 import { useLiveValue, type LiveValue } from '../lib/liveValue'
+import { itemCache } from '../lib/itemCache'
 import { mapMagnetTargets } from './mapMagnetTargets'
 import { useMapMagnet } from './useMapMagnet'
 import { usePlaceMagnet } from './usePlaceMagnet'
@@ -113,6 +114,8 @@ const handleLive: React.CSSProperties = { ...handleZ, pointerEvents: 'auto' }
  *  memoized measure source below is not rebuilt on every render */
 const NO_POINTS: LngLat[] = []
 
+/** the same points, coordinate by coordinate */
+const samePoints = (a: readonly LngLat[], b: readonly LngLat[]) => a === b || (a.length === b.length && a.every((p, i) => p[0] === b[i][0] && p[1] === b[i][1]))
 /** a circle drawing as a closed polygon ring (LngLat[]) for rendering / selection outline. */
 const circleRing = (d: Drawing): LngLat[] => circlePolygon(d.coords[0], d.radiusM ?? 0)[0] as LngLat[]
 /** How far a press on a RESTING end tag may travel and still count as a tap. The drag deadzone
@@ -333,6 +336,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     marqueeEnabled = false, selectedDrawIds = [], onMarquee, onGroupTransform, onDuplicate, selectedEntityIds = [], circleEnabled = false, onCircle,
     onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false } = props
   const [zoom, setZoom] = useState(initialZoom)
+  /** one step per moveend – the camera the line decorations are cached for (see `camera`) */
+  const [cameraStep, stepCamera] = useReducer((n: number) => n + 1, 0)
   const isPhone = useIsPhone()
   // per-team trail visibility, the same as the plan board's (lib/useHiddenTrails)
   const { hiddenTrails, toggleTrail } = useHiddenTrails()
@@ -609,8 +614,19 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   [attachmentLines, selectedDrawingId, selectedId, entities])
   // resolvedCoords already carries the dragged endpoint at the finger position (attachmentLines
   // injects it above), so downstream consumers see the live drag without a second override.
-  const drawings = useMemo(() => storedDrawings.map((d): Drawing =>
-    resolvedCoords.has(d.id) ? { ...d, coords: resolvedCoords.get(d.id)! } : d), [storedDrawings, resolvedCoords])
+  // ⚠️ A line keeps its object while its resolved points do not move – the stored one where they
+  // are the stored ones, else the last resolved copy: the resolver re-runs on every entity edit, and
+  // a new object per line re-projected every line's decorations (lib/itemCache, below).
+  const [resolvedOf] = useState(() => new WeakMap<Drawing, Drawing>())
+  const drawings = useMemo(() => storedDrawings.map((d): Drawing => {
+    const coords = resolvedCoords.get(d.id)
+    if (!coords || samePoints(coords, d.coords)) return d
+    const last = resolvedOf.get(d)
+    if (last && samePoints(last.coords, coords)) return last
+    const next = { ...d, coords }
+    resolvedOf.set(d, next)
+    return next
+  }), [storedDrawings, resolvedCoords, resolvedOf])
   const resolvedSelectedDrawing = useMemo(() => selectedDrawing && resolvedCoords.has(selectedDrawing.id)
     ? { ...selectedDrawing, coords: resolvedCoords.get(selectedDrawing.id)! } : selectedDrawing, [selectedDrawing, resolvedCoords])
   const hiddenAttachmentTargets = selectedDrawing ? [selectedDrawing.startAttachment, selectedDrawing.endAttachment].flatMap((a) => {
@@ -809,12 +825,21 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         properties: { id: j.lineId, color: byId.get(j.lineId)?.color || DEFAULT_INK, width: byId.get(j.lineId)?.width || 4 } })))
   }, [drawings])
 
+  // The per-drawing caches of the line decorations below (lib/itemCache), and the camera they are
+  // keyed on: one step per moveend (pan, zoom, rotate, a resize) and per map instance – between
+  // two moveends nothing they project moves on screen relative to the line.
+  const [plateOf] = useState(() => itemCache<Drawing, { id: string; coord: LngLat; lines: { text: string; words: boolean }[] }>())
+  const [glyphsOf] = useState(() => itemCache<Drawing, { id: string; coord: LngLat; deg: number; marker: string; color: string }[]>())
+  const [decorOf] = useState(() => itemCache<Drawing, { end: LngLat; tagAt: LngLat; tagOffset: readonly [number, number]; angleDeg: number }>())
+  const camera = `${cameraStep}|${mapReady ? gl.generation : '-'}`
   // distance / free-text overlays pinned to each annotated line's midpoint (reuses the
   // measure-label HTML-marker pattern). Distance uses the SAME geodesic length the Measure
   // tool uses (pathLengthM), and adds the hose-length helper line on Messpfeil lines.
+  // ⚠️ Per drawing, built once per drawing object (lib/itemCache – the geodesic length, the area and
+  // the text do not move with the camera): MapView rebuilt every line's plate on every render.
   const drawLabels = drawings
     .filter((d) => (d.showDistance || d.label || d.abschnittLeiter || d.abschnittAuftrag) && Array.isArray(d.coords) && d.coords.length >= 2)
-    .map((d) => {
+    .map((d) => plateOf(d, '', () => {
       // a labelled `area` (= a Sektor/Abschnitt) pins its label at the polygon centroid;
       // a line pins at its midpoint. Distance is line-only (an area has no path length).
       const isArea = d.kind === 'area' && d.coords.length >= 3
@@ -837,7 +862,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       if (d.abschnittAuftrag) lines.push({ text: d.abschnittAuftrag, words: true })
       // a dragged label is pinned to its georeferenced anchor; otherwise the midpoint/centroid
       return { id: d.id, coord: d.labelAt ?? base, lines }
-    })
+    }))
     .filter((l) => l.lines.length > 0)
   // inline repeating letter marker (e.g. R on a Rettungsachse) rendered as DOM Markers
   // densely along the line — NOT a MapLibre `text-field` symbol layer, which would
@@ -871,9 +896,11 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       .filter(({ at: [x, y] }) => x >= -mx && x <= w + mx && y >= -my && y <= h + my)
       .map(({ coord, deg, n }) => ({ coord, deg, n }))
   }
+  // …walked once per drawing object and CAMERA (lib/itemCache · `camera`: every moveend), not on
+  // every render – each walk projects every vertex of the line
   const drawMarkers = drawings
     .filter((d) => d.kind !== 'area' && !!d.marker && Array.isArray(d.coords) && d.coords.length >= 2)
-    .flatMap((d) => markerPointsAlong(d.coords, d.marker).map(({ coord, deg, n }) => ({ id: `${d.id}-${n}`, coord, deg, marker: d.marker!, color: d.color || DEFAULT_INK })))
+    .flatMap((d) => glyphsOf(d, camera, () => markerPointsAlong(d.coords, d.marker).map(({ coord, deg, n }) => ({ id: `${d.id}-${n}`, coord, deg, marker: d.marker!, color: d.color || DEFAULT_INK }))))
   // committed Absperrkreis circles carry their radius at the SCREEN-TOP edge (not the centre,
   // which is the drag handle) so the size reads without sitting in the middle of the action.
   // The edge point tracks the map bearing so it stays at the top of the screen when rotated.
@@ -897,35 +924,41 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // FKS hose-line decorations (Teilstück fork · content letter · Druckleitung/storey badge).
   // The fork rotates to the line's SCREEN angle (projected last segment) so it stays aligned
   // at any map bearing; the text chips stay upright. Mirrors the Plan whiteboard overlay.
+  // The end-tag GEOMETRY is per drawing object and camera (lib/itemCache – it projects the whole
+  // line); the Trupp and its alarm tone are read fresh on every render, so a due Trupp's tag turns
+  // the moment its clock does.
   const lineDecor = drawings
     .filter((d) => d.kind === 'line' && Array.isArray(d.coords) && d.coords.length >= 2 && hasLineDecor(d))
     .map((d) => {
-      const n = d.coords.length
-      const end = d.coords[n - 1]
-      const m = mapInst.current
-      let angleDeg = 0
-      let dir: [number, number] = [1, 0]
-      let side: 1 | -1 = 1
-      if (m) {
-        const pe = m.project(end)
-        const pr = m.project(d.coords[n - 2])
-        angleDeg = (Math.atan2(pe.y - pr.y, pe.x - pr.x) * 180) / Math.PI
-        const screen = d.coords.map((c): [number, number] => { const p = m.project(c); return [p.x, p.y] })
-        dir = endDirection(screen)
-        side = endTagSide(screen)
-      }
-      // The end tag stands beside the tip, its near edge just short of the arrowhead, a constant px
-      // offset from the end, outside the bend the hose makes into it (lib/endTagSpots · endTagOffset,
-      // endTagSide – hill climb r16, Opus 4: at 72 % along a freehand stroke's tiny last segment it
-      // sat ON the arrowhead). A hand-placed tag keeps its stored ground point and the drag's
-      // offset (END_TAG_HELD_OFFSET).
-      const tagSize = cachedLabelSize(endTagLabel(d), END_TAG_LABEL_STYLE)
-      const tagAt: LngLat = d.endLabelAt ?? end
-      const tagOffset = d.endLabelAt ? END_TAG_HELD_OFFSET : endTagOffset(dir, tagSize.w, tagSize.h, d.arrow ? MAP_ARROW_BACK_PX : 0, side)
+      const geo = decorOf(d, camera, () => {
+        const n = d.coords.length
+        const end = d.coords[n - 1]
+        const m = mapInst.current
+        let angleDeg = 0
+        let dir: [number, number] = [1, 0]
+        let side: 1 | -1 = 1
+        if (m) {
+          const pe = m.project(end)
+          const pr = m.project(d.coords[n - 2])
+          angleDeg = (Math.atan2(pe.y - pr.y, pe.x - pr.x) * 180) / Math.PI
+          const screen = d.coords.map((c): [number, number] => { const p = m.project(c); return [p.x, p.y] })
+          dir = endDirection(screen)
+          side = endTagSide(screen)
+        }
+        // The end tag stands beside the tip, its near edge just short of the arrowhead, a constant px
+        // offset from the end, outside the bend the hose makes into it (lib/endTagSpots · endTagOffset,
+        // endTagSide – hill climb r16, Opus 4: at 72 % along a freehand stroke's tiny last segment it
+        // sat ON the arrowhead). A hand-placed tag keeps its stored ground point and the drag's
+        // offset (END_TAG_HELD_OFFSET).
+        const tagSize = cachedLabelSize(endTagLabel(d), END_TAG_LABEL_STYLE)
+        const tagAt: LngLat = d.endLabelAt ?? end
+        const tagOffset = d.endLabelAt ? END_TAG_HELD_OFFSET : endTagOffset(dir, tagSize.w, tagSize.h, d.arrow ? MAP_ARROW_BACK_PX : 0, side)
+        return { end, tagAt, tagOffset, angleDeg }
+      })
       // the Atemschutz-Trupp working this Leitung (anchor or number) + how it is doing right now
       const trupp = truppForLine(d, trupps ?? [])
       const tone = trupp ? truppLineTone(trupp, truppSeverities?.[trupp.id] ?? 0) : 'idle'
-      return { d, end, tagAt, tagOffset, angleDeg, color: d.color || DEFAULT_INK, width: d.width || 4, trupp, tone }
+      return { d, ...geo, color: d.color || DEFAULT_INK, width: d.width || 4, trupp, tone }
     })
   /** The ground point a tag drag starts from: the stored one, or the point the drag's held offset
    *  (END_TAG_HELD_OFFSET) puts exactly where the tag stands now – so the first move does not jump. */
@@ -1394,7 +1427,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         // a hand turn resting within NORTH_SNAP_DEG of north settles on it (its own ease carries
         // no originalEvent, so its moveend lands here as an ordinary settle and never re-snaps)
         if (mapInst.current) northSnap.moveEnd(mapInst.current, e.originalEvent, motionDuration(NORTH_SNAP_MS))
-        setZoom(e.viewState.zoom); setBearing(e.viewState.bearing); setLiveBearing(e.viewState.bearing); bumpLabelFrame()
+        setZoom(e.viewState.zoom); setBearing(e.viewState.bearing); setLiveBearing(e.viewState.bearing); bumpLabelFrame(); stepCamera()
         viewRef.current = { center: [e.viewState.longitude, e.viewState.latitude], zoom: e.viewState.zoom, bearing: e.viewState.bearing }
         onView({ bearing: e.viewState.bearing, center: [e.viewState.longitude, e.viewState.latitude], zoom: e.viewState.zoom })
       }}

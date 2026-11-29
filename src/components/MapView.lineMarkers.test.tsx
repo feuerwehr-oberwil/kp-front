@@ -36,6 +36,8 @@ globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {
 
 const { MapView } = await import('./MapView')
 const noop = () => {}
+/** one identity, as the workspace's memoised one: the label pass compares it by identity */
+const allVisible = () => true
 
 const W = 1024, H = 768
 const LAT0 = 47.515, LNG0 = 7.555
@@ -44,6 +46,9 @@ const world = () => 512 * 2 ** view.zoom
 const mx = (lng: number) => ((lng + 180) / 360) * world()
 const my = (lat: number) => ((1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2) * world()
 const project = ([lng, lat]: LngLat) => ({ x: mx(lng) - mx(view.center[0]) + W / 2, y: my(lat) - my(view.center[1]) + H / 2 })
+
+/** every `project` call the fake answered */
+const projections = { n: 0 }
 
 /** The map instance after `load`: Web Mercator around `view` in a 1024 × 768 container whose
  *  canvas backing store is capped at half of that */
@@ -56,7 +61,7 @@ function fakeMap() {
   Object.defineProperty(container, 'clientWidth', { value: W })
   Object.defineProperty(container, 'clientHeight', { value: H })
   const m: Record<string, unknown> = {
-    project: (c: LngLat | { lng: number; lat: number }) => project(Array.isArray(c) ? c : [c.lng, c.lat]),
+    project: (c: LngLat | { lng: number; lat: number }) => { projections.n++; return project(Array.isArray(c) ? c : [c.lng, c.lat]) },
     unproject: () => ({ lng: LNG0, lat: LAT0 }),
     getCenter: () => ({ lng: view.center[0], lat: view.center[1] }),
     getZoom: () => view.zoom,
@@ -81,6 +86,8 @@ const haltelinie = (dLat = 0): Drawing => ({
 function mount(drawings: Drawing[]) {
   const p = () => captured.props as Record<string, (e: unknown) => void>
   const { container, rerender } = render(<Lage drawings={drawings} />)
+  /** the same Lage, rendered again with another freehand ink – nothing on a line changes */
+  const renderAgain = (drawColor: string) => rerender(<Lage drawings={drawings} drawColor={drawColor} />)
   act(() => { p().onLoad({ target: fakeMap() }) })
   /** pan / zoom the fake, then the moveend MapView re-renders on */
   const moveTo = (center: LngLat, zoom: number) => {
@@ -88,15 +95,15 @@ function mount(drawings: Drawing[]) {
     act(() => { p().onMoveEnd({ originalEvent: undefined, viewState: { longitude: center[0], latitude: center[1], zoom, bearing: 0, pitch: 0, padding: {} } }) })
   }
   const glyphs = () => [...container.querySelectorAll('[data-line-marker]')].map((el) => el.parentElement!.dataset.ll!)
-  return { glyphs, moveTo, rerender }
+  return { glyphs, moveTo, rerender, renderAgain }
 }
-function Lage({ drawings }: { drawings: Drawing[] }) {
+function Lage({ drawings, drawColor = '#000' }: { drawings: Drawing[]; drawColor?: string }) {
   return <MapView
     entities={[]} layers={[]} byName={{}} initialCenter={view.center} preparedOverlays={[]}
-    isVisible={() => true} selectedId={null} onSelect={noop} onMapClick={noop}
+    isVisible={allVisible} selectedId={null} onSelect={noop} onMapClick={noop}
     drawings={drawings} drawingsVisible draft={[]} draftKind={null} draggable={false}
     onMarkerDragStart={noop} onMarkerMove={noop} onMarkerDragEnd={noop} onView={noop}
-    freehand={null} onFreehand={noop} drawColor="#000" drawWidth={3} drawDashed={false}
+    freehand={null} onFreehand={noop} drawColor={drawColor} drawWidth={3} drawDashed={false}
     selectedDrawingId={null} onSelectDrawing={noop} onDelete={noop}
   />
 }
@@ -142,5 +149,22 @@ describe('a Haltelinie\'s ▲ chain on the Karte', () => {
     const { glyphs, moveTo } = mount([haltelinie()])
     moveTo([LNG0, LAT0 + 0.02], 19) // ≈ 2 200 m north
     expect(glyphs()).toHaveLength(0)
+  })
+})
+
+describe('the line decorations between two moves of the map', () => {
+  // a Leitung with its number (an end tag) beside the Haltelinie's chain
+  const leitung: Drawing = { id: 'l1', kind: 'line', lineNo: 1, color: '#1f6feb', coords: [[LNG0 - halfDeg, LAT0 + 0.0002], [LNG0 + halfDeg, LAT0 + 0.0002]] }
+
+  it('a render that moves no line projects none of them again (lib/itemCache)', () => {
+    const { glyphs, renderAgain, moveTo } = mount([haltelinie(), leitung])
+    const shown = glyphs()
+    projections.n = 0
+    renderAgain('#e8392b')
+    expect(projections.n).toBe(0)
+    expect(glyphs()).toEqual(shown)
+    // …and the next moveend walks them again, at the new camera
+    moveTo(view.center, 20)
+    expect(projections.n).toBeGreaterThan(0)
   })
 })
