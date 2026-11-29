@@ -441,7 +441,7 @@ function PlanRow({ slot, facts, busy, error, onUpload, onPrepare }: {
           ref={setPicker}
           type="file"
           accept="application/pdf,.pdf"
-          style={{ display: 'none' }}
+          className="file-picker" tabIndex={-1}
           onChange={e => {
             const f = e.target.files?.[0]
             e.target.value = '' // so picking the SAME corrected file twice still fires

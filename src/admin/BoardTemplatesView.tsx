@@ -172,7 +172,7 @@ function UploadSheet({ existing, onClose, onDone }: { existing: Row[]; onClose: 
       <div className="adm-brand-row">
         <button type="button" className="btn adm-int-btn" onClick={() => fileRef.current?.click()}>{C.pickFile}</button>
         {file && <span className="adm-ref-note">{file.name}</span>}
-        <input ref={fileRef} type="file" accept="application/json,.json" style={{ display: 'none' }}
+        <input ref={fileRef} type="file" accept="application/json,.json" className="file-picker" tabIndex={-1}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void pick(f) }} />
       </div>
       {error && <p className="adm-state adm-state-err">{error}</p>}

@@ -365,7 +365,7 @@ function UploadSheet({ existing, onClose, onDone }: {
           ref={fileRef}
           type="file"
           accept="application/json,.json"
-          style={{ display: 'none' }}
+          className="file-picker" tabIndex={-1}
           onChange={(e) => {
             const f = e.target.files?.[0]
             e.target.value = ''
@@ -512,7 +512,7 @@ function AssetSheet({ row, onClose, onDone }: {
               ref={fileRef}
               type="file"
               accept="image/*"
-              style={{ display: 'none' }}
+              className="file-picker" tabIndex={-1}
               onChange={(e) => {
                 const f = e.target.files?.[0]
                 e.target.value = ''
