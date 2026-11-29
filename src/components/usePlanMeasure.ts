@@ -2,6 +2,10 @@ import { useEffect, useLayoutEffect, useState, useRef } from 'react'
 import type React from 'react'
 import { calibrate, pathMetres, polyAreaM2, isStale, type PlanScale } from '../lib/planScale'
 import { resolvePlanScale } from '../lib/stationPlanScale'
+import { boardViewSignature } from './useBoardView'
+import type { FloorPackView } from '../lib/floorPackBinding'
+import type { GeorefFit } from '../lib/georef'
+import type { BuildingDoc } from '../types'
 
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
@@ -26,6 +30,32 @@ interface SheetMeasure { mode: 'line' | 'area'; line: Pt[]; area: Pt[] }
  *  or saved. */
 export type PlanMeasures = Readonly<Record<string, SheetMeasure>>
 const NO_MEASURE: SheetMeasure = { mode: 'line', line: [], area: [] }
+
+/**
+ * Which drawing a slot shows, for PlanMeasures: the sheet's look without its scale (a recalibration
+ * moves no point – useBoardView · boardViewSignature), the storeys this device shows (a folded storey
+ * moves every tile below it) and, on the Gebäude, the whole building doc (footprint, ground
+ * reference, floor-pack binding and frame) and the floor-plan underlay it renders – an Einsatzobjekt
+ * change can replace the pack under the same doc and storeys. Any change starts a measurement afresh.
+ */
+/** where a fit puts three corners of its page – all of it, translation included (a GeorefFit's
+ *  own fields name its scale and turn only; `toMap` is a function JSON drops) */
+const fitCorners = (fit: GeorefFit | null) => fit && [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }].map((p) => fit.toMap(p))
+
+export function measureSheetKey(
+  plan: Parameters<typeof boardViewSignature>[0],
+  building: BuildingDoc | null | undefined,
+  floorsShown: readonly number[],
+  floorPack: FloorPackView | null | undefined,
+): string {
+  const stack = !!plan?.floorStack && !!building
+  return [
+    boardViewSignature(plan, building, undefined),
+    floorsShown.join('/'),
+    stack ? JSON.stringify(building) : '',
+    stack && floorPack ? JSON.stringify({ tiles: floorPack.tiles, frame: floorPack.frame, fit: fitCorners(floorPack.fit) }) : '',
+  ].join('|')
+}
 
 /** Where the measurements outlive the board: one per Einsatz, made by `planMeasureMemory` and
  *  held by the workspace (usePlanStacks · planMeasures). Read once when a board mounts, written on

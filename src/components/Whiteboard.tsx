@@ -105,7 +105,7 @@ import { fmtDistance, fmtArea } from '../lib/geo'
 import { flippedRelay } from '../lib/hydraulics'
 import { activeViewDeg, bandAspect, BOX_H, BOX_W, buildView, pointRemapper, principalAngleDeg, stackScaleMPerU, type Ring } from '../lib/footprint'
 import { reorientAnnos } from '../lib/reorientAnnos'
-import { usePlanMeasure, type PlanMeasureMemory } from './usePlanMeasure'
+import { measureSheetKey, usePlanMeasure, type PlanMeasureMemory } from './usePlanMeasure'
 import { usePlanGeoref } from './usePlanGeoref'
 import { usePlanTafelPages } from './usePlanTafelPages'
 import { INK_DEFAULTS, usePlanDraft } from './usePlanDraft'
@@ -943,11 +943,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     if (!georefForPlan(activeGeorefKey)?.pairs.length) return
     noteMeasuredAspect(activeGeorefKey, measureARForGeoref, planAspect(active, getStationPlanScales(), planScale[activeId]))
   }, [readOnlyProp, canGeoref, active, aspectMeasured, activeId, activeGeorefKey, measureARForGeoref, planScale])
-  // which drawing a kept Messen path belongs to: the sheet's look without its scale (a recalibration
-  // moves no point), the storeys this device shows (a folded storey moves every tile below it) and,
-  // on the Gebäude, the whole building doc – footprint, ground reference, floor-pack binding and
-  // frame: a replaced building can keep its storeys and angle. Any edit to it starts afresh.
-  const measureSheet = `${boardViewSignature(active, building, undefined)}|${floorsTTB.join('/')}|${stack && building ? JSON.stringify(building) : ''}`
+  // which drawing a kept Messen path belongs to (usePlanMeasure · measureSheetKey)
+  const measureSheet = useMemo(() => measureSheetKey(active, building, floorsTTB, floorPack), [active, building, floorsTTB, floorPack])
   const planMeasure = usePlanMeasure({ activeId, sheet: measureSheet, stack, aspect, tileAR, planScale, localY, floorAt, tool, setTool, toNorm, log, onCalibrate, canCalibrate: !readOnly, memory: measures, autoScale })
   const {
     calNodes, calPrompt, refMInput, setRefMInput, savePrompt, setSavePrompt,

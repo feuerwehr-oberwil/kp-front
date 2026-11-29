@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/ui', () => ({ toast: vi.fn() }))
 vi.mock('../lib/stationPlanScale', () => ({ resolvePlanScale: () => null }))
 import { toast } from '../lib/ui'
-import { planMeasureMemory, usePlanMeasure, type PlanMeasureMemory } from './usePlanMeasure'
+import { measureSheetKey, planMeasureMemory, usePlanMeasure, type PlanMeasureMemory } from './usePlanMeasure'
+import type { FloorPackView } from '../lib/floorPackBinding'
+import type { GeorefFit } from '../lib/georef'
+import type { BuildingDoc, PlanDocument } from '../types'
 import type { PlanScale } from '../lib/planScale'
 import { NODE_HOLD_FIRE_MS } from '../lib/nodeHold'
 
@@ -203,5 +206,32 @@ describe('usePlanMeasure · Messen keeps its path until «Leeren»', () => {
     const { result } = hook(memory)
     expect(result.current.measMode).toBe('area')
     expect(result.current.measPath).toEqual([[0.1, 0.1], [0.5, 0.1]])
+  })
+})
+
+// lead's Sol check of #891: an Einsatzobjekt change can replace the floor-plan underlay under the
+// same Gebäude doc and storeys – a kept measurement must not reappear over the other drawing
+describe('measureSheetKey', () => {
+  const gebaeude: PlanDocument = { id: 'gebaeude', code: 'Gebäude', title: 'Gebäude', subtitle: '', imageUrl: '', orientation: 'portrait', icon: 'floors', floorStack: true }
+  const building: BuildingDoc = { ring: [[0, 0], [1, 0], [1, 1], [0, 1]], ringAspect: 1, floors: [0, 1] }
+  const pack = (url: string): FloorPackView => ({
+    floors: [], aspect: 1.4, fit: null, frame: [0, 0, 1, 1],
+    tiles: { 0: [{ url, clip: [0, 0, 1, 1], shift: [0, 0], part: 0, name: null }] },
+  })
+  it('tells two floor-plan underlays apart under one Gebäude doc and storeys', () => {
+    expect(measureSheetKey(gebaeude, building, [1, 0], pack('a.pdf#page=1')))
+      .not.toBe(measureSheetKey(gebaeude, building, [1, 0], pack('b.pdf#page=1')))
+    expect(measureSheetKey(gebaeude, building, [1, 0], pack('a.pdf#page=1')))
+      .toBe(measureSheetKey(gebaeude, building, [1, 0], pack('a.pdf#page=1')))
+  })
+
+  it('tells two fits apart that differ only in where they put the page', () => {
+    const fit = (dLng: number): GeorefFit => ({
+      toMap: ({ x, y }) => ({ lng: 7.5 + dLng + x * 0.001, lat: 47.5 - y * 0.001 }), toPlan: () => ({ x: 0, y: 0 }),
+      scaleMPerU: 75, rotationDeg: 0, n: 2, residuals: [0, 0], meanResidualM: 0, maxResidualM: 0,
+      baselineM: 75, collinear: false, axisRatio: null,
+    })
+    const placed = (dLng: number) => ({ ...pack('a.pdf#page=1'), fit: fit(dLng) })
+    expect(measureSheetKey(gebaeude, building, [1, 0], placed(0))).not.toBe(measureSheetKey(gebaeude, building, [1, 0], placed(0.00005)))
   })
 })
