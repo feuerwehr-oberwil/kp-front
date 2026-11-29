@@ -72,6 +72,23 @@ describe('the views dock · a stored view without a camera', () => {
   })
 })
 
+// A tap on the map closes the dock around a focused rename field with no blur: the typed name was
+// gone (UX pattern sweep 29.11.2026, block 5). It writes when the field goes, once.
+describe('the views dock · renaming', () => {
+  beforeEach(() => pinViewport(false))
+
+  it('writes the typed name when the dock closes around the field', () => {
+    const a = { ...api(), list: [{ id: 'v1', name: 'Übersicht', center: [7.5, 47.5] as [number, number], zoom: 16, bearing: 0 }] }
+    const dock = (open: boolean) => <MapViewsButton api={a} bearing={0} readOnly={false} variant="util"
+      btnClassName="tu" open={open} onOpenChange={() => {}} glyphClassName="g" />
+    const { rerender } = render(dock(true))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.mapViews.rename }))
+    fireEvent.change(screen.getByRole('textbox', { name: appConfig.copy.mapViews.rename }), { target: { value: 'Ost-Seite' } })
+    rerender(dock(false))
+    expect(a.onRename).toHaveBeenCalledExactlyOnceWith('v1', 'Ost-Seite')
+  })
+})
+
 // The needle used to wait for the END of a two-finger rotate (App's view state only moves on
 // moveend) while the wind arrow beside it already turned with the finger. Both read the Karte's
 // per-frame store now (lib/liveBearing), without a new `bearing` prop per frame.

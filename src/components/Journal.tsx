@@ -255,6 +255,30 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   // took the caret away from it – so such a close tells the sheet to leave focus where it is.
   const intoEditor = useRef(false)
   const openEditor = (open: () => void) => { intoEditor.current = true; setDetailId(null); open() }
+  /** What each open correction held when it opened. «Changed» is measured against it, never
+   *  against the row as it syncs meanwhile: a close must not write the opening text back over
+   *  another device's correction (Sol review 29.11.2026). */
+  const openedWith = useRef({ tx: '', row: '' })
+  /** the open correction when it was changed here, else null */
+  const txDirty = () => (editTx && editTx.value !== openedWith.current.tx ? editTx : null)
+  const rowDirty = () => (editRow && editRow.value.trim() !== openedWith.current.row.trim() ? editRow : null)
+  /** Open a transcript / text correction – one of each kind at a time: a changed one of the same
+   *  kind is saved first, as any close saves it, instead of being replaced; the same row's stays
+   *  open as it is. */
+  const openTranscript = (e: TimelineEvent) => openEditor(() => {
+    if (editTx?.id === e.id) return
+    const was = txDirty()
+    if (was) onTranscript?.(was.id, was.value)
+    openedWith.current.tx = e.transcript ?? ''
+    setEditTx({ id: e.id, value: e.transcript ?? '' })
+  })
+  const openRowText = (e: TimelineEvent) => openEditor(() => {
+    if (editRow?.id === e.id) return
+    const was = rowDirty()
+    if (was?.value.trim()) onEditText?.(was.id, was.value.trim())
+    openedWith.current.row = e.text
+    setEditRow({ id: e.id, value: e.text })
+  })
   // the sheet's title is the row's message, capped at five lines (10-journal · .jr-detail-title);
   // a capped one stands whole in the body too, so no word of the record is out of reach
   const [detailClamped, setDetailClamped] = useState(false)
@@ -728,11 +752,25 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     // first Esc only leaves the correction's field (JournalRow), this one closes the correction –
     // SAVING it when it was changed, as any close saves a Speichern sheet. «Abbrechen» is the one
     // discard.
-    const was = (id: string) => events.find((x) => x.id === id)
-    if (editTx) { if (editTx.value !== (was(editTx.id)?.transcript ?? '')) saveTranscript(); else setEditTx(null); return true }
-    if (editRow) { if (editRow.value.trim() !== (was(editRow.id)?.text ?? '').trim()) saveRowText(); else setEditRow(null); return true }
+    if (editTx) { if (txDirty()) saveTranscript(); else setEditTx(null); return true }
+    if (editRow) { if (rowDirty()) saveRowText(); else setEditRow(null); return true }
     if (search) { setSearch(''); return true }
     return false
+  }
+  // The drawer's dismissals – ✕, the scrim, a swipe down, the native back, Esc past the editors –
+  // save every open correction that was changed, as Esc saves one (UX pattern sweep 29.11.2026:
+  // they dropped it), once. Only these: a teardown – «Wiedergabe» (read-only), another Einsatz
+  // opened, the app left – writes nothing, so a correction never lands in the wrong Einsatz or
+  // in a replay (lead's Sol check, #906).
+  const closed = useRef(false)
+  const closeDrawer = () => {
+    if (closed.current) return
+    closed.current = true
+    const tx = txDirty()
+    if (tx) onTranscript?.(tx.id, tx.value)
+    const row = rowDirty()
+    if (row?.value.trim()) onEditText?.(row.id, row.value.trim())
+    onClose()
   }
 
   /* WHEN the Einsatz has substance, as one strip. A long Verlauf is a wall of rows in
@@ -797,7 +835,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   })
 
   return (
-    <Overlay open onClose={onClose} className="journal-drawer" backdropClassName="journal-scrim" ariaLabel={C.title} onEscape={escapeInner} grab popupRef={setDrawerEl} style={heldStyle}>
+    <Overlay open onClose={closeDrawer} className="journal-drawer" backdropClassName="journal-scrim" ariaLabel={C.title} onEscape={escapeInner} grab popupRef={setDrawerEl} style={heldStyle}>
         {/* ── the head: the title with its count, ✕ – and nothing else, on every device (owner pick 25 B
             and 30, 17.11.2026: ▶ «Wiedergabe» stands at the ruler's left end everywhere) ──
             It carried ⓘ «Legende» · «Suchen» · «Art» · «Wiedergabe» + ✕ until then, and the title
@@ -807,7 +845,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
           {/* the title and its count as two pieces (hill climb r6): the count is a caption beside
               the name, not part of it — so «Verlauf» leads and «· 322» steps back (10-journal.css) */}
           <span className="journal-title"><Icon id="verlauf" /><span className="journal-title-txt">{C.title}</span>{' '}<span className="journal-count">· {shownTotal}</span></span>
-          <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog} onClick={onClose}><Icon id="close" /></button>
+          <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog} onClick={closeDrawer}><Icon id="close" /></button>
         </div>
         {deliveryNotice}
         {/* ── the list row every list has (SurfaceControls: Anwesenheit, Mittel) ──
@@ -1175,13 +1213,13 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
                 )}
                 {e.audioUrl && onTranscript && (
                   <Button block className={hasTx ? undefined : 'jr-da-miss'} icon={<Icon id={hasTx ? 'type' : 'warn'} />}
-                    onClick={() => openEditor(() => setEditTx({ id: e.id, value: e.transcript ?? '' }))}>
+                    onClick={() => openTranscript(e)}>
                     {hasTx ? C.transcriptEdit : C.transcriptAdd}
                   </Button>
                 )}
                 {onEditText && isHandWritten(e) && !e.audioUrl && (
                   <Button block icon={<Icon id="pen" />}
-                    onClick={() => openEditor(() => setEditRow({ id: e.id, value: e.text }))}>
+                    onClick={() => openRowText(e)}>
                     {C.editEntry}
                   </Button>
                 )}

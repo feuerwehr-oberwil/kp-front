@@ -8,6 +8,7 @@ import { fmtDistance, haversineM } from '../lib/geo'
 import type { ZeitplanSheet } from '../lib/zeitplanPrint'
 import { cx } from '../lib/cx'
 import { useSteadyFns } from '../lib/useSteadyFns'
+import { useFieldDraft } from '../lib/useFieldDraft'
 import { appConfig } from '../config/appConfig'
 import { useIsPhone } from '../lib/useIsPhone'
 import { incidentSlot, useIncidentSlot } from '../lib/draftKeep'
@@ -130,6 +131,10 @@ function PresenceSheet({ person, blocks, note, canEdit, startedAt, endedAt, onSe
   const ended = Number.isFinite(endMs)
   const days = incidentDays(startedAt, openedAt)
   const labels = timeBlockLabels(A.blockRemove)
+  // the Bemerkung writes when it is left – a blur, or the sheet swiped away under it – and only
+  // after an edit here: untouched, it shows the synced note (lib/useFieldDraft; a focus + blur
+  // wrote the opening value back over another device's change, UX pattern sweep 29.11.2026)
+  const noteDraft = useFieldDraft(note ?? '', (v) => onSetNote?.(person.id, stripUnprintable(v)))
   return (
     <TimeBlockSheet
       title={fillTemplate(A.blocksTitle, { name: person.displayName })}
@@ -154,11 +159,11 @@ function PresenceSheet({ person, blocks, note, canEdit, startedAt, endedAt, onSe
         <label className="ip-field">
           <span>{A.noteLabel}</span>
           <input
-            className="ip-input" defaultValue={note ?? ''} placeholder={A.notePlaceholder}
+            className="ip-input" value={noteDraft.value} placeholder={A.notePlaceholder}
             // a remark is one line beside the name on the Personalblatt; an essay pasted in
             // here used to make the whole Rapport fail to compose (app/report · _clip_note)
             maxLength={240}
-            onBlur={(e) => onSetNote(person.id, stripUnprintable(e.target.value))}
+            onChange={(e) => noteDraft.change(e.target.value)} onBlur={noteDraft.commit}
             {...ONE_LINE}
           />
         </label>
@@ -1304,6 +1309,8 @@ export function AnwesenheitView({
 
       {blocksPerson && (
         <PresenceSheet
+          // one sheet per person: the Bemerkung's draft is this person's (useFieldDraft)
+          key={blocksPerson.id}
           person={blocksPerson}
           blocks={intervalsOf(attendance[blocksPerson.id])}
           note={attendance[blocksPerson.id]?.note}

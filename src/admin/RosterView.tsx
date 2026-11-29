@@ -24,6 +24,7 @@ import { loadDeploymentConfig, providerLabel } from '../lib/deploymentConfig'
 import { activeRanks, rankAbbr, rankDisplay, rankLabel } from '../lib/rank'
 import { Icon } from '../lib/icons'
 import { Sheet } from '../lib/overlays'
+import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
 import type { TagFormat } from './tagPrint'
 import { tagsCsv } from '../lib/tagCode'
 import {
@@ -252,17 +253,26 @@ function optionToDecision(value: string, option: string): RosterRankDecision {
   return { value, action: 'map', rank: option.slice('rank:'.length) }
 }
 
-/** The first thing offered for a value: the rank whose spelling the server found closest, or
- *  else adopting it as a new one. Never a silent drop — «weglassen» has to be chosen. */
-function initialDecisions(preview: RosterImportPreview): Decisions {
+/** The first thing offered for a value: the answer kept from an earlier look at the SAME file
+ *  (`kept`, while it still names a rank the station has), else the rank whose spelling the server
+ *  found closest, else adopting it as a new one. Never a silent drop — «weglassen» has to be chosen. */
+function initialDecisions(preview: RosterImportPreview, kept: Decisions | null = null): Decisions {
+  const known = new Set(preview.known_ranks.map((r) => r.key))
   const out: Decisions = {}
   for (const g of preview.unknown_ranks) {
-    out[g.value] = g.suggestion
-      ? { value: g.value, action: 'map', rank: g.suggestion }
-      : { value: g.value, action: 'adopt' }
+    const k = kept?.[g.value]
+    out[g.value] = k && (k.action !== 'map' || known.has(k.rank)) ? k
+      : g.suggestion
+        ? { value: g.value, action: 'map', rank: g.suggestion }
+        : { value: g.value, action: 'adopt' }
   }
   return out
 }
+
+/** The mapping picked for one file, kept until «Abbrechen» or the import (lib/draftKeep): the ✕,
+ *  a tap beside, Esc and back keep it, and picking the same file again gives it back (UX pattern
+ *  sweep 29.11.2026 – they threw it away). The file is known by its name, size and time. */
+const mappingKey = (f: File) => `admin:roster-mapping:${f.name}:${f.size}:${f.lastModified}`
 
 /**
  * The confirmation step — shown for EVERY file, before a single row is written.
@@ -290,14 +300,18 @@ function ImportConfirmSheet({ file, preview, onCancel, onDone }: {
 }) {
   const C = appConfig.copy.admin.roster
   const Cc = appConfig.copy.admin.common2
-  const [decisions, setDecisions] = useState<Decisions>(() => initialDecisions(preview))
+  const draftKey = mappingKey(file)
+  const [decisions, setDecisionsState] = useState<Decisions>(() => initialDecisions(preview, readDraft<Decisions | null>(draftKey, null)))
+  const setDecisions = (next: (d: Decisions) => Decisions) => setDecisionsState((d) => { const v = next(d); keepDraft(draftKey, v); return v })
+  /** «Abbrechen»: the one discard */
+  const cancel = () => { clearDraft(draftKey); onCancel() }
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const groups = preview.unknown_ranks
   const mapping = groups.length > 0
   const nothing = preview.creates + preview.updates === 0
   const adoptAll = () =>
-    setDecisions(Object.fromEntries(groups.map((g) => [g.value, { value: g.value, action: 'adopt' as const }])))
+    setDecisions(() => Object.fromEntries(groups.map((g) => [g.value, { value: g.value, action: 'adopt' as const }])))
   const allAdopted = mapping && groups.every((g) => decisions[g.value]?.action === 'adopt')
   const anyAdopted = groups.some((g) => decisions[g.value]?.action === 'adopt')
 
@@ -315,7 +329,9 @@ function ImportConfirmSheet({ file, preview, onCancel, onDone }: {
     setBusy(true)
     setErr(null)
     try {
-      onDone(await importRosterCsv(file, groups.map((g) => decisions[g.value])))
+      const result = await importRosterCsv(file, groups.map((g) => decisions[g.value]))
+      clearDraft(draftKey)
+      onDone(result)
     } catch (e) {
       setErr(apiErrorText(e))
       setBusy(false)
@@ -330,7 +346,7 @@ function ImportConfirmSheet({ file, preview, onCancel, onDone }: {
       title={mapping ? C.mapTitle : C.confirmTitle}
       footer={
         <>
-          <button type="button" className="ip-btn" onClick={onCancel} disabled={busy}>{Cc.cancel}</button>
+          <button type="button" className="ip-btn" onClick={cancel} disabled={busy}>{Cc.cancel}</button>
           <button type="button" className="ip-btn primary" onClick={() => void apply()} disabled={busy || nothing}>
             {busy
               ? <LoadingStatus>{C.importing}</LoadingStatus>

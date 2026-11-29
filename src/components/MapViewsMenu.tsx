@@ -12,6 +12,7 @@ import { useLayer } from '../lib/overlays/layer'
 import { attachMenuSlide } from '../lib/overlays/menuSlide'
 import { keyboardMargin, useKeyboardInset } from '../lib/useKeyboardInset'
 import { useLiveBearing } from '../lib/liveBearing'
+import { useFieldDraft } from '../lib/useFieldDraft'
 import s from './MapViewsMenu.module.css'
 
 /** Everything the saved-views control needs from App — the synced list plus the camera ops. */
@@ -79,6 +80,28 @@ const hasCamera = (v: CameraView) =>
  *  keyboard turn back or a flyTo lands near 0, not exactly on it. */
 const isTurned = (bearing: number) => Math.abs(((bearing + 540) % 360) - 180) >= 0.5
 
+/** A saved view's name, being renamed. Return commits and puts the keys down, Esc KEEPS what was
+ *  typed and leaves the field (owner, 17.11.2026 – like tapping away; a typo is fixed with ↶). The
+ *  name writes when the field is left – also when the menu closes around it without a blur, a tap
+ *  on the map (lib/useFieldDraft, UX pattern sweep 29.11.2026). */
+function RenameField({ name, label, onRename, onDone }: {
+  name: string
+  label: string
+  onRename: (name: string) => void
+  /** the field was left: the row goes back to the view */
+  onDone: () => void
+}) {
+  const draft = useFieldDraft(name, onRename)
+  return (
+    <input
+      className={cx('ip-input', s.input)} autoFocus value={draft.value} aria-label={label} enterKeyHint="done"
+      onChange={(e) => draft.change(e.target.value)}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }}
+      onBlur={() => { draft.commit(); onDone() }}
+    />
+  )
+}
+
 function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRef }: {
   dockRef: RefObject<HTMLDivElement | null>
   api: ViewsApi
@@ -91,7 +114,6 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
   const hint = api.hold?.hint ?? cp.hint
   const [editingId, setEditingId] = useState<string | null>(null)
   const isPhone = useIsPhone()
-  const commitRename = (id: string, name: string) => { api.onRename(id, name.trim()); setEditingId(null) }
   const views = api.list.filter(hasCamera)
   // the rename field joins the Einsatz sheets' keyboard model (lib/useKeyboardInset, CONT.9): on a
   // phone the dock stands on the bars, where the keys would cover the field – it rides up onto them
@@ -183,13 +205,8 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
         {views.map((v) => editingId === v.id ? (
           <div key={v.id} className={cx(s.row, s.editing)}>
             <span className={s.ico} style={{ transform: `rotate(${-v.bearing}deg)` }}><Icon id="compass" /></span>
-            {/* Return commits and puts the keys down, Esc KEEPS what was typed and leaves the field
-                (owner, 17.11.2026 – like tapping away; a typo is fixed with ↶) */}
-            <input
-              className={cx('ip-input', s.input)} autoFocus defaultValue={v.name} aria-label={cp.rename} enterKeyHint="done"
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }}
-              onBlur={(e) => commitRename(v.id, e.currentTarget.value)}
-            />
+            <RenameField name={v.name} label={cp.rename} onRename={(name) => api.onRename(v.id, name.trim())}
+              onDone={() => setEditingId(null)} />
           </div>
         ) : (
           <div key={v.id} className={cx(s.row, isOnView(v, api.current) && s.on)}>

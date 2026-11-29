@@ -8,6 +8,7 @@ import type { BoardAnno, TimelineEvent } from '../types'
 import { liveTargets } from '../lib/verlauf'
 import type { OpenReminder } from '../lib/reminders'
 import { resetPopoverGuard } from '../lib/overlays/popoverGuard'
+import { appConfig } from '../config/appConfig'
 
 // the popover register is module state, warm for a moment after a menu closes: a test that opened
 // the «Art» menu must not leave the next one's Escape vetoed
@@ -527,6 +528,78 @@ describe('Journal · correcting a line (append-only)', () => {
     fireEvent.change(box(), { target: { value: 'Feuer aus, Nachkontrolle läuft' } })
     fireEvent.click(screen.getByText('Speichern'))
     expect(onEditText).toHaveBeenCalledWith('r3', 'Feuer aus, Nachkontrolle läuft')
+  })
+
+  // UX pattern sweep 29.11.2026, block 4: the drawer's ✕ (the scrim, a swipe, back – one onClose)
+  // dropped a typed correction; only Esc saved it. Every close saves it now.
+  it('saves a typed correction when the drawer closes, once', () => {
+    const onEditText = vi.fn()
+    const { onClose } = setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+  })
+
+  // lead's Sol check (#906, item 1): a teardown – «Wiedergabe», another Einsatz opened – writes
+  // nothing: the correction must never land in the outgoing Einsatz or a replay
+  it('writes nothing when the drawer is torn down without its own close', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    cleanup()
+    expect(onEditText).not.toHaveBeenCalled()
+  })
+
+  // Sol review r2: another device corrects the row while the editor stands open, untouched here
+  it('writes nothing on close over a correction synced meanwhile', () => {
+    const onEditText = vi.fn()
+    const props: React.ComponentProps<typeof Journal> = { events, plans: [], live: liveTargets([], [], {}), onSelect: vi.fn(), onClose: vi.fn(), onEditText }
+    const view = render(<StrictMode><Journal {...props} /></StrictMode>)
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    view.rerender(<StrictMode><Journal {...props} events={[row('r3', 1_060_000, 'Feuer aus, von Tablet 2'), ...events.slice(1)]} /></StrictMode>)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    expect(onEditText).not.toHaveBeenCalled()
+  })
+
+  // Sol review r2: a second «Text bearbeiten» replaced a typed correction
+  it('saves a typed correction before the next one opens', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.click(screen.getByText('Trupp 1 im Einsatz'))
+    fireEvent.click(penInSheet()!)
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+  })
+
+  // Sol review r3: «Text bearbeiten» again on the same row keeps the open draft
+  it('keeps the open draft when the same row is opened again', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.click(document.querySelector<HTMLElement>('[data-ev="r3"]')!)
+    fireEvent.click(penInSheet()!)
+    expect(document.querySelector('textarea')!.value).toBe('Feuer aus, Nachkontrolle')
+    expect(onEditText).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing on close for a correction left as it was', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    expect(onEditText).not.toHaveBeenCalled()
   })
 
   // «Text bearbeiten» closes the sheet and opens the field: the operator types next, without a tap
