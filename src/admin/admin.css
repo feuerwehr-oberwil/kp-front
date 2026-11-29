@@ -11,6 +11,10 @@
  *   eyebrow       `font: var(--eyebrow)` + --eyebrow-track, caps   (.ui-menu-head, .lgroup)
  *   tag           700 --fs-micro (caps tags: .03em)               (.ip-badge)
  *   menu row      500 --fs-2 in --ink, shell --r-bar/--bar-pad     (lib/overlays · Menu)
+ *   side label    500 --fs-2 in --ink-dim, a name beside its control (06-contextpanel · .ctx-lbl)
+ *   page title    `font: var(--head-title)`                       (Surface · .headTitles h1)
+ *   card / dialog title `font: var(--sheet-title)`                (.ip-head, the confirm)
+ *   chip, small button 700 --fs-1 – never under the tap floor      (components · Chip)
  * A weight is a step (--fw-*): what names or is tapped (a label, a name, a button, a tag) is 700,
  * what is read or typed (a value, a field, a mono figure) is 500. 600 is not a step.
  */
@@ -177,7 +181,8 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 /* page heading + autosave status share a row */
 .adm-pagehead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .adm-pagehead > div:first-child { min-width: 0; }
-.adm-h1 { font-size: 22px; font-weight: var(--fw-bold); letter-spacing: -.01em; margin: 4px 0 4px; }
+/* THE page title, `--head-title` (it was a 22/700 cut of its own) */
+.adm-h1 { font: var(--head-title); margin: 4px 0 4px; }
 .adm-h1 .adm-tip { margin-left: 7px; }
 .adm-h1 .adm-tip-trigger { width: 20px; height: 20px; font-size: 15px; }
 /* the sentence under the page title. Held to a readable measure: across the full 1180px
@@ -191,7 +196,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   margin-top: 6px; padding: 6px 12px;
   border: 1px solid var(--border-soft); border-radius: var(--r-pill);
   background: var(--surface-2);
-  font-size: 12px; font-weight: var(--fw-bold); white-space: nowrap;
+  font-size: var(--fs-1); font-weight: var(--fw-bold); white-space: nowrap;
 }
 .adm-autosave-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .adm-autosave.ok { color: var(--green-strong); }
@@ -435,7 +440,9 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 @media (hover: hover) {
   .adm-set-row:hover > * { background: color-mix(in srgb, var(--ink) 3.5%, transparent); }
 }
-.adm-set-name { font-size: 13px; font-weight: var(--fw-bold); color: var(--ink); }
+/* a setting's name in the label column – THE side label (.ctx-lbl, 14/500 ink-dim): the control
+   beside it carries the ink */
+.adm-set-name { font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); }
 /* the Standard note is empty on every row that still runs on the shipped value — it speaks
    only for a deviation, which is the whole reason it can sit there without adding noise */
 .adm-set-std { font: var(--fw-medium) 11.5px var(--mono); color: var(--amber-strong); white-space: nowrap; }
@@ -701,7 +708,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-colorrow .dh-color { width: 24px; height: 24px; }
 .adm-colorrow .dh-color.on { box-shadow: 0 0 0 2.5px var(--blue); }
 .adm-swatch-auto { position: sticky; left: 0; z-index: 1; border: 1px solid var(--border-soft); border-radius: var(--r-pill);
-  padding: 5px 10px; background: var(--surface); color: var(--ink); font: var(--fw-bold) 12px/1 var(--body); cursor: pointer;
+  padding: 5px 10px; background: var(--surface); color: var(--ink); font: var(--fw-bold) var(--fs-1)/1 var(--body); cursor: pointer;
   box-shadow: 6px 0 6px -4px var(--surface); }
 .adm-swatch-auto.on { background: var(--sel); border-color: var(--sel); color: var(--on-sel); }
 
@@ -908,7 +915,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 /* roster field — read-only "filled from Mannschaft" pill */
 .adm-fleet-rosterpill {
   display: inline-flex; align-items: center; gap: 7px;
-  padding: 5px 10px; font-size: 12px; font-weight: var(--fw-bold);
+  padding: 5px 10px; font-size: var(--fs-1); font-weight: var(--fw-bold);
   color: var(--ink-faint); background: var(--fill-soft);
   border: 1px solid var(--border-soft); border-radius: var(--r-ctl);
 }
@@ -1046,7 +1053,8 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   backdrop-filter: var(--float-blur);
   padding: 30px 28px 26px; text-align: center;
 }
-.adm-denied-title { font-size: 18px; font-weight: var(--fw-bold); margin: 0 0 10px; }
+/* the gate card's title is a dialog title – THE sheet title, `--sheet-title` (it was 18/700) */
+.adm-denied-title { font: var(--sheet-title); margin: 0 0 10px; }
 .adm-denied-tx { font-size: 13.5px; line-height: 1.55; color: var(--ink-dim); margin: 0 0 22px; }
 .adm-denied-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .adm-denied-actions .btn { flex: 0 0 auto; min-width: 132px; text-decoration: none; padding: 11px 16px; }
@@ -1257,7 +1265,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   min-height: 40px;
   padding: 7px 12px; border-radius: var(--r-sm);
   border: 1px solid var(--border); background: var(--surface); color: var(--ink);
-  font-size: 12px; font-weight: var(--fw-bold); cursor: pointer; box-shadow: var(--e3);
+  font-size: var(--fs-1); font-weight: var(--fw-bold); cursor: pointer; box-shadow: var(--e3);
   transition: background .12s var(--ease);
 }
 @media (hover: hover) {
@@ -1272,7 +1280,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   background: var(--surface-2); border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
 }
-.adm-plan-mod { font-size: 12px; font-weight: var(--fw-bold); color: var(--ink); }
+.adm-plan-mod { font-size: var(--fs-1); font-weight: var(--fw-bold); color: var(--ink); } /* the chip's word: Chip type */
 .adm-plan-ver { font-family: var(--mono); font-size: var(--fs-micro); font-weight: var(--fw-medium); color: var(--ink-dim); } /* a number: ink-dim (T2) */
 .adm-plan-date { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-faint); }
 
@@ -1628,7 +1636,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
 .adm-test-chip {
   display: inline-flex; align-items: center;
   padding: 4px 10px; border-radius: var(--r-pill);
-  font-size: 12px; font-weight: var(--fw-bold);
+  font-size: var(--fs-1); font-weight: var(--fw-bold);
 }
 .adm-test-chip.ok {
   color: var(--green-strong);
@@ -1989,7 +1997,7 @@ p.adm-sys-path { margin: 3px 0 0; }
 .adm-setup { display: flex; flex-direction: column; gap: 2px; }
 .adm-setup-ack { flex: none; padding: 6px 10px; min-height: var(--tap); font-size: var(--fs-1); }
 @media (pointer: fine) {
-  .adm-setup-ack { min-height: 34px; font-size: 12px; }
+  .adm-setup-ack { min-height: 34px; }
 }
 .adm-setup-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tap);
   padding: 6px 10px; border: none; border-radius: var(--r-ctl); background: none;

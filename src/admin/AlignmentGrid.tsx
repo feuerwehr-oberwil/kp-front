@@ -74,25 +74,25 @@ function AlignmentCard({ item, busy, mark, onMark, onDecide, onOpen }: {
   const indices = item.floors.map(f => f.index)
   const pack = item.floors.length ? fillTemplate(G.floorsSummary, { n: item.floors.length, from: signedIndex(Math.min(...indices)), to: signedIndex(Math.max(...indices)) })
     : (item.page_count ?? 0) > 1 ? fillTemplate(G.pages, { n: item.page_count ?? 0 }) : null
-  return <article ref={card} className={`adm-card${busy ? ' busy' : ''}${mark ? ` ${mark}` : ''}`} role="listitem" aria-label={label} aria-busy={busy}>
-    <button type="button" className="adm-card-pic" onClick={() => onOpen(item)} aria-label={fillTemplate(G.open, { name: label })} disabled={busy}>
-      {image.url ? <img src={image.url} alt="" /> : <span className="adm-card-wait">{image.failed ? C.previewFailed : <LoadingStatus size="surface">{C.previewLoading}</LoadingStatus>}</span>}
+  return <article ref={card} className={`adm-tile${busy ? ' busy' : ''}${mark ? ` ${mark}` : ''}`} role="listitem" aria-label={label} aria-busy={busy}>
+    <button type="button" className="adm-tile-pic" onClick={() => onOpen(item)} aria-label={fillTemplate(G.open, { name: label })} disabled={busy}>
+      {image.url ? <img src={image.url} alt="" /> : <span className="adm-tile-wait">{image.failed ? C.previewFailed : <LoadingStatus size="surface">{C.previewLoading}</LoadingStatus>}</span>}
       {image.url && outlines.length > 0 && <svg viewBox={`0 0 ${aspect} 1`} aria-hidden>
         <g fill="none" stroke="#d012d6" strokeWidth=".004" vectorEffect="non-scaling-stroke">{outlines.map((points, i) => <polygon key={i} points={points} />)}</g>
       </svg>}
     </button>
-    <div className="adm-card-cap"><b className="adm-card-name">{item.object_name}</b>
-      <span className="adm-card-meta"><span className="adm-card-code">{moduleCode(item.module)}</span>
+    <div className="adm-tile-cap"><b className="adm-tile-name">{item.object_name}</b>
+      <span className="adm-tile-meta"><span className="adm-tile-code">{moduleCode(item.module)}</span>
         {/* one word, no sentence: the tile is scanned, and the editor behind it lists what is
             actually wrong with the sheet's §-markers */}
         {hasMarkerWarnings(item) && <span className="adm-view-badge adm-view-badge-warn">{C.markerWarnings.tag}</span>}
         {coverage && proposal ? coverage : <span className={`adm-align-status ${item.status}`}>{C.status[item.status]}</span>}</span></div>
-    {pack && <p className="adm-card-reason">{pack}</p>}
-    {reason && !proposal && <p className="adm-card-reason">{reason}</p>}
-    <div className="adm-card-foot">
+    {pack && <p className="adm-tile-reason">{pack}</p>}
+    {reason && !proposal && <p className="adm-tile-reason">{reason}</p>}
+    <div className="adm-tile-foot">
       {(item.status === 'ready' || item.status === 'needs_review') && <>
-        <button type="button" className="btn adm-card-yes" disabled={busy} aria-pressed={mark === 'yes'} aria-label={G.approve} title={G.approve} onClick={() => onMark(item, mark === 'yes' ? null : 'yes')}>✓</button>
-        <button type="button" className="btn adm-card-no" disabled={busy} aria-pressed={mark === 'no'} aria-label={G.reject} title={G.reject} onClick={() => onMark(item, mark === 'no' ? null : 'no')}>✕</button>
+        <button type="button" className="btn adm-tile-yes" disabled={busy} aria-pressed={mark === 'yes'} aria-label={G.approve} title={G.approve} onClick={() => onMark(item, mark === 'yes' ? null : 'yes')}>✓</button>
+        <button type="button" className="btn adm-tile-no" disabled={busy} aria-pressed={mark === 'no'} aria-label={G.reject} title={G.reject} onClick={() => onMark(item, mark === 'no' ? null : 'no')}>✕</button>
       </>}
       {noProposal.has(item.status) && <button type="button" className="btn" disabled={busy} onClick={() => onOpen(item)}>{G.byHand}</button>}
       {(item.status === 'approved' || item.status === 'rejected') && <button type="button" className="btn" disabled={busy} onClick={() => onDecide(item, 'undo')}>{G.undo}</button>}

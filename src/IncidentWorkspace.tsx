@@ -3607,10 +3607,11 @@ export function IncidentWorkspace({
       {/* the camera behind the hold gesture's «Foto» target — one input for both the TopBar
           button and the phone FAB, so there is exactly one quick-photo path.
           ⚠️ `.file-picker`, not `hidden`: iOS never opens a picker for a display:none input
-          (see 02-base.css) — that is the whole reason this target did nothing on a phone. */}
+          (see 02-base.css) — that is the whole reason this target did nothing on a phone.
+          Out of the accessibility tree: the ＋ hold's «Foto» is the control. */}
       {!readOnly && !linkScoped && (
         <input ref={photoInputRef} type="file" accept="image/*" capture="environment" multiple
-          className="file-picker" tabIndex={-1} onChange={onQuickPhotoPicked} />
+          className="file-picker" tabIndex={-1} aria-hidden onChange={onQuickPhotoPicked} />
       )}
 
       {/* «Karte verknüpfen» runs ACROSS surfaces (Plan ⇄ Karte), so its instruction and action
