@@ -50,6 +50,7 @@ import { useEffect, useMemo, useRef, type Dispatch, type RefObject, type SetStat
 import type { MapRef } from 'react-map-gl/maplibre'
 import { isMapTool } from '../lib/readOnlyTools'
 import { M_PER_DEG_LAT, mPerDegLng } from '../lib/metresPerDegree'
+import { afterPaint } from '../lib/idle'
 
 
 export interface UseMapActionsInputs {
@@ -571,11 +572,14 @@ export function useMapActions({
   // keep the tapped symbol visible: the ContextPanel overlay covers the right band of the
   // map — when the selection (incl. its halo/handles) lands under it, ease the camera just
   // enough to bring it clear (lib/panelNudge). Keyed on the id only, NOT the coord: dragging
-  // or rotating the selected symbol must never re-trigger a camera move. The rAF lets the
-  // panel mount first so we measure its real rect (desktop/tablet widths differ).
+  // or rotating the selected symbol must never re-trigger a camera move. Measured AFTER the
+  // frame (lib/idle · afterPaint): the panel has mounted, so its rect is real (desktop/tablet
+  // widths differ), and the layout is clean, so the read is free. In a rAF it came before the
+  // frame and forced the whole page's style and layout on the spot, which the frame then did
+  // again (KP phone, 29.11.2026: ~65 ms of ending a Linie at CPU ÷4). The pan starts a frame later.
   useEffect(() => {
     if (!selectedId || mode !== 'map') return
-    const raf = requestAnimationFrame(() => {
+    return afterPaint(() => {
       const m = mapRef.current?.getMap()
       const panelEl = document.querySelector('.ctx')
       if (!m || !panelEl || !selected) return
@@ -586,7 +590,6 @@ export function useMapActions({
       const nudge = nudgePointIntoRect(pt, work)
       if (nudge) m.panBy(nudge, { duration: motionDuration(350) })
     })
-    return () => cancelAnimationFrame(raf)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, mode, notePanelId])
   // same courtesy for a tapped or just-finished drawing: the DrawEditor is the same .ctx
@@ -596,7 +599,7 @@ export function useMapActions({
   // the symbol nudge: reshaping/moving the selected drawing must not re-trigger a pan.
   useEffect(() => {
     if (!selectedDrawingId || mode !== 'map') return
-    const raf = requestAnimationFrame(() => {
+    return afterPaint(() => { // after the frame, like the symbol nudge above
       const m = mapRef.current?.getMap()
       const panelEl = document.querySelector('.ctx')
       const d = drawings.find((x) => x.id === selectedDrawingId)
@@ -617,7 +620,6 @@ export function useMapActions({
       const nudge = nudgeSelectionIntoRect(box, tap, work)
       if (nudge) m.panBy(nudge, { duration: motionDuration(350) })
     })
-    return () => cancelAnimationFrame(raf)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDrawingId, mode])
 

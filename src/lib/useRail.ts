@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ComponentProps, type PointerEvent } from 'react'
+import { afterPaint } from './idle'
 import { clampRailWidth, snapExpanded } from './navRail'
 import type { RailLabels } from './prefs'
 import { scrollBehavior } from './reducedMotion'
@@ -148,6 +149,12 @@ export function useRail(o: RailOptions) {
   //    selection, so the effect looks again when the tiles land.
   //  - first-frame measurements aren't final (fonts, safe-area insets, the bar's own wrap), so
   //    the one synchronous attempt could compute against a stale width.
+  // ⚠️ Only the FIRST reveal after a mount is synchronous. `scrollIntoView` in an effect forces
+  // the page's style and layout on the spot, and a tool change is a commit that also opens the
+  // detail sheet: the forced pass restyled the whole page (580–850 elements), and the frame did
+  // it again (KP phone, 29.11.2026: ~60–70 ms of placing a symbol or ending a Linie at CPU ÷4).
+  // Every later reveal waits for the frame (lib/idle · afterPaint), when the layout is clean and
+  // the read costs nothing; the active tile was on screen a frame ago anyway.
   const revealedRef = useRef(false)
   useEffect(() => {
     const box = scrollRef.current
@@ -161,10 +168,8 @@ export function useRail(o: RailOptions) {
       el.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior })
       revealedRef.current = true
     }
-    reveal()
-    if (typeof requestAnimationFrame !== 'function') return
-    const raf = requestAnimationFrame(reveal) // once more after layout settles
-    return () => cancelAnimationFrame(raf)
+    if (!revealedRef.current) reveal()
+    return afterPaint(reveal) // once more after layout settles
   }, [revealKey, activeSelector])
 
   /** commit an expanded state and publish the width that goes with it */
