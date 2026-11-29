@@ -91,17 +91,18 @@
 
 /* a row is the cycle button (personMain) plus, once anwesend/gegangen, a trailing time chip
    that opens an inline time input — correcting a wrong auto-stamped time in place */
-/* (outline read `--item-edge`: none on a phone page – Surface.module.css · the phone block) */
+/* (edge: the shared `--item-ring`, none on a phone page – Surface.module.css · the phone block) */
 .person {
   /* ONE width for the trailing glyph buttons (Ort + Uhr), so they read as a pair and the two
      glyph columns line up down the whole list */
   --row-act: 46px;
-  display: flex; align-items: stretch; min-height: 46px;
-  border: 1px solid var(--item-edge, var(--glass-edge)); background: var(--surface); border-radius: var(--r-ctl);
+  /* padding 1px: where the border stood before the ring, so the row keeps its size */
+  display: flex; align-items: stretch; min-height: 46px; padding: 1px;
+  box-shadow: var(--item-ring); background: var(--surface); border-radius: var(--r-ctl);
   overflow: hidden; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink);
-  transition: background .1s var(--ease), border-color .1s var(--ease);
+  transition: background .1s var(--ease), box-shadow .1s var(--ease);
 }
-@media (hover: hover) { .person:hover:has(.personMain:not(:disabled)) { border-color: var(--ink-faint); } }
+@media (hover: hover) { .person:hover:has(.personMain:not(:disabled)) { --item-ring: 0 0 0 1px var(--ink-faint); } }
 .personMain {
   flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3);
   border: none; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit;
@@ -144,7 +145,7 @@
   flex: none; align-self: stretch; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
   min-width: var(--row-act); padding: 0 var(--sp-2);
   border: none; border-left: 1px solid var(--glass-edge); background: none; cursor: pointer;
-  color: var(--green); -webkit-tap-highlight-color: transparent;
+  color: var(--green-strong); -webkit-tap-highlight-color: transparent;
 }
 .backBtn svg { width: 16px; height: 16px; }
 /* the word under the clock, «Zeiten» (pick M·8, 25.11.2026) – SurfaceControls' `.word` voice */
@@ -276,9 +277,9 @@ button.ort:active .ortChip, button.ort[data-popup-open] .ortChip { background-im
    The FIRST cell of the crew grid, across every column: it scrolls with the list instead of
    standing over it, so on a phone the names are one swipe away however many answered. Local to
    this block; tokens only. */
-/* (outline read `--item-edge`: none on a phone page – Surface.module.css · the phone block) */
+/* (edge: the shared `--item-ring`, none on a phone page – Surface.module.css · the phone block) */
 .anr {
-  grid-column: 1 / -1; border: 1px solid var(--item-edge, var(--glass-edge)); border-radius: var(--r-ctl);
+  grid-column: 1 / -1; padding: 1px; box-shadow: var(--item-ring); border-radius: var(--r-ctl);
   background: var(--surface);
   /* ⚠️ no overflow:hidden — a grid item that clips gets a zero automatic minimum height, and in
      the height-bounded crew grid that cut the block off mid-group */

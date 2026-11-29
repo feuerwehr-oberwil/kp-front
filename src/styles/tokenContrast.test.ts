@@ -25,6 +25,9 @@
 // --btn-primary / --on-btn-primary; --ink stays for dots, swatches and ticks (rules with no text colour).
 // The same guard keeps a labelled green/red fill on --green-fill / --red-fill: the plain hues stay
 // for dots, lamps and edges, which carry no word.
+// And a hue as a word or a small glyph is its -strong tier: no rule sets `color:` to a plain --red,
+// --green or --amber unless its role is listed below as one that passes (or as known debt, which
+// may only shrink).
 import { globSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
@@ -244,5 +247,82 @@ describe('one primary', () => {
 describe('labelled green / red fills', () => {
   it('a word on green or red stands on --green-fill / --red-fill', () => {
     expect([...labelledFills('--green'), ...labelledFills('--red')], 'use --green-fill / --red-fill (01-tokens)').toEqual([])
+  })
+})
+
+/** a `color:` declaration that is one var() – any case, spaces, a fallback, `!important`; the token
+ *  name is case-sensitive, so the match is kept only for the plain state hues (`plainHues`) */
+const COLOR_VAR = /(?:^|[;{\s])color\s*:\s*var\(\s*(--[\w-]+)\s*(?:,[^;{}]*)?\)\s*(?:!\s*important\s*)?(?=;|\}|$)/gi
+const plainHues = (css: string) => [...css.matchAll(COLOR_VAR)].map(m => m[1].slice(2)).filter(hue => ['red', 'green', 'amber'].includes(hue))
+
+/** every such declaration, as `file: selector · hue` – one entry per declaration – and, per file, how
+ *  many the plain text holds, so a rule the selector scan cannot see (CSS nesting) still shows up */
+function plainHueText(): { found: string[]; unseen: string[] } {
+  const found: string[] = []
+  const unseen: string[] = []
+  for (const file of globSync('src/**/*.css').sort()) {
+    const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    let seen = 0
+    for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      for (const hue of plainHues(body)) {
+        found.push(`${file}: ${selector.trim().replace(/\s+/g, ' ')} · ${hue}`)
+        seen++
+      }
+    }
+    if (plainHues(css).length !== seen) unseen.push(file)
+  }
+  return { found, unseen }
+}
+
+// The plain hue as a colour that PASSES in its role. Day contrast on its real ground (UI sweep
+// 29.11.2026, round 2: the Anwesenheit's «Zeiten» was 3.7:1, the Tafel's ➘ 4.4:1, before they took
+// the -strong tier). A glyph of 20px and more is held to 3:1 (WCAG 1.4.11), like large text.
+// Each entry covers ONE declaration: the same selector again (in a media query, say) fails.
+const PLAIN_HUE_PASSES: Record<string, string> = {
+  'src/components/BuildingFloat.module.css: :global(.wb-scale-chip.arm).hazard > svg:first-child · amber':
+    'the ⚠ on the lit chip\'s dark plate: 6.3:1 by day (--amber-strong would be 2.5), 3.1:1 at night beside its word',
+  'src/components/karte/Karte.module.css: .glyph.ein · red': 'a 22px glyph in its 44px tile on --surface: 4.2:1',
+  'src/components/karte/Karte.module.css: .glyph.pin · red': 'a 22px glyph in its 44px tile on --surface: 4.2:1',
+  'src/styles/13-incident.css: .or-dot.or-ready · green': 'a status dot ● beside the word it marks – a lamp',
+  'src/styles/14-intake.css: .mp-pin · red': 'the 30px map pin with its drop shadow – a mark on the map, not chrome',
+}
+
+// Below the floor today, in rules no round has taken on yet. Fix one → delete its line. Never add one.
+const PLAIN_HUE_DEBT = [
+  'src/admin/admin.css: .adm-view-badge-ok · green',
+  'src/admin/admin.css: .adm-view-badge-warn · amber',
+  'src/admin/admin.css: .adm-tip-trigger.warn:hover · amber',
+  'src/admin/admin.css: .adm-copychip.copied .adm-copy-btn · green',
+  'src/components/Mittel.module.css: .pickTick · green',
+  'src/components/karte/Karte.module.css: .alarmOk · green',
+  'src/styles/08-toasts.css: .confirm-list-done · green',
+  'src/styles/10-journal.css: .ig-done .i · green',
+  'src/styles/13-incident.css: .ip-status-synced · green',
+  'src/styles/13-incident.css: .az-sync-quiet .i · green',
+  'src/styles/13-incident.css: .sync-glyph.on · green',
+  'src/styles/13-incident.css: .esh-url.copied .esh-copy · green',
+  'src/styles/18-audio.css: .ap-offline .i · amber',
+  'src/styles/18-audio.css: .ap-stt-bar > .i · amber',
+  'src/styles/18-audio.css: .ap-draft-play · amber',
+]
+
+describe('a hue as text', () => {
+  const { found, unseen } = plainHueText()
+  const listed = [...Object.keys(PLAIN_HUE_PASSES), ...PLAIN_HUE_DEBT]
+
+  it('the scan sees every plain-hue colour declaration', () => {
+    expect(unseen, 'a declaration outside a flat rule (CSS nesting?) – teach plainHueText to read it').toEqual([])
+  })
+
+  it('a word or a small glyph wears the -strong tier', () => {
+    // each listed entry covers one declaration; the rest – and a second one of a listed rule – fail
+    const rest = [...found]
+    for (const rule of listed) { const i = rest.indexOf(rule); if (i >= 0) rest.splice(i, 1) }
+    expect(rest, 'use --red-strong / --green-strong / --amber-strong (01-tokens)').toEqual([])
+  })
+
+  // so the two lists only shrink: a rule fixed or gone takes its line with it
+  it('every listed rule still wears the plain hue', () => {
+    expect(listed.filter(rule => !found.includes(rule))).toEqual([])
   })
 })

@@ -72,7 +72,7 @@
 /* «Trupps teilen», while a link IS live. Green = a running, healthy state, the same
    reading the contact clock gives — not an alarm and not the primary action of the header.
    Tokens only, so it survives the day/night flip and a station's own accent. */
-.shareOn { color: var(--green); box-shadow: inset 0 0 0 1px var(--green-45);
+.shareOn { color: var(--green-strong); box-shadow: inset 0 0 0 1px var(--green-45);
   background: color-mix(in srgb, var(--green) 12%, var(--surface)); }
 
 /* surface-level escalation: an überfällig count badge that's unmissable even if the tone is muted */
@@ -1205,11 +1205,11 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    one still occupies its track), so the eye can run straight down the clock column. */
 .rowList { display: flex; flex-direction: column; gap: 8px; }
 
-/* (outline and lift read `--item-edge` / `--item-lift`: none on a phone page – Surface.module.css · the phone block) */
+/* (edge and lift: the shared `--item-ring` and `--item-lift`, none on a phone page – Surface.module.css · the phone block) */
 .trow { display: grid; align-items: center; gap: var(--sp-3); width: 100%; text-align: left;
   background: var(--surface); border: none; position: relative; isolation: isolate;
   border-radius: var(--r-ctl); padding: var(--sp-3); cursor: pointer; font-family: var(--body);
-  box-shadow: 0 0 0 1px var(--item-edge, var(--border-soft)), var(--item-lift, var(--e3));
+  box-shadow: var(--item-ring), var(--item-lift, var(--e3));
   /* the Truppfarbe ring, and the indent that hangs a second line under the NAME past it */
   --trow-dot: 11px; }
 /* ── The tone edge only where it says something (grid hill climb r11; the phone too since owner
@@ -1583,7 +1583,7 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    «Binggeli Michae» against this chip's min-width before this (round 2 review). `.tab`'s
    min-height is a minimum, not a cap, so the chip grows with it. */
 .tabNameWrap { display: block; width: 100%; white-space: normal; overflow-wrap: break-word; text-align: center; }
-.tabClock { display: inline-flex; align-items: center; gap: var(--sp-1); font-family: var(--mono); font-size: var(--fs-2); font-weight: var(--fw-heavy); color: var(--green); }
+.tabClock { display: inline-flex; align-items: center; gap: var(--sp-1); font-family: var(--mono); font-size: var(--fs-2); font-weight: var(--fw-heavy); color: var(--green-strong); }
 /* ⚠️ ONE quiet format for every clock that is NOT running (05.09.): a Trupp that is angemeldet,
    one that is back out, and a work squad with no contact clock at all are all «nothing is
    ticking here», and the placeholder was carrying the same 800-weight mono presence as a live
@@ -1594,7 +1594,7 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    the door has no clock, and a dimmed «–:––» still read as a value — and «Rückzug 0:49» amber. The
    word in the body face, the clock beside it in mono. A tier (amber/red) still wins the colour. */
 .tabWord { font: var(--fw-heavy) var(--fs-1) var(--body); }
-.tabReady { color: var(--green); }
+.tabReady { color: var(--green-strong); }
 .tabRueckzug { color: var(--amber-strong); }
 /* ⚠️ The WHOLE chip, not just its clock (11.09., field ask on the Atemschutz-Link). The amber
    «Kontakt fällig» tier used to tint four mono digits and nothing else, so on the one screen
@@ -2249,14 +2249,14 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
 .pinState { font-size: var(--fs-1); font-weight: var(--fw-bold); color: var(--ink-dim); margin-top: var(--sp-1); white-space: nowrap; }
 .trowWarn .pinState { color: var(--amber-strong); }
 .trowCrit .pinState { color: var(--red-strong); }
-.pinClock { font: var(--fw-heavy) var(--fs-5) var(--mono); line-height: 1; font-variant-numeric: tabular-nums; color: var(--green); }
+.pinClock { font: var(--fw-heavy) var(--fs-5) var(--mono); line-height: 1; font-variant-numeric: tabular-nums; color: var(--green-strong); }
 .trowWarn .pinClock { color: var(--amber-strong); }   /* a hue as TEXT is its -strong tier: plain amber was 2.5:1 by day (sweep 09.11.2026, UI.2) */
 .trowCrit .pinClock { color: var(--red-strong); }
 .pinKontakt { min-height: 48px; padding: 0 var(--sp-4); border-radius: var(--r-ctl); font-size: var(--fs-2); }
 .pinKontakt :global(.i) { width: 16px; height: 16px; }
 /* confirmed during the hold: the calm tone of a fresh clock (PinnedRow · done) */
 .pinRowDone { border-left-color: var(--green); background: var(--surface); }
-.pinRowDone .pinClock { color: var(--green); }
+.pinRowDone .pinClock { color: var(--green-strong); }
 .pinRowDone .pinState { color: var(--green-strong); }
 /* just confirmed: the green of a fresh clock, and visibly not a button any more */
 .pinDone, .pinDone:disabled { opacity: 1; cursor: default; background: color-mix(in srgb, var(--green) 10%, var(--surface));

@@ -453,6 +453,12 @@
   --e3: 0 0 0 1px rgba(30, 45, 70, .07), 0 1px 2px rgba(30, 45, 70, .1), 0 3px 8px rgba(30, 45, 70, .08);
   --e4: 0 0 0 1px rgba(30, 45, 70, .09), 0 1px 3px rgba(30, 45, 70, .12), 0 6px 16px rgba(30, 45, 70, .1);
   --e5: 0 0 0 1px rgba(30, 45, 70, .08), 0 2px 4px rgba(30, 45, 70, .12), 0 24px 60px rgba(30, 45, 70, .24);
+  /* THE edge of an item card on a page (a Material row, an Anwesenheit person, a Checkliste item,
+     a Trupp card): `box-shadow: var(--item-ring)`, outside the box, so it takes no layout. One
+     colour for all of them: --glass-edge stands off both the card's --surface and the page ground
+     more than --border-soft does, by day and at night (UI sweep 29.11.2026). It follows the night
+     --glass-edge by itself. The phone page sets it to nothing (Surface.module.css · the phone block). */
+  --item-ring: 0 0 0 1px var(--glass-edge);
 }
 
 /* ---------------------------------------------------------------------------

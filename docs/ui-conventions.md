@@ -485,6 +485,14 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     the zoom buttons in their group) are the control's corner less their inset. No literal px
     radius above `--r-xs` (hairline ticks and handles aside); the old 10 · 14 · 16 · 20 · 22 scale put three corners on three neighbouring
     buttons and read as a mess.
+  - *An item card's edge is ONE ring (UI sweep 29.11.2026):* a card in a page's list (a Material
+    row, an Anwesenheit person, the «Anrückend» block, a Checkliste item, a Trupp card) is
+    `--surface` with `box-shadow: var(--item-ring)` – 1px of `--glass-edge` outside the box, never
+    a `border` (a ring takes no room, so a row moved from a border kept its size by 1px more
+    padding). `--glass-edge` because it stands off both the card and the page ground more than
+    `--border-soft` does, by day and at night. Only the Trupp card adds a lift (`--item-lift`, its
+    `--e3`: the one live card). A hover sets the token itself (`--item-ring: 0 0 0 1px
+    var(--ink-faint)`); a phone page switches it off ([`phone-layout.md`](phone-layout.md)).
   - *Messages – ONE surface, ONE lane (25.09.2026):* a toast, a mode's instruction (Gebäude
     wählen), a tool's tip and the hold-tip wear the same look (08-toasts.css · «ONE message
     surface»): the floating family's material (below — light by day, dark by night, never a dark
@@ -732,15 +740,20 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     a text action is the neutral `<Button>` or a `.row-go` row («Alle zeigen»), a
     count is `--ink-dim`, a decorative glyph or bullet `--ink-dim`/`--ink-faint`. A drawing's own
     colour (the Messen/Massstab path, the edit handles) is not chrome and keeps its blue.
-  - *Text on colour (23.10.2026, sweep G.2/G.4–G.6):* red as TEXT or a glyph is `--red-strong`;
-    `--red` only fills and strokes. A word on an `--amber` fill is `--on-amber` (dark in both
+  - *Text on colour (23.10.2026, sweep G.2/G.4–G.6):* a hue as TEXT or a small glyph is its
+    `-strong` tier – `--red-strong`, `--green-strong`, `--amber-strong` (green and the last
+    plain-hue words and clocks since the UI sweep of 29.11.2026: plain `--green` is 4.4:1 on
+    `--surface` by day and 3.7:1 on the «anwesend» tint); the plain hues fill and stroke, and
+    colour only the few listed marks below. A word on an `--amber` fill is `--on-amber` (dark in both
     themes – white on amber is 2.5:1 by day), on the other hues `--on-fill`. A green or red fill
     that carries a word or glyph is `--green-fill` / `--red-fill` (24.10.2026, sweep Q1: a touch
     darker than `--green` / `--red` by day, the hue itself at night); the plain hues stay for
     dots, lamps, edges and tints. The three ink tiers and these fill pairs clear 4.5:1 in both
     themes; `src/styles/tokenContrast.test.ts` measures them from `01-tokens.css` and also fails
-    on a control filled with `--ink` (that is `--btn-primary`'s job – `--ink` glares at night) or
-    a labelled rule filled with the plain `--green` / `--red`.
+    on a control filled with `--ink` (that is `--btn-primary`'s job – `--ink` glares at night), on
+    a labelled rule filled with the plain `--green` / `--red`, and on a rule whose `color:` is a
+    plain `--red` / `--green` / `--amber` – unless its role is listed there as one that passes (a
+    glyph of 20px and more at 3:1, a status dot, the map pin), each with its reason.
   - *Disabled:* `opacity: var(--disabled)` + `cursor: default`. Never inline the number.
     **A save that cannot save YET is never natively `disabled`** (UX sweep F2, 20.10.2026; the
     Trupp form since 02.09.): it is `aria-disabled` (the same dimmed look, `.ip-btn` /
