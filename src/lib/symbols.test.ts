@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alarmBar, cleanMeasured, compareReadings, countFieldValue, measuredInput, measuredOf, measuredValue, readingLevel, readingRows, readingScale, readingState, recordReading, symbolCaptionBoxText, symbolCaptionText, symbolControls, symbolFieldKind, symbolFieldOptions, symbolLegendText, symbolOriginText, symbolPresetFieldKeys, symbolReading, symbolReadoutText } from './symbols'
+import { alarmBar, cleanMeasured, compareReadings, countFieldValue, isFigureValue, measuredInput, measuredOf, measuredValue, readingLevel, readingRows, readingScale, readingState, recordReading, symbolCaptionBoxText, symbolCaptionText, symbolControls, symbolFieldKind, symbolFieldOptions, symbolLegendText, symbolOriginText, symbolPresetFieldKeys, symbolReading, symbolReadoutText } from './symbols'
 import type { SymbolControl } from '../types'
 import { appConfig } from '../config/appConfig'
 
@@ -509,5 +509,18 @@ describe('a measured value that is not a plain number (owner pick 3B, 10.11.2026
     expect(measuredValue('100', true)).toBe('>100')
     expect(measuredValue('', true)).toBe('>')
     expect(measuredValue('100', false)).toBe('100')
+  })
+})
+
+// mono means a figure (docs/ui-conventions.md): a panel value is a figure when it is a number with at
+// most a short unit – whatever its key, so a station's own numeric field cannot fall through
+describe('isFigureValue', () => {
+  it('a number with at most a short unit is a figure', () => {
+    for (const v of ['12', '1005', '20,9', '>100', '80 m³', '42 km/h', '90°', '10:00:15', "1'200 l", '100 l/min', '12/3', ',5', '>,5', ' 12 '])
+      expect(isFigureValue(v), v).toBe(true)
+  })
+  it('words make it the body face', () => {
+    for (const v of ['2 Katzen', 'Keller Nord', 'ca. 60', 'OL', 'Müller 12', '–', ''])
+      expect(isFigureValue(v), v).toBe(false)
   })
 })

@@ -253,8 +253,8 @@
    27.11.2026): ContextPanel puts lib/smartHyphens on every .kv-key-ro, which sets `hyphens: auto`
    only where a word cannot fit or hyphenating saves a line. */
 /* a field's VALUE is free text («Müller Hans», «Keller Nord»), so the body face over `.field b`'s
-   mono, its figures in tabular nums (T1) – unless the value IS a figure (`.kv-figure`: a measured
-   gas, a count, a vehicle clock), which stays mono */
+   mono, its figures in tabular nums (T1) – unless the value IS a figure (`.kv-figure`: a number
+   with at most a short unit, lib/symbols · isFigureValue; a vehicle clock), which stays mono */
 .field b.kv-val-ro { font-family: var(--body); font-variant-numeric: tabular-nums; font-weight: var(--fw-medium); }
 .field b.kv-val-ro.kv-figure, .kv-val.kv-figure { font-family: var(--mono); font-variant-numeric: normal; }
 /* editable custom key/value rows */

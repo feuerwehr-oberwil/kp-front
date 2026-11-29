@@ -1102,7 +1102,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     panel's `.kv-val` / `.kv-val-ro`), the login's subtitle, the role in the Checkliste's «09:52 ·
     Führungsunterstützung» – is the body face, with `font-variant-numeric: tabular-nums` where its
     figures should line up. Where one class carries both, the figure says so: the panel's
-    `.kv-figure` (a UN-Nr., a measured gas, a count that is a number, a vehicle clock), the
+    `.kv-figure` (a value that is a number with at most a short unit – «12», «80 m³», «42 km/h», «10:00:15»
+    – read from the value by `lib/symbols · isFigureValue`, and the vehicle clocks), the
     Checkliste's clock span.
   - *One green per surface that means «saved / alive»* (29.09.2026): the Einsatz menu card's green
     is its «✓ Gespeichert» pill – no green stripe, no green fill, the other Einsätze' ages

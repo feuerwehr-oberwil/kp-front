@@ -22,7 +22,7 @@ import { Segmented } from './Segmented'
 import { Button, IconButton } from './Button'
 import { compositeSpec } from '../lib/symbolRender'
 import { bareBlack } from '../lib/glyphTile'
-import { UN_CAPABLE, countFieldValue, isMeasuredSymbol, symbolFieldKind } from '../lib/symbols'
+import { UN_CAPABLE, countFieldValue, isFigureValue, isMeasuredSymbol, symbolFieldKind } from '../lib/symbols'
 import { MeasuredField, ReadingAgain, ReadingHistory, ReadingInfo, ReadingOverHead } from './ReadingParts'
 import { sanitizeSvg } from '../lib/sanitizeSvg'
 import { bearing360 } from '../lib/planProjection'
@@ -76,7 +76,7 @@ function FieldControl({ fieldKey, value, kind, options, placeholder, officerFilt
   // O₂, H₂S) never comes here: its row is ReadingParts · MeasuredField.
   if (!options?.length) {
     return (
-      <input className={normKey(fieldKey) === UN_KEY ? 'kv-val kv-figure' : 'kv-val'} value={value} placeholder={placeholder}
+      <input className={isFigureValue(value) ? 'kv-val kv-figure' : 'kv-val'} value={value} placeholder={placeholder}
         onChange={(e) => onInput(e.target.value)}
         onBlur={() => onCommit(value)}
         {...ONE_LINE} />
@@ -107,12 +107,6 @@ function FieldControl({ fieldKey, value, kind, options, placeholder, officerFilt
 const normKey = (k: string) => k.trim().toLowerCase().replace(/\.$/, '')
 const UN_KEY = normKey(appConfig.copy.contextPanel.unField)
 const STOFF_KEY = normKey(appConfig.copy.contextPanel.stoffField)
-/** A value that IS a figure keeps mono (`.kv-figure`, T1): the UN-Nr. (read against the printed
- *  table), a measured gas, a count that is a number – a count typed as words («2 Katzen») is not. */
-const isFigureField = (symbol: string | undefined, key: string, value: string) => {
-  const kind = symbolFieldKind(symbol, key)
-  return normKey(key) === UN_KEY || kind === 'measured' || (kind === 'count' && countFieldValue(value) != null)
-}
 const findVal = (rows: { k: string; v: string }[], key: string) =>
   rows.find((r) => normKey(r.k) === key)?.v ?? ''
 
@@ -1109,7 +1103,7 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
                     {overHead}
                     <div className="field">
                       <span className="kv-key-ro" ref={smartHyphens}>{rowLabel(r.k)}</span>
-                      {readOnly ? <b className={isFigureField(entity.symbol, r.k, r.v) ? 'kv-val-ro kv-figure' : 'kv-val-ro'}>{r.v || '–'}</b> : field}
+                      {readOnly ? <b className={isFigureValue(r.v) ? 'kv-val-ro kv-figure' : 'kv-val-ro'}>{r.v || '–'}</b> : field}
                     </div>
                   </Fragment>
                 ) : (
