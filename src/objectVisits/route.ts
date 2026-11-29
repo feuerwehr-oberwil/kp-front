@@ -140,12 +140,20 @@ export function pushAppEntry(href: string, extra?: Record<string, unknown>): voi
   standing = appHistoryDepth()
 }
 
-/** Go to an address inside the app (or `/` to leave the surface). */
+/** Go to an address inside the app (or `/` to leave the surface). A push waits for a walk under
+ *  way (`whenSettled`): pushed during one – a layer closing as the Objektbesuch opens
+ *  (lib/overlays/layer) – the walk went back from the NEW entry and left an extra step behind. */
 export function navigateTo(href: string, { replace = false } = {}): void {
   if (typeof window === 'undefined') return
-  if (replace) window.history.replaceState({ [DOC]: docId, [DEPTH]: appHistoryDepth() }, '', href)
-  else pushAppEntry(href)
-  window.dispatchEvent(new Event(EVENT))
+  if (replace) {
+    window.history.replaceState({ [DOC]: docId, [DEPTH]: appHistoryDepth() }, '', href)
+    window.dispatchEvent(new Event(EVENT))
+    return
+  }
+  whenSettled(() => {
+    pushAppEntry(href)
+    window.dispatchEvent(new Event(EVENT))
+  })
 }
 
 /*

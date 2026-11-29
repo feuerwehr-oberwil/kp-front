@@ -18,9 +18,11 @@ import { DockInfo } from '../../components/DockInfo'
 import { InfoTip } from '../../admin/InfoTip'
 import { Select } from '../../admin/ui'
 import { stubMatchMedia } from '../../test/dom.test-utils'
+import { whenSettled } from '../../objectVisits/route'
 
 beforeEach(() => { stubMatchMedia(() => false) })
-afterEach(() => { cleanup(); resetLayers(); resetPopoverGuard() })
+// an open layer unmounted by cleanup walks its entry off – that lands before the next test
+afterEach(async () => { cleanup(); await act(() => new Promise<void>((r) => whenSettled(r))); resetLayers(); resetPopoverGuard() })
 
 /** the entry goes up a task after the layer opens (one for all of them) */
 const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))

@@ -797,7 +797,9 @@ export function Select<V extends string>({ value, onChange, options, ariaLabel, 
       e.preventDefault()
       if (open) choose(options[active].value)
       else setOpen(true)
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && open) {
+      // the open list's Esc is its own: it must not also close the drawer or sheet around it
+      e.stopPropagation()
       setOpen(false)
     }
   }

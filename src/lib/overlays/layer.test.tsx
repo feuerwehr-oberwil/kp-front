@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetLayers, useLayer } from './layer'
 import { appHistoryDepth, navigateTo, pushAppEntry, whenSettled } from '../../objectVisits/route'
 
-afterEach(() => { cleanup(); resetLayers() })
+// an open layer unmounted by cleanup walks its entry off – that lands before the next test reads the depth
+afterEach(async () => { cleanup(); await act(() => new Promise<void>((r) => whenSettled(r))); resetLayers() })
 
 function Card({ name, onClose = () => {}, throughBars }: { name: string; onClose?: () => void; throughBars?: boolean }) {
   const [open, setOpen] = useState(true)
@@ -85,11 +86,11 @@ describe('useLayer', () => {
   })
 
   it('the native back closes the top layer, one per press; a close by hand takes its entry away', async () => {
-    const start = window.history.length
+    const floor = appHistoryDepth()
     render(<><Card name="unten" /><Card name="oben" /></>)
     await tick()
-    // two layers, ONE entry
-    expect(window.history.length).toBe(start + 1)
+    // two layers, one entry each (the entry model, layer.ts)
+    expect(appHistoryDepth()).toBe(floor + 2)
     await act(async () => {
       window.history.back()
       await new Promise((r) => window.addEventListener('popstate', r, { once: true }))
@@ -97,7 +98,7 @@ describe('useLayer', () => {
     await tick()
     expect(screen.queryByRole('dialog', { name: 'oben' })).toBeNull()
     expect(screen.getByRole('dialog', { name: 'unten' })).toBeTruthy()
-    // the one still open stands on a fresh entry; Esc closes it and the entry is walked back
+    // the one still open stands on its own entry; Esc closes it and the entry is walked back
     expect((window.history.state as Record<string, unknown> | null)?.kpLayer).toBe(true)
     const walked = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
     fireEvent.keyDown(document.body, { key: 'Escape' })
@@ -180,5 +181,54 @@ describe('useLayer', () => {
     await act(async () => { const p = popped(); window.history.go(-2); await p })
     await tick()
     expect(`${window.location.pathname}${window.location.search}`).toBe('/karte')
+  })
+
+  // FIX-905 · 1: the first back spent the ONE shared entry and pushed it again a task later – a
+  // second back before that left the app with the lower layer still open
+  it('two quick backs close two layers and never step below the screen', async () => {
+    const floor = appHistoryDepth()
+    render(<><Card name="unten" /><Card name="oben" /></>)
+    await tick()
+    // the second back the moment the first has landed – before any task of the app has run
+    const two = new Promise((r) => { let n = 0; const on = () => { if (++n === 1) window.history.back(); else { window.removeEventListener('popstate', on); r(null) } }; window.addEventListener('popstate', on) })
+    await act(async () => { window.history.back(); await two })
+    await tick()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(appHistoryDepth()).toBe(floor)
+  })
+
+  // FIX-905 · 3: a sheet and the menu inside it mounted in ONE commit – the child's effect runs
+  // first, and the parent used to land on top
+  it('a layer and the one inside it, opened in one commit: back closes the inner one first', async () => {
+    function Outer() {
+      const [open, setOpen] = useState(true)
+      const ref = useRef<HTMLDivElement>(null)
+      useLayer({ open, onClose: () => setOpen(false), inside: [ref] })
+      return open ? <div ref={ref} role="dialog" aria-label="aussen"><Card name="innen" /></div> : null
+    }
+    render(<Outer />)
+    await tick()
+    await act(async () => { const p = popped(); window.history.back(); await p })
+    await tick()
+    expect(screen.queryByRole('dialog', { name: 'innen' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'aussen' })).toBeTruthy()
+  })
+
+  // FIX-905 · 2: an Objektbesuch opened as the sheet closes – the push landed during the walk, and
+  // the walk went back from the NEW entry
+  it('a page pushed while a closing layer walks its entry off lands on top, one back from the screen', async () => {
+    const floor = appHistoryDepth()
+    const { unmount } = render(<Card name="Objekt" />)
+    await tick()
+    act(() => { unmount(); navigateTo('/besuche/neu') })
+    await act(() => new Promise<void>((r) => whenSettled(r)))
+    await tick()
+    expect(window.location.pathname).toBe('/besuche/neu')
+    expect(appHistoryDepth()).toBe(floor + 1)
+    // one back: the screen it was opened from, no layer entry left between them
+    await act(async () => { const p = popped(); window.history.back(); await p })
+    await tick()
+    expect(appHistoryDepth()).toBe(floor)
+    expect((window.history.state as Record<string, unknown> | null)?.kpLayer).toBeUndefined()
   })
 })

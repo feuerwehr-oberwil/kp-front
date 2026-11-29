@@ -228,4 +228,18 @@ describe('admin shell · the phone drawer and the native back', () => {
     await act(async () => { await landed })
     expect(appHistoryDepth()).toBe(floor)
   })
+
+  // FIX-905 · 5: Esc on an open Select behind the drawer's scrim closed the list AND the drawer
+  it('Esc on an open Select closes its list alone, the drawer stays', async () => {
+    window.history.replaceState(null, '', '/admin/personal/mannschaft')
+    await mount()
+    const toggle = screen.getByRole('button', { name: C.shell.openSections })
+    fireEvent.click(toggle)
+    const rang = screen.getByRole('button', { name: 'Rang' })
+    fireEvent.click(rang)
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    fireEvent.keyDown(rang, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  })
 })

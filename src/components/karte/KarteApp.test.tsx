@@ -1421,6 +1421,20 @@ describe('KarteApp · the way out', () => {
     expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
   })
 
+  // FIX-905 · 4: Esc's ladder puts the armed tool down before the selection – the back did the
+  // opposite (it deselected and left the Gefahrgut card open)
+  it('on a tablet: the back closes the Gefahrgut card before the object under it, as Esc does', async () => {
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
+    await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.karte.tools.erg }))
+    expect(screen.getByRole('region', { name: appConfig.copy.karte.tools.erg })).toBeTruthy()
+    await back()
+    expect(screen.queryByRole('region', { name: appConfig.copy.karte.tools.erg })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
+    expect(window.location.search).toBe('?objekt=schloss')
+  })
+
   // as every search (SearchField, UX pattern sweep 29.11.2026): Esc with text empties, the next closes
   it('on a tablet: Esc in the bar\'s search empties it first, then closes the list', async () => {
     mount()
