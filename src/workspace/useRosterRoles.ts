@@ -169,7 +169,7 @@ export function useRosterRoles({
       setSelectedId(null)
       log('people', appConfig.copy.contextPanel.stopSharing, 'team')
     } catch {
-      toast(appConfig.copy.contextPanel.stopSharingFailed, { icon: 'warn', tone: 'warn' })
+      toast(appConfig.copy.contextPanel.stopSharingFailed, { icon: 'warn', tone: 'fail' })
     }
   }
 

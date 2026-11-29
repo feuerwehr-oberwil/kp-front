@@ -229,7 +229,7 @@ export function useCloseReopen({
         // Einsatz reopened offline would run its Tafel without an Überfällig alarm.
         if (!isSessionCurrent()) return 'cancelled'
         toast(isUnverifiable(e) ? appConfig.copy.archived.reactivateNeedsServer
-          : e instanceof ApiError ? e.detail : appConfig.copy.errors.updateFailed, { icon: 'warn', tone: 'warn' })
+          : e instanceof ApiError ? e.detail : appConfig.copy.errors.updateFailed, { icon: 'warn', tone: 'fail' })
         return 'failed'
       }
       // the list catches up on its own; it must not stand in front of the Einsatz
@@ -318,7 +318,7 @@ export function useCloseReopen({
       // request may have landed before the answer was lost.
       if (!isSessionCurrent()) return false
       const failed = appConfig.copy.abschluss.failed
-      toast(e instanceof ApiError && e.detail ? `${failed} (${e.detail})` : failed, { icon: 'warn', tone: 'warn' })
+      toast(e instanceof ApiError && e.detail ? `${failed} (${e.detail})` : failed, { icon: 'warn', tone: 'fail' })
       return false
     } finally {
       if (closingLocallyRef.current === id) closingLocallyRef.current = null

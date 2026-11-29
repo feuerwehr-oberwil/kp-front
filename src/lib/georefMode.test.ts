@@ -837,7 +837,7 @@ describe('a failed save with no plan surface mounted', () => {
     georefDispatch({ type: 'mapTap', lngLat: { lng: 7.5, lat: 47.5 } })
     georefDispatch({ type: 'end' }) // flushes the debounced write
     await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
-    expect(toast).toHaveBeenCalledWith(C.saveFailed, expect.objectContaining({ tone: 'warn', kind: 'georef-save' }))
+    expect(toast).toHaveBeenCalledWith(C.saveFailed, expect.objectContaining({ tone: 'fail', kind: 'georef-save' }))
   })
 })
 

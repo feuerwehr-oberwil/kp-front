@@ -163,7 +163,7 @@ export function SettingsSheet({
         partnerOrgs: dc.report?.partnerOrgs ?? [],
       })
     } catch {
-      toast(cp.blankSheetFailed, { icon: 'warn', tone: 'warn' })
+      toast(cp.blankSheetFailed, { icon: 'warn', tone: 'fail' })
     } finally { setSheetBusy(false) }
   }
 

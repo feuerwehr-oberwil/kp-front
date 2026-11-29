@@ -242,7 +242,7 @@ describe('sticky/updatable toast (live print status)', () => {
     const activity = pill.querySelector('.toast-step.now svg')
     expect(activity?.getAttribute('aria-hidden')).toBe('true')
     expect([...activity!.querySelectorAll('path')].some(path => path.getAttribute('pathLength') === '100')).toBe(true)
-    act(() => updateToast(id, 'Druck fehlgeschlagen', { steps: null, icon: 'warn', tone: 'warn' }))
+    act(() => updateToast(id, 'Druck fehlgeschlagen', { steps: null, icon: 'warn', tone: 'fail' }))
     expect(pill.querySelector('.toast-step.now')).toBeNull()
     act(() => dismissToast(id))
   })
@@ -257,11 +257,14 @@ describe('sticky/updatable toast (live print status)', () => {
     const pill = () => screen.getByText(/Stationsdrucker|Druck fehlgeschlagen/).closest('.toast')!
     expect(pill().className).not.toContain('toast-warn')
     expect(pill().className).not.toContain('toast-fail')
-    act(() => updateToast(id, 'Druck fehlgeschlagen', { icon: 'warn', tone: 'warn' }))
+    act(() => updateToast(id, 'Druck fehlgeschlagen', { icon: 'warn', tone: 'fail' }))
     expect(pill().className).toContain('toast-fail')
     // …and an ordinary failure toast is one too
-    act(() => { toast('Synchronisierung fehlgeschlagen', { tone: 'warn' }) })
+    act(() => { toast('Synchronisierung fehlgeschlagen', { tone: 'fail' }) })
     expect(screen.getByText('Synchronisierung fehlgeschlagen').closest('.toast')!.className).toContain('toast-fail')
+    // a WARNING is not a failure (UI sweep 29.11.2026): amber like the strip's warn row, no red trace
+    act(() => { toast('Teilweise geladen', { tone: 'warn' }) })
+    expect(screen.getByText('Teilweise geladen').closest('.toast')!.className).not.toContain('toast-fail')
   })
 
   it('dismissToast removes a sticky toast and updateToast on an unknown id is a no-op', async () => {

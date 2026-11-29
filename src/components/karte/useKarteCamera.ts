@@ -117,7 +117,7 @@ export function useCompassViews(mapRef: RefObject<MapRef | null>, objects: reado
     onResetNorth: () => mapRef.current?.easeTo({ bearing: 0 }),
     onFit: fitAll,
     // «Mein Standort» never does nothing: blocked names where to allow it (lib/permissionPath)
-    onLocate: () => locate((err) => toast(locateFailedText(err), { icon: 'locate', tone: 'warn' })),
+    onLocate: () => locate((err) => toast(locateFailedText(err), { icon: 'locate', tone: 'fail' })),
     // holding the compass goes to where I stand – more often wanted than the whole village (owner,
     // Karte Haus round 2); no position (denied, timed out, no GPS) fits the village as before
     hold: { run: () => locate(fitAll), hint: holdHint },

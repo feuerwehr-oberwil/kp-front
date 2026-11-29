@@ -297,7 +297,7 @@ export default function CaptureApp() {
       const up = await captureApi.uploadPhoto(token, incident.id, blob, file.name || 'beilage.jpg')
       await run({ kind: 'addAttachment', id: up.id, url: up.url })
     } catch {
-      toast(C.beilagenFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.beilagenFailed, { icon: 'warn', tone: 'fail' })
     }
   }
 
@@ -670,7 +670,7 @@ export default function CaptureApp() {
         // no kiosk cookie on this surface — the poster token authenticates the composer
         transport: { url: `/api/capture/incidents/${incident.id}/report/pdf`, headers: { 'X-Capture-Token': token } },
       }), 30_000)
-    } catch { toast(C.pdfFailed, { icon: 'warn', tone: 'warn' }) } finally { setPdfBusy(false) }
+    } catch { toast(C.pdfFailed, { icon: 'warn', tone: 'fail' }) } finally { setPdfBusy(false) }
   }
 
   // Station print relay: the same rapport straight onto the station printer — the phone
@@ -722,7 +722,7 @@ export default function CaptureApp() {
       // the poster has no Rapport head to keep an outstanding job on — but the toast still says
       // «in der Warteschlange», and why, instead of «gesendet»
       trackPrintJob(t, jobId, undefined, { relayOffline: !printStatus?.online })
-    } catch { toast(R.failed, { icon: 'warn', tone: 'warn' }) } finally { setPrintBusy(false) }
+    } catch { toast(R.failed, { icon: 'warn', tone: 'fail' }) } finally { setPrintBusy(false) }
   }
 
   // Zeiten grid (Gruppen/Fahrzeuge) — same rows as the EL's Rapport form, prefilled by

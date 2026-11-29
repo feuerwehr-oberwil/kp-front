@@ -100,12 +100,19 @@
    a row's tone is its leading glyph's colour and nothing else (docs/ui-conventions.md · «Messages – ONE surface» –
    «never an edge»). Every Meldung carries an `icon` (lib/meldungen · required), so no row is left
    without its tone. Calm is the default glyph ink. */
+/* THE message tone map – the strip's rows and the toasts read their glyph colour from here, one
+   line per meaning, so a warning is the same amber on both (UI sweep 29.11.2026: a toast's
+   warning was red with a red wash, the same warning on the strip amber). A row or pill sets
+   `--msg-tone`, its leading glyph reads it (`.ml-ic`, `.toast > .i` below). A toast's `fail` is
+   the plain red its pill's wash is mixed from; the strip has no failure, its red is the alarm. */
+.ml-row.t-alarm { --msg-tone: var(--red-strong); }
+.ml-row.t-warn, .toast-warn { --msg-tone: var(--amber-strong); }
+.ml-row.t-info { --msg-tone: var(--blue); }
+.toast-success { --msg-tone: var(--green); }
+.toast-fail { --msg-tone: var(--red); }
 .ml-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 52px; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-4); }
 .ml-row + .ml-row { border-top: 1px solid var(--border-soft); }
-.ml-ic { flex: none; width: 18px; height: 18px; color: var(--ink-faint); }
-.ml-row.t-alarm .ml-ic { color: var(--red-strong); }
-.ml-row.t-warn .ml-ic { color: var(--amber-strong); }
-.ml-row.t-info .ml-ic { color: var(--blue); }
+.ml-ic { flex: none; width: 18px; height: 18px; color: var(--msg-tone, var(--ink-faint)); }
 /* the text column is INERT except for the TITLE of a message that has somewhere to go (.ml-open
    below). Until 23.08. the whole column ran the message's own move, which meant a stray tap
    anywhere on the strip could take an alarm or confirm unread dispatch data. The sub-line, the
@@ -500,10 +507,10 @@
   .toast-step:not(.now) { gap: 0; }
 }
 /* A tone is the colour of the glyph the sentence leads with (and of the running step's glyph) —
-   never a fill and never an edge (25.09.2026). The text stays ink. */
-.toast-success { --toast-tone: var(--green); }
-.toast-warn { --toast-tone: var(--red); }
-.toast-success > .i, .toast-warn > .i, :is(.toast-success, .toast-warn) .toast-step.now .i { color: var(--toast-tone); }
+   never a fill and never an edge (25.09.2026). The text stays ink. The colour is the message tone
+   map's (`--msg-tone`, at the strip's rows above). */
+:is(.toast-success, .toast-warn, .toast-fail) > .i,
+:is(.toast-success, .toast-warn, .toast-fail) .toast-step.now .i { color: var(--msg-tone); }
 /* the success tick draws itself in once (lib/ui · ToastCheck) instead of popping on statically —
    the pill-sized cousin of the sync glyph's closing tick (13-incident.css). The path measures
    ≈20.2, the dash is cut to that; the .05s delay lets the pill's own entrance land first. No
@@ -515,10 +522,10 @@
 @media (prefers-reduced-motion: reduce) {
   .toast-check path { animation: none; stroke-dashoffset: 0; }
 }
-/* a FAILURE keeps a trace of red in the pill itself (lib/ui · isFailure). A job still under way
-   (the print pill while queued/printing) is the default tone – its glyph in ink, never red
-   (duck sweep FEEDBACK.11, 17.11.2026). */
-.toast-warn.toast-fail { background: color-mix(in srgb, var(--red) 6%, var(--surface)); }
+/* a FAILURE keeps a trace of red in the pill itself (lib/ui · Tone `fail`); a warning does not,
+   its amber glyph says it. A job still under way (the print pill while queued/printing) is the
+   default tone – its glyph in ink, never red (duck sweep FEEDBACK.11, 17.11.2026). */
+.toast.toast-fail { background: color-mix(in srgb, var(--red) 6%, var(--surface)); }
 @keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(.96); } }
 
 .confirm-backdrop { z-index: var(--z-confirm-scrim); }

@@ -94,7 +94,7 @@ export function HistoryPanel({ onClose, onOpen, onArchive, windowDays }: {
       await reactivateIncident(i.id)
     } catch (e) {
       toast(isUnverifiable(e) ? appConfig.copy.archived.reactivateNeedsServer
-        : e instanceof ApiError ? e.detail : appConfig.copy.errors.updateFailed, { icon: 'warn', tone: 'warn' })
+        : e instanceof ApiError ? e.detail : appConfig.copy.errors.updateFailed, { icon: 'warn', tone: 'fail' })
       return
     }
     onOpen(i.id, false)
@@ -119,7 +119,7 @@ export function HistoryPanel({ onClose, onOpen, onArchive, windowDays }: {
       await deleteIncident(i.id)
       reload()
     } catch (e) {
-      toast(e instanceof ApiError ? e.detail : h.deleteFailed, { icon: 'warn', tone: 'warn' })
+      toast(e instanceof ApiError ? e.detail : h.deleteFailed, { icon: 'warn', tone: 'fail' })
     }
   }
   // active first, then by start time (newest first)

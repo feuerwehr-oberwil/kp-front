@@ -119,7 +119,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       const reduced = Math.floor(reducedTotal / rasterSourceCount)
       if (reduced === 0) {
         // not even the plans fit — nothing useful to offer but the honest refusal
-        if (!quiet) toast(fillTemplate(co.dlNoSpace, { free: fmtFileSize(budget.free) }), { icon: 'map', tone: 'warn' })
+        if (!quiet) toast(fillTemplate(co.dlNoSpace, { free: fmtFileSize(budget.free) }), { icon: 'map', tone: 'fail' })
         return false
       }
       if (!quiet) {
@@ -176,10 +176,10 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       const complete = res.failed === 0
       if (quiet) return complete // self-warm: the Offline-Bereitschaft sheet reports the resulting truth
       if (got === 0 && res.failed > 0) {
-        toast(co.dlNone, { icon: 'map', tone: 'warn', action: retry })
+        toast(co.dlNone, { icon: 'map', tone: 'fail', action: retry })
       } else if (got === 0 && res.notFound > 0) {
         // no retry offer: every request was answered, retrying returns the same 404s
-        toast(co.dlNoCoverage, { icon: 'map', tone: 'warn' })
+        toast(co.dlNoCoverage, { icon: 'map', tone: 'fail' })
       } else if (res.failed > 0) {
         // capped AND partial: keep saying «Ausschnitt begrenzt», or «Weiterladen» promises
         // tiles the cap will exclude again
@@ -189,7 +189,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       return complete
     } catch {
       // a cancel is not a failure: the operator (or the unmount) asked for it, nothing to report
-      if (!quiet && !ctrl.signal.aborted) toast(appConfig.copy.offline.dlFailed, { icon: 'map', tone: 'warn' })
+      if (!quiet && !ctrl.signal.aborted) toast(appConfig.copy.offline.dlFailed, { icon: 'map', tone: 'fail' })
       return false
     } finally {
       if (offlineAbort.current === ctrl) {

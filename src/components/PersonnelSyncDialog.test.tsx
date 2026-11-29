@@ -22,7 +22,7 @@ describe('PersonnelSyncDialog – a sync that fails', () => {
     render(<PersonnelSyncDialog provider="Divera" onClose={() => {}} onSynced={() => {}} />)
     const sync = await screen.findByRole('button', { name: appConfig.copy.personnelSync.sync })
     fireEvent.click(sync)
-    await waitFor(() => expect(ui.toast).toHaveBeenCalledWith('Divera antwortet nicht', expect.objectContaining({ tone: 'warn' })))
+    await waitFor(() => expect(ui.toast).toHaveBeenCalledWith('Divera antwortet nicht', expect.objectContaining({ tone: 'fail' })))
     expect(await screen.findByRole('button', { name: appConfig.copy.personnelSync.sync })).toBeTruthy()
     expect(screen.queryByText('Divera antwortet nicht')).toBeNull()
   })

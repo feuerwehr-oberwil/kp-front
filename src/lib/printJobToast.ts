@@ -66,14 +66,14 @@ export function trackPrintJob(t: PrintTransport, jobId: string, done?: ToastActi
         if (res === 'cancelled') { settle('cancelled'); return }
         // «zu spät» is a statement about the JOB, so it is only made when the relay answered.
         // A network failure says nothing about the job — say that instead.
-        if (res === 'unreachable') { toast(R.jobUnreachable, { icon: 'warn', tone: 'warn' }); return }
+        if (res === 'unreachable') { toast(R.jobUnreachable, { icon: 'warn', tone: 'fail' }); return }
         toast(res === 'gone' ? R.jobGone : R.undoTooLate, { icon: 'warn', tone: 'warn' })
       })
     },
   }
   // ⚠️ NEUTRAL while under way (duck sweep FEEDBACK.11, 17.11.2026): a job sitting in a queue is
   // not a finished print, but it is not a failure either, and this pill stays up for as long as
-  // the print takes. It led with a RED printer glyph (tone 'warn') for a minute and a half while
+  // the print takes. It led with a RED printer glyph (the failure tone) for a minute and a half while
   // the Epson warmed up – «Druck fehlgeschlagen», read the operator, and pressed print again. The
   // default tone keeps the glyph in ink; red is the failure step's alone, green the «gedruckt».
   const queuedText = opts?.relayOffline ? `${R.queued} – ${R.offline}` : R.queued
@@ -85,7 +85,7 @@ export function trackPrintJob(t: PrintTransport, jobId: string, done?: ToastActi
     else if (s.status === 'done') { settle('done'); updateToast(id, R.printed, { tone: 'success', steps: steps('done'), duration: done ? 8000 : 4000, action: done ?? null }) }
     // a failure drops the chain and keeps the sentence: «wo es hängt» is obvious, «Drucker
     // prüfen» is the part the Erfasser has to read, and it does not fit next to three stages
-    else if (s.status === 'failed') { settle('failed'); updateToast(id, R.printFailed, { icon: 'warn', tone: 'warn', duration: 6000 }) }
+    else if (s.status === 'failed') { settle('failed'); updateToast(id, R.printFailed, { icon: 'warn', tone: 'fail', duration: 6000 }) }
     else if (s.status === 'cancelled') { settle('cancelled'); dismissToast(id) }
   }).then((final) => {
     // Never reached a terminal state within the window (agent offline, printer very slow):

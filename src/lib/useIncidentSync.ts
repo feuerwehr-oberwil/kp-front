@@ -398,7 +398,7 @@ export function useIncidentSync({ sync, readOnly, incidentId, buildPayload, appl
       if (kind !== 'error') return
       const cp = appConfig.copy.incidentSwitcher
       toast(cp.syncErrorToast, {
-        icon: 'warn', tone: 'warn',
+        icon: 'warn', tone: 'fail',
         ...(navigator.onLine !== false ? { action: { label: cp.syncNow, onClick: () => { void syncNowRef.current() } } } : {}),
       })
     })

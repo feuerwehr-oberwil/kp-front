@@ -489,9 +489,12 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     (08-toasts), on the toast, the present-hint, the hold-tip, the GPS sentence, the Gebäude pick's
     bar and a Karte tool card's hint (UI sweep 29.11.2026; a form's hint under its field is not a
     message and keeps `.ip-hint`) – the one corner, no outline of its own. A tone is the colour of
-    the glyph the sentence leads with – never an edge, never a fill; red is a failure's only, so
-    an act still under way (the print job queued or printing) leads with a neutral glyph
-    (FEEDBACK.11, 17.11.2026). What goes away **by itself**
+    the glyph the sentence leads with – never an edge, never a fill – from ONE tone map shared with
+    the Meldeleiste (08-toasts · `--msg-tone`): a toast's `warn` is the strip's amber (a refusal, a
+    partial result, a loss, a clock off – the act went through or was declined on purpose), its
+    `fail` red with a trace of red in the pill (an act that did not happen, a job that broke). Red is
+    a failure's only, so an act still under way (the print job queued or printing) leads with a
+    neutral glyph (FEEDBACK.11, 17.11.2026). What goes away **by itself**
     shows a ✕ and a line that runs out with its time (lib/ui · ToastRow); what stays while its
     mode is on shows neither. A tap on the pill itself does nothing (05.10.2026): the ✕ closes,
     the action button acts, a sideways swipe throws it away (a finger on a pill holds its clock;

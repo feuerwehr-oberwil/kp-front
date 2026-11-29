@@ -117,7 +117,7 @@ export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, re
       }
     } catch (e) {
       if (e instanceof OfflineChunk) toast(TP().printOffline, { icon: 'warn' })
-      else toast(TP().printFailed, { icon: 'warn', tone: 'warn' })
+      else toast(TP().printFailed, { icon: 'warn', tone: 'fail' })
     } finally {
       setPrinting(false)
     }

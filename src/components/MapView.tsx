@@ -572,7 +572,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   const [userPos, setUserPos] = useState<LngLat | null>(null)
   useEffect(() => {
     if (!locateNonce) return
-    if (!('geolocation' in navigator)) { toast(locateFailedText(null), { icon: 'locate', tone: 'warn' }); return }
+    if (!('geolocation' in navigator)) { toast(locateFailedText(null), { icon: 'locate', tone: 'fail' }); return }
     navigator.geolocation.getCurrentPosition(
       (p) => {
         const c: LngLat = [p.coords.longitude, p.coords.latitude]
@@ -581,7 +581,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         if (m) m.flyTo({ center: c, zoom: Math.max(m.getZoom(), 16), duration: motionDuration(600) })
       },
       // the last known dot (if any) stays as is
-      (err) => toast(locateFailedText(err), { icon: 'locate', tone: 'warn' }),
+      (err) => toast(locateFailedText(err), { icon: 'locate', tone: 'fail' }),
       { enableHighAccuracy: true, maximumAge: 30_000, timeout: 15_000 },
     )
   }, [locateNonce])

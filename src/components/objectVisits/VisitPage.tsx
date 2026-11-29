@@ -209,7 +209,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
       // the download is its own answer; only what it LEFT OUT is said
       if (missingPhotos) toast(fillTemplate(C.fileSavedMissing, { n: missingPhotos }), { icon: 'download' })
     } catch {
-      toast(C.fileFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.fileFailed, { icon: 'warn', tone: 'fail' })
     } finally { setBusy(null) }
   }
 
@@ -241,7 +241,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
       setPhotoSheet({ attId: null, preparing: true, stored: null })
       const item = itemId ? checklistItems(doc?.checklist).find((i) => i.id === itemId) : undefined
       const got = await storePhoto(files[0], itemId, item?.text ?? '')
-      if (!got) { setPhotoSheet(null); toast(C.photoFailed, { icon: 'warn', tone: 'warn' }); return }
+      if (!got) { setPhotoSheet(null); toast(C.photoFailed, { icon: 'warn', tone: 'fail' }); return }
       await edit((d) => ({ ...d, photos: [...d.photos, got.photo] }))
       setPhotoSheet({ attId: got.photo.id, preparing: false, stored: got.stored })
     } else {
@@ -253,7 +253,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         if (got) added.push(got.photo); else failed++
       }
       if (added.length) await edit((d) => ({ ...d, photos: [...d.photos, ...added] }))
-      if (failed) toast(C.photoFailed, { icon: 'warn', tone: 'warn' })
+      if (failed) toast(C.photoFailed, { icon: 'warn', tone: 'fail' })
     }
     // photos go up as soon as the visit exists on the server (not a revision)
     if (rec?.base) void flushVisit(id) // (its pending send stays with its account — outbox · responsible)
@@ -410,7 +410,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
   const reportKey = (d: VisitDoc, n?: number) => `report:${d.id}${n != null ? `:${n}` : ''}`
   const report = (d: VisitDoc, n?: number) => {
     setBusy(reportKey(d, n))
-    void downloadReport(d, n).catch(() => toast(C.reportFailed, { icon: 'warn', tone: 'warn' })).finally(() => setBusy(null))
+    void downloadReport(d, n).catch(() => toast(C.reportFailed, { icon: 'warn', tone: 'fail' })).finally(() => setBusy(null))
   }
   /** the revision of `d` whose Bericht is downloading, for its history row */
   const busyRevision = (d: VisitDoc) => (busy?.startsWith(`report:${d.id}:`) ? Number(busy.slice(`report:${d.id}:`.length)) : undefined)
