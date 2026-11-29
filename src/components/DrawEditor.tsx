@@ -709,10 +709,10 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
               <div className="de-row"><span>{appConfig.copy.drawingEditor.content}</span>
                 <Menu
                   trigger={
-                    <button className="de-menu-trigger" aria-label={`${appConfig.copy.drawingEditor.content}: ${CONTENT_LABELS[drawing.content ?? 'W']}`}>
+                    <button className="combo-pick de-menu-trigger" aria-label={`${appConfig.copy.drawingEditor.content}: ${CONTENT_LABELS[drawing.content ?? 'W']}`}>
                       <span className="de-menu-badge" aria-hidden>{drawing.content ?? 'W'}</span>
                       <span>{CONTENT_LABELS[drawing.content ?? 'W']}</span>
-                      <Icon id="chevron-down" className="chev" />
+                      <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>
                     </button>
                   }
                   popupClassName="de-menu-pop"
@@ -736,9 +736,9 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
               <div className="de-row"><span>{appConfig.copy.drawingEditor.hose}</span>
                 <Menu
                   trigger={
-                    <button className="de-menu-trigger" aria-label={`${appConfig.copy.drawingEditor.hose}: ${hose ? appConfig.copy.relay.hoseLabels[hose] : appConfig.copy.drawingEditor.hoseNone}`}>
+                    <button className="combo-pick de-menu-trigger" aria-label={`${appConfig.copy.drawingEditor.hose}: ${hose ? appConfig.copy.relay.hoseLabels[hose] : appConfig.copy.drawingEditor.hoseNone}`}>
                       <span>{hose ? appConfig.copy.relay.hoseLabels[hose] : '–'}</span>
-                      <Icon id="chevron-down" className="chev" />
+                      <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>
                     </button>
                   }
                   popupClassName="de-menu-pop"
@@ -789,12 +789,12 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                       opens the OS picker sheet. Base UI gives us the keyboard nav + flip-up for free. */}
                   <Menu
                     trigger={
-                      <button className="de-menu-trigger" aria-label={appConfig.copy.drawingEditor.trupp}>
+                      <button className="combo-pick de-menu-trigger" aria-label={appConfig.copy.drawingEditor.trupp}>
                         {/* an out Trupp keeps its name here (it is who worked this Leitung) but is
                             struck through + labelled, the same read as its dimmed marker on the map */}
                         <span className={truppOnLineOut ? 'de-trupp-out' : undefined}>{truppOnLine ?? appConfig.copy.drawingEditor.truppNone}</span>
                         {truppOnLine && truppOnLineOut && <em className="de-trupp-outnote">{appConfig.copy.drawingEditor.truppOut}</em>}
-                        <Icon id="chevron-down" className="chev" />
+                        <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>
                       </button>
                     }
                     popupClassName="de-menu-pop"
