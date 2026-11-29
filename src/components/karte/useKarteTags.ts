@@ -88,10 +88,11 @@ export function useTagPlacement(p: {
       sizes.current.set(name, box)
       return box
     }
-    // the map's box and the chrome over it, measured by the settled passes and reused by the move
-    // passes: a pan or a pinch moves neither (what does – a panel, a sheet, a resize – re-runs
-    // this effect). Read on every move pass they forced a layout every MOVE_PASS_MS of a pan
-    // (perf sweep 2, 29.11.2026).
+    // the map's box and the chrome over it, measured by the settled passes and once at the start of
+    // each gesture, then reused by its move passes: a pan or a pinch moves neither. Read on every
+    // move pass they forced a layout every MOVE_PASS_MS of a pan (perf sweep 2, 29.11.2026). Not
+    // once per effect: a panel that folds a section while it stays open (the tablet's
+    // «Register-Hinweis») changes the chrome without re-running this effect.
     let chrome: { box: DOMRect; occupied: Rect[] } | null = null
     const measureChrome = (map: MapRef, root: HTMLDivElement) => {
       const box = map.getContainer().getBoundingClientRect()
@@ -143,9 +144,11 @@ export function useTagPlacement(p: {
       if (now - last >= MOVE_PASS_MS) { last = now; run(false) }
       else if (!trailing) trailing = window.setTimeout(() => { trailing = 0; last = performance.now(); run(false) }, MOVE_PASS_MS - (now - last))
     }
+    const onMoveStart = () => { chrome = null }
     const live = mapRef.current?.getMap?.()
+    live?.on('movestart', onMoveStart)
     live?.on('move', onMove)
-    return () => { alive = false; cancelAnimationFrame(raf); clearTimeout(t); clearTimeout(trailing); live?.off?.('move', onMove) }
+    return () => { alive = false; cancelAnimationFrame(raf); clearTimeout(t); clearTimeout(trailing); live?.off?.('movestart', onMoveStart); live?.off?.('move', onMove) }
   }, [view, objects, selId, objectsOn, covered, phone, resized, catOff, mapRef, rootRef])
   return { measureRef, fits, tagged }
 }
