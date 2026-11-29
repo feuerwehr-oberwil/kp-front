@@ -113,7 +113,9 @@ describe('«Einsatz · lesen»', () => {
   })
 })
 
-describe('clipboard feedback belongs to the latest press on the displayed link', () => {
+// a CI budget: the first fetch waits a frame (afterPaint), and on a loaded CI runner the 1 s
+// findBy default ran out before the address showed (locally it takes ~20–60 ms)
+describe('clipboard feedback belongs to the latest press on the displayed link', { timeout: 10_000 }, () => {
   const writeText = vi.fn<(url: string) => Promise<void>>()
   beforeEach(() => {
     writeText.mockReset()
@@ -124,7 +126,7 @@ describe('clipboard feedback belongs to the latest press on the displayed link',
 
   async function open() {
     render(<ShareIncident incidentId="i1" />)
-    await screen.findByText(/\/l\/view$/)
+    await screen.findByText(/\/l\/view$/, undefined, { timeout: 5_000 })
   }
   const button = () => screen.getByRole('button', { name: C.shareCopy })
   function holdNextWrite() {

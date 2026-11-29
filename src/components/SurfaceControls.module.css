@@ -34,11 +34,14 @@
   border: 1px solid var(--glass-edge); border-radius: var(--r-sm); background: var(--surface);
   color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-/* :not(.iconBtnOn) — hover must NEVER override the ON state. `.iconBtn:hover` outweighs
+/* THE head-tile hover (13-incident · .head-tile, owner pick A, 29.11.2026): THE button's grey wash,
+   the edge stays; `background-color`, so the press wash below survives it.
+   :not(.iconBtnOn) — hover must NEVER override the ON state. `.iconBtn:hover` outweighs
    `.iconBtnOn` on specificity, and after a tap the pointer (or, on touch, the sticky hover a
    tap leaves behind) is still on the button: a filter you had just switched on rendered in
-   plain ink and only turned blue after a reload. Same rule as the tool rail's .vrail-tool. */
-@media (hover: hover) { .iconBtn:hover:not(.iconBtnOn):not(:disabled) { border-color: var(--ink-faint); } }
+   plain ink and only turned blue after a reload. Same rule as the tool rail's .vrail-tool. An
+   open trigger keeps THE open look (below) under the pointer too. */
+@media (hover: hover) { .iconBtn:hover:not(.iconBtnOn, :disabled, [data-popup-open], [aria-expanded='true']) { background-color: var(--hover-strong); } }
 /* press wash — .iconBtnOn always rides on .iconBtn, so one rule covers both states */
 .iconBtn:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .iconBtn:disabled { opacity: var(--disabled); cursor: default; }

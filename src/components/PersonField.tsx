@@ -130,14 +130,14 @@ export function PersonField({
   return (
     <div className={s.field}>
       {onRemove ? (
-        <span className={s.fieldLabelRow}>
+        <span className={cx(s.fieldLabelRow, 'field-label')}>
           <span>{label}</span>
           <button type="button" className={s.slotRemove} onClick={onRemove} title={removeLabel} aria-label={removeLabel}>
             <Icon id="close" />
           </button>
         </span>
       ) : (
-        <span>{label}</span>
+        <span className="field-label">{label}</span>
       )}
       <MaybeRow trailing={trailing}>
       {/* THE pick field (06-contextpanel · `.combo-pick`, shared with Combo): the ▾ while empty,

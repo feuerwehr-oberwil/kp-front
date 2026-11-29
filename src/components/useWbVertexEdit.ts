@@ -200,11 +200,11 @@ export function useWbVertexEdit({
     // come before the last move has rendered)
     const landed = land()
     emit('board.edit', { id: st.id, planId: activeId, patch: { pts: landed[st.id]?.pts ?? annos.find((a) => a.id === st.id)?.pts } })
-    logDoorSeats(st.id, annos)
+    logDoorSeats(st.id, annos.map((a) => (landed[a.id] ? { ...a, ...landed[a.id] } : a)))
   }
   /** the Durchgänge re-seated on a reshaped Wand (lib/grundriss · carryDoors) – their seat, for the
-   *  replay. `board` holds them where they now sit: the last render for a live reshape, the
-   *  carried release write for a docked end. */
+   *  replay. `board` holds them where they now sit: the release's write for a live reshape
+   *  (Whiteboard · landDrag hands the seats back), the carried release write for a docked end. */
   const logDoorSeats = (wallId: string, board: readonly BoardAnno[]) =>
     doorsOn(board, [wallId]).forEach((d) => emit('board.edit', { id: d.id, patch: { x: d.x, y: d.y, floor: d.floor, rotation: d.rotation }, planId: activeId }))
   /**

@@ -10,6 +10,7 @@ import type { AppMenuAlarms, FoldedMenuRow } from './components/panels/AppMenuRo
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import './app.css'
+import { useLiveGeometryScope } from './lib/liveGeometry'
 import { IconSprite } from './lib/icons'
 import { contentLayerHidden, layerPreset } from './lib/layerPreset'
 import { useOnResume } from './lib/useOnResume'
@@ -344,6 +345,8 @@ export function IncidentWorkspace({
   // by incident id upstream, so this runs exactly once per incident). The blob passes the
   // sanitize/version gate first — a stale or malformed cached blob must never crash the open.
   const bootGate = useMemo(() => sanitizeWorkspace(workspace), [])  // eslint-disable-line react-hooks/exhaustive-deps
+  // the Karte's live drag geometry belongs to this Einsatz, and goes with it (lib/liveGeometry)
+  useLiveGeometryScope(incidentMeta.id)
   // …and a blob from a NEWER build makes this one read-only until that build is in (re-read on
   // every poll by useWorkspaceBlob · applyWorkspace; workspace/access · olderBuild)
   const [olderBuild, setOlderBuild] = useState(bootGate.newerSchema)
@@ -3610,10 +3613,11 @@ export function IncidentWorkspace({
       {/* the camera behind the hold gesture's «Foto» target — one input for both the TopBar
           button and the phone FAB, so there is exactly one quick-photo path.
           ⚠️ `.file-picker`, not `hidden`: iOS never opens a picker for a display:none input
-          (see 02-base.css) — that is the whole reason this target did nothing on a phone. */}
+          (see 02-base.css) — that is the whole reason this target did nothing on a phone.
+          Out of the accessibility tree: the ＋ hold's «Foto» is the control. */}
       {!readOnly && !linkScoped && (
         <input ref={photoInputRef} type="file" accept="image/*" capture="environment" multiple
-          className="file-picker" tabIndex={-1} onChange={onQuickPhotoPicked} />
+          className="file-picker" tabIndex={-1} aria-hidden onChange={onQuickPhotoPicked} />
       )}
 
       {/* «Karte verknüpfen» runs ACROSS surfaces (Plan ⇄ Karte), so its instruction and action

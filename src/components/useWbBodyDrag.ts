@@ -180,11 +180,14 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
     // drop onto another tile changed.
     // the drag's one write – and what it wrote, not the last render (the release can come before
     // the last move has rendered)
-    const landed = land()[st.id]
+    const landedAll = land()
+    const landed = landedAll[st.id]
     const a = annos.find((x) => x.id === st.id)
     emit('board.move', { id: st.id, pts: st.last ?? a?.pts, ...(stack ? { floor: landed?.floor ?? a?.floor ?? 0 } : null), planId: activeId })
-    // the Durchgänge that rode along with a Wand (lib/grundriss · carryDoors) – their seat, for the replay
-    doorsOn(annos, [st.id]).forEach((d) => emit('board.edit', { id: d.id, patch: { x: d.x, y: d.y, floor: d.floor, rotation: d.rotation }, planId: activeId }))
+    // the Durchgänge that rode along with a Wand (lib/grundriss · carryDoors) – their seat, for the
+    // replay: where the release seated them, not the last rendered frame (Whiteboard · landDrag)
+    doorsOn(annos, [st.id]).map((d) => ({ ...d, ...landedAll[d.id] }))
+      .forEach((d) => emit('board.edit', { id: d.id, patch: { x: d.x, y: d.y, floor: d.floor, rotation: d.rotation }, planId: activeId }))
   }
 
   // --- single Absperrkreis select + move (tap its ring/fill in WbCircleLayer, pan mode) ---

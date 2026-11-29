@@ -347,7 +347,8 @@ html.rail-dragging .layers-card { transition: none; }
   .lrow.lrow-twin .name small { display: none; }
 }
 .lrow .lock { display: grid; place-items: center; font-size: var(--fs-2); color: var(--ink-faint); }
-.lrow .eye { font-size: var(--fs-3); color: var(--blue); display: grid; place-items: center; }
+/* --blue-strong: on the row's --blue-8 hover the plain hue is 4.2:1 by day */
+.lrow .eye { font-size: var(--fs-3); color: var(--blue-strong); display: grid; place-items: center; }
 .lrow.off .eye { color: var(--ink-faint); }
 /* Deckkraft under a shown layer. The control is the app's own `.uslider` (07-toolrail), not a
    native <input type="range">: this was the last native form control on these surfaces, it came
@@ -412,8 +413,11 @@ html.rail-dragging .layers-card { transition: none; }
    Appended at the foot of this file on purpose: the layer rows above are being edited by other
    hands this round, and this block touches none of their rules.
    The app's OWN loader in the row's icon slot, not a generic CSS spinner (owner, review round 7,
-   mock A): `ShellLoader`, the mascot's shell spiral, in the blue its bar fills with. */
-.lrow .ic-loading { color: var(--blue); }
+   mock A): `ShellLoader`, the mascot's shell spiral, in the strong blue (a small glyph on the row's --blue-8 hover). */
+.lrow .ic-loading { color: var(--blue-strong); }
+/* the eye and the loader go --ink while the row is pressed: hover wash + press wash take the strong
+   blue to 4.4:1 by day (ink 12:1) */
+.lrow:active:not(:disabled):not(.off) :is(.eye, .ic-loading) { color: var(--ink); }
 /* …and the progress INSIDE the name column, under the status line — part of the row, never a
    second strip under it. Determinate only: the bar is drawn when a size is known, and the
    status line alone carries the rest. */

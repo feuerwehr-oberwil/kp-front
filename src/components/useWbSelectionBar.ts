@@ -65,6 +65,14 @@ interface Args {
   onStepEnd?: () => void
 }
 
+/** the fields of `now` that differ from `was` – what a frame of the gesture moved. A field `now`
+ *  dropped (a storey a drawing took back, floorPackBinding · withDrawingStorey) is there as
+ *  `undefined`, which the release reads as «remove» (Whiteboard · landDrag). */
+function movedFields(was: BoardAnno, now: BoardAnno): Partial<BoardAnno> {
+  const keys = new Set([...Object.keys(was), ...Object.keys(now)] as (keyof BoardAnno)[])
+  return Object.fromEntries([...keys].filter((k) => was[k] !== now[k]).map((k) => [k, now[k]]))
+}
+
 /** The Plan's selection-bar transform; see the file header. */
 export function useWbSelectionBar({
   tool, readOnly, georefArmed, annos, selIds, editDraw, selShape, setSelId, setSelIds, setNotePanelId, setEditId, setAnnoTap,
@@ -197,25 +205,29 @@ export function useWbSelectionBar({
       // edge without anybody carrying them there (lib/floorPackBinding · barStorey, Sol review S3)
       return barStorey(o.orig, moved, drawings, stack, t.deg)
     })
-    // each moved member, whole: it is built from this render's sheet, so a remote edit that has
-    // landed rides along, and the release lays it on the sheet as it is then (Whiteboard · landDrag)
-    show(Object.fromEntries(next.flatMap((a, i) => (a !== annos[i] ? [[a.id, a]] : []))))
+    // each moved member's GEOMETRY only – the fields this frame set. ⚠️ Never the whole anno: the
+    // release lays the patch on the sheet as it is then (Whiteboard · landDrag), and a whole copy
+    // put back the name, colour or note another device had changed during the drag (review of
+    // #904, 29.11.2026)
+    show(Object.fromEntries(next.flatMap((a, i) => (a !== annos[i] ? [[a.id, movedFields(annos[i], a)]] : []))))
     return next
   }
   /** One `board.move` per member, carrying its POSITION — `pts` for ink, whose position IS its
    *  points (the same payload `drawUp` sends). ⚠️ It sent x/y/floor for everything, which a stroke
    *  does not have: the event named no position at all and the replay folded nothing (prod
    *  23.09.2026 19:00:55). Read off the frame the gesture ended on, not off the last render. */
-  const barCommit = (written: BoardAnno[]) => {
+  const barCommit = (written: BoardAnno[], landed: ReturnType<Args['land']>) => {
     setDropFloor(null)
     snapMove(barIds, 0, null) // the ring goes with the hand
     written.filter((a) => barIds.includes(a.id))
       .forEach((a) => emit('board.move', a.pts
         ? { id: a.id, pts: a.pts, ...(stack ? { floor: a.floor ?? 0 } : null), planId: activeId }
         : { id: a.id, x: a.x, y: a.y, floor: a.floor, ...(a.kind === 'symbol' ? storeyMove(a, stack, drawings) : null), planId: activeId }))
-    // the Durchgänge that rode along with a moved Wand (lib/grundriss · carryDoors), as the last
-    // rendered frame has them – the board funnel seats them after `written`, so it cannot say
-    doorsOn(annos, barIds).forEach((d) => emit('board.edit', { id: d.id, patch: { x: d.x, y: d.y, floor: d.floor, rotation: d.rotation }, planId: activeId }))
+    // the Durchgänge that rode along with a moved Wand (lib/grundriss · carryDoors), where the
+    // release seated them (`landed`) – the last rendered frame can be one move behind it, and the
+    // replay then put a Durchgang beside its Wand
+    doorsOn(annos, barIds).map((d) => ({ ...d, ...landed[d.id] }))
+      .forEach((d) => emit('board.edit', { id: d.id, patch: { x: d.x, y: d.y, floor: d.floor, rotation: d.rotation }, planId: activeId }))
   }
   const barMove = (dx: number, dy: number, phase: 'start' | 'move' | 'end') => {
     if (readOnly) return
@@ -223,7 +235,7 @@ export function useWbSelectionBar({
     const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
     const t = { ndx: dx / rect.width, ndy: dy / rect.height, deg: 0 }
     const written = barApply(t, barCentre)
-    if (phase === 'end') { land(); endSheetPeek(); barCommit(written); onStepEnd?.() }
+    if (phase === 'end') { const landed = land(); endSheetPeek(); barCommit(written, landed); onStepEnd?.() }
   }
   const barRotate = (deg: number, phase: 'start' | 'move' | 'end') => {
     if (readOnly) return
@@ -233,7 +245,7 @@ export function useWbSelectionBar({
     else setBarTurn((t) => (t ? { ...t, deg } : t))
     if (phase === 'start') { barRotCentre.current = barCentre; barSnapshot(); return }
     const written = barApply({ ndx: 0, ndy: 0, deg }, barRotCentre.current)
-    if (phase === 'end') { land(); barCommit(written); barRotCentre.current = null; onStepEnd?.() }
+    if (phase === 'end') { barCommit(written, land()); barRotCentre.current = null; onStepEnd?.() }
   }
   /** «Fertig» — the editing state ends: nothing selected, no mode armed, every sheet that was
    *  open for this selection closed. The bar carries no Löschen any more: an object is deleted

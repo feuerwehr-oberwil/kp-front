@@ -71,7 +71,7 @@ import { georefDispatch, georefPhoneTargetPoint, georefTapOnMarker, georefWantsM
 import { DRAG_DEADZONE_PX } from '../lib/useHoldToDrag'
 import { oneFingerZoom, setMapOneFingerZoom } from '../lib/tapDragZoom'
 import { useFreshPoint } from '../lib/useFreshPoint'
-import { setLiveBearing, useLiveBearing } from '../lib/liveBearing'
+import { setLiveBearing, useLiveBearing, useLiveBearingIf } from '../lib/liveBearing'
 import { clearLiveGeometry, showLiveGeometry, useLiveDrawing, useLiveDrawings, useLiveEntities, useLivePath } from '../lib/liveGeometry'
 import { useTypedDrawing, useTypedDrawings } from '../lib/liveText'
 import { measureLabels as measureLabelsOf } from '../lib/useMeasure'
@@ -236,12 +236,13 @@ function CirclePreview({ preview, bearing }: { preview: LiveValue<Circle | null>
 
 // ── the twist leaves ───────────────────────────────────────────────────────────────────────
 // What sits at a SCREEN angle or a screen offset on this map was computed for the settled bearing,
-// which lands on moveend (lib/liveBearing). While a finger twists the Karte these leaves turn it by
-// the live difference themselves – a rotate frame renders them, not MapView (KP phone, 29.11.2026:
-// every frame rendered the whole map and every marker). On release MapView renders at the new
-// bearing and the twist is 0 again.
+// which lands on moveend (lib/liveBearing) – or, for a line decoration, for the bearing it was
+// projected at (MapView · `at` beside the item caches). While a finger twists the Karte these
+// leaves turn it by the live difference themselves – a rotate frame renders them, not MapView
+// (KP phone, 29.11.2026: every frame rendered the whole map and every marker). On release MapView
+// renders at the new bearing and the twist is 0 again.
 
-/** How far the map has turned since its bearing settled, deg (screen angles turn by −twist). */
+/** How far the map has turned since `settled`, deg (screen angles turn by −twist). */
 function useTwist(settled: number): number {
   return useLiveBearing(settled) - settled
 }
@@ -262,9 +263,11 @@ function TwistLineMarker({ settled, deg = 0, ...glyph }: ComponentProps<typeof L
   return <LineMarker {...glyph} deg={deg - useTwist(settled)} />
 }
 
-/** A Marker whose `offset` stands in screen px off its point (an end tag beside the hose's tip) */
-function TwistOffsetMarker({ settled, offset, ...marker }: Omit<ComponentProps<typeof Marker>, 'offset'> & { settled: number; offset: readonly [number, number] }) {
-  return <Marker {...marker} offset={twistOffset(offset, useTwist(settled))} />
+/** A Marker whose `offset` stands in screen px off its point (an end tag beside the hose's tip).
+ *  `turns: false` keeps the offset as it is – a hand-placed tag's screen-up offset
+ *  (END_TAG_HELD_OFFSET) stays screen-up while the map turns, and a rotate frame does not render it. */
+function TwistOffsetMarker({ settled, turns, offset, ...marker }: Omit<ComponentProps<typeof Marker>, 'offset'> & { settled: number; turns: boolean; offset: readonly [number, number] }) {
+  return <Marker {...marker} offset={twistOffset(offset, useLiveBearingIf(turns, settled) - settled)} />
 }
 
 /** A Marker on a circle's edge at a SCREEN direction (its radius read-out at the top, its 🔒 at the
@@ -347,9 +350,10 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   const storedDrawings = useTypedDrawings(useLiveDrawings(writtenDrawings))
   const selectedDrawing = useTypedDrawing(useLiveDrawing(writtenSelectedDrawing))
   const entities = useLiveEntities(writtenEntities)
-  // …and the line being drawn and the Messen Strecke, with a node being dragged (dragPathNode)
-  const draft = useLivePath('draft', writtenDraft)
-  const measurePoints = useLivePath('measure', writtenMeasurePoints)
+  // …and the line being drawn and the Messen Strecke, with a node being dragged (dragPathNode) –
+  // only while there is one: a path left from an interrupted drag never draws on a map without it
+  const draft = useLivePath('draft', writtenDraft, draftKind != null)
+  const measurePoints = useLivePath('measure', writtenMeasurePoints, measureKind != null)
   const measureLabels = useMemo(() => (measureKind && measurePoints !== writtenMeasurePoints
     ? measureLabelsOf(measureKind, measurePoints) : writtenMeasureLabels), [measureKind, measurePoints, writtenMeasurePoints, writtenMeasureLabels])
   const [zoom, setZoom] = useState(initialZoom)
@@ -803,16 +807,17 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
 
   // `truppTone` drives the Atemschutz halo below: '' unless a Trupp on this Leitung is due or
   // überfällig. Resolved here (not per frame) so the paint expression stays a plain lookup – and
-  // as a KEY of the Leitungen in alarm (`id:tone,…`), so the whole s-draw GeoJSON is rebuilt and
+  // as a KEY of the Leitungen in alarm (JSON of `[id, tone]` pairs – a stored id may hold a comma or
+  // a colon, which a joined string split apart again), so the whole s-draw GeoJSON is rebuilt and
   // re-sent only when one of THEM changes, not on every Trupp edit (a contact, a pressure reading:
   // KP phone, 29.11.2026 – every Trupp change re-sent every drawing to the worker).
-  const alarmTones = drawings.flatMap((d) => {
+  const alarmTones = JSON.stringify(drawings.flatMap((d): [string, 'warn' | 'crit'][] => {
     const linked = d.kind === 'line' ? truppForLine(d, trupps ?? []) : undefined
     const tone = linked ? truppLineTone(linked, truppSeverities?.[linked.id] ?? 0) : 'idle'
-    return tone === 'warn' || tone === 'crit' ? [`${d.id}:${tone}`] : []
-  }).join(',')
+    return tone === 'warn' || tone === 'crit' ? [[d.id, tone]] : []
+  }))
   const drawFC = useMemo(() => {
-    const tones = new globalThis.Map(alarmTones ? alarmTones.split(',').map((x) => { const i = x.lastIndexOf(':'); return [x.slice(0, i), x.slice(i + 1)] as const }) : [])
+    const tones = new globalThis.Map(JSON.parse(alarmTones) as [string, 'warn' | 'crit'][])
     return fc(drawings.filter((d) => Array.isArray(d.coords) && d.coords.length > 0).map((d) => {
       // a Wand is drawn thicker than it is stored, over a light casing (lib/grundriss · WAND_MAP_PX)
       const wand = d.kind === 'line' && d.role === 'wand'
@@ -845,9 +850,13 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // The per-drawing caches of the line decorations below (lib/itemCache), and the camera they are
   // keyed on: one step per moveend (pan, zoom, rotate, a resize) and per map instance – between
   // two moveends nothing they project moves on screen relative to the line.
+  // ⚠️ `at`: the bearing an entry was PROJECTED at, which its twist leaf turns from. Usually the
+  // settled one – but a drawing that changes mid-twist (a remote edit) is projected at the live
+  // bearing, and turning it again from the settled one pointed its fork and glyphs away until release.
   const [plateOf] = useState(() => itemCache<Drawing, { id: string; coord: LngLat; lines: { text: string; words: boolean }[] }>())
-  const [glyphsOf] = useState(() => itemCache<Drawing, { id: string; coord: LngLat; deg: number; marker: string; color: string }[]>())
-  const [decorOf] = useState(() => itemCache<Drawing, { end: LngLat; tagAt: LngLat; tagOffset: readonly [number, number]; angleDeg: number }>())
+  const [glyphsOf] = useState(() => itemCache<Drawing, { id: string; coord: LngLat; deg: number; at: number; marker: string; color: string }[]>())
+  const [decorOf] = useState(() => itemCache<Drawing, { end: LngLat; tagAt: LngLat; tagOffset: readonly [number, number]; angleDeg: number; at: number }>())
+  const projectedAt = () => mapInst.current?.getBearing() ?? bearing
   const camera = `${cameraStep}|${mapReady ? gl.generation : '-'}`
   // distance / free-text overlays pinned to each annotated line's midpoint (reuses the
   // measure-label HTML-marker pattern). Distance uses the SAME geodesic length the Measure
@@ -917,7 +926,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // every render – each walk projects every vertex of the line
   const drawMarkers = drawings
     .filter((d) => d.kind !== 'area' && !!d.marker && Array.isArray(d.coords) && d.coords.length >= 2)
-    .flatMap((d) => glyphsOf(d, camera, () => markerPointsAlong(d.coords, d.marker).map(({ coord, deg, n }) => ({ id: `${d.id}-${n}`, coord, deg, marker: d.marker!, color: d.color || DEFAULT_INK }))))
+    .flatMap((d) => glyphsOf(d, camera, () => { const at = projectedAt(); return markerPointsAlong(d.coords, d.marker).map(({ coord, deg, n }) => ({ id: `${d.id}-${n}`, coord, deg, at, marker: d.marker!, color: d.color || DEFAULT_INK })) }))
   // committed Absperrkreis circles carry their radius at the SCREEN-TOP edge (not the centre,
   // which is the drag handle) so the size reads without sitting in the middle of the action.
   // The edge point tracks the map bearing so it stays at the top of the screen when rotated.
@@ -970,7 +979,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         const tagSize = cachedLabelSize(endTagLabel(d), END_TAG_LABEL_STYLE)
         const tagAt: LngLat = d.endLabelAt ?? end
         const tagOffset = d.endLabelAt ? END_TAG_HELD_OFFSET : endTagOffset(dir, tagSize.w, tagSize.h, d.arrow ? MAP_ARROW_BACK_PX : 0, side)
-        return { end, tagAt, tagOffset, angleDeg }
+        return { end, tagAt, tagOffset, angleDeg, at: projectedAt() }
       })
       // the Atemschutz-Trupp working this Leitung (anchor or number) + how it is doing right now
       const trupp = truppForLine(d, trupps ?? [])
@@ -1915,7 +1924,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
             <Marker longitude={ld.end[0]} latitude={ld.end[1]} anchor="center"
               // above the node pads while its line is edited (endMarkIndices hollows the pad under it)
               style={ld.d.id === editDraw?.id ? { zIndex: MARKER_Z.endMark, pointerEvents: 'none' } : undefined}>
-              <TwistFork settled={bearing} angleDeg={ld.angleDeg} color={ld.color} width={ld.width} />
+              <TwistFork settled={ld.at} angleDeg={ld.angleDeg} color={ld.color} width={ld.width} />
             </Marker>
           )}
           {/* ⚠️ zIndex ABOVE the line's other decorations. Every MapLibre marker is its own
@@ -1927,7 +1936,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           {/* …and suppressed ⇒ no marker at all, never an empty one (see the dl labels above). A
               Leitung with only a Person on it has a tag too (endTagLabel). */}
           {endTagLabel(ld.d) && !suppressedLabels.has(`tag:${ld.d.id}`) && (
-            <TwistOffsetMarker settled={bearing} longitude={ld.tagAt[0]} latitude={ld.tagAt[1]} anchor="center" offset={ld.tagOffset}
+            <TwistOffsetMarker settled={ld.at} turns={!ld.d.endLabelAt} longitude={ld.tagAt[0]} latitude={ld.tagAt[1]} anchor="center" offset={ld.tagOffset}
               // …and ABOVE the resting tactical symbols (MARKER_Z.note…team, 4–8) once its own
               // line is selected. At rest the tag stays under the symbols, so an overlapping
               // Trupp still owns the tap. Selected means «I am working on this Leitung» — then
@@ -1988,7 +1997,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           rotated with the map, so a turned map needs no correction: the teeth stay on the line. */}
       {nativeDrawingChrome && drawMarkers.map((m) => (
         <Marker key={`dm${m.id}`} longitude={m.coord[0]} latitude={m.coord[1]} anchor="center">
-          <TwistLineMarker settled={bearing} marker={m.marker} color={m.color} deg={m.deg} />
+          <TwistLineMarker settled={m.at} marker={m.marker} color={m.color} deg={m.deg} />
         </Marker>
       ))}
 
