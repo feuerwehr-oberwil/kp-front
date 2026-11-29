@@ -38,7 +38,7 @@ interface Args {
   /** a plain reshape's move: shown, written only by `land` on release (Whiteboard · showDrag –
    *  a write per move rendered the whole workspace, KP phone 29.11.2026) */
   show: (id: string, p: Partial<BoardAnno>) => void
-  land: () => Readonly<Record<string, Partial<BoardAnno>>>
+  land: () => Readonly<Record<string, Partial<BoardAnno>>> | null
   emit: (op: string, payload?: Record<string, unknown>) => void
   activeId: string
   onLineAttached?: (annoId: string, attachment: LineAttachment) => void
@@ -199,6 +199,7 @@ export function useWbVertexEdit({
     // the reshape's one write – and the points it wrote, not the last render's (the release can
     // come before the last move has rendered)
     const landed = land()
+    if (!landed) return // written already (the sheet unmounted under the drag)
     emit('board.edit', { id: st.id, planId: activeId, patch: { pts: landed[st.id]?.pts ?? annos.find((a) => a.id === st.id)?.pts } })
     logDoorSeats(st.id, annos.map((a) => (landed[a.id] ? { ...a, ...landed[a.id] } : a)))
   }

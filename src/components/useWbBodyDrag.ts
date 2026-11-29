@@ -54,7 +54,7 @@ interface Args {
   patch: BoardDoc['patch']
   /** a stroke's (and a stacked cordon's) move: shown, written only by `land` on release */
   show: (id: string, p: Partial<BoardAnno>) => void
-  land: () => Readonly<Record<string, Partial<BoardAnno>>>
+  land: () => Readonly<Record<string, Partial<BoardAnno>>> | null
   emit: (op: string, payload?: Record<string, unknown>) => void
   activeId: string
   /** a moved Wand's snap (usePlanDraft · snapMoveOf): the extra shift that lands one of its corners
@@ -181,6 +181,7 @@ export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSel
     // the drag's one write – and what it wrote, not the last render (the release can come before
     // the last move has rendered)
     const landedAll = land()
+    if (!landedAll) return // written already (the sheet unmounted under the drag)
     const landed = landedAll[st.id]
     const a = annos.find((x) => x.id === st.id)
     emit('board.move', { id: st.id, pts: st.last ?? a?.pts, ...(stack ? { floor: landed?.floor ?? a?.floor ?? 0 } : null), planId: activeId })

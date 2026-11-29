@@ -2894,4 +2894,92 @@ describe('a drag on the plan writes the sheet once', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(lastWrite(onChange, 'l1')?.pts?.[0][0]).toBeCloseTo(0.2 + MOVES / 400)
   })
+
+  // second review of #904 (29.11.2026): the armed ⟳'s gesture closes in a PASSIVE cleanup, after
+  // the sheet's layout cleanup wrote the drag – it wrote it again, with its audit rows
+  it('an armed turn the sheet unmounts under is written once, and logs nothing', () => {
+    const emit = vi.fn()
+    const onStepEnd = vi.fn()
+    const { container, onChange, unmount } = renderPlan([line], { emit, onStepEnd })
+    tapOn(hitShape(container))
+    tapOn(within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.shapes.rotate }))
+    const canvas = container.querySelector('.wb-canvas')!
+    onChange.mockClear()
+    emit.mockClear()
+    onStepEnd.mockClear()
+    mouseDown(canvas, { clientX: 300, clientY: 100, pointerId: 3 })
+    for (let k = 1; k <= MOVES; k++) fireEvent.pointerMove(window, { clientX: 300, clientY: 100 + k * 3, pointerId: 3 })
+    expect(onChange).not.toHaveBeenCalled()
+    unmount()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([])
+    expect(onStepEnd).not.toHaveBeenCalled()
+  })
+
+  describe('a group moved on a sheet with storey drawings (Modul 6)', () => {
+    const modul6: PlanDocument = { id: 'modul6', code: 'M6', title: 'Modul 6', subtitle: '', imageUrl: '/plans/modul6.pdf', orientation: 'landscape' }
+    const sheetFloors = [
+      { page: 0, index: 0, name: 'EG', clip: [0, 0, 0.5, 1] as [number, number, number, number] },
+      { page: 0, index: 1, name: '1OG', clip: [0.5, 0, 1, 1] as [number, number, number, number] },
+    ]
+    /** a Treppe on the EG drawing over EG–1. OG, and a Linie beside it, both selected (Mehrfach) */
+    const treppe: BoardAnno = { id: 's1', kind: 'symbol', symbol: 'VKF Feuer', label: 'Treppe', x: 0.3, y: 0.5, floorFrom: 0, floorTo: 1 }
+    const groupGrip = (annos: BoardAnno[]) => {
+      const emit = vi.fn()
+      const r = renderPlan(annos, { emit, plans: [modul6], activeId: 'modul6', sheetFloors })
+      armMehrfach()
+      const stage = r.container.querySelector('.wb-stage > div')!
+      mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 9 })
+      fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 9 })
+      fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 9 })
+      const grip = within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.drawingEditor.move })
+      r.onChange.mockClear()
+      return { ...r, emit, grip }
+    }
+
+    // the move compared each frame with the last render, so it put the press's Von/Bis back over
+    // the ones another device set during the drag
+    it('a move inside its own drawing keeps the Von/Bis another device set during the drag', () => {
+      const { grip, onChange, remoteWrite, emit } = groupGrip([treppe, line])
+      mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 110, clientY: 100, pointerId: 1 })
+      remoteWrite([{ ...treppe, floorTo: 2 }, line])
+      fireEvent.pointerMove(grip, { clientX: 120, clientY: 100, pointerId: 1 })
+      fireEvent.pointerUp(grip, { clientX: 120, clientY: 100, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      const written = lastWrite(onChange, 's1')
+      expect(written).toMatchObject({ x: 0.35, floorFrom: 0, floorTo: 2 })
+      expect(written?.storey).toBeUndefined()
+      // …and the Verlauf replays what the sheet stores
+      expect(emit.mock.calls.find(([op, q]) => op === 'board.move' && (q as { id: string }).id === 's1')?.[1])
+        .toMatchObject({ floorFrom: 0, floorTo: 2, storey: null })
+    })
+
+    // dragged into the 1. OG's drawing and released back in its own before React rendered the
+    // crossing: the release frame was compared with the OLD render, so the crossing's storey (and
+    // its removal of Von/Bis) rode along to the write
+    it('a symbol dragged into the next drawing and back before a render lands on its own storey, Von/Bis kept', () => {
+      const { grip, onChange } = groupGrip([treppe, line])
+      mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 110, clientY: 100, pointerId: 1 })
+      act(() => {
+        fireEvent.pointerMove(grip, { clientX: 200, clientY: 100, pointerId: 1 }) // x 0.55: the 1. OG drawing
+        fireEvent.pointerUp(grip, { clientX: 120, clientY: 100, pointerId: 1 }) // x 0.35: back in the EG's
+      })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      const written = lastWrite(onChange, 's1')
+      expect(written).toMatchObject({ x: 0.35, floorFrom: 0, floorTo: 1 })
+      expect(written?.storey).toBeUndefined()
+    })
+
+    // …and a release in the next drawing still takes its storey: the span steps with it
+    it('a release in the next drawing steps the span to its storey', () => {
+      const { grip, onChange } = groupGrip([treppe, line])
+      mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 110, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 200, clientY: 100, pointerId: 1 })
+      fireEvent.pointerUp(grip, { clientX: 200, clientY: 100, pointerId: 1 })
+      expect(lastWrite(onChange, 's1')).toMatchObject({ x: 0.55, floorFrom: 1, floorTo: 2 })
+    })
+  })
 })

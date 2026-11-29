@@ -32,7 +32,7 @@ interface Args {
   /** a grip's move: shown, written only by `land` on release (Whiteboard · showDrag – a write per
    *  move rendered the whole workspace, KP phone 29.11.2026) */
   show: (id: string, p: Partial<BoardAnno>) => void
-  land: () => Readonly<Record<string, Partial<BoardAnno>>>
+  land: () => Readonly<Record<string, Partial<BoardAnno>>> | null
   emit: (op: string, payload?: Record<string, unknown>) => void
   activeId: string
   onStepEnd?: () => void
@@ -277,6 +277,8 @@ export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, lo
     // taken by the store's own stack, and only an open step is withdrawn from the plan's
     // (lib/planStepLink) – written after, one resize cost two ↶ (review of #904, 29.11.2026)
     const landed = st?.moved ? land() : {}
+    // `null`: written already (the sheet unmounted under the drag) – one gesture, one write
+    if (!landed) return
     onStepEnd?.()
     if (!st?.moved) return
     const was = annos.find((x) => x.id === st.id)
