@@ -78,13 +78,22 @@ const POSITIONS_DEAD_STATUSES = [403, 404] as const
  *  cadence. A tick count, not a second timer, so the poll itself is never rebuilt. */
 export const EMPTY_POLL_EVERY = 3
 
+const NOBODY: LivePerson[] = []
+
 /** How old a fix reads as, in whole minutes ("vor 12 min"); 0 = just now. */
 export const ageMinutes = (at: number, now: number): number => Math.max(0, Math.floor((now - at) / 60_000))
+
+/** A shared dot's subtitle: where it came from, and once stale how old it is. Says where it came
+ *  from always – a dot on the Lage that looks placed but wasn't is the one misreading worth a
+ *  subtitle. Also read live by the selected dot's details (workspace/MapDetailPanels). */
+export function personSubtitle(at: number, now: number): string {
+  const C = appConfig.copy.map.live
+  return now - at > PERSON_STALE_AFTER_MS ? fillTemplate(C.selfReportedAge, { n: ageMinutes(at, now) }) : C.selfReported
+}
 
 function toEntity(p: LivePerson, now: number): Entity {
   const C = appConfig.copy.map.live
   const stale = now - p.at > PERSON_STALE_AFTER_MS
-  const mins = ageMinutes(p.at, now)
   const fields: Record<string, string> = {}
   const fixed = new Date(p.at)
   if (!Number.isNaN(fixed.getTime())) fields[C.lastFix] = formatTime(fixed, true)
@@ -96,9 +105,8 @@ function toEntity(p: LivePerson, now: number): Entity {
     coord: p.coord,
     symbolSvg: personSymbolSvg(p.displayName, stale),
     label: p.displayName,
-    // Always says where it came from. A dot on the Lage that looks placed but wasn't is the
-    // one misreading worth spending a subtitle on.
-    subtitle: stale ? fillTemplate(C.selfReportedAge, { n: mins }) : C.selfReported,
+    subtitle: personSubtitle(p.at, now),
+    fixAt: p.at,
     live: true,
     fields,
   }
@@ -147,10 +155,9 @@ export interface DemoCrewSim {
 export function usePersonPositions(incidentId: string | null, enabled: boolean, demo?: DemoCrewSim): PersonPositionsApi {
   const [people, setPeople] = useState<LivePerson[]>([])
   const [error, setError] = useState<string | null>(null)
-  // Minute-resolution clock for the age labels. Advanced from two callbacks — never from an
-  // effect body (the cascading-render pattern this app has already paid a battery bug for):
-  // the minute interval below, and every poll that brings data, so the clock is fresh exactly
-  // when there is something new to date.
+  // The clock the entities are built at. Advanced from two callbacks — never from an effect body
+  // (the cascading-render pattern this app has already paid a battery bug for): every poll that
+  // brings data, and the moment a fix turns stale (below), so the dot dims on time.
   const [now, setNow] = useState(() => Date.now())
   const lastSig = useRef<string>('')
 
@@ -236,22 +243,21 @@ export function usePersonPositions(incidentId: string | null, enabled: boolean, 
     onError: (e) => setError(e instanceof Error ? e.message : 'Standorte nicht erreichbar'),
   })
 
-  // Re-render once a minute so the ages advance — only while somebody is sharing, so an empty
-  // layer costs nothing at all.
+  // ⚠️ No minute tick here any more (perf sweep 2, KP phone 29.11.2026): it rebuilt every dot once
+  // a minute and rendered the whole workspace with them. The entities change by time at ONE
+  // moment per fix – it turns stale and dims – so a timer waits for the next of those; the
+  // ages in minutes tick in their own leaves (lib/minuteClock · useMinuteTick).
   useEffect(() => {
-    if (!people.length) return
-    const id = window.setInterval(() => setNow(Date.now()), 60_000)
-    return () => window.clearInterval(id)
-  }, [people.length])
+    const next = Math.min(...people.map((p) => p.at + PERSON_STALE_AFTER_MS).filter((t) => t >= now))
+    if (!Number.isFinite(next)) return
+    const id = window.setTimeout(() => setNow(Date.now()), next - now + 1)
+    return () => window.clearTimeout(id)
+  }, [people, now])
 
-  return useMemo(() => {
-    // Leaving the incident (or losing the right to look) empties the picture rather than
-    // freezing it on screen — a dot nobody is refreshing is worse than no dot.
-    const shown = active ? people : []
-    return {
-      people: shown.map((p) => toEntity(p, now)),
-      byPerson: new Map(shown.map((p) => [p.personId, p])),
-      error: active ? error : null,
-    }
-  }, [active, people, now, error])
+  // Leaving the incident (or losing the right to look) empties the picture rather than
+  // freezing it on screen — a dot nobody is refreshing is worse than no dot.
+  const shown = active ? people : NOBODY
+  const byPerson = useMemo(() => new Map(shown.map((p) => [p.personId, p])), [shown])
+  const entities = useMemo(() => shown.map((p) => toEntity(p, now)), [shown, now])
+  return useMemo(() => ({ people: entities, byPerson, error: active ? error : null }), [entities, byPerson, active, error])
 }

@@ -182,7 +182,9 @@ describe('every input a row shows still renders that row, and only that row', ()
   it('the live position: appears, moves, ages – and a rebuilt map with the same fix renders nothing', () => {
     const L = appConfig.copy.livePosition
     const now = Date.parse('2026-11-27T10:00:00.000Z')
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    // the chips age on the shared minute clock (lib/minuteClock · useMinuteTick), which ticks
+    // only while somebody shares
+    vi.useFakeTimers({ now, toFake: ['Date', 'setInterval', 'clearInterval'] })
     const fix: LivePerson = { personId: 'p10', displayName: 'Person 10', coord: [7.56, 47.51], at: now, accuracyM: 5 }
     mount()
     const chip = () => screen.getAllByRole('button', { name: new RegExp(L.tapHint) })
@@ -196,11 +198,13 @@ describe('every input a row shows still renders that row, and only that row', ()
     expect(rendered()).toEqual(['p10'])
     expect(chip()[0].getAttribute('aria-label')).toContain(L.atScene)
     reset()
-    clock.mockReturnValue(now + 3 * 60_000)
+    act(() => { vi.advanceTimersByTime(3 * 60_000) })
+    // at the scene the chip says so whatever the age: three minutes passing renders nothing
+    expect(rendered()).toEqual([])
     act(() => { setOver({ livePositions: new Map([['p10', { ...fix, coord: [7.55, 47.51] }]]), incidentCenter: [7.57, 47.51] }) })
     expect(rendered()).toEqual(['p10'])
     expect(chip()[0].getAttribute('aria-label')).toContain(fillTemplate(L.chip, { d: '', n: '3' }).replace(/^ · /, ''))
-    clock.mockRestore()
+    vi.useRealTimers()
   })
 
   it('the rank badge, the roster source note, the locked icon', () => {

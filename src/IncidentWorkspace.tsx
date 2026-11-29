@@ -3130,8 +3130,8 @@ function IncidentWorkspaceView({
     startPresentation: presentation.start,
     unsentEntries: () => journal.pendingCount + journal.rejectedCount + media.pendingCount,
   })
-  const sharePill = useMemo(() => ({ state: share.state, imprecise: share.imprecise, pref: share.pref, lastAt: share.lastAt, stop: share.stop }),
-    [share.state, share.imprecise, share.pref, share.lastAt, share.stop])
+  const sharePill = useMemo(() => ({ state: share.state, imprecise: share.imprecise, pref: share.pref, lastSent: share.lastSent, stop: share.stop }),
+    [share.state, share.imprecise, share.pref, share.lastSent, share.stop])
 
   /* ── Covered: another surface is in front of this Einsatz ───────────────────────────────
    *

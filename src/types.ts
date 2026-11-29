@@ -295,6 +295,9 @@ export interface Entity extends SymbolProps {
   noteW?: number
   /** externally sourced (e.g. live GPS) — read-only: not draggable, editable or persisted */
   live?: boolean
+  /** live persons only: the fix time (ms epoch) – the selected dot's details count its age from
+   *  it (lib/usePersonPositions · personSubtitle). Never persisted, like the entity. */
+  fixAt?: number
   /** live vehicles only: the glyph shows a heading arrow (the vehicle has moved at some point).
    *  False for one that has never moved, whose body is drawn neutral. Carried on the entity so a
    *  renderer can REBUILD the glyph (e.g. to compensate the map bearing) without inventing a

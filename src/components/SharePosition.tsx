@@ -12,7 +12,7 @@ import { useLateText } from '../lib/useLateText'
 import { Modal } from './panels/_shared'
 import { SearchField } from './SearchField'
 import type { Person } from '../types'
-import type { ShareApi, ShareState } from '../lib/useShareMyPosition'
+import { useLastSent, type LastSent, type ShareApi, type ShareState } from '../lib/useShareMyPosition'
 import s from './SharePosition.module.css'
 
 // Standort teilen — the phone half of the feature: the one-time question, the name picker,
@@ -137,7 +137,14 @@ export function SharePositionSheet({ roster, onPick, onClose, pickOnly, lastPers
 
 /** What the pill reads of the share (lib/useShareMyPosition): the parent hands it these fields,
  *  memoised, so the pill renders only when one of them changes. */
-export type SharePillApi = Pick<ShareApi, 'state' | 'imprecise' | 'pref' | 'lastAt' | 'stop'>
+export type SharePillApi = Pick<ShareApi, 'state' | 'imprecise' | 'pref' | 'lastSent' | 'stop'>
+
+/** «Zuletzt gesendet …» – its own leaf: a send every ≤ 20 s renders this line, not the pill */
+function LastSentNote({ lastSent }: { lastSent: LastSent }) {
+  const at = useLastSent(lastSent)
+  if (at == null) return null
+  return <p className={s.note}>{fillTemplate(appConfig.copy.sharePosition.lastAt, { t: formatTime(new Date(at), true) })}</p>
+}
 
 /**
  * The indicator that this device is reporting, shown only while it actually is.
@@ -178,9 +185,7 @@ export const SharePositionPill = memo(function SharePositionPill({ share, onChan
             {share.pref?.displayName && (
               <p className={s.note}>{fillTemplate(C.settingsAs, { name: share.pref.displayName })}</p>
             )}
-            {share.lastAt != null && (
-              <p className={s.note}>{fillTemplate(C.lastAt, { t: formatTime(new Date(share.lastAt), true) })}</p>
-            )}
+            <LastSentNote lastSent={share.lastSent} />
             <div className={s.actions}>
               {/* a stop, not a delete – neutral (duck sweep ELEM.11) */}
               <Button onClick={() => { setOpen(false); share.stop() }}>
