@@ -1,0 +1,66 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useFieldDraft } from './useFieldDraft'
+
+afterEach(cleanup)
+
+function Field({ saved, write }: { saved: string; write: (v: string) => void }) {
+  const f = useFieldDraft(saved, write)
+  return <input aria-label="f" value={f.value} onChange={(e) => f.change(e.target.value)} onBlur={f.commit} />
+}
+const field = () => screen.getByLabelText('f') as HTMLInputElement
+
+describe('useFieldDraft', () => {
+  // a swipe down / a tap on the map unmounts the field with no blur (UX pattern sweep 29.11.2026)
+  it('writes what was typed when the field goes without a blur', () => {
+    const write = vi.fn()
+    const { unmount } = render(<Field saved="" write={write} />)
+    fireEvent.change(field(), { target: { value: 'Fahrer TLF' } })
+    unmount()
+    expect(write).toHaveBeenCalledExactlyOnceWith('Fahrer TLF')
+  })
+
+  it('writes once for a blur and the unmount after it', () => {
+    const write = vi.fn()
+    const { unmount } = render(<Field saved="" write={write} />)
+    fireEvent.change(field(), { target: { value: 'Fahrer TLF' } })
+    fireEvent.blur(field())
+    unmount()
+    expect(write).toHaveBeenCalledExactlyOnceWith('Fahrer TLF')
+  })
+
+  // block 32: another device's note shows, and a focus + blur here writes nothing back over it
+  it('follows the synced value while untouched, and writes nothing on a bare blur', () => {
+    const write = vi.fn()
+    const { rerender, unmount } = render(<Field saved="alt" write={write} />)
+    rerender(<Field saved="neu von Gerät B" write={write} />)
+    expect(field().value).toBe('neu von Gerät B')
+    fireEvent.focus(field())
+    fireEvent.blur(field())
+    unmount()
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing when the text is back to the saved value', () => {
+    const write = vi.fn()
+    render(<Field saved="Fahrer" write={write} />)
+    fireEvent.change(field(), { target: { value: 'Fahrer TLF' } })
+    fireEvent.change(field(), { target: { value: 'Fahrer' } })
+    fireEvent.blur(field())
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('keeps the typed text over a synced change while typing, and the written text until the save lands', () => {
+    const write = vi.fn()
+    const { rerender } = render(<Field saved="" write={write} />)
+    fireEvent.change(field(), { target: { value: 'Zug 2' } })
+    rerender(<Field saved="von B" write={write} />)
+    expect(field().value).toBe('Zug 2')
+    fireEvent.blur(field())
+    // the write answers later: no flash of the old value meanwhile
+    expect(field().value).toBe('Zug 2')
+    rerender(<Field saved="Zug 2" write={write} />)
+    expect(field().value).toBe('Zug 2')
+  })
+})

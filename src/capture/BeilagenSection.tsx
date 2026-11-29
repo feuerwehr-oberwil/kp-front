@@ -12,6 +12,7 @@ import { ShellLoader } from '../components/ShellLoader'
 import type { Workspace } from '../lib/incidents'
 import type { CaptureAction } from '../lib/captureClient'
 import { AccSection } from './AccSection'
+import { useFieldDraft } from '../lib/useFieldDraft'
 
 
 /** the shell's wiring for one section (CaptureApp owns which one is open) */
@@ -28,6 +29,16 @@ type Props = Shell & {
   run: (action: CaptureAction) => Promise<Workspace | null>
 }
 
+/** A photo's caption, written when it is left – also when it goes without a blur, the page left or
+ *  the section closed under it (lib/useFieldDraft, UX pattern sweep 29.11.2026). */
+function CaptionField({ saved, write, label, disabled }: { saved: string; write: (v: string) => void; label: string; disabled: boolean }) {
+  const draft = useFieldDraft(saved, write)
+  return (
+    <input className="cv-input" value={draft.value} placeholder={label} aria-label={label} disabled={disabled}
+      onChange={(e) => draft.change(e.target.value)} onBlur={draft.commit} />
+  )
+}
+
 /** The Beilagen section: the photos with their captions, and the picker. */
 export function BeilagenSection({ open, onToggle, sectionRef, busy, attachments, uploading, addBeilagen, removeBeilage, run }: Props) {
   const C = appConfig.copy.capture
@@ -41,15 +52,12 @@ export function BeilagenSection({ open, onToggle, sectionRef, busy, attachments,
             {attachments.map((a) => (
               <li key={a.id}>
                 <img src={a.url} alt="" />
-                <input
-                  className="cv-input" defaultValue={a.caption ?? ''} placeholder={C.beilagenCaption}
-                  aria-label={C.beilagenCaption} disabled={busy}
-                  onBlur={(e) => {
-                    const caption = stripUnprintable(e.target.value).trim()
+                <CaptionField saved={a.caption ?? ''} label={C.beilagenCaption} disabled={busy}
+                  write={(v) => {
+                    const caption = stripUnprintable(v).trim()
                     if (caption === (a.caption ?? '')) return
                     void run({ kind: 'addAttachment', id: a.id, url: a.url, caption: caption || undefined })
-                  }}
-                />
+                  }} />
                 <IconButton className="cv-row-glyph" label={C.beilagenRemove} disabled={busy} onClick={() => removeBeilage(a)}>
                   <Icon id="trash" />
                 </IconButton>
