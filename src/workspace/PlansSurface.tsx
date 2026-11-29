@@ -231,6 +231,7 @@ export function PlansSurface({
           onStepEnd={planStacks.endPlanStep}
           onStepLabel={planStacks.onPlanStepLabel}
           views={planStacks.planViews}
+          measures={planStacks.planMeasures}
           fitRef={planStacks.planFit}
           keysRef={planStacks.planKeys}
           focus={planFocus}

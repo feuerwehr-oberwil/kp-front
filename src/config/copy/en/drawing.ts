@@ -10,7 +10,6 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
   measure: {
     modeLine: 'Distance',
     modeArea: 'Area',
-    clear: 'Reset',
     insertPoint: 'Insert point',
     extendLine: 'Extend line',
     deleteNode: 'Hold to remove the point',
@@ -34,7 +33,6 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
     hintArea: 'At least 3 points for the area',
     adoptLine: 'Keep as a line',
     adoptArea: 'Keep as an area',
-    clearShort: 'Clear',
   },
   relay: {
     title: 'Water relay',

@@ -143,6 +143,10 @@
    UI inserts focus-guard <span>s beside it, the trigger stops being the 2nd child and shrank to
    its text (DrawEditor's «Typ» and «Gehört zu Trupp», owner 04.11.2026) */
 :is(.field, .draw-editor .de-row) > .de-menu-trigger { flex: 1 1 auto; }
+/* THE one-line field (components/ClearableInput) as a row's control: its wrapper takes the bare
+   input's place and size – grown from the field's own width, not from `.ci`'s 100%, which as the
+   flex basis pushed the field onto a line of its own in a row that wraps (a hint under it) */
+:is(.field, .kv-row, .draw-editor .de-row) > .ci { flex: 1 1 auto; width: auto; }
 .field span { color: var(--ink-dim); font-weight: var(--fw-medium); min-width: 0; }
 /* a field's read-out VALUE is free text («Müller Hans», «Keller Nord», «Hydrant»): the body face,
    its digits in tabular nums (T1) – mono only where the value IS a figure (`.kv-figure`, below) */
