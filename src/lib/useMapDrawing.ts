@@ -357,14 +357,17 @@ export function useMapDrawing(deps: MapDrawingDeps) {
   }
   // drag a line's distance/text label to a georeferenced anchor (WGS84 [lng,lat]) — stays pinned
   // to the ground at any zoom/bearing; folds into one undo step like editDrawingCoords
-  // ('start' snapshots, 'move' streams, 'end' commits).
+  // ('start' snapshots, 'move' is only shown, 'end' writes once).
   const moveLabel = (id: string, at: LngLat | null, phase: 'start' | 'move' | 'end', which: 'label' | 'end' = 'label') => {
     if (tacticalLocked) return
-    if (phase === 'start') { beginDrag(); return }
+    if (phase === 'start') { clearLiveGeometry(); beginDrag(); return }
     if (!at) return
     const patch = which === 'end' ? { endLabelAt: at } : { labelAt: at }
-    setDocRaw((d) => ({ ...d, drawings: d.drawings.map((dr) => (dr.id === id ? { ...dr, ...patch } : dr)) }))
-    if (phase === 'end') { endDrag(); emit('draw.edit', { id, patch }) }
+    if (phase === 'move') { showLiveGeometry({ drawings: { [id]: patch } }); return }
+    setDocRaw((d) => patchDoc(d, { drawings: { [id]: patch } }))
+    clearLiveGeometry()
+    endDrag()
+    emit('draw.edit', { id, patch })
   }
   // insert/delete a vertex are discrete edits → one commit (one undo step) each
   const insertDrawingVertex = (id: string, index: number, c: LngLat) => {

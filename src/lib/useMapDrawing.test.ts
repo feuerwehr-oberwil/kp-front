@@ -326,6 +326,20 @@ describe('a geometry drag writes once', () => {
     expect(liveGeometry()).toBeNull()
   })
 
+  it('a line label / end tag: 40 moves shown, ONE store write on release', () => {
+    const { deps, doc } = liveDeps()
+    const { result } = renderHook((p) => useMapDrawing(p), { initialProps: deps })
+    act(() => { result.current.moveLabel('d1', null, 'start', 'end') })
+    for (let k = 1; k <= MOVES; k++) act(() => { result.current.moveLabel('d1', [7 + k / 1000, 47], 'move', 'end') })
+    expect(deps.setDocRaw).not.toHaveBeenCalled()
+    expect(liveGeometry()?.drawings?.d1).toEqual({ endLabelAt: [7 + MOVES / 1000, 47] })
+    act(() => { result.current.moveLabel('d1', [7.5, 47], 'end', 'end') })
+    expect(deps.setDocRaw).toHaveBeenCalledTimes(1)
+    expect(doc().drawings.find((d) => d.id === 'd1')?.endLabelAt).toEqual([7.5, 47])
+    expect(deps.emit).toHaveBeenCalledWith('draw.edit', { id: 'd1', patch: { endLabelAt: [7.5, 47] } })
+    expect(liveGeometry()).toBeNull()
+  })
+
   it('…the release keeps another device\'s edit made during the drag, and revives nothing it deleted', () => {
     const { deps, doc, remote } = liveDeps()
     const { result } = renderHook((p) => useMapDrawing(p), { initialProps: deps })
