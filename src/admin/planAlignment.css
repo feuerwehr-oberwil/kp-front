@@ -6,7 +6,7 @@
 .adm-align-filters { display: flex; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 .adm-align-filters input { max-width: 290px; }
 .adm-align-review { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-ctl); overflow: hidden; }
-.adm-align-status { display: inline-flex; width: fit-content; font-size: 12px; line-height: 1.5; font-weight: 600; padding: 3px 7px; border-radius: var(--r-xs); color: var(--ink-dim); background: var(--fill-soft); }
+.adm-align-status { display: inline-flex; width: fit-content; font: var(--fw-bold) var(--fs-micro)/1.5 var(--body); /* a tag */ padding: 3px 7px; border-radius: var(--r-xs); color: var(--ink-dim); background: var(--fill-soft); }
 .adm-align-status.ready, .adm-align-status.approved { color: var(--blue-strong); background: color-mix(in srgb, var(--blue) 9%, var(--surface)); }
 .adm-align-status.needs_review, .adm-align-status.no_match, .adm-align-status.unavailable { color: var(--amber-strong); background: color-mix(in srgb, var(--amber) 11%, var(--surface)); }
 .adm-align-status.failed { color: var(--red-strong); background: color-mix(in srgb, var(--red) 9%, var(--surface)); }
@@ -79,13 +79,14 @@
 .adm-card-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--ink-dim); background: var(--fill-soft); }
 .adm-card-cap { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 4px; min-width: 0; }
 .adm-card-name { min-width: 0; font-size: var(--fs-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.adm-card-meta { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-dim); white-space: nowrap; }
+/* a tile's caption (code · tags · state): the caption type, --fs-micro */
+.adm-card-meta { display: flex; align-items: center; gap: 6px; font: var(--fw-medium) var(--fs-micro)/var(--lh-micro) var(--body); color: var(--ink-dim); white-space: nowrap; }
 .adm-card-code { display: inline-block; min-width: 18px; margin-right: 6px; padding: 0 4px; border-radius: var(--r-xs); background: var(--fill-soft); color: var(--ink-dim); font-size: var(--fs-micro); text-align: center; }
 .adm-card.yes { outline: 2px solid var(--blue); outline-offset: -2px; }
 .adm-card.no { outline: 2px solid var(--red); outline-offset: -2px; }
 .adm-card-foot .btn[aria-pressed="true"].adm-card-yes { background: color-mix(in srgb, var(--blue) 14%, var(--surface)); border-color: var(--blue); }
 .adm-card-foot .btn[aria-pressed="true"].adm-card-no { background: color-mix(in srgb, var(--red) 10%, var(--surface)); border-color: var(--red); color: var(--red-strong); }
-.adm-card-reason { margin: 0; padding: 0 10px 6px; font-size: 11.5px; color: var(--ink-dim); }
+.adm-card-reason { margin: 0; padding: 0 10px 6px; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 .adm-card-foot { display: flex; gap: 6px; padding: 6px 10px 10px; margin-top: auto; }
 .adm-card-foot .btn { flex: 1 1 0; padding: 6px 4px; font-size: var(--fs-1); }
 .adm-card-foot .adm-card-yes, .adm-card-foot .adm-card-no { font-size: var(--fs-3); line-height: 1; padding: 5px 0; }
@@ -149,7 +150,7 @@
 }
 .adm-floors-zoom button:disabled { opacity: var(--disabled); cursor: default; }
 .adm-floors-zoom .i { width: 16px; height: 16px; }
-.adm-floors-zoom .adm-floors-zoom-value { min-width: 58px; font: 600 var(--fs-1) var(--mono); font-variant-numeric: tabular-nums; }
+.adm-floors-zoom .adm-floors-zoom-value { min-width: 58px; font: var(--fw-medium) var(--fs-1) var(--mono); font-variant-numeric: tabular-nums; }
 .adm-floors-paper { position: relative; flex: 1; min-height: 0; display: flex; }
 .adm-floors-viewport { flex: 1; min-width: 0; min-height: 0; overflow: auto; background: var(--canvas-bg); }
 /* the raster IS the paper: the drawing must sit on a sheet, not on the panel surface */
@@ -163,7 +164,7 @@
 .adm-floors-hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1;
   display: inline-flex; align-items: center; gap: 9px; max-width: min(88%, 74ch); padding: 9px 16px;
   border-radius: var(--r-pill); background: var(--ink-fill); color: var(--on-accent-ink);
-  font: 600 var(--fs-1)/1.4 var(--body); text-align: center; box-shadow: var(--e3); }
+  font: var(--fw-bold) var(--fs-1)/1.4 var(--body); text-align: center; box-shadow: var(--e3); }
 .adm-floors-hint.quiet { background: var(--surface); color: var(--ink-dim); border: 1px solid var(--border); font-weight: var(--fw-medium); }
 
 /* a floor's rectangle on the sheet, its index chip, and the join marks between two drawings */
@@ -212,11 +213,11 @@
 .adm-floor-select { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; min-height: var(--tap);
   padding: 0; text-align: left; border: 0; background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
 .adm-floor-id { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
-.adm-floor-id b { font: 600 13.5px var(--body); overflow-wrap: anywhere; }
+.adm-floor-id b { font: var(--fw-bold) 13.5px var(--body); overflow-wrap: anywhere; }
 /* state as WORDS, not as a dot-separated code line */
 .adm-floor-tags { display: flex; flex-wrap: wrap; gap: 5px; }
 .adm-floor-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: var(--r-pill);
-  border: 1px solid var(--border-soft); background: var(--fill-soft); font: 600 10.5px var(--body); color: var(--ink-dim); white-space: nowrap; }
+  border: 1px solid var(--border-soft); background: var(--fill-soft); font: var(--fw-bold) var(--fs-micro) var(--body); color: var(--ink-dim); white-space: nowrap; }
 .adm-floor-tag.warn { color: var(--amber-strong); border-color: color-mix(in srgb, var(--amber) 38%, var(--border-soft)); background: color-mix(in srgb, var(--amber) 10%, var(--surface)); }
 .adm-floor-tag.on { color: var(--blue-strong); border-color: color-mix(in srgb, var(--blue) 30%, var(--border-soft)); background: color-mix(in srgb, var(--blue) 9%, var(--surface)); }
 /* the index chip: the one thing that says WHICH storey – and, on the open row, the one tap that
@@ -245,7 +246,7 @@ button.adm-floor-index { min-width: var(--tap); min-height: var(--tap); cursor: 
 .adm-floor-fit.on { border-color: color-mix(in srgb, var(--blue) 45%, var(--border)); background: color-mix(in srgb, var(--blue) 7%, var(--surface)); cursor: default; }
 .adm-floor-fit input { margin-top: 2px; }
 .adm-floor-fit b { display: block; font: var(--fw-bold) var(--fs-1) var(--body); }
-.adm-floor-fit small { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.4; color: var(--ink-dim); }
+.adm-floor-fit small { display: block; margin-top: 3px; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 .adm-floors .adm-floor-fit-note { margin: 0; padding: 10px 13px; border: 1px dashed var(--border); border-radius: var(--r-ctl); }
 /* one Geschoss out of several drawings (16.09.2026): the pieces are SMALL rows under the storey
    record – a record's own lines, never rows of the Geschoss list, which stays a list of floors */
@@ -304,7 +305,7 @@ button.adm-floor-index { min-width: var(--tap); min-height: var(--tap); cursor: 
   max-width: calc(100% - 16px); padding: 5px 12px 5px 6px; border-radius: var(--r-ctl);
   background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: var(--e3); }
 .adm-floor-tile-cap .adm-floor-index { min-width: 28px; min-height: 24px; padding: 0 7px; font-size: var(--fs-1); border-radius: var(--r-xs); }
-.adm-floor-tile-cap b { min-width: 0; font: 600 var(--fs-1) var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adm-floor-tile-cap b { min-width: 0; font: var(--fw-bold) var(--fs-1) var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* a storey drawn in several pieces names them after its own name – «Westflügel · Ostflügel» */
 .adm-floor-tile-cap small { min-width: 0; font-size: var(--fs-micro); color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

@@ -20,6 +20,7 @@ import { fillTemplate, fmtFileSize } from '../lib/format'
 import { listObjects, referenceUrl, type ObjectWithPlans, type ReferenceDataset } from '../lib/incidents'
 import { moduleAlignment, type DeploymentModule } from '../lib/deploymentConfig'
 import { Icon } from '../lib/icons'
+import { matchesAnyQuery, searchQuery } from '../lib/search'
 import { Segmented } from '../components/Segmented'
 import { sortPlanModules, sortPlansByModule } from '../lib/planOrder'
 import { ObjectEditor, PlanSourceBadge, moduleShortForm, planSlots, usePlanUpload, type Slot } from './ObjectEditor'
@@ -186,7 +187,11 @@ export function ObjectPlansView({ modules, overview }: {
   const shown: Tab = tab === 'proposals' && !proposals ? 'objects' : tab
   const current = rows.find(obj => obj.id === selected) ?? null
   const facts = useMemo(() => planFacts(modules, items, alignmentError), [modules, items, alignmentError])
-  const visible = rows.filter(obj => `${obj.name} ${obj.address ?? ''}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())
+  // THE matcher every object picker uses (lib/search, as PlanPicker): «Muehle» finds «Mühle», one
+  // typo is forgiven; the joined line keeps a query that runs from the name into the address. It
+  // filters only – the list keeps its own order.
+  const needle = searchQuery(search)
+  const visible = rows.filter(obj => (!needle || matchesAnyQuery(needle, obj.name, obj.address, `${obj.name} ${obj.address ?? ''}`))
     && (filter === 'all' || (filter === 'attention' ? facts.pending(obj) : facts.approved(obj))))
   const mapObjects = useMemo(() => (objects ?? []).flatMap(obj => obj.lat != null && obj.lng != null
     ? [{ id: obj.id, name: obj.name, lat: obj.lat, lng: obj.lng }] : []), [objects])
@@ -405,7 +410,13 @@ function PlanRow({ slot, facts, busy, error, onUpload, onPrepare }: {
     <tr
       className="aop-planrow"
       aria-busy={busy || undefined}
-      onClick={e => { if (!(e.target as HTMLElement).closest('button, a')) go() }}
+      // The row's press is a press ON the row. Two clicks reach it that are not: the picker's own
+      // programmatic click (it sits in the row) and a kebab item's, which React bubbles through the
+      // portal into the row. Taken for a press, «PDF ersetzen» also opened the PDF or the editor.
+      onClick={e => {
+        const t = e.target as Element
+        if (e.currentTarget.contains(t) && !t.closest('button, a, input')) go()
+      }}
     >
       <td>
         <button type="button" className="aop-open" onClick={go} disabled={busy}>
@@ -437,7 +448,7 @@ function PlanRow({ slot, facts, busy, error, onUpload, onPrepare }: {
           ref={setPicker}
           type="file"
           accept="application/pdf,.pdf"
-          style={{ display: 'none' }}
+          className="file-picker" tabIndex={-1} aria-hidden
           onChange={e => {
             const f = e.target.files?.[0]
             e.target.value = '' // so picking the SAME corrected file twice still fires
