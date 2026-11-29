@@ -64,8 +64,6 @@ export interface WorkspaceTopBarProps {
   canEditRecord: boolean
   displayWeather: WeatherData | null
   openWeatherDetails: () => void
-  /** the Karte's bearing – the wind arrow turns with it */
-  bearing: number
   azAlarm: AtemschutzAlarmState
   mode: WorkspaceMode
   azRowsShown: string[]
@@ -147,7 +145,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
   incidentView, incidentMeta, reportMeta, running, recording, recStartedAt, stopVoice, journalOpen, setJournalOpen, reminderCount,
   linkScoped, readOnly, setComposerOpen, tabLockLost, isEditor, onTakeOverTab, startVoiceMemo,
   startQuickPhoto, onHistoryPress, histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
-  canEditRecord, displayWeather, openWeatherDetails, bearing, azAlarm, mode, azRowsShown, setMode,
+  canEditRecord, displayWeather, openWeatherDetails, azAlarm, mode, azRowsShown, setMode,
   setPanel, setTruppFocus, mapUI, replayActive, gpsStale, gpsAgeMs, share, onShareChangeName,
   onBackFromArchive, onReactivateActive, isPhone, phoneTools, planFit, incidents, syncStatus, deliveryFailed,
   unsentEntries, closedRefusedUnexported, baseSyncStatus, lastSyncedAt, user, setSettingsOpen,
@@ -341,7 +339,6 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
         // map-only float (.phone-wx) — that bar is genuinely too narrow everywhere else.
         weather={displayWeather}
         onOpenWeather={openWeatherDetails}
-        bearing={bearing}
         azAlarm={azAlarm}
         // ONE red door per alarm on screen (29.09.2026, sweep 3 T1): on the Trupps board the head's
         // «⚠ n» badge is it, elsewhere the Meldeleiste row naming the same Trupp; the chip comes

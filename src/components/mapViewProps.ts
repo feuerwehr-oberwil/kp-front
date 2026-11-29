@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { CaptionMode, Drawing, Entity, LayerDef, LayerId, LineAttachment, LineEndpoint, LngLat, PreparedMapOverlay, Trupp } from '../types'
+import type { CaptionMode, Drawing, Entity, LayerDef, LayerId, LineAttachment, LineEndpoint, LngLat, MapCamera, PreparedMapOverlay, Trupp } from '../types'
 import type { TruppTrail } from '../lib/truppTrails'
 import type { WeatherRadar } from '../lib/weatherLayer'
 
@@ -43,7 +43,8 @@ export interface MapViewBaseProps {
    *  oneFingerZoom). Defaults to `placing`; the Karte narrows it, since there `placing` also
    *  covers its sheets (Ebenen), under which one finger must still zoom. */
   tapsPlace?: boolean
-  onView: (v: { bearing: number; center: LngLat; zoom: number }) => void
+  /** the camera came to rest (moveend) – never per frame of a gesture */
+  onView: (v: MapCamera) => void
   /** a base-layer tile failed while offline — there is no cached basemap for this view. Fires
    *  per failed tile; the caller decides how often to say so (IncidentWorkspace · NoBasemapMeldung). */
   onBasemapUnavailable?: () => void

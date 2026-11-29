@@ -1586,6 +1586,9 @@ export interface CameraView {
   bearing: number
 }
 
+/** Where a Karte looks – the camera without a saved view's name (MapView · onView). */
+export type MapCamera = Pick<CameraView, 'center' | 'zoom' | 'bearing'>
+
 /** Outcome of «Wieder öffnen» on an archived Einsatz. `cancelled` is the operator backing out
  *  of the confirm — nothing failed, so nothing should be offered again. */
 export type ReactivateResult = 'ok' | 'cancelled' | 'failed'

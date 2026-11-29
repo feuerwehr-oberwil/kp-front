@@ -74,7 +74,8 @@ import { karteRadarStore } from '../../lib/karte/session'
 import { inkOn } from '../../lib/karte/categories'
 import { toolTakesTaps } from '../../lib/karte/camera'
 import { objectAt, selPoint, type Hover, type Sel } from '../../lib/karte/selection'
-import type { Entity, LngLat } from '../../types'
+import type { Entity, LngLat, MapCamera } from '../../types'
+import { liveValue } from '../../lib/liveValue'
 import { MapView } from '../MapView'
 import { LayerPanel } from '../LayerPanel'
 import { MapHint, MeasurePanel } from '../MeasurePanel'
@@ -164,7 +165,9 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
 
   // ── where to start: the last view of this session, else the station ───────────────────────
   const [start] = useState(karteStart)
-  const [view, setView] = useState<{ center: LngLat; zoom: number; bearing: number }>({ center: start.center, zoom: start.zoom, bearing: start.view?.bearing ?? 0 })
+  const [view, setView] = useState<MapCamera>({ center: start.center, zoom: start.zoom, bearing: start.view?.bearing ?? 0 })
+  // …the same view as a store, for the open compass menu (MapViewsMenu · ViewsApi.camera)
+  const [camera] = useState(() => liveValue(view))
 
   // ── the catalogue, and what is selected and shown ─────────────────────────────────────────
   const [sel, setSel] = useState<Sel | null>(null)
@@ -420,7 +423,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const coordsCopied = coordsCopy.done && copiedText === pinCoordsText
 
   const ebenen = useKarteEbenen({ viewer, categories, georef, selObj, weather })
-  const viewsApi = useCompassViews(mapRef, objects, view, C.compassHoldHint)
+  const viewsApi = useCompassViews(mapRef, objects, view, camera, C.compassHoldHint)
 
   // ── chrome ────────────────────────────────────────────────────────────────────────────────
   // the running chip (owner's pick 6A, sweep F.2): it names the first REAL Einsatz — an Übung only
@@ -587,7 +590,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
           // one finger still zooms with a sheet like Ebenen up; Punkt setzen and Gefahrgut's centre
           // place on a tap, so there only the pinch does (lib/tapDragZoom · oneFingerZoom)
           tapsPlace={takesTaps}
-          onView={(v) => { setView(v); loadOutlines() }}
+          onView={(v) => { setView(v); camera.set(v); loadOutlines() }}
           onSettled={() => { setMapUp(true); flyPending(); loadOutlines(); watchUserMoves(); watchHover(); watchPress() }}
           measurePoints={tool === 'measure' ? measure.path : []}
           measureKind={tool === 'measure' ? measure.mode : null}
@@ -834,7 +837,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
                 <button className={cx('vrail-nbtn vrail-layers', tool === 'layers' && 'on')} title={C.tools.layers} aria-label={ebenen.layersHidden ? `${C.tools.layers} · ${appConfig.copy.whiteboard.floorHidden}` : C.tools.layers} aria-expanded={tool === 'layers'} onClick={() => setTool('layers')}>
                   <span className="vrail-glyph"><Icon id="layers" />{ebenen.layersHidden && <span className="layers-off-dot" aria-hidden />}</span><span className="vrail-label">{C.tools.layers}</span><RailKey k={PANEL_KEY.layers} />
                 </button>
-                <MapViewsButton api={viewsApi} bearing={view.bearing} readOnly variant="rail" btnClassName="vrail-nbtn vrail-views" activeClassName="on" glyphClassName="vrail-compass"
+                <MapViewsButton api={viewsApi} readOnly variant="rail" btnClassName="vrail-nbtn vrail-views" activeClassName="on" glyphClassName="vrail-compass"
                   label={appConfig.copy.mapViews.title} open={viewsOpen} onOpenChange={(o) => { setViewsOpen(o); if (o && tool === 'layers') setToolState(null) }} />
               </>
             )}
@@ -877,7 +880,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
                     17.11.2026): the glyph over its word */}
                 <button type="button" className={s.utilBtn} aria-label={C.tools.pin} onClick={() => setTool('pin')}><Icon id="pin" /><span>{C.tools.pinShort}</span></button>
                 {/* lit while its menu stands open, like the Einsatz phone's compass (ELEM.6) */}
-                <MapViewsButton api={viewsApi} bearing={view.bearing} readOnly variant="util" btnClassName={s.utilBtn} activeClassName={s.utilOpen} glyphClassName={s.utilGlyph}
+                <MapViewsButton api={viewsApi} readOnly variant="util" btnClassName={s.utilBtn} activeClassName={s.utilOpen} glyphClassName={s.utilGlyph}
                   label={appConfig.copy.mapViews.title} open={viewsOpen} onOpenChange={setViewsOpen} />
               </div>
             )}

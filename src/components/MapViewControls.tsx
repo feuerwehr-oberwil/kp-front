@@ -8,7 +8,6 @@ import { layerPresetLabel, type LayerPreset } from '../lib/layerPreset'
 interface Props {
   onZoomIn: () => void
   onZoomOut: () => void
-  bearing: number
   views: ViewsApi
   /** no «Ansicht speichern» in the compass menu (a viewer, the el record slice) */
   readOnly: boolean
@@ -36,7 +35,7 @@ interface Props {
  * order and another look.
  */
 export function MapViewControls({
-  onZoomIn, onZoomOut, bearing, views, readOnly, viewsOpen, onViewsOpenChange, coordsOn, onToggleCoords,
+  onZoomIn, onZoomOut, views, readOnly, viewsOpen, onViewsOpenChange, coordsOn, onToggleCoords,
   layersOn, onToggleLayers, layersPreset, layersHidden,
 }: Props) {
   const c = appConfig.copy.nav
@@ -54,7 +53,7 @@ export function MapViewControls({
       {/* multi-purpose compass: always shown, rotates to the live bearing, and opens the
           saved-views menu (Nach Norden · Einpassen · Standort · Koordinaten · saved
           framings · Ansicht speichern) */}
-      <MapViewsButton api={views} bearing={bearing} readOnly={readOnly} variant="rail" btnClassName="vrail-nbtn vrail-views" activeClassName="on" glyphClassName="vrail-compass" label={appConfig.copy.mapViews.title} open={viewsOpen} onOpenChange={onViewsOpenChange} coordsOn={coordsOn} onToggleCoords={onToggleCoords} />
+      <MapViewsButton api={views} readOnly={readOnly} variant="rail" btnClassName="vrail-nbtn vrail-views" activeClassName="on" glyphClassName="vrail-compass" label={appConfig.copy.mapViews.title} open={viewsOpen} onOpenChange={onViewsOpenChange} coordsOn={coordsOn} onToggleCoords={onToggleCoords} />
       {/* zoom ±: mouse only (.vrail-zoom is hidden under 1024px and on a coarse
           pointer). Every touch form factor pinches. «+» first, as on every map (owner
           pick C9, 05.11.2026). The pair is its own group, split from the compass by the

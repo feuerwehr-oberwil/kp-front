@@ -32,7 +32,8 @@ import { navStops } from './lib/navRail'
 import { incident as demoIncident, planDocuments, gebaeudeDoc } from './data/demoIncident'
 import { anyRingUn, ergRingOverlays } from './lib/ergRings'
 import { useHazardData } from './lib/useHazardData'
-import type { BoardAnno, Drawing, Entity, Incident, LayerDef, LayerId, LngLat, MittelEntry, ReactivateResult, TimelineEvent, Trupp } from './types'
+import type { BoardAnno, Drawing, Entity, Incident, LayerDef, LayerId, LngLat, MapCamera, MittelEntry, ReactivateResult, TimelineEvent, Trupp } from './types'
+import { liveValue } from './lib/liveValue'
 import { appConfig } from './config/appConfig'
 import { clearAllDrafts } from './lib/draftKeep'
 import { newRowId } from './lib/ids'
@@ -1387,13 +1388,18 @@ export function IncidentWorkspace({
   const [noteDefaults, setNoteDefaults] = useState<{ size: NoteSize; plain: boolean; color: string }>(
     { size: 'm', plain: false, color: '' },
   )
-  const [view, setView] = useState<{ bearing: number; center: LngLat; zoom: number }>({ bearing: 0, center: incidentView.center, zoom: getDeploymentConfig().map?.defaultView?.zoom ?? 17.6 })
+  // Where the Karte looks, as of its last settled move (MapView · onView, on moveend).
+  // ⚠️ A store and not workspace state (KP phone, 29.11.2026): every pan or zoom end rendered all of
+  // IncidentWorkspace for a value only a few places read – the coordinate read-out's centre, the
+  // open Ansichten menu, the Rapport's Kroki crop; «Ansicht speichern» reads it when tapped. The
+  // compass and the wind arrow turn with lib/liveBearing. Each subscribes in its own leaf.
+  const [camera] = useState(() => liveValue<MapCamera>({ bearing: 0, center: incidentView.center, zoom: getDeploymentConfig().map?.defaultView?.zoom ?? 17.6 }))
   // coordinate picker (one-shot crosshair + LV95/WGS84 readout) — extracted to useCoordPicker.
   // ⚠️ Koordinaten is a TOOL like any other on the rail (owner 20.10.2026, UX sweep M1: it stayed
   // on under every tool and silently took the taps meant for it). Entering it puts the armed
   // tool down (disarmMapTool — a draft is settled, never dropped); arming any tool ends it
   // (clearMapUi). Every way in — the Ansichten row, the X key — is this one `cycle`.
-  const coordPicker = useCoordPicker(false, view.center)
+  const coordPicker = useCoordPicker(false)
   const coord: CoordPicker = {
     ...coordPicker,
     cycle: () => { if (coordPicker.mode === 'off') disarmMapTool(); coordPicker.cycle() },
@@ -2464,7 +2470,7 @@ export function IncidentWorkspace({
     setSelectedDrawingId, setSelectedDrawIds, setSelectedEntityIds, setNotePanelId, setEditNoteId, panel,
     setPanel, tacticalLocked, pendingShape, rotStart, setRotStart, commit, placeLock, log, emit, pending, pendingLabel,
     revealLayer, sym, addRecent, noteDefaults, setNotePlacedId, setTeamPick, setDraft, settleDraft, lineMode, measure, mapRef,
-    incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, view, setLocateReq, incidentOpen,
+    incidentView, entities, liveIds, resolvedMapDrawings, cameraViews, camera, setLocateReq, incidentOpen,
     share, setShareParent, setSharePick, setCameraViews, rememberOneShotRef, C_HIST, setViewsOpen,
     viewsOpen, selectedId, selectedDrawIds, selectedEntityIds, doc, truppCounterNames, selectedDrawingId,
     planDocs, mode, setMode, setActivePlanId,
@@ -3329,7 +3335,7 @@ export function IncidentWorkspace({
       <MapStage {...{
         sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
         georefPlanRasters, weatherRadar: mapUI && !replayActive ? weather.mapRadar : null, symbolScale,
-        symbolCaptions, incidentView, initialFitPoints, locateReq, setView,
+        symbolCaptions, incidentView, initialFitPoints, locateReq, camera,
         onBasemapUnavailable, onMapSettled, selection, store, mapDrawing, mapActions, truppActions,
         teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive, noteTextCommit,
         setNotePanelId, effTrupps, azAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail, trails,
@@ -3351,7 +3357,7 @@ export function IncidentWorkspace({
         menuCloseKey, viewOnly,
       }}
         recording={voice.recording} recStartedAt={voice.recStartedAt} reminderCount={reminders.openCount}
-        bearing={view.bearing} share={sharePill} archiveOpenCount={abschlussMissing.length}
+        share={sharePill} archiveOpenCount={abschlussMissing.length}
         // the age only while the GPS chip shows it (WorkspaceTopBar · gpsStale): a stale feed
         // elsewhere ticks it once a minute and would render the bar for nothing
         gpsAgeMs={mapUI && !replayActive && gpsStale ? gpsAgeMs : null}
@@ -3412,7 +3418,7 @@ export function IncidentWorkspace({
       )}
 
       <MapControls {...{
-        mapUI, mapUtility, mapRef, view, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
+        mapUI, mapUtility, mapRef, camera, viewsApi, readOnly, isEl, viewsOpen, toggleViews, coord, panel,
         layersPreset, layersHidden, togglePanel, isPhone, displayWeather, openWeatherDetails, replayActive,
         railLabels, georefMode, buildingInfo, buildingFirst, setPanel, composerOpen, journalOpen, offlineReadyOpen,
         // an incident link may not read the station: no «Unterirdische Bauten» row it could never fill
@@ -3442,7 +3448,7 @@ export function IncidentWorkspace({
         setLineMode, draftActive, draftOpen, commitDraft, areaMode, setAreaMode, setTeamPick, placed, setFindTruppOpen,
         measure, pendingShape, setPendingShape, setRotStart, rotStart, tacticalLocked, createLine,
         createArea, replayActive, railLabels, slimMapTools, pick, panel, layersPreset, layersHidden, togglePanel, viewsApi,
-        view, readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
+        readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
         sym, setPaletteOpen, pickShape, teamPick, trupps, placeTruppOnMap, placeGenericTeam,
         truppColors: truppColors(),
       }} />
@@ -3518,7 +3524,7 @@ export function IncidentWorkspace({
       <RapportSurface {...{
         mode, guarded, incidentMeta, reportMeta, pickablePersonnel, presentIds, timeline, annotatedPlanCount,
         allTrupps, attendance, mittel, entities, drawings, media, azIntervalMin, azGraceSec, checklists,
-        planDocs, mapLayers, sym, incidentView, view, symbolCaptions, board, effBuilding, captureUsage,
+        planDocs, mapLayers, sym, incidentView, camera, symbolCaptions, board, effBuilding, captureUsage,
         attachments, canEditRapport, addAttachments, captionAttachment, removeAttachment, canShareLink,
         running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
         setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
