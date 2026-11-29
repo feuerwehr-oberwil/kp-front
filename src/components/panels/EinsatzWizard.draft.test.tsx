@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
 import { defuseAutofill } from '../../lib/typingField'
-import { clearAllDrafts } from '../../lib/draftKeep'
+import { clearAllDrafts, keepDraft, readDraft } from '../../lib/draftKeep'
 import type { IncidentMeta } from '../../lib/incidents'
 
 // Sweep 09.11.2026, UX.5: an outside tap, a swipe or Esc closed the sheet and everything typed
@@ -17,6 +17,11 @@ vi.mock('../../lib/incidents', () => ({
   geocodeReverse: vi.fn(() => Promise.resolve(null)),
 }))
 vi.mock('../MapPicker', () => ({ MapPicker: () => null }))
+// a station with categories: the picker then defaults one even for an Einsatz that has none
+vi.mock('../../lib/deploymentConfig', async (orig) => ({
+  ...(await orig<typeof import('../../lib/deploymentConfig')>()),
+  incidentCategories: () => ['Brandbekämpfung', 'Technische Hilfe'],
+}))
 // the Sheet portals and traps focus; body + footer as plain markup is all this needs
 vi.mock('./_shared', async (orig) => ({
   ...(await orig<typeof import('./_shared')>()),
@@ -26,7 +31,7 @@ vi.mock('./_shared', async (orig) => ({
 }))
 
 const { EinsatzWizard } = await import('./EinsatzWizard')
-const { patchIncident } = await import('../../lib/incidents')
+const { getIncident, patchIncident } = await import('../../lib/incidents')
 const ix = appConfig.copy.intake
 afterEach(() => { cleanup(); clearAllDrafts() })
 
@@ -107,6 +112,27 @@ describe('«Einsatzdaten bearbeiten» closed by the ✕', () => {
     close()
     expect(onClose).toHaveBeenCalledOnce()
     expect(patchIncident).not.toHaveBeenCalled()
+  })
+
+  // Sol review r1: a Kategorie the picker only defaulted (the Einsatz has none) is no change
+  it('writes nothing for an untouched Einsatz without a Kategorie', () => {
+    const onClose = vi.fn()
+    render(<EinsatzWizard edit={{ ...a, type: null }} onClose={onClose} onCreated={() => {}} />)
+    close()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(patchIncident).not.toHaveBeenCalled()
+  })
+
+  // Sol review r1: an Alarmmeldung kept in the draft cannot be saved while the stored one is unread
+  it('keeps a drafted Alarmmeldung while the stored one is not read yet', () => {
+    vi.mocked(getIncident).mockReturnValueOnce(new Promise(() => {}))
+    keepDraft('einsatz-wizard:a', { title: a.title, address: a.address, kategorie: 'Brandbekämpfung', isExercise: false, text: 'Rauch aus Keller' })
+    const onClose = vi.fn()
+    render(<EinsatzWizard edit={{ ...a, type: 'Brandbekämpfung' }} onClose={onClose} onCreated={() => {}} />)
+    close()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(patchIncident).not.toHaveBeenCalled()
+    expect(readDraft<{ text?: string } | null>('einsatz-wizard:a', null)?.text).toBe('Rauch aus Keller')
   })
 
   it('closes into the draft when the save fails', async () => {

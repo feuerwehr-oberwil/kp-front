@@ -26,6 +26,7 @@ import { TickBox, TickRow } from './TickRow'
 import { cardinalIndex, fmtDistance, takenClock, type PhotoPlacement } from '../lib/photoGeo'
 import { WheelPopover, type WheelValue } from './WheelPicker'
 import { dayRange } from '../lib/zeitplanFormat'
+import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
 
 /** HH:MM of an ISO instant — the Pendenzen block's time column and its Meldung lines. */
 function rowClock(iso: string): string {
@@ -728,20 +729,21 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
     // first Esc only leaves the correction's field (JournalRow), this one closes the correction –
     // SAVING it when it was changed, as any close saves a Speichern sheet. «Abbrechen» is the one
     // discard.
-    if (closeCorrection()) return true
-    if (search) { setSearch(''); return true }
-    return false
-  }
-  /** Close an open correction – saved when it was changed – and say whether one was open. */
-  const closeCorrection = (): boolean => {
     const was = (id: string) => events.find((x) => x.id === id)
     if (editTx) { if (editTx.value !== (was(editTx.id)?.transcript ?? '')) saveTranscript(); else setEditTx(null); return true }
     if (editRow) { if (editRow.value.trim() !== (was(editRow.id)?.text ?? '').trim()) saveRowText(); else setEditRow(null); return true }
+    if (search) { setSearch(''); return true }
     return false
   }
-  /** The drawer's every close – ✕, the scrim, a swipe down, the native back: an open correction is
-   *  saved first, as Esc saves it (UX pattern sweep 29.11.2026 – they dropped it silently). */
-  const closeDrawer = () => { closeCorrection(); onClose() }
+  // The drawer's every OTHER way out – ✕, the scrim, a swipe down, the native back, «Wiedergabe»,
+  // a jump to the map – unmounts it (it remounts on every open): every open correction that was
+  // changed is saved then, as Esc saves it (UX pattern sweep 29.11.2026 – they dropped it).
+  useCommitDraftOnUnmount(() => {
+    const was = (id: string) => events.find((x) => x.id === id)
+    if (editTx && editTx.value !== (was(editTx.id)?.transcript ?? '')) onTranscript?.(editTx.id, editTx.value)
+    const row = editRow?.value.trim()
+    if (editRow && row && row !== (was(editRow.id)?.text ?? '').trim()) onEditText?.(editRow.id, row)
+  })
 
   /* WHEN the Einsatz has substance, as one strip. A long Verlauf is a wall of rows in
      which «was war um halb zehn» means scrolling and reading — the strip answers it by
@@ -805,7 +807,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   })
 
   return (
-    <Overlay open onClose={closeDrawer} className="journal-drawer" backdropClassName="journal-scrim" ariaLabel={C.title} onEscape={escapeInner} grab popupRef={setDrawerEl} style={heldStyle}>
+    <Overlay open onClose={onClose} className="journal-drawer" backdropClassName="journal-scrim" ariaLabel={C.title} onEscape={escapeInner} grab popupRef={setDrawerEl} style={heldStyle}>
         {/* ── the head: the title with its count, ✕ – and nothing else, on every device (owner pick 25 B
             and 30, 17.11.2026: ▶ «Wiedergabe» stands at the ruler's left end everywhere) ──
             It carried ⓘ «Legende» · «Suchen» · «Art» · «Wiedergabe» + ✕ until then, and the title
@@ -815,7 +817,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
           {/* the title and its count as two pieces (hill climb r6): the count is a caption beside
               the name, not part of it — so «Verlauf» leads and «· 322» steps back (10-journal.css) */}
           <span className="journal-title"><Icon id="verlauf" /><span className="journal-title-txt">{C.title}</span>{' '}<span className="journal-count">· {shownTotal}</span></span>
-          <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog} onClick={closeDrawer}><Icon id="close" /></button>
+          <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog} onClick={onClose}><Icon id="close" /></button>
         </div>
         {deliveryNotice}
         {/* ── the list row every list has (SurfaceControls: Anwesenheit, Mittel) ──

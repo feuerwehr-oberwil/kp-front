@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../lib/icons'
 import { LoadingStatus, ShellLoader } from '../ShellLoader'
 import { confirmDialog, toast } from '../../lib/ui'
@@ -175,11 +175,14 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // which `asIso` reads as the same local instant.
   const [openedAlarm] = useState(() => edit ? edit.started_at : new Date().toISOString())
   const [alarmiertAt, setAlarmiertAt] = useState(() => asIso(draft?.alarmiertAt) ?? openedAlarm)
-  // category defaults to the first VKF type (Brandbekämpfung) so the dropdown is never empty;
-  // the list is the server's (`categoryLabels`), the option text translated per locale
+  // a NEW Einsatz's category defaults to the first VKF type (Brandbekämpfung) so the dropdown is
+  // never empty; the list is the server's (`categoryLabels`), the option text translated per
+  // locale. A correction opens on the stored one, none included: the default was written into an
+  // Einsatz that had none by any save, and since a close saves, by a bare open and close (Sol
+  // review 29.11.2026)
   const kategorien = incidentCategories()
   const kategorieText = (k: string) => ix.kategorienLabels[k] ?? k
-  const openedKategorie = edit?.type ?? kategorien[0] ?? null
+  const openedKategorie = edit ? edit.type ?? null : kategorien[0] ?? null
   const [kategorie, setKategorie] = useState<string | null>(draft ? draft.kategorie : openedKategorie)
   // Priorität has NO control any more (18.09.2026): it is inferred from the alarm keywords and
   // nobody was correcting it here — a field on the intake form that only ever repeated a guess.
@@ -201,19 +204,24 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     title: edit?.title ?? '', address: edit?.address ?? '', kategorie: openedKategorie,
     coord: realCoord(edit?.lng, edit?.lat), isExercise: !!edit?.is_exercise,
   }))
+  /** what the form holds now, as a draft keeps it */
+  const formNow = useCallback((): WizardText => ({
+    title, address, kategorie, isExercise, clearPin: tookDispatchAddress && !coord,
+    tookDispatchAddress: tookDispatchAddress || undefined,
+    awaitingAddressPin: lookupAddress ? true : undefined,
+    text: textTouched.current ? text : undefined,
+    alarmiertAt: alarmiertAt !== openedAlarm ? alarmiertAt : undefined,
+  }), [title, address, kategorie, isExercise, tookDispatchAddress, coord, lookupAddress, text, alarmiertAt, openedAlarm])
+  /** did the operator change anything since the sheet opened – the draft's and the close's test */
+  const touched = useCallback((fields: WizardText) => tookDispatchAddress || wizardChanged({ ...fields, coord }, opened),
+    [tookDispatchAddress, coord, opened])
   useEffect(() => {
-    const fields: WizardText = {
-      title, address, kategorie, isExercise, clearPin: tookDispatchAddress && !coord,
-      tookDispatchAddress: tookDispatchAddress || undefined,
-      awaitingAddressPin: lookupAddress ? true : undefined,
-      text: textTouched.current ? text : undefined,
-      alarmiertAt: alarmiertAt !== openedAlarm ? alarmiertAt : undefined,
-    }
-    if (tookDispatchAddress || wizardChanged({ ...fields, coord }, opened)) {
+    const fields = formNow()
+    if (touched(fields)) {
       keepDraft(draftKey, fields)
       if (coord && (tookDispatchAddress || coord[0] !== opened.coord?.[0] || coord[1] !== opened.coord?.[1])) keptCoord.set(fields, coord)
     } else clearDraft(draftKey)
-  }, [title, address, kategorie, coord, isExercise, tookDispatchAddress, lookupAddress, text, alarmiertAt, opened, openedAlarm, draftKey])
+  }, [formNow, touched, tookDispatchAddress, coord, opened.coord, draftKey])
   // closing drops every answer still on its way (placeSeq): a late «Hier» fix must not open the
   // move confirm over whatever the operator went on to do
   const close = () => { placeSeq.current++; onClose() }
@@ -506,10 +514,18 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
    * discards; UX pattern sweep 29.11.2026). «Einsatzdaten bearbeiten» saves through «Speichern»'s
    * own door – nothing changed closes, as there. It used to close into a hidden draft while the
    * Einsatz kept the old value. A close that cannot save (no Stichwort, a lookup still running,
-   * offline) closes into the draft. «Neuer Einsatz» is a create: its close keeps the draft, as
-   * before – nothing is opened by a tap beside.
+   * offline, an Alarmmeldung typed before the stored one could be read) closes into the draft.
+   * Nothing changed – measured against what the FORM opened with, so a Kategorie the picker only
+   * defaulted is no change – closes without a write. «Neuer Einsatz» is a create: its close keeps
+   * the draft, as before – nothing is opened by a tap beside.
    */
-  const dismiss = () => { if (edit) void submit(true); else close() }
+  const dismiss = () => {
+    if (!edit) { close(); return }
+    if (!touched(formNow())) { cancel(); return }
+    // the save leaves an Alarmmeldung out while the stored one is unread (`textReady`): keep it
+    if (textTouched.current && !textReady) { close(); return }
+    void submit(true)
+  }
 
   // THE object order (lib/karte/places · sortObjects, LISTS.7): a name hit first, then nearest
   const orderedObjects = sortObjects(shownObjects, searchQuery(typed))

@@ -83,6 +83,14 @@ describe('SignatureSheet · the drawn ink', () => {
     expect(strokes()).toBe(0)
   })
 
+  // Sol review r1: one person's ink must never stand under another's name
+  it('belongs to its signer: another name is a blank pad', () => {
+    render(sheet())
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.atemschutz.clearName }))
+    expect(strokes()).toBe(0)
+  })
+
   it('goes with «Abbrechen»', () => {
     const first = render(sheet())
     draw()

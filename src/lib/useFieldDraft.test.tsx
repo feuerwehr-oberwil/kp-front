@@ -63,4 +63,15 @@ describe('useFieldDraft', () => {
     rerender(<Field saved="Zug 2" write={write} />)
     expect(field().value).toBe('Zug 2')
   })
+
+  // Sol review r1: edit A → B, the write lands, ↶ takes it back to A – the field shows A
+  it('follows the synced value again once the write landed', () => {
+    const write = vi.fn()
+    const { rerender } = render(<Field saved="A" write={write} />)
+    fireEvent.change(field(), { target: { value: 'B' } })
+    fireEvent.blur(field())
+    rerender(<Field saved="B" write={write} />)
+    rerender(<Field saved="A" write={write} />)
+    expect(field().value).toBe('A')
+  })
 })

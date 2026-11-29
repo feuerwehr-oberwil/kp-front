@@ -532,6 +532,7 @@ describe('Journal · correcting a line (append-only)', () => {
 
   // UX pattern sweep 29.11.2026, block 4: the drawer's ✕ (the scrim, a swipe, back – one onClose)
   // dropped a typed correction; only Esc saved it. Every close saves it now.
+  // Every exit unmounts the drawer (it remounts per open): the ✕ here, «Wiedergabe», a row jump.
   it('saves a typed correction when the drawer closes', () => {
     const onEditText = vi.fn()
     const { onClose } = setup({ onEditText })
@@ -539,8 +540,29 @@ describe('Journal · correcting a line (append-only)', () => {
     fireEvent.click(penInSheet()!)
     fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
-    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
     expect(onClose).toHaveBeenCalledTimes(1)
+    cleanup() // the parent unmounts the drawer on its close
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+  })
+
+  // Sol review r1: «Wiedergabe» and a jump to the map close the drawer from outside, not by its ✕
+  it('saves a typed correction when the drawer goes without its own close', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    cleanup()
+    expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
+  })
+
+  it('writes nothing on close for a correction left as it was', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    cleanup()
+    expect(onEditText).not.toHaveBeenCalled()
   })
 
   // «Text bearbeiten» closes the sheet and opens the field: the operator types next, without a tap

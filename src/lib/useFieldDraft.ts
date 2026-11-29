@@ -14,7 +14,8 @@ import { useCommitDraftOnUnmount } from './useCommitDraftOnUnmount'
  * the synced value, so another device's change shows here and a focus + blur never writes the old
  * value back over it. A leave writes once – the blur and the unmount after it find one edit – and
  * not at all when the text is back to `saved`. Once written, the field shows the written text until
- * `saved` moves (a write that answers later, the QR-Bogen's, does not flash the old value).
+ * `saved` moves (a write that answers later, the QR-Bogen's, does not flash the old value); from
+ * then on it follows `saved` again.
  *
  * ⚠️ A field with an onBlur commit and no draft hook fails lint (scripts/eslint-kp.mjs ·
  * `blur-commit-draft`).
@@ -34,6 +35,9 @@ export function useFieldDraft(saved: string, write: (v: string) => void) {
     write(v)
   }
   useCommitDraftOnUnmount(commit)
+  // a written edit retires the first time `saved` moves – its write landing, or anything else (an
+  // undo back to the old value must show the old value, not the edit again)
+  if (draft && !draft.typing && draft.over !== saved) setDraft(null)
   return {
     value: draft && (draft.typing || draft.over === saved) ? draft.text : saved,
     change: (v: string) => { pending.current = v; setDraft({ text: v, typing: true, over: saved }) },

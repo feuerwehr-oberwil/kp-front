@@ -101,6 +101,12 @@ function truppDraftStamp(t: Trupp): string {
   return (h >>> 0).toString(36)
 }
 
+/** The Ausrüstung as a save writes it: in the station's list order, so two operators ticking the
+ *  same items record the same array – and nothing at all for a work squad, whose form never
+ *  showed the chips. */
+const equipmentField = (ids: readonly string[], pa: boolean): string[] | undefined =>
+  pa && ids.length ? atemschutzEquipment().map((e) => e.id).filter((id) => ids.includes(id)) : undefined
+
 export function TruppForm({
   mode, initial, presetAuftrag, focusSection, roster, defaultFunkkanal, personnel, presentIds, stationIds, assignedIds, transferState, groupTransferState, onTransfer, rolesById, leitungOptions, lite = false, stack = false, sheet = false, pinned, zielPickOn, onPickZiel, onAddGuest, onCancel, onSubmit,
 }: {
@@ -410,7 +416,9 @@ export function TruppForm({
       auftrag: initial?.auftrag ?? (mode === 'create' ? presetAuftrag : undefined),
       ziel: initial?.ziel, lineNo: initial?.lineNo, funkkanal: initial?.funkkanal ?? defaultFunkkanal,
       pressure: k !== 'atemschutz' ? 0 : mode === 'edit' ? (initial?.entryPressureBar || dz.defaultPressureBar) : dz.defaultPressureBar,
-      equipment: initial?.equipment, kind: k,
+      // in the save's own shape (`equipmentField`): an item the station dropped since, or another
+      // order, is not an edit – a bare open and close wrote it (Sol review 29.11.2026)
+      equipment: equipmentField(initial?.equipment ?? [], k === 'atemschutz'), kind: k,
     }
   })
 
@@ -436,9 +444,7 @@ export function TruppForm({
       // …and a LOCKED Eingangsdruck goes back exactly as stored — never the stepper's fallback
       // for a Trupp that carries 0, which would have written 300 over a reading nobody took
       pressure: isPa ? (pressureLocked ? initial!.entryPressureBar : pressure) : 0,
-      // in the station's list order, so two operators ticking the same items record the same
-      // array — and nothing at all for a work squad, whose form never showed the chips
-      equipment: isPa && equipment.length ? atemschutzEquipment().map((e) => e.id).filter((id) => equipment.includes(id)) : undefined,
+      equipment: equipmentField(equipment, isPa),
       leaderPersonId: team[0].personId,
       memberPersonIds: memberPersonIds.length ? memberPersonIds : undefined,
       // ⚠️ PASSED THROUGH, never chosen (04.09.). The colour picker is gone from every layout;

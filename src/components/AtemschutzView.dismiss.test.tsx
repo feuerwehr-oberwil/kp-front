@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen } from '@testing-library/react'
 import { appConfig } from '../config/appConfig'
 import { resetPopoverGuard } from '../lib/overlays/popoverGuard'
-import { registerAtemschutzViewHooks, az, firstBtn, mount, pickAuftrag, typeGuest } from './AtemschutzView.setup'
+import { registerAtemschutzViewHooks, az, aktivTrupp, firstBtn, mount, pickAuftrag, typeGuest } from './AtemschutzView.setup'
 
 vi.mock('../lib/useIsPhone', async (original) => ({ ...await original<typeof import('../lib/useIsPhone')>(), useIsPhone: vi.fn(() => false) }))
 registerAtemschutzViewHooks()
@@ -48,6 +48,15 @@ describe('«Bearbeiten» – every close but «Abbrechen» saves', () => {
     closeX()
     expect(editTrupp).not.toHaveBeenCalled()
     expect(formOpen()).toBe(false)
+  })
+
+  // Sol review r1: the stored Ausrüstung in another order than the station's list is no edit
+  it('writes nothing for an untouched Ausrüstung in another order', async () => {
+    const editTrupp = vi.fn()
+    mount({ editTrupp, trupps: [{ ...aktivTrupp(), equipment: ['wbk', 'retthaube'] }] })
+    await openEdit()
+    closeX()
+    expect(editTrupp).not.toHaveBeenCalled()
   })
 
   it('«Abbrechen» discards the change', async () => {
