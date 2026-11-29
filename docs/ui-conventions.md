@@ -981,6 +981,11 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     own CLOSE ✕ stands beside the field and ends the search (the TruppFinder), the field drops
     its inner ✕ — `noClear`, a prop, never CSS hiding; Escape still
     closes. The Palette keeps both: its ✕ closes the whole «+» chooser, clearing only the query.
+    **Escape is two steps in every search** (UX pattern sweep, 29.11.2026 – the Verlauf's own copy
+    went into the field): with text it empties the field and goes no further; on an empty field it
+    leaves the field and travels on, so the sheet or layer around it closes. A `noClear` search
+    closes on the first Escape and keeps its query; a caller that takes the key itself
+    (`preventDefault`) keeps it.
     Never a bare native `type=search`, never a framed white box, never a ruled band.
     What it FINDS is one rule too (duck sweep LISTS.3, 17.11.2026): every list search matches
     through `lib/search` (`searchQuery` + `matchesQuery` / `matchesAnyQuery`) – umlauts fold both
