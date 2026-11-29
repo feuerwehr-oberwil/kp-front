@@ -311,8 +311,9 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   **hand-rolled** container through `useLayer`: the Einsatz-Menü (`IncidentSwitcher`), the Karte
   menu (`useKarteMenu`), Ansichten (`MapViewsMenu`), `ComboMenu` (`Combo`, `PersonField`), the
   Gebäude card (`BuildingFloat`), the Messungen list (`ReadingsChip`), Ebenen (`LayerPanel`); the ✥ ⟳
-  mode, a fanned pile, a running Wiedergabe («Zurück zu Live») and «Zeigen» (off) join its Esc only
-  – the modes after whatever opened over them, before the surface's ladder. They stay hand-rolled
+  mode and a fanned pile join its Esc only; a running Wiedergabe («Zurück zu Live») and «Zeigen»
+  (off) take theirs after every layer and every control with an Esc of its own, before the
+  surface's ladder (`useEscapeMode`). They stay hand-rolled
   because a focus trap would break the map under them, not because their way out may differ.
   Bespoke beside them, each saying why in its header: the time wheel (`WheelPicker`, its own
   swallowing scrim), `DockInfo`/`InfoTip` (a tablet tap model), the admin `Select` (keyboard-driven,

@@ -125,7 +125,7 @@ describe('admin shell · the phone drawer and the native back', () => {
     await landed
   })
 
-  it('closes the drawer; a page picked in it goes back to the page before in one press', async () => {
+  it('closes the drawer; a page picked in it is one back from the page before, and one forward', async () => {
     window.history.replaceState(null, '', '/admin/personal/mannschaft')
     await mount()
     const toggle = screen.getByRole('button', { name: C.shell.openSections })
@@ -140,10 +140,16 @@ describe('admin shell · the phone drawer and the native back', () => {
     fireEvent.click(screen.getByRole('link', { name: C.nav.mitglieder.label }))
     await tick()
     expect(screen.getByText('accounts page')).toBeTruthy()
-    // the drawer's entry is under the page now: the back steps over it
-    await back(2)
+    // the page took the drawer's entry: one back, the page before; forward, the page again
+    await back()
     expect(window.location.pathname).toBe('/admin/personal/mannschaft')
-    expect((window.history.state as Record<string, unknown> | null)?.kpLayer).toBeUndefined()
     expect(screen.getByText('personnel page')).toBeTruthy()
+    await act(async () => {
+      const landed = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+      window.history.forward()
+      await landed
+    })
+    expect(window.location.pathname).toBe('/admin/personal/mitglieder')
+    expect(screen.getByText('accounts page')).toBeTruthy()
   })
 })

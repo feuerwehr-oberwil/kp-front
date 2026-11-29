@@ -111,7 +111,7 @@ import adr from '../../../public/un-hazard.json'
 import { loadPrefs, savePrefs } from '../../lib/prefs'
 import { LONG_PRESS_MS } from '../../lib/useLongPress'
 import { resetLayers } from '../../lib/overlays/layer'
-import { appHistoryDepth } from '../../objectVisits/route'
+import { appHistoryDepth, whenSettled } from '../../objectVisits/route'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 beforeAll(() => {
@@ -136,7 +136,12 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/karte')
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })))
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.mocked(toast).mockClear() })
+afterEach(async () => {
+  cleanup(); vi.unstubAllGlobals(); vi.mocked(toast).mockClear()
+  // a sheet's entry walked off on the way out lands before the next test sets its address
+  await act(() => new Promise<void>((r) => whenSettled(r)))
+  resetLayers()
+})
 
 /** the fields' words carry invisible word joiners against iOS's contact AutoFill (lib/typingField) */
 const PLAIN = { normalizer: (t: string) => t.replace(/\u2060/g, '') }
@@ -1343,9 +1348,6 @@ describe('KarteApp', () => {
 // UX pattern sweep 29.11.2026: back = Esc on the viewer's sheets and its plan reader (block 3), the
 // phone's search empties on every way out (block 7), Esc deselects once the sheet is shut (block 23)
 describe('KarteApp · the way out', () => {
-  // the back stack is module state: the tests above leave theirs behind
-  beforeEach(() => resetLayers())
-  afterEach(() => resetLayers())
   const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
   /** one back press – once the layers stand on their entry (a walk from an earlier close may still
    *  be under way; the Karte's address replace takes the entry's flag, not its depth) */

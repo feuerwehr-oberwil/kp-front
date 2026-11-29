@@ -29,7 +29,7 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { appHistoryDepth, isWalkPop, navigateTo, pushAppEntry, walkBack, whenSettled } from '../../objectVisits/route'
+import { appHistoryDepth, isWalkPop, navigateTo, onAppNavigate, pushAppEntry, walkBack, whenSettled } from '../../objectVisits/route'
 import { isTextField } from './fieldFirst'
 
 // ── the native back (CONT.4) ────────────────────────────────────────────────────────────────────
@@ -40,27 +40,58 @@ import { isTextField } from './fieldFirst'
  * one (close A, open B in the same tick) would otherwise race its own walk. So: the first layer to
  * open pushes the entry (counted – objectVisits/route · pushAppEntry, so `leaveAppEntries` walks
  * over it like any other), the back gesture that leaves it closes the TOP layer and pushes it again
- * while more stay open, and the last layer to close walks it back – a task later, once a hand-over
- * has had its chance to open the next.
+ * while more stay open, and the last layer to close walks it back AT ONCE – a walk under way makes
+ * every other history writer wait for it (route · whenSettled: the Checkliste's restored levels
+ * pushed in the same commit stood on top of the entry otherwise), and a hand-over (close A, open B
+ * in the same commit) gets its entry again once the walk has landed.
  *
- * ⚠️ The entry is known by its DEPTH (objectVisits/route · appHistoryDepth), not by the `kpLayer`
- * flag alone: an address replaced while a layer stands (the Karte's `?objekt=` follows the
- * selection – navigateTo replace) drops the flag, and the walk back then never happened. The
- * address goes DOWN with the walk: it is the screen's, the layer only borrowed the entry. And an
- * entry left behind by a push made while a layer stood (a section picked in the admin drawer, an
- * Objektbesuch opened from the Karte's sheet) is stepped over when the back lands on it, so no
- * press is spent on a screen that does not change.
+ * ⚠️ The entry is known by its DEPTH (objectVisits/route · appHistoryDepth), and an address
+ * replaced while a layer stands on it (the Karte's `?objekt=` follows the selection – navigateTo
+ * replace) is the SCREEN's: it keeps the entry's flag, and it goes down to the entry under it
+ * whichever way the layer goes – its ✕, the back, a step over a stale entry. An entry left behind
+ * by a push made while a layer stood (an Objektbesuch opened from the Karte's sheet) is stepped
+ * over when the back lands on it, so no press is spent on a screen that does not change.
  */
 const ENTRY = 'kpLayer'
 type BackLayer = { close: () => void }
 const backStack: BackLayer[] = []
 let entryPushed = false
 let entryDepth = 0
+/** the screen's address on the entry – what a replace made it since the push */
+let entryHref = ''
+/** our entry is being walked off: a replace landing on it meanwhile is still the screen's */
+let leaving = false
 let syncQueued = false
 
+const layerState = () => (window.history.state ?? {}) as Record<string, unknown>
 const onEntry = () => entryDepth > 0 && appHistoryDepth() === entryDepth
-/** an entry this page pushed for a layer – the flag survives on the ones nobody replaced */
-const onLayerEntry = () => appHistoryDepth() > 0 && !!(window.history.state as Record<string, unknown> | null)?.[ENTRY]
+/** an entry this page pushed for a layer (the flag survives a replace – onNavigate) */
+const onLayerEntry = () => appHistoryDepth() > 0 && !!layerState()[ENTRY]
+/** stand on `href` – the address a layer's entry carried, given down to the entry under it */
+const carry = (href: string) => { if (href && window.location.href !== href) navigateTo(href, { replace: true }) }
+
+function onNavigate(): void {
+  if (!(entryPushed || leaving) || appHistoryDepth() !== entryDepth) return
+  entryHref = window.location.href
+  if (!leaving && !layerState()[ENTRY]) window.history.replaceState({ ...layerState(), [ENTRY]: true }, '', entryHref)
+}
+onAppNavigate(onNavigate)
+
+/** The last layer is gone: walk its entry off now (see the header), the address going down. */
+function release(): void {
+  whenSettled(() => {
+    if (backStack.length || !entryPushed) return
+    entryPushed = false
+    if (!onEntry()) return
+    leaving = true
+    walkBack(1, () => {
+      leaving = false
+      carry(entryHref)
+      // a layer that opened while the walk was under way needs an entry
+      scheduleSync()
+    })
+  })
+}
 
 function syncEntry(): void {
   whenSettled(() => {
@@ -68,16 +99,8 @@ function syncEntry(): void {
       pushAppEntry(window.location.href, { [ENTRY]: true })
       entryPushed = true
       entryDepth = appHistoryDepth()
-    } else if (!backStack.length && entryPushed) {
-      entryPushed = false
-      if (!onEntry()) return
-      const href = window.location.href
-      walkBack(1, () => {
-        if (window.location.href !== href) navigateTo(href, { replace: true })
-        // re-checked on landing: a layer that opened while the walk was under way needs an entry
-        scheduleSync()
-      })
-    }
+      entryHref = window.location.href
+    } else if (!backStack.length) release()
   })
 }
 
@@ -91,9 +114,15 @@ function onPop(e: PopStateEvent): void {
   // a walk is someone leaving (or our own clean-up), not the user's back
   if (isWalkPop(e)) return
   // a stale layer entry (a push went on top of it): one more step, to the screen it stood on
-  if (!entryPushed) { if (!backStack.length && onLayerEntry()) walkBack(1); return }
+  if (!entryPushed) {
+    if (backStack.length || !onLayerEntry()) return
+    const href = window.location.href
+    walkBack(1, () => carry(href))
+    return
+  }
   if (onEntry()) return
   entryPushed = false
+  carry(entryHref)
   backStack[backStack.length - 1]?.close()
   scheduleSync()
 }
@@ -109,11 +138,22 @@ export function layerOpen(): boolean {
   return backStack.length > 0
 }
 
+/**
+ * Does the history stand on the open layers' entry right now? A page change made FROM a layer
+ * that closes with it (a section picked in the admin drawer) replaces this entry instead of
+ * pushing over it – pushed over, it would stand between the two pages for back and forward.
+ */
+export function onLayersEntry(): boolean {
+  return entryPushed && onEntry()
+}
+
 /** Test seam – the stack is module state. */
 export function resetBackLayers(): void {
   backStack.length = 0
   entryPushed = false
   entryDepth = 0
+  entryHref = ''
+  leaving = false
   syncQueued = false
 }
 
@@ -132,7 +172,8 @@ export function useBackLayer(open: boolean, close: () => void): void {
     return () => {
       const i = backStack.indexOf(layer)
       if (i >= 0) backStack.splice(i, 1)
-      scheduleSync()
+      if (backStack.length) scheduleSync()
+      else release()
     }
   }, [open])
 }
@@ -290,6 +331,33 @@ export function useLayer({ open, onClose, inside, returnFocus, suspended = false
       if (to && to.isConnected && (!now || now === document.body || latest.current.inside.some((r) => r.current?.contains(now)))) to.focus({ preventScroll: true })
     }
   }, [open])
+}
+
+/**
+ * A surface-wide MODE in the Esc ladder – the Wiedergabe («Zurück zu Live»), «Zeigen» (off): Esc
+ * leaves it while `on`. Its turn comes after every layer AND every control with an Esc of its own
+ * (a focused ⓘ folds its tip first: those stop the key on its way up), and before the surface's
+ * ladder (lib/hotkeyRoute, on `window`) – so it listens on `document` as the key bubbles. A field,
+ * a dialog or a menu with the focus keeps the key, as everywhere. The native back leaves a mode
+ * alone: it is no layer.
+ */
+export function useEscapeMode(on: boolean, leave: () => void): void {
+  const latest = useRef(leave)
+  useEffect(() => { latest.current = leave })
+  useEffect(() => {
+    if (!on) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      const t = e.target instanceof Element ? e.target : null
+      if (t && (isTextField(t) || t.closest(KEY_OWNER))) return
+      if (document.querySelector('.confirm-card')) return
+      e.preventDefault()
+      e.stopPropagation()
+      latest.current()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [on])
 }
 
 /** Test seam – the stacks are module state. */

@@ -80,10 +80,9 @@ export type EscapeAction = 'closeLayer' | 'dropDraft' | 'disarmTool' | 'closePan
  *
  * The surface-wide MODES are the rung between those overlays and this table (UX pattern sweep
  * 29.11.2026): a running Wiedergabe goes «Zurück zu Live» (ReplayBar), «Zeigen» goes off
- * (Presentation). They are in the same Esc stack as the ✥ ⟳ mode (lib/overlays/layer · useLayer
- * with `inside: [], outside: false, back: false`), so a card opened over them closes first and the
- * Lage's, the Plan's and the Karte's ladders below never see that press – one place for both
- * surfaces, not a rung each surface would have to carry. The Passung's own Esc
+ * (Presentation), through lib/overlays/layer · useEscapeMode: a card opened over them, and a control
+ * with an Esc of its own, go first; the Lage's and the Plan's ladders below never see that press –
+ * one place for both surfaces, not a rung each surface would have to carry. The Passung's own Esc
  * (lib/georefMode · useGeorefEscape) asks the same guard as these ladders.
  */
 export function routeEscape(s: EscapeState): EscapeAction {

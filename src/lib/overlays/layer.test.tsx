@@ -3,10 +3,10 @@
 // layer, the native back closes the top layer.
 
 import { useRef, useState } from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetLayers, useLayer } from './layer'
-import { appHistoryDepth, navigateTo, pushAppEntry } from '../../objectVisits/route'
+import { appHistoryDepth, navigateTo, pushAppEntry, whenSettled } from '../../objectVisits/route'
 
 afterEach(() => { cleanup(); resetLayers() })
 
@@ -123,18 +123,51 @@ describe('useLayer', () => {
     expect(`${window.location.pathname}${window.location.search}`).toBe('/karte?objekt=b')
   })
 
-  // a push made while a layer stands (a section picked in the admin drawer) leaves the layer's
-  // entry under it: the back that lands there steps on, it is not a press that changes nothing
-  it('a back onto a layer entry a push went over steps on to the screen under it', async () => {
+  // …and the native back: the phone sheet goes, the place it now shows stays the address
+  it('the native back gives a replaced address down too', async () => {
+    window.history.replaceState(window.history.state, '', '/karte?objekt=a')
     const floor = appHistoryDepth()
-    const { unmount } = render(<Card name="Abschnitte" />)
+    render(<Card name="Objekt" />)
     await tick()
-    pushAppEntry('/admin/journal')
+    navigateTo('/karte?objekt=b', { replace: true })
+    await act(async () => { const p = popped(); window.history.back(); await p })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(appHistoryDepth()).toBe(floor)
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/karte?objekt=b')
+  })
+
+  // a push made while a layer stands (an Objektbesuch opened from the Karte's sheet) leaves the
+  // layer's entry under it – its flag kept through a replace: the back that lands there steps on,
+  // with the address that entry had
+  it('a back onto a layer entry a push went over steps on to the screen under it', async () => {
+    window.history.replaceState(window.history.state, '', '/karte?objekt=a')
+    const floor = appHistoryDepth()
+    const { unmount } = render(<Card name="Objekt" />)
+    await tick()
+    navigateTo('/karte?objekt=b', { replace: true })
+    pushAppEntry('/besuche/neu')
     unmount()
     await tick()
     expect(appHistoryDepth()).toBe(floor + 2)
     const healed = new Promise((r) => { let n = 0; const on = () => { if (++n === 2) { window.removeEventListener('popstate', on); r(null) } }; window.addEventListener('popstate', on) })
     await act(async () => { window.history.back(); await healed })
+    await tick()
     expect(appHistoryDepth()).toBe(floor)
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/karte?objekt=b')
+  })
+
+  // the Checkliste restores its levels in the very commit the plan reader goes: its pushes wait
+  // for the reader's entry to be walked off, instead of standing on it
+  it('a push queued as the last layer closes lands on the screen, not on the layer\'s entry', async () => {
+    const floor = appHistoryDepth()
+    const { unmount } = render(<Card name="Plan" />)
+    await tick()
+    let pushedAt = -1
+    act(() => {
+      unmount()
+      queueMicrotask(() => whenSettled(() => { pushAppEntry('/karte'); pushedAt = appHistoryDepth() }))
+    })
+    await waitFor(() => expect(pushedAt).toBe(floor + 1))
+    expect((window.history.state as Record<string, unknown> | null)?.kpLayer).toBeUndefined()
   })
 })

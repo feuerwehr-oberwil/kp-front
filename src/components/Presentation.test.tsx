@@ -6,6 +6,7 @@ import type { Follow, PresentationState } from '../lib/presentation'
 import type { Presentation } from '../workspace/usePresentation'
 import { useIsPhone } from '../lib/useIsPhone'
 import { PresentationPill } from './Presentation'
+import { DockInfo } from './DockInfo'
 import { resetLayers } from '../lib/overlays/layer'
 
 vi.mock('../lib/useIsPhone', () => ({ useIsPhone: vi.fn(() => false) }))
@@ -84,6 +85,18 @@ describe('the presentation pill', () => {
     const off = pill('presenting')
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(off.toggleZeigen).not.toHaveBeenCalled()
+  })
+
+  it('a focused control with an Esc of its own goes first – the Messen ⓘ folds its tip, «Zeigen» stays', () => {
+    const p = pill('presenting', { zeigen: true })
+    cleanup()
+    render(<><PresentationPill p={p} /><DockInfo text="Tippen zum Messen" /></>)
+    const info = screen.getByRole('button', { name: 'Tippen zum Messen' })
+    fireEvent.click(info)
+    expect(screen.getByRole('tooltip')).toBeTruthy()
+    fireEvent.keyDown(info, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    expect(p.toggleZeigen).not.toHaveBeenCalled()
   })
 
   it('offline or nothing running: no pill at all', () => {

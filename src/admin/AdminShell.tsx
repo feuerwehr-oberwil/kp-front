@@ -3,7 +3,7 @@ import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { useAuth } from '../lib/auth'
 import { adminLogout } from './adminAuth'
 import { IconSprite, Icon } from '../lib/icons'
-import { useBackLayer } from '../lib/overlays/layer'
+import { onLayersEntry, useBackLayer } from '../lib/overlays/layer'
 import { InfoTip } from './InfoTip'
 import { ConfigProvider, ConfigGate, ConfigAutosaveStatus } from './ConfigContext'
 import { loadPrefs, savePrefs } from '../lib/prefs'
@@ -157,7 +157,7 @@ export function AdminShell() {
 
   useEffect(() => { if (mainRef.current) mainRef.current.scrollTop = 0 }, [section])
   // the phone's sections drawer closes on Escape as on its scrim (S8, 20.10.2026), and on the native
-  // back (lib/overlays/layer – back = Esc; a section picked in it steps over the entry it leaves)
+  // back (lib/overlays/layer – back = Esc)
   useBackLayer(navOpen, () => setNavOpen(false))
   useEffect(() => {
     if (!navOpen) return
@@ -171,7 +171,10 @@ export function AdminShell() {
 
   const select = (id: SectionId) => {
     if (window.location.pathname !== adminSectionHref(id)) {
-      window.history.pushState(null, '', adminSectionHref(id))
+      // picked in the open drawer: the page takes the drawer's back entry, so back and forward both
+      // land on a page, never on the drawer's leftover (lib/overlays/layer · onLayersEntry)
+      if (navOpen && onLayersEntry()) window.history.replaceState(null, '', adminSectionHref(id))
+      else window.history.pushState(null, '', adminSectionHref(id))
     }
     show(id)
   }

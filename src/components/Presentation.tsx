@@ -23,7 +23,7 @@ import { appConfig } from '../config/appConfig'
 import { rowLift, type Box } from '../lib/floatRow'
 import { initials } from '../lib/format'
 import { Icon } from '../lib/icons'
-import { useLayer } from '../lib/overlays/layer'
+import { useEscapeMode } from '../lib/overlays/layer'
 import { anchorAt, anchorPoint } from '../lib/presentAnchor'
 import { edgeArrow, personTone, placeTags, type Rect, type Ring, type Stroke, type TagPlace } from '../lib/presentation'
 import { useIsPhone } from '../lib/useIsPhone'
@@ -115,10 +115,10 @@ function PillBody({ p }: { p: Presentation }) {
   const shown = p.available && !!p.state
   const phone = useIsPhone()
   const rowRef = usePillLift(shown && !phone)
-  // Esc switches «Zeigen» off as its chip does (UX pattern sweep 29.11.2026): a MODE on the surface,
-  // in the Esc stack as one (lib/overlays/layer) – after whatever opened over it, before the
-  // surface's own ladder; the native back leaves it alone
-  useLayer({ open: shown && p.zeigen, onClose: p.toggleZeigen, inside: [], outside: false, back: false })
+  // Esc switches «Zeigen» off as its chip does (UX pattern sweep 29.11.2026): a MODE on the surface
+  // (lib/overlays/layer · useEscapeMode) – after whatever opened over it, before the surface's own
+  // ladder; the native back leaves it alone
+  useEscapeMode(shown && p.zeigen, p.toggleZeigen)
 
   if (!shown || !p.state) return null
   const s = p.state

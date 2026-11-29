@@ -48,6 +48,12 @@ export const OV_BASE = '/besuche'
 export const KARTE_PATH = '/karte'
 const EVENT = 'kp:ov-route'
 
+/** Hear every `navigateTo` – a push or a replace – as it happens. For lib/overlays/layer, which
+ *  keeps the address of the entry it stands on (a replace there is the screen's, not the layer's). */
+export function onAppNavigate(cb: () => void): void {
+  if (typeof window !== 'undefined') window.addEventListener(EVENT, cb)
+}
+
 const fromOf = (q: URLSearchParams): { from?: OvFrom } => (q.get('from') === 'karte' ? { from: 'karte' } : {})
 
 export const isOvPath = (pathname: string): boolean => pathname === OV_BASE || pathname.startsWith(`${OV_BASE}/`)
