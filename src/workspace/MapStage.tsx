@@ -25,6 +25,7 @@ import { undoToast } from '../lib/ui'
 import { sameProps, useSteadyProps } from '../lib/steadyProps'
 import { useChangeTick } from '../lib/useChangeTick'
 import { useMapKeyboardBackstop } from '../lib/mapKeyboard'
+import { setMapSuppressedCaptions } from '../lib/mapCaptions'
 import { answerZielPick, useZielPick, zielPicking } from '../lib/zielPick'
 import { recordKey } from '../lib/undoKeys'
 import type { useCoordPicker } from '../lib/useCoordPicker'
@@ -96,7 +97,6 @@ export interface MapStageProps {
   weatherRadar: KarteWeather['mapRadar']
   symbolScale: Record<SymbolSurface, number>
   symbolCaptions: CaptionMode
-  setMapSuppressedCaptions: Dispatch<SetStateAction<ReadonlySet<string>>>
   incidentView: Incident
   initialFitPoints: LngLat[] | undefined
   locateReq: number
@@ -137,13 +137,13 @@ export interface MapStageProps {
   /** the surface on screen – off the Karte the map is frozen (FreezableMapView) */
   mode: WorkspaceMode
   /** the plan on screen shows the Karte's objects as twins, whose captions the map's label pass
-   *  decides (`setMapSuppressedCaptions`) – the map stays live behind it */
+   *  decides (lib/mapCaptions) – the map stays live behind it */
   planTwins: boolean
 }
 
 export function MapStage({
   sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
-  georefPlanRasters, weatherRadar, symbolScale, symbolCaptions, setMapSuppressedCaptions, incidentView,
+  georefPlanRasters, weatherRadar, symbolScale, symbolCaptions, incidentView,
   initialFitPoints, locateReq, setView, onBasemapUnavailable, onMapSettled, selection, store, mapDrawing,
   mapActions, truppActions, teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive,
   noteTextCommit, setNotePanelId, effTrupps, azAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail,

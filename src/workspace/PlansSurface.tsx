@@ -36,6 +36,7 @@ import type { usePlanStacks } from './usePlanStacks'
 import type { BoardPresentation } from './usePresentation'
 import type { useRosterRoles } from './useRosterRoles'
 import { useZielPick } from '../lib/zielPick'
+import { useMapSuppressedCaptions } from '../lib/mapCaptions'
 
 export interface PlansSurfaceProps {
   mode: WorkspaceMode
@@ -59,7 +60,6 @@ export interface PlansSurfaceProps {
   setPickerOpen: Dispatch<SetStateAction<boolean>>
   symbolScale: Record<SymbolSurface, number>
   symbolCaptions: CaptionMode
-  mapSuppressedCaptions: ReadonlySet<string>
   /** the «Messungen» chip (components/ReadingsChip) for the plan's bottom-left row; null = none */
   readingsChip: ReactNode
   /** the georeferenced sheets and what they project (lib/useGeorefFits) */
@@ -111,13 +111,15 @@ export interface PlansSurfaceProps {
 export function PlansSurface({
   mode, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
   linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
-  setPickerOpen, symbolScale, symbolCaptions, mapSuppressedCaptions, readingsChip, georefFits, mapActions,
+  setPickerOpen, symbolScale, symbolCaptions, readingsChip, georefFits, mapActions,
   replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, gebaeude, logPlan,
   roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
   azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, truppFinder, presentation,
   vehicleOverrides,
 }: PlansSurfaceProps) {
   const { activeObjectName, activeObjectAddress, activeObjectNearby } = objectPlans
+  // the captions the Karte's label pass hid – its twins here hide the same ones (lib/mapCaptions)
+  const mapSuppressedCaptions = useMapSuppressedCaptions()
   const { activeLinkedPlan, floorPack, sheetFloors, planLive, planPhotos } = georefFits
   const { moveLiveOnSheet } = mapActions
   const { board, setBoard } = store

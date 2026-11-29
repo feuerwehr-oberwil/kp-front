@@ -1075,7 +1075,6 @@ export function IncidentWorkspace({
   // defaults, as the radar and the Atemschutz mute do. (The workspace remounts per Einsatz.)
   const [twinLayers, setTwinLayers] = useState<Record<string, boolean>>(() => twinLayersIn(loadPrefs(), incidentMeta.id).visible)
   const [twinLayerOpacity, setTwinLayerOpacity] = useState<Record<string, number>>(() => twinLayersIn(loadPrefs(), incidentMeta.id).opacity)
-  const [mapSuppressedCaptions, setMapSuppressedCaptions] = useState<ReadonlySet<string>>(new Set())
   /**
    * ⚠️ The cookie write happens OUTSIDE the updater, exactly as `setAtemschutzOrder` above does
    * it. React runs updater functions during the render phase — and twice under StrictMode — so a
@@ -3330,7 +3329,7 @@ export function IncidentWorkspace({
       <MapStage {...{
         sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
         georefPlanRasters, weatherRadar: mapUI && !replayActive ? weather.mapRadar : null, symbolScale,
-        symbolCaptions, setMapSuppressedCaptions, incidentView, initialFitPoints, locateReq, setView,
+        symbolCaptions, incidentView, initialFitPoints, locateReq, setView,
         onBasemapUnavailable, onMapSettled, selection, store, mapDrawing, mapActions, truppActions,
         teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive, noteTextCommit,
         setNotePanelId, effTrupps, azAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail, trails,
@@ -3451,7 +3450,7 @@ export function IncidentWorkspace({
       <PlansSurface {...{
         mode, vehicleOverrides, sym, guarded, railLabels, planDocs, tacticalLocked, isPhone, journalOpen, replayActive,
         linkScoped, activePlanId, setActivePlanId, objectPlans, buildingInfo, incidentMeta,
-        setPickerOpen, symbolScale, symbolCaptions, mapSuppressedCaptions, georefFits, mapActions,
+        setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
         replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, gebaeude, logPlan,
         roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
         azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel,
