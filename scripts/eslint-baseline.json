@@ -3,6 +3,7 @@
   "rules": {
     "@typescript-eslint/no-explicit-any": 3,
     "@typescript-eslint/no-non-null-assertion": 319,
+    "kp/blur-commit-draft": 19,
     "kp/disable-reason": 100,
     "kp/no-raw-effect": 560,
     "kp/no-raw-timer": 153,
