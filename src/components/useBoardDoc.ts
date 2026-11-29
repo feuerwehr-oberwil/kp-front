@@ -138,15 +138,20 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
    * the first sample after it lays a fresh step (its snapshot is the merged sheet).
    */
   const set = (next: BoardAnno[]) => {
-    const open = openStep.current
-    if (open) {
-      // ⚠️ only a step this hook has SEEN on the stack counts as gone when it is missing: the
-      // stack arrives a render after `pushPast`, and the samples in between must fold, not heal
-      const standing = h.past.some((s) => s.id === open) || h.future.some((s) => s.id === open)
-      if (standing) seenStep.current = open
-      else if (seenStep.current === open) pushPast()
-    }
+    track()
     onChange(next)
+  }
+  /** A gesture's sample that is only shown, not written (Whiteboard · showDrag), keeps the step
+   *  bookkeeping `set` keeps: the release is then that gesture's one write, and a step a merge
+   *  took away during it is laid again – by the sample after it, exactly as a written one would. */
+  const track = () => {
+    const open = openStep.current
+    if (!open) return
+    // ⚠️ only a step this hook has SEEN on the stack counts as gone when it is missing: the
+    // stack arrives a render after `pushPast`, and the samples in between must fold, not heal
+    const standing = h.past.some((s) => s.id === open) || h.future.some((s) => s.id === open)
+    if (standing) seenStep.current = open
+    else if (seenStep.current === open) pushPast()
   }
   const commit = (next: BoardAnno[]) => { pushPast(); onChange(next); onStepEnd?.() }   // checkpoint + write
   // plan mutations now feed the hash-chained audit trail too (board.* ops) — previously
@@ -189,5 +194,5 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
   // state; cleared on unmount so a stale plan undo can't fire from another surface.
   useEffect(() => { if (historyRef) historyRef.current = { undo, redo }; return () => { if (historyRef) historyRef.current = null } })
 
-  return { canUndo, canRedo, pushPast, set, commit, add, patch, patchCommit, remove, undo, redo }
+  return { canUndo, canRedo, pushPast, set, track, commit, add, patch, patchCommit, remove, undo, redo }
 }

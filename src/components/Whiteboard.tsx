@@ -449,10 +449,22 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // blur – ONE ↶ step with the Anwesenheit filing it causes (patchSymbol). A write per keystroke
   // needed its step laid at the first one, before the filing that only the blur knows.
   const [titleDraft, setTitleDraft] = useState<{ id: string; label: string } | null>(null)
+  /** The geometry a drag on the sheet holds, per anno – a vertex, a stroke's body, a turn or size
+   *  grip, an Absperrkreis on the stack, the selection bar's ✥ / ⟳. DRAWN with the sheet, so the
+   *  ink, its Länge, its grips and the ends attached to it follow the finger, and written to the
+   *  sheet ONCE, on release (`landDrag`), onto the sheet as it is then: a write per move rendered
+   *  the whole workspace and fed the sync a sample per frame (KP phone 29.11.2026, the Karte's
+   *  twin is lib/liveGeometry). `dragLive` is the same map for the release, which may run before
+   *  the last move has rendered. */
+  const [dragShown, setDragShown] = useState<Readonly<Record<string, Partial<BoardAnno>>> | null>(null)
+  const dragLive = useRef(dragShown)
   const annos = useMemo(() => {
     const drawn = formAnnos.length ? annosAll.filter((a) => isDrawnBoardKind(a.kind)) : annosAll
-    return titleDraft ? drawn.map((a) => (a.id === titleDraft.id ? { ...a, label: titleDraft.label } : a)) : drawn
-  }, [annosAll, formAnnos, titleDraft])
+    const titled = titleDraft ? drawn.map((a) => (a.id === titleDraft.id ? { ...a, label: titleDraft.label } : a)) : drawn
+    if (!dragShown) return titled
+    // …and a Durchgang rides along with the Wand being dragged, as the write will seat it
+    return carryDoors(titled, titled.map((a) => (dragShown[a.id] ? { ...a, ...dragShown[a.id] } : a)), tileAspectOf(building))
+  }, [annosAll, formAnnos, titleDraft, dragShown, building])
   const withForms = (next: BoardAnno[]) => (formAnnos.length ? [...next.filter((a) => isDrawnBoardKind(a.kind)), ...formAnnos] : next)
   // the baked placard glyphs (Kemler auto-derived via lookupUN): the ADR table loads once a
   // numbered Tafel is on the sheet, and they repaint when it lands — see lib/useHazardData.
@@ -1047,6 +1059,25 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     annos: annosAll, onChange: writeBoard, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore,
   })
   const { pushPast, add, patch, patchCommit, remove: removeOne } = boardDoc
+  /** a drag's move: shown, not written (see `dragShown`) – `p` adds to what the drag holds */
+  const showDrag = (shown: Readonly<Record<string, Partial<BoardAnno>>>) => {
+    boardDoc.track()
+    const next = { ...dragLive.current }
+    for (const [id, p] of Object.entries(shown)) next[id] = { ...next[id], ...p }
+    dragLive.current = next
+    setDragShown(next)
+  }
+  const showDragOf = (id: string, p: Partial<BoardAnno>) => showDrag({ [id]: p })
+  /** a drag's release: what it holds, written once onto the sheet as it is now (an anno another
+   *  device removed meanwhile is not brought back), and handed back for the audit row */
+  const landDrag = (): Readonly<Record<string, Partial<BoardAnno>>> => {
+    const shown = dragLive.current
+    if (!shown) return {}
+    dragLive.current = null
+    boardDoc.set(annosAll.map((a) => (shown[a.id] ? { ...a, ...shown[a.id] } : a)))
+    setDragShown(null)
+    return shown
+  }
   const set = (next: BoardAnno[]) => boardDoc.set(withForms(next))
   const commit = (next: BoardAnno[]) => boardDoc.commit(withForms(next))
 
@@ -1468,7 +1499,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     draftVertDown, draftVertMove, draftVertUp, draftInsert, draftDeleteVertex,
   } = useWbVertexEdit({
     annos, selId, tool, readOnly, stack, toNorm, localY, floorAt, mapY, sW, sH,
-    resolvedPts, attachmentLines, planCandidatesAt, pushPast, patch, patchCommit, emit, activeId,
+    resolvedPts, attachmentLines, planCandidatesAt, pushPast, patch, patchCommit, show: showDragOf, land: landDrag, emit, activeId,
     onLineAttached, onLineDetached, planEndpointDrag, setPlanEndpointDrag, planDwellTimerRef: planDwellTimer,
     allFloorsTTB, revealFloor, centerOnPoint: (x, y, floor, atScale) => centerOnPoint(x, y, floor, atScale), scaleRef,
     draftFloor: draftFloorRef, setDraft, tileAR, snapWallVertex, snapDraftVertex,

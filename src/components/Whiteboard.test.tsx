@@ -2718,3 +2718,45 @@ describe('the relationship halo on the Plan', () => {
     expect(container.querySelectorAll('.wb-resource.network .network-halo')).toHaveLength(1)
   })
 })
+
+// A drag on the sheet writes it ONCE, on release (Whiteboard · showDrag / landDrag, KP phone
+// 29.11.2026): a write per move rendered the whole workspace and fed the sync a sample per frame.
+// The moves are drawn from the board's own live layer, so the ink still follows the finger.
+describe('a drag on the plan writes the sheet once', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+  const MOVES = 40
+  const lastWrite = (onChange: ReturnType<typeof vi.fn>, id: string) =>
+    (onChange.mock.calls[onChange.mock.calls.length - 1][0] as BoardAnno[]).find((a) => a.id === id)
+  /** `MOVES` pointer moves on `el`, +1px each from (x, y), then the release one px further */
+  const drag = (el: Element, x: number, y: number) => {
+    mouseDown(el, { clientX: x, clientY: y, pointerId: 1 })
+    for (let k = 1; k <= MOVES; k++) fireEvent.pointerMove(el, { clientX: x + k, clientY: y, pointerId: 1 })
+  }
+  const release = (el: Element, x: number, y: number) => fireEvent.pointerUp(el, { clientX: x + MOVES + 1, clientY: y, pointerId: 1 })
+
+  it('a Linie vertex: 40 moves are drawn, ONE write and ONE board.edit on release', () => {
+    const bent: BoardAnno = { id: 'l1', kind: 'draw', pts: [[0.2, 0.2, 0], [0.5, 0.5, 0], [0.8, 0.8, 0]], floor: 0 }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([bent], { emit, focus: { x: 0.5, y: 0.5, floor: 0, annoId: 'l1', nonce: 1 } })
+    const grip = container.querySelectorAll('.wb-vertex')[1]
+    const drawn = () => container.querySelector('.wb-ink-svg polyline')?.getAttribute('points')
+    const before = drawn()
+    onChange.mockClear()
+    drag(grip, 200, 200)
+    expect(onChange).not.toHaveBeenCalled()
+    // …and the node is drawn where the finger is
+    expect(drawn()).not.toBe(before)
+    release(grip, 200, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const pts = lastWrite(onChange, 'l1')?.pts
+    expect(pts?.[1][0]).toBeCloseTo(0.5 + (MOVES + 1) / 400)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.edit')).toEqual([['board.edit', { id: 'l1', planId: 'tafel', patch: { pts } }]])
+  })
+})

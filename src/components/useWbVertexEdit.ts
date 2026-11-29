@@ -35,6 +35,10 @@ interface Args {
   pushPast: () => void
   patch: (id: string, p: Partial<BoardAnno>) => void
   patchCommit: (id: string, p: Partial<BoardAnno>) => void
+  /** a plain reshape's move: shown, written only by `land` on release (Whiteboard · showDrag –
+   *  a write per move rendered the whole workspace, KP phone 29.11.2026) */
+  show: (id: string, p: Partial<BoardAnno>) => void
+  land: () => Readonly<Record<string, Partial<BoardAnno>>>
   emit: (op: string, payload?: Record<string, unknown>) => void
   activeId: string
   onLineAttached?: (annoId: string, attachment: LineAttachment) => void
@@ -78,7 +82,7 @@ interface Args {
  */
 export function useWbVertexEdit({
   annos, selId, tool, readOnly, stack, toNorm, localY, floorAt, mapY, sW, sH,
-  resolvedPts, attachmentLines, planCandidatesAt, pushPast, patch, patchCommit, emit, activeId,
+  resolvedPts, attachmentLines, planCandidatesAt, pushPast, patch, patchCommit, show, land, emit, activeId,
   onLineAttached, onLineDetached, planEndpointDrag, setPlanEndpointDrag, planDwellTimerRef,
   allFloorsTTB, revealFloor, centerOnPoint, scaleRef, draftFloor, setDraft, tileAR, snapWallVertex, snapDraftVertex,
 }: Args) {
@@ -146,7 +150,7 @@ export function useWbVertexEdit({
     // right-angle preference – and stays on its storey
     const walled = a?.role === 'wand' && stack ? snapWallVertex(a, st.idx, n) : null
     const floor = stack ? floorAt(n[1]) : st.floor
-    patch(st.id, { pts: replaceVertex<BoardPoint>(a?.pts ?? [], st.idx, walled ?? [n[0], localY(n[1], floor), floor]) })
+    show(st.id, { pts: replaceVertex<BoardPoint>(a?.pts ?? [], st.idx, walled ?? [n[0], localY(n[1], floor), floor]) })
   }
   const vertUp = () => {
     const st = vertDrag.current; vertDrag.current = null
@@ -192,7 +196,10 @@ export function useWbVertexEdit({
     // …and the ordinary, unmagnetic reshape: the points ARE what moved, so they travel with it
     // (an empty `board.edit` folds to nothing — see the magnetic branch above, which always said so)
     if (!st?.moved) return
-    emit('board.edit', { id: st.id, planId: activeId, patch: { pts: annos.find((a) => a.id === st.id)?.pts } })
+    // the reshape's one write – and the points it wrote, not the last render's (the release can
+    // come before the last move has rendered)
+    const landed = land()
+    emit('board.edit', { id: st.id, planId: activeId, patch: { pts: landed[st.id]?.pts ?? annos.find((a) => a.id === st.id)?.pts } })
     logDoorSeats(st.id, annos)
   }
   /** the Durchgänge re-seated on a reshaped Wand (lib/grundriss · carryDoors) – their seat, for the
