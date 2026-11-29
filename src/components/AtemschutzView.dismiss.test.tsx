@@ -59,6 +59,15 @@ describe('«Bearbeiten» – every close but «Abbrechen» saves', () => {
     expect(editTrupp).not.toHaveBeenCalled()
   })
 
+  // Sol review r3: a finished run's locked Eingangsdruck of 0 is no edit either
+  it('writes nothing for an untouched finished Trupp with a stored 0 bar', async () => {
+    const editTrupp = vi.fn()
+    mount({ editTrupp, trupps: [{ ...aktivTrupp(), status: 'raus', entryPressureBar: 0, exitTime: new Date().toISOString() }] })
+    await openEdit()
+    closeX()
+    expect(editTrupp).not.toHaveBeenCalled()
+  })
+
   it('«Abbrechen» discards the change', async () => {
     const editTrupp = vi.fn()
     mount({ editTrupp })

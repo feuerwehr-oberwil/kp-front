@@ -415,7 +415,9 @@ export function TruppForm({
       members: slots.slice(1).map((m) => m.name.trim()).filter(Boolean),
       auftrag: initial?.auftrag ?? (mode === 'create' ? presetAuftrag : undefined),
       ziel: initial?.ziel, lineNo: initial?.lineNo, funkkanal: initial?.funkkanal ?? defaultFunkkanal,
-      pressure: k !== 'atemschutz' ? 0 : mode === 'edit' ? (initial?.entryPressureBar || dz.defaultPressureBar) : dz.defaultPressureBar,
+      // a locked Eingangsdruck is saved exactly as stored (see `formFields`), 0 included
+      pressure: k !== 'atemschutz' ? 0 : pressureLocked ? (initial?.entryPressureBar ?? 0)
+        : mode === 'edit' ? (initial?.entryPressureBar || dz.defaultPressureBar) : dz.defaultPressureBar,
       // in the save's own shape (`equipmentField`): an item the station dropped since, or another
       // order, is not an edit – a bare open and close wrote it (Sol review 29.11.2026)
       equipment: equipmentField(initial?.equipment ?? [], k === 'atemschutz'), kind: k,

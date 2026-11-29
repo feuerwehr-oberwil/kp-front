@@ -580,6 +580,19 @@ describe('Journal · correcting a line (append-only)', () => {
     expect(onEditText).toHaveBeenCalledExactlyOnceWith('r3', 'Feuer aus, Nachkontrolle')
   })
 
+  // Sol review r3: «Text bearbeiten» again on the same row keeps the open draft
+  it('keeps the open draft when the same row is opened again', () => {
+    const onEditText = vi.fn()
+    setup({ onEditText })
+    fireEvent.click(screen.getByText('Feuer aus'))
+    fireEvent.click(penInSheet()!)
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'Feuer aus, Nachkontrolle' } })
+    fireEvent.click(document.querySelector<HTMLElement>('[data-ev="r3"]')!)
+    fireEvent.click(penInSheet()!)
+    expect(document.querySelector('textarea')!.value).toBe('Feuer aus, Nachkontrolle')
+    expect(onEditText).not.toHaveBeenCalled()
+  })
+
   it('writes nothing on close for a correction left as it was', () => {
     const onEditText = vi.fn()
     setup({ onEditText })

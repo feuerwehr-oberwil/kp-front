@@ -264,14 +264,17 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
   const txDirty = () => (editTx && editTx.value !== openedWith.current.tx ? editTx : null)
   const rowDirty = () => (editRow && editRow.value.trim() !== openedWith.current.row.trim() ? editRow : null)
   /** Open a transcript / text correction – one of each kind at a time: a changed one of the same
-   *  kind is saved first, as any close saves it, instead of being replaced. */
+   *  kind is saved first, as any close saves it, instead of being replaced; the same row's stays
+   *  open as it is. */
   const openTranscript = (e: TimelineEvent) => openEditor(() => {
+    if (editTx?.id === e.id) return
     const was = txDirty()
     if (was) onTranscript?.(was.id, was.value)
     openedWith.current.tx = e.transcript ?? ''
     setEditTx({ id: e.id, value: e.transcript ?? '' })
   })
   const openRowText = (e: TimelineEvent) => openEditor(() => {
+    if (editRow?.id === e.id) return
     const was = rowDirty()
     if (was?.value.trim()) onEditText?.(was.id, was.value.trim())
     openedWith.current.row = e.text
