@@ -474,9 +474,10 @@ export function useObjectPlans(
   // the rail's own order (Modul 1 where it has one), so its PDF is visible at once; going back to
   // the auto-surface leaves the sheet where it is. No toast: the Objekt chip and the rail show it.
   // A bare id is a saved pick this device had not loaded yet: it is persisted, and the effect above
-  // loads it as it loads any pick from the blob.
+  // loads it as it loads any pick from the blob (the auto-surfaced plans show meanwhile).
   const showObject = useCallback((target: ShownObject) => {
-    if (typeof target !== 'string') setManualObject(target)
+    // a bare id clears what is shown: the object just taken back must not stay up while it loads
+    setManualObject(typeof target === 'string' ? null : target)
     const id = shownId(target) ?? undefined
     onPick(id)
     pickedRef.current = id
@@ -487,7 +488,11 @@ export function useObjectPlans(
     // what the step goes back to is the SAVED pick, not what this device shows: another device's
     // pick can be in the blob while its plans still load here (Sol review r1)
     const savedId = pickedRef.current ?? null
-    if (savedId === (next?.id ?? null)) return
+    if (savedId === (next?.id ?? null)) {
+      // the saved pick again: no step – but its plans, where this device had not loaded them yet
+      if (next && manualRef.current?.id !== next.id) setManualObject(next)
+      return
+    }
     const before: ShownObject = savedId && manualRef.current?.id !== savedId ? savedId : manualRef.current
     showObject(next)
     const step = (from: ShownObject, to: ShownObject) => () => {
