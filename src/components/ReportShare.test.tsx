@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { act, render, screen, cleanup, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appConfig } from '../config/appConfig'
 
@@ -39,11 +39,13 @@ describe('Rapport · «Weitergeben» belongs to whoever may hand a link out', ()
     await waitFor(() => expect(fetchShareLink).toHaveBeenCalled())
   })
 
-  it('⚠️ the el role keeps the record (canEdit) but gets no section — and asks the server nothing', () => {
+  it('⚠️ the el role keeps the record (canEdit) but gets no section — and asks the server nothing', async () => {
     // 3am test, 25.09.2026: the section mounted for `canEdit` and fired GET view-link and GET
     // atemschutz-link, two 403s on every open of the el's Einsatz tab
     setup({ canEdit: true, canShare: false })
     expect(screen.queryByText(appConfig.copy.preflight.shareHead)).toBeNull()
+    // past afterPaint's 200 ms cap, so a section that did mount would have asked by now
+    await act(async () => { await new Promise((r) => setTimeout(r, 250)) })
     expect(fetchShareLink).not.toHaveBeenCalled()
   })
 })

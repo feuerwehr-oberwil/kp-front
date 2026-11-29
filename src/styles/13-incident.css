@@ -2007,6 +2007,9 @@ select.cv-input { appearance: none; -webkit-appearance: none;
    from the ▾. Drawn nothing, and anchored on the PAIR (`position: relative` above): the half's
    own `overflow: hidden` would clip a box anchored on itself. */
 .rp-split .rp-split-main::after { content: ''; position: absolute; top: 0; bottom: 0; left: -6px; width: 6px; }
+/* …and only 4px on the ladder's «close up» step, whose gap is 4px: a reach past it would take the
+   edge of «Drucken» beside it */
+.rp-head[data-fit-tight] .rp-split .rp-split-main::after { left: -4px; width: 4px; }
 .rp-split .rp-split-more { flex: none; width: var(--tap); padding: 0; justify-content: center;
   border-top-left-radius: 0; border-bottom-left-radius: 0; }
 /* the short word for the main half — «PDF», where the full «Einsatzrapport (PDF)» does not fit

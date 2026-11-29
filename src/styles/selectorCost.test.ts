@@ -33,14 +33,15 @@ function splitTop(s: string, seps: string): string[] {
 }
 
 /** Whether a compound selector names something Blink can key an invalidation on: a class, id,
- *  attribute or tag outside `:not()` / `:has()` (`:global()`, `:is()`, `:where()` count by
- *  their contents). */
+ *  attribute or tag outside `:not()` / `:has()`. A `:global()`, `:is()` or `:where()` keys it when
+ *  EVERY alternative does – `:where(span, *)` still matches anything. */
 function keyed(compound: string): boolean {
   let s = compound
-  // drop the arguments of the pseudo-classes that do not key the subject; unwrap the rest
+  // drop the arguments of the pseudo-classes that do not key the subject
   for (let prev = ''; prev !== s;) { prev = s; s = s.replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, '') }
-  s = s.replace(/:(?:global|is|where|-webkit-any)\(/g, '(')
-  return /[.#[]|^[a-z]/i.test(s.replace(/::?[a-z-]+(\([^()]*\))?/gi, '').replace(/[()]/g, ''))
+  const list = /:(?:global|is|where|-webkit-any)\(((?:[^()]|\([^()]*\))*)\)/g
+  if ([...s.matchAll(list)].some((m) => splitTop(m[1], ',').every(keyed))) return true
+  return /[.#[]|^[a-z]/i.test(s.replace(list, '').replace(/::?[a-z-]+(\([^()]*\))?/gi, ''))
 }
 
 /** Whether one complex selector has a `:has()` in a compound before its subject, and a subject
@@ -120,6 +121,7 @@ describe('siblingOverUniversal', () => {
     expect(siblingOverUniversal('.body[data-phone-tab="w"] [data-tab="w"]:not([data-tab="w"] ~ *, :has([data-tab="w"]) ~ *)')).toBe(true)
     expect(siblingOverUniversal('.status > :where(:not(:first-child))')).toBe(false)
     expect(siblingOverUniversal('.legend i + :where(i)')).toBe(false)
+    expect(siblingOverUniversal('.status > * + :where(span, *)')).toBe(true) // one universal alternative is enough
     expect(siblingOverUniversal('[data-tab="w"]:not([data-tab="w"] ~ :where([data-tab="w"]))')).toBe(false)
     expect(siblingOverUniversal('.ml-row ~ .ml-row')).toBe(false)
     expect(siblingOverUniversal('.row > .label + *')).toBe(false) // a plain class before it keys it
