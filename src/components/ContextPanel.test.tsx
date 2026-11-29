@@ -1098,3 +1098,28 @@ describe('ContextPanel – removing a free field', () => {
     expect(document.querySelector('.toast')).toBeNull()
   })
 })
+
+// UX pattern sweep 29.11.2026: a ✕ only ever empties – the row goes by the quiet row-end bin, and a
+// typed value has THE field ✕ that empties it (one commit, like leaving the field)
+describe('ContextPanel – a typed row', () => {
+  it('empties its value with the field ✕ and removes the row with the bin', () => {
+    const onFields = vi.fn()
+    setup({ entity: { id: 's1', symbol: 'VKF Feuer', label: 'Brand', fields: { Funk: 'K2' } }, onFields })
+    const row = screen.getByDisplayValue('K2').closest('.kv-row') as HTMLElement
+    expect(within(row).getByRole('button', { name: appConfig.copy.contextPanel.removeField }).querySelector('use')?.getAttribute('href')).toBe('#trash')
+    fireEvent.click(within(row).getByRole('button', { name: appConfig.copy.clear }))
+    expect(onFields).toHaveBeenCalledExactlyOnceWith({ Funk: '' })
+  })
+
+  it('a count still holding free text («2 Katzen») commits once when emptied, focused or not – the stepper takes the row', () => {
+    for (const focus of [false, true]) {
+      const onFields = vi.fn()
+      setup({ entity: { id: 's1', symbol: 'VKF Rettungen', fields: { 'Anzahl Tiere': '2 Katzen' } }, onFields })
+      const input = screen.getByDisplayValue('2 Katzen')
+      if (focus) input.focus()
+      fireEvent.click(within(input.closest('.ci') as HTMLElement).getByRole('button', { name: appConfig.copy.clear }))
+      expect(onFields).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ 'Anzahl Tiere': '' }))
+      cleanup()
+    }
+  })
+})

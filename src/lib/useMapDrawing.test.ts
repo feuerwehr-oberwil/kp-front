@@ -551,6 +551,20 @@ describe('deleteDrawing — ends hanging on the deleted line', () => {
   })
 })
 
+// UX sweep 29.11.2026: a line ↶ took away (or another device removed) is still the selection a
+// stale Delete reaches for – it removes nothing, so it writes nothing: no Verlauf row, no event,
+// no ↶ step
+describe('deleteDrawing — a drawing that is gone', () => {
+  it('writes no row, no draw.delete and no step', () => {
+    const deps = makeDeps({ drawings: [line({ id: 'other' })] })
+    const { result } = renderHook((p) => useMapDrawing(p), { initialProps: deps })
+    act(() => { result.current.deleteDrawing('d1') })
+    expect(deps.commit).not.toHaveBeenCalled()
+    expect(deps.emit).not.toHaveBeenCalled()
+    expect(deps.log).not.toHaveBeenCalled()
+  })
+})
+
 // Punkte-mode Linie, the Plan's rule (usePlanCreate · node tap): every tap AFTER the first owns
 // the end slot — a free tap clears what an earlier tap on a symbol banked, so the line does not
 // end «on» a symbol it no longer reaches.

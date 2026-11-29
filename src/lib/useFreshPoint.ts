@@ -11,15 +11,20 @@ import { TAP_GAP_MS } from './tapDragZoom'
  * oneFingerZoom); after it, the handle is an ordinary drag/hold target again. Used by MapView
  * (Lage and Karte) and the Plan's measure nodes (usePlanMeasure).
  *
- * Only GROWTH counts: a deleted or dragged point is not new, and a reset clears it.
+ * Only an APPENDED point counts: the path grew and its last point is a new one. A point inserted
+ * through «+», a deleted or dragged one is not new, and nor is a path that comes BACK – `path`
+ * names which path is shown (Messen's mode, the Plan's drawing), and a kept measurement shown
+ * again after Esc or another sheet would otherwise make its last node untappable for the gap and
+ * an immediate tap would lay a duplicate there (UX sweep 29.11.2026 #10).
  */
-export function useFreshPoint(count: number): number | null {
-  const [seen, setSeen] = useState(count)
+export function useFreshPoint<P>(points: readonly P[], path: string | null): number | null {
+  const last = points[points.length - 1]
+  const [seen, setSeen] = useState({ n: points.length, last, path })
   const [fresh, setFresh] = useState<number | null>(null)
   // adjusting state while rendering (React's own pattern for «derive from a changed prop»)
-  if (count !== seen) {
-    setSeen(count)
-    setFresh(count > seen ? count - 1 : null)
+  if (points.length !== seen.n || last !== seen.last || path !== seen.path) {
+    setSeen({ n: points.length, last, path })
+    setFresh(path === seen.path && points.length > seen.n && last !== seen.last ? points.length - 1 : null)
   }
   useEffect(() => {
     if (fresh == null) return

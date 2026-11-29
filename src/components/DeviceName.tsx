@@ -1,27 +1,26 @@
 import { useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { DEVICE_NAME_MAX, setDeviceName, skipDeviceNameAsk, useDeviceName } from '../lib/deviceName'
-import { leaveOnEnter } from '../lib/fieldKeys'
 import { Sheet } from '../lib/overlays'
 import { Button } from './Button'
+import { ClearableInput } from './ClearableInput'
 
 // «Name dieses Geräts» (owner pick UX journeys B3·47, 25.11.2026 – lib/deviceName): the field in the
 // Einstellungen, and the one-time ask at the first login on a device.
 
 /** The name as a one-line field that saves when it is left (Return, Esc or a tap elsewhere) – the
- *  Einstellungen' row. A plain `.ip-input`, not `ClearableInput`: a name is set once, not rewritten. */
+ *  Einstellungen' row. THE one-line field (ClearableInput): its ✕ empties it like every other. */
 export function DeviceNameField() {
   const cp = appConfig.copy.settings
   const { name } = useDeviceName()
   const [draft, setDraft] = useState<string | null>(null)
   return (
-    <input
-      className="ip-input set-device-name" type="text" autoComplete="off" maxLength={DEVICE_NAME_MAX}
+    <ClearableInput
+      wrapClassName="set-device-name" type="text" autoComplete="off" maxLength={DEVICE_NAME_MAX}
       aria-label={cp.deviceName} placeholder={cp.deviceNamePlaceholder}
       value={draft ?? name ?? ''}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => { if (draft != null && draft.trim() !== (name ?? '')) setDeviceName(draft); setDraft(null) }}
-      onKeyDown={(e) => { leaveOnEnter(e) }}
+      onChange={setDraft}
+      onCommit={(v) => { if (v.trim() !== (name ?? '')) setDeviceName(v); setDraft(null) }}
     />
   )
 }

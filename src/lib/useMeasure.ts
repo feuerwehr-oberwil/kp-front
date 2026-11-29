@@ -33,11 +33,10 @@ export function measureLabels(mode: MeasureMode, path: LngLat[]): MeasureLabel[]
 export interface Measure {
   mode: MeasureMode
   setMode: (m: MeasureMode) => void
-  /** the active path (line OR area, depending on mode) — each mode keeps its own points */
+  /** the active path (line OR area, depending on mode) — each mode keeps its own points, through
+   *  every way out of the tool until «Leeren» (`setPath(() => [])`, MapToolDocks · Messen) */
   path: LngLat[]
   setPath: (fn: (pts: LngLat[]) => LngLat[]) => void
-  /** clear BOTH line + area paths (the dock × / cancel) */
-  reset: () => void
   labels: MeasureLabel[]
   profile: ProfileResult | null
   loading: boolean
@@ -81,7 +80,6 @@ export function useMeasure(active: boolean): Measure {
 
   const path = mode === 'line' ? line : area
   const setPath = (fn: (pts: LngLat[]) => LngLat[]) => (mode === 'line' ? setLine(fn) : setArea(fn))
-  const reset = () => { setLine([]); setArea([]) }
 
   const labels = useMemo(() => (active ? measureLabels(mode, path) : []), [active, mode, path])
 
@@ -110,5 +108,5 @@ export function useMeasure(active: boolean): Measure {
     setOpen: setRelayOpen,
   }
 
-  return { mode, setMode, path, setPath, reset, labels, profile, loading, relay }
+  return { mode, setMode, path, setPath, labels, profile, loading, relay }
 }

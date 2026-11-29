@@ -338,7 +338,7 @@ export const autoCoarseFixWanted = (): boolean => !isDemoMode()
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, ref) {
   const { entities: writtenEntities, layers, byName, symMul = 1, captionMode = 'off', onCaptionSuppressionChange, initialCenter, initialZoom = 17.6, initialBearing = 0, fitPoints, locateNonce = 0, preparedOverlays, isVisible, selectedId = VIEWER_TACTICAL.selectedId, onSelect, onMapClick, editNoteId = null, onNoteText, onNoteCommit, onNoteEdit, onNotePanel, trupps, truppSeverities, onShowTrupp, onTeamTrupp, onTeamNewTrupp, onTeamMark, onTeamRename, onTeamClearTrail, onTeamRemoveWithTrail, ghostTrails, onGhostTrail, onTeamUnlink, onTeamUndock,
     readOnly = false, drawings: writtenDrawings = VIEWER_TACTICAL.drawings, drawingsVisible = VIEWER_TACTICAL.drawingsVisible, draft: writtenDraft = VIEWER_TACTICAL.draft, draftKind = VIEWER_TACTICAL.draftKind, placing, tapsPlace, onDraftDrag, onDraftInsert, onDraftDelete, onDraftPointAttachment, draftStartAttachment, draggable = VIEWER_TACTICAL.draggable, onMarkerDragStart = VIEWER_TACTICAL.onMarkerDragStart, onMarkerMove = VIEWER_TACTICAL.onMarkerMove, onMarkerDragEnd = VIEWER_TACTICAL.onMarkerDragEnd, onRotate, onShapeTransform,
-    onView, onBasemapUnavailable, onSettled, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels: writtenMeasureLabels = NO_LABELS, measurePoints: writtenMeasurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
+    onView, onBasemapUnavailable, onSettled, offScreen = false, picking, onCursor, onPick, pickedPoint, placeMagnet = false, placeAnchor = null, freehand = VIEWER_TACTICAL.freehand, onFreehand = VIEWER_TACTICAL.onFreehand, drawColor = VIEWER_TACTICAL.drawColor, drawWidth = VIEWER_TACTICAL.drawWidth, drawDashed = VIEWER_TACTICAL.drawDashed, selectedDrawingId = VIEWER_TACTICAL.selectedDrawingId, flashDrawingId, onSelectDrawing = VIEWER_TACTICAL.onSelectDrawing, onUnlockDrawing, onUnlockShape, onDelete = VIEWER_TACTICAL.onDelete, measureLabels: writtenMeasureLabels = NO_LABELS, measurePoints: writtenMeasurePoints = NO_POINTS, measureKind = null, onMeasureDrag, onMeasureInsert, onMeasureDelete,
     selectedDrawing: writtenSelectedDrawing = null, onDrawingEdit, onDrawingVertexInsert, onDrawingVertexDelete, onDrawingRadius, onLinePumpPin, onDrawingAttachment, onLabelMove,
     marqueeEnabled = false, selectedDrawIds = [], onMarquee, onGroupTransform, onDuplicate, selectedEntityIds = [], circleEnabled = false, onCircle,
     onSelectionDone, georefPlanRasters = [], weatherRadar = null, children, showOrigin = true, zoomCapAtBase = false } = props
@@ -388,8 +388,9 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   }, [])
   // hold a node to delete it — one gesture for draft, Messung and drawing vertices alike, with
   // the chip appearing only after the hold has armed (lib/nodeHold). Desktop right-click stays
-  // as the mouse shortcut.
-  const vertexPress = useNodeHold()
+  // as the mouse shortcut. A hold ends when Messen (its mode) or the draft tool goes – Esc, another
+  // tool – or the map goes off screen (MapStage renders the one commit that freezes it for this).
+  const vertexPress = useNodeHold(`${measureKind}|${draftKind}|${offScreen}`)
   // A long-press vertex-delete fires mid-gesture; the finger's release then lands a map click on
   // the reshaped background, which would deselect and close the editor. This swallows that one
   // click so the line stays selected and more nodes can be deleted in a row – that one click
@@ -531,7 +532,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // on throughout; the switching itself is lib/tapDragZoom · setMapOneFingerZoom. Per instance:
   // a WebGL remount builds a fresh map with both on.
   const dragTool = !!freehand || marqueeEnabled
-  const measureFresh = useFreshPoint(measureKind ? measurePoints.length : 0)
+  const measureFresh = useFreshPoint(measureKind ? measurePoints : NO_POINTS, measureKind)
   const zoomAllow = oneFingerZoom(
     freehand ? 'draw'
       : measureKind ? 'measure'
@@ -572,7 +573,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // MEMOIZED (perf sweep 23.09.2026): it was rebuilt on every render of the parent, so every
   // GeoJSON source below got a fresh object and react-map-gl deep-compared all of it per render.
   // Each step keeps its identity until one of its real inputs moves — which is what lets the
-  // sources (drawFC, arrowFC, editFC …) keep theirs.
+  // sources (drawFC, arrowFC …) keep theirs.
   /* ⚠️ No mirrored-magnet list any more. A plan-drawn Hydrant IS an entity on this map now
      (lib/tacticalObjects), so it offers itself to a Leitung end through the ordinary object
      targets below — and the attachment names an object in the SAME document, which is what the
@@ -1102,7 +1103,6 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   const editInserts = editNodes && editDraw && editDraw.coords.length >= 2 && !editShort
     ? handleGaps(editHandleIdx, editDraw.coords.length, editArea).map(([a, b]) => subPathInsert(editDraw.coords, a, b))
     : []
-  const editFC = useMemo(() => fc(editDraw ? [editCircle ? polyFeat(circleRing(editDraw)) : editArea ? polyFeat(editDraw.coords) : lineFeat(editDraw.coords)] : []), [editDraw, editCircle, editArea])
   const editCentroid: LngLat | null = editDraw
     ? [editDraw.coords.reduce((s, c) => s + c[0], 0) / editDraw.coords.length,
        editDraw.coords.reduce((s, c) => s + c[1], 0) / editDraw.coords.length]
@@ -1381,16 +1381,11 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     const m = mapInst.current
     const click = routeMapClick({
       at: [e.lngLat.lng, e.lngLat.lat], point: e.point, features: e.features ?? [], georefOn, picking: !!picking,
-      measure: measureKind ? { points: measurePoints, isArea: measureKind === 'area', canInsert: !!onMeasureInsert } : null,
-      edit: editDraw && editNodes ? { id: editDraw.id, points: editDraw.coords, isArea: editArea, canInsert: !!onDrawingVertexInsert } : null,
-      draft: draftKind ? { points: draft, isArea: draftKind === 'area', canInsert: !!onDraftInsert } : null,
+      draft: draftKind ? draft : null,
       placing: !!placing, lockedIds,
     }, m ? (c) => m.project(c) : null)
     switch (click.kind) {
       case 'pick': onPick?.(click.at); return
-      case 'measureInsert': onMeasureInsert?.(click.index, click.at); return
-      case 'vertexInsert': onDrawingVertexInsert?.(click.id, click.index, click.at); return
-      case 'draftInsert': onDraftInsert?.(click.index, click.at); return
       case 'selectDrawing': onSelectDrawing(click.id, click.at); return
       case 'place': onMapClick(placeMagnet ? place.placedCoord(click.at) : click.at); return
       case 'none': return
@@ -1451,7 +1446,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       // Schraffur selectable only by its outline, which is a 4px target around a shape whose
       // whole inside looks tappable. (A `fill` layer hit-tests by geometry, not by painted
       // pixels, so the gaps between the hatch lines are live too.)
-      interactiveLayerIds={['l-draw-edit-hit', 'l-measure-hit', 'l-draft-hit', 'l-draw-hit', 'l-draw-line', 'l-draw-line-dash', 'l-draw-fill', 'l-draw-hatch']}
+      interactiveLayerIds={['l-draw-hit', 'l-draw-line', 'l-draw-line-dash', 'l-draw-fill', 'l-draw-hatch']}
       onLoad={(e) => {
         const m = e.target
         mapInst.current = m
@@ -1667,8 +1662,6 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
             until the drawing is saved — the march is lib/draftAnts · marchDraftAnts */}
         <Layer id="l-draft-fill" type="fill" filter={['==', ['geometry-type'], 'Polygon']} paint={{ 'fill-color': openTone, 'fill-opacity': 0.1 }} />
         <Layer id="l-draft-line" type="line" layout={{ 'line-cap': 'butt' }} paint={{ 'line-color': openTone, 'line-width': 3, 'line-dasharray': DRAFT_ANTS[0] }} />
-        {/* fat transparent hit line so segment clicks (insert vertex) are easy to land */}
-        <Layer id="l-draft-hit" type="line" paint={{ 'line-color': '#000', 'line-opacity': 0, 'line-width': 18 }} />
       </Source>
       {/* live Absperrkreis preview while dragging centre → edge (its own leaf – CirclePreview) */}
       <CirclePreview preview={circlePreview} bearing={bearing} />
@@ -1685,17 +1678,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
             draft layer has carried all along. */}
         <Layer id="l-measure-fill" type="fill" filter={['==', ['geometry-type'], 'Polygon']} paint={{ 'fill-color': blue, 'fill-opacity': 0.1 }} />
         <Layer id="l-measure-line" type="line" paint={{ 'line-color': blue, 'line-width': 2.5, 'line-dasharray': [2, 1.2] }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
-        {/* fat transparent hit line so segment clicks (insert vertex) are easy to land */}
-        <Layer id="l-measure-hit" type="line" paint={{ 'line-color': '#000', 'line-opacity': 0, 'line-width': 18 }} />
       </Source>
-
-      {/* selected drawing being edited: an outline + fat hit-line so a click on the edge
-          inserts a vertex. The visible reshape handles are DOM Markers, rendered below. */}
-      {editDraw && editNodes && (
-        <Source id="s-draw-edit" type="geojson" data={editFC}>
-          <Layer id="l-draw-edit-hit" type="line" paint={{ 'line-color': '#000', 'line-opacity': 0, 'line-width': 18 }} />
-        </Source>
-      )}
 
       {/* Einsatzort — a quiet ring marking the incident/object location so it stays
           findable after the map is panned away. Sits below the placed markers. */}
@@ -1733,10 +1716,9 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
       )}
 
       {/* a «+» at each draft segment's midpoint — the same affordance the Messung and the
-          selected drawing carry. Inserting into the in-progress shape used to work only through
-          the line's invisible 18px hit band (l-draft-hit · segInsertIndex), with no sign it was
-          possible at all; the segments now say so, and both routes insert at the same index.
-          A node handle wins wherever the two overlap: the «+» rides one z step under it (insertGripZ). */}
+          selected drawing carry, and the ONLY way into the path: a tap on the line is the next
+          point (components/mapClick · routeMapClick). A node handle wins wherever the two
+          overlap: the «+» rides one z step under it (insertGripZ). */}
       {draftKind && onDraftInsert && draft.length >= 2 && (() => {
         const n = draft.length
         return Array.from({ length: pathSegmentCount(n, draftKind === 'area') }, (_, i) => {
@@ -1788,9 +1770,9 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         </Marker>
       ))}
 
-      {/* a "+" at each segment's midpoint — the same segments segInsertIndex() recognises when the
-          line itself is tapped (the area's closing edge included), so both routes insert the same
-          node at the same index. A handle wins where they overlap (insertGripZ – not the render order). */}
+      {/* a "+" at each segment's midpoint (the area's closing edge included) — the only way into the
+          path; a tap on the line is the next point. A handle wins where they overlap (insertGripZ –
+          not the render order). */}
       {measureKind && onMeasureInsert && measurePoints.length >= 2 && (() => {
         const n = measurePoints.length
         return Array.from({ length: pathSegmentCount(n, measureKind === 'area') }, (_, i) => {
@@ -2234,7 +2216,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         )
       })}
 
-      {/* explicit detach: a × chip beside a connected endpoint of the selected line. Dragging the node
+      {/* explicit detach: the unlink chip beside a connected endpoint of the selected line (the
+          editor's «Lösen» glyph – a ✕ only ever closes or empties). Dragging the node
           only moves/re-targets (never severs), so this is how a connection is broken on-canvas.
           Not on a SHORT line (B2·49): there it is the editor's «Lösen» in its «Enden» row. */}
       {editDraw && editDraw.kind === 'line' && onDrawingAttachment && !endpointDrag && !editShort && (['start', 'end'] as const).map((ep) => {
@@ -2254,7 +2237,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
           <Marker key={`detach-${ep}`} longitude={pt[0]} latitude={pt[1]} anchor="center" offset={[18, -18]} style={handleZ}>
             <span className="line-detach-chip" role="button" title={appConfig.copy.drawingEditor.detachConnection} aria-label={appConfig.copy.drawingEditor.detachConnection}
               onPointerDown={(ev) => ev.stopPropagation()}
-              onClick={(ev) => { ev.stopPropagation(); onDrawingAttachment(editDraw.id, ep, undefined, detachAt()) }}><Icon id="close" /></span>
+              onClick={(ev) => { ev.stopPropagation(); onDrawingAttachment(editDraw.id, ep, undefined, detachAt()) }}><Icon id="unlink" /></span>
           </Marker>
         )
       })}

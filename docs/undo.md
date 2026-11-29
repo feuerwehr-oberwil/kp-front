@@ -46,8 +46,8 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
   exception below);
   «Marker und Spur entfernen», «Spur entfernen» (marker, chip, Geister-Spur); a Teilstück's «E»
   letting its lines go; a saved Ansicht; a Tafel page or row; a Geschoss; a Gebäude replaced; the
-  Passung's points and «Referenz zurücksetzen» on an Einsatz's own binding; a Leitung end's ✕
-  «Verbindung lösen» (Lage and Plan), a symbol's free field ✕, a Rapport Partnerorganisation's
+  Passung's points and «Referenz zurücksetzen» on an Einsatz's own binding; a Leitung end's unlink
+  chip «Verbindung lösen» (Lage and Plan), a symbol's free field (its row-end bin), a Rapport Partnerorganisation's
   bin, a Beilage, a Mittel line, a Trupp, a Zeitplan shift or band, an Anwesenheits-Block. Outside
   the timeline a removal keeps its confirm-with-undo toast with its own inverse, because it is the
   only way back: a cleared transcript section and a retracted Verlauf row (append-only patches),
@@ -55,9 +55,15 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
   an Objektbesuch's photo and proposal.
 - The ConfirmCard stays where nothing brings it back: Einsatz löschen, Link widerrufen, Besuch
   verwerfen, the Atemschutz Notfall, the Abschluss checks, admin (peacetime) — and the Passung
-  of a STATION sheet, which saves to the station (`GeorefQuality · undoable`). The Atemschutz
+  of a STATION sheet, which saves to the station (`GeorefQuality · undoable`) – its reset and one
+  pair's «Punkt entfernen» alike (`GeorefMode · removeGeorefPoint`). The Atemschutz
   «Überwachung aus» on a Trupp inside is a safety call, not a delete, and keeps its card. The
   press-and-hold on a line / Messen node (`lib/nodeHold`) is a gesture, not a confirm, and stays.
+- Not a removal, the same rule: an **Einsatzobjekt switch** (a pick in «Anderes Objekt»,
+  «Automatisch: nächstes Objekt») swaps the plans of every module, acts at once and is one ↶ step
+  «Objekt gewechselt», like a Gebäude replaced (`lib/useObjectPlans · switchObject`, UX sweep
+  29.11.2026). Its ↶ / ↷ refuses once another device's pick has reached this one. Known edge: a ↶
+  pressed before that pick arrives wins the merge – last writer wins, as for every workspace field.
 - ⚠️ **The one exception: Leitungen hang on it** (owner, 14.11.2026 – «when deleting a symbol that
   is joined with a line … ask … if the connected part should also be deleted or not»). A symbol,
   Form, Notiz or Trupp – or a Mehrfach group – with Leitungen on it that are not themselves going

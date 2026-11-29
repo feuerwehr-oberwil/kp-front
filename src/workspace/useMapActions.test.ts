@@ -25,7 +25,7 @@ const onObject = (id: string): LineAttachment => ({ target: { kind: 'object', id
 
 // The inputs the delete paths read, over a live doc the commit stub applies to; every other
 // input is an inert stub (the hook's mount effects only read refs and flags).
-function makeDeps(entities: Entity[], drawings: Drawing[]) {
+function makeDeps(entities: Entity[], drawings: Drawing[], over: Partial<UseMapActionsInputs> = {}) {
   let doc = { entities, drawings } as unknown as Doc
   const given = {
     entities, drawings, doc, tacticalLocked: false, liveIds: new Set<string>(), selectedId: null, editNoteId: null,
@@ -35,11 +35,16 @@ function makeDeps(entities: Entity[], drawings: Drawing[]) {
     log: vi.fn(),
     // the ↶ caption a removal lays (the delete rule names its step there, never in a toast)
     stepLabelRef: { current: null as string | null },
+    // the store as it is NOW (lib/useObjectStore · liveObjects) – what a removal re-reads after its card
+    liveObjects: () => [...doc.entities.map((entity) => ({ id: entity.id, entity })), ...doc.drawings.map((drawing) => ({ id: drawing.id, drawing }))],
   } satisfies Partial<UseMapActionsInputs>
-  const deps = new Proxy(given, {
+  // `over` replaces an input for one test (the selection and its setters)
+  const deps = new Proxy({ ...given, ...over }, {
     get: (t, k) => (k in t ? t[k as keyof typeof t] : (k === 'then' ? undefined : vi.fn())),
   }) as unknown as UseMapActionsInputs
-  return { deps, given, live: () => doc }
+  /** another device's merge (or a ↶) landing in the store */
+  const remote = (next: Doc) => { doc = next }
+  return { deps, given, live: () => doc, remote }
 }
 
 afterEach(() => { vi.clearAllMocks() })
@@ -166,6 +171,100 @@ describe('delete — the joined-lines card', () => {
     expect(live()).toMatchObject({ entities: [], drawings: [] })
     expect(given.stepLabelRef.current).toBe('3 Objekte und 2 Leitungen entfernt')
     expect(ui.toast).not.toHaveBeenCalled()
+  })
+})
+
+// UX sweep 29.11.2026 (select.1 + 2): ↶ took the selected copy away, the Karte kept the selection,
+// and Delete then wrote «Objekt entfernt» about nothing into the append-only Verlauf
+describe('the selection over a changed doc', () => {
+  it('deleteEntity on a symbol that is gone writes no row, no event, no step', async () => {
+    const { deps, given } = makeDeps([ent('a', [1, 1])], [], { selectedId: 'copy' })
+    const { result } = renderHook(() => useMapActions(deps))
+    let went: boolean | undefined
+    await act(async () => { went = await result.current.deleteEntity('copy') })
+    expect(went).toBe(false)
+    expect(given.commit).not.toHaveBeenCalled()
+    expect(given.emit).not.toHaveBeenCalled()
+    expect(given.log).not.toHaveBeenCalled()
+  })
+
+  // a GPS vehicle or responder is in the Karte's list but never in the doc: Delete cannot remove it
+  it('deleteEntity and deleteGroup leave a live-feed vehicle alone – no row, no event', async () => {
+    const gps = { ...ent('v', [3, 3]), live: true } as Entity
+    const { deps, given } = makeDeps([ent('a', [1, 1])], [], { entities: [ent('a', [1, 1]), gps], liveIds: new Set(['v']) })
+    const { result } = renderHook(() => useMapActions(deps))
+    await act(async () => { await result.current.deleteEntity('v') })
+    await act(async () => { await result.current.deleteGroup([], ['v']) })
+    expect(given.commit).not.toHaveBeenCalled()
+    expect(given.emit).not.toHaveBeenCalled()
+    expect(given.log).not.toHaveBeenCalled()
+  })
+
+  // lead's Sol check of #888: the «Leitungen» card stood open while the target went – the removal
+  // computed before it wrote a false row, events and a step
+  it.each([['deleteEntity'], ['deleteGroup']] as const)('%s: the target went while its «Leitungen» card was open – nothing is written', async (door) => {
+    const ui = await import('../lib/ui')
+    const { deps, given, remote, live } = makeDeps([ent('a', [1, 1])], [leitung({ id: 'h', startAttachment: onObject('a') })])
+    vi.mocked(ui.confirmDialog).mockImplementationOnce(async () => { remote({ ...live(), entities: [] }); return 'alt' as never })
+    const { result } = renderHook(() => useMapActions(deps))
+    await act(async () => { await (door === 'deleteEntity' ? result.current.deleteEntity('a') : result.current.deleteGroup([], ['a'])) })
+    expect(ui.confirmDialog).toHaveBeenCalledTimes(1)
+    expect(given.commit).not.toHaveBeenCalled()
+    expect(given.emit).not.toHaveBeenCalled()
+    expect(given.log).not.toHaveBeenCalled()
+  })
+
+  // Sol re-check of the #888 fix round: a line hanging on a removed Leitung, moved by another
+  // device while the card stood open, keeps that move
+  it('«Mit Leitungen»: a line on a removed Leitung keeps the edit another device made meanwhile', async () => {
+    const ui = await import('../lib/ui')
+    const onLineEnd = { target: { kind: 'line', id: 'h', endpoint: 'end' }, routing: 'direct' } as LineAttachment
+    const b = leitung({ id: 'b', coords: [[9, 9], [20, 20], [30, 30]], startAttachment: onLineEnd })
+    const { deps, remote, live } = makeDeps([ent('a', [1, 1])], [leitung({ id: 'h', startAttachment: onObject('a') }), b])
+    vi.mocked(ui.confirmDialog).mockImplementationOnce(async () => {
+      remote({ ...live(), drawings: live().drawings.map((d) => (d.id === 'b' ? { ...d, coords: [[9, 9], [21, 21], [30, 30]] } : d)) })
+      return 'alt' as never
+    })
+    const { result } = renderHook(() => useMapActions(deps))
+    await act(async () => { await result.current.deleteEntity('a') })
+    expect(live().drawings.map((d) => d.id)).toEqual(['b'])
+    expect(live().drawings[0].coords[1]).toEqual([21, 21])
+  })
+
+  it('deleteGroup removes only the members that are still there', async () => {
+    const { deps, given, live } = makeDeps([ent('a', [1, 1])], [leitung({ id: 'h' })])
+    const { result } = renderHook(() => useMapActions(deps))
+    await act(async () => { await result.current.deleteGroup(['h', 'gone-line'], ['a', 'gone']) })
+    expect(live()).toMatchObject({ entities: [], drawings: [] })
+    expect(given.emit.mock.calls.map(([op, p]) => `${op} ${(p as { id: string }).id}`)).toEqual(['draw.delete h', 'entity.delete a'])
+  })
+
+  it('deleteGroup over a group that is all gone writes nothing', async () => {
+    const { deps, given } = makeDeps([ent('a', [1, 1])], [])
+    const { result } = renderHook(() => useMapActions(deps))
+    await act(async () => { await result.current.deleteGroup(['gone-line'], ['gone']) })
+    expect(given.commit).not.toHaveBeenCalled()
+    expect(given.emit).not.toHaveBeenCalled()
+    expect(given.log).not.toHaveBeenCalled()
+  })
+
+  it('keeps every selected id whose object exists and drops the ones that went', () => {
+    let sel = { id: 'a' as string | null, drawing: 'h' as string | null, ents: ['a', 'b'], draws: ['h', 'k'] }
+    const setter = <K extends keyof typeof sel>(k: K) => (u: SetStateAction<(typeof sel)[K]>) => {
+      sel = { ...sel, [k]: typeof u === 'function' ? (u as (v: (typeof sel)[K]) => (typeof sel)[K])(sel[k]) : u }
+    }
+    const setters = {
+      setSelectedId: setter('id'), setSelectedDrawingId: setter('drawing'),
+      setSelectedEntityIds: setter('ents'), setSelectedDrawIds: setter('draws'),
+    } as Partial<UseMapActionsInputs>
+    const deps = (entities: Entity[], drawings: Drawing[]) => makeDeps(entities, drawings, {
+      ...setters, selectedId: sel.id, selectedDrawingId: sel.drawing, selectedEntityIds: sel.ents, selectedDrawIds: sel.draws,
+    }).deps
+    const { rerender } = renderHook((d) => useMapActions(d), { initialProps: deps([ent('a', [1, 1]), ent('b', [2, 2])], [leitung({ id: 'h' }), leitung({ id: 'k' })]) })
+    expect(sel).toEqual({ id: 'a', drawing: 'h', ents: ['a', 'b'], draws: ['h', 'k'] })
+    // ↶ (or a merge) takes «b» and the line «h» away
+    rerender(deps([ent('a', [1, 1])], [leitung({ id: 'k' })]))
+    expect(sel).toEqual({ id: 'a', drawing: null, ents: ['a'], draws: ['k'] })
   })
 })
 

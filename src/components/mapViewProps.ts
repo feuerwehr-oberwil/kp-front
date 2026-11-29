@@ -51,13 +51,16 @@ export interface MapViewBaseProps {
   /** ONCE per MapView: the incident is framed and the first view has drawn everything it asked
    *  for (tiles and sources loaded or failed). The opening cover lifts on it (lib/bootCover). */
   onSettled?: () => void
+  /** the map is covered and sits out renders (MapStage · FreezableMapView): a node hold ends */
+  offScreen?: boolean
   /** measurement readouts pinned to the live measure path */
   measureLabels?: { coord: LngLat; text: string; strong?: boolean }[]
   /** draggable measurement vertices + the path kind they form (line / area) */
   measurePoints?: LngLat[]
   measureKind?: 'line' | 'area' | null
   onMeasureDrag?: (index: number, coord: LngLat) => void
-  /** click on a path segment → insert a vertex at `index` (between its endpoints) */
+  /** the «+» at a segment's midpoint → insert a vertex at `index` (between its endpoints) – the
+   *  only insert: a tap on the path is the next point (components/mapClick) */
   onMeasureInsert?: (index: number, coord: LngLat) => void
   /** double-click a vertex → delete it */
   onMeasureDelete?: (index: number) => void
@@ -133,7 +136,8 @@ export interface MapTacticalProps {
   draft: LngLat[]
   draftKind: 'line' | 'area' | null
   /** live editing of the in-progress draft (area/line tool), identical to the measure
-   *  path: drag a vertex, click a segment to insert, right-click a vertex to delete */
+   *  path: drag a vertex, its «+» to insert (a tap on the line is the next point), right-click a
+   *  vertex to delete */
   onDraftDrag?: (index: number, coord: LngLat) => void
   onDraftInsert?: (index: number, coord: LngLat) => void
   onDraftDelete?: (index: number) => void

@@ -41,6 +41,13 @@ vi.mock('./lib/auth', async (importOriginal) => {
   const values = { editor: valueOf('editor'), el: valueOf('el'), viewer: valueOf('viewer') }
   return { ...mod, useAuth: () => values[AUTH.role] }
 })
+// a GPS feed the test can fill (stable arrays, so a render does not see a «new» feed); empty =
+// the real hook's own answer
+const gps = vi.hoisted(() => ({ vehicles: [] as Entity[] }))
+vi.mock('./lib/useVehiclePositions', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('./lib/useVehiclePositions')>()
+  return { ...mod, useVehiclePositions: (enabled?: boolean) => { const r = mod.useVehiclePositions(enabled); return gps.vehicles.length ? { ...r, vehicles: gps.vehicles } : r } }
+})
 vi.mock('./lib/useSymbols', async (importOriginal) => ({ ...(await importOriginal<typeof import('./lib/useSymbols')>()), useSymbols: () => SYM }))
 vi.mock('./components/MapView', () => ({
   MapView: (p: Record<string, unknown>) => { rec.map.push(p); return <div data-testid="mapview" /> },
@@ -1107,5 +1114,29 @@ describe('(m) a read-only session writes nothing', () => {
     await openPlan('tafel')
     expect(lastBoard()?.onObjectSwitch).toBeUndefined()
     await settle(100)
+  })
+})
+
+// lead's Sol check of #888: the pull's own selection cleanup checked only the doc's entities and
+// dropped a selected GPS vehicle; usePruneSelection now owns the rule and keeps what the feed shows
+describe('(f) a pull keeps a selected GPS vehicle', () => {
+  it('the vehicle stays selected across a pull that changed something else', async () => {
+    const gpsTlf = { id: 'gps-tlf', kind: 'symbol', symbol: 'VKF Fahrzeug', coord: [7.62, 47.52], live: true, label: 'TLF' } as Entity
+    gps.vehicles = [gpsTlf]
+    try {
+      const m = meta()
+      const sync = new WorkspaceSync(m.id)
+      const { tree } = workspaceTree(m, { sync, workspace: { entities: [truck] } as unknown as Saved })
+      render(tree)
+      await settle(60); await settle(60)
+      act(() => { lastMap().onSelect(lastMap().entities.find((e) => e.id === 'gps-tlf')!) })
+      expect(lastMap().selectedId).toBe('gps-tlf')
+      // another device moved the placed truck
+      const merged = { entities: [{ ...truck, coord: [7.7, 47.6] }] } as unknown as Parameters<NonNullable<WorkspaceSync['onApplyMerged']>>[0]
+      act(() => { sync.onApplyMerged!(merged, 1) })
+      await settle(60)
+      expect(lastMap().entities.find((e) => e.id === truck.id)?.coord).toEqual([7.7, 47.6])
+      expect(lastMap().selectedId).toBe('gps-tlf')
+    } finally { gps.vehicles = [] }
   })
 })

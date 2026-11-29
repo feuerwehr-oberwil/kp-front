@@ -46,7 +46,9 @@ async function confirmListClose(incident: IncidentMeta, isSessionCurrent: () => 
       confirmLabel: abschluss.insideClose, cancelLabel: cancel, danger: true,
     } : {
       title: history.archiveConfirmTitle, message: history.archiveConfirmMsg, subject,
-      confirmLabel: history.archiveConfirmBtn, cancelLabel: cancel, danger: true,
+      // no Trupp inside: the plain confirm, focus on «Abschliessen» – an Abschluss can be reopened,
+      // so it does not wear the red of what nothing brings back (UX sweep 29.11.2026, commit.5)
+      confirmLabel: history.archiveConfirmBtn, cancelLabel: cancel,
     })
     const answer = await confirmDialog({
       title: abschluss.crewStatusUnknown, message: abschluss.crewStatusUnknownBody, subject,

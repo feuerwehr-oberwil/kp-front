@@ -14,6 +14,7 @@ import { appConfig } from './config/appConfig'
  *   (a) the keyboard: one window listener routes K/C/A/R, digits, 0, ⌘Z and ⌘D by surface; an
  *       open modal leaves every key alone; an alignment session swallows navigation.
  *   (k) Koordinaten is a tool like any other: arming one ends the other.
+ *   (m) Messen keeps its path through every way out until «Leeren».
  *   (b) the ONE timeline: a Karte commit and a plan step, taken back in order by ⌘Z — across a
  *       surface switch that unmounts the plan (its stacks live here, not in the Whiteboard).
  *   (d) the render budget: how many commits mount + idle cost, against a recorded baseline — a
@@ -192,6 +193,35 @@ describe('(k) Koordinaten is a tool like any other', () => {
     expect(picking()).toBe(true)
     expect(placing()).toBe(false)
     expect(lastMap().drawings.filter((d) => d.kind === 'area')).toHaveLength(1)
+  })
+})
+
+// UX sweep 29.11.2026 #10 (owner pick B): every way out of Messen keeps the measurement until
+// «Leeren» – the Plan's and the station viewer's rule too (usePlanMeasure, useKarteTools). The dock's
+// ✕ used to wipe it while Esc and another tool kept it.
+describe('(m) Messen keeps its path until «Leeren»', () => {
+  const points = () => (lastMap() as unknown as { measurePoints: unknown[] }).measurePoints
+  const measureTwo = () => {
+    const onMapClick = (lastMap() as unknown as { onMapClick: (c: [number, number]) => void }).onMapClick
+    act(() => { onMapClick([7.6, 47.5]) })
+    act(() => { onMapClick([7.601, 47.5]) })
+  }
+
+  it('the dock\'s ✕, Esc and another tool put Messen down; armed again the path is back', async () => {
+    await mount()
+    key('d')
+    measureTwo()
+    expect(points()).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.cancel }))
+    expect(points()).toHaveLength(0) // not on the map while Messen is down
+    key('d')
+    expect(points()).toHaveLength(2)
+    key('Escape')
+    key('l')
+    key('d')
+    expect(points()).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.clear }))
+    expect(points()).toHaveLength(0)
   })
 })
 

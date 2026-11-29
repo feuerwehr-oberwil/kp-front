@@ -438,13 +438,16 @@ export function useMapDrawing(deps: MapDrawingDeps) {
   const deleteDrawing = (id: string) => {
     if (tacticalLocked) return
     const target = drawings.find((d) => d.id === id)
+    // ⚠️ a drawing that is gone (↶ took it, another device removed it) is no removal: no row in
+    // the append-only Verlauf, no `draw.delete`, no empty ↶ step (lib/pruneSelection)
+    if (!target) return
     const resolvedTarget = resolvedDrawings.find((d) => d.id === id) ?? target
     // one patch per line, both ends in it — applied here and sent as ONE draw.edit (lib/lineAttachments · detachDrawings)
     const released = detachDrawings(drawings.filter((dr) => dr.id !== id), (_, ep, a, coords) => (a.target.kind !== 'line' || a.target.id !== id ? null
       : resolvedTarget?.coords[a.target.endpoint === 'start' ? 0 : resolvedTarget.coords.length - 1] ?? coords[ep === 'start' ? 0 : coords.length - 1]))
     // named like its creation row («Fläche gezeichnet» → «Fläche entfernt»), not the bare kind-blind
     // «Zeichnung entfernt» the record used to close on
-    const row = target ? fillTemplate(appConfig.copy.log.objectDeleted, { name: drawingLogName(target) }) : appConfig.copy.log.drawingDeleted
+    const row = fillTemplate(appConfig.copy.log.objectDeleted, { name: drawingLogName(target) })
     if (stepLabelRef) stepLabelRef.current = removedText(row, released.size)
     commit((d) => ({ ...d, drawings: d.drawings.filter((dr) => dr.id !== id).map((dr) => withDetach(dr, released)) }))
     emit('draw.delete', { id })
