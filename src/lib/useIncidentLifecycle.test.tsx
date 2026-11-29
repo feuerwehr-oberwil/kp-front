@@ -197,6 +197,15 @@ describe('useCloseReopen · archiveFromList', () => {
     const { result } = list(null)
     await result.current.archiveFromList(other)
     expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ title: appConfig.copy.history.archiveConfirmTitle }))
+    // an Abschluss can be reopened: no red card, the focus lands on «Abschliessen»
+    expect(confirmDialog.mock.calls[0][0].danger).toBeFalsy()
+  })
+
+  it('keeps the red card when Trupps are still inside', async () => {
+    getWorkspace.mockResolvedValue({ workspace: { trupps: [{ id: 't1', no: 1, name: 'A', status: 'aktiv', entryTime: '2026-11-17T03:00:00Z' }] } })
+    const { result } = list(null)
+    await result.current.archiveFromList(other)
+    expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ title: appConfig.copy.abschluss.insideTitle, danger: true }))
   })
 
   it.each([[], { trupps: 'unreadable' }])('treats a malformed roster as unknown', async (workspace) => {
