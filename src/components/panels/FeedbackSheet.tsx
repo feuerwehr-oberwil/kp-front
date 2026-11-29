@@ -161,7 +161,7 @@ export function FeedbackSheet({ trouble, onClose }: {
             ready to write. */}
         <textarea
           ref={messageRef}
-          className="fb-input"
+          className="ip-textarea fb-input"
           rows={5}
           value={message}
           maxLength={MAX_MESSAGE}

@@ -187,7 +187,7 @@ function ViewsPopover({ api, readOnly, coordsOn, onToggleCoords, onClose, dockRe
             {/* Return commits and puts the keys down, Esc KEEPS what was typed and leaves the field
                 (owner, 17.11.2026 – like tapping away; a typo is fixed with ↶) */}
             <input
-              className={s.input} autoFocus defaultValue={v.name} aria-label={cp.rename} enterKeyHint="done"
+              className={cx('ip-input', s.input)} autoFocus defaultValue={v.name} aria-label={cp.rename} enterKeyHint="done"
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }}
               onBlur={(e) => commitRename(v.id, e.currentTarget.value)}
             />

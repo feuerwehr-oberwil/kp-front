@@ -1052,8 +1052,9 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
 /* a link holder's name, once: the question over the field, «Folgen» beside the field */
 .present-ask { display: flex; align-items: flex-end; gap: var(--sp-2); min-width: 0; padding: var(--sp-1) 0; }
 .present-ask-field { flex: 1 1 auto; gap: var(--sp-1); }
-.present-name { width: 220px; max-width: 100%; height: var(--tap); padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-xs);
-  background: var(--surface); color: var(--ink); font: var(--fw-regular) var(--fs-3) var(--body); }
+/* the name field is THE typed field (`.ip-input`, 13-incident); this only sizes it, and
+   `.present-ask` outranks `.ip-input`'s full width, which loads later */
+.present-ask .present-name { width: 220px; max-width: 100%; }
 /* the follow chip a panned follower's pill turns into: one tap jumps back. The floating glass of
    every map chip with the presenter's red as its edge and words (owner pick 09.11.2026, mock
    nov09-folgen-button C): quiet over a full Lage, never a second alarm-red slab beside the fire.

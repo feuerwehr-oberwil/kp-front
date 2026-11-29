@@ -133,9 +133,8 @@
 }
 .ap-row-edit .i { width: 16px; height: 16px; }
 .ap-row-editing { cursor: default; }
-.ap-row-input { flex: 1; min-width: 0; border: 1px solid var(--glass-edge); border-radius: var(--r-sm); background: var(--surface);
-  padding: var(--sp-2) var(--sp-3); font: inherit; font-size: var(--fs-2); color: var(--ink); }
-.ap-row-input:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+/* a row's rename field is THE typed field (`.ip-input`, 13-incident); this only lets it take the row */
+.ap-row-input { flex: 1; min-width: 0; }
 /* Abbrechen · Speichern under the transcript field: THE button, secondary + primary (<Button>,
    08.10.2026 — they were two framed 12.5px words at ~30px). The two ways INTO the field are icon
    buttons up in the row itself (.jr-jump in 17-rapport.css). */
