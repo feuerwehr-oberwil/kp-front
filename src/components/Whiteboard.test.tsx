@@ -621,6 +621,74 @@ describe('the Plan rail and its drafts', () => {
     expect(onOld.mock.calls[onOld.mock.calls.length - 1]?.[0].map((a: BoardAnno) => a.kind)).toEqual(['area'])
   })
 
+  // Sol review r2 (base had it too): on the selection-only Umrisse the tool reads `pan` in the very
+  // render of the switch, so the tool-change release ran on the draft the document cleanup had just
+  // saved – and asked, offering to save it a second time, onto Umrisse
+  it('a switch to the Umrisse saves the open drawing once, on its own sheet, and asks nothing', async () => {
+    const onOld = vi.fn(), onNew = vi.fn()
+    const board = (activeId: string, onChange: typeof onOld) => <Whiteboard
+      plans={[tafel, umrisse]} activeId={activeId} annos={[]} onChange={onChange}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('tafel', onOld))
+    drawAreaDraft(container)
+    rerender(board('osm', onNew))
+    await act(async () => {})
+    expect(ui.confirms).toHaveLength(0)
+    expect(onNew).not.toHaveBeenCalled()
+    expect(onOld.mock.calls[onOld.mock.calls.length - 1]?.[0].map((a: BoardAnno) => a.kind)).toEqual(['area'])
+  })
+
+  // UX sweep 29.11.2026 #14: Modul 1 → Modul 2 kept a Notiz / Linie / Trupp armed, so the next tap
+  // to look placed one on the other sheet; a sheet switch now puts every tool down, as a surface
+  // switch always did – after the open drawing settled on its own sheet (the case above)
+  it('a sheet switch puts the armed tool down', () => {
+    const other: PlanDocument = { ...tafel, id: 'tafel2', title: 'Zweites Blatt' }
+    const board = (activeId: string) => <Whiteboard
+      plans={[tafel, other]} activeId={activeId} annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    for (const tool of ['Notiz', 'Linie', 'Trupp']) {
+      const { container, rerender, unmount } = render(board('tafel'))
+      fireEvent.click(screen.getByRole('button', { name: tool }))
+      expect(container.querySelector('.wb-ink'), `${tool} armed`).not.toBeNull()
+      rerender(board('tafel2'))
+      expect(container.querySelector('.wb-ink'), `${tool} put down`).toBeNull()
+      unmount()
+    }
+  })
+
+  // lead's Sol check of #891: another Einsatzobjekt's Modul 1 keeps the slot id – the tool stayed
+  // armed over the new drawing
+  it('a switch to another object\'s sheet in the same slot puts the armed tool down too', () => {
+    const board = (georefKey: string, imageUrl = tafel.imageUrl) => <Whiteboard
+      plans={[{ ...tafel, georefKey, imageUrl }]} activeId="tafel" annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('object:A:plan:tafel'))
+    fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    // …but the incident's binding arriving for the SAME sheet is no switch (Sol re-check)
+    rerender(board('incident:e1:object:A:plan:tafel'))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    rerender(board('object:B:plan:tafel'))
+    expect(container.querySelector('.wb-ink')).toBeNull()
+  })
+
+  // lead's check of #891: the binding arriving can pin ANOTHER PDF revision than the one on
+  // screen – same sheet key, another drawing: the armed tool must not carry over
+  it('a binding that pins another PDF revision of the same sheet puts the armed tool down', () => {
+    const board = (georefKey: string, imageUrl: string) => <Whiteboard
+      plans={[{ ...tafel, georefKey, imageUrl }]} activeId="tafel" annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('object:A:plan:tafel', '/plans/a-v1.pdf'))
+    fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    rerender(board('incident:e1:object:A:plan:tafel', '/plans/a-v2.pdf'))
+    expect(container.querySelector('.wb-ink')).toBeNull()
+  })
+
   it('Escape is a leave like any other — it asks too', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)

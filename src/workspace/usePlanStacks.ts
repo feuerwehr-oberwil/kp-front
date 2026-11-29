@@ -3,13 +3,14 @@
 // ↶ reaches a plan the operator has since left. One plan gesture is one step on whichever stack
 // owns what it touched (lib/planStepLink): opened by `rememberPlanStep`, captioned by
 // `onPlanStepLabel`, closed by `endPlanStep`. Also the handles the Whiteboard reports up — its open
-// history, view memory, fit and keys — for the top bar and the keyboard layer. Split out of
+// history, view and Messen memory, fit and keys — for the top bar and the keyboard layer. Split out of
 // IncidentWorkspace (A.3, 25.10.2026) verbatim; the stacks live here and not in the Whiteboard,
 // which is mounted only while the Plan is on screen.
 
 import { useRef, useState, type RefObject } from 'react'
 import { planStackTouches, type BoardHistory } from '../components/useBoardDoc'
 import type { BoardViews } from '../components/useBoardView'
+import { planMeasureMemory } from '../components/usePlanMeasure'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { createPlanStepLink, type PlanStepLink } from '../lib/planStepLink'
@@ -146,6 +147,9 @@ export function usePlanStacks({
   // per Einsatz and dies with it, and nothing here is written to the synced workspace — where a
   // viewer stands on a plan is private to their device. A REF, so a pan re-renders only the board.
   const planViews = useRef<BoardViews>({})
+  // …and Messen's paths per plan: a measurement stays until «Leeren», a trip to the Karte included
+  // (usePlanMeasure · PlanMeasures). Private to this device like the views.
+  const [planMeasures] = useState(planMeasureMemory)
   // the Plan exposes its fit-to-view here so the phone top bar can offer Fit (the plan's
   // equivalent of the map's locate) instead of a floating zoom cluster on a small screen.
   const planFit = useRef<(() => void) | null>(null)
@@ -158,5 +162,5 @@ export function usePlanStacks({
   /** the Whiteboard's gesture ended: the plan step closes, and the store's with it */
   const endPlanStep = () => { planStepLinkRef.current?.closed(); endSheetStep() }
 
-  return { planHist, planHistory, setPlanHistory, rememberPlanStep, onPlanStepLabel, endPlanStep, planViews, planFit, planKeys }
+  return { planHist, planHistory, setPlanHistory, rememberPlanStep, onPlanStepLabel, endPlanStep, planViews, planMeasures, planFit, planKeys }
 }

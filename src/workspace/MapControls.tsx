@@ -135,7 +135,7 @@ export function MapControls({
               its right (THE `.ip-x`, 44px pad) is the same exit in both states — the mode used to
               be leavable only from the compass menu, two taps away, while it swallowed every map
               tap (02.09.). Its instruction is the readout's own last line, at the map's foot where
-              Messen's stands (MeasurePanel · MapHint). Never under Messen any more: Koordinaten
+              Messen's stands (DockInfo · MapHelpCard). Never under Messen any more: Koordinaten
               is a tool, so the two are never on together (IncidentWorkspace · coord). */}
           {/* The Karte's bottom-left chip row — the same place and recipe as the plan's
               (Whiteboard · .wb-botleft), so Lage and Plan say it in one spot: the Gebäude chip and

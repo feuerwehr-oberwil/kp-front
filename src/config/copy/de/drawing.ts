@@ -6,7 +6,6 @@ export const drawingCopy = {
   measure: {
     modeLine: 'Strecke',
     modeArea: 'Fläche',
-    clear: 'Zurücksetzen',
     // the + in the middle of every segment — the same label on Karte and Plan, because it is
     // the same gesture
     insertPoint: 'Punkt einfügen',
@@ -49,8 +48,6 @@ export const drawingCopy = {
     // Das Gegenstück für die Fläche: der gemessene Umriss wird zur gezeichneten Fläche,
     // statt ihn ein zweites Mal von Hand nachzuziehen.
     adoptArea: 'Als Fläche übernehmen',
-    // «Zurücksetzen» as the dock tile's word (ToolDock · short): the app's ✕-clear word, it fits a tile
-    clearShort: 'Leeren',
   },
   // Wassertransport (components/WaterRelay): Druck entlang einer Schlauchleitung und wo die
   // Pumpen hinkommen – in Messen › Strecke und in der Leitung. ⚠️ Kurz halten (Besitzer,

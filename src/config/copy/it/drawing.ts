@@ -10,7 +10,6 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
   measure: {
     modeLine: 'Distanza',
     modeArea: 'Superficie',
-    clear: 'Reimposta',
     insertPoint: 'Inserisci punto',
     extendLine: 'Prolungare la linea',
     deleteNode: 'Tenere premuto rimuove il punto',
@@ -34,7 +33,6 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
     hintArea: 'Almeno 3 punti per l’area',
     adoptLine: 'Riprendi come linea',
     adoptArea: 'Riprendi come superficie',
-    clearShort: 'Svuota',
   },
   relay: {
     title: 'Trasporto d’acqua',
