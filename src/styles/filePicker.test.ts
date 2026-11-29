@@ -49,7 +49,10 @@ function hidesByStyle(style: ReturnType<typeof valueOf> | undefined): boolean {
 /** every `<input type="file" …>` in the app's modules, with its attributes' values and whether it
  *  is the direct child of a `<label>` */
 function fileInputs(sources = globSync('src/**/*.tsx').filter(p => !p.endsWith('.test.tsx') && !basename(p).startsWith('.x-'))
-  .map(f => ({ f, text: readFileSync(f, 'utf8') }))) {
+  .map(f => ({ f, text: readFileSync(f, 'utf8') }))
+  // parse only what can hold a file input: the parser over all of src/ took 5+ s on a loaded CI box.
+  // `type` written as a variable was never read (valueOf returns the expression), so nothing is lost.
+  .filter(({ text }) => text.includes('<input') && /['"`]file['"`]/.test(text))) {
   const found: { at: string; attrs: Map<string, ReturnType<typeof valueOf>>; inLabel: boolean }[] = []
   for (const { f, text } of sources) {
     const src = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
