@@ -212,11 +212,17 @@
 /* the note's content field — full width, its own label above (not a right-aligned .field row):
    a sentence needs the whole panel, not the value column */
 .ctx-note-text { padding: 12px 0; border-bottom: 1px solid var(--border-soft); }
-.ctx-note-input { display: block; width: 100%; resize: vertical; min-height: 76px;
+/* THE panel text field – a note's content here and the symbol's «Notizen» (`.ctx-notes-input`,
+   below): the panel's recessed grey (`--fill-soft`, like `.kv-val` and `.de-input`) behind ONE
+   --border edge, 14/500 at 1.45 (16 under a finger, 20-touch-floors). */
+.ctx-note-input, .ctx-notes-input { display: block; width: 100%; box-sizing: border-box; resize: vertical;
   font: var(--fw-medium) var(--fs-2)/1.45 var(--body); color: var(--ink); background: var(--fill-soft);
-  border: 1px solid var(--border-soft); border-radius: var(--r-ctl); padding: 8px 12px; }
+  border: 1px solid var(--border); border-radius: var(--r-ctl); padding: 8px 12px; }
+.ctx-note-input { min-height: 76px; }
+.ctx-notes-input { min-height: 64px; }
+.ctx-notes-input::placeholder { color: var(--ink-faint); }
 /* focus: the one field focus (--focus-*, 28.09.2026), not a solid blue edge of its own */
-.ctx-note-input:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); background: var(--surface); }
+.ctx-note-input:focus, .ctx-notes-input:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); background: var(--surface); }
 /* seven swatches (default note ink + the six drawing colours) have to sit on ONE line next to
    their label — at the full 30px they wrapped a single lonely circle onto a second row. They
    spread over the column like the drawing panel's (27B, 08-toasts · «ONE control height»): up to
@@ -281,31 +287,40 @@
 .kv-dup-hint { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 0 0 8px;
   border-bottom: 1px solid var(--border-soft); font-size: var(--fs-1); line-height: 1.35; color: var(--red-strong); }
 .kv-dup-hint .i { width: 13px; height: 13px; flex: none; margin-top: 1px; }
-/* shared custom dropdown (Combo) — styled like the Atemschutz Trupp picker, no native chrome */
+/* ── THE pick field ───────────────────────────────────────────────────────────────────────
+   A field you tap to pick from a list: Combo and PersonField (both ComboMenu) and the Linien-
+   Editor's Menu triggers (DrawEditor · Inhalt, Schlauch, Trupp). ONE structure: the value
+   (`.combo-pick-name`) from the 12px inset, and ONE end slot, a --tap square at the right
+   edge, holding the ▾ (`.combo-chev`) – or, once a clearable field holds a value, THE field ✕
+   (13-incident · `.ci-clear`, a sibling of the button inside `.combo`) in its place, where a
+   ClearableInput's ✕ stands. The box and type are THE typed field's (13-incident · `.ip-input`:
+   white, --glass-edge, 16/500, --tap); in a map panel (`.ctx`, and the panel row `.field` of the
+   Messung's Wassertransport) it wears the panel's recessed grey and the panel's 14px value type,
+   and its text runs on to 5px before the ▾ glyph while no ✕ stands in the slot (34px – the room the
+   inline ▾ of main's Linien-Editor trigger left; a 360px panel's value column is narrow). While its
+   list is up it is OPEN: THE open look, the blue wash and --blue-strong ink (13-incident ·
+   `:is(.head-tile, .ip-btn)[data-popup-open]`; docs/ui-conventions.md · Small roles (6)). */
 .combo { position: relative; flex: 1; min-width: 0; }
-.combo-pick { width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 8px; text-align: left;
-  border: 1px solid var(--border); border-radius: var(--r-sm); padding: 8px 32px 8px 12px; background: var(--fill-soft);
-  font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); cursor: pointer; min-height: var(--tap); }
+.combo-pick { position: relative; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 8px; text-align: left;
+  min-height: var(--tap); padding: 8px var(--tap) 8px 12px; border: 1px solid var(--glass-edge); border-radius: var(--r-ctl);
+  background: var(--surface); font: var(--fw-medium) var(--fs-3) var(--body); color: var(--ink); cursor: pointer; }
+:is(.ctx, .field) .combo-pick { background: var(--fill-soft); border-color: var(--border); font-size: var(--fs-2);
+  padding-right: calc(var(--tap) - var(--sp-2) - 2px); }
+:is(.ctx, .field) .combo:has(> .ci-clear) .combo-pick { padding-right: var(--tap); }
 @media (hover: hover) {
   .combo-pick:hover { border-color: var(--ink-faint); }
 }
 .combo-pick:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
+.combo-pick:is([aria-expanded='true'], [data-popup-open]) { background: var(--sel-wash); color: var(--blue-strong); }
 .combo-pick.empty .combo-pick-name { color: var(--ink-faint); }
-/* ⚠️ With a ✕ standing next to the chevron, 30px of right padding runs the value straight
-   under the clear icon («SCHWARZPULVER, gekörnt ode✕…», Feldtest 08.09.) — the name must
-   stop where the two controls begin: the clear's 44px target stands 20px in, so 64. */
-.combo:has(.combo-clear) .combo-pick { padding-right: 64px; }
-.combo-pick-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.combo-chev { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; color: var(--ink-faint); pointer-events: none; }
-.combo-chev .i { width: 15px; height: 15px; }
-/* ≥44px hit area (icon stays small visually) — a fat-fingered clear beats an unreachable one */
-.combo-clear { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); display: grid; place-items: center;
-  width: 44px; height: 44px; border: none; background: transparent; color: var(--ink-faint); cursor: pointer; border-radius: var(--r-sm); }
-@media (hover: hover) {
-  .combo-clear:hover { background: var(--surface); color: var(--ink); }
-}
-.combo-clear:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.combo-clear .i { width: 13px; height: 13px; }
+/* the value is the field's ink (two classes: a panel row's `.field span` would dim it) */
+.combo-pick .combo-pick-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+/* the end slot: a --tap square less the button's two edge pixels, so the ▾ centres on the same
+   line as the ✕ that takes its place (that one is placed against the 44px `.combo`) */
+.combo-pick .combo-chev { position: absolute; right: 0; top: 0; bottom: 0; width: calc(var(--tap) - 2px); display: grid; place-items: center;
+  color: var(--ink-faint); pointer-events: none; }
+.combo-pick:is([aria-expanded='true'], [data-popup-open]) :is(.combo-chev, .combo-pick-name) { color: inherit; }
+.combo-chev .i { width: 16px; height: 16px; }
 /* a menu hugs its rows: even --bar-pad, and the corner is the rows' plus that gap (01-tokens · «ONE corner»).
    `--menu-pad` is the ONE number the sticky search row is offset by (ComboMenu.module.css · .searchRow). */
 .combo-menu { --menu-pad: var(--bar-pad); position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 6; margin: 0; padding: var(--menu-pad); list-style: none;
@@ -511,11 +526,7 @@
 
 /* general free-text notes */
 .ctx-notes { display: flex; flex-direction: column; }
-.ctx-notes-input { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; border: 1px solid var(--border);
-  border-radius: var(--r-ctl); padding: 8px 12px; font-family: var(--body); font-size: var(--fs-2); color: var(--ink);
-  background: var(--fill-soft); }
-.ctx-notes-input::placeholder { color: var(--ink-faint); }
-.ctx-notes-input:focus { outline: none; background: var(--surface); border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+/* (its field is the panel text field above, `.ctx-note-input`) */
 /* compact per-symbol caption override, tucked above the Zentrieren/Entfernen row — small and
    low-emphasis since field values matter first; visibility is a rare tweak (a tiny inline seg). */
 /* ⚠️ Beschriftung stays at the BOTTOM, below the actions, and reads as what it is: a display

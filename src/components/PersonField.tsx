@@ -10,7 +10,8 @@ import s from './Atemschutz.module.css'
 
 export type Slot = { name: string; personId?: string }
 
-/** The Atemschutz/Rapport skin — 15px type on --surface, `.combo*` in Atemschutz.module.css. */
+/** The Atemschutz/Rapport LIST skin — `.combo*` in Atemschutz.module.css (the field itself is THE
+ *  pick field, global `.combo-pick` in 06-contextpanel.css, shared with Combo). */
 const CLASSES: ComboMenuClasses = {
   menu: s.comboMenu, menuPortal: s.comboMenuPortal,
   opt: s.comboOpt,
@@ -139,19 +140,21 @@ export function PersonField({
         <span>{label}</span>
       )}
       <MaybeRow trailing={trailing}>
-      <div className={s.combo} ref={rootRef}>
+      {/* THE pick field (06-contextpanel · `.combo-pick`, shared with Combo): the ▾ while empty,
+          THE field ✕ (13-incident · `.ci-clear`) in the same end slot once a name is set */}
+      <div className="combo" ref={rootRef}>
         <button
           ref={pickRef}
-          type="button" className={cx(s.comboPick, !value.name && s.comboPickEmpty)}
+          type="button" className={cx('combo-pick', !value.name && 'empty')}
           aria-haspopup="listbox" aria-expanded={combo.open}
           onClick={combo.toggle}
         >
-          <span className={s.comboPickName}>{value.name || placeholder}</span>
+          <span className="combo-pick-name">{value.name || placeholder}</span>
+          {!value.name && <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>}
         </button>
-        {!value.name && <span className={s.comboChev} aria-hidden><Icon id="chevron-down" className="chev" /></span>}
         {value.name && (
           <button
-            type="button" className={s.comboClear} title={az.clearName} aria-label={az.clearName}
+            type="button" className="ci-clear" title={az.clearName} aria-label={az.clearName}
             onMouseDown={(e) => e.preventDefault()}
             onClick={clear}
           ><Icon id="close" /></button>

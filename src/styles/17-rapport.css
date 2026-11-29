@@ -70,7 +70,6 @@
    wear this same key – one row-key voice down the form (hill climb r27, Opus 4). */
 .report-meta-readout dt, .rz-count > span { margin: 0; font: var(--field-label); color: var(--ink-faint); overflow-wrap: anywhere; }
 .report-meta-readout dd, .rp-readout { margin: 0; font-size: var(--fs-2); line-height: var(--lh-2); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
-.report-preflight-body :is(.ip-field input, .ip-input, .ip-textarea) { font-weight: var(--fw-regular); }
 .report-meta-empty { color: var(--ink-faint); }
 /* …and a REQUIRED dispatch fact that is missing (ReportPreflight · MissingFact, owner C1
    05.11.2026): the head's «4 offen» ink (`--amber-strong`, 13-incident · .head-tile.amber) at the
