@@ -145,8 +145,9 @@ export function ConfirmCard({ open, title, message, items, note, noteLead, subje
           {/* ⚠️ Only the BODY scrolls (UI sweep 29.11.2026): «Trupps noch drin» on a phone is taller
               than the screen, and with the whole card scrolling the focus on the safe answer at its
               foot scrolled the question itself out of view. The title stands above, the answers
-              below; the focus lands on an answer that is already in view. */}
-          <div className="confirm-body">
+              below; the focus lands on an answer that is already in view. A Tab stop of its own: the
+              answers stand outside it, so the arrow keys of a tablet's keyboard reach it only here. */}
+          <div className="confirm-body" tabIndex={0}>
             {/* An empty message renders NOTHING, not an empty paragraph with its own margin: some
                 confirms are a title and two buttons («Stationsdrucker offline» — the title already
                 is the whole statement, and the paragraph under it was an explanation nobody needed

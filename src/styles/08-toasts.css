@@ -557,6 +557,8 @@
    own block context: its last line's margin stays inside it, the gap to the answers as before. */
 .confirm-body { flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
   margin-inline: calc(-1 * var(--sp-5)); padding-inline: var(--sp-5); }
+/* its focus ring inside its own edge: outside it, the card's overflow would cut it off */
+.confirm-body:focus-visible { outline-offset: -2px; }
 .confirm-msg { margin: 0 0 var(--sp-3); font: var(--fw-medium) var(--fs-2)/1.45 var(--body); color: var(--ink-dim); }
 /* The open points, as a list. «Noch offen: Zeiten, Mittel, Einsatzleiter, Kurzbericht,
    Rückmeldung ELZ. Trotzdem abschliessen? …» was one paragraph — and the half of it somebody
