@@ -7,7 +7,7 @@
 // docs/sync-and-offline.md.
 
 import type { AppMenuAlarms, FoldedMenuRow } from './components/panels/AppMenuRows'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import './app.css'
 import { IconSprite } from './lib/icons'
@@ -305,7 +305,13 @@ interface WorkspaceProps {
 }
 
 
-export function IncidentWorkspace({
+/** One open Einsatz. `memo` (perf sweep 2, 29.11.2026): App renders for much it does not show –
+ *  the list watch after every save above all – so App hands it steady functions and kept values
+ *  (App · workspaceDoors / useKept), and a render of App renders none of this.
+ *  (A declaration wrapped below, not `memo(function …)`: the react-hooks lint reads it as before.) */
+export const IncidentWorkspace = memo(IncidentWorkspaceView)
+
+function IncidentWorkspaceView({
   incidentMeta, incidents, workspace, sync, forceReadOnly, tabLockLost: tabLockAnswerLost, tabLockHeldAtOpen = false, onTakeOverTab, onCompleteRapport, abschlussRef,
   onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
   covered = false, onUncover, needsReview, onReviewDone, reviewedLocallyAt, onEditMeta, lifecycleElsewhere, openCover, onOpenCoverDone,
