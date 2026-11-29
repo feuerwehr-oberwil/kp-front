@@ -249,7 +249,7 @@
 .sheet { max-width: 460px; }
 .field { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 /* Sora — a label, not a figure (see Anwesenheit.module.css · .sheetLabel) */
-.fieldLabel { font: var(--field-label); color: var(--ink-dim); } /* the one field label (28.09.2026; was an uppercase eyebrow) */
+.fieldLabel { composes: field-label from global; } /* THE field label (13-incident · .field-label) */
 .text {
   min-height: var(--tap); padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r-sm);
   background: var(--surface); color: var(--ink); font: var(--fw-medium) var(--fs-3) var(--body);

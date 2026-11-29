@@ -12,7 +12,8 @@
  *   buttons support click-only assistive activation without doubling pointer taps.
  * - ONE picker: every clock entry opens `WheelPopover` – no per-surface ± time stepper, no native
  *   `datetime-local`, never day/month/year wheels. Its «Jetzt» and every inline «Jetzt» here stamp
- *   the deployment's clock (`lib/serverClock · serverNow`, 12.11.2026).
+ *   the deployment's clock (`lib/serverClock · serverNow`, 12.11.2026). The inline «Jetzt» beside a
+ *   field is THE button (`<Button>`), like the picker's own Leeren · Jetzt · OK.
  * - ONE date+time control: `DateTimeField` (ISO in/out). EVERY time of the Rapport and its twins
  *   is one (owner, 12.11.2026 – docs/rapport.md › Times): the Zeiten grid, Einsatzende,
  *   Rückmeldung ELZ, the QR-Erfassung's fields, the Anwesenheit's von/bis (`TimeBlockSheet`, which
@@ -33,6 +34,7 @@
 
 import { useRef, useState } from 'react'
 import { WheelPopover, type WheelValue } from './WheelPicker'
+import { Button } from './Button'
 import { FIELD_CLOCK_EMPTY, FIELD_DAY_EMPTY, FIELD_WHEN_EMPTY, fieldDay, hhmm, pad2, wallInstant } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import { serverNow } from '../lib/serverClock'
@@ -117,7 +119,7 @@ export function TimeField({ value, valueDay, onCommit, disabled, ariaLabel, nowL
         {token ? <TokenFace token={token} /> : (value || placeholder || '--:--')}
       </button>
       {nowLabel && (
-        <button type="button" className="timefield-now" disabled={disabled} onClick={stampNow}>{nowLabel}</button>
+        <Button disabled={disabled} onClick={stampNow}>{nowLabel}</Button>
       )}
       {open && btnRef.current && (
         <WheelPopover
@@ -246,8 +248,7 @@ export function DateTimeField({ value, onCommit, disabled, ariaLabel, className,
         {token ? <TokenFace token={token} /> : <When iso={valid ? value : null} refYear={year} stacked={stacked} />}
       </button>
       {nowLabel && (
-        <button type="button" className="timefield-now" disabled={disabled}
-          onClick={() => onCommit(new Date(serverNow()).toISOString())}>{nowLabel}</button>
+        <Button disabled={disabled} onClick={() => onCommit(new Date(serverNow()).toISOString())}>{nowLabel}</Button>
       )}
       {at && btnRef.current && (
         <WheelPopover

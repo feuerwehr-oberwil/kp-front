@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CUSTOM_MEDIA, NOT_PHONE_QUERY, PHONE_LANDSCAPE_QUERY, PHONE_QUERY, TABLET_QUERY, resolveCustomMedia } from './breakpoints'
+import { CUSTOM_MEDIA, NARROW_PHONE_QUERY, NOT_PHONE_QUERY, PHONE_LANDSCAPE_QUERY, PHONE_QUERY, TABLET_QUERY, resolveCustomMedia } from './breakpoints'
 import { PHONE_QUERY as HOOK_PHONE_QUERY } from './useIsPhone'
 
 const cssFiles = globSync('src/**/*.css', { cwd: process.cwd() })
@@ -50,10 +50,10 @@ describe('custom media (lib/breakpoints)', () => {
       if (composed.has(f)) continue
       for (const p of preludes(read(f))) {
         if (p.includes('(max-height: 520px)') || BARE_PHONE_WIDTH.test(p) || p.includes(NOT_PHONE_QUERY)
-          || p.includes(TABLET_QUERY)) copies.push(`${f}: @media ${p}`)
+          || p.includes(TABLET_QUERY) || p.includes(NARROW_PHONE_QUERY)) copies.push(`${f}: @media ${p}`)
       }
     }
-    expect(copies, 'write @media (--phone) / (--phone-landscape) / (--not-phone) / (--tablet) — lib/breakpoints').toEqual([])
+    expect(copies, 'write @media (--phone) / (--phone-landscape) / (--not-phone) / (--tablet) / (--narrow-phone) — lib/breakpoints').toEqual([])
   })
 
   // …except a composed file: it keeps the literal query, and it has to be the phone's verbatim

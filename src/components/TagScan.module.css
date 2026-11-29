@@ -19,9 +19,10 @@
   width: max-content; max-width: calc(100% - 32px); margin: 0; text-align: center;
   padding: var(--sp-2) var(--float-pad-x); border-radius: var(--r-sm);
   background: var(--float-bg); backdrop-filter: var(--float-blur); box-shadow: var(--float-edge);
-  font: var(--fw-medium) var(--fs-2)/1.35 var(--body); color: var(--ink);
+  font: var(--msg-text); color: var(--ink);
 }
-/* the aiming hint is the quieter of the two: one line on a phone, it sits over the picture */
+/* the aiming hint is the quieter of the two: one line on a phone, it sits over the picture. It
+   keeps 12.5px of the message text (280px); at 14px it measures 315 and wraps on a 360–375 phone */
 .hint { bottom: var(--sp-3); pointer-events: none; font-size: var(--fs-1); }
 .state { top: 50%; translate: 0 -50%; }
 

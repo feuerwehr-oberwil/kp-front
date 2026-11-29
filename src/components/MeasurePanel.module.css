@@ -89,7 +89,8 @@
 .mp-wide { width: 360px; }
 .mp-wider { width: min(880px, calc(100vw - 32px)); }
 .mp-tall { max-height: min(78dvh, calc(100dvh - 160px)); overflow-y: auto; overscroll-behavior: contain; }
-.mp-v.pump { color: color-mix(in srgb, var(--red) 55%, var(--amber)); }
+/* the pump count in the strong tiers' mix: 6.3:1 by day (the plain hues' mix was 3.5) */
+.mp-v.pump { color: color-mix(in srgb, var(--red-strong) 55%, var(--amber-strong)); }
 /* Plan-only: start/redo scale calibration straight from the panel */
 .mp-cal-btn { align-self: stretch; }
 /* …and its counterpart on a sheet whose metres come from the Kartenverknüpfung: the same slot,

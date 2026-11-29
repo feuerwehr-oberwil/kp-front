@@ -54,7 +54,7 @@
 .adm-setup-acts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .adm-setup-acts > .btn { flex: none; padding: 6px 10px; }
 @media (pointer: fine) {
-  .adm-setup-acts > .btn { min-height: 34px; font-size: 12px; }
+  .adm-setup-acts > .btn { min-height: 34px; font-size: var(--fs-1); } /* a small button: --fs-1, the tap floor (admin.css role map) */
 }
 /* the row's own «dorthin», quiet: the page it opens is the answer, the button is only the door */
 .adm-setup-open { border-color: transparent; background: none; color: var(--ink-dim); }

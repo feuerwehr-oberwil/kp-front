@@ -52,7 +52,7 @@
 .mp-addr { position: absolute; left: 50%; top: calc(50% + 18px); transform: translateX(-50%); z-index: 2; pointer-events: none;
   width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; text-align: center;
   padding: var(--sp-2) var(--float-pad-x); border-radius: var(--r-sm); background: var(--float-bg); backdrop-filter: var(--float-blur);
-  box-shadow: var(--float-edge); font: var(--fw-medium) var(--fs-2)/1.35 var(--body); color: var(--ink); }
+  box-shadow: var(--float-edge); font: var(--msg-text); color: var(--ink); }
 .mp-addr.is-looking { color: var(--ink-dim); }
 /* one action: the 52px primary, a thumb's width on a phone, not a whole tablet's */
 .mp-act { display: flex; justify-content: center; flex: none; padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom));

@@ -4,7 +4,7 @@
     "@typescript-eslint/no-explicit-any": 3,
     "@typescript-eslint/no-non-null-assertion": 318,
     "kp/disable-reason": 100,
-    "kp/no-raw-effect": 560,
+    "kp/no-raw-effect": 559,
     "kp/no-raw-timer": 153,
     "react-hooks/exhaustive-deps": 19,
     "react-hooks/immutability": 20,

@@ -404,12 +404,11 @@
    (lib/ui · ToastRow). An instruction that stays while its mode is on has neither.
    `touch-action: pan-y` hands horizontal movement to the pill's own pointer handlers (lib/ui ·
    ToastRow) while leaving vertical panning of the stack to the browser. */
-/* THE message text: 14/700 ink like a Meldeleiste row's `.ml-title`, on every line the message
-   surface carries – the toast, the present-hint, the hold-tip, the GPS sentence (10-journal ·
-   .tb-gps-hint), the Gebäude pick's bar (OsmOutline) and a Karte tool card's hint (Karte ·
-   .toolHint). Four of them were 14/500 until the UI sweep of 29.11.2026. A form's hint under a
-   field is NOT a message: it keeps the hint voice (`.ip-hint`). */
-:root { --msg-text: var(--fw-bold) var(--fs-2)/1.35 var(--body); }
+/* THE message text is `--msg-text` (01-tokens, 14/700): the toast, the present-hint, the hold-tip,
+   the GPS sentence (10-journal · .tb-gps-hint), the Gebäude pick's bar (OsmOutline), a Karte tool
+   card's hint (Karte · .toolHint), a tool's tip (DockInfo · .wb-dock-tip), the «in der Nähe»
+   banner (09-whiteboard), the map pick's address (14-intake · .mp-addr) and the tag scan's lines
+   (TagScan · .hint/.state) wear it. They were 14/500 until the UI sweep of 29.11.2026. */
 /* …and its INSIDE is a Meldeleiste row's (S3 rework, 21.10.2026): the row's 16px lead and 8px
    tail, its 12px gap, 14/700 like `.ml-title`, an 18px glyph in `.ml-ic`'s column and the same
    44px ✕ with the house 18px cross. Stacked under the strip the two now line up glyph for glyph,
@@ -589,12 +588,13 @@
    grows to hold it, so the 44px is a floor, not the height */
 .confirm-list-sub { display: block; margin: 2px 0 0; font: var(--fw-medium) var(--fs-1)/1.35 var(--body); color: var(--ink-dim); }
 .confirm-list-btn:has(.confirm-list-sub) { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
-.confirm-list-done { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green); }
+.confirm-list-done { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green-strong); }
 /* …and the consequence AFTER them, where it reads as the answer to the list rather than as
-   more of the same sentence */
-.confirm-note { margin: 0 0 var(--sp-4); font: var(--fw-medium) var(--fs-1)/1.45 var(--body); color: var(--ink-faint); }
-/* the one consequence that must be read: its own line above the note, in ink (FLOW.5) */
-.confirm-note-lead { margin-bottom: var(--sp-2); color: var(--ink); }
+   more of the same sentence – in THE hint voice (13-incident · `.ip-hint` list; it was --ink-faint), this keeps its place */
+.confirm-note { margin: 0 0 var(--sp-4); }
+/* the one consequence that must be read: its own line above the note, in ink (FLOW.5). Two
+   classes: the hint voice's colour loads later, in 13-incident */
+.confirm-note.confirm-note-lead { margin-bottom: var(--sp-2); color: var(--ink); }
 /* WHAT the ask acts on, right above the buttons (ConfirmSpec.subject, LISTS.11): the Einsatz by
    name and Zeit Alarmierung, ink on the soft fill so it reads as the thing, not as a note */
 .confirm-subject { flex: none; margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl);
@@ -889,7 +889,7 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
 /* duplicate-Leitung notice: a warning, never a block — a real incident sometimes needs the wrong
    thing typed for a moment, and the operator is told why it matters instead of being stopped */
 .draw-editor .de-warn { display: flex; align-items: center; gap: var(--sp-2); margin: 2px 0 var(--sp-2); font-size: var(--fs-1);
-  font-weight: var(--fw-medium); color: var(--amber-strong, var(--amber)); }
+  font-weight: var(--fw-medium); color: var(--amber-strong); }
 .draw-editor .de-warn svg { width: 15px; height: 15px; flex: none; }
 /* why a choice in the row above is off (the «Art» row's «Wand» with a Trupp on the line) */
 .draw-editor .de-hint { margin: 0 0 var(--sp-2); }
@@ -1053,8 +1053,9 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
 /* a link holder's name, once: the question over the field, «Folgen» beside the field */
 .present-ask { display: flex; align-items: flex-end; gap: var(--sp-2); min-width: 0; padding: var(--sp-1) 0; }
 .present-ask-field { flex: 1 1 auto; gap: var(--sp-1); }
-.present-name { width: 220px; max-width: 100%; height: var(--tap); padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-xs);
-  background: var(--surface); color: var(--ink); font: var(--fw-regular) var(--fs-3) var(--body); }
+/* the name field is THE typed field (`.ip-input`, 13-incident); this only sizes it, and
+   `.present-ask` outranks `.ip-input`'s full width, which loads later */
+.present-ask .present-name { width: 220px; max-width: 100%; }
 /* the follow chip a panned follower's pill turns into: one tap jumps back. The floating glass of
    every map chip with the presenter's red as its edge and words (owner pick 09.11.2026, mock
    nov09-folgen-button C): quiet over a full Lage, never a second alarm-red slab beside the fire.

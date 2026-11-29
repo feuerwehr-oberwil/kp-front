@@ -167,7 +167,7 @@ export function ChecklistsView() {
                 { label: C.kindReference, onClick: () => downloadExample('reference') },
                 { label: C.kindManual, onClick: () => downloadExample('manual') },
               ]}
-              popupClassName="adm-menu-list adm-menu-portal"
+              popupClassName="adm-menu-list"
               itemClassName={() => 'adm-menu-item'}
             />
             <button type="button" className="btn adm-save-btn" onClick={() => setUploading(true)}>
