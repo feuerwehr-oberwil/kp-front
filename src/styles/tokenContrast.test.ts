@@ -286,7 +286,6 @@ const ON_WHITE = 'on --surface / the day --glass: 4.6:1 (night 5.3)'
 const PLAIN_HUE_PASSES: Record<string, string> = {
   'src/admin/admin.css: .adm-offer.blue .adm-offer-ic · blue': 'a 20px glyph on the offer\'s 7 % tint: 4.2:1',
   'src/admin/admin.css: .adm-rankmap-note > .i · blue': 'a 20px glyph on the note\'s 7 % tint: 4.2:1',
-  'src/admin/admin.css: .adm-tip-trigger:hover · blue': `the hovered 18px ⓘ, ${ON_WHITE}`,
   'src/admin/planAlignment.css: .adm-align-settings .uslider · blue': 'the slider\'s fill and thumb (currentColor), no word',
   'src/components/Atemschutz.module.css: .placeOpt:hover · blue': `the hovered 16/700 option word, ${ON_WHITE}`,
   'src/components/Atemschutz.module.css: .placeOpt:hover :global(.i) · blue': `its 20px glyph, ${ON_WHITE}`,
@@ -300,8 +299,6 @@ const PLAIN_HUE_PASSES: Record<string, string> = {
   'src/components/TafelFormPage.module.css: .sig · blue': 'a written signature on the form – a drawing, not chrome',
   'src/components/karte/Karte.module.css: .glyph.ein · red': 'a 22px glyph in its 44px tile on --surface: 4.2:1',
   'src/components/karte/Karte.module.css: .glyph.pin · red': 'a 22px glyph in its 44px tile on --surface: 4.2:1',
-  'src/styles/05-navrail.css: .lrow .eye · blue': `a layer's «shown» eye, ${ON_WHITE}`,
-  'src/styles/05-navrail.css: .lrow .ic-loading · blue': `the loading shell in a layer row's glyph slot, ${ON_WHITE}`,
   'src/styles/07-toolrail.css: .coord-read.aiming .cr-hint · blue': `the aiming readout's 12.5px hint, ${ON_WHITE}`,
   'src/styles/09-whiteboard.css: .pp-pin.hover · blue': 'a 22px pin over the map pane – a mark on the map',
   'src/styles/09-whiteboard.css: .pp-pin:hover · blue': 'a 22px pin over the map pane – a mark on the map',

@@ -1493,7 +1493,7 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
   .adm-settings .adm-set-row.span:not(.adm-rec > *) > .adm-set-info .adm-tip-trigger::before { left: -10px; right: -16px; }
 }
 @media (hover: hover) {
-  .adm-tip-trigger:hover { color: var(--blue); }
+  .adm-tip-trigger:hover { color: var(--blue-strong); }
 }
 .adm-tip-trigger.warn { color: var(--amber-strong); }
 .adm-tip-trigger:focus-visible {
