@@ -2719,8 +2719,8 @@ describe('the relationship halo on the Plan', () => {
   })
 })
 
-// UX sweep 29.11.2026 – one selection rule with the Lage: a doc change keeps the selection while
-// its object exists (lib/pruneSelection)
+// UX sweep 29.11.2026 – one selection rule with the Lage (blocks 2, 11): a doc change keeps the
+// selection while its object exists (lib/pruneSelection), and arming a tool ends it
 describe('the Plan selection, by the Lage rule', () => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -2764,6 +2764,24 @@ describe('the Plan selection, by the Lage rule', () => {
     pickBrand(container)
     remoteWrite([])
     remoteWrite([brand])
+    expect(selected()).toBe(false)
+  })
+
+  it('arming a tool ends the selection: no panel after ✕, and Delete removes nothing', () => {
+    const { container, onChange } = renderPlan([brand])
+    pickBrand(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    fireEvent.keyDown(window, { key: 'Delete' })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    expect(selected()).toBe(false)
+  })
+
+  it('the Mehrfach toggle ends it too', () => {
+    const { container } = renderPlan([brand])
+    pickBrand(container)
+    armMehrfach()
+    fireEvent.click(screen.getByRole('button', { name: 'Mehrfach' }))
     expect(selected()).toBe(false)
   })
 })

@@ -23,7 +23,7 @@ import { newId } from '../lib/ids'
 import { Palette } from './Palette'
 import { FloorPage } from './FloorPage'
 import { usePlanPaperMm } from './usePlanPaper'
-import { usePruneSelection } from '../lib/pruneSelection'
+import { useEndSelectionOnArm, usePruneSelection } from '../lib/pruneSelection'
 import { paperMaxScale, type PageSize } from '../lib/planTiles'
 import { prefetchPlanTiles } from '../lib/planTilePrefetch'
 import { PdfViewport } from './PdfViewport'
@@ -565,7 +565,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const [editId, setEditId] = useState<string | null>(null)
   // After ↶, ↷ or a merge from another device the selection stays while its object is on the
   // sheet, and what went drops out (lib/pruneSelection – the Lage's rule too, useMapActions).
-  usePruneSelection(annos, { one: selId, setOne: setSelIdRaw, many: selIds, setMany: setSelIds })
+  // Arming any tool but Auswahl ends it – the Lage's rule («reaching for a tool means you are
+  // done with the detail panel», useMapActions · pick): the rail, a key, the Mehrfach toggle, the
+  // palette, Messen's dock alike. Until then the Plan only hid the panel, brought it back after
+  // ✕, and the Delete key still reached for the hidden object (usePlanRemoval).
+  const selSlot = { one: selId, setOne: setSelIdRaw, many: selIds, setMany: setSelIds }
+  usePruneSelection(annos, selSlot)
+  useEndSelectionOnArm(tool, 'pan', selSlot)
   // which note has its detail panel open. Since 29.08. TAPPING a note opens it (chipDown) —
   // the same grammar as a symbol, unified across Karte and Plan. Still separate from selId:
   // a freshly PLACED note goes straight into typing (editId) and must not mount the panel

@@ -6,6 +6,8 @@
 //   selection on ↶ / ↷ and the Lage kept a gone one – a stale id that ate one Escape and let
 //   Delete «remove» a thing that was no longer there. Called by useMapActions (once for the
 //   entities, once for the drawings) and by the Whiteboard.
+// · `useEndSelectionOnArm` – arming any tool but the rest tool (Auswahl) ends the selection. The
+//   Whiteboard's rule; the Lage does the same in its tool pick (useMapActions · pick → clearMapUi).
 
 import { useEffect, useEffectEvent, type Dispatch, type SetStateAction } from 'react'
 
@@ -42,3 +44,11 @@ export function usePruneSelection(objects: readonly { id: string }[], sel: Selec
   useEffect(() => { prune(idsOf(objects)) }, [objects])
 }
 
+/** End `sel` whenever a tool other than `rest` is armed. */
+export function useEndSelectionOnArm<T extends string>(tool: T, rest: T, sel: SelectionSlot) {
+  const end = useEffectEvent(() => {
+    if (sel.one) sel.setOne(null)
+    if (sel.many.length) sel.setMany([])
+  })
+  useEffect(() => { if (tool !== rest) end() }, [tool, rest])
+}
