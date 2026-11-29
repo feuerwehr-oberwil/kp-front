@@ -1,6 +1,6 @@
 {
   "src/admin/admin.css": {
-    "fontSize": 48,
+    "fontSize": 38,
     "spacing": 222
   },
   "src/admin/credentials.css": {
@@ -20,7 +20,7 @@
     "spacing": 3
   },
   "src/admin/planAlignment.css": {
-    "fontSize": 8,
+    "fontSize": 7,
     "spacing": 81
   },
   "src/admin/stationData.css": {
@@ -28,7 +28,7 @@
     "spacing": 13
   },
   "src/admin/system.css": {
-    "fontSize": 2,
+    "fontSize": 1,
     "spacing": 9
   },
   "src/components/Atemschutz.module.css": {

@@ -271,7 +271,7 @@ button.adm-floor-index { min-width: var(--tap); min-height: var(--tap); cursor: 
 .adm-floor-part.on .adm-floor-part-pick { border-color: color-mix(in srgb, var(--blue) 45%, var(--border)); background: color-mix(in srgb, var(--blue) 7%, var(--surface)); }
 .adm-floors .adm-floor-part-x { flex: 0 0 auto; min-width: var(--tap); padding-inline: 8px; color: var(--ink-dim); }
 @media (pointer: fine) {
-  .adm-floor-part-pick { min-height: 34px; font-size: 12px; }
+  .adm-floor-part-pick { min-height: 34px; }
   .adm-floors .adm-floor-part-x { min-height: 34px; min-width: 0; }
 }
 .adm-floor-acts { display: flex; flex-wrap: wrap; gap: 6px; }
