@@ -39,6 +39,13 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   the Meldung composer cost ~890 elements and ~30 ms at CPU ÷4 (perf sweep 27.11.2026). Name the
   subject by a class (`.a:has(.x) .b > .hides`). `src/styles/selectorCost.test.ts` fails on the
   shape.
+- **A sibling combinator needs a subject it can key on** (29.11.2026). `.x > * + *`, `i + *`,
+  `.a:not(:last-child) + *` and any `~ *` inside `:not()` made Chromium restyle every element below
+  a parent that got a child: each phone tab switch restyled the whole page (~950 elements on the
+  Rapport). Write `.x > :where(:not(:first-child))` for `* + *`, or name the subject
+  (`i + :where(i)`); `:where()` keeps the specificity. The same test fails on the shape.
+- **The icon sprite stays `display: none`** (`lib/icons · IconSprite`): its ~400 elements are then
+  never styled. It holds only while no symbol carries a gradient, mask, clipPath, filter or pattern.
 - **New CSS picks from the scales** (07.10.2026, UI sweep C1–C5; `01-tokens.css` · «THE SCALES»,
   «THE TINTS»): type `--fs-1…7` (12.5 · 14 · 16 · 19 · 24 · 32 · 40, each with its `--lh-*`) and
   `--fs-micro` (11, read-only captions, never a tappable label – except the word UNDER a tile's

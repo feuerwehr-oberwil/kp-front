@@ -1324,7 +1324,9 @@ span.wb-ghost-label { cursor: default; }
    join's own 230px and ran up under the top bar. The plate keeps its --float-bg tone. */
 @media (--phone) { .wb-join:has([role="dialog"]) { backdrop-filter: none; } }
 .wb-join .wb-scale-chip { background-color: transparent; backdrop-filter: none; box-shadow: none; border-radius: 0; }
-.wb-join > * + * { border-left: 1px solid var(--border); }
+/* `:not(:first-child)`, not `* + *` (the same elements): a bare `+ *` made Blink restyle whole
+   subtrees on any insertion in the page (styles/selectorCost.test.ts); `:where()` keeps the specificity */
+.wb-join > :where(:not(:first-child)) { border-left: 1px solid var(--border); }
 .wb-join > :first-child, .wb-join > :first-child > .wb-scale-chip { border-top-left-radius: var(--r-bar); border-bottom-left-radius: var(--r-bar); }
 .wb-join > :last-child, .wb-join > :last-child > .wb-scale-chip { border-top-right-radius: var(--r-bar); border-bottom-right-radius: var(--r-bar); }
 /* ⚠️ On a PHONE the floating row is TILES (button round 17.11.2026, owner pick 12C + follow-up: «the

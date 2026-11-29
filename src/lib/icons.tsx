@@ -1,7 +1,12 @@
 // Minimal inline line-icon set for UI chrome (NOT tactical symbols — those come from FireGIS).
+// ⚠️ `display: none`, not a 0×0 box (29.11.2026): the sprite's ~400 elements sit inside `.app`,
+// and a styled sprite is restyled with the whole page each time an inherited value changes above
+// it (a phone tab switch to the Rapport flips `--rp-tabs-safe` on :root, 15-mobile). `<use>` still
+// clones a symbol out of a sprite that is not rendered. That holds only while no symbol carries a
+// gradient, mask, clipPath, filter or pattern: a `url(#…)` into a display:none sprite paints nothing.
 export function IconSprite() {
   return (
-    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden>
+    <svg style={{ display: 'none' }} aria-hidden>
       <symbol id="cursor" viewBox="0 0 24 24"><path d="M5 3l15 6.5-6.5 2.2L11 21z" /></symbol>
       <symbol id="hex" viewBox="0 0 24 24"><path d="M12 3 20 7.5v9L12 21 4 16.5v-9z" /></symbol>
       <symbol id="pen" viewBox="0 0 24 24"><path d="M4 20l3.5-1 11-11-2.5-2.5L5 16.5z" /><path d="M14 6.5 17.5 10" /></symbol>
