@@ -46,17 +46,21 @@
    beside this dock carry. */
 .row { display: flex; align-items: center; gap: 2px; width: 100%; min-height: 44px; border-radius: var(--r-ctl); margin-bottom: 4px; }
 .row.on { background: var(--sel-wash); }
-/* the tap-to-fly target fills the row; mini actions sit to its right */
+/* the tap-to-fly target fills the row; mini actions sit to its right. The Menu row's look (13-incident
+   · «THE menu shell and row», «ONE menu row»): 14/500 ink words, a 16px glyph, the --blue-8 hover –
+   it was 400 words, an 18px glyph and the grey hover. The 8px inset stays: the dock's prose and
+   the rename field line up on it (see .sep's note below). */
 .go, .north, .save { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0;
   min-height: 44px; padding: 0 8px; border: none; background: transparent; border-radius: var(--r-ctl);
-  color: var(--ink); cursor: pointer; text-align: left; font: inherit; transition: background .12s var(--ease); }
-/* the same mix the Ebenen rows use on the same glass — .lrow:hover in 05-navrail.css */
-@media (hover: hover) { .go:hover, .north:hover, .save:hover { background: var(--ink-8); } }
+  color: var(--ink); cursor: pointer; text-align: left; font: inherit; font-weight: var(--fw-medium);
+  transition: background .12s var(--ease); }
+/* the same wash the Ebenen rows use on the same glass — .lrow:hover in 05-navrail.css */
+@media (hover: hover) { .go:hover, .north:hover, .save:hover { background: var(--blue-8); } }
 .go:active:not(:disabled), .north:active:not(:disabled), .save:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .row.on .go { font-weight: var(--fw-bold); }
 
-.ico { flex: none; display: grid; place-items: center; width: 22px; height: 22px; color: var(--ink-dim); transition: transform .15s ease; }
-.ico :global(.i) { width: 18px; height: 18px; }
+.ico { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: var(--ink-dim); transition: transform .15s ease; }
+.ico :global(.i) { width: 16px; height: 16px; }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-size: var(--fs-2); }
 
 /* A row that cannot be used right now stays visible and says why, instead of disappearing.
