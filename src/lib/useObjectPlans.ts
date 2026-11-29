@@ -220,6 +220,10 @@ export interface PlanBindingOptions {
 
 /** An Einsatzobjekt picked by hand, with its module plans resolved (buildPlanInfo). */
 type ManualObject = { id: string; name: string; address?: string | null } & ReturnType<typeof buildPlanInfo>
+/** What an object switch shows: a loaded pick, the bare id of a saved pick not loaded here yet, or
+ *  null for the auto-surfaced nearest object. */
+type ShownObject = ManualObject | string | null
+const shownId = (o: ShownObject) => (typeof o === 'string' ? o : o?.id) ?? null
 
 export function useObjectPlans(
   incidentId: string,
@@ -469,19 +473,25 @@ export function useObjectPlans(
   // synced blob, so it survives switching + reload. A pick jumps to the object's FIRST module in
   // the rail's own order (Modul 1 where it has one), so its PDF is visible at once; going back to
   // the auto-surface leaves the sheet where it is. No toast: the Objekt chip and the rail show it.
-  const showObject = useCallback((obj: ManualObject | null) => {
-    setManualObject(obj)
-    onPick(obj?.id)
-    pickedRef.current = obj?.id
-    const firstModule = obj && sortPlanModuleIds(moduleCatalogue(), Object.keys(obj.plans))[0]
+  // A bare id is a saved pick this device had not loaded yet: it is persisted, and the effect above
+  // loads it as it loads any pick from the blob.
+  const showObject = useCallback((target: ShownObject) => {
+    if (typeof target !== 'string') setManualObject(target)
+    const id = shownId(target) ?? undefined
+    onPick(id)
+    pickedRef.current = id
+    const firstModule = target && typeof target !== 'string' && sortPlanModuleIds(moduleCatalogue(), Object.keys(target.plans))[0]
     if (firstModule) onActivePlan(firstModule)
   }, [onActivePlan, onPick])
   const switchObject = useCallback((next: ManualObject | null) => {
-    const before = manualRef.current
-    if ((before?.id ?? null) === (next?.id ?? null)) return
+    // what the step goes back to is the SAVED pick, not what this device shows: another device's
+    // pick can be in the blob while its plans still load here (Sol review r1)
+    const savedId = pickedRef.current ?? null
+    if (savedId === (next?.id ?? null)) return
+    const before: ShownObject = savedId && manualRef.current?.id !== savedId ? savedId : manualRef.current
     showObject(next)
-    const step = (from: ManualObject | null, to: ManualObject | null) => () => {
-      if ((pickedRef.current ?? null) !== (from?.id ?? null)) return false
+    const step = (from: ShownObject, to: ShownObject) => () => {
+      if ((pickedRef.current ?? null) !== shownId(from)) return false
       showObject(to)
       return true
     }

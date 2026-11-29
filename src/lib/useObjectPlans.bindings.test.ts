@@ -218,6 +218,17 @@ describe('an object switch on the ↶ timeline', () => {
     hook.unmount()
   })
 
+  it('goes back to the SAVED pick, also while its plans still load here', async () => {
+    const { history, onPick, hook } = switching()
+    await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
+    getObject.mockReturnValue(new Promise(() => {})) // another device's pick B, not loaded here yet
+    hook.rerender({ pick: 'b' })
+    act(() => hook.result.current.pickObject(school))
+    act(() => { history.undo() })
+    expect(onPick).toHaveBeenLastCalledWith('b')
+    hook.unmount()
+  })
+
   it('writes nothing back over a pick made elsewhere since', async () => {
     const { history, onPick, hook } = switching()
     await waitFor(() => expect(hook.result.current.activeObjectId).toBe('house'))
