@@ -37,7 +37,8 @@ import { lineTakesTrupp, teamLineBadges, truppForLine, truppLineTone } from '../
 import { pathLengthM, fmtDistance, fmtArea, polygonAreaM2, hoseLengthHint, circlePolygon, haversineM, bearingDeg } from '../lib/geo'
 import { hoseLines } from '../lib/hydraulics'
 import { useVehicleTrails } from '../lib/useVehicleTrails'
-import { useMapCanvasGestures } from './useMapCanvasGestures'
+import { useMapCanvasGestures, type Circle } from './useMapCanvasGestures'
+import { useLiveValue, type LiveValue } from '../lib/liveValue'
 import { mapMagnetTargets } from './mapMagnetTargets'
 import { useMapMagnet } from './useMapMagnet'
 import { usePlaceMagnet } from './usePlaceMagnet'
@@ -194,6 +195,35 @@ function NewNodeHandle({ title, onInsert, className = 'measure-insert', icon = '
     }
   })
   return <button ref={ref} type="button" className={className} title={title} aria-label={title} style={style}><Icon id={icon} /></button>
+}
+
+/** A point on a circle's edge at a SCREEN direction (0 = top of the screen, 180 = bottom),
+ *  compensated for the map `bearing` so the chip stays put relative to the screen as the map
+ *  rotates. (Was pinned to geographic north, so the radius readout swung off the top edge and
+ *  ended up at the side/bottom once the operator turned the map.) */
+function circleEdgeAt(center: LngLat, radiusM: number, screenDeg: number, bearing: number): LngLat {
+  const dir = ((bearing + screenDeg) * Math.PI) / 180
+  return [center[0] + (radiusM * Math.sin(dir)) / mPerDegLng(center[1]), center[1] + (radiusM * Math.cos(dir)) / M_PER_DEG_LAT]
+}
+
+/** The live Absperrkreis while a drag sizes it, centre → edge – the committed circle renders
+ *  through the drawings source once released. Its own leaf reading the gesture's live value
+ *  (useMapCanvasGestures · circlePreview), so a pointer move renders this and nothing else. */
+function CirclePreview({ preview, bearing }: { preview: LiveValue<Circle | null>; bearing: number }) {
+  const circle = useLiveValue(preview)
+  if (!circle || circle.radiusM <= 0) return null
+  const top = circleEdgeAt(circle.center, circle.radiusM, 0, bearing)
+  return (
+    <>
+      <Source id="s-circle" type="geojson" data={fc([polyFeat(circlePolygon(circle.center, circle.radiusM)[0] as LngLat[])])}>
+        <Layer id="l-circle-fill" type="fill" paint={{ 'fill-color': appConfig.drawing.circleColor, 'fill-opacity': appConfig.drawing.circleFillOpacity }} />
+        <Layer id="l-circle-line" type="line" paint={{ 'line-color': appConfig.drawing.circleColor, 'line-width': 2, 'line-dasharray': [2, 1.5] }} />
+      </Source>
+      <Marker longitude={top[0]} latitude={top[1]} anchor="bottom" offset={[0, -4]}>
+        <div className="measure-label draw-label">{fmtDistance(circle.radiusM)}</div>
+      </Marker>
+    </>
+  )
 }
 
 /** The pairs of ADJACENT shown handles a «+» goes between: `[a, b]` index pairs into the stored
@@ -681,17 +711,10 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   // ring filling over a Hydrant while a Fläche is dragged across it was promising a link that was
   // then discarded. The Plan says the same thing in its own words (usePlanCreate · inkUp: «no
   // magnet and no attachments — those belong to a Leitung's ends»).
-  const { fhPath, marquee, circle } = useMapCanvasGestures({ mapInst, mapReady, freehand, onFreehand, onFreehandPointer: freehand === 'area' ? undefined : updateDraftMagnet, marqueeEnabled, drawings, entities, onMarquee, circleEnabled, onCircle, circleMinRadiusM: appConfig.drawing.circleMinRadiusM, circleInitialRadiusM: appConfig.drawing.circleInitialRadiusM })
+  const { fhPath, marquee, circlePreview } = useMapCanvasGestures({ mapInst, mapReady, freehand, onFreehand, onFreehandPointer: freehand === 'area' ? undefined : updateDraftMagnet, marqueeEnabled, drawings, entities, onMarquee, circleEnabled, onCircle, circleMinRadiusM: appConfig.drawing.circleMinRadiusM, circleInitialRadiusM: appConfig.drawing.circleInitialRadiusM })
 
-  // a point on a circle's edge at a SCREEN direction (0 = top of the screen, 180 = bottom),
-  // compensated for the live map `bearing` so the chip stays put relative to the screen as the
-  // map rotates. (Was pinned to geographic north, so the radius readout swung off the top edge
-  // and ended up at the side/bottom once the operator turned the map.)
-  const circleEdgeAtScreen = (center: LngLat, radiusM: number, screenDeg: number): LngLat => {
-    const dir = ((bearing + screenDeg) * Math.PI) / 180
-    const mPerLon = mPerDegLng(center[1])
-    return [center[0] + (radiusM * Math.sin(dir)) / mPerLon, center[1] + (radiusM * Math.cos(dir)) / M_PER_DEG_LAT]
-  }
+  // a point on a circle's edge at a SCREEN direction, at the map's bearing (circleEdgeAt)
+  const circleEdgeAtScreen = (center: LngLat, radiusM: number, screenDeg: number): LngLat => circleEdgeAt(center, radiusM, screenDeg, bearing)
 
   // `truppTone` drives the Atemschutz halo below: '' unless a Trupp on this Leitung is due or
   // überfällig. Resolved here (not per frame) so the paint expression stays a plain lookup – and
@@ -1521,22 +1544,8 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         {/* fat transparent hit line so segment clicks (insert vertex) are easy to land */}
         <Layer id="l-draft-hit" type="line" paint={{ 'line-color': '#000', 'line-opacity': 0, 'line-width': 18 }} />
       </Source>
-      {/* live Absperrkreis preview while dragging centre → edge (the committed circle
-          renders through the normal drawings source once released) */}
-      {circle && circle.radiusM > 0 && (
-        <Source id="s-circle" type="geojson" data={fc([polyFeat(circlePolygon(circle.center, circle.radiusM)[0] as LngLat[])])}>
-          <Layer id="l-circle-fill" type="fill" paint={{ 'fill-color': appConfig.drawing.circleColor, 'fill-opacity': appConfig.drawing.circleFillOpacity }} />
-          <Layer id="l-circle-line" type="line" paint={{ 'line-color': appConfig.drawing.circleColor, 'line-width': 2, 'line-dasharray': [2, 1.5] }} />
-        </Source>
-      )}
-      {circle && circle.radiusM > 0 && (() => {
-        const top = circleEdgeAtScreen(circle.center, circle.radiusM, 0)
-        return (
-          <Marker longitude={top[0]} latitude={top[1]} anchor="bottom" offset={[0, -4]}>
-            <div className="measure-label draw-label">{fmtDistance(circle.radiusM)}</div>
-          </Marker>
-        )
-      })()}
+      {/* live Absperrkreis preview while dragging centre → edge (its own leaf – CirclePreview) */}
+      <CirclePreview preview={circlePreview} bearing={bearing} />
 
       {/* live freehand path */}
       <Source id="s-fh" type="geojson" data={fhFC}>
