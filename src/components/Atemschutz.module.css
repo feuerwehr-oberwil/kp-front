@@ -1205,11 +1205,11 @@ button.stepVal:active:not(:disabled) { background-image: linear-gradient(var(--p
    one still occupies its track), so the eye can run straight down the clock column. */
 .rowList { display: flex; flex-direction: column; gap: 8px; }
 
-/* (outline and lift read `--item-edge` / `--item-lift`: none on a phone page – Surface.module.css · the phone block) */
+/* (edge and lift: the shared `--item-ring` and `--item-lift`, none on a phone page – Surface.module.css · the phone block) */
 .trow { display: grid; align-items: center; gap: var(--sp-3); width: 100%; text-align: left;
   background: var(--surface); border: none; position: relative; isolation: isolate;
   border-radius: var(--r-ctl); padding: var(--sp-3); cursor: pointer; font-family: var(--body);
-  box-shadow: 0 0 0 1px var(--item-edge, var(--border-soft)), var(--item-lift, var(--e3));
+  box-shadow: var(--item-ring), var(--item-lift, var(--e3));
   /* the Truppfarbe ring, and the indent that hangs a second line under the NAME past it */
   --trow-dot: 11px; }
 /* ── The tone edge only where it says something (grid hill climb r11; the phone too since owner

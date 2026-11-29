@@ -195,17 +195,17 @@
      were: the scroller still ends one channel above the bars and starts under the top bar – and one
      floating row higher while «Zurück zum Rapport» stands (`--float-clear`, 15-mobile).
      The item cards ON the page stay cards in ONE quiet style – their fill, no outline, no shadow,
-     8px apart – so they never read as a card in a card: each item rule reads `--item-edge` (its
-     outline colour) and `--item-lift` (its drop shadow) with its own value as the fallback, and
-     only this phone shell sets them. Tablet and desktop keep the card and the outlined items by
-     construction (the variables are unset there). */
+     8px apart – so they never read as a card in a card: each item's edge is `--item-ring`
+     (01-tokens, the one outline of an item card) and the Trupp card's drop shadow `--item-lift`
+     (its own value as the fallback); this phone shell switches both off. Tablet and desktop keep
+     the card and the outlined items by construction (the token's own value, `--item-lift` unset). */
   :where(.shell) {
     inset: calc(var(--under-bar) + var(--ml-push, 0px)) env(safe-area-inset-right)
       max(calc(var(--rail-h) + 14px + var(--rp-tabs-safe, 0px) + var(--float-clear, 0px) + env(safe-area-inset-bottom) - var(--vv-pan, 0px)),
         calc(var(--vv-foot, 0px) + var(--float-gap)))
       env(safe-area-inset-left);
     border-radius: 0; box-shadow: none;
-    --item-edge: transparent; --item-lift: 0 0 #0000;
+    --item-ring: 0 0 #0000; --item-lift: 0 0 #0000;
   }
   /* the head is the page's first row, not a band: no fill, no hairline under it */
   :where(.head) { background: none; box-shadow: none; }

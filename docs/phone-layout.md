@@ -216,10 +216,11 @@ unchanged.
   corner or shadow on the shared shell, and the head is the page's first row, not a band (no fill,
   no hairline). The ITEM cards stay cards, in ONE quiet style: their fill (a state fill such as
   «anwesend» green stays), no outline, no shadow, 8px apart. One place does it:
-  `Surface.module.css` · the phone block, which also sets `--item-edge` / `--item-lift` that every
-  item rule reads with its own value as the fallback – so tablet and desktop keep the page card
-  and the outlined items by construction. Rejected in the same round: 12B, items as hairline rows
-  with no card at all. A new page item reads the two variables; it never restates a phone border.
+  `Surface.module.css` · the phone block, which also switches off `--item-ring` (every item card's
+  edge, 01-tokens) and `--item-lift` (the Trupp card's shadow, read with its own value as the
+  fallback) – so tablet and desktop keep the page card and the outlined items by construction.
+  Rejected in the same round: 12B, items as hairline rows with no card at all. A new page item
+  wears `box-shadow: var(--item-ring)`; it never restates a phone border.
 - *No card inside the page card* (30.09.2026, owner: «in the rapport we have double stacked
   cards on mobile»; on a phone there is no page card at all since 30.10.2026, above). A surface's
   sections sit ON the page: no frame, no fill, the content

@@ -482,6 +482,14 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     the zoom buttons in their group) are the control's corner less their inset. No literal px
     radius above `--r-xs` (hairline ticks and handles aside); the old 10 · 14 · 16 · 20 · 22 scale put three corners on three neighbouring
     buttons and read as a mess.
+  - *An item card's edge is ONE ring (UI sweep 29.11.2026):* a card in a page's list (a Material
+    row, an Anwesenheit person, the «Anrückend» block, a Checkliste item, a Trupp card) is
+    `--surface` with `box-shadow: var(--item-ring)` – 1px of `--glass-edge` outside the box, never
+    a `border` (a ring takes no room, so a row moved from a border kept its size by 1px more
+    padding). `--glass-edge` because it stands off both the card and the page ground more than
+    `--border-soft` does, by day and at night. Only the Trupp card adds a lift (`--item-lift`, its
+    `--e3`: the one live card). A hover sets the token itself (`--item-ring: 0 0 0 1px
+    var(--ink-faint)`); a phone page switches it off ([`phone-layout.md`](phone-layout.md)).
   - *Messages – ONE surface, ONE lane (25.09.2026):* a toast, a mode's instruction (Gebäude
     wählen), a tool's tip and the hold-tip wear the same look (08-toasts.css · «ONE message
     surface»): the floating family's material (below — light by day, dark by night, never a dark

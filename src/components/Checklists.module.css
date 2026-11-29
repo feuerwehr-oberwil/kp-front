@@ -91,9 +91,9 @@
 .cl-phase > :global(.useg) { margin: var(--sp-3) 0 var(--sp-1); }
 
 .cl-items { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); }
-/* (outline read `--item-edge`: none on a phone page – Surface.module.css · the phone block) */
+/* (edge: the shared `--item-ring`, none on a phone page – Surface.module.css · the phone block) */
 .cl-item { display: flex; align-items: flex-start; gap: var(--sp-3); background: var(--surface); border-radius: var(--r-ctl);
-  padding: var(--sp-2); box-shadow: 0 0 0 1px var(--item-edge, var(--border-soft)); }
+  padding: var(--sp-2); box-shadow: var(--item-ring); }
 /* ticking is THE action on this surface: box + text are the shared TickRow (F7, 20.10.2026), the
    whole item the target; a done item says so by its ticked box and its faded text — the card
    keeps its plain surface (it was a green card with a green box, the one green tick in the app) */
