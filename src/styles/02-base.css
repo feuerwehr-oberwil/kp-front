@@ -256,8 +256,8 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
  *
  * ⚠️ It goes on the ICON, never on a positioned wrapper: several of these chevrons sit in an
  * absolutely placed span that centres itself with a translate, and a rotation here would replace
- * that. Where the state lives on a SIBLING rather than an ancestor (PersonField swaps its trigger
- * for an input while typing), the surface hands the state down itself — see `.comboChev`. */
+ * that. So the chevron lives INSIDE the control that carries the state (THE pick field's
+ * `.combo-chev`, 06-contextpanel). */
 .chev { transition: transform .16s var(--ease); }
 :is([aria-expanded='true'], [data-popup-open], .open) .chev,
 details[open] > summary .chev { transform: rotate(180deg); }

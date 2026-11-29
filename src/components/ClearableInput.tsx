@@ -20,6 +20,9 @@ import { leaveOnEnter } from '../lib/fieldKeys'
  * Return is «done» (commit, keyboard down) and Esc keeps the text and leaves – lib/fieldKeys, once
  * here for every caller (ELEM.8, 17.11.2026: the Rapport's Kontaktperson kept the keys up).
  *
+ * The field is THE typed field (`.ip-input`, 13-incident) wherever it stands, and its ✕ is THE
+ * field ✕ (`.ci-clear`, shared with the pick field).
+ *
  * The ✕ appears only when there is something to clear, keeps the input focused through the tap
  * (`onMouseDown` preventDefault — otherwise the field blurs and the phone keyboard closes on
  * the way to an empty field the user is about to type into), and is a full 44px target that
@@ -40,7 +43,7 @@ export const ClearableInput = forwardRef<HTMLInputElement, {
       <span className={cx('ci', wrapClassName)}>
         <input
           ref={ref}
-          className={cx('ci-input', className)}
+          className={cx('ci-input ip-input', className)}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           enterKeyHint="done"

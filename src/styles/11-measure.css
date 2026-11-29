@@ -312,25 +312,19 @@
    way a "go there" affordance does everywhere else in the panel, instead of repeating the name
    in a row of its own. The picker fills the column (27B), the jump stands at its end. */
 .draw-editor .de-trupp { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
-.draw-editor .de-trupp > .de-menu-trigger { flex: 1 1 auto; }
-/* the picker itself — our own button + Menu, sized and coloured like every other row control
-   (a native <select> dropped macOS chrome into the middle of the panel) */
-/* 44px like the steppers beside them (owner, 28.10.2026 · 19x) – Typ and Trupp alike; as wide
-   as the column (27B), the value at its start and the chevron at its end, like a Combo */
-.draw-editor .de-menu-trigger { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--tap);
-  padding: 8px 12px; border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); background: var(--surface);
-  color: var(--ink); font: var(--fw-bold) var(--fs-2)/1.2 var(--body); cursor: pointer; }
+.draw-editor .de-trupp > .de-menu-trigger { flex: 1 1 auto; min-width: 0; }
+/* the picker itself — our own button + Menu (a native <select> dropped macOS chrome into the middle
+   of the panel). Its box, type, ▾ slot and OPEN look are THE pick field's (06-contextpanel ·
+   `.combo-pick`): 44px like the steppers beside it (owner, 28.10.2026 · 19x), as wide as the column
+   (27B). Only what it holds is its own: */
 .draw-editor .de-menu-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.draw-editor .de-menu-trigger svg { width: 14px; height: 14px; flex: none; opacity: .65; }
-.draw-editor .de-menu-trigger > .chev { margin-left: auto; }
 /* the Trupp that laid this Leitung and is already out — same dim + strike as its map marker
    (.team-dot.raus), so «wer war hier» stays readable without reading as «wer ist hier» */
 .draw-editor .de-menu-trigger .de-trupp-out { color: var(--ink-dim); text-decoration: line-through; }
-.draw-editor .de-menu-trigger .de-trupp-outnote { flex: none; color: var(--ink-dim); font: var(--fw-medium) var(--fs-micro)/1 var(--body); font-style: normal; }
-.draw-editor .de-menu-trigger[data-popup-open] { border-color: var(--ink-dim); }
-@media (hover: hover) {
-  .draw-editor .de-menu-trigger:hover { border-color: var(--ink-dim); }
-}
+/* …and where the row is narrow the NOTE gives way first (shrinks ~1000× faster, then ellipsises):
+   the struck-through name already says «out», the number is what tells the Trupps apart */
+.draw-editor .de-menu-trigger .de-trupp-outnote { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink-dim); font: var(--fw-medium) var(--fs-micro)/1 var(--body); font-style: normal; }
 /* max-width beside the min: collision handling shifts a popup back onto the screen, it cannot
    shrink one that is wider than the screen. A long Trupp label is what would grow this past a
    phone's width — same guard the print menu and the context menu already carry. */
