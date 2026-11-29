@@ -59,7 +59,7 @@ import { fillTemplate, formatSymbolName, formatTime } from '../lib/format'
 import { connectedLineLabel } from '../lib/connectedLines'
 import { OpenPill } from './OpenPill'
 import { toast } from '../lib/ui'
-import { isIncidentGeorefKey } from '../lib/incidentPlanBindings'
+import { isIncidentGeorefKey, sheetOfGeorefKey } from '../lib/incidentPlanBindings'
 import { usePlacementLane } from '../lib/toastLane'
 import { Menu, Overlay } from '../lib/overlays'
 import { isBottomSheet, nudgeSelectionIntoRect, rectCenter, visibleWorkRect, type NudgeBox } from '../lib/panelNudge'
@@ -476,6 +476,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
    *  2», and everything that belongs to one concrete building's paper (its reference, its measured
    *  shape) is keyed on this. Read this high up because the aspect hook below already needs it. */
   const activeGeorefKey = active?.georefKey ?? activeId
+  /** the object sheet on screen, the same before and after the incident binds it (document effect) */
+  const activeSheet = sheetOfGeorefKey(activeGeorefKey)
   // A viewer-only plan (e.g. PV/documentation PDF) is read-only regardless of role: plain
   // pan/zoom, no drawing tools or annotation surface. Folds into the existing readOnly gates.
   const readOnly = readOnlyProp || active?.viewer === true || selectOnly
@@ -1353,15 +1355,18 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // reset transient state when switching document. Sits BELOW usePlanMeasure and usePlanDraft
   // because it clears the state they own — above them, resetEphemeral and setDraft are not yet
   // declared.
-  // ⚠️ The ASPECT is no longer seeded here, and deliberately: this effect is keyed on the Modul
-  // SLOT, which does not change when the operator switches Einsatzobjekt — so the seed never ran
+  // ⚠️ The ASPECT is no longer seeded here, and deliberately: this effect was keyed on the Modul
+  // SLOT alone, which does not change when the operator switches Einsatzobjekt — so the seed never ran
   // for the new building and the previous one's shape carried over into its fit. It is reseeded
   // per SHEET now (components/useMeasuredSheet), which covers a plan switch as well.
   // ⚠️ The VIEW is no longer reset here: useBoardView restores the plan's remembered zoom/pan
   // (falling back to fit on a first visit), and a reset here would run after it and undo it.
   // …and the armed tool goes down, whichever it is (UX sweep 29.11.2026 #14 – a Notiz, Linie or
   // Trupp stayed armed into Modul 2 and the next tap to look placed one there; a surface switch
-  // always put every tool down). Only after the cleanup below has settled a half-drawn line on the
+  // always put every tool down). Keyed on the SHEET too (`activeSheet`): another Einsatzobjekt's
+  // Modul 1 keeps the slot id, and the tool stayed armed over the new drawing – but not on the
+  // incident's binding arriving for the same sheet, which would cut a line being drawn, unless it
+  // pins another PDF revision than the one on screen (`imageUrl`): that is another drawing. Only after the cleanup below has settled a half-drawn line on the
   // sheet it was drawn on. A Messen path stays with its sheet (usePlanMeasure · PlanMeasures).
   useEffect(() => {
     setSelId(null); setSelIds([]); setEditId(null); setDraft(null); setPending(null); setPendingShape(null)
@@ -1379,7 +1384,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
     // `pan` in the very render of the switch, and that effect asked about the draft just saved –
     // «Speichern» wrote it a second time, onto the Umrisse (Sol review of #14).
     return () => { releaseRef.current(prevTool.current, { ask: false }); prevTool.current = 'pan'; leaveTextRef.current() }
-  }, [activeId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeId, activeSheet, active?.imageUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** A keystroke in a Notiz's field on the sheet (PlanAnno): the session's first lays its ↶ step. */
   const typeText = (id: string, p: Partial<BoardAnno> & { text: string }) => {

@@ -658,6 +658,37 @@ describe('the Plan rail and its drafts', () => {
     }
   })
 
+  // lead's Sol check of #891: another Einsatzobjekt's Modul 1 keeps the slot id – the tool stayed
+  // armed over the new drawing
+  it('a switch to another object\'s sheet in the same slot puts the armed tool down too', () => {
+    const board = (georefKey: string, imageUrl = tafel.imageUrl) => <Whiteboard
+      plans={[{ ...tafel, georefKey, imageUrl }]} activeId="tafel" annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('object:A:plan:tafel'))
+    fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    // …but the incident's binding arriving for the SAME sheet is no switch (Sol re-check)
+    rerender(board('incident:e1:object:A:plan:tafel'))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    rerender(board('object:B:plan:tafel'))
+    expect(container.querySelector('.wb-ink')).toBeNull()
+  })
+
+  // lead's check of #891: the binding arriving can pin ANOTHER PDF revision than the one on
+  // screen – same sheet key, another drawing: the armed tool must not carry over
+  it('a binding that pins another PDF revision of the same sheet puts the armed tool down', () => {
+    const board = (georefKey: string, imageUrl: string) => <Whiteboard
+      plans={[{ ...tafel, georefKey, imageUrl }]} activeId="tafel" annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('object:A:plan:tafel', '/plans/a-v1.pdf'))
+    fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    rerender(board('incident:e1:object:A:plan:tafel', '/plans/a-v2.pdf'))
+    expect(container.querySelector('.wb-ink')).toBeNull()
+  })
+
   it('Escape is a leave like any other — it asks too', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)
