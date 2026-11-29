@@ -276,7 +276,7 @@
    danger must neither vanish nor look fresh (pick C) */
 .sym-pill.stale { background: var(--label-bg); color: var(--ink-dim); box-shadow: inset 0 0 0 1.5px var(--ink-faint), var(--e0); }
 .sym-pill.stale.a1 { color: var(--amber-strong); box-shadow: inset 0 0 0 1.5px var(--amber), var(--e0); }
-.sym-pill.stale.a2 { color: var(--red); box-shadow: inset 0 0 0 1.5px var(--red), var(--e0); }
+.sym-pill.stale.a2 { color: var(--red-strong); box-shadow: inset 0 0 0 1.5px var(--red), var(--e0); }
 .sym-pill-age { font-weight: var(--fw-medium); opacity: .85; }
 /* «erledigt» (ENT.3, 17.11.2026, owner: «recedes like every symbol»): the room is cleared, so the
    pill steps back to the done look a glyph gets (.ts-done) – neutral plate, dim ink, THE done

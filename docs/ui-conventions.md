@@ -731,15 +731,20 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     a text action is the neutral `<Button>` or a `.row-go` row («Alle zeigen»), a
     count is `--ink-dim`, a decorative glyph or bullet `--ink-dim`/`--ink-faint`. A drawing's own
     colour (the Messen/Massstab path, the edit handles) is not chrome and keeps its blue.
-  - *Text on colour (23.10.2026, sweep G.2/G.4–G.6):* red as TEXT or a glyph is `--red-strong`;
-    `--red` only fills and strokes. A word on an `--amber` fill is `--on-amber` (dark in both
+  - *Text on colour (23.10.2026, sweep G.2/G.4–G.6):* a hue as TEXT or a small glyph is its
+    `-strong` tier – `--red-strong`, `--green-strong`, `--amber-strong` (green and the last
+    plain-hue words and clocks since the UI sweep of 29.11.2026: plain `--green` is 4.4:1 on
+    `--surface` by day and 3.7:1 on the «anwesend» tint); the plain hues fill and stroke, and
+    colour only the few listed marks below. A word on an `--amber` fill is `--on-amber` (dark in both
     themes – white on amber is 2.5:1 by day), on the other hues `--on-fill`. A green or red fill
     that carries a word or glyph is `--green-fill` / `--red-fill` (24.10.2026, sweep Q1: a touch
     darker than `--green` / `--red` by day, the hue itself at night); the plain hues stay for
     dots, lamps, edges and tints. The three ink tiers and these fill pairs clear 4.5:1 in both
     themes; `src/styles/tokenContrast.test.ts` measures them from `01-tokens.css` and also fails
-    on a control filled with `--ink` (that is `--btn-primary`'s job – `--ink` glares at night) or
-    a labelled rule filled with the plain `--green` / `--red`.
+    on a control filled with `--ink` (that is `--btn-primary`'s job – `--ink` glares at night), on
+    a labelled rule filled with the plain `--green` / `--red`, and on a rule whose `color:` is a
+    plain `--red` / `--green` / `--amber` – unless its role is listed there as one that passes (a
+    glyph of 20px and more at 3:1, a status dot, the map pin), each with its reason.
   - *Disabled:* `opacity: var(--disabled)` + `cursor: default`. Never inline the number.
     **A save that cannot save YET is never natively `disabled`** (UX sweep F2, 20.10.2026; the
     Trupp form since 02.09.): it is `aria-disabled` (the same dimmed look, `.ip-btn` /
