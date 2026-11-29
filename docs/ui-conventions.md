@@ -72,7 +72,10 @@ sheets, overlays, the button spec and the touch vocabulary. Phone-only layout is
   never 400, never `--ink-faint` plus an opacity dim. `--fs-micro` stays for captions, tags and eyebrows.
   A voice is worn, never retyped (UI consistency sweep, 29.11.2026): the class in markup, a module's
   `composes: ip-hint from global`, or – for a global rule – its selector in the voice's list in
-  13-incident (type only; each rule keeps its own margin and layout). The compact Checkliste rail
+  13-incident (type only; each rule keeps its own margin and layout). The same holds for THE field
+  label (`.field-label`, 13-incident). Compose only `from global`: a `composes: x from './Other.module.css'`
+  can break the build's admin precache split (`vite.config · adminOutsidePrecache` found no
+  admin-only file, 29.11.2026) – set the other module's class beside yours in the markup instead. The compact Checkliste rail
   (`.list-card-rail`, owner pick 20.10.2026) and the Checkliste's milestone and completion
   metadata are captions, not second lines.
   …and a ceiling (owner 16.11.2026, «just a bit too big»): a READ value – a read-out beside its
@@ -894,9 +897,11 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     **sheet or dialog title** is `--sheet-title` (800/16, `--fs-3`). The page head's `--head-title` (19; 16 on a phone) is
     for surfaces, so a sheet never out-shouts the page it opens over; a card head (Ebenen)
     is that sheet title without a leading glyph. A **field label** is
-    `--field-label` (700/12.5, `--fs-1`) in `--ink-dim`, sentence case. A **typed field** in a sheet
+    `--field-label` (700/12.5, `--fs-1`) in `--ink-dim`, sentence case – THE `.field-label` class
+    (13-incident; an `.ip-field`'s label span gets it by place), worn in markup or composed `from global`. A **typed field** in a sheet
     or a page is THE typed field (`.ip-field input` / `.ip-input` / `.ip-textarea`, 13-incident; the
-    QR-Bogen's `.cv-input` and every `ClearableInput` wear it): white `--surface`, 1px `--glass-edge`,
+    QR-Bogen's `.cv-input`, every `ClearableInput`, the presenter's name, the rename fields of an
+    audio row and of an Ansicht, and the feedback message wear it): white `--surface`, 1px `--glass-edge`,
     16/500, `--tap` tall (UI consistency sweep, 29.11.2026 – the wizard's address stood 47px over a 44px
     field, the Rapport's fields were 400, the QR-Bogen's and the time field's edge was the white
     `--glass-line`). A variant changes only its layout (the address field's action pair, a textarea's
