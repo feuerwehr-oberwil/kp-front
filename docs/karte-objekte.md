@@ -222,7 +222,8 @@ The rules that are easy to break:
   in both. Only what the Einsatz has no surface for is the viewer's own: **P** Punkt setzen, **U**
   Gefahrgut (UN number), **/** and **⌘ K** the search; every other Einsatz key decodes to nothing
   here and is never claimed. Escape peels one layer back towards the plain map: search → compass
-  menu → armed tool → open plan → selection – the Einsatz's one ladder (`lib/hotkeyRoute ·
+  menu → armed tool → open plan → selection (on a phone the sheet first, as its ✕; with the sheet
+  shut the next Esc deselects) – the Einsatz's one ladder (`lib/hotkeyRoute ·
   routeEscape`, tactical-objects.md). The letters stand on the tiles from the same tables
   (`KARTE_TOOL_KEY` through ToolRail's `toolKey`, `SURFACE_KEY` on Karte · Checkliste,
   `PANEL_KEY` on Ebenen). ⚠️ Nothing reaches the viewer while one of App's sheets is over it
@@ -577,7 +578,11 @@ The rules that are easy to break:
   is the first line with the ✕ beside it, the results / the readout scroll under it. The search
   opens with the keyboard up (`primeKeyboard` inside the tap); a pick closes it and selects; it
   stays (at its Ebenen height) when the keyboard goes, until a pick or ✕ — a tap on the map then
-  only lets the keyboard go. Gefahrgut likewise stays with its result after ✓; a tap on its tab
+  only lets the keyboard go. Every way out (✕, Esc, a push down, a pick) leaves its field
+  empty for the next search (UX pattern sweep 29.11.2026: the field has no ✕ of its own, and a
+  pick's name stood in it, to be backspaced away); the tablet's bar keeps the pick's name. The
+  tablet's field answers Esc in two steps, as every search: with text it empties, then it closes
+  the list. Gefahrgut likewise stays with its result after ✓; a tap on its tab
   with no UN number opens it with the caret in the field and the number pad up, with a number set
   it opens on the result without the keyboard (only a tap may raise iOS's keyboard). The map is not moved for the rings.
   - With the keyboard up the sheet keeps its height but stands **on the keyboard's top edge**,

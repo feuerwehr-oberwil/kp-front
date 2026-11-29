@@ -53,6 +53,7 @@ import { useIsPhone } from './useIsPhone'
 import { toast } from './ui'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from './format'
+import { keyOwnedElsewhere } from './hotkeys'
 
 /** Which surface a half (or the operator's attention) belongs to. */
 export type GeorefSide = 'plan' | 'map'
@@ -1073,10 +1074,9 @@ export function useGeorefEscape(active: boolean, checking = false, picked = fals
     if (!active) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      const el = e.target instanceof HTMLElement ? e.target : null
-      // typing in a field, or a modal on top of the board — Escape belongs to those first
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
-      if (el?.closest('[role="dialog"], [role="alertdialog"]')) return
+      // typing in a field, a modal on top of the board, a menu with the focus — Escape belongs to
+      // those first (lib/hotkeys · keyOwnedElsewhere, the one guard every surface key asks)
+      if (keyOwnedElsewhere(e.target instanceof Element ? e.target : null)) return
       e.stopPropagation()
       // Escape peels ONE layer at a time: an armed «Verschieben» or an open popover first
       // (`unpick` — the cross goes back down untouched), then coverage, then the mode. Esc is

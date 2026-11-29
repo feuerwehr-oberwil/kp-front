@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../lib/icons'
 import { cx } from '../lib/cx'
+import { useBackLayer } from '../lib/overlays/layer'
 import s from './DockInfo.module.css'
 
 // Info button for a tool dock — taps open a small popover with usage help (the
@@ -39,6 +40,9 @@ export function MapHelpCard({ children, role }: { children: ReactNode; role: 'to
 export function DockInfo({ text, word, open: standing }: { text: string; word?: string; open?: boolean }) {
   const [tapped, setOpen] = useState(false)
   const open = standing ?? tapped
+  // a tapped-open tip goes with the native back alone, as with Esc – the tool stays armed (a standing
+  // card is the parent's, and goes when the parent says so)
+  useBackLayer(open && standing === undefined, () => setOpen(false))
   const btnRef = useRef<HTMLButtonElement>(null)
   // The floating tip closes on a press anywhere else. `onBlur` alone never fired on an iPhone:
   // Safari does not focus a tapped button, so there was no focus to lose and the tip stayed up

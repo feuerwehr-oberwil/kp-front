@@ -110,6 +110,8 @@ import { __setUnHazardData, type UnHazardEntry } from '../../lib/unHazard'
 import adr from '../../../public/un-hazard.json'
 import { loadPrefs, savePrefs } from '../../lib/prefs'
 import { LONG_PRESS_MS } from '../../lib/useLongPress'
+import { resetLayers } from '../../lib/overlays/layer'
+import { whenSettled } from '../../objectVisits/route'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 beforeAll(() => {
@@ -134,7 +136,12 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/karte')
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })))
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.mocked(toast).mockClear() })
+afterEach(async () => {
+  cleanup(); vi.unstubAllGlobals(); vi.mocked(toast).mockClear()
+  // a sheet's entry walked off on the way out lands before the next test sets its address
+  await act(() => new Promise<void>((r) => whenSettled(r)))
+  resetLayers()
+})
 
 /** the fields' words carry invisible word joiners against iOS's contact AutoFill (lib/typingField) */
 const PLAIN = { normalizer: (t: string) => t.replace(/\u2060/g, '') }
@@ -1349,5 +1356,60 @@ describe('KarteApp', () => {
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.karte.tools.layers }))
     const heads = [...document.querySelectorAll('.layers-card .lgroup')].map((el) => el.textContent)
     expect(heads.slice(0, 2)).toEqual([appConfig.copy.baseMap, appConfig.copy.karte.layerGroupStation])
+  })
+})
+
+// UX pattern sweep 29.11.2026: the phone's search empties on every way out (block 7), Esc deselects
+// once the sheet is shut (block 23)
+describe('KarteApp · the way out', () => {
+  const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
+  const key = (k: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
+  const SEARCH = 'Adresse oder Objekt suchen …'
+
+  it('on a phone: ✕ and a pick leave the search empty for the next one', async () => {
+    rec.phone = true
+    mount()
+    const open = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Suchen' }))
+      const sheet = await screen.findByRole('region', { name: 'Suchen' })
+      return { sheet, field: within(sheet).getByPlaceholderText(SEARCH, PLAIN) as HTMLInputElement }
+    }
+    let { sheet, field } = await open()
+    fireEvent.change(field, { target: { value: 'schloss' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: appConfig.copy.closeDialog }))
+    ;({ sheet, field } = await open())
+    expect(field.value).toBe('')
+    fireEvent.change(field, { target: { value: 'schloss' } })
+    fireEvent.click((await within(sheet).findAllByRole('option'))[0])
+    expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
+    ;({ field } = await open())
+    expect(field.value).toBe('')
+  })
+
+  it('on a phone: Esc shuts the sheet and keeps the place, the next Esc deselects it', async () => {
+    rec.phone = true
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /Schloss Musterdorf/ }))
+    await screen.findByRole('heading', { name: 'Schloss Musterdorf' })
+    key('Escape')
+    expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
+    expect(window.location.search).toBe('?objekt=schloss')
+    await tick()
+    key('Escape')
+    await waitFor(() => expect(window.location.search).toBe(''))
+  })
+
+  // as every search (SearchField, UX pattern sweep 29.11.2026): Esc with text empties, the next closes
+  it('on a tablet: Esc in the bar\'s search empties it first, then closes the list', async () => {
+    mount()
+    const field = await screen.findByPlaceholderText(SEARCH, PLAIN) as HTMLInputElement
+    fireEvent.change(field, { target: { value: 'schloss' } })
+    const list = () => screen.queryByRole('listbox', { name: appConfig.copy.karte.searchObjects })
+    expect(list()).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(field.value).toBe('')
+    expect(list()).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(list()).toBeNull()
   })
 })

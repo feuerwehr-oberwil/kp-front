@@ -14,7 +14,10 @@ vi.mock('../lib/deploymentConfig', async (original) => ({
   loadDeploymentConfig: vi.fn(async () => ({})), applyDeploymentBranding: vi.fn(),
 }))
 vi.mock('./SystemView', () => ({ SystemView: () => <p>system page</p> }))
-vi.mock('./RosterView', () => ({ RosterView: () => <p>personnel page</p> }))
+vi.mock('./RosterView', async () => {
+  const { Select } = await import('./ui')
+  return { RosterView: () => <><p>personnel page</p><Select value="sdt" onChange={() => {}} ariaLabel="Rang" options={[{ value: 'sdt', label: 'Sdt' }, { value: 'kpl', label: 'Kpl' }]} /></> }
+})
 vi.mock('./MembersView', () => ({ MembersView: () => <p>accounts page</p> }))
 vi.mock('./ConfigSections', async () => {
   const { useConfig } = await import('./ConfigContext')
@@ -110,5 +113,22 @@ describe('admin shell navigation', () => {
     act(() => go('/admin/station/identitaet'))
     expect(screen.getAllByText('Coordinate refused')).toHaveLength(1)
     expect(screen.getByText('Changed station')).toBeTruthy()
+  })
+})
+
+// UX pattern sweep 29.11.2026 (#905 review): Esc on an open Select behind the drawer's scrim closed
+// the list AND the drawer – the key bubbled on to the drawer's own Esc
+describe('admin shell · the phone drawer', () => {
+  it('Esc on an open Select closes its list alone, the drawer stays', async () => {
+    window.history.replaceState(null, '', '/admin/personal/mannschaft')
+    await mount()
+    const toggle = screen.getByRole('button', { name: C.shell.openSections })
+    fireEvent.click(toggle)
+    const rang = screen.getByRole('button', { name: 'Rang' })
+    fireEvent.click(rang)
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    fireEvent.keyDown(rang, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
   })
 })

@@ -138,7 +138,9 @@ One object, two surfaces: how a tactical object is stored, anchored, projected a
   half-made (a placement, a rotation, a line or circle being laid, the Koordinaten crosshair) → the
   armed tool, with no draft too (the Plan kept an armed Notiz, Trupp, Mehrfach or Messen until then)
   → the note panel → the selection; one layer per press. A sheet, menu or card over the surface, and
-  the ✥ ⟳ mode, take their Esc first and alone (ui-conventions › Overlays). Delete/Backspace has the
+  the ✥ ⟳ mode, take their Esc first and alone (ui-conventions › Overlays); so do the two modes
+  that span both surfaces, right after them: a running Wiedergabe goes «Zurück zu Live», «Zeigen»
+  goes off (UX pattern sweep 29.11.2026). Delete/Backspace has the
   same guard: never from a field, a dialog or a menu (`lib/hotkeys · keyOwnedElsewhere`). The other tools keep their option docks (Freihand ↔ Punkte, «✓ Fertig» – the one commit, ui-conventions › Close and commit –,
   Strecke ↔ Fläche, Trupp finden) – each led by the readout. Messen's dock has no readout tile, on
   any size: its results panel names the tool (sweep 30.10.2026 #3). On a phone a busy dock scrolls
