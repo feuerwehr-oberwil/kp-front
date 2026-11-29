@@ -295,14 +295,18 @@
    (13-incident · `.ci-clear`, a sibling of the button inside `.combo`) in its place, where a
    ClearableInput's ✕ stands. The box and type are THE typed field's (13-incident · `.ip-input`:
    white, --glass-edge, 16/500, --tap); in a map panel (`.ctx`, and the panel row `.field` of the
-   Messung's Wassertransport) it wears the panel's recessed grey like every field there. While its
+   Messung's Wassertransport) it wears the panel's recessed grey and the panel's 14px value type,
+   and its text runs on to the ▾ glyph while no ✕ stands in the slot – a 360px panel's value column
+   is narrow («Wasserwerfer», «Trupp 12» beside its jump button on a 320px phone). While its
    list is up it is OPEN: THE open look, the blue wash and --blue-strong ink (13-incident ·
    `:is(.head-tile, .ip-btn)[data-popup-open]`; docs/ui-conventions.md · Small roles (6)). */
 .combo { position: relative; flex: 1; min-width: 0; }
 .combo-pick { position: relative; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 8px; text-align: left;
   min-height: var(--tap); padding: 8px var(--tap) 8px 12px; border: 1px solid var(--glass-edge); border-radius: var(--r-ctl);
   background: var(--surface); font: var(--fw-medium) var(--fs-3) var(--body); color: var(--ink); cursor: pointer; }
-:is(.ctx, .field) .combo-pick { background: var(--fill-soft); border-color: var(--border); }
+:is(.ctx, .field) .combo-pick { background: var(--fill-soft); border-color: var(--border); font-size: var(--fs-2);
+  padding-right: calc(var(--tap) - var(--sp-2)); }
+:is(.ctx, .field) .combo:has(> .ci-clear) .combo-pick { padding-right: var(--tap); }
 @media (hover: hover) {
   .combo-pick:hover { border-color: var(--ink-faint); }
 }

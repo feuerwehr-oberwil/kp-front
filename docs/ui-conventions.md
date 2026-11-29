@@ -865,9 +865,10 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     inset), never the box or the type. In a map panel the field is the panel's recessed grey
     (`--fill-soft`, one `--border` edge – `.kv-val`, `.de-input`, the note fields). A **pick field**
     (tap to pick from a list) is THE pick field, `.combo-pick` (06-contextpanel): `Combo`,
-    `PersonField` and the Linien-Editor's Menu triggers – the typed field's box and type (grey in a map
-    panel), the value from the 12px inset and ONE `--tap` end slot: the ▾, or, once a clearable field
-    holds a value, its ✕ in the same place. A field's **clear ✕** is ONE look, `.ci-clear`
+    `PersonField` and the Linien-Editor's Menu triggers – the typed field's box and type (in a map
+    panel the panel's grey and its 14px value type, the text running on to the ▾ glyph while no ✕
+    stands there), the value from the 12px inset and ONE `--tap` end slot: the ▾, or, once a
+    clearable field holds a value, its ✕ in the same place. A field's **clear ✕** is ONE look, `.ci-clear`
     (13-incident): a `--tap` square over the field's right end, no plate, a 16px glyph in `--ink-dim` –
     a ClearableInput's and a pick field's alike. The search pill's ✕ and the Stepper's reset keep
     their own rules (their own roles, the same glyph). (3) An **eyebrow**, the small
