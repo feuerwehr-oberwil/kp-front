@@ -605,13 +605,13 @@ export function ReportPreflight({
    */
   const dirtyMeta = (): Partial<ReportMeta> => ({
     ...dirtyFormMeta(form, remote, {
-      summary: summaryDirty, kontaktperson: kontaktpersonDirty, kontaktTel: kontaktTelDirty,
-      verursacher: verursacherDirty, verursacherTel: verursacherTelDirty,
-      einsatzleiter: einsatzleiterDirty, endedAt: endedAtDirty, ausgerueckt: ausgeruecktDirty,
-      remarks: remarksDirty, lehren: lehrenDirty, gruppen: gruppenDirty, fahrzeuge: fahrzeugeDirty,
-      geretteteP: gerettetePDirty, geretteteT: geretteteTDirty, rueckName: rueckNameDirty, rueckAt: rueckAtDirty,
+      summary: summaryDirty(), kontaktperson: kontaktpersonDirty(), kontaktTel: kontaktTelDirty(),
+      verursacher: verursacherDirty(), verursacherTel: verursacherTelDirty(),
+      einsatzleiter: einsatzleiterDirty(), endedAt: endedAtDirty(), ausgerueckt: ausgeruecktDirty(),
+      remarks: remarksDirty(), lehren: lehrenDirty(), gruppen: gruppenDirty(), fahrzeuge: fahrzeugeDirty(),
+      geretteteP: gerettetePDirty(), geretteteT: geretteteTDirty(), rueckName: rueckNameDirty(), rueckAt: rueckAtDirty(),
     }),
-    ...(partnersDirty ? partnersMeta(partners) : {}),
+    ...(partnersDirty() ? partnersMeta(partners) : {}),
   })
 
   // The freshest blob this surface has seen, for the writes that do NOT happen inside the event
@@ -977,7 +977,11 @@ export function ReportPreflight({
   const conflicts = useMemo(() => openConflicts(events), [events])
   // ONE builder with the workspace's doors (the badge, the chooser, the Abschluss) — lib/abschluss
   const facts: AbschlussFacts = abschlussFacts(meta, attendanceCount, mittelCount, conflicts.length, closed)
-  const rows = hoursRows(attendance, { alarmedAt: alarmiert ?? null, endedAt: meta.endedAt ?? null })
+  // memo: it walks every presence block, and the Rapport renders on every key of every field
+  // = `alarmiert` and `meta.endedAt`, read off their sources: the compiler cannot memo off `meta`
+  const hoursFrom = reportMeta.alarmiertAt ?? incident.started_at ?? null
+  const hoursTo = endedAt || null // reportForm · formToMeta
+  const rows = useMemo(() => hoursRows(attendance, { alarmedAt: hoursFrom, endedAt: hoursTo }), [attendance, hoursFrom, hoursTo])
   // People whose presence blocks cannot be turned into a duration — almost always a still-open
   // block borrowing an Einsatzende that lies BEFORE it. They fall out of BOTH Einsatzstunden
   // totals. It used to print on the paper as «N Person(en) ohne verwertbare Zeiten», a count of

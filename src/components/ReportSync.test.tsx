@@ -10,12 +10,25 @@
 // These tests pin the two halves of the fix (ReportPreflight · useSyncedField / dirtyMeta):
 // what this operator did NOT touch follows the blob, and what they did NOT touch is not written.
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReportMeta } from '../lib/workspace'
 
 // ⚠️ Required, not an optimisation: ReportPreflight imports KrokiFramingPanel statically, which
 // pulls maplibre-gl into the module graph, and jsdom cannot load it at all.
 vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
+// how often the sheet itself renders: it calls useSyncedField('summary', …) once per render
+const sheetRenders = vi.hoisted(() => ({ n: 0 }))
+vi.mock('./useSyncedField', async (orig) => {
+  const real = await orig<typeof import('./useSyncedField')>()
+  return {
+    ...real,
+    useSyncedField: (...a: Parameters<typeof real.useSyncedField>) => {
+      if (a[0] === 'summary') sheetRenders.n++
+      return real.useSyncedField(...a)
+    },
+  }
+})
 
 import { ReportPreflight } from './ReportPreflight'
 
@@ -126,5 +139,57 @@ describe('Rapport · Angaben von anderen Geräten', () => {
 
     expect(saved(onSaveMeta).endedAt).toBe('2026-08-25T21:14:37.000Z')
     expect(saved(onSaveMeta).summary).toBe('Alt')
+  })
+})
+
+/** The sheet as the workspace hosts it: a save lands straight back in the prop, in the same
+ *  event (the echo useSyncedField waits for). */
+function echoing(initial: ReportMeta = {}) {
+  const onSaveMeta = vi.fn()
+  let syncFromOtherDevice: (m: ReportMeta) => void = () => {}
+  function Host() {
+    const [m, setM] = useState(initial)
+    syncFromOtherDevice = setM
+    return (
+      <ReportPreflight incident={INCIDENT} reportMeta={m} events={[]} annotatedPlanCount={0} truppCount={0}
+        attendanceCount={0} mittelCount={0} mapContentCount={0}
+        onSaveMeta={(next) => { onSaveMeta(next); setM(next); return true }} />
+    )
+  }
+  render(<Host />)
+  return { onSaveMeta, sync: (m: ReportMeta) => act(() => syncFromOtherDevice(m)) }
+}
+
+describe('Rapport · one render per key', () => {
+  it('a key renders the sheet once — the echo that clears the edit is no second render', () => {
+    // KP phone, 29.11.2026: `dirty` as state rendered the whole sheet a second time on every key
+    echoing({ summary: 'Alt' })
+    // the first key also flushes a same-value update the mount effects left pending (useIsPhone,
+    // useKrokiMoment), so the count starts behind it
+    fireEvent.change(kurzbericht(), { target: { value: 'Alt A' } })
+    const before = sheetRenders.n
+    for (const v of ['Alt B', 'Alt Br', 'Alt Bra']) fireEvent.change(kurzbericht(), { target: { value: v } })
+    expect(sheetRenders.n - before).toBe(3)
+  })
+
+  it('once its edit has landed, the field follows the other device again', () => {
+    const { onSaveMeta, sync } = echoing({ summary: 'Alt' })
+    fireEvent.change(kurzbericht(), { target: { value: 'Brand im Keller' } })
+    sync({ ...saved(onSaveMeta), summary: 'Brand im Keller, gelöscht (iPad)' })
+    expect(kurzbericht().value).toBe('Brand im Keller, gelöscht (iPad)')
+    // …and a save from another field carries the iPad's Kurzbericht, not this device's old one
+    fireEvent.change(bemerkungen(), { target: { value: 'x' } })
+    expect(saved(onSaveMeta).summary).toBe('Brand im Keller, gelöscht (iPad)')
+  })
+
+  it('an edit that only re-spells what the blob says is no edit', () => {
+    // a trailing space is trimmed on the way to the blob (normText): nothing moved, and a flag
+    // left up here would hold off — and then overwrite — the other device's next change
+    const { onSaveMeta, sync } = echoing({ summary: 'Alt' })
+    fireEvent.change(kurzbericht(), { target: { value: 'Alt ' } })
+    sync({ ...saved(onSaveMeta), summary: 'Neu vom iPad' })
+    expect(kurzbericht().value).toBe('Neu vom iPad')
+    fireEvent.change(bemerkungen(), { target: { value: 'x' } })
+    expect(saved(onSaveMeta).summary).toBe('Neu vom iPad')
   })
 })
