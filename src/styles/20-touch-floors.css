@@ -39,10 +39,6 @@
      the other seven. (It only renders while that edge actually overflows, so on a rail that fits
      there is no cost.) */
   .nav-more, .vrail-more { height: var(--tap); }
-  /* Compass · Zoom · Standort, top-right of the map — 42×42, i.e. exactly the two pixels short
-     that `.tb-act` above was, and picked the same way: a number that looked right rather than one
-     measured against a finger. The glass cluster grows 2px with them; nothing else moves. */
-  .tu-btn { width: var(--tap); height: var(--tap); }
   /* The rest of the bar (22.09.2026, measured on an iPad-sized coarse pointer): the Einsatz pill
      and the Einsatzuhr were 31px tall, the weather 42 — beside a .tb-act that had just been
      raised to 44. The bar is already 62px tall around that button, so none of these move it. */

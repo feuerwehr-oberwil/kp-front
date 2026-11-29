@@ -93,11 +93,7 @@
 .adm-apply-summary { align-self: center; }
 .adm-card-yes { color: var(--blue-strong); }
 .adm-card-no { color: var(--ink-dim); }
-.adm-modal { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; padding: 20px; }
-.adm-modal-box { background: var(--surface); border-radius: var(--r-ctl); width: min(1100px, 100%); max-height: 100%; overflow: auto; }
-.adm-modal-bar { display: flex; justify-content: flex-end; padding: 10px 12px 0; }
-.adm-modal-box .adm-align-review { border: 0; border-radius: 0; }
-@media (max-width: 700px) { .adm-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } .adm-modal { padding: 0; } .adm-modal-box { border-radius: 0; } }
+@media (max-width: 700px) { .adm-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
 
 
 /* By hand = the field's pairing mode inside the editor: sheet left, map right, the mode's own

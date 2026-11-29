@@ -34,7 +34,8 @@
 .typed:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); } /* the one field focus, 28.09.2026 */
 
 /* The tabs: answers that are not a clock reading at all. Side by side, equal weight, above the
-   wheels they replace. */
+   wheels they replace. «ab Einsatzbeginn» and «noch da» are answers to the picker's question, so
+   they live here and not as buttons beside the field – every row in a sheet keeps one shape. */
 .tabs { display: flex; gap: var(--sp-2); margin: 0 0 8px; }
 .tab {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 44px;
@@ -73,22 +74,6 @@
 @media (pointer: coarse) { .daySel { font-size: var(--fs-3); } }
 .daySel:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 
-/* The shortcut row: a one-tap answer to «which time?», offered above the wheels.
-   «ab Einsatzbeginn» and «noch da» used to be buttons sitting NEXT to the fields, where they were
-   two more shapes in a row that already had too many. They are answers to the question the picker
-   asks, so they belong inside it — and the row is then the same shape for every field that has
-   one, instead of every row in the sheet being a different width. */
-.shortcut {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px;
-  margin: 0 0 8px; padding: 0 var(--sp-3);
-  border: 1px solid color-mix(in srgb, var(--blue) 38%, transparent);
-  border-radius: var(--r-sm);
-  background: var(--blue-12);
-  color: var(--blue-strong); font: var(--fw-bold) var(--fs-1) var(--body); cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-@media (hover: hover) { .shortcut:hover { background: var(--blue-16); } }
-.shortcut:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 /* the time the shortcut would set. «ab Beginn» without a number is a promise you cannot check
    before you tap it. */
 .value { margin-left: auto; font: var(--fw-bold) var(--fs-1) var(--mono); opacity: .85; }

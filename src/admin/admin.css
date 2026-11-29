@@ -1307,8 +1307,8 @@ a.adm-side-item { box-sizing: border-box; text-decoration: none; }
              `useCellLabels` in ui.tsx — hand-written tables must call it).
    Nothing is hidden: a cell without a role is a secondary one, never dropped. Opt OUT with
    `.adm-table-scroll` (a reference viewer whose rows span — those scroll sideways instead).
-   ⚠️ `!important` on width/min-width only: per-table column widths (objectPlans.css,
-   `.adm-ltable`) carry four-class selectors, and a card cell has no column to be 27% of. */
+   ⚠️ `!important` on width/min-width only: per-table column widths (objectPlans.css) carry
+   four-class selectors, and a card cell has no column to share out. */
 .adm-table-wrap { container: adm-table / inline-size; }
 .adm-table-wrap:has(> .adm-table-scroll), .adm-table-wrap:has(> .adm-history-table) { overflow-x: auto; }
 @container adm-table (max-width: 860px) {
@@ -1958,18 +1958,6 @@ p.adm-sys-path { margin: 3px 0 0; }
 
 /* right-aligned menu trigger inside a table's Aktionen column */
 .adm-members-actions-col .adm-menu { display: flex; justify-content: flex-end; width: 100%; }
-
-/* ════════════════════════════════════════════════════════════════════════════
-   Kartenebenen: fixed table layout so every group's table shares identical columns
-   ════════════════════════════════════════════════════════════════════════════ */
-.adm-table.adm-vtable.adm-ltable { table-layout: fixed; }
-.adm-table.adm-vtable.adm-ltable th,
-.adm-table.adm-vtable.adm-ltable td { white-space: normal; }
-.adm-table.adm-vtable.adm-ltable th:nth-child(1), .adm-table.adm-vtable.adm-ltable td:nth-child(1) { width: 27%; }
-.adm-table.adm-vtable.adm-ltable th:nth-child(2), .adm-table.adm-vtable.adm-ltable td:nth-child(2) { width: 10%; }
-.adm-table.adm-vtable.adm-ltable th:nth-child(3), .adm-table.adm-vtable.adm-ltable td:nth-child(3) { width: 23%; }
-.adm-table.adm-vtable.adm-ltable th:nth-child(4), .adm-table.adm-vtable.adm-ltable td:nth-child(4) { width: 16%; }
-.adm-table.adm-vtable.adm-ltable th:last-child, .adm-table.adm-vtable.adm-ltable td:last-child { width: 24%; }
 
 /* ── Symbole: one table across all categories; category is a spanning first column ── */
 .adm-table.adm-vtable .adm-symcat { vertical-align: top; }

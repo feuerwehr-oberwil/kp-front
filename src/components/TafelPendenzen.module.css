@@ -43,4 +43,6 @@ span.prio { display: inline-flex; align-items: center; justify-content: center; 
   border-bottom: 1px solid var(--ink-28); font-size: var(--fs-1); color: var(--ink-dim);
 }
 .saved :global(.i) { width: 16px; height: 16px; flex: none; }
-.empty { margin: 0; padding: var(--sp-3); font-size: var(--fs-2); color: var(--ink-dim); }
+/* no Pendenz yet: the one «nothing here» voice, 14/500 in --ink-faint (13-incident · .no-hits,
+   EmptyState's line), in the table's own inset */
+.empty { margin: 0; padding: var(--sp-3); font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-faint); }

@@ -2303,7 +2303,10 @@ export function ReportPreflight({
                 {onAddAttachments && (
                   <label className="ip-btn report-row-add report-att-add">
                     <Icon id="photo" /><span>{P.attachmentsAdd}</span>
-                    <input type="file" accept="image/*" multiple
+                    {/* ⚠️ `.file-picker` (02-base), never `display: none`: Safari opens a file
+                        chooser only for an input it renders – the label is the button, the
+                        input its keyboard way in */}
+                    <input type="file" className="file-picker" accept="image/*" multiple
                       onChange={(e) => {
                         const files = [...(e.target.files ?? [])]
                         if (files.length) onAddAttachments(files)

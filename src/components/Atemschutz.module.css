@@ -14,9 +14,7 @@
 /* ⚠️ A fixed title that truncates is a bug, not a graceful degradation: these are fixed strings,
    and the head's ladder (lib/pageHeadFit) checks every <h2> — a cut one makes the tiles give up
    their words, and last the tiles take a second row. The shared ellipsis (Surface.module.css) is
-   only the safety net under it. Font and spacing are the shared spec. */
-.headTitles h2 { margin: 0; font: var(--head-title); color: var(--ink); }
-.headTitles p { margin: var(--head-sub-gap) 0 0; font-size: var(--head-sub); color: var(--ink-dim); }
+   only the safety net under it. Font and spacing are the shared spec (Surface.module.css). */
 /* ── ONE tile family in the head (27.09.2026, slim sweep item 1) ─────────────────────────────
    The head's controls used to be three recipes in one row — a red-FILLED alarm pill, framed
    squares (1px border), a light-filled «+ Trupp» — and the alarm chip was as loud as the alarm
@@ -170,7 +168,9 @@
 /* …and the wide grid under the same heads (AtemschutzView · `gridGrouped`, «Dringlichkeit» /
    «Auftrag»): each section is one wrapper (head + grid), the same 24px between them. */
 .stateBoard > :where(:not(:first-child)) { margin-top: var(--sp-5); } /* = `* + *` – styles/selectorCost.test.ts */
-.sectEmpty { margin: 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-dim); }
+/* a section with nothing in it: the one «nothing here» voice, 14/500 in --ink-faint (13-incident ·
+   .no-hits, EmptyState's line) – placed under its head, not centred */
+.sectEmpty { margin: 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-faint); }
 
 
 /* --- monitoring card --- */
@@ -696,8 +696,6 @@
    same weight as the ring around the dots themselves. The row is dragged with a thumb and the
    dots are cut off at the edge, which is the affordance; the rail added nothing but noise.
    Same treatment the phone tool dock gets. */
-/* the colour a Trupp actually wears on the Lage / plan, beside its name on the card */
-.nameDot { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1px var(--glass-edge); }
 /* label row for a REMOVABLE slot (AdF n): the ✕ sits beside the label, not inside the field,
    so it stays clearly apart from the in-field ✕ that only clears the chosen name. */
 .fieldLabelRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

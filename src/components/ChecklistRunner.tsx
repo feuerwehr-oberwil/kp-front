@@ -11,6 +11,7 @@ import { fillTemplate, formatTime } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import type { FormTrend } from '../lib/boardForm'
 import s from './Checklists.module.css'
+import m from './ManualReader.module.css'
 
 // Ticks store a full ISO timestamp (append-only record); show only HH:MM inline. Guard
 // against any legacy tick that already held a display string.
@@ -289,7 +290,9 @@ export function ChecklistReader({ template }: { template: ChecklistTemplate }) {
           <ol className={s['cl-items']}>
             {phaseItems(p, branchOf(p)).map((it, i) => (
               <li key={it.id} className={s['cl-item']}>
-                <span className={s['cl-num']} aria-hidden="true">{i + 1}</span>
+                {/* THE step number of Nachschlagen is the reader's ring (ManualReader · .mn-num);
+                    `cl-num` only places the item text beside it */}
+                <span className={cx(s['cl-num'], m['mn-num'])} aria-hidden="true">{i + 1}</span>
                 <div className={s['cl-item-body']}>
                   <div className={s['cl-item-text']}>{it.text}</div>
                   {it.when && <div className={s['cl-item-meta']}><span className={s['cl-when']}>{it.when}</span></div>}

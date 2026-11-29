@@ -20,12 +20,12 @@
   min-height: calc(var(--tap) + 2 * var(--head-pad-y));
   padding: var(--head-pad-y) max(var(--sp-3), env(safe-area-inset-right)) var(--head-pad-y) max(var(--sp-2), env(safe-area-inset-left));
 }
-.headTitles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--head-sub-gap); }
-.headTitles h1 { margin: 0; font: var(--head-title); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* ⚠️ --head-sub is a SIZE, not a font: as `font:` the rule was dropped and the line fell back to
-   16px — the head was 60px on the overview and 62 on a visit (14.10.2026). The sub line and the
-   visit's status line are one 16px line box, so every head of the surface has the same height. */
-.headTitles p { margin: 0; font: var(--fw-medium) var(--head-sub)/16px var(--body); color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the titles and their type are every page head's (Surface.module.css · the page-head type): the
+   <h1> in `--head-title`, the quiet line `--head-sub` at regular weight in a 16px line box. The sub
+   line and the visit's status line (`.headStatus`) are one 16px line, so every head of the surface
+   has the same height (60px on the overview and 62 on a visit until 14.10.2026). A column, so the
+   status button stretches to the titles' width. */
+.headTitles { composes: headTitles from '../Surface.module.css'; display: flex; flex-direction: column; }
 /* back and «⋯» are <IconButton> (08.10.2026, stage 2) */
 
 /* ── the scrolling body ── */
@@ -165,7 +165,6 @@
 .addTile:active { background-image: linear-gradient(var(--press), var(--press)); }
 .linked { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .linked .thumb { width: 56px; }
-.hiddenInput { display: none; }
 
 /* ── the add button: THE button (<Button>, the ONE «add» look: framed «+ word», --tap, ink 14/700 –
    button sweep SHEETS.10, 17.11.2026); this only places it under its card ── */
@@ -247,8 +246,10 @@ button.sumToggle:active { background-image: linear-gradient(var(--press), var(--
   /* a 16px line in the layout, a 44px tap: the button is --tap tall and gives back the rest in
      margin (a ::after hit area was clipped to the line by the overflow below) */
   display: flex; align-items: center; gap: 2px var(--sp-2); min-width: 0; max-width: 100%; height: var(--tap);
-  margin: calc((16px - var(--tap)) / 2) 0; padding: 0; border: none; background: none; cursor: pointer; text-align: left;
-  font: var(--fw-medium) var(--head-sub)/16px var(--body); color: var(--ink-dim); white-space: nowrap; overflow: hidden;
+  /* …and it hangs `--head-sub-gap` under the title, as the quiet <p> does */
+  margin: calc((16px - var(--tap)) / 2 + var(--head-sub-gap)) 0 calc((16px - var(--tap)) / 2);
+  padding: 0; border: none; background: none; cursor: pointer; text-align: left;
+  font: var(--fw-regular) var(--head-sub)/16px var(--body); color: var(--ink-dim); white-space: nowrap; overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }
 .headStatus .seg { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

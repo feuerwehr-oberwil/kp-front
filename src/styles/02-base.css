@@ -148,16 +148,12 @@ button.ip-launch:active:not(:disabled), .ip-launch-hit:active:not(:disabled),
    Adding one here is the default; reach for (3) when the control sits in a dense row. */
 .ctx-x, .sym-close, .tl-play,
 .journal-x, .wb-dock-x, .ip-x, .jc-clip-x,
-.wb-dock-tog, .wb-dock-go,
-/* the Hilfe overlay's ✕ — a phone surface, alone in a padded row, so a pad cannot reach a
-   neighbour (34px until 27.08.). The search fields' ✕ is a full --tap square (`.ui-search-x`). */
-.help-x { position: relative; }
+.wb-dock-tog, .wb-dock-go { position: relative; }
 .ctx-x::after, .sym-close::after,
-.tl-play::after, .wb-del::after,
+.tl-play::after,
 .journal-x::after, .wb-dock-x::after, .ip-x::after,
 .jc-clip-x::after,
-.wb-dock-tog::after, .wb-dock-go::after,
-.help-x::after {
+.wb-dock-tog::after, .wb-dock-go::after {
   content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px;
   transform: translate(-50%, -50%);
 }
@@ -170,6 +166,13 @@ button.ip-launch:active:not(:disabled), .ip-launch-hit:active:not(:disabled),
    `tabindex="-1"` keep it out of every other way. */
 .file-picker { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px;
   opacity: 0; pointer-events: none; z-index: -1; overflow: hidden; }
+/* …except one inside the <label> that IS its button («Foto hinzufügen» in the QR-Bogen and the
+   Rapport): no `tabindex="-1"` there, it is the keyboard's way in. It lies over its label, still
+   transparent and click-through, so a Tab scrolls the whole label into view, and the label shows
+   its focus. */
+label:has(> .file-picker) { position: relative; }
+label > .file-picker { position: absolute; inset: 0; width: auto; height: auto; }
+label:has(> .file-picker:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 /* ── «this one» ────────────────────────────────────────────────────────────────────────────
    The two-beat ink ring every surface uses to point at the thing it just scrolled to: the

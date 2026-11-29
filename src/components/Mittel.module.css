@@ -14,9 +14,7 @@
 /* ⚠️ A fixed title that truncates is a bug, not a graceful degradation: these are fixed strings,
    and the head's ladder (lib/pageHeadFit) checks every <h2> — a cut one makes the tiles give up
    their words, and last the tiles take a second row. The shared ellipsis (Surface.module.css) is
-   only the safety net under it. Font and spacing are the shared spec. */
-.headTitles h2 { margin: 0; font: var(--head-title); color: var(--ink); }
-.headTitles p { margin: var(--head-sub-gap) 0 0; font-size: var(--head-sub); color: var(--ink-dim); }
+   only the safety net under it. Font and spacing are the shared spec (Surface.module.css). */
 /* the QR read-out's slot — gone with its chip (nothing written from the poster yet) */
 .headQr { display: inline-flex; align-items: center; }
 .headQr:not(:has(:global(.capture-usage-chip))) { display: none; }
