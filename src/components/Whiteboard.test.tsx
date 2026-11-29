@@ -2759,4 +2759,25 @@ describe('a drag on the plan writes the sheet once', () => {
     expect(pts?.[1][0]).toBeCloseTo(0.5 + (MOVES + 1) / 400)
     expect(emit.mock.calls.filter(([op]) => op === 'board.edit')).toEqual([['board.edit', { id: 'l1', planId: 'tafel', patch: { pts } }]])
   })
+
+  it('an Absperrkreis radius grip: 40 moves are drawn, ONE write and ONE board.edit on release', () => {
+    const cordon: BoardAnno = { id: 'k1', kind: 'circle', x: 0.5, y: 0.5, floor: 0, radiusN: 0.2 }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([cordon], { emit })
+    mouseDown(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    fireEvent.pointerUp(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    const grip = screen.getByRole('button', { name: appConfig.copy.whiteboard.dragRadius })
+    const ringR = () => container.querySelector('.wb-ink-svg circle')?.getAttribute('r')
+    const before = ringR()
+    onChange.mockClear()
+    drag(grip, 300, 200)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(ringR()).not.toBe(before)
+    release(grip, 300, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    // the radius is the pointer’s distance from the centre at x 200: 141 px of a 400 px sheet
+    const radiusN = lastWrite(onChange, 'k1')?.radiusN
+    expect(radiusN).toBeCloseTo((100 + MOVES + 1) / 400)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.edit')).toEqual([['board.edit', { id: 'k1', planId: 'tafel', patch: { radiusN } }]])
+  })
 })

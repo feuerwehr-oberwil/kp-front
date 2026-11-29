@@ -27,9 +27,12 @@ interface Args {
   sW: number
   /** the Rotation's length ceiling and width on this sheet (lib/shapes · rotationBoundsN) */
   rotN: ReturnType<typeof rotationBoundsN>
-  /** the board document's funnel (useBoardDoc): checkpoint, silent write */
+  /** the board document's funnel (useBoardDoc): checkpoint */
   pushPast: () => void
-  patch: (id: string, p: Partial<BoardAnno>) => void
+  /** a grip's move: shown, written only by `land` on release (Whiteboard · showDrag – a write per
+   *  move rendered the whole workspace, KP phone 29.11.2026) */
+  show: (id: string, p: Partial<BoardAnno>) => void
+  land: () => Readonly<Record<string, Partial<BoardAnno>>>
   emit: (op: string, payload?: Record<string, unknown>) => void
   activeId: string
   onStepEnd?: () => void
@@ -40,14 +43,14 @@ interface Args {
  * rotor knob(s) of a directional symbol or composite, the Hubretter cage, a Form's resize grips,
  * an Absperrkreis's radius grip, a Rotation's two ends — and the Rotation's claim ring («Halten,
  * dann verbindet es») that both its placement taps and its end drags ride. One gesture is one
- * undo step (checkpoint on the first move) and one board.edit on release.
+ * undo step (checkpoint on the first move), one write and one board.edit on release.
  *
  * The state, refs and the dwell timer's unmount cleanup moved in together and in their original
  * order, and the hook is called where they used to be declared, so the effect order is
  * unchanged. The handlers are the former inline ones, unchanged, re-created on every render with
  * that render's values (no memo).
  */
-export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, localY, mapY, sW, rotN, pushPast, patch, emit, activeId, onStepEnd }: Args) {
+export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, localY, mapY, sW, rotN, pushPast, show, land, emit, activeId, onStepEnd }: Args) {
   // drag-to-rotate a selected directional symbol — mirrors the map's rotor handle
   // `rot` = the shape's rotation at grab time and `free` = per-axis resize allowed — captured
   // on pointer-down so a corner drag can be resolved in the shape's own rotated frame
@@ -199,7 +202,7 @@ export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, lo
       const box = rotationBox(runN, rotN.w)
       const mid = toNorm((f.x + ex) / 2, (f.y + ey) / 2)
       if (!mid) return
-      patch(st.id, {
+      show(st.id, {
         // toNorm is board-global; stored y is storey-local — on a floor stack the raw value
         // would multiply through mapY and teleport the loop down the stack
         x: mid[0], y: localY(mid[1], st.floor),
@@ -225,25 +228,25 @@ export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, lo
           if (st.mode === 'sizeY') {
             const len = st.keepHeightN // captured LENGTH
             const hN = Math.max(minN, Math.min(len * st.aspectMax, (2 * Math.abs(ly)) / sW))
-            patch(st.id, { sizeN: len, aspect: asp(hN, len) })
+            show(st.id, { sizeN: len, aspect: asp(hN, len) })
             return
           }
           const hN = st.keepHeightN // captured HEIGHT
           const len = Math.max(Math.max(minN, hN / st.aspectMax), Math.min(st.maxN, (2 * Math.abs(lx)) / sW))
-          patch(st.id, { sizeN: len, aspect: asp(hN, len) })
+          show(st.id, { sizeN: len, aspect: asp(hN, len) })
           return
         }
         // the Rauch keeps its diagonal corner: both axes at once
         const wN = Math.max(minN, Math.min(st.maxN, (2 * Math.abs(lx)) / sW))
         const hN = Math.max(minN, Math.min(st.maxN, (2 * Math.abs(ly)) / sW))
-        patch(st.id, { sizeN: wN, aspect: Math.max(0.2, Math.min(5, Math.round((hN / wN) * 100) / 100)) })
+        show(st.id, { sizeN: wN, aspect: Math.max(0.2, Math.min(5, Math.round((hN / wN) * 100) / 100)) })
         return
       }
       // corner grip = half-diagonal from the glyph centre → full width, normalized to the
       // (scaled) plan width — same maths as the map's shape resize, in plan space
       const dist = Math.hypot(e.clientX - st.cx, e.clientY - st.cy)
       // …and the same floor for a proportional shape (the Pfeil)
-      patch(st.id, { sizeN: Math.max(SHAPE_MIN_N, Math.min(st.maxN, (dist * Math.SQRT2) / sW)) })
+      show(st.id, { sizeN: Math.max(SHAPE_MIN_N, Math.min(st.maxN, (dist * Math.SQRT2) / sW)) })
       return
     }
     if (st.mode === 'radius') {
@@ -251,19 +254,19 @@ export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, lo
       // radius — the same «drag from the centre outward» the placement gesture used, in
       // plan-width fractions (types · BoardAnno.radiusN)
       const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
-      patch(st.id, { radiusN: Math.max(appConfig.drawing.circleMinRadiusN, Math.min(CIRCLE_MAX_N, Math.hypot(e.clientX - st.cx, e.clientY - st.cy) / rect.width)) })
+      show(st.id, { radiusN: Math.max(appConfig.drawing.circleMinRadiusN, Math.min(CIRCLE_MAX_N, Math.hypot(e.clientX - st.cx, e.clientY - st.cy) / rect.width)) })
       return
     }
     if (st.mode === 'cage') {
       // Hubretter cage tip: one handle sets the boom bearing (rotation2, no offset — the handle IS the
       // tip) AND the reach as a fraction of the (scaled) plan width — the plan analogue of reachM.
       const dist = Math.hypot(e.clientX - st.cx, e.clientY - st.cy)
-      patch(st.id, { rotation2: rotorDeg({ x: e.clientX, y: e.clientY }, { x: st.cx, y: st.cy }, 'aim'), reachN: Math.max(0.03, Math.min(0.6, dist / sW)) })
+      show(st.id, { rotation2: rotorDeg({ x: e.clientX, y: e.clientY }, { x: st.cx, y: st.cy }, 'aim'), reachN: Math.max(0.03, Math.min(0.6, dist / sW)) })
       return
     }
     // body knob at the top (+90), fan knob at the BOTTOM (−90) — opposite sides, easy to grab apart
     const val = rotorDeg({ x: e.clientX, y: e.clientY }, { x: st.cx, y: st.cy }, st.mode === 'rotate2' ? 'rotate2' : 'rotate')
-    patch(st.id, st.mode === 'rotate2' ? { rotation2: val } : { rotation: val })
+    show(st.id, st.mode === 'rotate2' ? { rotation2: val } : { rotation: val })
   }
   const rotUp = () => {
     const st = rotate.current; rotate.current = null
@@ -271,8 +274,12 @@ export function useWbRotor({ tool, readOnly, annos, boardRef, inkTap, toNorm, lo
     clearRotMagnet()
     onStepEnd?.()
     if (!st?.moved) return
-    const a = annos.find((x) => x.id === st.id)
-    if (!a) return
+    // the gesture's one write – and the values it wrote, not the last render's (the release can
+    // come before the last move has rendered)
+    const landed = land()
+    const was = annos.find((x) => x.id === st.id)
+    if (!was) return
+    const a = { ...was, ...landed[st.id] }
     const patchOut = st.mode === 'endA' || st.mode === 'endB'
         ? { x: a.x, y: a.y, rotation: a.rotation, sizeN: a.sizeN, aspect: a.aspect }
       : st.mode === 'resize' || st.mode === 'sizeY' ? { sizeN: a.sizeN, aspect: a.aspect }
