@@ -106,7 +106,7 @@ export function AlarmUpdateBanner({ meta, onChanged, onEdit }: {
       // the take of an update is no ↶ step: the pill is its only way back, so it keeps its own kind
       if (done) undoToast(done, () => void run(() => undoAlarmUpdate(meta.id)), undefined, { glyph: 'check', kind: 'alarm-update' })
     } catch (e) {
-      toast(e instanceof ApiError && e.status !== 0 ? e.detail : C.failed, { icon: 'warn', tone: 'warn' })
+      toast(e instanceof ApiError && e.status !== 0 ? e.detail : C.failed, { icon: 'warn', tone: 'fail' })
     } finally {
       setBusy(false)
     }

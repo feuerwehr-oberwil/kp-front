@@ -352,7 +352,10 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
   without asking first and without a toast (owner pick 28, 17.11.2026 – ↶ is the way back). A confirm
   that acts on ONE thing picked from a list of look-alikes names it right above its buttons
   (`ConfirmSpec.subject`; every close, reopen and Übung delete names its Einsatz by name and Zeit
-  Alarmierung – `lib/einsatzSubject`, duck sweep LISTS.11, 17.11.2026). (3) A **short
+  Alarmierung – `lib/einsatzSubject`, duck sweep LISTS.11, 17.11.2026). A confirm taller than the
+  screen scrolls its BODY only: the title stands above it, the subject and the answers below it, so
+  the focused answer never scrolls the question away and the button never stands without its
+  Einsatz (UI sweep 29.11.2026). (3) A **short
   pick-one menu that belongs to its tile or chip** — Ansichten at the compass, the Einsatz-Menü,
   the Meteo chip, every `Menu` — is a **popover anchored to that control**. Three exceptions,
   each a rule: a page you READ (Hilfe) is full-screen, and a search that opens with the keyboard
@@ -485,10 +488,16 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
   - *Messages – ONE surface, ONE lane (25.09.2026):* a toast, a mode's instruction (Gebäude
     wählen), a tool's tip and the hold-tip wear the same look (08-toasts.css · «ONE message
     surface»): the floating family's material (below — light by day, dark by night, never a dark
-    pill on a light UI), ink 14/700 like a Meldeleiste row's `.ml-title` (13/600 until 08.10.2026, 14/500 until the S3 rework of 21.10.2026), the one corner, no outline of its own. A tone is the colour of
-    the glyph the sentence leads with – never an edge, never a fill; red is a failure's only, so
-    an act still under way (the print job queued or printing) leads with a neutral glyph
-    (FEEDBACK.11, 17.11.2026). What goes away **by itself**
+    pill on a light UI), ink 14/700 like a Meldeleiste row's `.ml-title` – ONE recipe, `--msg-text`
+    (08-toasts), on the toast, the present-hint, the hold-tip, the GPS sentence, the Gebäude pick's
+    bar and a Karte tool card's hint (UI sweep 29.11.2026; a form's hint under its field is not a
+    message and keeps `.ip-hint`) – the one corner, no outline of its own. A tone is the colour of
+    the glyph the sentence leads with – never an edge, never a fill – from ONE tone map shared with
+    the Meldeleiste (08-toasts · `--msg-tone`): a toast's `warn` is the strip's amber (a refusal, a
+    partial result, a loss, a clock off – the act went through or was declined on purpose), its
+    `fail` red with a trace of red in the pill (an act that did not happen, a job that broke). Red is
+    a failure's only, so an act still under way (the print job queued or printing) leads with a
+    neutral glyph (FEEDBACK.11, 17.11.2026). What goes away **by itself**
     shows a ✕ and a line that runs out with its time (lib/ui · ToastRow); what stays while its
     mode is on shows neither. A tap on the pill itself does nothing (05.10.2026): the ✕ closes,
     the action button acts, a sideways swipe throws it away (a finger on a pill holds its clock;

@@ -15,15 +15,15 @@ import { useToastLane } from './toastLane'
 // design language. Imperative API (toast / confirmDialog) backed by a tiny
 // module store; mount <Overlays/> once at the app root.
 
-type Tone = 'default' | 'warn' | 'success'
-/** Is this toast a FAILURE? A `warn` toast is one, and only a failure gets the red trace in the
- *  pill (08-toasts.css · `.toast-fail`) and the red leading glyph. A job still under way (the
- *  print pill while queued/printing — lib/printJobToast) is a `default` tone with a neutral glyph,
- *  red only on its failure step (duck sweep FEEDBACK.11, 17.11.2026: a red printer glyph for the
- *  90 s an Epson warms up read as «Druck fehlgeschlagen»). The `toneStyle` edge/fill switch that
- *  stood here went the same day: no CSS had styled its `toast-edge` class since the Meldeleiste
- *  dropped its edge (29.09.2026). */
-const isFailure = (t: { tone: Tone }) => t.tone === 'warn'
+/** A toast's tone is the colour of the glyph it leads with (08-toasts.css · the message tone map,
+ *  shared with the Meldeleiste's rows). `fail` = an act that did not happen, or a job that broke:
+ *  red, and the only tone with a trace of red in the pill itself. `warn` = it went through, or was
+ *  declined on purpose, but something needs a look – a refusal, a partial result, a loss, a clock
+ *  off: amber, as the strip's warn row. A job still under way (the print pill while queued/printing
+ *  – lib/printJobToast) is `default`, a neutral glyph, red only on its failure step (duck sweep
+ *  FEEDBACK.11, 17.11.2026: a red printer glyph for the 90 s an Epson warms up read as «Druck
+ *  fehlgeschlagen»). */
+type Tone = 'default' | 'warn' | 'fail' | 'success'
 export interface ToastAction { label: string; onClick: () => void }
 /** One stage of a multi-step toast (the live print job). `icon` omitted = an unreached step,
  * drawn as a dim pip; `printer` is the animated «paper coming out» glyph. */
@@ -493,7 +493,7 @@ function ToastRow({ t }: { t: Toast }) {
   return (
     <div
       ref={el}
-      className={`toast toast-${t.tone}${isFailure(t) ? ' toast-fail' : ''}${t.leaving ? ' out' : ''}`}
+      className={`toast toast-${t.tone}${t.leaving ? ' out' : ''}`}
       onPointerDownCapture={hold}
       {...handlers}
     >

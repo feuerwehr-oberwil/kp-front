@@ -100,12 +100,19 @@
    a row's tone is its leading glyph's colour and nothing else (docs/ui-conventions.md · «Messages – ONE surface» –
    «never an edge»). Every Meldung carries an `icon` (lib/meldungen · required), so no row is left
    without its tone. Calm is the default glyph ink. */
+/* THE message tone map – the strip's rows and the toasts read their glyph colour from here, one
+   line per meaning, so a warning is the same amber on both (UI sweep 29.11.2026: a toast's
+   warning was red with a red wash, the same warning on the strip amber). A row or pill sets
+   `--msg-tone`, its leading glyph reads it (`.ml-ic`, `.toast > .i` below). A toast's `fail` is
+   the plain red its pill's wash is mixed from; the strip has no failure, its red is the alarm. */
+.ml-row.t-alarm { --msg-tone: var(--red-strong); }
+.ml-row.t-warn, .toast-warn { --msg-tone: var(--amber-strong); }
+.ml-row.t-info { --msg-tone: var(--blue); }
+.toast-success { --msg-tone: var(--green); }
+.toast-fail { --msg-tone: var(--red); }
 .ml-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 52px; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-4); }
 .ml-row + .ml-row { border-top: 1px solid var(--border-soft); }
-.ml-ic { flex: none; width: 18px; height: 18px; color: var(--ink-faint); }
-.ml-row.t-alarm .ml-ic { color: var(--red-strong); }
-.ml-row.t-warn .ml-ic { color: var(--amber-strong); }
-.ml-row.t-info .ml-ic { color: var(--blue); }
+.ml-ic { flex: none; width: 18px; height: 18px; color: var(--msg-tone, var(--ink-faint)); }
 /* the text column is INERT except for the TITLE of a message that has somewhere to go (.ml-open
    below). Until 23.08. the whole column ran the message's own move, which meant a stray tap
    anywhere on the strip could take an alarm or confirm unread dispatch data. The sub-line, the
@@ -386,7 +393,7 @@
    is on (Gebäude wählen, Leitung wählen …), a tool's tip, the hold-tip — wears THIS: the floating
    family's material (01-tokens · --float-*, 26.09.2026: the bars' glass — it was --surface, a
    shade lighter than the bars at night, and the chips beside it wore a third look),
-   ink text, 14/500 (08.10.2026; it was 13/600 — a sentence, so medium on the scale), the ONE corner (--r-sm) like the cards and chips beside it — not the bars'
+   ink text in `--msg-text` (below), the ONE corner (--r-sm) like the cards and chips beside it — not the bars'
    bigger one, which read as a different shape (25.09.2026, maintainer). No outline of its own:
    the bars' inset hairline and the house shadow are its edge. Its buttons sit --msg-pad inside and wear the corner
    less that gap (--r-msg-in), so the two still run parallel. A tone is the colour of the glyph the
@@ -397,6 +404,12 @@
    (lib/ui · ToastRow). An instruction that stays while its mode is on has neither.
    `touch-action: pan-y` hands horizontal movement to the pill's own pointer handlers (lib/ui ·
    ToastRow) while leaving vertical panning of the stack to the browser. */
+/* THE message text: 14/700 ink like a Meldeleiste row's `.ml-title`, on every line the message
+   surface carries – the toast, the present-hint, the hold-tip, the GPS sentence (10-journal ·
+   .tb-gps-hint), the Gebäude pick's bar (OsmOutline) and a Karte tool card's hint (Karte ·
+   .toolHint). Four of them were 14/500 until the UI sweep of 29.11.2026. A form's hint under a
+   field is NOT a message: it keeps the hint voice (`.ip-hint`). */
+:root { --msg-text: var(--fw-bold) var(--fs-2)/1.35 var(--body); }
 /* …and its INSIDE is a Meldeleiste row's (S3 rework, 21.10.2026): the row's 16px lead and 8px
    tail, its 12px gap, 14/700 like `.ml-title`, an 18px glyph in `.ml-ic`'s column and the same
    44px ✕ with the house 18px cross. Stacked under the strip the two now line up glyph for glyph,
@@ -406,7 +419,7 @@
   /* the transparent 1px border is the strip's (`.ml`'s hairline), so glyph and ✕ land on its rows'
      columns to the pixel; the fill runs under it, the edge stays the shadow's */
   background: var(--float-bg); backdrop-filter: var(--float-blur); color: var(--ink); border: 1px solid transparent; box-shadow: var(--float-edge);
-  font: var(--fw-bold) var(--fs-2)/1.35 var(--body); padding: var(--msg-pad) var(--sp-2) var(--msg-pad) var(--sp-4);
+  font: var(--msg-text); padding: var(--msg-pad) var(--sp-2) var(--msg-pad) var(--sp-4);
   border-radius: var(--r-sm); white-space: nowrap; touch-action: pan-y;
   animation: toastIn .22s var(--ease); }
 /* no button at its right end (a live status, an instruction): the text keeps the left side's air,
@@ -494,10 +507,10 @@
   .toast-step:not(.now) { gap: 0; }
 }
 /* A tone is the colour of the glyph the sentence leads with (and of the running step's glyph) —
-   never a fill and never an edge (25.09.2026). The text stays ink. */
-.toast-success { --toast-tone: var(--green); }
-.toast-warn { --toast-tone: var(--red); }
-.toast-success > .i, .toast-warn > .i, :is(.toast-success, .toast-warn) .toast-step.now .i { color: var(--toast-tone); }
+   never a fill and never an edge (25.09.2026). The text stays ink. The colour is the message tone
+   map's (`--msg-tone`, at the strip's rows above). */
+:is(.toast-success, .toast-warn, .toast-fail) > .i,
+:is(.toast-success, .toast-warn, .toast-fail) .toast-step.now .i { color: var(--msg-tone); }
 /* the success tick draws itself in once (lib/ui · ToastCheck) instead of popping on statically —
    the pill-sized cousin of the sync glyph's closing tick (13-incident.css). The path measures
    ≈20.2, the dash is cut to that; the .05s delay lets the pill's own entrance land first. No
@@ -509,10 +522,10 @@
 @media (prefers-reduced-motion: reduce) {
   .toast-check path { animation: none; stroke-dashoffset: 0; }
 }
-/* a FAILURE keeps a trace of red in the pill itself (lib/ui · isFailure). A job still under way
-   (the print pill while queued/printing) is the default tone – its glyph in ink, never red
-   (duck sweep FEEDBACK.11, 17.11.2026). */
-.toast-warn.toast-fail { background: color-mix(in srgb, var(--red) 6%, var(--surface)); }
+/* a FAILURE keeps a trace of red in the pill itself (lib/ui · Tone `fail`); a warning does not,
+   its amber glyph says it. A job still under way (the print pill while queued/printing) is the
+   default tone – its glyph in ink, never red (duck sweep FEEDBACK.11, 17.11.2026). */
+.toast.toast-fail { background: color-mix(in srgb, var(--red) 6%, var(--surface)); }
 @keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(.96); } }
 
 .confirm-backdrop { z-index: var(--z-confirm-scrim); }
@@ -526,7 +539,11 @@
 /* The house dialog material: --glass + --float-blur, like the seventeen sheets. It was flat --surface
    with a hand-rolled shadow, so a confirm opening over a sheet was visibly a different colour of
    card — and the title was 17/700 against the 19/800 every other dialog and surface uses. */
-.confirm-card { width: min(420px, 92vw);
+/* A column: the title, the BODY (the only part that scrolls – ConfirmCard · `.confirm-body`), the
+   subject, the answers. A card taller than the screen («Trupps noch drin» on a phone) keeps its question and
+   its answers in view; the card's own scroll stays only as the fallback for a screen too short for
+   even those two. */
+.confirm-card { width: min(420px, 92vw); display: flex; flex-direction: column;
   max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
   background: var(--glass); backdrop-filter: var(--float-blur);
@@ -534,7 +551,14 @@
      24 from the top and the side, where a sheet title beside its 36px ✕ stands too. */
   border-radius: var(--r-hero); padding: var(--sp-5) var(--sp-5) var(--sp-4); box-shadow: var(--e4);
   animation: pop .16s var(--ease); }
-.confirm-title { margin: 0 0 var(--sp-2); font: var(--sheet-title); color: var(--ink); } /* the one sheet title (28.09.2026; was 19) */
+.confirm-title { flex: none; margin: 0 0 var(--sp-2); font: var(--sheet-title); color: var(--ink); } /* the one sheet title (28.09.2026; was 19) */
+/* the scroller runs to the card's side edges (its padding is the card's), so its scroll bar stands
+   at the rim and a focus ring on a full-width row is never clipped by it. Overflow makes it its
+   own block context: its last line's margin stays inside it, the gap to the answers as before. */
+.confirm-body { flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  margin-inline: calc(-1 * var(--sp-5)); padding-inline: var(--sp-5); }
+/* its focus ring inside its own edge: outside it, the card's overflow would cut it off */
+.confirm-body:focus-visible { outline-offset: -2px; }
 .confirm-msg { margin: 0 0 var(--sp-3); font: var(--fw-medium) var(--fs-2)/1.45 var(--body); color: var(--ink-dim); }
 /* The open points, as a list. «Noch offen: Zeiten, Mittel, Einsatzleiter, Kurzbericht,
    Rückmeldung ELZ. Trotzdem abschliessen? …» was one paragraph — and the half of it somebody
@@ -573,13 +597,13 @@
 .confirm-note-lead { margin-bottom: var(--sp-2); color: var(--ink); }
 /* WHAT the ask acts on, right above the buttons (ConfirmSpec.subject, LISTS.11): the Einsatz by
    name and Zeit Alarmierung, ink on the soft fill so it reads as the thing, not as a note */
-.confirm-subject { margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl);
+.confirm-subject { flex: none; margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl);
   background: var(--fill-soft); font: var(--fw-medium) var(--fs-2)/1.35 var(--body); color: var(--ink); overflow-wrap: anywhere; }
 .confirm-msg:last-of-type:not(:only-of-type) { margin-bottom: var(--sp-4); }
 /* ⚠️ …and it WRAPS on a wide screen too (staging walk-through 25.09.2026, N22): three long
    answers («Trotzdem abschliessen · Zur Tafel · Abbrechen») pushed «Abbrechen» out past the
    card's left edge at 1180px. A button that does not fit takes the next line, never the margin. */
-.confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.confirm-actions { flex: none; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 /* .ip-btn, the house family — `.btn` is the dense map-dock button (12.5px, flex:1, bounces on
    press) and using it here is what made the confirm read as another app's dialog. */
 .confirm-actions .ip-btn { flex: 0 0 auto; min-width: 96px; max-width: 100%; min-height: var(--tap); justify-content: center; }
@@ -955,7 +979,7 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
   /* the message surface (see «ONE message surface» above), compact: it rides beside a finger,
      so it keeps a single line's height */
   background: var(--float-bg); backdrop-filter: var(--float-blur); color: var(--ink); border: none;
-  font: var(--fw-medium) var(--fs-2)/1.35 var(--body);
+  font: var(--msg-text);
   text-align: center; text-wrap: balance;
   box-shadow: var(--float-edge); }
 /* The ↶ caption's «✓ gespeichert» (lib/undoFlash, owner pick UX journeys M·11, 25.11.2026): the
@@ -1045,7 +1069,7 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
    button: --sp-2 / --sp-4 padding) – it was a 12.5/500 chip of its own with a small corner (style
    sweep T5, 15.11.2026). It keeps its place over the pill it explains. */
 .present-hint { padding: var(--sp-2) var(--sp-4); border-radius: var(--r-sm); background: var(--float-bg); backdrop-filter: var(--float-blur);
-  box-shadow: var(--float-edge); color: var(--ink); font: var(--fw-bold) var(--fs-2)/1.35 var(--body);
+  box-shadow: var(--float-edge); color: var(--ink); font: var(--msg-text);
   max-width: 100%; text-align: center; text-wrap: balance; }
 
 /* the rings: a named circle that stands until somebody taps the × on its name (owner pick

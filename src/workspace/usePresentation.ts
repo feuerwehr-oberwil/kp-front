@@ -494,7 +494,7 @@ export function usePresentation({
       dispatch({ type: 'server', id: s.id, mine: true })
       restart(0)
     } catch {
-      toast(C.startFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.startFailed, { icon: 'warn', tone: 'fail' })
     }
   }, [incidentId, restart, C])
   const end = useCallback(async () => {
@@ -509,7 +509,7 @@ export function usePresentation({
       dispatch({ type: 'server', id: null, mine: false })
       restart(0)
     } catch {
-      toast(C.endFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.endFailed, { icon: 'warn', tone: 'fail' })
     }
   }, [incidentId, restart, C])
   const followNow = useCallback((name?: string) => {

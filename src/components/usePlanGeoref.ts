@@ -124,7 +124,7 @@ export function usePlanGeoref({
       toast(fillTemplate(C.transferDone, { target: target.plan.code }))
       return true
     } catch {
-      toast(C.saveFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.saveFailed, { icon: 'warn', tone: 'fail' })
       return false
     }
   }

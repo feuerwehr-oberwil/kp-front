@@ -554,7 +554,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     } catch (e) {
       // no recording, so nothing took «Anhang»'s place – its focus goes back to it
       if (handFocusRef.current) { markHandFocus(false); if (focusIsAdrift()) attachBtnRef.current?.focus() }
-      toast(micFailedText(e), { icon: 'mic', tone: 'warn' })
+      toast(micFailedText(e), { icon: 'mic', tone: 'fail' })
     }
   }
 

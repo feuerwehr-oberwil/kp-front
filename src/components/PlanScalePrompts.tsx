@@ -79,7 +79,7 @@ export function PlanScalePrompt({ refMInput, setRefMInput, onCommit, onClose, wh
  */
 function persisting(save: Promise<void>, onDone: () => void): void {
   const C = appConfig.copy.whiteboard.scale
-  void save.catch(() => toast(C.saveFailed, { icon: 'warn', tone: 'warn' }))
+  void save.catch(() => toast(C.saveFailed, { icon: 'warn', tone: 'fail' }))
   onDone()
 }
 

@@ -763,7 +763,7 @@ function saySaveFailed() {
   const offline = !navigator.onLine
   if (offline && saidOffline) return
   saidOffline = offline
-  toast(appConfig.copy.whiteboard.georef.saveFailed, { icon: 'warn', tone: 'warn', kind: 'georef-save' })
+  toast(appConfig.copy.whiteboard.georef.saveFailed, { icon: 'warn', tone: 'fail', kind: 'georef-save' })
 }
 
 /** Called with how many OPEN halves an exit just discarded, so the UI can say so («3 gesehen,

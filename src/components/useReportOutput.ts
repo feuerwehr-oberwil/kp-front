@@ -89,7 +89,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
       // `reportMadeAt` turns on once nothing is open. No toast beside it (owner #31, 30.10.2026).
       stampReportMade(also)
     } catch {
-      toast(appConfig.copy.report.pdfFailed, { icon: 'warn', tone: 'warn' })
+      toast(appConfig.copy.report.pdfFailed, { icon: 'warn', tone: 'fail' })
     } finally {
       setPdfBusy(false)
     }
@@ -134,7 +134,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
         onSettled: (status) => settlePrintJob(jobId, status),
       })
     } catch {
-      toast(R.failed, { icon: 'warn', tone: 'warn' })
+      toast(R.failed, { icon: 'warn', tone: 'fail' })
     } finally {
       setPrintBusy(false)
     }
@@ -198,9 +198,9 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     // the JOB (it stopped existing — clear it, outcome unknown), the second about the network.
     // every answer to «Prüfen» is ONE pill: pressing it again replaces the last answer
     if (s === 'gone') { settlePrintJob(job.id, 'gone'); toast(R.jobGone, { icon: 'warn', tone: 'warn', kind: PRINT_CHECK }); return }
-    if (!s) { toast(R.jobUnreachable, { icon: 'warn', tone: 'warn', kind: PRINT_CHECK }); return }
+    if (!s) { toast(R.jobUnreachable, { icon: 'warn', tone: 'fail', kind: PRINT_CHECK }); return }
     if (s.status === 'done') { settlePrintJob(job.id, 'done'); toast(R.printed, { icon: 'check', tone: 'success', kind: PRINT_CHECK }); return }
-    if (s.status === 'failed') { settlePrintJob(job.id, 'failed'); toast(R.printFailed, { icon: 'warn', tone: 'warn', kind: PRINT_CHECK }); return }
+    if (s.status === 'failed') { settlePrintJob(job.id, 'failed'); toast(R.printFailed, { icon: 'warn', tone: 'fail', kind: PRINT_CHECK }); return }
     if (s.status === 'cancelled') { settlePrintJob(job.id, 'cancelled'); toast(R.cancelled, { kind: PRINT_CHECK }); return }
     // still under way: the neutral printer glyph, red is a failure's (FEEDBACK.11)
     toast(s.status === 'printing' ? R.printing : R.queued, { icon: 'printer', kind: PRINT_CHECK })
@@ -219,7 +219,7 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
     // «zu spät» only when the relay actually SAID the job is past cancelling — a network
     // failure used to wear the same words, claiming knowledge nobody had.
     if (res === 'gone') { settlePrintJob(job.id, 'gone'); toast(R.jobGone, { icon: 'warn', tone: 'warn' }); return }
-    if (res === 'unreachable') { toast(R.jobUnreachable, { icon: 'warn', tone: 'warn' }); return }
+    if (res === 'unreachable') { toast(R.jobUnreachable, { icon: 'warn', tone: 'fail' }); return }
     toast(R.undoTooLate, { icon: 'warn', tone: 'warn' })
   }
 

@@ -792,7 +792,7 @@ export function ReportPreflight({
       })
       return true
     } catch {
-      toast(appConfig.copy.signature.failed, { icon: 'warn', tone: 'warn' })
+      toast(appConfig.copy.signature.failed, { icon: 'warn', tone: 'fail' })
       return false
     }
   }
@@ -932,7 +932,7 @@ export function ReportPreflight({
     // ⚠️ A blocked popup returns null, and saying «geöffnet» then offering to tick it off would
     // let the checklist record a form that never came up. Say what actually happened instead.
     if (!window.open(url, '_blank', 'noopener,noreferrer')) {
-      toast(fillTemplate(P.linksOpenFailed, { title: link.title }), { icon: 'warn', tone: 'warn' })
+      toast(fillTemplate(P.linksOpenFailed, { title: link.title }), { icon: 'warn', tone: 'fail' })
       return
     }
     // The app cannot see whether the form was submitted, so it asks — but only once the

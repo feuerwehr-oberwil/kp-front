@@ -56,7 +56,7 @@ function useFixes(refresh: () => void) {
   const test = async () => {
     const r = await sendTestPush()
     const text = r === 'sent' ? A.testSent : r === 'wait' ? A.testWait : r === 'unavailable' ? A.unavailable : r === 'unregistered' ? A.testUnregistered : A.testFailed
-    toast(text, r === 'sent' ? { icon: 'bell' } : { icon: 'warn', tone: 'warn' })
+    toast(text, r === 'sent' ? { icon: 'bell' } : { icon: 'warn', tone: r === 'wait' || r === 'unregistered' ? 'warn' : 'fail' })
     refresh()
   }
   const optIn = async () => {
