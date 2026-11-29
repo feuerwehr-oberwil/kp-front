@@ -166,7 +166,6 @@
 .addTile:active { background-image: linear-gradient(var(--press), var(--press)); }
 .linked { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .linked .thumb { width: 56px; }
-.hiddenInput { display: none; }
 
 /* ── the add button: THE button (<Button>, the ONE «add» look: framed «+ word», --tap, ink 14/700 –
    button sweep SHEETS.10, 17.11.2026); this only places it under its card ── */
