@@ -185,7 +185,7 @@ export function StationWorkbookView() {
               ref={fileRef}
               type="file"
               accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              className="file-picker" tabIndex={-1}
+              className="file-picker" tabIndex={-1} aria-hidden
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void onPick(f) }}
             />
           </>

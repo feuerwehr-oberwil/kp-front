@@ -577,7 +577,7 @@ export function PdfButton({ label, busy, busyLabel, disabled, onPick }: {
         ref={ref}
         type="file"
         accept="application/pdf,.pdf"
-        className="file-picker" tabIndex={-1}
+        className="file-picker" tabIndex={-1} aria-hidden
         onChange={(e) => {
           const f = e.target.files?.[0]
           e.target.value = '' // so picking the SAME corrected file twice still fires

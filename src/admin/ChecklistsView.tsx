@@ -365,7 +365,7 @@ function UploadSheet({ existing, onClose, onDone }: {
           ref={fileRef}
           type="file"
           accept="application/json,.json"
-          className="file-picker" tabIndex={-1}
+          className="file-picker" tabIndex={-1} aria-hidden
           onChange={(e) => {
             const f = e.target.files?.[0]
             e.target.value = ''
@@ -512,7 +512,7 @@ function AssetSheet({ row, onClose, onDone }: {
               ref={fileRef}
               type="file"
               accept="image/*"
-              className="file-picker" tabIndex={-1}
+              className="file-picker" tabIndex={-1} aria-hidden
               onChange={(e) => {
                 const f = e.target.files?.[0]
                 e.target.value = ''
