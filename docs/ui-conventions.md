@@ -311,14 +311,19 @@ while the head's subtitle says when («Schadenlage · erledigt 10:57»).
   **hand-rolled** container through `useLayer`: the Einsatz-Menü (`IncidentSwitcher`), the Karte
   menu (`useKarteMenu`), Ansichten (`MapViewsMenu`), `ComboMenu` (`Combo`, `PersonField`), the
   Gebäude card (`BuildingFloat`), the Messungen list (`ReadingsChip`), Ebenen (`LayerPanel`); the ✥ ⟳
-  mode and a fanned pile join its Esc only. They stay hand-rolled because a focus trap would break
-  the map under them, not because their way out may differ. Bespoke beside them, each saying why in
-  its header: the time wheel (`WheelPicker`, its own swallowing scrim), `DockInfo`/`InfoTip` (a
-  tablet tap model), the admin `Select` (keyboard-driven, unportalled), the admin drawer. The
-  **work sheets** that stand beside a live map – the `.ctx` editors, the Karte object sheet and its
-  search / Gefahrgut sheets, the Passung dock – are not layers in this sense: a tap on the map is
-  the next thing being worked on (it selects or deselects), so it acts. A new hand-rolled popover
-  takes `useLayer`; copying the Gebäude card's old listeners is how the 16.11. outliers came about.
+  mode, a fanned pile, a running Wiedergabe («Zurück zu Live») and «Zeigen» (off) join its Esc only
+  – the modes after whatever opened over them, before the surface's ladder. They stay hand-rolled
+  because a focus trap would break the map under them, not because their way out may differ.
+  Bespoke beside them, each saying why in its header: the time wheel (`WheelPicker`, its own
+  swallowing scrim), `DockInfo`/`InfoTip` (a tablet tap model), the admin `Select` (keyboard-driven,
+  unportalled), the admin drawer. The **work sheets** that stand beside a live map – the `.ctx`
+  editors (`CtxShell`), the Karte object sheet and its search / Gefahrgut sheets, the Karte's plan
+  reader, the Passung dock – are not layers in this sense: a tap on the map is the next thing being
+  worked on (it selects or deselects), so it acts. **Back = Esc for all of these** (UX pattern sweep
+  29.11.2026): each bespoke one and each work sheet joins the back stack (`useBackLayer`) with the
+  very close its Esc or ✕ runs, so the back peels the time wheel alone, not the sheet under it, and
+  never leaves the app from an open object. A new hand-rolled popover takes `useLayer`; copying the
+  Gebäude card's old listeners is how the 16.11. outliers came about.
 - **One look per overlay kind** (hill climb r35, 06.11.2026 – converged on what most of them
   already did). A **modal** dims the room with ONE scrim, `.ui-backdrop`'s rgba(20,28,40,.32) + 2px
   blur (13-incident · «ONE modal scrim» paints `.modal-backdrop`, `.mp-backdrop` and `.help-scrim`

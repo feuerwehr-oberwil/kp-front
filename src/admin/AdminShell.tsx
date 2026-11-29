@@ -3,6 +3,7 @@ import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { useAuth } from '../lib/auth'
 import { adminLogout } from './adminAuth'
 import { IconSprite, Icon } from '../lib/icons'
+import { useBackLayer } from '../lib/overlays/layer'
 import { InfoTip } from './InfoTip'
 import { ConfigProvider, ConfigGate, ConfigAutosaveStatus } from './ConfigContext'
 import { loadPrefs, savePrefs } from '../lib/prefs'
@@ -155,7 +156,9 @@ export function AdminShell() {
   }, [])
 
   useEffect(() => { if (mainRef.current) mainRef.current.scrollTop = 0 }, [section])
-  // the phone's sections drawer closes on Escape as on its scrim (S8, 20.10.2026)
+  // the phone's sections drawer closes on Escape as on its scrim (S8, 20.10.2026), and on the native
+  // back (lib/overlays/layer – back = Esc; a section picked in it steps over the entry it leaves)
+  useBackLayer(navOpen, () => setNavOpen(false))
   useEffect(() => {
     if (!navOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavOpen(false) }

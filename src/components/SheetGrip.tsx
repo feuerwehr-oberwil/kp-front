@@ -3,6 +3,7 @@ import { appConfig } from '../config/appConfig'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
 import { useSwipeDismiss } from '../lib/overlays/swipeDismiss'
 import { useFieldFirst } from '../lib/overlays/fieldFirst'
+import { useBackLayer } from '../lib/overlays/layer'
 
 /**
  * The drag gesture behind the phone bottom sheet, as handlers any element can wear.
@@ -140,12 +141,18 @@ export function SheetGrip({ onClose }: { onClose?: () => void }) {
  * never over a control, and only where the `.ctx` IS a bottom sheet (on a tablet it is a side
  * card and the gesture measures itself away).
  *
+ * The native back closes it like its ✕ (lib/overlays/layer · useBackLayer – back = Esc, UX pattern
+ * sweep 29.11.2026: on a phone the gesture left the Einsatz from an open object). It joins the back
+ * stack only: a tap on the live map beside it still selects what it hits, and its Esc stays the
+ * surface ladder's (lib/hotkeyRoute).
+ *
  * `className` adds each editor's own modifier (DrawEditor/ShapeEditor both add `draw-editor`) —
  * kept a plain string, not a class-list util, because there is only ever the one optional extra.
  */
 export function CtxShell({ className, onClose, children }: { className?: string; onClose: () => void; children: ReactNode }) {
   const kbInset = useKeyboardInset()
   const swipe = useSwipeDismiss({ onClose })
+  useBackLayer(true, onClose)
   // the keyboard goes first, as on every modal sheet (overlays/fieldFirst, CONT.5): with Bezeichnung
   // or Notizen focused the first ✕ only puts the keys away, the second closes
   const { onFocusCapture, onClickCapture } = useFieldFirst(true)

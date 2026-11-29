@@ -6,6 +6,7 @@ import { useRef, useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetLayers, useLayer } from './layer'
+import { appHistoryDepth, navigateTo, pushAppEntry } from '../../objectVisits/route'
 
 afterEach(() => { cleanup(); resetLayers() })
 
@@ -17,6 +18,8 @@ function Card({ name, onClose = () => {}, throughBars }: { name: string; onClose
 }
 
 const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
+/** the next popstate, under act (a walk, or the user's back) */
+const popped = () => act(() => new Promise((r) => window.addEventListener('popstate', r, { once: true })))
 
 describe('useLayer', () => {
   it('a tap beside the layer only closes it – the press never reaches what lies under it', () => {
@@ -102,5 +105,36 @@ describe('useLayer', () => {
     await act(async () => { await walked })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect((window.history.state as Record<string, unknown> | null)?.kpLayer).toBeUndefined()
+  })
+
+  // UX pattern sweep 29.11.2026: the Karte's address follows the selection by REPLACING the entry –
+  // with the object sheet a layer, that entry is the layer's, and the replace dropped its flag
+  it('an address replaced while the layer stands goes down with the walk, and the entry goes', async () => {
+    const floor = appHistoryDepth()
+    render(<Card name="Objekt" />)
+    await tick()
+    expect(appHistoryDepth()).toBe(floor + 1)
+    navigateTo('/karte?objekt=b', { replace: true })
+    const walked = popped()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    await tick()
+    await walked
+    expect(appHistoryDepth()).toBe(floor)
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/karte?objekt=b')
+  })
+
+  // a push made while a layer stands (a section picked in the admin drawer) leaves the layer's
+  // entry under it: the back that lands there steps on, it is not a press that changes nothing
+  it('a back onto a layer entry a push went over steps on to the screen under it', async () => {
+    const floor = appHistoryDepth()
+    const { unmount } = render(<Card name="Abschnitte" />)
+    await tick()
+    pushAppEntry('/admin/journal')
+    unmount()
+    await tick()
+    expect(appHistoryDepth()).toBe(floor + 2)
+    const healed = new Promise((r) => { let n = 0; const on = () => { if (++n === 2) { window.removeEventListener('popstate', on); r(null) } }; window.addEventListener('popstate', on) })
+    await act(async () => { window.history.back(); await healed })
+    expect(appHistoryDepth()).toBe(floor)
   })
 })

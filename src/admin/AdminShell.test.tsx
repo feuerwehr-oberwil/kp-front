@@ -26,6 +26,7 @@ vi.mock('./ConfigSections', async () => {
 })
 
 import { AdminShell } from './AdminShell'
+import { resetLayers } from '../lib/overlays/layer'
 import { ApiError } from '../lib/api'
 import { appConfig } from '../config/appConfig'
 const C = appConfig.copy.admin
@@ -37,7 +38,7 @@ beforeEach(() => {
   apiGet.mockResolvedValue({ identity: { appName: 'Station' }, version: 'v1' })
   apiPut.mockResolvedValue({ identity: { appName: 'Changed station' }, version: 'v2' })
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); resetLayers() })
 
 async function mount() { await act(async () => { render(<AdminShell />) }) }
 function go(path: string) {
@@ -110,5 +111,39 @@ describe('admin shell navigation', () => {
     act(() => go('/admin/station/identitaet'))
     expect(screen.getAllByText('Coordinate refused')).toHaveLength(1)
     expect(screen.getByText('Changed station')).toBeTruthy()
+  })
+})
+
+// back = Esc (UX pattern sweep 29.11.2026): on a phone the back gesture left the admin with the
+// sections drawer open; and a page picked IN the drawer must cost one back, not two
+describe('admin shell · the phone drawer and the native back', () => {
+  const tick = () => act(() => new Promise((r) => setTimeout(r, 0)))
+  /** one back press, and every step it takes landed */
+  const back = (steps = 1) => act(async () => {
+    const landed = new Promise((r) => { let n = 0; const on = () => { if (++n === steps) { window.removeEventListener('popstate', on); r(null) } }; window.addEventListener('popstate', on) })
+    window.history.back()
+    await landed
+  })
+
+  it('closes the drawer; a page picked in it goes back to the page before in one press', async () => {
+    window.history.replaceState(null, '', '/admin/personal/mannschaft')
+    await mount()
+    const toggle = screen.getByRole('button', { name: C.shell.openSections })
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    await tick()
+    await back()
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(window.location.pathname).toBe('/admin/personal/mannschaft')
+    fireEvent.click(toggle)
+    await tick()
+    fireEvent.click(screen.getByRole('link', { name: C.nav.mitglieder.label }))
+    await tick()
+    expect(screen.getByText('accounts page')).toBeTruthy()
+    // the drawer's entry is under the page now: the back steps over it
+    await back(2)
+    expect(window.location.pathname).toBe('/admin/personal/mannschaft')
+    expect((window.history.state as Record<string, unknown> | null)?.kpLayer).toBeUndefined()
+    expect(screen.getByText('personnel page')).toBeTruthy()
   })
 })

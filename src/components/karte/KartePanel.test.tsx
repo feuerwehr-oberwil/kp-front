@@ -4,14 +4,15 @@
 // answered said (never read as «no hazard»), and what the station never recorded left out.
 // Synthetic Musterdorf data only.
 
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KartePanel, type RegisterState } from './KartePanel'
+import { resetLayers } from '../../lib/overlays/layer'
 import type { StationObject } from '../../lib/api/stationReference'
 import type { BuildingInfo } from '../../lib/api/building'
 import type { ViewerPlanDoc } from '../../lib/karte/plans'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); resetLayers() })
 
 const SCHLOSS: StationObject = {
   id: 'schloss', name: 'Schloss Musterdorf', kind: 'einsatzobjekt', address: 'Schlossgasse 9, 9999 Musterdorf',
@@ -390,5 +391,21 @@ describe('KartePanel · a copied pin', () => {
   it('offers the button again otherwise', () => {
     panel({ sel: pin })
     expect(screen.getByRole('button', { name: /Koordinaten kopieren/ })).toBeTruthy()
+  })
+})
+
+// back = Esc (UX pattern sweep 29.11.2026): the phone's object sheet left the app on the back
+// gesture; now the back is its ✕ – on the phone the sheet goes and the place stays (KarteApp)
+describe('KartePanel · the native back', () => {
+  it('closes the sheet like its ✕', async () => {
+    const onClose = vi.fn()
+    panel({ sheet: true, onClose })
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    await act(async () => {
+      const landed = new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+      window.history.back()
+      await landed
+    })
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

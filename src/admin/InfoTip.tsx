@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
+import { useBackLayer } from '../lib/overlays/layer'
 
 // A small, dependency-free, accessible "ⓘ" hint. The trigger is a real <button>
 // so it's keyboard-focusable and announced; the popover is linked via
@@ -44,6 +45,9 @@ export function InfoTip({
   // the thing it explains — and the measurement below flips it when there is no room up there.
   const [place, setPlace] = useState<'up' | 'down'>('up')
   const id = useId()
+  // a PINNED pop goes with the native back alone, as with Esc (lib/overlays/layer – the sheet or
+  // drawer under it stays); a hover is no layer and never takes a history entry
+  useBackLayer(pinned, () => { setPinned(false); setHovered(false) })
 
   // Placement, measured once per open, in two axes:
   //   · horizontal — the pop is hard-centered on the trigger, which near an edge centers it

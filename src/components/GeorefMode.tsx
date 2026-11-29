@@ -15,6 +15,7 @@ import { approvedUntouched, fitSimilarity, hasAutoPairs, residualClaim } from '.
 import { incidentBindingApproved, isIncidentGeorefKey } from '../lib/incidentPlanBindings'
 import { useIsPhone } from '../lib/useIsPhone'
 import { SheetGrab, useSwipeDismiss } from '../lib/overlays'
+import { useBackLayer } from '../lib/overlays/layer'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
 import type { GeorefPair, PlanPt } from '../lib/georef'
 import { InfoToggle } from './InfoToggle'
@@ -556,6 +557,8 @@ export function GeorefDock({ label, onClose, children }: { label: string; onClos
   const isPhone = useIsPhone()
   const host = useSyncExternalStore(subscribeMeldeleisteHost, getMeldeleisteHost, () => null)
   const swipe = useSwipeDismiss({ onClose, enabled: isPhone })
+  // the native back closes it as Esc does (lib/overlays/layer · useBackLayer); the board stays live
+  useBackLayer(true, onClose)
   const dock = (
     <div className="wb-georef-dock" role="group" aria-label={label} {...swipe}>
       <SheetGrab />

@@ -16,7 +16,10 @@
  *   field keeps its own Esc (it leaves the field first), a dialog or menu with the focus keeps its.
  * - **The native back closes the top layer** (Android's back, the iOS edge swipe), one per press;
  *   with nothing open it does what it did before (CONT.4, `useBackLayer`). Every primitive – Sheet,
- *   Overlay, ConfirmCard, Menu, Popover – and every `useLayer` container registers.
+ *   Overlay, ConfirmCard, Menu, Popover – and every `useLayer` container registers; so does every
+ *   hand-rolled thing that closes on Esc by itself (UX pattern sweep 29.11.2026: the `.ctx` editors,
+ *   the Karte's sheets and plan reader, the Passung dock, the admin drawer, the time wheel, the ⓘ
+ *   tips, the admin select), each with the very close its Esc runs – back = Esc.
  * - **Focus goes back to the opener** when a hand-rolled layer closes with the focus inside it, so
  *   the next key press after Esc lands somewhere (CONT.8).
  *
@@ -26,7 +29,7 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { isWalkPop, pushAppEntry, walkBack, whenSettled } from '../../objectVisits/route'
+import { appHistoryDepth, isWalkPop, navigateTo, pushAppEntry, walkBack, whenSettled } from '../../objectVisits/route'
 import { isTextField } from './fieldFirst'
 
 // ── the native back (CONT.4) ────────────────────────────────────────────────────────────────────
@@ -39,24 +42,41 @@ import { isTextField } from './fieldFirst'
  * over it like any other), the back gesture that leaves it closes the TOP layer and pushes it again
  * while more stay open, and the last layer to close walks it back – a task later, once a hand-over
  * has had its chance to open the next.
+ *
+ * ⚠️ The entry is known by its DEPTH (objectVisits/route · appHistoryDepth), not by the `kpLayer`
+ * flag alone: an address replaced while a layer stands (the Karte's `?objekt=` follows the
+ * selection – navigateTo replace) drops the flag, and the walk back then never happened. The
+ * address goes DOWN with the walk: it is the screen's, the layer only borrowed the entry. And an
+ * entry left behind by a push made while a layer stood (a section picked in the admin drawer, an
+ * Objektbesuch opened from the Karte's sheet) is stepped over when the back lands on it, so no
+ * press is spent on a screen that does not change.
  */
 const ENTRY = 'kpLayer'
 type BackLayer = { close: () => void }
 const backStack: BackLayer[] = []
 let entryPushed = false
+let entryDepth = 0
 let syncQueued = false
 
-const onEntry = () => !!(window.history.state as Record<string, unknown> | null)?.[ENTRY]
+const onEntry = () => entryDepth > 0 && appHistoryDepth() === entryDepth
+/** an entry this page pushed for a layer – the flag survives on the ones nobody replaced */
+const onLayerEntry = () => appHistoryDepth() > 0 && !!(window.history.state as Record<string, unknown> | null)?.[ENTRY]
 
 function syncEntry(): void {
   whenSettled(() => {
     if (backStack.length && !entryPushed) {
       pushAppEntry(window.location.href, { [ENTRY]: true })
       entryPushed = true
+      entryDepth = appHistoryDepth()
     } else if (!backStack.length && entryPushed) {
       entryPushed = false
-      // re-checked on landing: a layer that opened while the walk was under way needs an entry
-      if (onEntry()) walkBack(1, scheduleSync)
+      if (!onEntry()) return
+      const href = window.location.href
+      walkBack(1, () => {
+        if (window.location.href !== href) navigateTo(href, { replace: true })
+        // re-checked on landing: a layer that opened while the walk was under way needs an entry
+        scheduleSync()
+      })
     }
   })
 }
@@ -69,7 +89,10 @@ function scheduleSync(): void {
 
 function onPop(e: PopStateEvent): void {
   // a walk is someone leaving (or our own clean-up), not the user's back
-  if (isWalkPop(e) || !entryPushed || onEntry()) return
+  if (isWalkPop(e)) return
+  // a stale layer entry (a push went on top of it): one more step, to the screen it stood on
+  if (!entryPushed) { if (!backStack.length && onLayerEntry()) walkBack(1); return }
+  if (onEntry()) return
   entryPushed = false
   backStack[backStack.length - 1]?.close()
   scheduleSync()
@@ -90,6 +113,7 @@ export function layerOpen(): boolean {
 export function resetBackLayers(): void {
   backStack.length = 0
   entryPushed = false
+  entryDepth = 0
   syncQueued = false
 }
 
@@ -185,8 +209,9 @@ export interface LayerOptions {
   returnFocus?: RefObject<HTMLElement | null>
   /** A sheet opened FROM this layer holds the screen: the layer waits under it, deaf to taps and Esc. */
   suspended?: boolean
-  /** `false`: the container answers Escape itself (ComboMenu: Esc in its search row closes the
-   *  list, it does not merely leave the field). It still counts as the top layer for the others. */
+  /** `false`: the container answers Escape itself (ComboMenu: in its search row the first Esc
+   *  empties a query – SearchField's – and the next closes the list; it never merely leaves the
+   *  field). It still counts as the top layer for the others. */
   escape?: boolean
   /** `false`: no outside-tap rule (a mode, not a container – the armed ✥ ⟳, a fanned pile). */
   outside?: boolean

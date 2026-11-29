@@ -52,6 +52,7 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { SheetGrab, useSwipeDismiss } from '../../lib/overlays'
+import { useBackLayer } from '../../lib/overlays/layer'
 import { appConfig } from '../../config/appConfig'
 import { Icon } from '../../lib/icons'
 import { cx } from '../../lib/cx'
@@ -156,6 +157,9 @@ export function KartePanel(p: {
   const { sel } = p
   // the phone sheet goes when it is pushed down, like Ebenen (measured: only ever on a bottom sheet)
   const swipe = useSwipeDismiss({ onClose: p.onClose, enabled: p.sheet })
+  // the native back is its ✕ (lib/overlays/layer – back = Esc): the phone's sheet goes and the place
+  // stays, the tablet's panel deselects
+  useBackLayer(true, p.onClose)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const key = scrollKey(sel)
   const restoredFor = useRef<string | null>(null)
