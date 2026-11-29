@@ -1,19 +1,11 @@
-/* «Tags scannen» (components/TagScan) – FULL SCREEN on every width, MapPicker's frame (14-intake ·
-   .mp-sheet): the head with its ‹, the picture, the people read, one «Übernehmen». Opaque – it
-   opens OVER the Trupp form, whose words must not show through. The safe areas are paid by the
-   head (top, sides) and the foot (bottom). */
-.frame:global(.ui-dialog) {
-  position: fixed; inset: 0; z-index: var(--z-blocking); display: flex; flex-direction: column;
-  background: var(--surface); animation: sheetUp .2s var(--ease);
-}
-@media (prefers-reduced-motion: reduce) { .frame:global(.ui-dialog) { animation: none; } }
-
-.head {
-  display: flex; align-items: center; gap: var(--sp-3); flex: none;
-  padding: calc(var(--sp-2) + env(safe-area-inset-top)) max(var(--sp-4), env(safe-area-inset-right)) var(--sp-2) max(var(--sp-3), env(safe-area-inset-left));
-  border-bottom: 1px solid var(--glass-edge); font: var(--sheet-title); color: var(--ink);
-}
-.title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* «Tags scannen» (components/TagScan) – FULL SCREEN on every width, in MapPicker's frame: the
+   frame, the head with its ‹ and the foot with its one «Übernehmen» ARE MapPicker's global classes
+   (14-intake · .mp-sheet / .mp-head / .mp-act), so the safe areas are paid the same way (head:
+   top and sides, foot: bottom) and the foot keeps its inset and hairline. This module holds what
+   is the scan's own: the picture, the people read, the torch. Opaque – it opens OVER the Trupp
+   form, whose words must not show through. */
+/* the title takes the head's rest, so the torch stands at its right end */
+.title { flex: 1; }
 .torch { flex: none; }
 /* lit = the light is ON: THE «selected» of the app, so it reads like every other pressed answer */
 .torchOn, .torchOn:hover { background: var(--sel); color: var(--on-sel); box-shadow: var(--sel-shadow); }
@@ -60,5 +52,3 @@
 @keyframes hitIn { from { opacity: 0; transform: scale(.9); } }
 @media (prefers-reduced-motion: reduce) { .hit { animation: none; } }
 
-.foot { display: flex; justify-content: center; flex: none; }
-.take { max-width: 520px; }
