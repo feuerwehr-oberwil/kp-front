@@ -280,6 +280,13 @@ export const isProblemTemplate = (t: ChecklistTemplate) => t.kind === 'action' &
 /** how long a warmed list is handed out before a newer one is asked for behind it */
 export const TEMPLATES_FRESH_MS = 5 * 60_000
 let warm: { at: number; list: Promise<ChecklistTemplate[]> } | null = null
+/** the newest list that has LANDED (see warmTemplatesNow) */
+let landed: ChecklistTemplate[] | undefined
+function load(): Promise<ChecklistTemplate[]> {
+  const list = loadTemplates()
+  void list.then((l) => { landed = l; warmManualImages(l) }, () => {})
+  return list
+}
 
 /**
  * The templates WITHOUT the wait (20.09.2026). `loadTemplates` is network-first, and it was only
@@ -293,15 +300,22 @@ let warm: { at: number; list: Promise<ChecklistTemplate[]> } | null = null
  * caller may apply when it lands, so a station that corrected a list mid-Einsatz still sees it.
  */
 export function warmTemplates(now = Date.now()): { list: Promise<ChecklistTemplate[]>; newer: Promise<ChecklistTemplate[]> | null } {
-  if (!warm) { warm = { at: now, list: loadTemplates() }; void warm.list.then(warmManualImages); return { list: warm.list, newer: null } }
+  if (!warm) { warm = { at: now, list: load() }; return { list: warm.list, newer: null } }
   if (now - warm.at <= TEMPLATES_FRESH_MS) return { list: warm.list, newer: null }
   const stale = warm.list
-  warm = { at: now, list: loadTemplates() }
-  void warm.list.then(warmManualImages)
+  warm = { at: now, list: load() }
   return { list: stale, newer: warm.list }
 }
+/**
+ * The warmed list itself, once it has landed – for a surface's FIRST render. Seeded from the
+ * promise alone, a surface mounted on an empty list, and the `.then` put the real one in a
+ * second render of the whole surface before its first frame (KP phone, 29.11.2026: ~20 ms of a
+ * Rapport tap at CPU ÷4). Seed `useState` from this; the `.then` that follows hands React the
+ * same array, which it skips.
+ */
+export function warmTemplatesNow(): ChecklistTemplate[] | undefined { return landed }
 /** test seam */
-export function resetWarmTemplates() { warm = null }
+export function resetWarmTemplates() { warm = null; landed = undefined }
 
 /** Every image URL the read-only kinds show: an Anleitung's cover and step images and a
  *  reference entry's diagrams. The templates are offline-cached as JSON; these are what
