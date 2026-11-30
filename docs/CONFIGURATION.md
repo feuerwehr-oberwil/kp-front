@@ -1018,8 +1018,8 @@ Two kinds, mirroring the existing `LayerDef`:
                                         //   upload appends `?v=<version>` (see below)
   "vectorKind": "point",                // "point" | "line"
   "symbol": "SI Ueberflurhydrant",       // optional: render points as this FKS symbol, in
-                                        //   `color`, on a white plate with a shadow (≈ 24 px
-                                        //   from z16 – owner pick B2·52, 25.11.2026); a
+                                        //   `color`, on an outlined white plate (≈ 14 px
+                                        //   from z16, owner 30.11.2026); a
                                         //   Linie end then snaps to a point like to a placed
                                         //   symbol, named by the feature's `name`/`nr`/…
                                         //   field (lib/layerPoints)

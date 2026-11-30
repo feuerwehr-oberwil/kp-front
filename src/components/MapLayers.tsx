@@ -208,10 +208,10 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
                 'icon-image': night && o.nightColor ? `icon-${o.id}-night` : `icon-${o.id}`,
                 'icon-allow-overlap': true,
                 'icon-ignore-placement': true,
-                // the plate (lib/mapImages · onPlate) reads ≈ 24 px from z16 on – the street scale
-                // of an Einsatz – and shrinks to ≈ 13 px zoomed out to z14, where a district's
-                // hydrants would otherwise cover the streets (owner pick UX journeys, 25.11.2026 ·
-                // B2·52; it was the bare symbol at 0.22–0.8, ≈ 10 px at the Einsatz zoom)
+                // the plate (lib/mapImages · onPlate) reads ≈ 14 px from z16 on – the street scale
+                // of an Einsatz – and ≈ 9 px at z15 and below (owner, 30.11.2026: at ≈ 24 px the
+                // hydrants covered the streets; the plate itself is the pick of UX journeys,
+                // 25.11.2026 · B2·52, when the bare symbol at ≈ 10 px did not read as a hydrant)
                 'icon-size': ['interpolate', ['linear'], ['zoom'], ...POINT_ICON_SIZE_STOPS],
               }}
               paint={{ 'icon-opacity': (o.opacity ?? 100) / 100 }}
