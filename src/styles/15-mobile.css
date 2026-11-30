@@ -871,8 +871,10 @@
     animation: none; transition: transform .22s var(--ease), opacity .22s var(--ease); }
 
   /* incident-management sheets (Einsatz wizard, Datenquellen, PlanPicker) become
-     near-full-width bottom sheets so the inputs + actions stay reachable */
-  .ip-sheet, .ip-sheet.ip-wide, .pp-sheet:not(.pp-nomap) { width: 100%; max-width: none;
+     near-full-width bottom sheets so the inputs + actions stay reachable. `.ip-fit` is named:
+     its desktop cap (13-incident · 88dvh) outweighs a bare `.ip-sheet` and cost a short phone
+     27px of sheet (review #908, 30.11.2026). */
+  .ip-sheet, .ip-sheet.ip-wide, .ip-sheet.ip-fit, .pp-sheet:not(.pp-nomap) { width: 100%; max-width: none;
     height: auto; max-height: 92dvh; border-radius: var(--r-hero) var(--r-hero) 0 0; }
   .ip-body { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   /* ⚠️ …but where a sheet HAS a footer, the footer is its bottom edge, and it paid no inset at
