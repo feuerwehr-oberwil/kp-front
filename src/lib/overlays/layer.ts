@@ -84,8 +84,7 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', onPop)
 
 /**
  * Is a layer open right now – a sheet, the composer, a dialog, a confirm, a menu, a popover, a
- * hand-rolled container? Every one of them joins the back stack while it is open. For a message
- * that must not show over somebody's work (lib/useArmOnAnyTap · «Alarmton an»).
+ * hand-rolled container? Every one of them joins the back stack while it is open.
  */
 export function layerOpen(): boolean {
   return backStack.length > 0

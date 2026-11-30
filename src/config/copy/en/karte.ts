@@ -173,7 +173,6 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         state: { ok: 'fine', warn: 'note', red: 'missing' },
         role: 'Account',
         roleSub: '{r} · Atemschutz alarms only, no «Neuer Einsatz»',
-        toneArmed: 'Alarm tone on',
         pillReady: 'Ready for alarms',
         pillDown: 'No connection – alarms do not arrive',
         pillDetails: 'Alarm readiness of this device',
