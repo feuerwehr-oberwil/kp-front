@@ -662,6 +662,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
           value={kategorie ? kategorieText(kategorie) : ''}
           options={kategorien.map(kategorieText)}
           placeholder={ix.categoryLabel}
+          searchPlaceholder={ix.categorySearch}
           clearable={false}
           onChange={(label) => {
             const key = kategorien.find((k) => kategorieText(k) === label) ?? label

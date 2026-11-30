@@ -301,7 +301,7 @@ export const editorsCopy: Localizable<Pick<Copy, Keys>> = {
   },
   combo: {
     empty: 'Aucun choix',
-    searchPlaceholder: 'Rechercher une personne …',
+    searchPlaceholder: 'Rechercher …',
     searchOrType: 'Rechercher ou saisir …',
     useTyped: 'Utiliser «{name}»',
 

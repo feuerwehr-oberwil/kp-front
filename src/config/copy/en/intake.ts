@@ -18,6 +18,7 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     titleLabel: 'Keyword / title',
     titlePlaceholder: 'e.g. Building fire, school',
     categoryLabel: 'Category',
+    categorySearch: 'Search category …',
     exerciseLabel: 'Exercise',
     detailsPlaceholder: 'Additional details for the report',
     open: 'Open incident',

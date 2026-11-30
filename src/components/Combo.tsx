@@ -31,9 +31,9 @@ export function Combo({ value, options, groups, placeholder, searchPlaceholder, 
    *  renders these groups instead of the flat `options` list (which still backs value matching). */
   groups?: { label: string; options: string[] }[]
   placeholder: string
-  /** the OPEN menu's own search row placeholder. Defaults to `copy.combo.searchPlaceholder`
-   *  («Person suchen …») — right for the roster pickers this control was built for, wrong for a
-   *  picker over anything else (material, unit, Quelle …), so a non-roster caller passes its own. */
+  /** the OPEN menu's own search row placeholder, naming what is searched («Kategorie suchen …»).
+   *  Without it: the neutral `copy.combo.searchPlaceholder` («Suchen …»), or `searchOrType` with
+   *  `allowCustom`. */
   searchPlaceholder?: string
   /** offer the free-type door: the menu's search row doubles as the entry field and the
    *  «‹X› verwenden» row under the matches commits what is typed (ComboMenu · custom) */

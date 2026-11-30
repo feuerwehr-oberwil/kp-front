@@ -27,6 +27,7 @@ export const intakeCopy = {
     titleLabel: 'Stichwort / Titel',
     titlePlaceholder: 'z. B. Gebäudebrand Schulhaus',
     categoryLabel: 'Kategorie',
+    categorySearch: 'Kategorie suchen …',
     // Übungen stay fully operable, but do not feed the statistics and are the only ones
     // that can be deleted (Alle Einsätze)
     // the right half of the form's first control since 17.11.2026, the consequence under it
