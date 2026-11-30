@@ -716,9 +716,9 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     the sheets, dialogs and cards on `--glass` too. A literal `blur()` stands only where the
     background is see-through, so the blur shows: the scrims and the capture view's 88 % heads,
     each on the test's allow-list with its reason. The token is `none`
-    in both themes: the night glass is 97 % opaque (perf sweep 26.11.2026, every map frame
-    re-blurred each bar), and the day glass is solid `--surface` (owner pick, 27.11.2026: at 90 %
-    without the blur map labels read through the top bar). The token stays for a re-themed
+    in both themes: the glass is solid – `--surface` by day (owner pick, 27.11.2026: at 90 %
+    without the blur map labels read through the top bar) and `#141a24` at night (owner, 30.11.2026:
+    at 97 % the streets ghosted through the Karte's search field). The token stays for a re-themed
     deployment with a see-through glass. ⚠️ Without the blur a bar is no longer the containing
     block of its positioned children: a bar that hangs an ABSOLUTE child must be positioned
     itself; a FIXED child counts from the viewport, so it must not depend on the bar

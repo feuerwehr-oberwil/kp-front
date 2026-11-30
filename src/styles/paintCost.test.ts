@@ -1,8 +1,7 @@
 // Paint costs a slow device pays for every frame, held as static counts (perf sweep 26.11.2026 –
 // CI has no GPU, so the stylesheet is the only place these can be checked):
-//   · the floating blur lives in ONE token, and both themes turn it off over an opaque glass: the
-//     night glass is 97 % (the blur showed through at 3 %), the day glass is solid (owner pick,
-//     27.11.2026 – no blur, no map labels ghosting through the bars), and no sheet, dialog or card
+//   · the floating blur lives in ONE token, and both themes turn it off over a solid glass (owner
+//     picks 27.11.2026 by day and 30.11.2026 at night – no map ghosting through the bars), and no sheet, dialog or card
 //     on that glass spells out a blur of its own (only the see-through scrims and heads may);
 //   · the Plan's open-drawing dashes step at the Karte's cadence (lib/draftAnts), not at 60 Hz;
 //   · the Karte's «Einsatz läuft» dot pulses a few times, never forever, inside the blurred bar.
@@ -59,10 +58,19 @@ describe('the floating blur is one token', () => {
     expect(dayValue('--float-blur')).toBe('none')
   })
 
+  const solid = (glass: string) =>
+    /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(glass) || /^rgba\([^,]+,[^,]+,[^,]+,\s*1\)$/.exec(glass) !== null
+
   it('the day glass is solid, so nothing shows through the unblurred bars', () => {
     const glass = dayValue('--glass')
-    const alpha = /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(glass)?.[1]
-    expect(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(glass) || alpha === '1', `--glass: ${glass}`).toBe(true)
+    expect(solid(glass), `--glass: ${glass}`).toBe(true)
+  })
+
+  // owner, 30.11.2026: at 97 % the streets ghosted through the Karte's search field at night
+  it('the night glass is solid too', () => {
+    const night = ruleBody(read('src/styles/01-tokens.css'), ':root[data-theme="night"]')
+    const glass = /--glass\s*:\s*([^;]+);/.exec(night)?.[1].trim() ?? ''
+    expect(solid(glass), `--glass: ${glass}`).toBe(true)
   })
 })
 
