@@ -294,7 +294,8 @@ export const helpCopy = {
           { kind: 'list', items: [
             '**Pumpe 1: Eingangsdruck unter 2 bar** – eine von Hand gesetzte Pumpe steht zu weit hinten; näher zur Quelle ziehen oder **Alle Pumpen automatisch**. **Kein Druck**: dort kommt gar kein Wasser mehr an.',
             '**Mehr als üblich** – sehr viele Pumpen; daneben steht, wie viele ein anderer Schlauch-Ø bräuchte.',
-            '**Ohne Höhenprofil gerechnet** (offline, ausserhalb der Schweiz) und **ausserhalb der AGV-Tabelle** – die Zahlen sind geschätzt.',
+            '**Ohne Höhenprofil gerechnet** – das Höhenprofil holt jede Leitung online von swisstopo, und das Gerät behält es bis zu 30 Tage. Eine Leitung, die offline gezeichnet oder verschoben wird (oder ausserhalb der Schweiz liegt), hat keines: Der Wassertransport rechnet dann ohne Steigung, die Zahlen sind geschätzt.',
+            '**Ausserhalb der AGV-Tabelle** – die Wassermenge pro Schlauch liegt über der Tabelle; auch dann sind die Zahlen geschätzt.',
             'Eine Pumpenwarnung wird beim Auftauchen einmal im **Verlauf** notiert und erscheint damit im Rapport.',
           ] },
         ],

@@ -272,7 +272,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             '**Pompa 1: pressione in entrata sotto 2 bar** – una pompa messa a mano sta troppo lontano; avvicinarla alla fonte o **Tutte le pompe automatiche**. **Nessuna pressione**: lì non arriva più acqua.',
             '**Più del solito** – moltissime pompe; accanto, quante ne servirebbero con un altro Ø del tubo.',
-            '**Calcolato senza profilo altimetrico** (offline, fuori dalla Svizzera) e **fuori dalla tabella AGV** – i numeri sono stimati.',
+            '**Calcolato senza profilo altimetrico** – ogni condotta ottiene il suo profilo altimetrico online da swisstopo, e il dispositivo lo conserva fino a 30 giorni. Una condotta disegnata o spostata offline (o fuori dalla Svizzera) non ne ha: il trasporto d’acqua viene allora calcolato senza pendenza, e i numeri sono stimati.',
+            '**Fuori dalla tabella AGV** – la portata per tubo supera la tabella; anche qui i numeri sono stimati.',
             'Un avviso di pompa viene annotato una volta nel **Diario** quando compare, e così arriva nel rapporto.',
           ] },
         ],
