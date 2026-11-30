@@ -483,10 +483,10 @@
      24.09.2026 on the Gebäude) — lifted and less transparent, so it recedes without vanishing */
   --done-filter: grayscale(1) brightness(1.6);
   --done-opacity: .75;
-  /* near-opaque so glass panels (Ebenen, ctx, Verlauf, rails) read properly dark
-     instead of letting the map bleed through – and so no blur behind them: at 97 % the blur
-     showed through at 3 % and cost a re-blur on every map frame (perf sweep 26.11.2026) */
-  --glass: rgba(20, 26, 36, .97);
+  /* SOLID at night as by day, so glass panels (Ebenen, ctx, Verlauf, rails, the Karte's bar) read
+     properly dark with no blur behind them. At 97 % (perf sweep 26.11.2026) the map's streets still
+     ghosted through the Karte's search field (owner, 30.11.2026). */
+  --glass: #141a24;
   --float-blur: none;
   --glass-line: rgba(255, 255, 255, .08);
   --glass-edge: rgba(255, 255, 255, .12);
