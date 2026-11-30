@@ -923,8 +923,10 @@
   .ip-sheet .ui-sheet-grab + .ip-head { padding-top: 4px; }
   /* …and with the keyboard up it stays a bottom sheet, lifted by the inline `marginBottom`
      (13-incident.css rides a CENTRED sheet to the top instead — that rule outweighs the line
-     above, so it is undone here) and capped so the lifted sheet cannot run off the top. */
-  .ip-sheet.ui-dialog.is-kb { top: auto; bottom: 0; left: 0; transform: none;
+     above, so it is undone here) and capped so the lifted sheet cannot run off the top. The fit
+     sheet is named for the same reason as above: its desktop keyboard cap (13-incident, four
+     classes) left 24px at the top and no notch inset (review #908, 30.11.2026). */
+  .ip-sheet.ui-dialog.is-kb, .ip-sheet.ip-fit.ui-dialog.is-kb { top: auto; bottom: 0; left: 0; transform: none;
     height: auto; max-height: calc(100dvh - var(--kb-inset, 0px) - 10px - env(safe-area-inset-top)); }
   /* the rise's first frame (see «every ip-sheet is bottom-anchored» above) – here, after every
      rule of these frames that sets `transform`, so it is not outweighed by order */
