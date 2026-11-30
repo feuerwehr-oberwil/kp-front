@@ -183,6 +183,23 @@ describe('Messung on an already drawn line', () => {
     vi.unstubAllGlobals()
   })
 
+  it('a pump warning that clears leaves the scroll where it is', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))))
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    askLineMeasure('d1')
+    const props = { ...base, lengthM: 2000, profileCoords: [[7.5, 47.5], [7.5265, 47.5]] as [number, number][],
+      waterRelay: { lineId: 'd1', onChange: noop } }
+    const { rerender } = render(<DrawEditor {...props} drawing={{ kind: 'line', hose: '75', relay: { pumps: [{ atM: 1900 }] } }} />)
+    await screen.findByText(/^Pumpe 1:/)
+    const calls = scroll.mock.calls.length
+    // the pump dragged back towards the source: it gets water again
+    rerender(<DrawEditor {...props} drawing={{ kind: 'line', hose: '75', relay: { pumps: [{ atM: 300 }] } }} />)
+    await waitFor(() => expect(screen.queryByText(/^Pumpe 1:/)).toBeNull())
+    expect(scroll).toHaveBeenCalledTimes(calls)
+    vi.unstubAllGlobals()
+  })
+
   it('fetches the Höhenprofil only when the group is opened (no swisstopo request on selection)', () => {
     const fetchMock = vi.fn(() => new Promise(() => {}))
     vi.stubGlobal('fetch', fetchMock)

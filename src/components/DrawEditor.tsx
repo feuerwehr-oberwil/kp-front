@@ -386,8 +386,13 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
   // warnings come into view instead – 'nearest' keeps as much of the chart above them as fits.
   const pumpWarnRef = useRef<HTMLParagraphElement>(null)
   const revealPumpWarning = measureAsk.asked && relayShown && !!relayCtrl.plan?.pumps.some((p) => p.low)
+  // a warning that clears while a pump is dragged moves nothing: the group-top scroll would pull
+  // the chart away under the finger
+  const revealedBefore = useRef(false)
   useEffect(() => {
-    if (!measureOpen) return
+    const cleared = revealedBefore.current && !revealPumpWarning
+    revealedBefore.current = revealPumpWarning
+    if (!measureOpen || cleared) return
     const behavior = prefersReducedMotion() ? 'auto' : 'smooth'
     const warning = revealPumpWarning ? pumpWarnRef.current : null
     if (warning) warning.scrollIntoView?.({ block: 'nearest', behavior })
