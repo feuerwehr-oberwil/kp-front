@@ -34,40 +34,48 @@ export const ARROW_IDS = ['draw-arrow', 'draw-arrow-stop'] as const
 
 /** The point icons are rasterised at this size, pixelRatio 2 (MapLayers' layout scales them). */
 export const POINT_ICON_PX = 64
-/** the white plate's radius, as a share of the icon's box (the rest is the shadow's room) */
-const PLATE_R = 0.41
-/** MapLayers' `icon-size` of a point symbol, as [zoom, scale] stops: the plate reads ≈ 24 px from
- *  z16 on and ≈ 13 px at z14 (owner pick UX journeys, 25.11.2026 · B2·52). */
-export const POINT_ICON_SIZE_STOPS = [14, 0.5, 16, 0.9] as const
+/** the white plate's radius, as a share of the icon's box (the rest is the outline's room) */
+const PLATE_R = 0.47
+/** The plate's diameter on screen (CSS px) as [zoom, px] stops: ≈ 14 px from z16 on, ≈ 9 px at
+ *  z15 and below. Owner, 30.11.2026 (pick B): at ≈ 24 px the hydrants covered the streets at z16;
+ *  the plate itself stays (UX journeys, 25.11.2026 · B2·52). */
+const PLATE_PX_STOPS = [15, 9, 16, 14] as const
+/** `icon-size` that draws the plate `px` wide: at size 1 the pixelRatio-2 picture is
+ *  POINT_ICON_PX / 2 CSS px, and the plate 2 · PLATE_R of that */
+const sizeFor = (px: number) => px / (POINT_ICON_PX * PLATE_R)
+/** MapLayers' `icon-size` of a point symbol, as [zoom, scale] stops – PLATE_PX_STOPS in scale. */
+export const POINT_ICON_SIZE_STOPS = [
+  PLATE_PX_STOPS[0], sizeFor(PLATE_PX_STOPS[1]), PLATE_PX_STOPS[2], sizeFor(PLATE_PX_STOPS[3]),
+] as const
 /** The plate's radius on screen (CSS px) at `zoom` – where a line end on an Ebene's point stops
  *  and how far the magnet reaches for it (components/mapMagnetTargets, MapView · layerPoint).
  *  Linear between the stops and clamped outside them, as MapLibre interpolates. */
 export function pointPlateRadiusPx(zoom: number): number {
-  const [z0, s0, z1, s1] = POINT_ICON_SIZE_STOPS
-  const scale = s0 + (s1 - s0) * Math.min(1, Math.max(0, (zoom - z0) / (z1 - z0)))
-  return (POINT_ICON_PX / 2) * PLATE_R * scale
+  const [z0, px0, z1, px1] = PLATE_PX_STOPS
+  return (px0 + (px1 - px0) * Math.min(1, Math.max(0, (zoom - z0) / (z1 - z0)))) / 2
 }
 
 /** One registered variant of a Leitungskataster point symbol. */
 export interface PointIconVariant { id: string; svg: string }
 
 /**
- * The point symbol ON A WHITE PLATE with a shadow, so it lifts off streets and labels (owner pick
- * UX journeys, 25.11.2026 · B2·52: «hydrants are tiny blue dots» – four walks did not read them as
- * hydrants). The station's own symbol in the layer's colour fills 3/4 of a white disc; the
- * shadow is drawn into the picture, so MapLibre needs no halo. Day and night alike – the pack's
- * art keeps its white ground at night, like every placed symbol. MapLayers sizes the picture so
- * the plate reads ≈ 24 px. `tinted` is the symbol's own <svg>, already in its colour.
+ * The point symbol ON A WHITE PLATE, so it reads as a hydrant and not as a dot (owner pick UX
+ * journeys, 25.11.2026 · B2·52: «hydrants are tiny blue dots» – four walks did not read them as
+ * hydrants). The station's own symbol in the layer's colour fills 3/4 of a white disc. A thin dark
+ * outline (≈ 0.6 px on screen from z16 on) keeps the disc off a light street in day mode; there is
+ * no drop shadow since the plate shrank to ≈ 14 px (owner, 30.11.2026: the hydrants dominated the
+ * map). Day and night alike – the pack's art keeps its white ground at night, like every placed
+ * symbol. MapLayers sizes the picture through POINT_ICON_SIZE_STOPS. `tinted` is the symbol's own
+ * <svg>, already in its colour.
  */
 function onPlate(tinted: string): string {
   const S = POINT_ICON_PX
-  const r = S * PLATE_R        // the plate: ~82 % of the box, the rest is the shadow's room
-  const inner = S * 0.62       // the symbol's own box inside it (its ring fills ~2/3 of that)
+  const r = S * PLATE_R        // the plate: ~94 % of the box, the rest is the outline's room
+  const inner = r * 1.5        // the symbol's own box inside it (its ring fills ~2/3 of that)
   const at = (S - inner) / 2
+  // the outline: 2.5 of the 64 box ≈ 0.6 CSS px at the z16 size, and thinner zoomed out
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">`
-    + '<defs><filter id="p" x="-30%" y="-30%" width="160%" height="160%">'
-    + '<feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000" flood-opacity=".45"/></filter></defs>'
-    + `<circle cx="${S / 2}" cy="${S / 2}" r="${r}" fill="#fff" filter="url(#p)"/>`
+    + `<circle cx="${S / 2}" cy="${S / 2}" r="${r}" fill="#fff" stroke="rgba(0,0,0,.25)" stroke-width="2.5"/>`
     + tinted.replace('<svg ', `<svg x="${at}" y="${at}" width="${inner}" height="${inner}" `)
     + '</svg>'
 }

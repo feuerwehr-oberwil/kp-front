@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { POINT_ICON_PX, pointIconRegistry, pointIconVariants, type ImageDataLike, type MapImageHost } from './mapImages'
+import { POINT_ICON_PX, POINT_ICON_SIZE_STOPS, pointIconRegistry, pointPlateRadiusPx, pointIconVariants, type ImageDataLike, type MapImageHost } from './mapImages'
 
 /** A map that records what happened to its images — enough of MapLibre for the registry. */
 function fakeMap() {
@@ -34,16 +34,19 @@ describe('pointIconVariants — the images the Leitungskataster layers will ask 
     expect(v[0].svg).toContain(`width="${POINT_ICON_PX}"`)
   })
 
-  // owner pick B2·52 (25.11.2026): the symbol stands on a white plate with a shadow, inside the
-  // same POINT_ICON_PX square (updateImage needs the stand-in's size)
-  it('puts the symbol on a white plate with a shadow, the symbol nested inside the square', () => {
+  // owner pick B2·52 (25.11.2026): the symbol stands on a white plate, inside the same
+  // POINT_ICON_PX square (updateImage needs the stand-in's size). Since 30.11.2026 the plate has a
+  // thin outline and no shadow (owner: the hydrants dominated the map).
+  it('puts the symbol on an outlined white plate, the symbol nested inside the square', () => {
     const [day] = pointIconVariants(LAYERS, { Hydrant: SVG })
     const doc = new DOMParser().parseFromString(day.svg, 'image/svg+xml')
     expect(doc.querySelector('parsererror')).toBeNull()
     const outer = doc.documentElement
     expect([outer.getAttribute('width'), outer.getAttribute('height')]).toEqual([`${POINT_ICON_PX}`, `${POINT_ICON_PX}`])
-    expect(outer.querySelector(':scope > circle')?.getAttribute('fill')).toBe('#fff')
-    expect(outer.querySelector('feDropShadow')).toBeTruthy()
+    const plate = outer.querySelector(':scope > circle')!
+    expect(plate.getAttribute('fill')).toBe('#fff')
+    expect(plate.getAttribute('stroke')).toBeTruthy()
+    expect(outer.querySelector('feDropShadow')).toBeNull()
     const symbol = outer.querySelector(':scope > svg')!
     expect(Number(symbol.getAttribute('width'))).toBeLessThan(POINT_ICON_PX)
     expect(symbol.querySelector('circle')?.getAttribute('fill')).toBe('#0055ff')
@@ -51,6 +54,23 @@ describe('pointIconVariants — the images the Leitungskataster layers will ask 
 
   it('nothing for a symbol the pack does not know yet', () => {
     expect(pointIconVariants(LAYERS, {})).toEqual([])
+  })
+})
+
+// owner pick B (30.11.2026): ≈ 14 px from z16 on, ≈ 9 px at z15 – at ≈ 24 px they covered the
+// streets. The line magnet's plate (pointPlateRadiusPx) must be the plate MapLibre draws.
+describe('the plate on screen', () => {
+  const [day] = pointIconVariants(LAYERS, { Hydrant: SVG })
+  const plate = new DOMParser().parseFromString(day.svg, 'image/svg+xml').querySelector('svg > circle')!
+  // pixelRatio 2: the picture's 2r image px are r CSS px wide at icon-size 1
+  const drawnPx = (zoom: number) => {
+    const [z0, s0, z1, s1] = POINT_ICON_SIZE_STOPS
+    return Number(plate.getAttribute('r')) * (s0 + (s1 - s0) * Math.min(1, Math.max(0, (zoom - z0) / (z1 - z0))))
+  }
+
+  it.each([[14, 9], [15, 9], [16, 14], [17, 14]])('z%i: the plate is ≈ %i px, and the magnet uses that plate', (zoom, px) => {
+    expect(drawnPx(zoom)).toBeCloseTo(px, 1)
+    expect(pointPlateRadiusPx(zoom) * 2).toBeCloseTo(drawnPx(zoom), 1)
   })
 })
 

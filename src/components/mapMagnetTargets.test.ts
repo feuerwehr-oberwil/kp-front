@@ -78,8 +78,8 @@ describe('mapMagnetTargets — the points of a symbol Ebene (Hydranten)', () => 
     const [t, ...rest] = mapMagnetTargets(flat, scene({ layerPoints: [[near, far]] }), DRAFT_SOURCE, [0, 0])
     expect(rest).toEqual([])
     expect(t).toMatchObject({ key: 'layer:hydranten:0', target: { kind: 'layer', ...near }, defaultRouting: 'direct' })
-    // z18: the plate is ≈ 11.8 px in radius; the point stands 5 px outside it, toward the finger
-    expect(t.point[0]).toBeCloseTo(30 - 11.8 - 5, 0)
+    // z18: the plate is 7 px in radius; the point stands 5 px outside it, toward the finger
+    expect(t.point[0]).toBeCloseTo(30 - 7 - 5, 0)
     expect(t.point[1]).toBeCloseTo(0)
   })
 
