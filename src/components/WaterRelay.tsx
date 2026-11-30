@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type Ref } from 'react'
 import { appConfig } from '../config/appConfig'
 import { useChartReadout } from '../lib/chartCursor'
 import { cx } from '../lib/cx'
@@ -48,14 +48,16 @@ const SOURCES: RelaySource[] = ['hydrant', 'weier', 'pumpe']
  *  panel off a phone. `onClose`: the heading's ×. `onAdoptLine`: Messen's «Als Leitung auf die
  *  Karte» (the host's adopt, which carries the relay onto the new line). `mapPumps`: a Leitung's
  *  section – it offers «Pumpen auf Karte» (RelayController · setShowPumps; Messen has no line to
- *  draw them on). Each action is hidden while its prop is absent. */
-export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAdoptLine, mapPumps = false }: {
+ *  draw them on). Each action is hidden while its prop is absent. `warningRef`: the LAST pump
+ *  warning, for a host that brings the warnings into view (DrawEditor, opened from a pump). */
+export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAdoptLine, mapPumps = false, warningRef }: {
   ctrl: RelayController
   showHose?: boolean
   wide?: boolean
   onClose?: () => void
   onAdoptLine?: () => void
   mapPumps?: boolean
+  warningRef?: Ref<HTMLParagraphElement>
 }) {
   const R = appConfig.copy.relay
   const { input, plan, readOnly } = ctrl
@@ -134,7 +136,7 @@ export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAd
             <div className="field"><span>{R.endBar}</span>
               <b className={cx(s.endBar, plan.endBar > RELAY.okBar ? s.ok : plan.endBar >= RELAY.minInletBar ? s.warn : s.bad)}>{fmtBar(plan.endBar)}</b>
             </div>
-            <RelayMessages ctrl={ctrl} plan={plan} />
+            <RelayMessages ctrl={ctrl} plan={plan} warningRef={warningRef} />
             <RelayActions ctrl={ctrl} plan={plan} onAdoptLine={onAdoptLine} mapPumps={mapPumps} />
           </div>
         </>
@@ -151,7 +153,7 @@ export function AddRelayButton({ onClick, className }: { onClick: () => void; cl
 }
 
 /** The warnings, in the order they matter: a pump that gets no water first, then the estimate. */
-function RelayMessages({ ctrl, plan }: { ctrl: RelayController; plan: RelayPlan }) {
+function RelayMessages({ ctrl, plan, warningRef }: { ctrl: RelayController; plan: RelayPlan; warningRef?: Ref<HTMLParagraphElement> }) {
   const R = appConfig.copy.relay
   const { input } = ctrl
   const n = plan.pumps.length
@@ -166,8 +168,8 @@ function RelayMessages({ ctrl, plan }: { ctrl: RelayController; plan: RelayPlan 
   return (
     <>
       {/* the same words the Verlauf's rows are made from (lib/linePumps · pumpWarnings) */}
-      {pumpWarnings(plan.pumps).map((w) => (
-        <p key={w} className={cx(s.msg, s.msgBad)}><Icon id="warn" /><span>{w}</span></p>
+      {pumpWarnings(plan.pumps).map((w, i, all) => (
+        <p key={w} ref={i === all.length - 1 ? warningRef : undefined} className={cx(s.msg, s.msgBad)}><Icon id="warn" /><span>{w}</span></p>
       ))}
       {!plan.terrain && <p className={cx(s.msg, s.msgWarn)}><Icon id="warn" /><span>{R.noTerrain}</span></p>}
       {plan.loss.above && (

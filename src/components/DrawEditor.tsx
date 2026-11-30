@@ -373,16 +373,26 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
     onChange: !readOnly ? waterRelay?.onChange : undefined,
   })
   usePublishRelay(relayCtrl, relayShown && measureOpen, waterRelay?.lineId)
+  // the «Enden» row's tap lands here (B2·49)
+  const connectionsRef = useRef<HTMLDivElement>(null)
   // Opening «Messung» brings it to the top of the sheet's scroller: it is the LAST group, so on a
   // phone sheet the fold opened entirely below the edge and the tap seemed to do nothing
   // (20.09.2026). Again when the Höhenprofil arrives – it is most of the section's height.
   const measureRef = useRef<HTMLDivElement>(null)
-  // the «Enden» row's tap lands here (B2·49)
-  const connectionsRef = useRef<HTMLDivElement>(null)
   const profileReady = !!profile
+  // …save when it was opened from a pump on the map and a pump warns (RelayPump · low – what
+  // pumpWarnings words): then the warning is what the tap was about, and it stands under the chart,
+  // below the sheet's edge (Manuel 30.11.2026, «Pumpe 2: kein Druck» needed scrolling). The
+  // warnings come into view instead – 'nearest' keeps as much of the chart above them as fits.
+  const pumpWarnRef = useRef<HTMLParagraphElement>(null)
+  const revealPumpWarning = measureAsk.asked && relayShown && !!relayCtrl.plan?.pumps.some((p) => p.low)
   useEffect(() => {
-    if (measureOpen) measureRef.current?.scrollIntoView?.({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
-  }, [measureOpen, profileReady])
+    if (!measureOpen) return
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth'
+    const warning = revealPumpWarning ? pumpWarnRef.current : null
+    if (warning) warning.scrollIntoView?.({ block: 'nearest', behavior })
+    else measureRef.current?.scrollIntoView?.({ block: 'start', behavior })
+  }, [measureOpen, profileReady, revealPumpWarning])
   // rendered twice: pinned at the sheet bottom on desktop/tablet, and again inside the
   // scrolling body for phones (.ctx-footer-inline) — CSS shows exactly one copy
   // ONE map-card foot, [Zentrieren · its toggle · delete] (owner, button sweep SHEETS.9, 17.11.2026):
@@ -935,7 +945,7 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                 Höhenprofil, in ONE column: inputs, chart and tapped pump, result and «Pumpen auf
                 Karte» (mock M4b, round 3 mock F-A, 04.11.2026; the switch 05.11.) */}
             {measureOpen && relayShown && (
-              <WaterRelay ctrl={relayCtrl} onClose={() => setRelayAdded(false)} mapPumps />
+              <WaterRelay ctrl={relayCtrl} onClose={() => setRelayAdded(false)} mapPumps warningRef={pumpWarnRef} />
             )}
             {measureOpen && hasProfileCoords && !relayShown && (
               <>
