@@ -574,9 +574,10 @@
 }
 
 /* modal sheets */
-/* ONE standard modal frame — every ip-sheet (Einsatzrapport, Objekt-Picker, Eröffnen,
-   Alle Einsätze, Einstellungen, …) is the SAME size, so switching between them never
-   resizes the window (testing feedback 2026-07-14). Header pins; .ip-body/.pp-body
+/* ONE standard modal frame — every ip-sheet (Einsatzrapport, Objekt-Picker, Alle Einsätze,
+   Einstellungen, …) is the SAME size, so switching between them never resizes the window
+   (testing feedback 2026-07-14). Short one-off forms hug their content instead (`.ip-fit`
+   below) – «Einsatz eröffnen» since 30.11.2026 (owner). Header pins; .ip-body/.pp-body
    scroll. Phones override into full-width bottom sheets below. */
 .ip-sheet {
   width: min(720px, 94vw); height: min(800px, 88dvh);

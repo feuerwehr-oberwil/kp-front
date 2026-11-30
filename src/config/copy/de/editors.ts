@@ -455,8 +455,10 @@ export const editorsCopy = {
     empty: 'Keine Auswahl',
     officersOnly: 'nur Offiziere',
     // Deliberately NOT auto-focused: this stays a tap picker, and a keyboard that opens by
-    // itself covers exactly the list it filters on a tablet.
-    searchPlaceholder: 'Person suchen …',
+    // itself covers exactly the list it filters on a tablet. Neutral on purpose: it is the
+    // fallback of EVERY Combo – «Person suchen …» stood over the Kategorie list (30.11.2026).
+    // A picker says what it searches with its own `searchPlaceholder`.
+    searchPlaceholder: 'Suchen …',
     // The Gast-door skin of the same row (Feldtest Manuel, 07.09.): with the free-type
     // escape the search field doubles as the input for a NEW value, and the query-carrying
     // commit row mirrors «als Gast hinzufügen» — short, because long values ellipsize.

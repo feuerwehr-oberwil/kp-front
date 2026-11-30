@@ -16,6 +16,7 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     titleLabel: 'Mot-clé / titre',
     titlePlaceholder: 'p. ex. Incendie de bâtiment, école',
     categoryLabel: 'Catégorie',
+    categorySearch: 'Rechercher une catégorie …',
     detailsPlaceholder: 'Indications supplémentaires sur le message',
     open: 'Ouvrir l’intervention',
     openExercise: 'Ouvrir l’exercice',
