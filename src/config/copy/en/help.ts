@@ -274,7 +274,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             '**Pump 1: inlet pressure below 2 bar** – a pump set by hand stands too far down the line; drag it closer to the source or tap **All pumps automatic**. **No pressure**: no water arrives there at all.',
             '**More than usual** – a lot of pumps; next to it, how many another hose Ø would need.',
-            '**Calculated without elevation profile** (offline, outside Switzerland) and **outside the AGV table** – the numbers are estimates.',
+            '**Calculated without elevation profile** – a line fetches its elevation profile online from swisstopo once its **Dimensions** are open or it draws its pumps, and the device keeps it for up to 30 days. A path never fetched online – drawn or moved while offline, say – or one outside Switzerland has none: the water relay is then calculated without gradient, and the numbers are estimates.',
+            '**Outside the AGV table** – the flow per hose is above the table; the numbers are estimates here too.',
             'A pump warning is noted once in the **log** when it appears, and so reaches the report.',
           ] },
         ],

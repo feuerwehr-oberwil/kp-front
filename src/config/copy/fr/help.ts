@@ -272,7 +272,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             '**Pompe 1 : pression d’entrée sous 2 bar** – une pompe placée à la main est trop loin ; la rapprocher de la source ou **Toutes les pompes automatiques**. **Pas de pression** : plus aucune eau n’y arrive.',
             '**Plus que d’habitude** – beaucoup de pompes ; à côté, combien il en faudrait avec un autre Ø de tuyau.',
-            '**Calculé sans profil altimétrique** (hors ligne, hors de Suisse) et **hors de la table AGV** – les chiffres sont estimés.',
+            '**Calculé sans profil altimétrique** – une conduite obtient son profil altimétrique en ligne auprès de swisstopo dès que ses **Dimensions** sont ouvertes ou qu’elle dessine ses pompes, et l’appareil le garde jusqu’à 30 jours. Un tracé jamais chargé en ligne – dessiné ou déplacé hors ligne, par exemple – ou situé hors de Suisse n’en a pas : le transport d’eau est alors calculé sans pente, et les chiffres sont estimés.',
+            '**Hors de la table AGV** – le débit par tuyau dépasse la table ; là aussi, les chiffres sont estimés.',
             'Un avertissement de pompe est noté une fois dans le **journal** quand il apparaît, et figure ainsi au rapport.',
           ] },
         ],

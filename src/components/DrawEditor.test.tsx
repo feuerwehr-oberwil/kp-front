@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { DrawEditor } from './DrawEditor'
 import { appConfig } from '../config/appConfig'
 import { HOSE_SIZES } from '../lib/hydraulics'
@@ -166,6 +166,38 @@ describe('Messung on an already drawn line', () => {
     expect(toggle).toHaveProperty('ariaExpanded', 'true')
     fireEvent.click(toggle)
     expect(toggle).toHaveProperty('ariaExpanded', 'false')
+  })
+
+  // Manuel 30.11.2026: a pump tapped on the map whose warning stood under the chart, out of sight
+  it('opened from a pump that warns, it brings the pump warnings into view rather than the group top', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))))
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    askLineMeasure('d1')
+    // a pump pinned 1.9 km down a 2 km line gets no water (flat ground: no profile offline)
+    render(<DrawEditor {...base} drawing={{ kind: 'line', hose: '75', relay: { pumps: [{ atM: 1900 }] } }} lengthM={2000}
+      profileCoords={[[7.5, 47.5], [7.5265, 47.5]]} waterRelay={{ lineId: 'd1', onChange: noop }} />)
+    const warning = await screen.findByText(/^Pumpe 1:/)
+    await waitFor(() => expect(scroll.mock.contexts[scroll.mock.contexts.length - 1]).toBe(warning.closest('p')))
+    expect(scroll).toHaveBeenLastCalledWith(expect.objectContaining({ block: 'nearest' }))
+    vi.unstubAllGlobals()
+  })
+
+  it('a pump warning that clears leaves the scroll where it is', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))))
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    askLineMeasure('d1')
+    const props = { ...base, lengthM: 2000, profileCoords: [[7.5, 47.5], [7.5265, 47.5]] as [number, number][],
+      waterRelay: { lineId: 'd1', onChange: noop } }
+    const { rerender } = render(<DrawEditor {...props} drawing={{ kind: 'line', hose: '75', relay: { pumps: [{ atM: 1900 }] } }} />)
+    await screen.findByText(/^Pumpe 1:/)
+    const calls = scroll.mock.calls.length
+    // the pump dragged back towards the source: it gets water again
+    rerender(<DrawEditor {...props} drawing={{ kind: 'line', hose: '75', relay: { pumps: [{ atM: 300 }] } }} />)
+    await waitFor(() => expect(screen.queryByText(/^Pumpe 1:/)).toBeNull())
+    expect(scroll).toHaveBeenCalledTimes(calls)
+    vi.unstubAllGlobals()
   })
 
   it('fetches the Höhenprofil only when the group is opened (no swisstopo request on selection)', () => {
