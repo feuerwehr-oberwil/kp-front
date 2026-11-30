@@ -43,7 +43,7 @@ beforeEach(() => {
 /** What IncidentWorkspace + App wire around the board: the mute hook and the tap-anywhere arming. */
 function Board() {
   const m = useAtemschutzMute('inc1')
-  useEffect(() => armOnAnyTap(() => {}), [])
+  useEffect(() => armOnAnyTap(), [])
   return <AtemschutzView {...propsFor({ muted: m.muted, onToggleMuted: m.toggle, audioBlocked: m.audioBlocked, onUnlockAudio: m.unlockAudio })} />
 }
 

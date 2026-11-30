@@ -5,8 +5,7 @@
 // AUTOPLAY UNLOCK: browsers start an AudioContext "suspended" and refuse to make
 // sound until it is resumed inside a real user gesture (tap/click/keydown). So
 // `primeAudio()` must run inside such a gesture once. The first tap ANYWHERE in the app does
-// it (`armOnAnyTap`, mounted by App; owner pick UX journeys M·3, 25.11.2026), with a short
-// «Alarmton an» toast once that tap is over and no layer is open (the tap still does its own job). It replaces the
+// it (`armOnAnyTap`, mounted by App; owner pick UX journeys M·3, 25.11.2026), silently. It replaces the
 // rule that only «Einsatz starten / öffnen», the Trupp-Formular and a tap on the Tafel unlocked
 // it (App · selectIncident, 2026-08): after a reload of a running Einsatz an überfällig alarm
 // stayed silent until somebody happened to touch one of those. After that the `Alarm` can sound later without interaction. Whether it worked is
@@ -137,58 +136,25 @@ export function unlockAlarm() {
 
 /** The events that count as a user gesture for audio. `pointerdown` alone is not enough: for a
  *  finger, the HTML spec's user activation comes with `pointerup` / `touchend`, not with the
- *  press, so a tablet needs those too. Each one primes only while the tone is still off.
- *  `pointercancel` is no gesture: it only ends a press (a drag the browser took over). */
-const GESTURES = ['pointerdown', 'pointerup', 'pointercancel', 'touchend', 'click', 'keydown'] as const
-
-/** How long `onArmed` waits after the finger lifts. A touch's `click` comes after its
- *  `pointerup`, and whatever appears under the finger before that takes the tap. */
-const SETTLE_MS = 300
+ *  press, so a tablet needs those too. Each one primes only while the tone is still off. */
+const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const
 
 /**
- * Arm the tone with the first tap anywhere in the app (owner pick UX journeys M·3, 25.11.2026).
- * Listens on the document in the capture phase, so no surface can swallow the tap first. Every
- * gesture while the tone is off primes it; `onArmed` runs each time the context reaches
- * `running` because of such a prime (App shows «Alarmton an»). It keeps listening after that: an
- * interruption (a call, Siri) stops the context again, and the next tap brings it back.
- * ⚠️ `onArmed` runs only once the arming tap is over (no pointer down, SETTLE_MS after the
- * last lift): the first tap must still do its own job. A toast shown on the `pointerdown` stood
- * under the finger, took the `pointerup`, and the tap's `click` never reached the Karte search
- * row it was meant for (PR #752's CI, 25.11.2026).
- * ⚠️ The tap PRIMES the tone everywhere, but App's «Alarmton an» shows only when no sheet,
- * composer or dialog is open at that moment (lib/useArmOnAnyTap · overlays/layer · layerOpen).
- * Inside a layer it stays silent – the tone works either way. A pill over the composer took the
- * next «Erfassen» tap (e2e F8; lead's call, 25.11.2026).
+ * Arm the tone with the first tap anywhere in the app (owner pick UX journeys M·3, 25.11.2026),
+ * silently. Listens on the document in the capture phase, so no surface can swallow the tap
+ * first. Every gesture while the tone is off primes it, and it keeps listening: iOS stops the
+ * context whenever the app goes to the background, the screen locks or a call or Siri takes the
+ * audio session, and the next tap brings it back. The «Alarmton an» toast it used to show came
+ * back with every one of those returns – far too often (owner, 30.11.2026); the bell shows the
+ * state instead.
  * ⚠️ The tone can be running before the arming tap's `click`: a control that shows the audio
  * state must decide on the press what that click does. The bell's «Ton freigeben» muted the tone
  * it had just unlocked (AtemschutzView · bellClick, Üben clip 5.4, 27.11.2026). Returns the uninstall.
  */
-export function armOnAnyTap(onArmed: () => void): () => void {
-  // a prime was sent and the context has not reported `running` yet (resume is async)
-  let waiting = false
-  // the context is running; `onArmed` waits for the tap to end
-  let due = false
-  let pressed = false
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const settle = () => {
-    clearTimeout(timer)
-    if (due && !pressed) timer = setTimeout(() => { due = false; onArmed() }, SETTLE_MS)
-  }
-  const armed = () => { waiting = false; due = true; settle() }
-  const onGesture = (e: Event) => {
-    if (e.type === 'pointerdown') { pressed = true; clearTimeout(timer) }
-    if (e.type === 'pointerup' || e.type === 'pointercancel') { pressed = false; settle() }
-    if (audioUnlocked() || !primeAudio()) return
-    // a context created inside the gesture can be running at once, with no statechange to follow
-    if (audioUnlocked()) armed(); else waiting = true
-  }
-  const off = onAudioState(() => {
-    if (waiting && audioUnlocked()) armed()
-  })
+export function armOnAnyTap(): () => void {
+  const onGesture = () => { if (!audioUnlocked()) primeAudio() }
   for (const e of GESTURES) document.addEventListener(e, onGesture, { capture: true, passive: true })
   return () => {
-    off()
-    clearTimeout(timer)
     for (const e of GESTURES) document.removeEventListener(e, onGesture, { capture: true })
   }
 }
