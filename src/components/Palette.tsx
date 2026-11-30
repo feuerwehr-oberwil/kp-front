@@ -5,7 +5,7 @@ import { Icon } from '../lib/icons'
 import { SearchField } from './SearchField'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, formatSymbolName } from '../lib/format'
-import { symbolMatchesQuery, vehicleHits } from '../lib/symbolSearch'
+import { shapeHits, symbolMatchesQuery, vehicleHits } from '../lib/symbolSearch'
 import { symbolTitleOptions } from '../lib/symbols'
 import { vehicleSymbolSvg } from '../lib/useVehiclePositions'
 import { matchesRaw } from '../lib/search'
@@ -103,7 +103,9 @@ function VehicleCell({ label, onPick }: { label: string; onPick: (n: string, lab
 // Centred symbol-search modal — no tabs; all signs shown, grouped, scrollable.
 // A query finds the station's own vehicles FIRST, as their own section «Eigene Fahrzeuge» (owner
 // picks UX journeys M·9 + M·10, 25.11.2026: «TLF» found nothing); the other hits then stand under
-// their category headings, so the two kinds of hit never read as one list.
+// their category headings, so the two kinds of hit never read as one list. The Formen a query
+// finds stand under their own «Formen» heading after the tools (Manuel 30.11.2026: «Pfeil» found
+// nothing – lib/symbolSearch · shapeHits).
 export function Palette({ sym, onPick, onClose, onPickShape, tools, onPickTool }: Props) {
   const [q, setQ] = useState('')
   // ⚠️ The whole pack at once was ~850 elements and a 120–180 ms long task before the sheet
@@ -129,6 +131,7 @@ export function Palette({ sym, onPick, onClose, onPickShape, tools, onPickTool }
   const toolMatches = query ? sheetTools.filter((t) => matchesRaw(query, t.label)) : []
   const toolMatchCells = toolMatches.map((t) => <ToolCell key={t.id} tool={t} onPick={onPickTool!} />)
   const vehicles = vehicleHits(symbolTitleOptions(appConfig.symbols.vehicleName), query)
+  const shapes = onPickShape ? shapeHits(FORMEN_ORDER, query) : []
   // an `Overlay` since 15.11.2026 (scroll sweep #5): it was the one hand-rolled sheet, and the
   // one that ignored the keyboard – the keys covered the lower half of the grid. The primitive
   // brings what every other sheet has: focus trap, Esc, backdrop, scroll lock, the grab bar and
@@ -150,24 +153,34 @@ export function Palette({ sym, onPick, onClose, onPickShape, tools, onPickTool }
 
       <div className="sym-scroll">
         {query ? (
-          matches.length + toolMatches.length + vehicles.length === 0
+          matches.length + toolMatches.length + vehicles.length + shapes.length === 0
             ? <div className="sym-empty no-hits">{fillTemplate(appConfig.copy.noHits, { q: q.trim() })}</div>
-            : vehicles.length === 0
+            : vehicles.length + shapes.length === 0
               ? <div className="sym-grid">
                   {toolMatchCells}
                   {matches.map((s) => <Cell key={s.name} name={s.name} svg={s.svg} onPick={onPick} />)}
                 </div>
               : <>
-                  <section>
-                    <div className="sym-ghead">{appConfig.copy.addSheet.ownVehicles}</div>
-                    <div className="sym-grid">
-                      {vehicles.map((v) => <VehicleCell key={v} label={v} onPick={onPick} />)}
-                    </div>
-                  </section>
+                  {vehicles.length > 0 && (
+                    <section>
+                      <div className="sym-ghead">{appConfig.copy.addSheet.ownVehicles}</div>
+                      <div className="sym-grid">
+                        {vehicles.map((v) => <VehicleCell key={v} label={v} onPick={onPick} />)}
+                      </div>
+                    </section>
+                  )}
                   {toolMatches.length > 0 && (
                     <section>
                       <div className="sym-ghead">{appConfig.copy.addSheet.tools}</div>
                       <div className="sym-grid">{toolMatchCells}</div>
+                    </section>
+                  )}
+                  {onPickShape && shapes.length > 0 && (
+                    <section>
+                      <div className="sym-ghead">{appConfig.copy.shapes.sectionTitle}</div>
+                      <div className="sym-grid">
+                        {shapes.map((kind) => <ShapeCell key={kind} kind={kind} onPick={onPickShape} />)}
+                      </div>
                     </section>
                   )}
                   {sym.order.filter((cat) => matches.some((s) => s.cat === cat)).map((cat) => (
