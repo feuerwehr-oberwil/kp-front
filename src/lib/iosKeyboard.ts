@@ -148,10 +148,12 @@ const lifted = new WeakMap<HTMLElement, string>()
 
 /** A tap on a field that does not have the caret yet: focused by us (`focusWithoutPan`) instead of
  *  by Safari, which would scroll the page to it first. The tap's own click is cancelled, so the
- *  caret lands at the end — right for the short fields this is for. */
+ *  caret lands at the end — right for the short fields this is for. A touch that pulled its sheet
+ *  (overlays/swipeDismiss · `data-swipe-pulled`) was no tap: no caret, no keyboard. */
 export function noPanTouchEnd(e: React.TouchEvent<HTMLElement>) {
   const el = e.currentTarget
   if (document.activeElement === el || !e.cancelable) return
+  if (el.closest('[data-swipe-pulled]')) { e.preventDefault(); return }
   e.preventDefault()
   focusWithoutPan(el)
 }

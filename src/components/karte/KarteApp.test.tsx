@@ -869,6 +869,21 @@ describe('KarteApp', () => {
     }
   })
 
+  // owner, 01.12.2026: the phone's floating squares said «Punkt setzen» and «Ansichten» with the words off
+  it('without them on a phone: the floating squares are glyphs only, still named', async () => {
+    const prefs = loadPrefs()
+    savePrefs({ ...prefs, railLabels: 'off', railLabelsChosen: true })
+    rec.phone = true
+    try {
+      mount()
+      await screen.findByRole('navigation', { name: 'Karte & Objekte' })
+      expect(screen.getByRole('button', { name: appConfig.copy.karte.tools.pin }).textContent).toBe('')
+      expect(screen.getByRole('button', { name: appConfig.copy.mapViews.title }).textContent).toBe('')
+    } finally {
+      savePrefs(prefs)
+    }
+  })
+
   // the viewer's keyboard (lib/karte/hotkeys): the Einsatz's keys where they mean the same, and
   // its own P · U · / for what the Einsatz has no surface for
   describe('the keyboard', () => {

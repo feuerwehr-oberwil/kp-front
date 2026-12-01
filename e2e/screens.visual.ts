@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './helpers'
+import type { Prefs } from '../src/lib/prefs'
 import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, startClock, TABLET, type Surface } from './visual/harness'
 
 // Screenshot regression tests — a handful of frozen states, compared pixel by pixel against the
@@ -16,7 +17,9 @@ test.describe.configure({ retries: 0 })
 
 /** `surface`: where the app opens – a surface of the seeded Einsatz, or 'karte' for «Karte & Objekte»,
  *  the home outside an Einsatz (no Einsatz is seeded then). */
-interface State { name: string; device: typeof TABLET | typeof PHONE; surface: Surface | 'karte'; theme?: 'day' | 'night'; then?: (page: Page) => Promise<void> }
+interface State { name: string; device: typeof TABLET | typeof PHONE; surface: Surface | 'karte'; theme?: 'day' | 'night'; then?: (page: Page) => Promise<void>
+  /** more device prefs for the Karte (lib/prefs) – the Einsatz states open with the defaults */
+  prefs?: Partial<Prefs> }
 
 const rapportOpen = async (page: Page) => { await page.locator('.report-preflight-body').waitFor() }
 /** the Trupps board's «Trupp anmelden» sheet – the one bottom sheet a phone opens most */
@@ -61,6 +64,9 @@ const STATES: State[] = [
   // «Karte & Objekte» – where every launch without an Einsatz lands
   { name: 'karte-home-tablet', device: TABLET, surface: 'karte', then: mapDrawn },
   { name: 'karte-home-phone', device: PHONE, surface: 'karte', then: mapDrawn },
+  // «Beschriftung» off: every bar and floating square a glyph only (owner, 01.12.2026: «Punkt
+  // setzen» and «Ansichten» kept their words)
+  { name: 'karte-home-phone-bare', device: PHONE, surface: 'karte', prefs: { railLabels: 'off', railLabelsChosen: true }, then: mapDrawn },
 ]
 
 for (const state of STATES) {
@@ -69,7 +75,7 @@ for (const state of STATES) {
     const page = await context.newPage()
     const seeded = state.surface === 'karte' ? null : await openIncident(page, baseURL!, { surface: state.surface, theme: state.theme })
     try {
-      if (state.surface === 'karte') await openKarte(page, state.theme)
+      if (state.surface === 'karte') await openKarte(page, state.theme, state.prefs)
       await state.then?.(page)
       await settled(page)
       await expect(page).toHaveScreenshot(`${state.name}.png`)

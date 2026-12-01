@@ -157,14 +157,14 @@ const CATALOGUE: StationObjects = {
 
 /** Sign the context in and open «Karte & Objekte» in `theme`, on the canned catalogue. The stack
  *  must have no open Einsatz (every state retires its own) or the bar would show it running. */
-export async function openKarte(page: Page, theme: 'day' | 'night' = 'day') {
+export async function openKarte(page: Page, theme: 'day' | 'night' = 'day', more: Partial<Prefs> = {}) {
   const context = page.context()
   await context.route('**/api/reference/objects', (route) => route.fulfill({ json: CATALOGUE }))
   for (const set of ['houses', 'underground']) await context.route(`**/api/reference/${set}*`, (route) => route.fulfill({ json: { enabled: false } }))
   // what the device remembers, written before any app code runs: its theme and its name (lib/prefs,
   // the prefs cookie – a device without a name gets «Name dieses Geräts» over the home,
   // lib/deviceName) and where the Karte was looking (lib/karte/session)
-  const prefs: Partial<Prefs> = { theme, deviceName: 'Tablet 1', deviceNameAsked: true }
+  const prefs: Partial<Prefs> = { theme, deviceName: 'Tablet 1', deviceNameAsked: true, ...more }
   await context.addInitScript(([prefs, view]) => {
     document.cookie = `kp-front-prefs=${encodeURIComponent(prefs)}; path=/`
     sessionStorage.setItem('kp.karte.view', view)

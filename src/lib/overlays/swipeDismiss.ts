@@ -50,7 +50,11 @@ import { motionDuration } from '../reducedMotion'
  *    slider (`role="slider"` — its drag is the value), a `canvas`, a MapLibre map (the PlanPicker's
  *    mini-map — a downward PAN of it would have thrown the sheet away), a sideways scroller with
  *    room (a chip row's swipe), and anything that says so with `data-swipe-ignore` — the opt-out
- *    for a bespoke gesture surface that is none of these.
+ *    for a bespoke gesture surface that is none of these. One field IS a handle: the one in a
+ *    `[data-sheet-head]` line while it has no caret (the Karte's search field, 01.12.2026, owner:
+ *    the search «doesn't close properly with pulling down») — a tap still types, a pull is the
+ *    sheet's, and the sheet wears `data-swipe-pulled` until the next press, so the field's own
+ *    touchend focus (lib/iosKeyboard · noPanTouchEnd) knows the touch was no tap.
  *
  * ⚠️ The pull CLAIMS the touch from the browser. While it is armed, a downward touchmove is
  * cancelled (a document `touchmove` listener, non-passive, for the length of the press): left to
@@ -135,15 +139,24 @@ function inSidewaysScroller(from: Element | null, popup: HTMLElement): boolean {
   return false
 }
 
+/** A field resting in a sheet's head line — no caret in it — is a handle like the line around it
+ *  (rule 3). With the caret its drag is the text's again. */
+function isRestingHeadField(field: Element): boolean {
+  return field instanceof HTMLInputElement && field !== document.activeElement && !!field.closest('[data-sheet-head]')
+}
+
 /** After a pull that engaged, the click the press ends in (on the row it started on) is not a
  *  tap: swallow it once, in the capture phase, before the row hears it. Only a click inside the
- *  sheet, and only until the next press — a deliberate tap right after a snap-back is a tap. */
+ *  sheet, and only until the next press — a deliberate tap right after a snap-back is a tap. The
+ *  sheet says so too (`data-swipe-pulled`) for a touchend handler that would take it for a tap. */
 function swallowNextClick(sheet: HTMLElement) {
   const swallow = (e: MouseEvent) => {
     if (!(e.target instanceof Node) || !sheet.contains(e.target)) return
     e.preventDefault(); e.stopPropagation(); done()
   }
+  sheet.setAttribute('data-swipe-pulled', '')
   const done = () => {
+    sheet.removeAttribute('data-swipe-pulled')
     window.removeEventListener('click', swallow, true)
     window.removeEventListener('pointerdown', done, true)
     window.clearTimeout(timer)
@@ -313,10 +326,10 @@ export interface SwipeDismissOptions {
   /** Off for a surface that owns the vertical gesture itself. Default on. */
   enabled?: boolean
   /** Only the head (and the grab bar) drags the sheet — never its body, not even at the top of
-   *  its scroller. For a sheet whose body is a RESULT LIST under a field (the Karte's search and
-   *  Gefahrgut, components/karte/KarteKeySheet — owner, review round 4: «ensure it only scrolls the
-   *  listed objects»): a drag over the list is the list's, whichever way and wherever it stands. */
-  headOnly?: boolean
+   *  its scroller. A function is asked at each press. For a sheet whose body is a RESULT LIST under
+   *  a field (the Karte's search and Gefahrgut, components/karte/KarteKeySheet — owner, review
+   *  round 4: «ensure it only scrolls the listed objects»), while the keyboard is up. */
+  headOnly?: boolean | (() => boolean)
   /** The modal's scrim: it fades with the pull (fully pulled down = gone) and comes back with a
    *  snap back — one value drives both, so they never drift apart. `Sheet` and `Overlay` pass it. */
   backdrop?: RefObject<HTMLElement | null>
@@ -357,13 +370,15 @@ export function useSwipeDismiss({ onClose, enabled = true, headOnly = false, bac
       // (measured without its transform: a press during the snap back or the rise takes the sheet)
       if (!isBottomSheet(el)) return
       const target = e.target instanceof Element ? e.target : null
-      // rule 3 — a field is a field, and so is a surface that pans under the finger
-      if (target?.closest(NO_DRAG_SEL)) return
+      // rule 3 — a field is a field (unless it rests in a head line), and so is a surface that
+      // pans under the finger
+      const field = target?.closest(NO_DRAG_SEL)
+      if (field && !isRestingHeadField(field)) return
       // rule 2 — the header always drags; over a scroller only while it is at the very top
       // (`.lc-title`: the head of the phone's non-modal map sheets — Ebenen, the Suche card;
       // `[data-sheet-head]`: a head of another shape, the Karte's field line)
       const onHead = !!target?.closest('.ip-head, .ui-sheet-grab, .lc-title, [data-sheet-head]')
-      if (headOnly && !onHead) return
+      if (!onHead && (typeof headOnly === 'function' ? headOnly() : headOnly)) return
       const scrollers = onHead ? [] : scrollersWithin(target, el)
       if (anyScrolled(scrollers)) return
       if (!onHead && inSidewaysScroller(target, el)) return

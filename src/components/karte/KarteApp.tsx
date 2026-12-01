@@ -562,7 +562,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
 
   // ── which objects carry their name tag (lib/karte/labels) ─────────────────────────────────
   const selId = selObj?.id ?? null
-  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}`
+  // a phone's weather chip, top right under the bar (below): on the bare map only
+  const phoneWx = phone && online && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && liveWeather.data?.wind_dir_deg != null
+  // the chip arrives with its fetch, after the first pass: it is chrome the tags keep clear of
+  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}`
   const { measureRef, fits, tagged } = useTagPlacement({ mapRef, rootRef, view, objects, selId, objectsOn, covered, phone, catOff })
 
   return (
@@ -760,6 +763,12 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             </div>
           )}
         </div>
+        {/* a phone: the weather floats top-right under the bar, as on an Einsatz's map (workspace/
+            MapControls · .phone-wx; owner, 01.12.2026: «add the weather in the top right corner») —
+            on the map only, and never under the menu, the search or an open sheet */}
+        {phoneWx && liveWeather.data && (
+          <div className="phone-wx" ref={readsStrip}><WeatherBadge weather={liveWeather.data} camera={camera} floating /></div>
+        )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}
         {phone && onLibrary && live && !sheetOpen && <div className={s.runningStrip} data-karte-running="">{runningChip}</div>}
@@ -885,11 +894,12 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             {onMapSurface && !tool && !panelShown && !searchOpen && (
               <div className={s.phoneUtil}>
                 {/* tiles of the floating row, worded like the Eintrag FAB (CHROME.10, button round
-                    17.11.2026): the glyph over its word */}
-                <button type="button" className={s.utilBtn} aria-label={C.tools.pin} onClick={() => setTool('pin')}><Icon id="pin" /><span>{C.tools.pinShort}</span></button>
+                    17.11.2026): the glyph over its word — only with «Beschriftung» on, as the FAB
+                    (owner, 01.12.2026: the words showed with it off) */}
+                <button type="button" className={s.utilBtn} aria-label={C.tools.pin} onClick={() => setTool('pin')}><Icon id="pin" />{railLabels === 'short' && <span>{C.tools.pinShort}</span>}</button>
                 {/* lit while its menu stands open, like the Einsatz phone's compass (ELEM.6) */}
                 <MapViewsButton api={viewsApi} readOnly variant="util" btnClassName={s.utilBtn} activeClassName={s.utilOpen} glyphClassName={s.utilGlyph}
-                  label={appConfig.copy.mapViews.title} open={viewsOpen} onOpenChange={setViewsOpen} />
+                  label={railLabels === 'short' ? appConfig.copy.mapViews.title : undefined} open={viewsOpen} onOpenChange={setViewsOpen} />
               </div>
             )}
           </>

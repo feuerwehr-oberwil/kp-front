@@ -235,11 +235,11 @@ describe('every scroller between the finger and the popup must be at its top', (
 // the listed objects»): a pull on the result list — even at its top, where an ordinary sheet's body
 // hands the gesture to the sheet — never moves the sheet; the head still closes it.
 describe('headOnly: only the head drags the sheet', () => {
-  function KeySheet({ onClose }: { onClose: () => void }) {
-    const swipe = useSwipeDismiss({ onClose, headOnly: true })
+  function KeySheet({ onClose, headOnly = true }: { onClose: () => void; headOnly?: boolean | (() => boolean) }) {
+    const swipe = useSwipeDismiss({ onClose, headOnly })
     return (
       <section data-testid="sheet" {...swipe}>
-        <div data-sheet-head="">Feld</div>
+        <div data-sheet-head="">Feld <input aria-label="Suche" /></div>
         <div style={{ overflowY: 'auto' }}><p>Treffer</p></div>
       </section>
     )
@@ -253,6 +253,35 @@ describe('headOnly: only the head drags the sheet', () => {
     expect(onClose).not.toHaveBeenCalled()
     expect(sheet.style.transform).toBe('')
     swipe(sheet, screen.getByText('Feld'), 140)
+    slidOut()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  // 01.12.2026, owner: the Karte's search «doesn't close properly with pulling down» — asked at
+  // each press, so the list is the list's only while the keyboard is up
+  it('as a function it is asked at the press: false lets a pull on the list close', () => {
+    const onClose = vi.fn()
+    render(<KeySheet onClose={onClose} headOnly={() => false} />)
+    const sheet = screen.getByTestId('sheet')
+    asBottomSheet(sheet)
+    swipe(sheet, screen.getByText('Treffer'), 140)
+    slidOut()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('the head\'s field without a caret is a handle, and says the touch was a pull; with the caret it is the text\'s', () => {
+    const onClose = vi.fn()
+    render(<KeySheet onClose={onClose} />)
+    const sheet = screen.getByTestId('sheet')
+    asBottomSheet(sheet)
+    const field = screen.getByRole('textbox')
+    field.focus()
+    swipe(sheet, field, 140)
+    expect(onClose).not.toHaveBeenCalled()
+    field.blur()
+    swipe(sheet, field, 140)
+    // the field's touchend focus (iosKeyboard · noPanTouchEnd) reads this before the click
+    expect(sheet.hasAttribute('data-swipe-pulled')).toBe(true)
     slidOut()
     expect(onClose).toHaveBeenCalledTimes(1)
   })
