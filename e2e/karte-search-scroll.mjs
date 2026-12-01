@@ -59,6 +59,12 @@
 // bar and the map stay where they were, and the list scrolls: in the same touch as modelled here (the
 // touch is never cancelled, so the native pan may go on) and, what holds either way, in the next
 // drag. A tap's wobble on a row keeps the caret; a pull on the grab bar keeps moving the sheet.
+//
+// WITHOUT THE KEYBOARD THE SHEET CLOSES LIKE EBENEN (01.12.2026, owner: the search «doesn't close
+// properly with pulling down» — only the 24-px grab bar and the strip by the ✕ answered a pull):
+// with the list at its top a pull down on a row, or on the resting field, moves the sheet, and a
+// long one closes it — the field never takes the caret from that pull. A push up still scrolls
+// the list; with the keys up everything above holds.
 // With nothing typed the search lists the ~30 objects nearest the map centre, so «Suche leer» has
 // room to scroll too.
 //
@@ -130,8 +136,8 @@ function drag(arg) {
   const body = sheet.querySelector('.lc-body')
   const field = sheet.querySelector('input')
   let x, y
-  if (at === 'grab') {
-    const g = sheet.querySelector('.ui-sheet-grab').getBoundingClientRect()
+  if (at === 'grab' || at === 'field') {
+    const g = sheet.querySelector(at === 'grab' ? '.ui-sheet-grab' : 'input').getBoundingClientRect()
     x = g.left + g.width / 2; y = g.top + g.height / 2
   } else {
     // on a row when there is one (the owner's finger in the video), else the body's middle
@@ -219,6 +225,8 @@ let page
 /** A signed-in Karte in one frame (head of this file). */
 async function openKarte(frame) {
   const ctx = await phoneContext(browser, frame, BASE)
+  // the «Name dieses Geräts» ask is not under test here (it stands over a fresh stack's Karte)
+  await ctx.addInitScript(() => { document.cookie = `kp-front-prefs=${encodeURIComponent(JSON.stringify({ deviceNameAsked: true }))}; path=/; samesite=lax` })
   await ctx.addInitScript(() => { try { sessionStorage.setItem('kp.karte.view', JSON.stringify({ center: [7.555, 47.515], zoom: 16, bearing: 0, objectId: null, surface: 'karte' })) } catch { /* private mode */ } })
   page = await ctx.newPage()
   await page.goto('/')
@@ -284,12 +292,18 @@ async function sheetChecks(name, open, frame) {
   let room = await roomNow()
   let r = await page.evaluate(drag, UP)
   check(`${name} · no keyboard · a push up ${room > 0 ? 'scrolls the list' : 'moves nothing'} (${room}px to scroll), sheet + field stay`, scrolled(r, room) && still(r), r)
-  r = await page.evaluate(drag, BACK)
-  check(`${name} · no keyboard · a pull down moves nothing but the list, sheet + field stay`, still(r), r)
+  if (room > 0) {
+    r = await page.evaluate(drag, BACK)
+    check(`${name} · no keyboard · a pull down on a scrolled list scrolls it back, sheet + field stay`, still(r), r)
+  }
   await atTop()
-  r = await page.evaluate(drag, OWNER)
-  check(`${name} · no keyboard · list at its top, a pull down on a row (owner's video): the sheet stays during and after`, still(r), r)
+  // 01.12.2026: at its top the list hands a pull down to the sheet, as Ebenen does
   let back
+  r = await page.evaluate(drag, HANDLE)
+  await page.waitForFunction((top) => Math.round(document.querySelector('[data-karte-keysheet]').getBoundingClientRect().top - window.visualViewport.offsetTop) === top, r.before.sheet, { timeout: 1500 }).catch(() => {})
+  await frames(page, 6)
+  back = await page.evaluate(drag, [])
+  check(`${name} · no keyboard · list at its top, a short pull down on a row moves the sheet, and it springs back`, followed(r, back) && !r.handedOn, { r, back: back.before })
   ;[r, back] = await pullGrab(HANDLE)
   check(`${name} · no keyboard · the same pull on the grab bar moves the sheet, and it springs back`, followed(r, back), { r, back: back.before })
   // the keyboard comes back with a tap on the field: focused WITHOUT Safari's scroll-to-field
@@ -381,13 +395,26 @@ async function sheetChecks(name, open, frame) {
   await page.evaluate(() => window.__kb({ kb: 0, pan: 0, ignoreScrollTo: false, collapse: false }))
   await page.locator('[data-karte-keysheet] input').evaluate((el) => el.blur())
   await frames(page, 6)
-  // a long pull on the grab bar closes the sheet (the only drag that may)
-  await page.evaluate(drag, [HANDLE_CLOSE, 'grab'])
-  const closed = await page.locator('[data-karte-keysheet]').waitFor({ state: 'detached', timeout: 3000 }).then(() => true, () => false)
-  check(`${name} · a long pull on the grab bar closes the sheet`, closed, {})
-  if (!closed) {
-    await page.locator('[data-karte-keysheet] .lc-x').click()
-    await page.locator('[data-karte-keysheet]').waitFor({ state: 'detached' })
+  // without the keys a long pull closes the sheet — from the grab bar, a row, or the resting field
+  // (which must not take the caret from it: no keyboard rising under a sheet on its way out)
+  const shut = async () => {
+    const closed = await page.locator('[data-karte-keysheet]').waitFor({ state: 'detached', timeout: 3000 }).then(() => true, () => false)
+    if (!closed) {
+      await page.locator('[data-karte-keysheet] .lc-x').click()
+      await page.locator('[data-karte-keysheet]').waitFor({ state: 'detached' })
+    }
+    return closed
+  }
+  for (const at of ['grab', 'list', 'field']) {
+    if (at !== 'grab') {
+      await open()
+      await page.locator('[data-karte-keysheet] input').evaluate((el) => el.blur())
+      await atTop()
+      await frames(page, 6)
+    }
+    const r = await page.evaluate(drag, [HANDLE_CLOSE, at])
+    const closed = await shut()
+    check(`${name} · no keyboard · a long pull on the ${at === 'list' ? 'list at its top' : at === 'grab' ? 'grab bar' : 'resting field'} closes the sheet${at === 'field' ? ', the field never takes the caret' : ''}`, closed && !r.caret, { caret: r.caret })
   }
 }
 

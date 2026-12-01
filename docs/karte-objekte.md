@@ -619,11 +619,23 @@ The rules that are easy to break:
     app frame: every move on the list cancelled, the field kept). WebKit on Linux has no native
     touch scroll, so whether iOS keeps scrolling the list in the touch that closed the keyboard
     only the iPhone shows; either way the next drag scrolls it.
+  - **Without the keyboard it closes like Ebenen** (owner, 01.12.2026: the search «doesn't close
+    properly with pulling down» — only the 24-px grab bar and the strip by the ✕ answered, so most
+    pulls did nothing; owner's pick over «a bigger handle only»). With the keys down a pull
+    anywhere moves the sheet and a long one closes it: the grab bar, the field line, the RESTING
+    field (no caret — a tap still types; the pull marks the sheet `data-swipe-pulled`, so
+    `noPanTouchEnd` gives it no caret) and a row with the list at its top. A push up scrolls the
+    list. With the keys up the rules below hold: a drag on the list closes the keyboard, never the
+    sheet (`KarteKeySheet` asks `headOnly` at each press: the field has the caret). Round 7's
+    «never moves the sheet» was about that keys-up drag. Search and Gefahrgut alike.
+    · Check: `e2e/karte-search-scroll.mjs`, «no keyboard» — a short pull on a row at the list's
+    top moves the sheet and it springs back; a long pull on the grab bar, the list or the resting
+    field closes it, the field without a caret. Red on the base for the list and the field.
   - **Only the list scrolls** (owner, review round 4: «scrolling in the main search bar is rather
-    ugly and moves everything»). The grab bar and the field line are the sheet's handle; a drag
-    over the results is the list's alone — it never pulls the sheet, even at the list's top
-    (`useSwipeDismiss · headOnly`), and the list neither rubber-bands nor hands its scroll on to
-    the page at its ends (`overscroll-behavior: none`). The search sheet stands at its full
+    ugly and moves everything»). With the keyboard up the grab bar and the field line are the
+    sheet's handle; a drag over the results is the list's alone — it never pulls the sheet, even
+    at the list's top (`useSwipeDismiss · headOnly`), and the list neither rubber-bands nor hands
+    its scroll on to the page at its ends (`overscroll-behavior: none`). The search sheet stands at its full
     height from the first frame (`KarteKeySheet · fill`), so a result list that grows or shrinks
     under the typing never moves the field. The iOS page lock above stays.
   - **Round 5** (owner, 18.10.2026: «Scrolling in the search input still messes up things and
