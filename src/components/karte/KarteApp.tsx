@@ -562,7 +562,10 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
 
   // ── which objects carry their name tag (lib/karte/labels) ─────────────────────────────────
   const selId = selObj?.id ?? null
-  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}`
+  // a phone's weather chip, top right under the bar (below): on the bare map only
+  const phoneWx = phone && online && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && liveWeather.data?.wind_dir_deg != null
+  // the chip arrives with its fetch, after the first pass: it is chrome the tags keep clear of
+  const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}`
   const { measureRef, fits, tagged } = useTagPlacement({ mapRef, rootRef, view, objects, selId, objectsOn, covered, phone, catOff })
 
   return (
@@ -763,7 +766,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
         {/* a phone: the weather floats top-right under the bar, as on an Einsatz's map (workspace/
             MapControls · .phone-wx; owner, 01.12.2026: «add the weather in the top right corner») —
             on the map only, and never under the menu, the search or an open sheet */}
-        {phone && online && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && liveWeather.data?.wind_dir_deg != null && (
+        {phoneWx && liveWeather.data && (
           <div className="phone-wx" ref={readsStrip}><WeatherBadge weather={liveWeather.data} camera={camera} floating /></div>
         )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
