@@ -1045,6 +1045,11 @@ export const adminCopy = {
       fieldMittelCatalogue: 'Material – Katalog',
       fieldMittelSources: 'Material – Quellen',
       fieldMittelUnits: 'Material – Einheiten',
+      // …ebenso die Abschnitte, die nur eine Konfigurationsdatei schreibt (alarmKeywords, access)
+      // und die Häkchen der «Einrichtung» (setup.acknowledged, System & Wartung)
+      fieldAlarmKeywords: 'Alarm-Stichwörter',
+      fieldSetup: 'Einrichtung',
+      fieldAccess: 'Ansicht-Konten – Rückblick',
       importFailed: 'Import fehlgeschlagen',
       histTitle: 'Letzte Änderungen',
       histCaption: 'Jede Änderung an der Konfiguration wird aufbewahrt. «Wiederherstellen» schreibt den Stand von damals zurück – auch das ist wieder rückgängig zu machen.',
