@@ -229,6 +229,11 @@ class AreaOutcome:
     #: silent failure this connector is capable of («path one level too high»: 336 skips, status
     #: ok) is invisible until one of these reaches the card — see `_grade`.
     reasons: Counter[str] = field(default_factory=Counter)
+    #: «<path> (33.7 MB)» for every Modul-PDF left in SharePoint because it is over the upload cap.
+    #: Named, not only counted: the file never arrives until somebody shrinks it or raises
+    #: `MAX_UPLOAD_MB`, and a count beside the unchanged files hid one for weeks (Mühlematt 22
+    #: Modul 6, 33.7 MB, from 06.09. to 26.11.2026) – see `_grade`.
+    oversize: list[str] = field(default_factory=list)
     #: (old object id, new object id) of every renamed folder this area re-keyed – the Einsätze
     #: that name the old id are re-pointed at the end of the run (`_repoint_einsaetze`). A failed
     #: area's outcome is a fresh one, so a re-key its savepoint rolled back is not re-pointed.
@@ -577,6 +582,8 @@ def _grade(out: AreaOutcome, source: SharePointSource) -> None:
       files, none of them at the depth the convention expects, and reports `ok, imported 0`. The
       dominant skip reason is the sentence that names it.
     * **Bytes did not arrive.** One 429 on one PDF skipped that plan with a green tick over it.
+      A Modul-PDF over the upload cap is never fetched at all, and the detail names each one
+      with its size (`AreaOutcome.oversize`).
 
     Either sets `needs_review`, which is also what makes the NEXT run walk instead of trusting
     its cursor (`_RESUMABLE`) — so the retry and the report are the same mechanism.
@@ -584,9 +591,17 @@ def _grade(out: AreaOutcome, source: SharePointSource) -> None:
     if out.status != "ok":
         return
     unfetched = out.reasons.get(_UNFETCHED, 0)
+    notes = []
     if unfetched:
+        notes.append(f"{unfetched} file(s) {_UNFETCHED} — the next run tries them again")
+    if out.oversize:
+        notes.append(
+            f"{len(out.oversize)} file(s) over the {settings.max_upload_mb} MB upload cap (MAX_UPLOAD_MB), "
+            f"not fetched: {', '.join(out.oversize)}"
+        )
+    if notes:
         out.status = "needs_review"
-        out.detail = f"{unfetched} file(s) {_UNFETCHED} — the next run tries them again"
+        out.detail = "; ".join(notes)
         return
     if out.imported or not out.reasons:
         return
@@ -813,6 +828,7 @@ async def _sync_plans(
             continue
         if file.size > plan_max_bytes():
             out.skip(f"larger than the {settings.max_upload_mb} MB upload cap")
+            out.oversize.append(f"{file.path} ({file.size / (1024 * 1024):.1f} MB)")
             logger.warning(
                 "SharePoint plans: %s is %.1f MB, over the %d MB upload cap — skipped",
                 file.path,

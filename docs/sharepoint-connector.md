@@ -188,6 +188,9 @@ are** – the names a brigade already gives its scans are the names KP Front rea
   it finds.
 - A PDF **no rule claims** – a `Begehungsprotokoll 2024.pdf` filed beside the plans – is skipped
   and logged. Nothing is invented for it.
+- A PDF **over the upload cap** (`MAX_UPLOAD_MB`) is not fetched. The System card asks for a
+  person and names each one with its size («dorfmatt/Modul 6.pdf (33.7 MB)»): shrink the PDF or
+  raise the cap, and the next run imports it.
 - A deployment whose catalogue carries **no `match` rule at all** imports no plans and says so
   on the System card: without it nothing can tell a Modul-PDF from any other document.
 - ⚠️ **Two files, one slot.** If two PDFs in the same folder resolve to the same slot, **neither**
@@ -411,7 +414,7 @@ The status on the System card, and what it means:
 |--------|---------------|------------|
 | **noch nie gelaufen** | configured, but no sync has completed yet | press «Jetzt abgleichen» |
 | **aktuell** / **unverändert** | working. «unverändert» is what almost every poll finds | nothing |
-| **wartet auf Freigabe** | the Arbeitsmappe would do something that needs a person – or two Objektplan PDFs claim the same Modul slot, or no module carries a `match` rule, or a file would not download, or the run imported **nothing** and skipped everything it listed | Arbeitsmappe: `/admin` → **Daten › Arbeitsmappe**, preview and confirm. Objektpläne: the row names the clashing files; fix the module's `match` in the config. «nothing was imported …» names the dominant skip reason – nearly always a `path` one level too high. A download that failed is retried by the next run on its own |
+| **wartet auf Freigabe** | the Arbeitsmappe would do something that needs a person – or two Objektplan PDFs claim the same Modul slot, or no module carries a `match` rule, or a file would not download, or a Modul-PDF is over the upload cap, or the run imported **nothing** and skipped everything it listed | Arbeitsmappe: `/admin` → **Daten › Arbeitsmappe**, preview and confirm. Objektpläne: the row names the clashing files; fix the module's `match` in the config. «nothing was imported …» names the dominant skip reason – nearly always a `path` one level too high. A download that failed is retried by the next run on its own |
 | **abgelehnt – nichts geändert** | the folder listed nothing for an area that had something | check the folder still exists, is not renamed, and the app still has access to the site |
 | **nicht erreichbar** | the folder or the site could not be read | check `siteUrl`, `library` and `path` in the config; a renamed folder shows up here |
 | **Anmeldung abgelehnt** | Azure refused the app registration | the row prints Microsoft's own message. `AADSTS7000222` = the client secret has **expired** (step 3 again). `AADSTS7000215` = wrong secret. A 403 from Graph = the permission was never consented to, or `Sites.Selected` was never pointed at this site (step 2) |

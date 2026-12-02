@@ -1007,6 +1007,24 @@ async def test_a_plan_whose_download_failed_is_fetched_again_next_run(db_session
     assert await datasets(db_session, "plan:") == [f"plan:{oid}:modul1", f"plan:{oid}:modul2"]
 
 
+async def test_a_plan_over_the_upload_cap_is_named_with_its_size(db_session, blank_env, storage_root, monkeypatch):
+    """Mühlematt 22 Modul 6 (33.7 MB) was skipped on every run from 06.09. to 26.11.2026 under a
+    green tick: the cap skip was a count beside the unchanged files. The card names it, and its size."""
+    monkeypatch.setattr(settings, "max_upload_mb", 1)
+    await configure(db_session, [source("plans")])
+    big = PDF + b"0" * (1536 * 1024)
+    tenant = FakeTenant({"dorfmatt/modul1.pdf": PDF, "dorfmatt/Modul 6.pdf": big})
+
+    plans_area = (await sync_sharepoint(db_session, transport=tenant.transport))["areas"]["plans"]
+
+    assert (plans_area["imported"], plans_area["status"]) == (1, "needs_review")
+    assert plans_area["detail"] == (
+        "1 file(s) over the 1 MB upload cap (MAX_UPLOAD_MB), not fetched: "
+        f"dorfmatt/Modul 6.pdf ({len(big) / (1024 * 1024):.1f} MB)"
+    )
+    assert not any("/download/" in u and "Modul" in u for u in tenant.seen), "the listing's size is enough to refuse it"
+
+
 async def test_a_layer_whose_download_failed_is_fetched_again_next_run(db_session, blank_env, storage_root):
     await configure(db_session, [source("geodata")])
     tenant = FakeTenant({"hydranten.geojson": geojson(3), "gefahren.geojson": geojson(1)})
