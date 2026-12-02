@@ -110,6 +110,11 @@ describe('the «Enden» row', () => {
     expect(onDetach).toHaveBeenCalledWith('end')
   })
 
+  it('reads «beim Hydrant», not «Hydrant 0 m», for an end drawn on the hydrant', () => {
+    render(<DrawEditor {...base} drawing={{ kind: 'line' }} endHydrantM={{ start: 0.3, end: 0.6 }} />)
+    expect(screen.getByText('Enden').parentElement!.textContent).toBe('Endenbeim Hydrant→Hydrant1 m')
+  })
+
   // Üben feedback (owner 27.11.2026, «the enden content should also be on the right»): the words
   // stood right after «Enden»; every other row starts its control at the label column's edge.
   it('puts its words in the control column, wrapping the two ends as units, a long name giving way first', () => {
