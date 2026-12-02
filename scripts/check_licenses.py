@@ -87,8 +87,10 @@ def frontend() -> int:
 
 
 def backend() -> int:
+    # Pinned below 6: pip-licenses 6.0.0 (2026-12-02) joins classifier and metadata
+    # names («Apache Software License; Apache 2.0»), which this allowlist cannot read.
     out = subprocess.run(
-        ["uv", "run", "--with", "pip-licenses", "pip-licenses", "--format=json"],
+        ["uv", "run", "--with", "pip-licenses<6", "pip-licenses", "--format=json"],
         capture_output=True, text=True, check=True, cwd="backend",
     ).stdout
     data = json.loads(out)
