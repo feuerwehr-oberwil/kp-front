@@ -492,6 +492,31 @@ describe('ContextPanel — Gefahrentafel UN-Nr. autofill', () => {
     expect(onFields).toHaveBeenCalledWith({ 'UN-Nr.': '1203', Stoff: 'BENZIN oder OTTOKRAFTSTOFF' })
   })
 
+  // owner, UX sweep #894 (29.11.2026): the other half filled a ✕'d one straight back, so the pair
+  // only emptied together by hand
+  it.each(['UN-Nr.', 'Stoff'])('a ✕ on %s empties both halves', (half) => {
+    const onFields = vi.fn()
+    setup({ ...tafel({ 'UN-Nr.': '1203', Stoff: 'BENZIN oder OTTOKRAFTSTOFF' }), onFields })
+    const field = screen.getByText(half, { selector: '.kv-key-ro' }).closest<HTMLElement>('.field')!
+    fireEvent.click(within(field).getByRole('button', { name: appConfig.copy.clear }))
+    expect(onFields).toHaveBeenLastCalledWith({ 'UN-Nr.': '', Stoff: '' })
+  })
+
+  // Sol R2: a UN-Nr. another device filled while the blank field here held the caret was never
+  // shown in this panel – a blur on the untouched blank does not empty the Stoff with it
+  it('a blur on an untouched blank UN-Nr. after a sync keeps the Stoff', () => {
+    const onFields = vi.fn()
+    const w = writes({ onFields })
+    const props = { subject: 'symbol' as const, onPatch: w.onPatch, onClose: vi.fn(), onDelete: vi.fn(), protectedKeys: new Set(['UN-Nr.', 'Stoff']) }
+    const tafelWith = (un: string): SymbolView => ({ id: 'g1', symbol: 'FW Gefahr Tafel', fields: { 'UN-Nr.': un, Stoff: 'Altöl' } })
+    const { rerender } = render(<ContextPanel {...props} entity={tafelWith('')} />)
+    const un = within(screen.getByText('UN-Nr.', { selector: '.kv-key-ro' }).closest<HTMLElement>('.field')!).getByRole('textbox')
+    un.focus()
+    rerender(<ContextPanel {...props} entity={tafelWith('1203')} />)
+    fireEvent.blur(un)
+    expect(onFields).toHaveBeenLastCalledWith(expect.objectContaining({ Stoff: 'Altöl' }))
+  })
+
   // a symbol saved before the key gained its dot stores 'UN-Nr' — the panel absorbs it into
   // the canonical preset row (no duplicate) and the next commit writes it back renamed
   it('absorbs the legacy dotless UN-Nr key into the preset row', () => {
