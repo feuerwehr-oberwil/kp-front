@@ -247,7 +247,8 @@ function EndsRow({ drawing, labels, hydrantM, onDetach, gpsEnds, onGo }: {
     const a = attached[ep]
     if (a) return { ep, kind: 'docked' as const, name: labels?.[ep] ?? a.target.id }
     const m = hydrantM?.[ep]
-    return m != null ? { ep, kind: 'hydrant' as const, m } : { ep, kind: 'none' as const }
+    // `dist` null: the end stands ON the hydrant (it would read «0 m») – «beim Hydrant»
+    return m != null ? { ep, kind: 'hydrant' as const, dist: m < 0.5 ? null : fmtDistance(m) } : { ep, kind: 'none' as const }
   })
   if (ends.every((e) => e.kind === 'none')) return null
   const docked = ends.filter((e) => e.kind === 'docked')
@@ -263,7 +264,7 @@ function EndsRow({ drawing, labels, hydrantM, onDetach, gpsEnds, onGo }: {
             // the → goes with the end it points at, so the two ends wrap as units
             const to = i > 0 && <span className="de-ends-to" aria-hidden>→</span>
             return e.kind === 'docked' ? <span key={e.ep} className="de-end">{to}<Icon id="link" className="de-end-ok" /><span title={e.name}>{e.name}</span></span>
-              : e.kind === 'hydrant' ? <span key={e.ep} className="de-end de-end--hyd"><span className="de-end-w">{to}<Icon id="check" className="de-end-ok" /><span>{C.endHydrant}</span></span><span className="de-end-m">{fmtDistance(e.m)}</span></span>
+              : e.kind === 'hydrant' ? <span key={e.ep} className="de-end de-end--hyd"><span className="de-end-w">{to}<Icon id="check" className="de-end-ok" /><span>{e.dist ? C.endHydrant : C.endAtHydrant}</span></span>{e.dist && <span className="de-end-m">{e.dist}</span>}</span>
               : <span key={e.ep} className="de-end de-end--none">{to}{C.endNone}</span>
           })}
         </span>

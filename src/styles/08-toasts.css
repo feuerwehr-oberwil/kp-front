@@ -511,6 +511,10 @@
   .toast:has(.toast-actions) { flex-wrap: wrap; }
   .toast:has(.toast-actions) > .toast-message { flex: 1 1 10em; }
   .toast-actions { margin-left: auto; }
+  /* …and an action label too long for the line wraps inside its button, so the ✕ beside it keeps
+     its 44px: the French «Synchroniser maintenant» at 601px with a tool armed pushed the ✕ past the
+     pill's clip (Sol R3 S1 on #854). Only the label gives way; the ✕ stays `flex: none`. */
+  .toast-actions, .toast-action { flex: 0 1 auto; min-width: 0; }
   .toast-step:not(.now) .toast-step-label { display: none; }
   .toast-step:not(.now) { gap: 0; }
 }

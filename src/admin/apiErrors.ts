@@ -11,8 +11,9 @@ import { fillTemplate } from '../lib/format'
 // line is shown.
 
 /** Config-document path → the field's own name and the Station page that edits it. Resolved
- *  at call time (never at module level), so a locale switch applies. Only the paths Verwaltung
- *  can actually write are listed; anything else falls back to the dotted path, which still
+ *  at call time (never at module level), so a locale switch applies. Listed: the paths Verwaltung
+ *  can write, and every section of the document by its German name – a file-only one (an import,
+ *  `admin_config`) with no page. Anything else falls back to the dotted path, which still
  *  answers «which field» — unlike an English Pydantic sentence. */
 export function rejectedFieldLabel(path: string): string {
   const A = appConfig.copy.admin
@@ -71,6 +72,13 @@ export function rejectedFieldLabel(path: string): string {
     // No form edits the Einsatz-Ablage (config-as-code, docs/incident-archive.md): it is named
     // by the column that shows it, on the page that column is on.
     'incidentArchive': { field: A.incidentHistory.archive.column, page: P.einsaetze.title },
+    // File-only sections (docs/CONFIGURATION.md · «Where each path is edited»): named, no page.
+    // The SharePoint folders are shown on System & Wartung, never edited there.
+    'alarmKeywords': { field: A.backup.fieldAlarmKeywords, page: A.backup.fieldAlarmKeywords },
+    'sharepoint': { field: A.system.sharepoint, page: A.system.sharepoint },
+    'access': { field: A.backup.fieldAccess, page: A.backup.fieldAccess },
+    // the «Einrichtung» card's hand ticks («Abhaken», SetupChecklist) – the one of the four a page writes
+    'setup': { field: A.backup.fieldSetup, page: P.system.title },
   }
   // Longest matching prefix wins, so a row path (`report.links.0.title`) resolves to the
   // editor that owns the row instead of falling through to the raw path.

@@ -279,6 +279,7 @@ export const editorsCopy: Localizable<Pick<Copy, Keys>> = {
     duplicate: 'Dupliquer',
     ends: 'Extrémités',
     endHydrant: 'Hydrante',
+    endAtHydrant: 'à l’hydrante',
     endNone: 'rien',
     endsDetach: 'Libérer',
     endsDetachLabel: 'Libérer la connexion à {name}',

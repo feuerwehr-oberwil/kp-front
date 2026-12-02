@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError, apiPut } from '../lib/api'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
-import { apiErrorText, describeApiError } from './apiErrors'
+import { apiErrorText, describeApiError, rejectedFieldLabel } from './apiErrors'
 
 // The one shaping every admin view's failed save, delete, upload and import goes through.
 
@@ -50,6 +51,16 @@ describe('describeApiError', () => {
     expect(describeApiError(e).message).toBe(fillTemplate(A.autosave.rejected, {
       fields: `${A.objectVisits.fields} (${A.nav.objektbesuche.title}) · ${A.incidentHistory.archive.column} (${A.nav.einsaetze.title})`,
     }))
+  })
+
+  // every section of the config document, so no refusal shows a raw path (code sweep 25.11.2026:
+  // alarmKeywords, sharepoint, setup and access did)
+  it('names every section of the config document in German', () => {
+    // read, not imported: the image build type-checks src/ without docs/
+    const configSchema: { properties: Record<string, unknown> } = JSON.parse(readFileSync('docs/config.schema.json', 'utf8'))
+    const raw = Object.keys(configSchema.properties).filter((k) => rejectedFieldLabel(k) === k)
+    expect(raw).toEqual([])
+    expect(rejectedFieldLabel('setup.acknowledged')).toBe(`${appConfig.copy.admin.backup.fieldSetup} (${appConfig.copy.admin.nav.system.title})`)
   })
 
   it('keeps the hint that belongs to a refusal', async () => {

@@ -515,6 +515,17 @@ const GRENZE_GLYPH = { left: 'grenze-v', right: 'grenze-v', up: 'grenze-up', dow
       (Object.entries(entity.fields ?? {}).find(([k]) => normKey(k) === key)?.[1] ?? '').trim()
     const unChanged = un !== storedVal(UN_KEY)
     const stoffChanged = stoff !== storedVal(STOFF_KEY)
+    // A ✕ on either half empties the pair (owner, UX sweep #894, 29.11.2026): refilled from the
+    // other half, the two could only be emptied together by hand. «Emptied» is measured against
+    // the panel's OWN copy (`writtenRef`), not the stored record: a half another device filled
+    // while this field held the caret was never shown here, and a blur on the untouched blank
+    // must not take the other half with it. A removed row empties nothing.
+    const shown = JSON.parse(writtenRef.current) as Record<string, string>
+    const emptied = (key: string, now: string) => !now && rs.some((r) => normKey(r.k) === key)
+      && !!(Object.entries(shown).find(([k]) => normKey(k) === key)?.[1] ?? '').trim()
+    if (emptied(UN_KEY, un) || emptied(STOFF_KEY, stoff)) {
+      return rs.map((r) => (normKey(r.k) === UN_KEY || normKey(r.k) === STOFF_KEY ? { ...r, v: '' } : r))
+    }
     // The swap check runs BEFORE lookupUN(un): lookupUN zero-pads, so a transcribed
     // Kemler like «30» would otherwise resolve to the class-1 UN 0030 (detonators) and
     // mask the far likelier reading of the pair.

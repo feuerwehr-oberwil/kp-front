@@ -423,6 +423,8 @@ export const editorsCopy = {
     // angedocktes Ende heisst nach dem Hydranten selbst («Hydrant 1234», lib/layerPoints).
     ends: 'Enden',
     endHydrant: 'Hydrant',
+    // ein freies Ende, das auf 0 m beim Hydranten steht: «beim Hydrant» statt «Hydrant 0 m»
+    endAtHydrant: 'beim Hydrant',
     endNone: 'nichts',
     endsDetach: 'Lösen',
     endsDetachLabel: 'Verbindung zu {name} lösen',
