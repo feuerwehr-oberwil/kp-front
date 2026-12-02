@@ -86,15 +86,30 @@ def frontend() -> int:
     return check(pairs)
 
 
+# The three license sources of a `pip-licenses --from=all` row, best first.
+SOURCES = ("License-Expression", "License-Classifier", "License-Metadata")
+
+
+def pick_license(row: dict[str, str]) -> str:
+    """One license string from a `pip-licenses --from=all` row: the first known source of SOURCES.
+
+    The SPDX expression, else the trove classifiers, else the free-text License field – the
+    order of pip-licenses 5's default «mixed». 6.x's «mixed» joins classifier and free text
+    («BSD License; Copyright (c) …» with the whole license file), which the allowlist cannot read.
+    A row without these keys raises KeyError: a renamed field must break the gate loudly.
+    """
+    return next((row[key] for key in SOURCES if row[key] != "UNKNOWN"), "UNKNOWN")
+
+
 def backend() -> int:
-    # Pinned below 6: pip-licenses 6.0.0 (2026-12-02) joins classifier and metadata
-    # names («Apache Software License; Apache 2.0»), which this allowlist cannot read.
+    # Tested on pip-licenses 6.0.0 (2026-12-02). A new major may rename the --from=all
+    # fields again; bump the pin on purpose and compare the package list before and after.
     out = subprocess.run(
-        ["uv", "run", "--with", "pip-licenses<6", "pip-licenses", "--format=json"],
+        ["uv", "run", "--with", "pip-licenses>=6,<7", "pip-licenses", "--format=json", "--from=all"],
         capture_output=True, text=True, check=True, cwd="backend",
     ).stdout
     data = json.loads(out)
-    pairs = [(p["Name"], p["License"]) for p in data]
+    pairs = [(p["Name"], pick_license(p)) for p in data]
     return check(pairs)
 
 
