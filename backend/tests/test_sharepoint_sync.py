@@ -1025,6 +1025,26 @@ async def test_a_plan_over_the_upload_cap_is_named_with_its_size(db_session, bla
     assert not any("/download/" in u and "Modul" in u for u in tenant.seen), "the listing's size is enough to refuse it"
 
 
+async def test_a_plan_over_the_upload_cap_is_named_beside_a_slot_collision(
+    db_session, blank_env, storage_root, monkeypatch
+):
+    """A collision sends the area to review first; the oversized plan must not fall out of the detail."""
+    monkeypatch.setattr(settings, "max_upload_mb", 1)
+    await configure(db_session, [source("plans")])
+    tenant = FakeTenant(
+        {
+            "dorfmatt/Modul 6.pdf": PDF + b"0" * (1536 * 1024),
+            "talweg/Modul 1.pdf": PDF,
+            "talweg/modul1.pdf": PDF,
+        }
+    )
+
+    plans_area = (await sync_sharepoint(db_session, transport=tenant.transport))["areas"]["plans"]
+
+    assert plans_area["status"] == "needs_review"
+    assert "talweg" in plans_area["detail"] and "dorfmatt/Modul 6.pdf (1.5 MB)" in plans_area["detail"]
+
+
 async def test_a_layer_whose_download_failed_is_fetched_again_next_run(db_session, blank_env, storage_root):
     await configure(db_session, [source("geodata")])
     tenant = FakeTenant({"hydranten.geojson": geojson(3), "gefahren.geojson": geojson(1)})

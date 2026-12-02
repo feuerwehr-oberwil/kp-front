@@ -586,12 +586,13 @@ def _grade(out: AreaOutcome, source: SharePointSource) -> None:
       with its size (`AreaOutcome.oversize`).
 
     Either sets `needs_review`, which is also what makes the NEXT run walk instead of trusting
-    its cursor (`_RESUMABLE`) — so the retry and the report are the same mechanism.
+    its cursor (`_RESUMABLE`) — so the retry and the report are the same mechanism. A run the
+    handler already sent to review (a slot collision) keeps its own detail, and these notes join it.
     """
-    if out.status != "ok":
+    if out.status not in ("ok", "needs_review"):
         return
     unfetched = out.reasons.get(_UNFETCHED, 0)
-    notes = []
+    notes = [out.detail] if out.status == "needs_review" and out.detail else []
     if unfetched:
         notes.append(f"{unfetched} file(s) {_UNFETCHED} — the next run tries them again")
     if out.oversize:
@@ -602,6 +603,8 @@ def _grade(out: AreaOutcome, source: SharePointSource) -> None:
     if notes:
         out.status = "needs_review"
         out.detail = "; ".join(notes)
+        return
+    if out.status != "ok":
         return
     if out.imported or not out.reasons:
         return
