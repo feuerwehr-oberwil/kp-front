@@ -128,8 +128,9 @@ convention changes.
 
 ## Dependency and build-input updates
 
-Dependabot checks pnpm, Python, GitHub Actions and Docker weekly. GitHub Actions are pinned to
-full commit SHAs and Docker build/runtime inputs to manifest digests; keep the readable release
+Dependabot checks pnpm, Python, GitHub Actions and Docker monthly: minor and patch bumps come as
+one PR per ecosystem (all Actions bumps as one PR), other majors alone. GitHub Actions are pinned
+to full commit SHAs and Docker build/runtime inputs to manifest digests; keep the readable release
 tag in the adjacent comment or image name. Review the upstream release, let Dependabot update the
 pin, then run the normal CI gate. Do not replace a digest with a mutable major tag to make an
 update easier.
