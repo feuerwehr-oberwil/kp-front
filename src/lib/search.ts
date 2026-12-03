@@ -19,9 +19,10 @@
  *
  *  ⚠️ The German pairs go FIRST and spell themselves out (ä → ae), because that is how the same
  *  name is written when a keyboard has no umlaut. Everything else loses its diacritic instead
- *  (é → e), which is how «Celine» finds Céline — spelling that one «Ceeline» would find nothing. */
+ *  (é → e), which is how «Celine» finds Céline — spelling that one «Ceeline» would find nothing.
+ *  A soft hyphen (U+00AD, set in a long account name to choose its line break) is dropped. */
 export const fold = (s: string): string =>
-  s.toLowerCase()
+  s.replace(/\u00AD/g, '').toLowerCase()
     .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
