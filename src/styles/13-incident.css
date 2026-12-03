@@ -361,12 +361,14 @@
    taking) — the one it is happening on carries the Shell trail */
 .ip-menu-row:disabled { opacity: var(--disabled); cursor: default; }
 /* A Divera alarm nobody opened yet — home's «Einsätze ▾» and the Einsatz menu (panels/AppMenuRows;
-   owner, 17.11.2026: «Just list it»). A running row in its weights: the red bell stands in the
-   laufende-Zeit column, the Stichwort and the address as any row's, «Öffnen» at the end; the
-   whole row takes it. */
+   owner, 17.11.2026: «Just list it»). A running row in its weights, the Stichwort and the address
+   as any row's; the whole row takes it. The red bell stands where the action rows below carry
+   their glyph – 16px wide, so the title starts where «Einsatz verlassen» does (owner, 03.12.2026:
+   in the 62px laufende-Zeit column it stood far off its title). The 20px Shell trail of a take
+   overhangs the slot rather than shift the title. */
 .ip-menu-alarm { align-items: center; }
-.ip-menu-alarm-mark { display: flex; align-items: center; color: var(--red-strong); }
-.ip-menu-alarm-mark svg { width: 18px; height: 18px; }
+.ip-menu-alarm-mark { flex: none; width: 16px; display: flex; align-items: center; justify-content: center; color: var(--red-strong); }
+.ip-menu-alarm-mark svg { width: 16px; height: 16px; }
 /* another Einsatz's Atemschutz alarm on its row (AppMenuRows · foreignMark, FLOW.1): the kicker's red, led by ⚠ */
 .ip-menu-az { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .ip-menu-az svg { width: 12px; height: 12px; flex: none; }
