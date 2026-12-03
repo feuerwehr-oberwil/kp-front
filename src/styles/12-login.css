@@ -91,8 +91,10 @@
   box-shadow: var(--e1), inset 0 0 0 2px color-mix(in srgb, var(--on-accent-ink) 22%, transparent); }
 /* the name is what the operator is looking for on this screen: the tile's bold line. A long one
    wraps to a second line before it clamps (sweep 03.12.2026: one long German word on a 390px phone
-   read «…unterstützu…»); `hyphens` breaks it at a syllable (html lang="de"), `anywhere` is the
-   fallback where the browser has no dictionary. */
+   read «…unterstützu…»). A soft hyphen in the account name (U+00AD, «Führungs­unterstützung»)
+   decides the break – CSS ignores the dictionary in a word that has one; otherwise `hyphens`
+   takes the last syllable that fits (html lang="de"), `anywhere` is the fallback without a
+   dictionary. */
 .roster-name { font-size: var(--fs-2); font-weight: var(--fw-bold); line-height: 1.25; color: var(--ink);
   max-width: 100%; hyphens: auto; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }

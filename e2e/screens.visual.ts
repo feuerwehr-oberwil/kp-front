@@ -88,12 +88,12 @@ for (const state of STATES) {
 }
 
 /** The signed-out login. `roster` replaces the stack's own: `login-phone` serves a long one-word
- *  account name that wraps to a second line instead of «…unterstützu…», and a role account named
+ *  account name with a soft hyphen that wraps at the compound («Führungs-/unterstützung») instead of «…unterstützu…», and a role account named
  *  after its role, whose tile drops the tag that would repeat it (sweep 03.12.2026). */
 const LOGINS: { name: string; device: typeof TABLET | typeof PHONE; roster?: RosterEntry[] }[] = [
   { name: 'kiosk-tablet', device: TABLET },
   { name: 'login-phone', device: PHONE, roster: [
-    { id: 'v1', display_name: 'Führungsunterstützung', color: '#2f6fb5', role: 'editor' },
+    { id: 'v1', display_name: 'Führungs\u00ADunterstützung', color: '#2f6fb5', role: 'editor' },
     { id: 'v2', display_name: 'Einsatzleiter', color: '#c4161c', role: 'el' },
     { id: 'v3', display_name: 'Keller Anna', color: null, role: 'viewer' },
   ] },

@@ -215,9 +215,10 @@ function Roster({ roster, error, onPick, onRetry }: {
       <div className="login-hint">{appConfig.copy.login.whoAreYou}</div>
       <div className={`roster ${solo ? 'roster-solo' : ''}`}>
         {roster.map((r) => {
-          // a role account named after its role («Einsatzleiter») would read its name twice
+          // a role account named after its role («Einsatzleiter») would read its name twice;
+          // a soft hyphen (U+00AD, see .roster-name) does not make the name different
           const role = roleLabel(r.role)
-          const sameAsName = role.toLowerCase() === r.display_name.trim().toLowerCase()
+          const sameAsName = role.toLowerCase() === r.display_name.replace(/\u00AD/g, '').trim().toLowerCase()
           return (
             <button key={r.id} className="roster-tile" onClick={() => onPick(r)}>
               <span className="roster-avatar" style={{ background: r.color ?? NEUTRAL_COLOR }}>
