@@ -187,7 +187,7 @@ export function AppMenuRows({
           })}
           {alarms && alarmList.map((a) => {
             // An alarm nobody opened (owner, 17.11.2026: «Just list it, no hidden state»): a running
-            // row's shape and weights, the bell where the age stands – a tap on the row opens it,
+            // row's shape and weights, the bell in the action rows' glyph slot – a tap on the row opens it,
             // like every row of this list (owner, 17.11.2026: no «Öffnen» word, «it's pretty obvious
             // that you should open it»; the word stays as the row's accessible name). No ✕: the
             // banner's ✕ puts only the banner away.
@@ -195,7 +195,7 @@ export function AppMenuRows({
             return (
               <button key={a.id} type="button" className="ip-menu-row ip-menu-alarm" disabled={alarms.taking != null}
                 aria-label={`${opening ? ci.alarmOpening : ci.alarmOpen}: ${a.title}`} onClick={() => alarms.onTake(a)}>
-                <span className="ip-menu-when ip-menu-alarm-mark">{opening ? <ShellLoader /> : <Icon id="bell" />}</span>
+                <span className="ip-menu-alarm-mark">{opening ? <ShellLoader /> : <Icon id="bell" />}</span>
                 <span className="ip-menu-rowmain">
                   <span className="ip-menu-titleline"><span className="ip-menu-title" title={a.title}>{a.title}</span></span>
                   <span className="ip-menu-rowsub">{shortAddress(a.address) ?? ci.addressUnknown}</span>

@@ -279,11 +279,12 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   )
   // ── the CLOSED pill's red dot at its chevron, a reason to open the list (M11 B, C10 17.11.2026):
   // another Einsatz's Atemschutz alarm (its row carries the red mark, AppMenuRows · foreignMark),
-  // or another REAL Einsatz running – never a parallel Übung alone. No tone, no Meldeleiste row
-  // (lib/foreignAlarm · pillDot). The alarm goes with the mark: the server's list drops a Trupp
-  // once it is acknowledged or out.
-  const dot = pillDot(runningOthers(incidents, active?.id ?? null))
-  const dotWord = dot === 'alarm' ? cp.foreignAlarmDot : dot === 'einsatz' ? cp.otherEinsatzDot : ''
+  // a Divera alarm nobody opened (its bell row in the list, 03.12.2026), or another REAL Einsatz
+  // running – never a parallel Übung alone. No tone, no Meldeleiste row (lib/foreignAlarm ·
+  // pillDot). The alarm goes with the mark: the server's list drops a Trupp once it is
+  // acknowledged or out.
+  const dot = pillDot(runningOthers(incidents, active?.id ?? null), (alarms?.list.length ?? 0) > 0)
+  const dotWord = dot ? { alarm: cp.foreignAlarmDot, waiting: appConfig.copy.intake.newDiveraAlarm, einsatz: cp.otherEinsatzDot }[dot] : ''
   /**
    * «Jetzt synchronisieren» — offered whenever the device has a link, not only on error: it forces a push AND an
    * immediate pull, the "make everything fresh right now" action when things feel stale. It has
