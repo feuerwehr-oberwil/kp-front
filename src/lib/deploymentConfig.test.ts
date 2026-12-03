@@ -124,10 +124,14 @@ describe('bootDeploymentConfig — the launch never waits for /api/config it alr
     expect(cfg.identity?.appName).toBe('Fresh')
   })
 
-  it('settles with what it has on a stalled first boot — never hangs', async () => {
-    fetchMock.mockReturnValueOnce(new Promise(() => {}))
+  it('settles with what it has on a stalled first boot — never hangs — and brands once the answer lands', async () => {
+    let answer!: (r: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise<Response>((res) => { answer = res }))
+    const onFresh = vi.fn()
     // what it has: `{}` on a real first boot; the module singleton outlives single tests here
-    await expect(bootDeploymentConfig(30, () => {})).resolves.toBe(getDeploymentConfig())
+    await expect(bootDeploymentConfig(30, onFresh)).resolves.toBe(getDeploymentConfig())
+    answer(json({ identity: { appName: 'Late' } }))
+    await vi.waitFor(() => expect(onFresh).toHaveBeenCalledWith({ identity: { appName: 'Late' } }))
   })
 
   it('never lets a late anonymous response replace the authenticated demo config', async () => {
@@ -700,6 +704,9 @@ describe('homeScreenLabel – the home-screen name on iOS, as on Android', () =>
     ['KP Front', 'KP Front'],
     ['  Feuerwehr Musterdorf ', 'Musterdorf'], // «<Rolle> <Ort>»: the Ort identifies it
     ['Feuerwehr Musterhausenberg', 'Feuerwehr Mu'], // no word fits: cut
+    ['Feuerwehr-🚒🚒🚒🚒🚒', 'Feuerwehr-🚒🚒'], // counted in characters: no emoji is split
+    ['   ', 'KP Front'], // a cleared name is the product's label
+    [undefined, 'KP Front'],
   ])('%j → %j', (appName, label) => {
     expect(homeScreenLabel(appName)).toBe(label)
   })

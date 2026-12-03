@@ -217,7 +217,7 @@ function Roster({ roster, error, onPick, onRetry }: {
         {roster.map((r) => {
           // a role account named after its role («Einsatzleiter») would read its name twice
           const role = roleLabel(r.role)
-          const sameAsName = role.localeCompare(r.display_name.trim(), undefined, { sensitivity: 'accent' }) === 0
+          const sameAsName = role.toLowerCase() === r.display_name.trim().toLowerCase()
           return (
             <button key={r.id} className="roster-tile" onClick={() => onPick(r)}>
               <span className="roster-avatar" style={{ background: r.color ?? NEUTRAL_COLOR }}>
