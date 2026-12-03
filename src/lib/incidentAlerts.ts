@@ -3,6 +3,7 @@
 // hook lives in useIncidentWatch.ts.
 
 import type { IncidentMeta } from './incidents'
+import type { TimelineEvent } from '../types'
 import { isLooping, readCrash, type CrashRecord } from './crashLoop'
 
 // Everything that is not human-created counts as alarm-created: 'divera' (taken OR
@@ -237,4 +238,14 @@ export function needsIntakeReview(
  *  09.11.2026, UX.7 — the rule the close flow has had since 25.09.2026). */
 export function undoTakeReturn(open: IncidentMeta[], previousId: string | null): IncidentMeta | null {
   return (previousId && open.find((i) => i.id === previousId)) || null
+}
+
+/**
+ * Has anybody put work into this Einsatz's Verlauf? Every row a person makes carries a `kind`
+ * (Eintrag, Foto, Sprachmemo, Symbol, Trupp …) or an `entryType`; the rows that write themselves –
+ * a wind reading, a GPS time, a Präsentation – carry neither. While this is false, «Rückgängig» on
+ * a fresh take may archive the Einsatz without losing anything (IncidentWorkspace · takeUndoable).
+ */
+export function hasCrewRows(rows: readonly TimelineEvent[]): boolean {
+  return rows.some((r) => r.kind != null || r.entryType != null)
 }

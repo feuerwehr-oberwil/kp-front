@@ -28,7 +28,6 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     editTitle: 'Modifica dati intervento',
     save: 'Salva',
     saving: 'Salvataggio …',
-    taken: 'Allarme rilevato',
     alarmTime: 'Ora dell’allarme',
     alarmMessage: 'Messaggio d’allarme',
     addressUnknown: 'Indirizzo sconosciuto',
@@ -43,7 +42,7 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     attachError: 'Allarme non allegato – resta nella lista, toccare di nuovo «Zu Einsatz»',
     newDiveraAlarm: 'Nuovo allarme',
     hide: 'Nascondi',
-    fromDivera: 'Rilevato dalla fonte di allarme',
+    fromDivera: 'Rilevato dall’allarme',
     reviewTitle: 'Verificare i dati dell’intervento',
     noLocationOnMap: 'Nessuna posizione – imposta sulla carta',
     ok: 'Va bene',
@@ -92,6 +91,5 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     kindLabel: 'Reale / esercitazione',
     kindReal: 'Reale',
     showAlarm: 'Mostra',
-    fromDiveraRead: 'Rilevato dalla fonte di allarme – solo lettura',
   },
 }

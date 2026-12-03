@@ -132,6 +132,7 @@ import { PlanPicker } from './components/PlanPicker'
 import { fetchShareLink } from './lib/viewLink'
 import { useBuildingInfo } from './lib/useBuildingInfo'
 import { useBuildingFirstOpen } from './lib/buildingFirstOpen'
+import { hasCrewRows } from './lib/incidentAlerts'
 import { useWeather } from './lib/useWeather'
 import { einsatzRadarStore, useKarteWeather } from './workspace/useKarteWeather'
 import { useBootCover } from './lib/bootCover'
@@ -284,6 +285,10 @@ interface WorkspaceProps {
    *  markReviewed funnels both). Only the workspace can write the incident's blob, so this is
    *  what gets published to the other devices as `intakeReviewedAt`. */
   reviewedLocallyAt?: string
+  /** this device took this Einsatz's alarm and has not confirmed it yet (App · takeUndo) */
+  takeUndoable?: boolean
+  /** «Rückgängig» on the review row: archive the fresh take, back to where it started */
+  onUndoTake?: () => void
   onEditMeta: () => void
   /** The Abschluss was confirmed here (see `confirmAndComplete`): stamp report_done_at + close.
    *  Resolves TRUE only when the close actually happened — App reports the outcome so a failed
@@ -320,7 +325,7 @@ export const IncidentWorkspace = memo(IncidentWorkspaceView)
 function IncidentWorkspaceView({
   incidentMeta, incidents, workspace, sync, forceReadOnly, tabLockLost: tabLockAnswerLost, tabLockHeldAtOpen = false, onTakeOverTab, onCompleteRapport, abschlussRef,
   onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, onOpenDivera, menuAlarms, menuFolded, onReactivateActive, onBackFromArchive,
-  covered = false, onUncover, needsReview, onReviewDone, reviewedLocallyAt, onEditMeta, lifecycleElsewhere, openCover, onOpenCoverDone,
+  covered = false, onUncover, needsReview, onReviewDone, reviewedLocallyAt, takeUndoable = false, onUndoTake, onEditMeta, lifecycleElsewhere, openCover, onOpenCoverDone,
 }: WorkspaceProps) {
   const tabLockLost = tabLockAnswerLost || sync.lockLost
   const { user, logout, asLink, isEl, linkRefused, roleReadOnly, isEditor, linkScoped } = useSessionRole(incidentMeta)
@@ -898,6 +903,9 @@ function IncidentWorkspaceView({
   // depends on it either churns or (the bug this replaced) silently keeps a stale `rows`
   const { swapPhoto, overlaySession: overlayRow, appendPatch: patchRow } = journal
   const timeline = journal.rows
+  // a fresh take's «Rückgängig» goes once anything was entered – here (a ↶ step) or anywhere (a
+  // crew row in the Verlauf): an undo archives the Einsatz, and must never take real work with it
+  const workEntered = histCanUndo || hasCrewRows(timeline)
   /** the map's entities with every placed photo showing its row's CURRENT picture (the upload
    *  swapped the blob: for the server URL, a reload re-minted the blob) — render only, never
    *  written back (lib/photoGeo · withPhotoUrls). Keyed by a STRING of the resolved URLs, so a
@@ -1463,8 +1471,12 @@ function IncidentWorkspaceView({
   // surface shows it when the Karte is first shown — and never in a replay, a closed Einsatz or a
   // session that cannot see the Karte (the Atemschutz-Link's Tafel). Data that arrives later
   // (offline, then online) opens it when it arrives.
+  // ⚠️ …and not while «Einsatzdaten prüfen» stands (owner pick «One at a time», 03.12.2026): the
+  // phone stacked both cards and lost the map. Check the data, then the building – it opens the
+  // moment «Passt» (or a saved correction, or another device's) retires the row.
+  const reviewShown = needsReview && !readOnly && !intakeReviewedAt
   const buildingFirst = useBuildingFirstOpen(incidentMeta.id, buildingInfo,
-    coverPhase === 'off' && mode === 'map' && running && !replayActive && !asLink && !tabLockLost)
+    coverPhase === 'off' && mode === 'map' && running && !replayActive && !asLink && !tabLockLost && !reviewShown)
   const openWeatherDetails = useCallback(() => {
     const [lng, lat] = incidentView.center
     const url = appConfig.copy.weather.detailsUrl.replace('{lat}', String(lat)).replace('{lng}', String(lng))
@@ -3393,7 +3405,7 @@ function IncidentWorkspaceView({
         releaseOnSite, revertAll, followAll, replayActive, incidentMeta, journal, rapportReturn,
         setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, needsReview,
         readOnly, intakeReviewedAt, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
-        saveStatus, exportEntries, syncNow,
+        saveStatus, exportEntries, syncNow, onUndoTake: takeUndoable && !workEntered ? onUndoTake : undefined,
       }} />
 
       {/* single left navigation rail — all surfaces; switches Karte / object Pläne / Checkliste */}

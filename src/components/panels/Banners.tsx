@@ -175,10 +175,16 @@ export function NewIncidentBanner({ inc, active, onSwitch, onDismiss }: {
 // readable only inside «Bearbeiten», a form with «Speichern», so «Passt» confirmed details nobody
 // had seen. The text stands exactly as sent – no keyword picked out, nothing red: a missed keyword
 // would be worse than plain words. After «Passt» it lives on in the Einsatz menu's card.
-export function ReviewBanner({ meta, onEdit, onDone }: {
+//
+// On the device that just took the alarm it also carries the take's «Rückgängig», quiet and first
+// (owner pick «One at a time», 03.12.2026): the row says what was taken, so the 12 s toast on top
+// of it said it twice and hid the map. The Gebäude card waits for «Passt» too (IncidentWorkspace).
+export function ReviewBanner({ meta, onEdit, onDone, onUndo }: {
   meta: IncidentMeta
   onEdit: () => void
   onDone: () => void
+  /** undo this device's fresh take; absent once confirmed, entered into, or on any other device */
+  onUndo?: () => void
 }) {
   const ix = appConfig.copy.intake
   const hasLoc = realCoord(meta.lng, meta.lat) != null
@@ -194,10 +200,11 @@ export function ReviewBanner({ meta, onEdit, onDone }: {
     tone: hasLoc ? 'info' : 'warn',
     icon: hasLoc ? 'flag' : 'warn',
     title: ix.reviewTitle,
-    sub: !hasLoc ? ix.noLocationOnMap : message ? ix.fromDiveraRead : ix.fromDivera,
+    sub: hasLoc ? ix.fromDivera : ix.noLocationOnMap,
     // the Stichwort stands even while the text loads or when the alarm carried no words of its own
     quote: { head: meta.title, text: message ?? '' },
     actions: [
+      ...(onUndo ? [{ label: appConfig.copy.undo, quiet: true, onClick: onUndo }] : []),
       { label: appConfig.copy.edit, onClick: onEdit },
       { label: ix.ok, primary: true, onClick: onDone },
     ],

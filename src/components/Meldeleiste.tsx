@@ -176,7 +176,7 @@ function MeldungActions({ m }: { m: Meldung }) {
         const btn = (
           <Button
             key={a.label}
-            variant={a.primary ? (a.go ? 'go' : 'primary') : 'secondary'}
+            variant={a.primary ? (a.go ? 'go' : 'primary') : a.quiet ? 'quiet' : 'secondary'}
             className="ml-btn"
             disabled={a.disabled}
             onClick={a.menu ? undefined : tap(m, (x) => x.actions?.[i]?.onClick)}

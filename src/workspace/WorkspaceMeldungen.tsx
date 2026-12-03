@@ -74,6 +74,8 @@ export interface WorkspaceMeldungenProps {
   intakeReviewedAt: string | undefined
   onEditMeta: () => void
   onReviewDone: () => void
+  /** «Rückgängig» on the review row – only while this device's fresh take may still be undone */
+  onUndoTake?: () => void
   azAlarmActive: boolean
   truppPlace: ReturnType<typeof useTruppActions>['truppPlace']
   setTruppStatus: ReturnType<typeof useTruppActions>['setTruppStatus']
@@ -92,7 +94,7 @@ export function WorkspaceMeldungen({
   setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
   releaseOnSite, revertAll, followAll, replayActive, incidentMeta, journal, rapportReturn,
   setRapportReturn, openRapport, tabLockLost, followingPresentation, user, onTakeOverTab, needsReview,
-  readOnly, intakeReviewedAt, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
+  readOnly, intakeReviewedAt, onEditMeta, onReviewDone, onUndoTake, azAlarmActive, truppPlace, setTruppStatus,
   saveStatus, exportEntries, syncNow,
 }: WorkspaceMeldungenProps) {
   // renders the Meldeleiste only when the row comes or goes, not on every save
@@ -244,7 +246,7 @@ export function WorkspaceMeldungen({
           this is the gate that retires the banner mid-Einsatz the moment someone else confirms on
           their tablet. */}
       {needsReview && !readOnly && !intakeReviewedAt && (
-        <ReviewBanner meta={incidentMeta} onEdit={onEditMeta} onDone={onReviewDone} />
+        <ReviewBanner meta={incidentMeta} onEdit={onEditMeta} onDone={onReviewDone} onUndo={onUndoTake} />
       )}
     </>
   )

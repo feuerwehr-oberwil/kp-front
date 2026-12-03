@@ -31,7 +31,6 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     editTitle: 'Edit incident data',
     save: 'Save',
     saving: 'Saving …',
-    taken: 'Alarm taken over',
     alarmTime: 'Alarm time',
     alarmMessage: 'Alarm message',
     addressUnknown: 'Address unknown',
@@ -46,7 +45,7 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     attachError: 'Alarm not attached – it stays in the list, tap «Zu Einsatz» again',
     newDiveraAlarm: 'New alarm',
     hide: 'Hide',
-    fromDivera: 'Taken from the alarm source',
+    fromDivera: 'Taken from the alarm',
     reviewTitle: 'Check the incident data',
     noLocationOnMap: 'No location – set on map',
     ok: 'Looks good',
@@ -93,6 +92,5 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     kindLabel: 'Real / exercise',
     kindReal: 'Real',
     showAlarm: 'Show',
-    fromDiveraRead: 'Taken from the alarm source – read only',
   },
 }
