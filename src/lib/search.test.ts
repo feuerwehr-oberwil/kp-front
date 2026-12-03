@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesAnyQuery, matchesRaw, searchQuery, withinOneEdit } from './search'
+import { fold, matchesAnyQuery, matchesRaw, searchQuery, withinOneEdit } from './search'
 
 // The two things every picker's search box forgives. Written against the names that actually
 // caused it: a Divera roster spelling «Müller» while the on-screen keyboard offers «Mueller»,
@@ -88,5 +88,13 @@ describe('matchesAnyQuery — name OR address', () => {
   it('an object without an address is matched on what it has', () => {
     expect(matchesAnyQuery(q('werkhof'), 'Werkhof', null)).toBe(true)
     expect(matchesAnyQuery(q('grenzweg'), 'Werkhof', null)).toBe(false)
+  })
+})
+
+// A long account name may carry a soft hyphen to choose its line break on the login screen
+// (sweep 03.12.2026); search must not see it.
+describe('fold — soft hyphen', () => {
+  it('ignores U+00AD on either side', () => {
+    expect(fold('Führungs\u00ADunterstützung')).toBe(fold('Führungsunterstützung'))
   })
 })

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './helpers'
 import type { Prefs } from '../src/lib/prefs'
+import type { RosterEntry } from '../src/lib/auth'
 import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, startClock, TABLET, type Surface } from './visual/harness'
 
 // Screenshot regression tests — a handful of frozen states, compared pixel by pixel against the
@@ -86,14 +87,29 @@ for (const state of STATES) {
   })
 }
 
-test('kiosk-tablet', async ({ browser, baseURL }) => {
-  const context = await frozenContext(browser, baseURL!, TABLET)
-  const page = await context.newPage()
-  await startClock(page)
-  await page.goto('/')
-  await page.locator('.roster-tile').first().waitFor()
-  await settled(page)
-  await expect(page).toHaveScreenshot('kiosk-tablet.png')
-  await closeFrozen(context)
-})
+/** The signed-out login. `roster` replaces the stack's own: `login-phone` serves a long one-word
+ *  account name with a soft hyphen that wraps at the compound («Führungs-/unterstützung») instead of «…unterstützu…», and a role account named
+ *  after its role, whose tile drops the tag that would repeat it (sweep 03.12.2026). */
+const LOGINS: { name: string; device: typeof TABLET | typeof PHONE; roster?: RosterEntry[] }[] = [
+  { name: 'kiosk-tablet', device: TABLET },
+  { name: 'login-phone', device: PHONE, roster: [
+    { id: 'v1', display_name: 'Führungs\u00ADunterstützung', color: '#2f6fb5', role: 'editor' },
+    { id: 'v2', display_name: 'Einsatzleiter', color: '#c4161c', role: 'el' },
+    { id: 'v3', display_name: 'Keller Anna', color: null, role: 'viewer' },
+  ] },
+]
 
+for (const login of LOGINS) {
+  test(login.name, async ({ browser, baseURL }) => {
+    const context = await frozenContext(browser, baseURL!, login.device)
+    const page = await context.newPage()
+    const roster = login.roster
+    if (roster) await page.route('**/api/auth/roster', (route) => route.fulfill({ json: roster }))
+    await startClock(page)
+    await page.goto('/')
+    await page.locator('.roster-tile').first().waitFor()
+    await settled(page)
+    await expect(page).toHaveScreenshot(`${login.name}.png`)
+    await closeFrozen(context)
+  })
+}
