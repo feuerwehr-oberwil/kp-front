@@ -541,9 +541,7 @@ export function applyCaptureConfig(parts: DeploymentConfig): void {
  *
  * **A first boot** (no cache) races the network against `budgetMs`. Past the budget it resolves
  * with what is there (`{}`) and lets the load keep running: a usable app with default chrome beats
- * a perfectly branded wait. The late answer still goes to `onFresh` unless a newer load started
- * meanwhile, so this page load takes the station's branding once it lands (a first visit is when a
- * device adds the app to its home screen).
+ * a perfectly branded wait.
  */
 export async function bootDeploymentConfig(
   budgetMs: number,
@@ -556,15 +554,11 @@ export async function bootDeploymentConfig(
     return cached
   }
   const load = loadDeploymentConfig()
-  const generation = loadGeneration
   let timer: ReturnType<typeof setTimeout> | undefined
   const budget = new Promise<'timeout'>((res) => { timer = setTimeout(() => res('timeout'), budgetMs) })
   const winner = await Promise.race([load, budget])
   clearTimeout(timer)
-  if (winner !== 'timeout') return winner
-  // only while no newer load has started: a stale answer must not brand over a fresher one
-  void load.then((cfg) => { if (generation === loadGeneration) onFresh(cfg) })
-  return resolved
+  return winner === 'timeout' ? resolved : winner
 }
 
 /** The Einsatz wizard's Kategorie picker: the server's German labels, in its order. These are
@@ -735,23 +729,6 @@ export function rosterNameOrder(): 'last-first' | 'first-last' {
 export function deploymentName(): string {
   return resolved.identity?.appName ?? 'KP Front'
 }
-
-/**
- * The home-screen label for `appName` – the twin of the served manifest's `short_name`
- * (backend/app/webmanifest.py · _short_name), so the iOS label (apple-mobile-web-app-title,
- * set by applyDeploymentBranding) reads the same as the Android one. Keep the two in step.
- * Over 12 characters a «<Rolle> <Ort>» name keeps its last word; failing that it is cut.
- * Lengths count characters (code points) as Python does, so a cut never splits an emoji.
- * A blank name is the product's own label.
- */
-export function homeScreenLabel(appName: string | null | undefined): string {
-  const name = [...(appName ?? '').trim()]
-  if (name.length === 0) return 'KP Front'
-  if (name.length <= HOME_LABEL_MAX) return name.join('')
-  const last = [...(name.join('').split(/\s+/).pop() ?? '')]
-  return last.length <= HOME_LABEL_MAX ? last.join('') : name.slice(0, HOME_LABEL_MAX).join('').trimEnd()
-}
-const HOME_LABEL_MAX = 12
 
 /**
  * Compact-address display: strip a locality (the deployment's own town) from an address.
@@ -956,8 +933,7 @@ export function mapReferenceLayers(refs: DeploymentReferenceLayer[] | undefined)
 
 /**
  * Apply the deployment's branding at boot (called once in main.tsx after loadDeploymentConfig).
- * Sets the document title, the iOS home-screen label (homeScreenLabel) and the --accent CSS
- * custom property.
+ * Sets the document title and the --accent CSS custom property.
  *
  * --accent defaults to the brigade red (var(--red)) and marks a handful of relationship cues, never
  * a state: the Leitungsnetz halo, a hidden attachment's marker, the composer's «Sofort» chip, a
@@ -968,10 +944,6 @@ export function mapReferenceLayers(refs: DeploymentReferenceLayer[] | undefined)
 export function applyDeploymentBranding(cfg: DeploymentConfig): void {
   const appName = cfg.identity?.appName
   if (appName) document.title = appName
-  // The iOS home-screen label, kept in step with the manifest's short_name (a cleared name goes
-  // back to the product's). Whether Safari reads a tag changed after load when «Zum
-  // Home-Bildschirm» is tapped is not yet proven on a device.
-  document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', homeScreenLabel(appName))
   const accent = cfg.identity?.accentColor
   if (accent) document.documentElement.style.setProperty('--accent', accent)
 

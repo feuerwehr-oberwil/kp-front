@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { adoptSessionConfig, alarmProviderName, applyCaptureConfig, atemschutzDoctrine, incidentCategories, atemschutzEquipment, demoNote, ensureSessionConfig, getDeploymentConfig, hasStationConfig, homeScreenLabel, loadDeploymentConfig, bootDeploymentConfig, mapReferenceLayers, mergePartial, moduleAlignment, moduleViewer, offlineRadiusM, personnelProviderName, reportLinks, stripLocality, subscribeDeploymentConfig } from './deploymentConfig'
+import { adoptSessionConfig, alarmProviderName, applyCaptureConfig, atemschutzDoctrine, incidentCategories, atemschutzEquipment, demoNote, ensureSessionConfig, getDeploymentConfig, hasStationConfig, loadDeploymentConfig, bootDeploymentConfig, mapReferenceLayers, mergePartial, moduleAlignment, moduleViewer, offlineRadiusM, personnelProviderName, reportLinks, stripLocality, subscribeDeploymentConfig } from './deploymentConfig'
 import { idbGet, idbSet, __resetIdbForTests } from './idb'
 
 describe('mapReferenceLayers', () => {
@@ -124,28 +124,10 @@ describe('bootDeploymentConfig — the launch never waits for /api/config it alr
     expect(cfg.identity?.appName).toBe('Fresh')
   })
 
-  it('settles with what it has on a stalled first boot — never hangs — and brands once the answer lands', async () => {
-    let answer!: (r: Response) => void
-    fetchMock.mockReturnValueOnce(new Promise<Response>((res) => { answer = res }))
-    const onFresh = vi.fn()
+  it('settles with what it has on a stalled first boot — never hangs', async () => {
+    fetchMock.mockReturnValueOnce(new Promise(() => {}))
     // what it has: `{}` on a real first boot; the module singleton outlives single tests here
-    await expect(bootDeploymentConfig(30, onFresh)).resolves.toBe(getDeploymentConfig())
-    answer(json({ identity: { appName: 'Late' } }))
-    await vi.waitFor(() => expect(onFresh).toHaveBeenCalledWith({ identity: { appName: 'Late' } }))
-  })
-
-  it('drops the late first-boot answer when a newer load started meanwhile', async () => {
-    let answer!: (r: Response) => void
-    fetchMock.mockReturnValueOnce(new Promise<Response>((res) => { answer = res }))
-    const onFresh = vi.fn()
-    await bootDeploymentConfig(30, onFresh)
-    fetchMock.mockResolvedValueOnce(json({ identity: { appName: 'Newer' } }))
-    await loadDeploymentConfig()
-    answer(json({ identity: { appName: 'Stale' } }))
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-    await new Promise((res) => setTimeout(res, 20))
-    expect(onFresh).not.toHaveBeenCalled()
-    expect(getDeploymentConfig().identity?.appName).toBe('Newer')
+    await expect(bootDeploymentConfig(30, () => {})).resolves.toBe(getDeploymentConfig())
   })
 
   it('never lets a late anonymous response replace the authenticated demo config', async () => {
@@ -708,20 +690,5 @@ describe('offlineRadiusM', () => {
   it('never serves a value outside the 500–3000 m the box allows', async () => {
     await load({ map: { offlineRadiusM: 50 } })
     expect(offlineRadiusM()).toBe(1200)
-  })
-})
-
-// The iOS label (apple-mobile-web-app-title) must read what the manifest's short_name gives
-// Android – the cases of backend/app/webmanifest.py · _short_name.
-describe('homeScreenLabel – the home-screen name on iOS, as on Android', () => {
-  it.each([
-    ['KP Front', 'KP Front'],
-    ['  Feuerwehr Musterdorf ', 'Musterdorf'], // «<Rolle> <Ort>»: the Ort identifies it
-    ['Feuerwehr Musterhausenberg', 'Feuerwehr Mu'], // no word fits: cut
-    ['Feuerwehr-🚒🚒🚒🚒🚒', 'Feuerwehr-🚒🚒'], // counted in characters: no emoji is split
-    ['   ', 'KP Front'], // a cleared name is the product's label
-    [undefined, 'KP Front'],
-  ])('%j → %j', (appName, label) => {
-    expect(homeScreenLabel(appName)).toBe(label)
   })
 })
