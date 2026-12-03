@@ -541,8 +541,9 @@ export function applyCaptureConfig(parts: DeploymentConfig): void {
  *
  * **A first boot** (no cache) races the network against `budgetMs`. Past the budget it resolves
  * with what is there (`{}`) and lets the load keep running: a usable app with default chrome beats
- * a perfectly branded wait. The late answer still goes to `onFresh`, so this page load takes the
- * station's branding once it lands (a first visit is when a device adds the app to its home screen).
+ * a perfectly branded wait. The late answer still goes to `onFresh` unless a newer load started
+ * meanwhile, so this page load takes the station's branding once it lands (a first visit is when a
+ * device adds the app to its home screen).
  */
 export async function bootDeploymentConfig(
   budgetMs: number,
@@ -555,12 +556,14 @@ export async function bootDeploymentConfig(
     return cached
   }
   const load = loadDeploymentConfig()
+  const generation = loadGeneration
   let timer: ReturnType<typeof setTimeout> | undefined
   const budget = new Promise<'timeout'>((res) => { timer = setTimeout(() => res('timeout'), budgetMs) })
   const winner = await Promise.race([load, budget])
   clearTimeout(timer)
   if (winner !== 'timeout') return winner
-  void load.then(onFresh)
+  // only while no newer load has started: a stale answer must not brand over a fresher one
+  void load.then((cfg) => { if (generation === loadGeneration) onFresh(cfg) })
   return resolved
 }
 

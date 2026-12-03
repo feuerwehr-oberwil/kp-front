@@ -134,6 +134,20 @@ describe('bootDeploymentConfig — the launch never waits for /api/config it alr
     await vi.waitFor(() => expect(onFresh).toHaveBeenCalledWith({ identity: { appName: 'Late' } }))
   })
 
+  it('drops the late first-boot answer when a newer load started meanwhile', async () => {
+    let answer!: (r: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise<Response>((res) => { answer = res }))
+    const onFresh = vi.fn()
+    await bootDeploymentConfig(30, onFresh)
+    fetchMock.mockResolvedValueOnce(json({ identity: { appName: 'Newer' } }))
+    await loadDeploymentConfig()
+    answer(json({ identity: { appName: 'Stale' } }))
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    await new Promise((res) => setTimeout(res, 20))
+    expect(onFresh).not.toHaveBeenCalled()
+    expect(getDeploymentConfig().identity?.appName).toBe('Newer')
+  })
+
   it('never lets a late anonymous response replace the authenticated demo config', async () => {
     let resolveAnonymous!: (response: Response) => void
     let resolveAuthenticated!: (response: Response) => void
