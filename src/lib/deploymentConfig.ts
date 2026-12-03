@@ -731,6 +731,20 @@ export function deploymentName(): string {
 }
 
 /**
+ * The home-screen label for `appName` – the twin of the served manifest's `short_name`
+ * (backend/app/webmanifest.py · _short_name), so the iOS label (apple-mobile-web-app-title,
+ * set by applyDeploymentBranding) reads the same as the Android one. Keep the two in step.
+ * Over 12 characters a «<Rolle> <Ort>» name keeps its last word; failing that it is cut.
+ */
+export function homeScreenLabel(appName: string): string {
+  const name = appName.trim()
+  if (name.length <= HOME_LABEL_MAX) return name
+  const last = name.split(/\s+/).pop() ?? ''
+  return last.length <= HOME_LABEL_MAX ? last : name.slice(0, HOME_LABEL_MAX).trimEnd()
+}
+const HOME_LABEL_MAX = 12
+
+/**
  * Compact-address display: strip a locality (the deployment's own town) from an address.
  * In a single-town deployment every list row repeats «Oberwil (BL), …» — pure noise; an
  * OUT-of-town address keeps its town and thereby stands out. Handles both source formats:
@@ -933,7 +947,8 @@ export function mapReferenceLayers(refs: DeploymentReferenceLayer[] | undefined)
 
 /**
  * Apply the deployment's branding at boot (called once in main.tsx after loadDeploymentConfig).
- * Sets the document title and the --accent CSS custom property.
+ * Sets the document title, the iOS home-screen label (homeScreenLabel) and the --accent CSS
+ * custom property.
  *
  * --accent defaults to the brigade red (var(--red)) and marks a handful of relationship cues, never
  * a state: the Leitungsnetz halo, a hidden attachment's marker, the composer's «Sofort» chip, a
@@ -943,7 +958,11 @@ export function mapReferenceLayers(refs: DeploymentReferenceLayer[] | undefined)
  */
 export function applyDeploymentBranding(cfg: DeploymentConfig): void {
   const appName = cfg.identity?.appName
-  if (appName) document.title = appName
+  if (appName) {
+    document.title = appName
+    // iOS reads this tag when «Zum Home-Bildschirm» is tapped, never the manifest's short_name
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', homeScreenLabel(appName))
+  }
   const accent = cfg.identity?.accentColor
   if (accent) document.documentElement.style.setProperty('--accent', accent)
 

@@ -249,3 +249,18 @@ describe('LoginScreen — a roster that failed to load', () => {
     expect(screen.getByText('Keller Anna')).toBeTruthy()
   })
 })
+
+// A role account named after its role would read its name twice (sweep 03.12.2026): its tile drops
+// the role tag; every other tile keeps it.
+describe('LoginScreen — roster role tag', () => {
+  it('is left out where it says the account name again, in any case', async () => {
+    vi.mocked(apiGet).mockResolvedValueOnce([
+      { id: 'u1', display_name: 'einsatzleiter ', color: null, role: 'el' },
+      { id: 'u2', display_name: 'Keller Anna', color: null, role: 'el' },
+    ])
+    render(<LoginScreen />)
+    await act(async () => {})
+    const tags = [...document.querySelectorAll('.roster-tile')].map((t) => t.querySelector('.roster-role')?.textContent ?? null)
+    expect(tags).toEqual([null, 'Einsatzleiter'])
+  })
+})

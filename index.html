@@ -24,7 +24,9 @@
     <meta name="description" content="Operative Lagekarte der Feuerwehr – Einsätze, Pläne, Fahrzeuge." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <!-- Installed-app feel on iOS/Android: launch standalone with our own home-screen label. -->
+    <!-- Installed-app feel on iOS/Android: launch standalone with our own home-screen label.
+         «KP Front» is the default; applyDeploymentBranding (src/lib/deploymentConfig.ts) swaps in
+         the station's identity.appName, shortened like the manifest's short_name. -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="KP Front" />

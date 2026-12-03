@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { adoptSessionConfig, alarmProviderName, applyCaptureConfig, atemschutzDoctrine, incidentCategories, atemschutzEquipment, demoNote, ensureSessionConfig, getDeploymentConfig, hasStationConfig, loadDeploymentConfig, bootDeploymentConfig, mapReferenceLayers, mergePartial, moduleAlignment, moduleViewer, offlineRadiusM, personnelProviderName, reportLinks, stripLocality, subscribeDeploymentConfig } from './deploymentConfig'
+import { adoptSessionConfig, alarmProviderName, applyCaptureConfig, atemschutzDoctrine, incidentCategories, atemschutzEquipment, demoNote, ensureSessionConfig, getDeploymentConfig, hasStationConfig, homeScreenLabel, loadDeploymentConfig, bootDeploymentConfig, mapReferenceLayers, mergePartial, moduleAlignment, moduleViewer, offlineRadiusM, personnelProviderName, reportLinks, stripLocality, subscribeDeploymentConfig } from './deploymentConfig'
 import { idbGet, idbSet, __resetIdbForTests } from './idb'
 
 describe('mapReferenceLayers', () => {
@@ -690,5 +690,17 @@ describe('offlineRadiusM', () => {
   it('never serves a value outside the 500–3000 m the box allows', async () => {
     await load({ map: { offlineRadiusM: 50 } })
     expect(offlineRadiusM()).toBe(1200)
+  })
+})
+
+// The iOS label (apple-mobile-web-app-title) must read what the manifest's short_name gives
+// Android – the cases of backend/app/webmanifest.py · _short_name.
+describe('homeScreenLabel – the home-screen name on iOS, as on Android', () => {
+  it.each([
+    ['KP Front', 'KP Front'],
+    ['  Feuerwehr Musterdorf ', 'Musterdorf'], // «<Rolle> <Ort>»: the Ort identifies it
+    ['Feuerwehr Musterhausenberg', 'Feuerwehr Mu'], // no word fits: cut
+  ])('%j → %j', (appName, label) => {
+    expect(homeScreenLabel(appName)).toBe(label)
   })
 })

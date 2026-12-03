@@ -35,6 +35,7 @@ five hours in.
 | `karte-home-tablet` | 1180×820 | «Karte & Objekte», the home outside an Einsatz: bar, rails, three station objects |
 | `karte-home-phone` | 390×844 | the same home on a phone |
 | `kiosk-tablet` | 1180×820 | the kiosk login (signed out) |
+| `login-phone` | 390×844 | the login roster on a phone, from a fixed roster: a long name that wraps, a role account without its repeated tag |
 
 ## Keeping it deterministic
 

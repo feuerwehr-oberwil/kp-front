@@ -214,18 +214,23 @@ function Roster({ roster, error, onPick, onRetry }: {
     <>
       <div className="login-hint">{appConfig.copy.login.whoAreYou}</div>
       <div className={`roster ${solo ? 'roster-solo' : ''}`}>
-        {roster.map((r) => (
-          <button key={r.id} className="roster-tile" onClick={() => onPick(r)}>
-            <span className="roster-avatar" style={{ background: r.color ?? NEUTRAL_COLOR }}>
-              {initials(r.display_name)}
-            </span>
-            <span className="roster-meta">
-              <span className="roster-name">{r.display_name}</span>
-              <span className={`roster-role ${r.role}`}>{roleLabel(r.role)}</span>
-            </span>
-            <span className="roster-go" aria-hidden><Icon id="chevron" /></span>
-          </button>
-        ))}
+        {roster.map((r) => {
+          // a role account named after its role («Einsatzleiter») would read its name twice
+          const role = roleLabel(r.role)
+          const sameAsName = role.localeCompare(r.display_name.trim(), undefined, { sensitivity: 'accent' }) === 0
+          return (
+            <button key={r.id} className="roster-tile" onClick={() => onPick(r)}>
+              <span className="roster-avatar" style={{ background: r.color ?? NEUTRAL_COLOR }}>
+                {initials(r.display_name)}
+              </span>
+              <span className="roster-meta">
+                <span className="roster-name">{r.display_name}</span>
+                {!sameAsName && <span className={`roster-role ${r.role}`}>{role}</span>}
+              </span>
+              <span className="roster-go" aria-hidden><Icon id="chevron" /></span>
+            </button>
+          )
+        })}
       </div>
     </>
   )
