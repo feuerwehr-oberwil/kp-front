@@ -318,7 +318,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
         // what the pill says, then the Einsatz's own name where that is not it
         aria-label={active
           ? [headName, headName === active.title.trim() ? '' : active.title, active.is_exercise ? appConfig.copy.exerciseBadge : '', closed ? C.title : '', viewOnlyMark ? cp.viewOnly : '', twoLine && uhr ? `${U.label} ${uhr}` : '', dotWord].filter(Boolean).join(', ')
-          : cp.noIncident}
+          : [cp.noIncident, dotWord].filter(Boolean).join(', ')}
         aria-expanded={open && !sheetOpen}>
         {twoLine ? (
           <span className="ip-switch-lines">
