@@ -172,14 +172,16 @@ function MeldungActions({ m }: { m: Meldung }) {
   if (!m.actions?.length) return null
   return (
     <span className="ml-act">
-      {m.actions.map((a, i) => {
+      {/* a tap finds its action by LABEL, not place: actions come and go on a live row («Rückgängig»
+          on a fresh take), and a painted index could name its neighbour (Sol review, 03.12.2026) */}
+      {m.actions.map((a) => {
         const btn = (
           <Button
             key={a.label}
             variant={a.primary ? (a.go ? 'go' : 'primary') : a.quiet ? 'quiet' : 'secondary'}
             className="ml-btn"
             disabled={a.disabled}
-            onClick={a.menu ? undefined : tap(m, (x) => x.actions?.[i]?.onClick)}
+            onClick={a.menu ? undefined : tap(m, (x) => x.actions?.find((b) => b.label === a.label)?.onClick)}
             icon={a.busy ? <ShellLoader /> : undefined}
           >
             {a.label}
@@ -189,7 +191,7 @@ function MeldungActions({ m }: { m: Meldung }) {
         return a.menu
           ? <Menu key={a.label} trigger={btn} popupClassName="rp-print-menu" itemClassName={() => 'rp-print-menu-item'}
               items={a.menu.map((it, k) => ('onClick' in it ? { ...it, onClick: tap(m, (x) => {
-                const live = x.actions?.[i]?.menu?.[k]
+                const live = x.actions?.find((b) => b.label === a.label)?.menu?.[k]
                 return live && 'onClick' in live ? live.onClick : undefined
               }) } : it))} />
           : btn

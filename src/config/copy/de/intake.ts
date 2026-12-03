@@ -123,6 +123,8 @@ export const intakeCopy = {
     addressOffline: 'Adresssuche braucht Netz. Objekte werden trotzdem gefunden.',
     addressFailed: 'Adresssuche gerade nicht erreichbar.',
     undoTakeFailed: 'Alarm nicht zurückgenommen – der Einsatz bleibt offen',
+    // a row another device saved arrived just before «Rückgängig» (App · undoTake)
+    undoTakeWorked: 'Nicht zurückgenommen – inzwischen wurde eingetragen, der Einsatz bleibt offen',
     // «Ernstfall | Übung» – the form's FIRST question (owner pick C7, 17.11.2026); «Übung» is
     // `exerciseLabel`. The list filter's words.
     kindLabel: 'Ernstfall / Übung',

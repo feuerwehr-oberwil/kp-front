@@ -242,10 +242,12 @@ export function undoTakeReturn(open: IncidentMeta[], previousId: string | null):
 
 /**
  * Has anybody put work into this Einsatz's Verlauf? Every row a person makes carries a `kind`
- * (Eintrag, Foto, Sprachmemo, Symbol, Trupp …) or an `entryType`; the rows that write themselves –
- * a wind reading, a GPS time, a Präsentation – carry neither. While this is false, «Rückgängig» on
- * a fresh take may archive the Einsatz without losing anything (IncidentWorkspace · takeUndoable).
+ * (Eintrag, Foto, Sprachmemo, Symbol, Trupp …) or an `entryType`; the server's 🔔 rows record a
+ * decision about the alarm (another alarm attached, an «Alarm aktualisiert» taken). The rows that
+ * write themselves – a wind reading, a GPS time, a Präsentation – are none of these. While this is
+ * false, «Rückgängig» on a fresh take may archive the Einsatz without losing anything
+ * (IncidentWorkspace · takeUndoable, App · undoTake).
  */
 export function hasCrewRows(rows: readonly TimelineEvent[]): boolean {
-  return rows.some((r) => r.kind != null || r.entryType != null)
+  return rows.some((r) => r.kind != null || r.entryType != null || r.icon === 'bell')
 }

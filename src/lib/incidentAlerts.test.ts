@@ -295,5 +295,7 @@ describe('hasCrewRows', () => {
   it('a row a person made is', () => {
     expect(hasCrewRows([row({}), row({ kind: 'journal', text: 'Lage erkundet' })])).toBe(true)
     expect(hasCrewRows([row({ entryType: 'auftrag' })])).toBe(true)
+    // «Alarm hinzugefügt» – the server writes it, a person decided it
+    expect(hasCrewRows([row({ icon: 'bell', text: 'Alarm hinzugefügt (12:03): BMA' })])).toBe(true)
   })
 })

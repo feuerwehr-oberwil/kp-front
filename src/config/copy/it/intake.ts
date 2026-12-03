@@ -88,6 +88,7 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     addressOffline: 'La ricerca di indirizzi richiede la rete. Gli oggetti si trovano comunque.',
     addressFailed: 'Ricerca indirizzi momentaneamente non raggiungibile.',
     undoTakeFailed: 'Presa dell’allarme non annullata – l’intervento resta aperto',
+    undoTakeWorked: 'Non annullato – nel frattempo sono state fatte registrazioni, l’intervento resta aperto',
     kindLabel: 'Reale / esercitazione',
     kindReal: 'Reale',
     showAlarm: 'Mostra',
