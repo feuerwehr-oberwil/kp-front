@@ -4,7 +4,8 @@ overrides:
   # 3.4.16: GHSA-p98j-92pf-mc4p + GHSA-6688-9rhm-gjv2 (IN_PLACE mode, low).
   # 3.4.17: GHSA-cg2g-xh64-v4q7 (SAFE_FOR_TEMPLATES bypass, critical) + GHSA-mrv2-3pqr-j5jr
   # (IN_PLACE hook, high), 22.10.2026.
-  dompurify: ">=3.4.17"
+  # 3.4.18: GHSA-qm7q-q8h9-jg8q (SAFE_FOR_TEMPLATES bypass on reparse, moderate), 03.12.2026.
+  dompurify: ">=3.4.18"
   # Build/dev tooling only (eslint › minimatch, vite-plugin-pwa › workbox-build): patched floors
   # for GHSA DoS advisories of 30.09.2026 until the parents ship them.
   brace-expansion@2: "^2.1.7"
