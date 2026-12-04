@@ -364,5 +364,5 @@ read a radius off a Point). Each feature's `description` is the Kroki's legend l
 in** (owner, mock round 04.12.2026, question 7 B): a Trupp marker as the screen names it, a
 Leitung's `person`, a symbol's Name field. Left out: photo markers (their picture needs the station
 login), live crew positions (personal, never part of the record), a Trupp's Spur, and what the
-screen derives (a Leitung's drawn pumps, ERG rings), and a Fläche too degenerate to be a Polygon. An
+screen derives (a Leitung's drawn pumps, ERG rings), and a Fläche whose closed ring has fewer than four positions (RFC 7946's Polygon minimum). An
 empty Karte downloads an empty FeatureCollection.
