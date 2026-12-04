@@ -288,6 +288,25 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
     } finally { vi.useRealTimers() }
   })
 
+  // sweep 03.12.2026 (block 2): offline with nothing to send is «Offline», not «✓ Gespeichert» –
+  // the engine says `offline` only when a save fails, so the network state says it too
+  it('says «Offline» in the head and the card while the device is offline and all is saved', () => {
+    const editor = { user: { display_name: 'Muster Anna', color: null, role: 'editor' as const } }
+    const cardPill = () => document.querySelector('.ip-card-pill[class*="ip-status-"]')
+    try {
+      renderShut(editor)
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      expect(pill().querySelector('.ip-sync-word')?.textContent).toBe(cp.offlineShort)
+      expect(pill().dataset.sync).toBe('synced')
+      fireEvent.click(pill())
+      expect(cardPill()?.className).toContain('ip-status-offline')
+      expect(cardPill()?.textContent).toBe(cp.offlineShort)
+      act(() => { window.dispatchEvent(new Event('online')) })
+      expect(pill().querySelector('.ip-sync-word')).toBeNull()
+      expect(cardPill()?.textContent).toBe(cp.saved)
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
   it('dots the shut pill while another running Einsatz has a Trupp at the alarm tier', () => {
     const other = { ...active, id: 'inc-2', title: 'BMA Gewerbestrasse', atemschutz_due: [{ id: 't1', name: 'Trupp 1', reason: 'contact' }] } as unknown as IncidentMeta
     renderShut({ incidents: [active, other] })
