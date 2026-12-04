@@ -38,7 +38,7 @@ import { isAtemschutzLinkKind, useAuth } from './lib/auth'
 import { IncidentWorkspace } from './IncidentWorkspace'
 import {
   listIncidentsResilient, getIncident, getIncidentMeta,
-  migrateLegacyWorkspace, takeDiveraAlarm, attachDiveraAlarm, discardWorkspaceCache, getJournalRows,
+  takeDiveraAlarm, attachDiveraAlarm, discardWorkspaceCache, getJournalRows,
   isIncidentRunning, showAlarmUpdate, type DiveraAlarm, type IncidentFull, type IncidentMeta, type Workspace,
 } from './lib/incidents'
 import { useArmOnAnyTap } from './lib/useArmOnAnyTap'
@@ -516,7 +516,7 @@ function IncidentApp() {
     }
   }, [selectIncident])
 
-  // boot: list → migrate legacy localStorage if empty → open remembered/first incident.
+  // boot: list → open remembered/first incident.
   // Offline (network error), fall back to the cached list so the last incident reopens
   // from the WorkspaceSync cache — with an honest one-shot toast that the list is cached.
   // With a stored copy of the remembered Einsatz the wait for the list is 5 s (lib/bootWait).
@@ -566,15 +566,7 @@ function IncidentApp() {
         await bootOpen(booted.incident, { storedFirst: true })
         return
       }
-      let { list } = booted
-      const { offline } = booted
-      // re-list only when the migration created an Einsatz: an empty list is the normal peacetime
-      // boot, and asking again cost every such launch a second round trip (01.11.2026)
-      if (list.length === 0 && !offline) {
-        const migrated = await migrateLegacyWorkspace([appConfig.storage.key, ...appConfig.storage.legacyKeys]).catch(() => null)
-        if (migrated) list = (await listIncidentsResilient().catch(() => ({ list: [] as IncidentMeta[] }))).list
-      }
-      if (!alive) return
+      const { list, offline } = booted
       if (offline) setListNote(appConfig.copy.incidentSwitcher.bootOffline)
       setIncidents(list)
       // The decision table lives in lib/karte/home · bootPlan (tested there), in this order:
