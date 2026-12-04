@@ -233,8 +233,9 @@ look, not a verdict. A loaded box skews every time. Counts and sizes compare as 
   same Einsatz opened again, on the same device or a second one, writes nothing: e2e `open-writes.spec.ts`
   holds that at 0 (a count gate with an absolute tolerance of 2 could not).
   `cold-start.writes` keeps measuring the first open of an older Einsatz.
-- The first launch downloads ~2.7 MB of precache in the background (measured until 23.10.2026; the
-  bundle budget watches the big chunks, `cold-start.static_requests` the count).
+- The first launch downloads ~3.4 MB of precache in the background (gzip, 97 files on 04.12.2026).
+  The bundle budget watches that sum (`precache`) and the big chunks, `cold-start.static_requests`
+  the count.
 - Every Funkkontakt is a full workspace save: nine contacts sent nine PUTs and ~345 KB
   (`trupps.saves`). Twenty Karte and Tafel edits sent 10–12 saves of ~35 KB each (`edit.saves`,
   `edit.kb_per_save`). Both are baselined. A change that batches them shows up as 🟢.

@@ -10,7 +10,7 @@
 import { useRef, useState, type RefObject } from 'react'
 import { planStackTouches, type BoardHistory } from '../components/useBoardDoc'
 import type { BoardViews } from '../components/useBoardView'
-import { planMeasureMemory } from '../components/usePlanMeasure'
+import { planMeasureMemory } from '../components/planMeasureMemory'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { createPlanStepLink, type PlanStepLink } from '../lib/planStepLink'
@@ -148,7 +148,7 @@ export function usePlanStacks({
   // viewer stands on a plan is private to their device. A REF, so a pan re-renders only the board.
   const planViews = useRef<BoardViews>({})
   // …and Messen's paths per plan: a measurement stays until «Leeren», a trip to the Karte included
-  // (usePlanMeasure · PlanMeasures). Private to this device like the views.
+  // (planMeasureMemory · PlanMeasures). Private to this device like the views.
   const [planMeasures] = useState(planMeasureMemory)
   // the Plan exposes its fit-to-view here so the phone top bar can offer Fit (the plan's
   // equivalent of the map's locate) instead of a floating zoom cluster on a small screen.
