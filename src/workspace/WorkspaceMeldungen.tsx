@@ -166,6 +166,7 @@ export function WorkspaceMeldungen({
           trupps={trupps}
           placeOf={truppPlace}
           canEdit={canEditTrupps}
+          canEnd={canEndAzAlarm}
           onBoard={onLiveBoard}
           onAcknowledge={muteAtemschutz}
           onGoToTrupp={toLiveTrupp}

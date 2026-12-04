@@ -3218,6 +3218,7 @@ function IncidentWorkspaceView({
             trupps={trupps}
             placeOf={truppPlace}
             canEdit={canEditTrupps}
+            canEnd={canEndAzAlarm}
             onAcknowledge={muteAtemschutz}
             onGoToTrupp={goToTrupp}
             onDeploySafety={(id) => setTruppStatus(id, 'aktiv')}

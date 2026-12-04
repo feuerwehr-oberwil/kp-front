@@ -375,10 +375,14 @@ export function NotfallStrip({ strip, now, onGo }: { strip: NotfallStripModel; n
  * already inside, «Zum Trupp» is the one move. A device that cannot write the Tafel gets «Zur
  * Kenntnis genommen», which hides the row on THIS device until the next Notfall.
  */
-export function AtemschutzNotfallMeldungen({ trupps, placeOf, canEdit = true, onBoard = false, onAcknowledge, onGoToTrupp, onDeploySafety, live = false }: {
+export function AtemschutzNotfallMeldungen({ trupps, placeOf, canEdit = true, canEnd = canEdit, onBoard = false, onAcknowledge, onGoToTrupp, onDeploySafety, live = false }: {
   trupps: readonly Trupp[]
   placeOf?: (t: Trupp) => string | undefined
+  /** this device writes the Trupps NOW — «Sicherungstrupp einsetzen» */
   canEdit?: boolean
+  /** this device can end the Notfall on the LIVE board — `canEdit` unless a replay holds it back
+   *  (IncidentWorkspace · canEndAzAlarm). Without it the row gets «Zur Kenntnis genommen». */
+  canEnd?: boolean
   onBoard?: boolean
   onAcknowledge?: () => void
   onGoToTrupp: (id: string) => void
@@ -396,7 +400,7 @@ export function AtemschutzNotfallMeldungen({ trupps, placeOf, canEdit = true, on
   return <>{inNotfall.filter((t) => !seen.includes(`${t.id}:${t.notfallAt}`)).map((t) => (
     <NotfallMeldung key={t.id} t={t} now={now} place={placeOf?.(t)} ready={ready} insideCount={inside.length}
       canEdit={canEdit} live={live} onAcknowledge={onAcknowledge} onGoToTrupp={onGoToTrupp} onDeploySafety={onDeploySafety}
-      onAck={canEdit ? undefined : () => setSeen((v) => [...v, `${t.id}:${t.notfallAt}`])} />
+      onAck={canEnd ? undefined : () => setSeen((v) => [...v, `${t.id}:${t.notfallAt}`])} />
   ))}</>
 }
 
