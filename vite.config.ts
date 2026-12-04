@@ -17,6 +17,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa'
 import { resolveCustomMedia } from './src/lib/breakpoints.ts'
 import { gradientPngs, splashGradients, startupImages } from './scripts/startup-images.mjs'
+import { precompress } from './scripts/precompress.mjs'
 
 type RuntimeCache = NonNullable<NonNullable<VitePWAOptions['workbox']>['runtimeCaching']>[number]
 type RuntimePlugin = NonNullable<NonNullable<RuntimeCache['options']>['plugins']>[number]
@@ -509,6 +510,7 @@ export default defineConfig(({ mode }) => {
       adminPrecache.plugin,
       // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
       dropManifestFromPrecache(),
+      precompress(), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
     ],
     server: {
       // Loopback-only by default (SEC-11): a bare `pnpm dev` no longer exposes the dev server —
