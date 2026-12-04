@@ -44,12 +44,14 @@ RETRY_DELAYS_S = (0, 2, 8)  # first attempt immediate, then backoff
 # Strong references to in-flight delivery tasks; see notify_incident_created.
 _inflight: set[asyncio.Task] = set()
 
-#: How long one result write may take, its wait for a slot included, before it is dropped
-#: (the card keeps the older result).
+#: How long one result write may wait for its receiver's lock and run its SQL before it is
+#: dropped (the card keeps the older result).
 RECORD_DEADLINE_S = 5
 
-#: At most this many result writes hold a connection at once: they share the pool with alarm
-#: intake, and a slow database must not let many receivers' writes fill it.
+#: At most this many result writes hold a session at once: they share the pool with alarm
+#: intake, and a slow database must not let many receivers' writes fill it. A slot is held until
+#: the session has CLOSED — a deadline that fired mid-write must not free it while the
+#: connection is still being given back.
 _record_slots = asyncio.Semaphore(2)
 
 #: One lock per receiver row: `connector_state.record` writes only the columns that changed, so
@@ -153,10 +155,10 @@ async def _record(url: str, payload: dict, *, ok: bool, error: str | None) -> No
     try:
         name = receiver_state_name(url)
         async with (
-            asyncio.timeout(RECORD_DEADLINE_S),
-            _record_locks.setdefault(name, asyncio.Lock()),
             _record_slots,
             async_session_maker() as db,
+            asyncio.timeout(RECORD_DEADLINE_S),
+            _record_locks.setdefault(name, asyncio.Lock()),
         ):
             await connector_state.record(db, name, ok=ok, error=error, detail={"event": payload.get("event")})
             await db.commit()

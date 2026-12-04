@@ -342,7 +342,7 @@ async def test_the_log_of_a_failed_delivery_names_the_host_never_the_url(patch_h
     patch_httpx_client(handler)
     with caplog.at_level(logging.WARNING, logger="app.webhooks"):
         await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
-    assert "printer.example.org" in caplog.text
+    assert {record.args[0] for record in caplog.records} == {"printer.example.org"}
     assert "s3cr3t" not in caplog.text
 
 
@@ -363,7 +363,9 @@ async def test_a_failing_record_does_not_touch_the_delivery(patch_httpx_client, 
     with caplog.at_level(logging.WARNING, logger="app.webhooks"):
         await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
     assert len(calls) == 1
-    assert "Could not record the webhook result for printer.example.org" in caplog.text
+    assert [r.args for r in caplog.records if r.msg == "Could not record the webhook result for %s"] == [
+        ("printer.example.org",)
+    ]
 
 
 async def test_two_deliveries_ending_together_leave_one_whole_result(monkeypatch, session_factory, db_session):
@@ -407,15 +409,27 @@ async def test_a_delivered_post_is_not_sent_again_when_recording_breaks(patch_ht
     assert len(calls) == 1
 
 
-async def test_result_writes_never_hold_more_than_two_sessions(patch_httpx_client, monkeypatch):
+@pytest.mark.parametrize(
+    ("sql_s", "close_s"),
+    [
+        (60, 0),  # the SQL is stuck: the deadline drops the write
+        (0.1, 0.5),  # the close is slow: a session still closing keeps its slot
+    ],
+)
+async def test_result_writes_never_hold_more_than_two_sessions(patch_httpx_client, monkeypatch, sql_s, close_s):
     """They share the pool with alarm intake: a stuck database must not let many receivers'
-    writes fill it. A write that gets no slot inside the deadline is dropped."""
+    writes fill it. A session counts until it has CLOSED — like SQLAlchemy's, the fake's close
+    is shielded, so a cancellation does not stop it."""
     from contextlib import asynccontextmanager
 
     from app import connector_state
 
     monkeypatch.setattr(webhooks, "RECORD_DEADLINE_S", 0.2)
     sessions = {"open": 0, "most": 0}
+
+    async def close() -> None:
+        await asyncio.sleep(close_s)
+        sessions["open"] -= 1
 
     @asynccontextmanager
     async def counting_session():
@@ -424,13 +438,13 @@ async def test_result_writes_never_hold_more_than_two_sessions(patch_httpx_clien
         try:
             yield None
         finally:
-            sessions["open"] -= 1
+            await asyncio.shield(asyncio.ensure_future(close()))
 
-    async def stuck_record(*args, **kwargs):
-        await asyncio.sleep(60)
+    async def slow_record(*args, **kwargs):
+        await asyncio.sleep(sql_s)
 
     monkeypatch.setattr(webhooks, "async_session_maker", counting_session)
-    monkeypatch.setattr(connector_state, "record", stuck_record)
+    monkeypatch.setattr(connector_state, "record", slow_record)
     posts = []
     patch_httpx_client(lambda request: posts.append(request.url.host) or httpx.Response(200))
 
