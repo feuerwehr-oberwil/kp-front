@@ -124,4 +124,43 @@ export const captureCopy = {
     // changedReportMetaLines), marked like every other poster row
     logMetaStatement: '{statement} (QR)',
   },
+  // admin/capturePdf: the Erfassungsblatt (field Einstellungen and /admin) and the QR poster (/admin)
+  capturePdf: {
+    posterHead: 'Einsatz erfassen',
+    // The steps have to match what actually happens on the phone: the name is tapped while
+    // ticking off, not picked beforehand, and with a single fresh Einsatz the page opens it
+    // directly (autoOpenTarget) — hence «falls gefragt».
+    posterStep1: 'QR-Code mit der Handy-Kamera scannen',
+    posterStep2: 'Falls gefragt: den eigenen Einsatz antippen',
+    posterStep3: 'Eigenen Namen antippen – Häkchen heisst anwesend',
+    posterHint: 'Kein Login, keine App. Alles wird sofort gespeichert.',
+    posterFoot: 'Material, Zeiten und Kurzbericht trägt die Einsatzleitung nach.',
+    sheetHead: 'Erfassungsblatt Einsatz',
+    sheetIncident: 'Einsatz',
+    sheetAdresse: 'Adresse / Objekt',
+    sheetEigentuemer: 'Eigentümer / Verursacher',
+    sheetGerettete: 'Gerettet',
+    sheetZeiten: 'Alarmierungs- / Ausrückzeiten',
+    sheetPartner: 'Partnerorganisationen',
+    sheetPartnerOther: 'Weitere',
+    sheetRueckmeldung: 'Rückmeldung ELZ',
+    sheetZeit: 'Zeit',
+    sheetDate: 'Datum',
+    sheetAlarm: 'Alarmiert',
+    sheetEnde: 'Einsatzende',
+    sheetKontakt: 'Kontaktperson',
+    sheetKontaktTelefon: 'Telefon',
+    // ⚠️ The section names are the Einsatzrapport's (backend · app/report · L) – the sheet is
+    // its paper twin, and whoever transfers a filled-in sheet into the app reads both side by
+    // side. Instructions like «(abhaken, ggf. von–bis)» only existed here and turned the same
+    // rubric into two differently named ones.
+    sheetSignatures: 'Unterschriften',
+    sheetOrtDatum: 'Ort, Datum',
+    sheetName: 'Name',
+    sheetEl: 'Einsatzleiter',
+    sheetKdt: 'Kommandant',
+    sheetPersonen: 'Personal / Anwesenheit',
+    sheetMaterial: 'Material',
+    sheetNotizen: 'Kurzbericht / durchgeführte Arbeiten',
+  },
 } as const

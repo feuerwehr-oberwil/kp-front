@@ -47,7 +47,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ShellLoader } from '../components/ShellLoader'
 import { apiGet } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { getDeploymentConfig } from '../lib/deploymentConfig'
 import { InfoTip } from './InfoTip'
 import {

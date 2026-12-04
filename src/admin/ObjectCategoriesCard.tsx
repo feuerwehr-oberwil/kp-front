@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { Icon } from '../lib/icons'
 import { categoryId, categoryLabel, INK, isCategoryColor, writableRules, type ObjectCategoryRule, type ObjectKind } from '../lib/karte/categories'
 import { getPath, useConfig } from './ConfigContext'
-import { TEXT_MAX_LENGTH, tooLongNote } from './configGuards'
+import { TEXT_MAX_LENGTH } from './configGuards'
+import { tooLongNote } from './tooLongNote'
 import { useStoredRows } from './useStoredRows'
 import { ConfirmButton, RecordRows, RecordTable, SettingRow, SettingsNote } from './ui'
 

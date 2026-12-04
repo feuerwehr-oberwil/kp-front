@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../lib/icons'
 import { fillTemplate } from '../lib/format'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { apiGet } from '../lib/api'
 import { EmptyState, Table } from './ui'
 import { InfoTip } from './InfoTip'

@@ -15,7 +15,7 @@
 
 import { LoadingStatus } from '../components/ShellLoader'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { listObjects, referenceUrl, type ObjectWithPlans, type ReferenceDataset } from '../lib/incidents'
 import { moduleAlignment, type DeploymentModule } from '../lib/deploymentConfig'

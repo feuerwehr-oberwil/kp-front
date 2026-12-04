@@ -2,6 +2,8 @@
 // the A4 Erfassungs-Poster (QR) and the A4 Erfassungsblatt (paper fallback, generated
 // from the CURRENT roster + Mittel catalogue). Downloads a file — no print dialog, no
 // popup: the admin picks when and where to print the stack.
+// The field app's Einstellungen load it too (the blank Erfassungsblatt), so its texts are field
+// copy (`copy.capturePdf`) and it reads the field `appConfig`, never admin/adminAppConfig.
 
 import { jsPDF } from 'jspdf'
 import { toDataURL } from 'qrcode'
@@ -12,7 +14,7 @@ const A4 = { w: 210, h: 297 }
 const M = 14 // page margin (mm)
 
 export async function downloadPosterPdf(url: string, stationName: string): Promise<void> {
-  const C = appConfig.copy.admin.erfassung
+  const C = appConfig.copy.capturePdf
   const qr = await toDataURL(url, { width: 1024, margin: 1 })
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const cx = A4.w / 2
@@ -61,7 +63,7 @@ interface SheetInput {
 }
 
 export function downloadSheetPdf({ stationName, names, catalogue, groups = [], vehicles = [], partnerOrgs = [] }: SheetInput): void {
-  const C = appConfig.copy.admin.erfassung
+  const C = appConfig.copy.capturePdf
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const colW = (A4.w - 2 * M - 6) / 2 // two columns with a 6mm gutter
   const col2X = M + colW + 6

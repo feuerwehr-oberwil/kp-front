@@ -32,7 +32,7 @@ vi.mock('../lib/incidents', async (orig) => ({
 vi.mock('./ObjectsMap', () => ({ default: () => <div data-testid="objects-map" /> }))
 
 import { AlarmProviderView, VehicleProviderView, ObjectsView, GeodataView } from './DataView'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 /** Union of the Daten pages — they share no state, so mounting together is safe. */
 function DataView() {

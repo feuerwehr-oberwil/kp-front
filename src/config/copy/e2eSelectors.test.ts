@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { de } from './de'
+import { adminCopy } from './de/admin'
 
 // The e2e specs address the app the way an operator does: by the German words on
 // screen. That makes every `getByRole('button', { name: 'Karte' })` a second,
@@ -74,7 +75,7 @@ function matchesTemplate(literal: string, template: string): boolean {
 }
 
 describe('the e2e specs select by strings the app still renders', () => {
-  const values = copyValues(de)
+  const values = copyValues({ ...de, ...adminCopy }) // the admin specs select by the admin part's words
   const templates = [...values].filter((v) => v.includes('{'))
 
   const used = tsFiles(E2E_DIR).flatMap((file) => {

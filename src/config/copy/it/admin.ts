@@ -1,9 +1,11 @@
 // Italian copy · the /admin deployment editor.
-// One slice of the `it` overlay, assembled in ../it.ts; the German base is ../de/admin.ts.
+// The admin part's `it` overlay, loaded by ../admin.ts (not part of ../it.ts); the German base
+// is ../de/admin.ts.
 
-import type { Copy, Localizable } from '../index'
+import type { Localizable } from '../index'
+import type { AdminCopy } from '../admin'
 
-export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
+export const adminCopy: Localizable<AdminCopy> = {
   admin: {
     objectVisits: {
       module: 'Modulo',
@@ -79,7 +81,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       colAttempts: 'Tentativi',
       colNext: 'Prossimo tentativo',
       colError: 'Errore',
-      deliveryStates: { pending: 'in attesa', delivered: 'archiviato', failed: 'errore', paused: 'in pausa' },
       retry: 'Riprova',
       retryAll: 'Riprova tutti gli errori',
       retried: 'Verrà ritentato',
@@ -337,38 +338,8 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       disableMsg: 'Disattivare il rilevamento? Il codice QR su tutti i poster smetterà di funzionare.',
       disabled: 'Rilevamento disattivato.',
       printBtn: 'Poster in PDF (A4)',
-      posterHead: 'Registrare l’intervento',
-      posterStep1: 'Scansionare il codice QR con il telefono',
-      posterStep2: 'Toccare l’intervento e scegliere il proprio nome',
-      posterStep3: 'Spuntare i presenti, inserire materiale e note',
       failed: 'Azione non riuscita',
-      sheetHead: 'Foglio di rilevamento intervento',
-      sheetIncident: 'Intervento',
-      sheetAdresse: 'Indirizzo / oggetto',
-      sheetEigentuemer: 'Proprietario / responsabile',
-      sheetGerettete: 'Salvati',
-      sheetZeiten: 'Orari di allarme / partenza',
-      sheetPartner: 'Organizzazioni partner',
-      sheetPartnerOther: 'Altre',
-      sheetRueckmeldung: 'Rapporto alla centrale',
-      sheetZeit: 'Ora',
-      sheetDate: 'Data',
-      sheetAlarm: 'Allarme',
-      sheetEnde: 'Fine intervento',
-      sheetKontakt: 'Persona di contatto',
-      sheetKontaktTelefon: 'Telefono',
-      sheetSignatures: 'Firme',
-      sheetOrtDatum: 'Luogo, data',
-      sheetName: 'Nome',
-      sheetEl: 'Capo intervento',
-      sheetKdt: 'Comandante',
-      sheetPersonen: 'Personale / presenze',
-      sheetMaterial: 'Materiale',
-      sheetNotizen: 'Breve rapporto / lavori eseguiti',
       hint: 'Il link copre gli interventi in corso e non ancora rapportati; quelli rapportati scompaiono dopo alcune ore (12 h di default, alarms.captureWindowHours).',
-
-      posterHint: 'Nessun login, nessuna app. Tutto viene salvato subito.',
-      posterFoot: 'Materiale, orari e breve rapporto vengono completati in seguito dalla direzione dell\'intervento.',
       linkWarn: 'Questo link È la chiave del poster: chi ce l\'ha può registrare. Dopo averlo inviato (test, esercitazione), ruota il token e ristampa il poster.',
     },
     statistik: {
@@ -944,9 +915,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       displayName: 'Nome visualizzato',
       displayNamePlaceholder: 'es. Muster Felix',
       role: 'Ruolo',
-      roleViewer: 'Osservatore',
-      roleEditor: 'Editore',
-      roleEl: 'Capo intervento',
       colorLabel: 'Colore',
       colorOptional: 'facoltativo',
       pickColor: 'Scegli colore',

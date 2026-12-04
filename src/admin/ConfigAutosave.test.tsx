@@ -35,7 +35,7 @@ vi.mock('../lib/deploymentConfig', () => ({
 }))
 
 import { ConfigGate, ConfigProvider, ConfigAutosaveStatus, useConfig } from './ConfigContext'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 /** A control that edits one field, so the autosave has something to fire on. Plus the seams the
  *  «one bad field took the whole page down» tests need: an arbitrary path write, the branding

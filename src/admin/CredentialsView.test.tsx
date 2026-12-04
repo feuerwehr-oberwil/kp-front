@@ -36,7 +36,7 @@ vi.mock('../lib/api', async () => {
 })
 
 import { CredentialsView } from './CredentialsView'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { ApiError } from '../lib/api'
 
 const C = appConfig.copy.admin.zugaenge

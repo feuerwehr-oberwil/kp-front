@@ -35,7 +35,7 @@ vi.mock('./DataView', () => ({ GeodataView: () => null, ObjectsView: () => null 
 
 import { ConfigProvider } from './ConfigContext'
 import { LayersSection } from './ConfigSections'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.layers
 

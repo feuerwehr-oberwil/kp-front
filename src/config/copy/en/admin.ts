@@ -1,9 +1,11 @@
 // English copy · the /admin deployment editor.
-// One slice of the `en` overlay, assembled in ../en.ts; the German base is ../de/admin.ts.
+// The admin part's `en` overlay, loaded by ../admin.ts (not part of ../en.ts); the German base
+// is ../de/admin.ts.
 
-import type { Copy, Localizable } from '../index'
+import type { Localizable } from '../index'
+import type { AdminCopy } from '../admin'
 
-export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
+export const adminCopy: Localizable<AdminCopy> = {
   admin: {
     objectVisits: {
       module: 'Module',
@@ -79,7 +81,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       colAttempts: 'Attempts',
       colNext: 'Next attempt',
       colError: 'Error',
-      deliveryStates: { pending: 'pending', delivered: 'filed', failed: 'error', paused: 'paused' },
       retry: 'Try again',
       retryAll: 'Retry all errors',
       retried: 'Will be retried',
@@ -337,36 +338,7 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       disableMsg: 'Disable capture? The QR code on all posters stops working.',
       disabled: 'Capture disabled.',
       printBtn: 'Poster as PDF (A4)',
-      posterHead: 'Record incident',
-      posterStep1: 'Scan the QR code with your phone camera',
-      posterStep2: 'If asked: tap your incident',
-      posterStep3: 'Tap your own name – a tick means present',
-      posterHint: 'No login, no app. Everything saves instantly.',
-      posterFoot: 'Materials, times and the summary are added by incident command.',
       failed: 'Action failed',
-      sheetHead: 'Incident capture sheet',
-      sheetIncident: 'Incident',
-      sheetAdresse: 'Address / object',
-      sheetEigentuemer: 'Owner / responsible party',
-      sheetGerettete: 'Rescued',
-      sheetZeiten: 'Alarm / turnout times',
-      sheetPartner: 'Partner organisations',
-      sheetPartnerOther: 'Other',
-      sheetRueckmeldung: 'Report back to dispatch',
-      sheetZeit: 'Time',
-      sheetDate: 'Date',
-      sheetAlarm: 'Alarmed',
-      sheetEnde: 'Incident end',
-      sheetKontakt: 'Contact person',
-      sheetKontaktTelefon: 'Phone',
-      sheetSignatures: 'Signatures',
-      sheetOrtDatum: 'Place, date',
-      sheetName: 'Name',
-      sheetEl: 'Incident commander',
-      sheetKdt: 'Commander',
-      sheetPersonen: 'Personnel / attendance',
-      sheetMaterial: 'Material',
-      sheetNotizen: 'Brief report / work carried out',
       hint: 'The link covers ongoing and not-yet-reported incidents; reported ones disappear after a few hours (default 12 h, alarms.captureWindowHours). No access to the map, administration, or archived incidents.',
       linkWarn: 'This link is the poster key: whoever holds it can record. After sending it out (test, training) rotate the token and print a fresh poster.',
     },
@@ -943,9 +915,6 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       displayName: 'Display name',
       displayNamePlaceholder: 'e.g. Muster Felix',
       role: 'Role',
-      roleViewer: 'Viewer',
-      roleEditor: 'Editor',
-      roleEl: 'Incident commander',
       elViewDefault: 'Command view',
       elViewDefaultHint: 'tactics locked, log & details live – on every device of this login',
       colorLabel: 'Colour',

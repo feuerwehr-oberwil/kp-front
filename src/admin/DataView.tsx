@@ -16,7 +16,7 @@ import type {
 } from '../lib/incidents'
 import type { VehiclePosition } from '../types'
 import { providerLabel } from '../lib/deploymentConfig'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { Card, Offer, StatusBadge, Table, EmptyState, ResultChip, fmtDate, fmtRelTime } from './ui'

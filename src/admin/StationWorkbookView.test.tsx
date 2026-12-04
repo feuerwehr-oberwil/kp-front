@@ -34,7 +34,7 @@ vi.mock('../lib/download', () => ({ downloadBlob }))
 import { StationWorkbookView } from './StationWorkbookView'
 import { ConfigProvider } from './ConfigContext'
 import { IdentitySection } from './ConfigSections'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.workbook
 const Cc = appConfig.copy.admin.common2

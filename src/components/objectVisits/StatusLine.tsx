@@ -104,7 +104,7 @@ export function StatusLine({ status, rec, canSend, onSendNow }: {
                 ? <p>{C.statusNoFiling}</p>
                 : delivery.rows.map((d) => (
                   <p key={d.destination}>
-                    {fillTemplate(C.statusFilingRow, { destination: destinationLabel(d.destination, getDeploymentConfig().objectVisits?.destinations, () => C.destinationSharePoint), state: appConfig.copy.admin.objectVisits.deliveryStates[d.state] ?? d.state })}
+                    {fillTemplate(C.statusFilingRow, { destination: destinationLabel(d.destination, getDeploymentConfig().objectVisits?.destinations, () => C.destinationSharePoint), state: C.deliveryStates[d.state] ?? d.state })}
                     {d.error ? ` · ${d.error}` : ''}
                   </p>
                 ))}

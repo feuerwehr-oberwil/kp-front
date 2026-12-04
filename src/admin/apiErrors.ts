@@ -1,5 +1,5 @@
 import { ApiError } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 
 // What the Verwaltung shows for a request that failed: the server's German message, the

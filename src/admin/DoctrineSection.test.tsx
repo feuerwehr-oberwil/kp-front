@@ -30,7 +30,7 @@ vi.mock('../lib/api', () => ({ apiGet, apiPut, ApiError }))
 
 import { ConfigProvider } from './ConfigContext'
 import { DoctrineSection } from './ConfigSections'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { expectAccepted } from './configSchema.test-utils'
 
 const N = appConfig.copy.admin.numbers

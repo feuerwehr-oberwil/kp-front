@@ -3,7 +3,8 @@ import { useAuth } from '../lib/auth'
 import { AdminShell } from './AdminShell'
 import { AdminUnlock } from './AdminUnlock'
 import { adminLogout, getAdminSession } from './adminAuth'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
+import { loadAdminCopy } from '../config/copy/admin'
 import { Splash } from '../components/Splash'
 import './admin.css'
 
@@ -18,18 +19,16 @@ export default function AdminApp() {
   const { logout } = useAuth()
   const [gate, setGate] = useState<AdminGate>('probing')
 
-  useEffect(() => {
-    document.title = `KP Front — ${appConfig.copy.admin.shell.verwaltung}`
-  }, [])
-
+  // The admin texts (config/copy/admin.ts) load with the session probe, behind the same Splash:
+  // nothing below renders before they are in the station's language.
   useEffect(() => {
     let alive = true
-    getAdminSession()
-      .then((s) => {
+    void Promise.all([getAdminSession().catch(() => null), loadAdminCopy()])
+      .then(([s]) => {
+        document.title = `KP Front — ${appConfig.copy.admin.shell.verwaltung}`
         if (!alive) return
-        setGate(!s.configured ? 'disabled' : s.authenticated ? 'unlocked' : 'locked')
+        setGate(s === null ? 'locked' : !s.configured ? 'disabled' : s.authenticated ? 'unlocked' : 'locked')
       })
-      .catch(() => { if (alive) setGate('locked') })
     return () => { alive = false }
   }, [])
 

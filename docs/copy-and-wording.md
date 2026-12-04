@@ -33,6 +33,14 @@ AGENTS.md on 2026-10-08 (the wording) and 2026-10-18 (the mechanics), wording un
   fields, intake `kategorien` mirrors the backend) – leave these untranslated
   (German fallback). The document language follows the displayed catalogue, including a fallback
   to German when a requested overlay cannot load.
+- **The /admin texts are not in `Copy`.** `copy.admin.*` (`de/admin.ts` and its overlays) is a
+  part of its own (`copy/admin.ts`), so the field app's start files and precache never carry
+  it. A file in `src/admin/` that reads `copy.admin` imports `appConfig` from
+  `src/admin/adminAppConfig.ts` (the same config, `copy` = field catalogue + admin part); `AdminApp`
+  awaits `loadAdminCopy()` behind its Splash, in the language the field catalogue shows. A text
+  the field app shows too belongs in a field surface module, even when /admin uses it as well
+  (`roles`, `objectVisits.deliveryStates`, `capturePdf`); `copy/admin.test.ts` fails when
+  anything the field app loads reaches an admin copy module.
 - Help text is per device (`lib/helpDevice`).
 
 ## Removing is «Entfernen», «gelöscht» is a Feuer

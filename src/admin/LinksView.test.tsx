@@ -40,7 +40,7 @@ const { apiGet, apiPost, apiDelete } = vi.hoisted(() => ({
 vi.mock('../lib/api', () => ({ apiGet, apiPost, apiDelete }))
 
 import { LinksView } from './LinksView'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const E = appConfig.copy.admin.erfassung
 const I = appConfig.copy.admin.einsatzlink

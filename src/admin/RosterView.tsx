@@ -16,7 +16,7 @@ import {
   type RosterImportResult,
   type RosterRankDecision,
 } from './rosterApi'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { SearchField } from '../components/SearchField'
 import { searchQuery, matchesAnyQuery } from '../lib/search'
 import { fillTemplate } from '../lib/format'

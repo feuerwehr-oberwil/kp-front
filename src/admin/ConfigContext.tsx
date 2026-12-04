@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { apiGet, apiPut, ApiError } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { Sheet } from '../lib/overlays'
 import { EmptyState } from './ui'
 import { apiErrorText, describeApiError, rejectedFieldLabel } from './apiErrors'
