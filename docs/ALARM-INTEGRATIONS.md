@@ -223,7 +223,9 @@ delaying intake. **Switch on `event`:** a receiver that acts on everything it is
 its host: the last delivery's result (sent, or the HTTP status / error type after the last
 retry), its event and its time. A delivery the server could not finish – a deploy restarted it
 mid-retry – records nothing, so the row keeps the previous result with its older time. The log
-names a receiver by host only, never by URL.
+names a receiver by host only, never by URL. An address the server cannot read is skipped (the
+other receivers still get the event) and shows as a failed row «Empfänger ‹n›», by its place in
+the list.
 
 ### `incident.created`
 

@@ -454,12 +454,19 @@ async def test_result_writes_never_hold_more_than_two_sessions(patch_httpx_clien
     assert sessions["most"] == 2
 
 
-async def test_an_unreadable_receiver_url_is_logged_by_position_only(db_session, caplog):
-    """Delivery as on main: one URL `urlsplit` refuses queues nothing. The log never quotes it."""
-    await _set_webhooks(db_session, ["https://ok.example.org/a", "http://s3cr3t\uff03@host/x"])
+async def test_an_unreadable_receiver_url_is_skipped_and_logged_by_position_only(
+    db_session, caplog, capture_deliveries
+):
+    """One URL `urlsplit` refuses must not silence the others. The log never quotes it."""
+    ok = "https://ok.example.org/a"
+    await _set_webhooks(db_session, [ok, "http://s3cr3t\uff03@host/x"])
     inc = Incident(title="Brand", source="manual", status="offen", started_at=datetime.now(UTC))
+    db_session.add(inc)
     with caplog.at_level(logging.WARNING, logger="app.webhooks"):
         queued = await webhooks.notify_incident_created(db_session, inc)
-    assert queued == 0
+        await db_session.commit()  # delivery starts only after COMMIT
+        await asyncio.sleep(0)
+    assert queued == 1
+    assert [url for url, _ in capture_deliveries] == [ok]
     assert "receiver 2 has an unreadable URL" in caplog.text
     assert "s3cr3t" not in caplog.text

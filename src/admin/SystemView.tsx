@@ -80,6 +80,8 @@ interface SystemConnector {
   lastSuccess?: string | null
   lastError?: string | null
   counts?: SystemConnectorCounts | null
+  /** outbound webhook with an unreadable address: its 1-based place in `alarms.webhooks` */
+  position?: number
 }
 interface SystemResponse {
   version: SystemVersion | null
@@ -140,6 +142,9 @@ const pollsFor = (id: string): boolean => id in STALE_AFTER_MS
  *  host, the health fields its last ENDED delivery. No staleness window – a quiet station sends
  *  nothing for weeks, and that is not a fault. */
 const OUTBOUND_WEBHOOK = 'outbound_webhook'
+/** A receiver whose address cannot be read: never delivered to, so always failed, and named by
+ *  its place in the list rather than by any part of its text. */
+const UNREADABLE_WEBHOOK = 'outbound_webhook_unreadable'
 
 /** What one polling connector's health READS as. Red = broken (the last attempt failed), amber =
  *  warning (it worked, but too long ago), grey = configured and not yet heard from. */
@@ -902,6 +907,7 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
                       ))}
                       {(state.data.connectors ?? []).map((conn, index) => {
                         const webhook = conn.id === OUTBOUND_WEBHOOK
+                        const unreadable = conn.id === UNREADABLE_WEBHOOK
                         const label = ({
                           divera_alarms: C.connDiveraAlarms,
                           traccar: C.connTraccar,
@@ -915,7 +921,9 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
                           push: C.connPush,
                           stt: C.connStt,
                         } as Record<string, string>)[conn.id]
-                          ?? (webhook ? fillTemplate(C.connOutboundWebhook, { host: conn.detail ?? '' }) : conn.id)
+                          ?? (webhook ? fillTemplate(C.connOutboundWebhook, { host: conn.detail ?? '' })
+                            : unreadable ? fillTemplate(C.connOutboundWebhook, { host: fillTemplate(C.connReceiverN, { n: conn.position ?? '' }) })
+                            : conn.id)
                         // The polling rows are judged on their own health (last success + the
                         // per-connector staleness window), the webhook receivers on their last
                         // delivery; everything else still reads off the configured/state pair the
@@ -927,6 +935,8 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
                         const held = Boolean(snapshot?.held)
                         const health = held
                           ? { tone: 'warn' as const, state: C.snapHeld }
+                          : unreadable
+                          ? { tone: 'err' as const, state: C.connOffline }
                           : pollsFor(conn.id) || webhook
                           ? connectorHealth(conn, Date.now())
                           : {
@@ -941,7 +951,7 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
                         // somewhere to finish, so it is a link, not a sentence.
                         const leavers = conn.counts?.staleOutstanding ?? 0
                         return (
-                          <tr key={webhook ? `${conn.id}:${index}` : conn.id}>
+                          <tr key={webhook || unreadable ? `${conn.id}:${index}` : conn.id}>
                             <td><span className="adm-ref-title">{label}</span></td>
                             <td>{conn.direction === 'in' ? C.directionIn : C.directionOut}</td>
                             <td>
@@ -951,9 +961,11 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
                                   {fillTemplate(C.connLastSeen, { time: fmtClock(new Date(conn.detail)) })}
                                 </p>
                               )}
+                              {unreadable && <p className="adm-card-cap">{C.connUnreadableAddress}</p>}
                               {webhook && conn.lastAttempt && (
                                 <p className="adm-card-cap">
-                                  {fillTemplate(C.connLastDelivery, {
+                                  {/* a failed one was a try, not a delivery */}
+                                  {fillTemplate(conn.lastError ? C.connLastTry : C.connLastDelivery, {
                                     time: fmtRelTime(conn.lastAttempt),
                                     event: conn.counts?.event ?? '',
                                   })}

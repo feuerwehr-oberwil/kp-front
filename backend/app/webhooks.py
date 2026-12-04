@@ -186,10 +186,11 @@ async def _notify(db: AsyncSession, build_payload: Callable[[str | None], dict])
             try:
                 scheme = urlsplit(url).scheme
             except ValueError:
-                # One unreadable URL stops this event for every receiver, as it always has. Named
-                # by position only, with no exception text: the parse error can quote the URL.
-                logger.error("Scheduling incident webhooks failed: receiver %d has an unreadable URL", position)
-                return 0
+                # Skipped: the other receivers still get the event, and the System card shows
+                # this one as failed (api/system · _webhook_receivers). Named by position only,
+                # with no exception text: the parse error can quote the URL.
+                logger.error("Incident webhook receiver %d has an unreadable URL, skipped", position)
+                continue
             if scheme in ("http", "https"):
                 urls.append(url)
         if not urls:

@@ -1871,6 +1871,9 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       offlineCacheCaption: 'Manutenzione locale: svuota solo la cache offline su QUESTO dispositivo. Al prossimo caricamento i file vengono recuperati di nuovo. Accesso e server restano intatti.',
       connOutboundWebhook: 'Webhook di allarme a {host}',
       connLastDelivery: 'Ultimo invio: {time} ({event})',
+      connReceiverN: 'destinatario {n}',
+      connUnreadableAddress: 'Indirizzo illeggibile – questo destinatario non riceve nulla',
+      connLastTry: 'Ultimo tentativo: {time} ({event})',
     },
 
     unlock: {

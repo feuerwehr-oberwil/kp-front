@@ -2254,6 +2254,11 @@ export const adminCopy = {
       // dem Host – die URL kann das Token des Empfängers tragen.
       connOutboundWebhook: 'Alarm-Webhook an {host}',
       connLastDelivery: 'Letzter Versand: {time} ({event})',
+      // Eine Adresse, die sich nicht lesen lässt: sie bekommt nichts und wird nach ihrer Stelle in der
+      // Liste benannt, nie nach ihrem Text. Ein fehlgeschlagener Versand ist ein Versuch.
+      connReceiverN: 'Empfänger {n}',
+      connUnreadableAddress: 'Adresse nicht lesbar – dieser Empfänger bekommt nichts',
+      connLastTry: 'Letzter Versuch: {time} ({event})',
     },
     // Error reports going outside. Default: off. The tone here is deliberately sober – the
     // installation belongs to the Feuerwehr, we ask, we don't merely inform.

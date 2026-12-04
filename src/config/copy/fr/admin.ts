@@ -1870,6 +1870,9 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       offlineCacheCaption: 'Maintenance locale : vide uniquement le cache hors ligne sur CET appareil. Au prochain chargement, les fichiers sont récupérés à nouveau. La connexion et le serveur restent intacts.',
       connOutboundWebhook: 'Webhook d’alarme vers {host}',
       connLastDelivery: 'Dernier envoi : {time} ({event})',
+      connReceiverN: 'destinataire {n}',
+      connUnreadableAddress: 'Adresse illisible – ce destinataire ne reçoit rien',
+      connLastTry: 'Dernière tentative : {time} ({event})',
     },
 
     unlock: {

@@ -169,12 +169,16 @@ def _polling_connector(cid: str, *, configured: bool, health: dict) -> dict:
 
 
 async def _webhook_receivers(db: AsyncSession) -> list[dict]:
-    """One row per outbound webhook receiver (`alarms.webhooks`), with the last delivery result
-    app/webhooks.py recorded for it. No webhooks configured → no rows.
+    """One row per outbound webhook receiver (`alarms.webhooks`), in config order, with the last
+    delivery result app/webhooks.py recorded for it. No webhooks configured → no rows.
 
     ⚠️ `detail` is the receiver's HOST, never the URL: a webhook URL may carry its token. `state`
     follows the last ENDED delivery only — a process that died mid-retry left the previous result,
     and `lastAttempt` says how old it is.
+
+    An address `urlsplit` refuses is never delivered to (`webhooks._notify` skips it), so it gets
+    its own `outbound_webhook_unreadable` row: failed, named by its 1-based `position` in the
+    list, and independent of any stored result.
     """
     from urllib.parse import urlsplit
 
@@ -182,21 +186,32 @@ async def _webhook_receivers(db: AsyncSession) -> list[dict]:
     from ..alarms import get_alarms_config
     from ..webhooks import receiver_host, receiver_state_name
 
-    def delivered(url: str) -> bool:
-        # The `webhooks._notify` filter (http(s) only), but a URL `urlsplit` refuses is skipped
-        # rather than raised: it would take the whole connector section down, and its error text
-        # can quote the URL.
+    # The `webhooks._notify` filter: http(s) only; None for an address `urlsplit` refuses.
+    entries: list[tuple[int, str | None]] = []
+    for position, address in enumerate((await get_alarms_config(db)).webhooks, start=1):
         try:
-            return urlsplit(url).scheme in ("http", "https")
+            if urlsplit(address).scheme in ("http", "https"):
+                entries.append((position, address))
         except ValueError:
-            return False
-
-    urls = [u for u in (await get_alarms_config(db)).webhooks if delivered(u)]
-    if not urls:
+            entries.append((position, None))
+    if not entries:
         return []
-    health = await connector_state.states(db, tuple(receiver_state_name(u) for u in urls))
-    rows = []
-    for url in urls:
+    health = await connector_state.states(db, tuple(receiver_state_name(u) for _, u in entries if u is not None))
+    rows: list[dict] = []
+    for position, url in entries:
+        if url is None:
+            rows.append(
+                {
+                    "id": "outbound_webhook_unreadable",
+                    "direction": "out",
+                    "configured": True,
+                    "state": "offline",
+                    "detail": None,
+                    "position": position,
+                    **_NO_HEALTH,
+                }
+            )
+            continue
         last = health[receiver_state_name(url)]
         state = "offline" if last["lastError"] else ("online" if last["lastSuccess"] else None)
         rows.append(

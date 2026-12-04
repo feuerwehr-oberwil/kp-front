@@ -539,8 +539,24 @@ describe('Verbindungen — a poll says when it last actually worked', () => {
     await screen.findByText(down)
     expect(tone(down)).toContain('err')
     expect(within(row(down)).getByText('HTTP 503')).toBeTruthy()
-    expect(within(row(down)).getByText(/5 min.*incident\.created/)).toBeTruthy()
+    // a failed one was a try, not a delivery
+    expect(within(row(down)).getByText(/5 min.*incident\.created/).textContent).toBe(
+      fillTemplate(C.connLastTry, { time: 'vor 5 min', event: 'incident.created' }))
     expect(tone(up)).toContain('on')
+    expect(within(row(up)).getByText(/5 min.*incident\.created/).textContent).toBe(
+      fillTemplate(C.connLastDelivery, { time: 'vor 5 min', event: 'incident.created' }))
+  })
+
+  it('shows a receiver whose address cannot be read as failed, by its place in the list', async () => {
+    serve(NO_SHAREPOINT, withConnectors([
+      poll({ id: 'outbound_webhook_unreadable', direction: 'out', state: 'offline', position: 2 }),
+    ]))
+    render(<SystemView />)
+
+    const label = fillTemplate(C.connOutboundWebhook, { host: fillTemplate(C.connReceiverN, { n: 2 }) })
+    await screen.findByText(label)
+    expect(tone(label)).toContain('err')
+    expect(within(row(label)).getByText(C.connUnreadableAddress)).toBeTruthy()
   })
 
   it('offers the «safe» level’s outstanding leavers as a way to the Mannschaft', async () => {
