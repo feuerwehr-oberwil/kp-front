@@ -432,6 +432,195 @@ async def test_sweep_stays_silent_for_an_identity_only_demo(db_session, monkeypa
     assert await push_mod.check_and_push(db_session, NOW) == 0
 
 
+def _sweep_fixture(rnd, n: int) -> tuple[dict, list]:
+    """One random Einsatz for the selection proof below: Trupps in every phase, Wiedervorlagen with
+    their snoozes and Erledigt, malformed and non-object Verlauf rows, and pre-migration blob rows
+    that the Verlauf partly holds too."""
+    at = lambda m: f"2026-07-02T{13 + m // 60:02d}:{m % 60:02d}:00Z"  # noqa: E731
+    trupps = [
+        trupp(
+            f"t{i}",
+            rnd.choice([None, at(rnd.randrange(60, 70))]),
+            status=rnd.choice(["aktiv", "rueckzug", "raus", "angemeldet"]),
+            **rnd.choice(
+                [
+                    {},
+                    {"kind": "einfach"},
+                    {"lastPressureBar": rnd.choice([40, 90, 200]), "lastPressureTime": at(rnd.randrange(60, 70))},
+                    {"notfallAt": at(65), "removedAt": rnd.choice([None, at(66)])},
+                    {"exitTime": at(66)},
+                ]
+            ),
+        )
+        for i in range(rnd.randrange(4))
+    ]
+    rows: list = []
+    for i in range(rnd.randrange(12)):
+        rid = f"r{rnd.randrange(4)}"
+        rows.append(
+            rnd.choice(
+                [
+                    {"id": f"j{n}-{i}", "text": "Lage"},
+                    {
+                        "id": f"j{n}-{i}",
+                        "text": "WV",
+                        "reminder": {"op": "created", "id": rid, "dueAt": at(rnd.randrange(50, 80))},
+                    },
+                    {"id": f"j{n}-{i}", "reminder": {"op": "snoozed", "id": rid, "dueAt": at(rnd.randrange(50, 80))}},
+                    {"id": f"j{n}-{i}", "reminder": {"op": rnd.choice(["snoozed", "done"]), "id": rid}},
+                    {"id": f"j{n}-{i}", "reminder": rnd.choice([None, {}, "x", {"op": "created"}])},
+                    rnd.choice(["reminder", ["reminder"], 7]),
+                ]
+            )
+        )
+    # the pre-migration blob, newest first: some ids the Verlauf holds too (a plain row there hides it)
+    timeline = [
+        {
+            **rnd.choice([r for r in rows if isinstance(r, dict)] or [{}]),
+            "id": rnd.choice([f"j{n}-0", f"j{n}-1", f"b{n}-{i}"]),
+        }
+        | rnd.choice(
+            [{}, {"reminder": {}}, {"reminder": {"op": "created", "id": f"b{i}", "dueAt": at(rnd.randrange(50, 80))}}]
+        )
+        for i in range(rnd.choice([0, 0, 3]))
+    ]
+    workspace = rnd.choice(
+        [
+            {
+                "trupps": trupps,
+                "settings": rnd.choice([{}, {"contactIntervalMin": 2}]),
+                "timeline": timeline,
+                "objects": [1] * 50,
+            },
+            {"trupps": trupps},
+            {"trupps": None, "timeline": "x"},
+            ["trupps"],
+        ]
+    )
+    incident = {
+        "status": rnd.choice(["offen", "in_arbeit", "abgeschlossen"]),
+        "is_archived": rnd.random() < 0.15,
+        "is_exercise": rnd.random() < 0.15,
+        "closed_at": rnd.choice([None, datetime.fromisoformat(at(rnd.randrange(50, 80)))]),
+        "map_workspace_json": workspace,
+    }
+    return incident, rows
+
+
+async def test_the_sweep_selects_what_it_did_from_whole_rows(db_session, caplog):
+    """⚠️ The sweep reads slices, not the blob and the whole Verlauf (sweep 03.12.2026). It must find
+    the SAME due Trupps and Wiedervorlagen, with the same skipped-row warnings, as the whole-row read
+    it replaced – which the reference below keeps verbatim – over many random Einsätze and clocks."""
+    import random
+
+    from app.models import Incident, JournalEntry
+    from app.push import _reminder_rows, _sweep_incidents
+
+    rnd = random.Random(20261204)
+    for n in range(60):
+        fields, rows = _sweep_fixture(rnd, n)
+        inc = Incident(title=f"E{n}", source="manual", **fields)
+        db_session.add(inc)
+        await db_session.flush()
+        for seq, row in enumerate(rows, 1):
+            client_id = row["id"] if isinstance(row, dict) else f"x{n}-{seq}"
+            db_session.add(JournalEntry(incident_id=inc.id, client_id=client_id, seq=seq, row_json=row))
+    await db_session.commit()
+
+    async def whole_rows() -> dict:
+        """The sweep's read before the slices, verbatim: the whole Incident and every Verlauf row."""
+        out = {}
+        found = await db_session.execute(
+            select(Incident).where(Incident.is_archived.is_(False), Incident.is_exercise.is_(False))
+        )
+        for inc in found.scalars():
+            ws = inc.map_workspace_json
+            ws = ws if isinstance(ws, dict) else {}
+            rows = [
+                r.row_json
+                for r in (
+                    await db_session.execute(
+                        select(JournalEntry).where(JournalEntry.incident_id == inc.id).order_by(JournalEntry.seq.asc())
+                    )
+                ).scalars()
+            ]
+            legacy = ws.get("timeline")
+            legacy = list(reversed(legacy)) if isinstance(legacy, list) else []
+            rows = [r for r in rows if isinstance(r, dict)]
+            seen = {r.get("id") for r in rows if isinstance(r.get("id"), str)}
+            rows.extend(
+                r for r in legacy if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"] not in seen
+            )
+            out[inc.id] = (inc.is_open, inc.closed_at.isoformat() if inc.closed_at else None, ws, rows)
+        return out
+
+    def due(found: dict, now: float) -> dict:
+        return {
+            inc_id: (due_trupps(ws, {}, now) if is_open else [], due_reminders(rows, now, closed_at))
+            for inc_id, (is_open, closed_at, ws, rows) in found.items()
+        }
+
+    old = await whole_rows()
+    new = {
+        i.id: (
+            i.is_open,
+            i.closed_at.isoformat() if i.closed_at else None,
+            i.workspace,
+            await _reminder_rows(db_session, i),
+        )
+        for i in await _sweep_incidents(db_session)
+    }
+    assert new.keys() == old.keys() and len(new) > 20
+    for now in (ms(f"2026-07-02T{h}:00+00:00") for h in ("13:55", "14:05", "14:10", "14:30", "15:00")):
+        caplog.clear()
+        expected = due(old, now)
+        old_warnings = caplog.messages[:]
+        caplog.clear()
+        assert due(new, now) == expected
+        assert sorted(caplog.messages) == sorted(old_warnings)
+    # the fixtures reach every branch the comparison is about
+    assert any(t for t, _ in expected.values()) and any(r for _, r in expected.values()) and old_warnings
+    assert any(len(rows) > len(i[3]) for rows, i in ((o[3], new[k]) for k, o in old.items()))
+
+
+async def test_a_snooze_saved_during_the_atemschutz_push_counts(db_session, monkeypatch):
+    """The Verlauf is read after the Einsatz's Atemschutz pushes, which can take up to their
+    deadline: a Wiedervorlage snoozed meanwhile is not pushed as due."""
+    import app.push as push_mod
+    from app.models import Incident, JournalEntry
+
+    push_mod._notified.clear()
+    inc = Incident(
+        title="Zimmerbrand",
+        source="manual",
+        status="offen",
+        is_archived=False,
+        map_workspace_json={"trupps": [trupp("a", "2026-07-02T14:03:00Z")]},
+    )
+    db_session.add(inc)
+    await db_session.flush()
+    created = {"op": "created", "id": "r1", "dueAt": "2026-07-02T14:05:00Z"}
+    db_session.add(
+        JournalEntry(
+            incident_id=inc.id, client_id="j1", seq=1, row_json={"id": "j1", "text": "WV", "reminder": created}
+        )
+    )
+    await db_session.commit()
+    tags: list[str] = []
+
+    async def fake_broadcast(db, **kw):
+        tags.append(kw["tag"])
+        if kw["tag"] == "atemschutz-a":
+            snoozed = {"op": "snoozed", "id": "r1", "dueAt": "2026-07-02T15:00:00Z"}
+            db.add(JournalEntry(incident_id=inc.id, client_id="j2", seq=2, row_json={"id": "j2", "reminder": snoozed}))
+            await db.flush()
+        return 1
+
+    monkeypatch.setattr(push_mod, "broadcast", fake_broadcast)
+    assert await push_mod.check_and_push(db_session, NOW) == 1
+    assert tags == ["atemschutz-a"]
+
+
 async def test_subscription_endpoints(client, editor, viewer, monkeypatch):
     # Registration resolves the endpoint host (app/api/push.py · resolve=True); answer for the
     # resolver so nothing leaves the machine. The host itself must be a known push service now
