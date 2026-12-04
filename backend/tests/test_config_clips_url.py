@@ -47,7 +47,8 @@ def test_anything_else_is_refused_in_german(value):
     assert "http(s)-Adresse" in str(e.value)
 
 
-def test_a_bad_stored_value_falls_back_to_the_default():
-    doc = load_stored_config({"identity": {"appName": "Feuerwehr Steintal", "clipsUrl": "kaputt"}})
+@pytest.mark.parametrize("bad", ["kaputt", False, 42])
+def test_a_bad_stored_value_falls_back_to_the_default(bad):
+    doc = load_stored_config({"identity": {"appName": "Feuerwehr Steintal", "clipsUrl": bad}})
     assert doc.identity.clipsUrl is None
     assert doc.identity.appName == "Feuerwehr Steintal"

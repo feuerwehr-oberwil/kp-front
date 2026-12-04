@@ -1573,15 +1573,14 @@ class IdentityConfig(BaseModel):
         `accentColor`, so an old row cannot lock a station out of /admin."""
         if v is None:
             return None
-        if not isinstance(v, str):
-            raise ValueError(_CLIPS_URL_ERROR)
-        text = v.strip()
-        if not text or text.lower() == "off":
-            return "off"
-        if _is_http_url(text):
-            return text
+        if isinstance(v, str):
+            text = v.strip()
+            if not text or text.lower() == "off":
+                return "off"
+            if _is_http_url(text):
+                return text
         if (info.context or {}).get("stored"):
-            logger.warning("identity.clipsUrl %r is not an http(s) URL – serving it unset", text)
+            logger.warning("identity.clipsUrl %r is not an http(s) URL – serving it unset", v)
             return None
         raise ValueError(_CLIPS_URL_ERROR)
 
