@@ -38,13 +38,20 @@ class SelectiveGZipMiddleware:
             return
 
         async def app_skipping_compressed(scope: Scope, receive: Receive, gzip_send: Send) -> None:
-            # The response start decides once where every message of this response goes.
+            # The response start decides once where every message of this response goes. A skipped
+            # start waits for the first body, as in the gzip responder: a file that fails to open
+            # after its start still ends as a 500, not as an empty 200.
             target = gzip_send
+            held_start: Message | None = None
 
             async def route(message: Message) -> None:
-                nonlocal target
+                nonlocal target, held_start
                 if message["type"] == "http.response.start" and _is_already_compressed(message):
-                    target = send
+                    target, held_start = send, message
+                    return
+                if held_start is not None:
+                    await send(held_start)
+                    held_start = None
                 await target(message)
 
             await self.app(scope, receive, route)

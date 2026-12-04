@@ -10,7 +10,7 @@ import httpx
 import pytest
 from starlette.applications import Starlette
 from starlette.responses import FileResponse, Response, StreamingResponse
-from starlette.routing import Route
+from starlette.routing import Mount, Route
 
 from app.gzip_response import SelectiveGZipMiddleware
 
@@ -100,3 +100,17 @@ async def test_files_ranges_and_streams_encode_as_before(
     assert (r.headers.get("content-encoding"), r.headers.get("vary")) == (encoding, vary)
     if encoding is None:
         assert r.headers["content-length"] == str(len(body))
+
+
+async def test_a_pdf_that_fails_after_its_start_still_ends_as_500():
+    async def broken_plan(_scope, _receive, send) -> None:
+        # FileResponse sends its start, then opens the file – which is gone.
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"application/pdf")]})
+        raise FileNotFoundError("plan.pdf")
+
+    app = Starlette(routes=[Mount("/plan", broken_plan)])
+    app.add_middleware(SelectiveGZipMiddleware, minimum_size=1024)
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.get("/plan/", headers={"Accept-Encoding": "gzip"})
+    assert r.status_code == 500
