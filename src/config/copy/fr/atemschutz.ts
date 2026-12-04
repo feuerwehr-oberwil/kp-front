@@ -151,7 +151,6 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     outForPlain: 'Sans mission depuis', // ⚠️ app only — see de/atemschutz.ts · outForPlain
     // the Trupp card foot's one word (de/atemschutz.ts · footInside)
     footInside: 'dedans',
-    currentPressure: 'Pression',
     lowestPressure: 'Le plus bas',
     edit: 'Modifier',
     verlauf: 'Journal',

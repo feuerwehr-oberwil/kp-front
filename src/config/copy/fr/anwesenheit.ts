@@ -16,8 +16,6 @@ export const anwesenheitCopy: Localizable<Pick<Copy, Keys>> = {
     searchPlaceholder: 'Rechercher …',
     ortScene: 'Sur place',
     ortStation: 'Caserne',
-    ortToScene: 'Envoyer {name} sur place',
-    ortToStation: 'Placer {name} à la caserne',
     logOrtScene: '{name} sur place',
     logOrtStation: '{name} à la caserne',
     summaryOrt: '{scene} sur place · {station} caserne',
