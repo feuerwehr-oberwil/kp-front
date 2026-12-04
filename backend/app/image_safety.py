@@ -9,7 +9,8 @@ Rapport, Objektbesuch report) go through this module:
 · `upright_thumbnail` – the decode. A JPEG decodes at reduced scale (`draft`, 1/2 … 1/8) BEFORE
   anything else, and the EXIF orientation is applied to the small result, so a huge camera JPEG
   costs a few MB. Raises `TooManyPixelsError` above the limit for the picture's format.
-· `header` – format and size without a decode, for a caller with its own decode (the Rapport).
+· `header` – format and size without a decode, for a caller with its own decode (the Rapport);
+  `fits` – the same as a yes/no against a caller's own limit (map tiles in app/kroki.py).
 
 The limits, per kind of picture (`pixel_limit`), each bounding one decode to a few hundred MB:
 
@@ -24,8 +25,10 @@ The limits, per kind of picture (`pixel_limit`), each bounding one decode to a f
   re-encodes every photo to a 2200 px JPEG before the upload (src/lib/imagePrep.ts).
 
 Pillow's own guard (`Image.MAX_IMAGE_PIXELS`) is set ONCE, here, to the JPEG limit: Pillow raises
-`DecompressionBombError` at twice it on any `Image.open` in the process, a backstop for decode sites
-that do not come through here (map tiles, radar, own renders – none of them takes an upload).
+`DecompressionBombError` at twice it on any `Image.open` in the process. That is looser than
+Pillow's default, so every decode of OUTSIDE bytes goes through this module with a limit of its
+own (uploads here, downloaded map tiles in app/kroki.py); the other decode sites read pictures
+this server rendered itself.
 """
 
 import contextlib
@@ -129,6 +132,14 @@ def within_limits(path: str | Path) -> bool:
     except Exception:  # noqa: BLE001 – unreadable is not «too large»; see above
         return True
     return True
+
+
+def fits(data: bytes, max_pixels: int) -> bool:
+    """True when `data` is a picture Pillow can read whose header names at most `max_pixels` –
+    the check for a decode site that expects small pictures from outside (a map tile). Unreadable
+    is False: such a site drops what it cannot decode anyway."""
+    head = header(data)
+    return head is not None and head[1] * head[2] <= max_pixels
 
 
 def header(data: bytes) -> tuple[str, int, int] | None:

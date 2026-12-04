@@ -182,6 +182,22 @@ def test_render_base_uses_configured_source_max_zoom():
     assert all("/20/" in url for url in client.urls)
 
 
+def test_a_downloaded_tile_larger_than_a_tile_is_left_blank_without_a_decode():
+    """Pillow's own guard is set far above a tile's size (app/image_safety), so a provider tile
+    is checked against a tile's size from its header – and dropped like a corrupt tile."""
+    from tests.image_fixtures import blank_png
+
+    class Client:
+        def get(self, url: str):
+            import httpx
+
+            return httpx.Response(200, content=blank_png(13000, 13000), request=httpx.Request("GET", url))
+
+    view = kk.center_view((7.55, 47.51), 17, 256, 256)
+    img = kk.render_base(view, "https://tiles/{z}/{x}/{y}.png", client=Client())
+    assert img.getcolors() == [(256 * 256, (0xE8, 0xEC, 0xEF))]  # the neutral background, no black tile
+
+
 def test_render_plan_page_with_annotations():
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=landscape(A4))
