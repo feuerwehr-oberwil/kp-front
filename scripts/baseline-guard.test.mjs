@@ -43,6 +43,7 @@ describe('baseline guard', () => {
     // a floor loosens downwards, and a removed floor is no floor
     expect(loosened('scripts/coverage-floor.json', floor(74), floor(73.9))).toEqual(['floor › statements: 74 → 73.9'])
     expect(loosened('scripts/coverage-floor.json', floor(74), { floor: { lines: 78 } })).toEqual(['floor › statements: 74 → –'])
+    expect(loosened('scripts/mutation-floor.json', { floor: { 'src/lib/a.ts': 61 } }, { floor: { 'src/lib/a.ts': 60 } })).toEqual(['floor › src/lib/a.ts: 61 → 60'])
     // a new count is a raise from 0, a removed one is a drop to 0
     expect(loosened('src/styles/styleDebt.baseline.json', {}, { 'src/a.css': { spacing: 1 } })).toEqual(['src/a.css › spacing: 0 → 1'])
     expect(loosened('src/styles/styleDebt.baseline.json', { 'src/a.css': { spacing: 1 } }, {})).toEqual([])

@@ -134,6 +134,7 @@ export const BASELINES = {
   'src/styles/styleDebt.baseline.json': byLimits(leavesOf(COUNT)),
   'scripts/bundle-baseline.json': byLimits(bundleLimits, { removed: 'ok' }),
   'scripts/coverage-floor.json': byLimits(leavesOf(FLOOR, (p) => p[0] === 'floor')),
+  'scripts/mutation-floor.json': byLimits(leavesOf(FLOOR, (p) => p[0] === 'floor')),
   '.jscpd.json': byLimits(jscpdLimits),
   'backend/.jscpd.json': byLimits(jscpdLimits),
   'e2e/perf/baseline.json': perfLoosened,
