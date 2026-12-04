@@ -187,3 +187,16 @@ async def test_the_cache_drops_the_oldest_crop_past_its_cap(client, viewer, admi
     await client.get("/api/reference/geo:hydrant", params={"bbox": BOXES[2]})  # cut again
     assert len(cuts) == 3
     assert reference_mod._crop_cache.size <= one_crop + 1
+
+
+async def test_a_crop_over_the_cap_leaves_the_kept_ones_alone(client, viewer, admin_login, cuts, monkeypatch):
+    await _upload(client, admin_login, viewer, "geo:hydrant", LAYERS["geo:hydrant"])
+    await client.get("/api/reference/geo:hydrant", params={"bbox": BOX})
+    small = reference_mod._crop_cache.size
+    monkeypatch.setattr(reference_mod._crop_cache, "max_bytes", small + 1)
+
+    big = await client.get("/api/reference/geo:hydrant", params={"bbox": BOXES[2]})  # all 100 points
+    assert big.status_code == 200
+    assert reference_mod._crop_cache.size == small
+    await client.get("/api/reference/geo:hydrant", params={"bbox": BOX})  # still kept
+    assert len(cuts) == 2

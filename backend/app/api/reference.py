@@ -191,6 +191,8 @@ class _CropCache:
         return hit
 
     def put(self, key: _CropKey, crop: tuple[bytes, int]) -> None:
+        if len(crop[0]) > self.max_bytes:
+            return  # would only flush every other crop and then itself
         self._entries[key] = crop
         self.size += len(crop[0])
         while self.size > self.max_bytes:
