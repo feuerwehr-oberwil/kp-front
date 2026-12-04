@@ -64,6 +64,12 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   a miss: every hydrate that writes back reads through `idbRead` and never writes over a slot it
   could not read. Client audit events carry a stable `client_id` through retries; a beacon does
   not acknowledge delivery.
+- **An offline device says «Offline», with or without work to send** (03.12.2026). The engine's
+  status is `offline` only when a save fails. With nothing to send, the Einsatz pill's chip and
+  the card's pill show «Offline» from the network state (`useOnline`, `lib/connectivity`) instead
+  of «✓ Synchronisiert» – the other devices' work no longer arrives. Only the display changes
+  (`IncidentSwitcher · shown`): `data-sync`, the pending grace and every other engine status stay
+  the engine's.
 - **A sent Verlauf row stays on display until a pull holds it** (27.11.2026). The server answers
   a POST with the rows it NEWLY took, so a retry after a lost answer (or the replay after a
   restart inside the acknowledgement gap) is answered «nothing new» and the row leaves the
