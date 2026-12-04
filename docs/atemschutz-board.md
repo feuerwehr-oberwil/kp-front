@@ -549,9 +549,10 @@ A replay («Wiedergabe») of a RUNNING Einsatz does not silence its alarm: the c
 while this device looks at the past. `AtemschutzAlarmHost` reads the live Trupps (`alarmTrupps`,
 never the replayed `effTrupps`) on the live clock, so the tone, the OS notification, the TopBar chip
 and the NavRail dot run as outside a replay. The Meldeleiste row says «Jetzt ·» before its title
-(`AtemschutzAlarmMeldungen · live`), stands on the replayed Trupps board too, and its «Zum Trupp»
-ends the replay first, then opens the live board on the Trupp (`WorkspaceMeldungen · toLiveTrupp`;
-the Notfall row and «Kein Sicherungstrupp bereit» the same). Its «nur lesend» is judged on the live
+(`AtemschutzAlarmMeldungen · live`; the Notfall row too), stands on the replayed Trupps board too,
+and its «Zum Trupp» ends the replay first, then opens the live board on the Trupp
+(`WorkspaceMeldungen · toLiveTrupp`; the Notfall row, «Kein Sicherungstrupp bereit» and the TopBar
+chip the same – the chip steps aside only on the LIVE board). Its «nur lesend» is judged on the live
 board (`canEndAzAlarm`). The replayed Karte and Plan draw their hose tags without the live alarm
 (`pictureAlarm`). The device writes no Verlauf row while it replays; a crossing it saw is written
 once the replay ends, if the alarm still runs in that turnus, and an alarm ended meanwhile is

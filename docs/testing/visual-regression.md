@@ -34,6 +34,8 @@ five hours in.
 | `symbol-editor-tablet` | 1180×820 | a selected symbol on the Karte with its editor open |
 | `karte-home-tablet` | 1180×820 | «Karte & Objekte», the home outside an Einsatz: bar, rails, three station objects |
 | `karte-home-phone` | 390×844 | the same home on a phone |
+| `alarm-replay-phone` | 390×844 | a replay of the running Einsatz ten minutes past SHOT: the live Atemschutz alarm row «Jetzt · …» over the replay (the scrubber, timed by the server, is blanked) |
+| `alarm-karte-phone-landscape` | 844×390 | the Karte on a phone held sideways with an overdue Trupp: the compact alarm row, «Zum Trupp» on the title's line |
 | `kiosk-tablet` | 1180×820 | the kiosk login (signed out) |
 | `login-phone` | 390×844 | the login roster on a phone, from a fixed roster: a long name that wraps, a role account without its repeated tag |
 
