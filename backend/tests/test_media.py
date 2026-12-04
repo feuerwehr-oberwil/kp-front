@@ -15,6 +15,7 @@ import pathlib
 import struct
 import time
 import uuid
+import zlib
 
 import pytest
 from PIL import Image, ImageChops, ImageOps, ImageStat
@@ -561,6 +562,28 @@ def test_the_thumbnail_has_mains_size_to_the_pixel(fmt, size, orientation, edge)
         on_main = ImageOps.exif_transpose(opened) or opened
         on_main.thumbnail((edge, edge))
         assert image_safety.upright_thumbnail(data, edge).size == on_main.size
+
+
+def test_a_png_turned_by_an_xmp_orientation_after_its_pixels_is_turned_as_on_main():
+    """A PNG may carry its metadata AFTER IDAT; main's exif_transpose found an XMP orientation
+    there, so the thumbnail must too."""
+    exif = Image.Exif()
+    exif[0x0110] = "cam"  # an eXIf chunk before IDAT, without an orientation
+    buf = io.BytesIO()
+    Image.new("RGB", (640, 425), (30, 60, 200)).save(buf, "PNG", exif=exif)
+    xmp = (
+        b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        b'<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="6"/></rdf:RDF></x:xmpmeta>'
+    )
+    body = b"iTXt" + b"XML:com.adobe.xmp\x00\x00\x00\x00\x00" + xmp
+    itxt = struct.pack(">I", len(body) - 4) + body + struct.pack(">I", zlib.crc32(body))
+    png = buf.getvalue()
+    data = png[:-12] + itxt + png[-12:]  # before IEND
+    with Image.open(io.BytesIO(data)) as opened:
+        on_main = ImageOps.exif_transpose(opened) or opened
+        on_main.thumbnail((media_mod.THUMB_EDGE, media_mod.THUMB_EDGE))
+    assert on_main.size == (212, 320)
+    assert image_safety.upright_thumbnail(data, media_mod.THUMB_EDGE).size == on_main.size
 
 
 async def test_a_render_that_does_not_finish_in_time_answers_503(client, editor, monkeypatch):

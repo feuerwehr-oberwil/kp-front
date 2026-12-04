@@ -209,6 +209,10 @@ def upright_thumbnail(source: str | bytes, edge: int) -> Image.Image:
             _precheck(raw)
             opened = stack.enter_context(Image.open(fh, formats=OPEN_FORMATS))
         _check(opened, raw)
+        if opened.format not in JPEG_FORMATS:
+            # decoded in full anyway; loading first reads the metadata a PNG may carry AFTER its
+            # pixels (an XMP orientation behind IDAT), as main's `exif_transpose` did
+            opened.load()
         turn = _TURN.get(opened.getexif().get(0x0112, 1))
         width, height = opened.size
         sideways = turn in (
