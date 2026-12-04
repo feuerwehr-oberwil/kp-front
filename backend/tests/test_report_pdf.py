@@ -664,6 +664,38 @@ async def test_a_picture_with_nothing_to_turn_is_handed_on_untouched():
     assert _exif_upright(b"not an image at all") == b"not an image at all"
 
 
+# ── Pixel limits (app/image_safety) ──────────────────────────────────────────────────────────
+# ReportLab decodes every picture it places in full, so nothing over the full-decode limit may
+# reach it: a crafted PNG is left out, a very large camera JPEG prints reduced.
+
+
+async def test_a_crafted_huge_png_is_left_out_of_the_rapport():
+    from app.report.styles import _fit_image
+    from tests.image_fixtures import blank_png
+
+    assert _fit_image(blank_png(13000, 13000), 300, 300) is None
+
+
+async def test_a_very_large_camera_jpeg_prints_reduced_and_upright():
+    from app.report.styles import _PRINT_EDGE, _bounded, _fit_image
+    from tests.image_fixtures import camera_jpeg
+
+    data = camera_jpeg(12000, 9000, 6)  # 108 MP sensor mode, held upright
+    with PILImage.open(io.BytesIO(_bounded(data) or b"")) as printed:
+        assert printed.size == (_PRINT_EDGE * 3 // 4, _PRINT_EDGE)
+    img = _fit_image(data, 300, 300)
+    assert img is not None
+    assert img.drawHeight > img.drawWidth
+
+
+async def test_a_50_megapixel_photo_reaches_the_rapport_as_it_is():
+    from app.report.styles import _bounded
+    from tests.image_fixtures import camera_jpeg
+
+    data = camera_jpeg(8160, 6144, 1)
+    assert _bounded(data) is data
+
+
 # ── The Atemschutz block's «Nicht eingesetzt» row ─────────────────────────────────────────────
 
 

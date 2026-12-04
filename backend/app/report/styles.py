@@ -30,6 +30,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from .. import image_safety
 from .labels import _TIME_STUB
 from .schema import SignatureStrokesIn
 
@@ -786,8 +787,32 @@ def _exif_upright(data: bytes) -> bytes:
         return data
 
 
+#: The long edge a picture over `image_safety.MAX_PIXELS` is printed at – well above the 2200 px
+#: the app uploads and above what 180 mm of paper shows.
+_PRINT_EDGE = 4096
+
+
+def _bounded(data: bytes) -> bytes | None:
+    """``data`` as it is, or – for a picture over the full-decode limit (app/image_safety) – a
+    JPEG reduced to `_PRINT_EDGE` and turned upright; None when even that is refused. ReportLab
+    decodes what it is given in full, so nothing over the limit may reach it."""
+    if not image_safety.needs_full_decode_limit(data):
+        return data
+    try:
+        im = image_safety.upright_thumbnail(data, _PRINT_EDGE)
+    except Exception:
+        logger.warning("report: a picture is over the pixel limit and is left out", exc_info=True)
+        return None
+    buf = io.BytesIO()
+    im.convert("RGB").save(buf, format="JPEG", quality=_UPRIGHT_QUALITY, optimize=True)
+    return buf.getvalue()
+
+
 def _fit_image(data: bytes | None, max_w: float, max_h: float) -> Image | None:
     if not data:
+        return None
+    data = _bounded(data)
+    if data is None:
         return None
     data = _exif_upright(data)
     try:

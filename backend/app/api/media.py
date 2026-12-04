@@ -20,14 +20,14 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
-from PIL import Image, ImageOps
+from PIL import Image
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
-from .. import audio, database, incident_archive, storage
+from .. import audio, database, image_safety, incident_archive, storage
 from ..auth.dependencies import CurrentEditor, CurrentRecordWriter, CurrentUser
 from ..auth.incident_link import link_session_incident
 from ..credentials import get as credential
@@ -88,6 +88,16 @@ _M4A_TYPES = {"audio/mp4", "audio/x-m4a", "audio/m4a"}
 # whole body into memory) and cap the size. Cap is a module constant so tests can shrink it.
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 _CHUNK = 1024 * 1024
+
+
+async def refuse_too_many_pixels(key: str) -> None:
+    """The pixel check of a stored photo upload (app/image_safety): over the limit, the blob is
+    deleted and the upload answers 413 – the refusal the clients already treat as permanent, like
+    the byte cap. The capture route calls this too."""
+    if await asyncio.to_thread(image_safety.within_limits, storage.local_path(key)):
+        return
+    storage.delete(key)
+    raise HTTPException(status_code=413, detail="Bild zu gross (zu viele Pixel)")
 
 
 def _looks_like_isobmff(head: bytes) -> bool:
@@ -203,6 +213,8 @@ async def upload_media(
             status_code=413,
             detail=f"Datei zu gross (Maximum {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)",
         ) from None
+    if kind == "photo":
+        await refuse_too_many_pixels(key)
 
     # The DB row exists only after a complete, size-checked write — an aborted upload leaves
     # neither a partial blob (put_astream cleans up) nor a dangling Media record.
@@ -352,8 +364,16 @@ async def get_media(
 # rendering is one PIL decode, the file is tiny, and the incident's own media directory keeps
 # everything belonging to that Einsatz together (a hard delete of the incident removes the
 # original, and an orphaned 20 kB derivative is harmless where a missing one is a broken row).
+#
+# ⚠️ The decode is bounded (app/image_safety): a picture over the pixel limit, or one Pillow cannot
+# read, gets a 404 – the chip then shows no picture – and NEVER the original, which is exactly the
+# full decode on a phone this route exists to prevent. Renders are single-flight per picture (ten
+# devices opening the Verlauf at once start one decode) and at most `_THUMB_RENDERS` at a time.
 THUMB_EDGE = 320
 _THUMB_QUALITY = 78
+_THUMB_RENDERS = 2
+_thumb_gate = asyncio.Semaphore(_THUMB_RENDERS)
+_thumb_jobs: dict[str, asyncio.Future[None]] = {}
 
 
 def _thumb_key(storage_key: str) -> str:
@@ -362,15 +382,29 @@ def _thumb_key(storage_key: str) -> str:
 
 def _render_thumb(source_path: str, dest_key: str) -> None:
     """Decode, downscale and store one thumbnail. Blocking — call it in a worker thread."""
-    with Image.open(source_path) as opened:
-        # EXIF orientation is applied here, not in CSS: the chip is square-cropped by the layout,
-        # and a sideways thumbnail next to an upright viewer reads as a different picture.
-        # (Its own name — exif_transpose returns a plain Image, not the ImageFile it was given.)
-        im = ImageOps.exif_transpose(opened) or opened
-        im.thumbnail((THUMB_EDGE, THUMB_EDGE))
-        buf = io.BytesIO()
-        im.convert("RGB").save(buf, format="JPEG", quality=_THUMB_QUALITY, optimize=True)
+    # EXIF orientation is applied (by upright_thumbnail), not left to CSS: the chip is square-cropped
+    # by the layout, and a sideways thumbnail next to an upright viewer reads as a different picture.
+    im = image_safety.upright_thumbnail(source_path, THUMB_EDGE)
+    buf = io.BytesIO()
+    im.convert("RGB").save(buf, format="JPEG", quality=_THUMB_QUALITY, optimize=True)
     storage.put_bytes(dest_key, buf.getvalue())
+
+
+async def _gated_render(source_path: str, dest_key: str) -> None:
+    async with _thumb_gate:
+        if not storage.exists(dest_key):  # a render that finished while this one queued
+            await asyncio.to_thread(_render_thumb, source_path, dest_key)
+
+
+async def _ensure_thumb(source_path: str, dest_key: str) -> None:
+    """Render the thumbnail once, however many requests ask for it at the same time. Shielded:
+    a client that goes away does not cancel the render the others wait on."""
+    job = _thumb_jobs.get(dest_key)
+    if job is None:
+        job = asyncio.ensure_future(_gated_render(source_path, dest_key))
+        _thumb_jobs[dest_key] = job
+        job.add_done_callback(lambda _j: _thumb_jobs.pop(dest_key, None))
+    await asyncio.shield(job)
 
 
 @router.get("/media/{media_id}/thumb")
@@ -381,7 +415,8 @@ async def get_media_thumb(
     db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
     """A small JPEG for list chips and map markers. Photos only — everything else is a 404, so a
-    caller can never make this route decode an arbitrary stored blob."""
+    caller can never make this route decode an arbitrary stored blob. A photo that cannot be
+    thumbnailed is a 404 too («Kein Vorschaubild»), never the original."""
     media = (await db.execute(select(Media).where(Media.id == media_id))).scalar_one_or_none()
     if media is None or media.kind != "photo" or not storage.exists(media.storage_key):
         raise HTTPException(status_code=404, detail="Medium nicht gefunden")
@@ -389,12 +424,11 @@ async def get_media_thumb(
     key = _thumb_key(media.storage_key)
     if not storage.exists(key):
         try:
-            await asyncio.to_thread(_render_thumb, storage.local_path(media.storage_key), key)
+            await _ensure_thumb(storage.local_path(media.storage_key), key)
         except (OSError, ValueError, Image.DecompressionBombError):
-            # An undecodable image (or one too large to open safely) must not cost the row its
-            # picture: fall back to the original, which is what every caller used to get.
-            logger.warning("thumbnail failed for media %s — serving the original", media_id, exc_info=True)
-            return FileResponse(storage.local_path(media.storage_key), media_type=media.content_type or None)
+            # too many pixels (image_safety.TooManyPixelsError is a ValueError) or undecodable
+            logger.warning("thumbnail failed for media %s — no thumbnail", media_id, exc_info=True)
+            raise HTTPException(status_code=404, detail="Kein Vorschaubild") from None
     return FileResponse(storage.local_path(key), media_type="image/jpeg")
 
 
