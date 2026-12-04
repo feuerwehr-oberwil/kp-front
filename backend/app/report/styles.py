@@ -787,16 +787,23 @@ def _exif_upright(data: bytes) -> bytes:
         return data
 
 
-#: The long edge a picture over `image_safety.MAX_PIXELS` is printed at – well above the 2200 px
-#: the app uploads and above what 180 mm of paper shows.
+#: The long edge a large picture is printed at – well above the 2200 px the app uploads and above
+#: what 180 mm of paper shows.
 _PRINT_EDGE = 4096
 
 
 def _bounded(data: bytes) -> bytes | None:
-    """``data`` as it is, or – for a picture over the full-decode limit (app/image_safety) – a
-    JPEG reduced to `_PRINT_EDGE` and turned upright; None when even that is refused. ReportLab
-    decodes what it is given in full, so nothing over the limit may reach it."""
-    if not image_safety.needs_full_decode_limit(data):
+    """``data`` as it is, or a large picture reduced to `_PRINT_EDGE` and turned upright; None when
+    even that is refused (app/image_safety). ReportLab decodes what it is given in full, several
+    copies of it, so it only gets: a JPEG up to `image_safety.MAX_PIXELS` (a camera photo prints
+    as it always did), anything else up to `_PRINT_EDGE` squared. A reduced PNG or WebP stays a
+    PNG, so its transparency survives."""
+    head = image_safety.header(data)
+    if head is None:
+        return data
+    fmt, width, height = head
+    is_jpeg = fmt in image_safety.JPEG_FORMATS
+    if width * height <= (image_safety.MAX_PIXELS if is_jpeg else _PRINT_EDGE * _PRINT_EDGE):
         return data
     try:
         im = image_safety.upright_thumbnail(data, _PRINT_EDGE)
@@ -804,7 +811,10 @@ def _bounded(data: bytes) -> bytes | None:
         logger.warning("report: a picture is over the pixel limit and is left out", exc_info=True)
         return None
     buf = io.BytesIO()
-    im.convert("RGB").save(buf, format="JPEG", quality=_UPRIGHT_QUALITY, optimize=True)
+    if is_jpeg:
+        im.convert("RGB").save(buf, format="JPEG", quality=_UPRIGHT_QUALITY, optimize=True)
+    else:
+        im.save(buf, format="PNG")
     return buf.getvalue()
 
 

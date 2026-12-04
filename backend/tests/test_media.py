@@ -20,6 +20,7 @@ from PIL import Image, ImageChops, ImageOps, ImageStat
 from sqlalchemy import func, select
 
 import app.storage as storage_mod
+from app import image_safety
 from app.api import media as media_mod
 from app.models import Media
 from tests.image_fixtures import blank_png, camera_jpeg
@@ -455,6 +456,43 @@ async def test_a_crafted_huge_png_is_refused_at_upload_and_not_stored(client, ed
     assert r.status_code == 413
     assert (await db_session.execute(select(func.count()).select_from(Media))).scalar_one() == 0
     assert not list((tmp_path / "media").rglob("*.png"))
+
+
+@pytest.mark.parametrize(("progressive", "status"), [(False, 201), (True, 413)])
+async def test_only_a_single_scan_jpeg_may_pass_64_megapixels(client, editor, progressive, status):
+    """A progressive JPEG keeps every coefficient of the full picture whatever the draft scale
+    (a 256 MP one measured 770 MB), so it gets the full-decode limit; a baseline one – what a
+    camera writes, the 108 and 200 MP modes included – decodes reduced."""
+    buf = io.BytesIO()
+    Image.new("L", (9000, 8000), 90).save(buf, "JPEG", progressive=progressive)
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    r = await client.post(f"/api/incidents/{inc}/media", files=_photo(data=buf.getvalue()), data={"kind": "photo"})
+    assert r.status_code == status, r.text
+
+
+async def test_a_webp_over_its_limit_is_refused():
+    """WebP decodes at ~16 B/px (two full canvases in libwebp), so it has its own, lower limit."""
+    buf = io.BytesIO()
+    Image.new("RGB", (5000, 5000), (30, 60, 200)).save(buf, "WEBP", quality=50)
+    path = pathlib.Path(storage_mod._ROOT) / "big.webp"
+    path.write_bytes(buf.getvalue())
+    assert not image_safety.within_limits(path)
+
+
+def test_a_camera_jpeg_with_an_exif_thumbnail_and_a_preview_is_one_scan():
+    """A phone JPEG carries a whole JPEG thumbnail inside its EXIF block and, as MPO, a second
+    picture after its end – neither may make the main picture count as multi-scan."""
+    small = io.BytesIO()
+    Image.new("RGB", (16, 12)).save(small, "JPEG")
+    thumb = b"Exif\x00\x00" + small.getvalue()
+    app1 = b"\xff\xe1" + (len(thumb) + 2).to_bytes(2, "big") + thumb
+    main = _real_jpeg((64, 48))
+    phone = main[:2] + app1 + main[2:] + small.getvalue()
+    assert not image_safety._multi_scan(phone)
+    progressive = io.BytesIO()
+    Image.new("RGB", (64, 48)).save(progressive, "JPEG", progressive=True)
+    assert image_safety._multi_scan(progressive.getvalue())
 
 
 async def test_a_stored_picture_over_the_limit_gets_no_thumbnail(client, editor, db_session):

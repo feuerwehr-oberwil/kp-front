@@ -688,6 +688,18 @@ async def test_a_very_large_camera_jpeg_prints_reduced_and_upright():
     assert img.drawHeight > img.drawWidth
 
 
+async def test_a_large_transparent_png_prints_reduced_and_keeps_its_alpha():
+    from app.report.styles import _PRINT_EDGE, _bounded, _fit_image
+
+    buf = io.BytesIO()
+    PILImage.new("RGBA", (5000, 4000), (30, 60, 200, 100)).save(buf, "PNG")
+    with PILImage.open(io.BytesIO(_bounded(buf.getvalue()) or b"")) as printed:
+        assert printed.format == "PNG"
+        assert printed.mode == "RGBA"
+        assert printed.size == (_PRINT_EDGE, round(_PRINT_EDGE * 4 / 5))
+    assert _fit_image(buf.getvalue(), 300, 300) is not None
+
+
 async def test_a_50_megapixel_photo_reaches_the_rapport_as_it_is():
     from app.report.styles import _bounded
     from tests.image_fixtures import camera_jpeg
