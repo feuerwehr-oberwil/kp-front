@@ -249,7 +249,7 @@ export function HelpOverlay({ onClose }: { onClose: () => void }) {
                 {clips && clip && (
                   <a className="help-clip" href={clipsHref(clips, clip.id)} target="_blank" rel="noopener">
                     <Icon id="play-circle" />
-                    <span>{C.clip} <b>{clip.title}</b> · {fmtDuration(clip.dur, { compact: true })}</span>
+                    <span>{C.clip} <b>{clip.title}</b> · {fmtDuration(clip.dur)}</span>
                     <Icon id="external" />
                   </a>
                 )}
