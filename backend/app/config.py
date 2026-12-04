@@ -9,7 +9,7 @@ import secrets
 import sys
 from datetime import timedelta
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -356,14 +356,6 @@ class Settings(BaseSettings):
     # a field deployment — the map would show the fake fleet instead of the real one.
     traccar_fake: bool = False
 
-    @field_validator("traccar_fake", mode="before")
-    @classmethod
-    def _empty_fake_flag_is_false(cls, v: object) -> object:
-        # compose passes TRACCAR_FAKE through as "" when unset — treat blank as off.
-        if isinstance(v, str) and v.strip() == "":
-            return False
-        return v
-
     # --- Speech-to-text (player drafts) ---
     # One OpenAI-compatible adapter: POST {stt_base_url}/v1/audio/transcriptions covers
     # OpenAI (https://api.openai.com), Groq (https://api.groq.com/openai), and self-hosted
@@ -422,14 +414,6 @@ class Settings(BaseSettings):
     # separate and unaffected.) Same switch as kp-rueck's WEATHER_ENABLED.
     weather_layer_enabled: bool = True
 
-    @field_validator("weather_layer_enabled", mode="before")
-    @classmethod
-    def _blank_weather_layer_flag_is_default(cls, v: object) -> object:
-        # compose passes an unset variable through as "" – that means «leave the default» (on).
-        if isinstance(v, str) and v.strip() == "":
-            return True
-        return v
-
     # --- Geocoder (swisstopo), biased to the brigade's region ---
     # The bias is normally supplied per-deployment via the DeploymentConfig singleton
     # (map.geocoder.defaultLocality / .bboxLv95); these settings are the fallback when no
@@ -485,26 +469,34 @@ class Settings(BaseSettings):
     # third party — PRIVACY.md § «Counting visitors without recognising them» has the whole story.
     visit_stats: bool = False
 
-    @field_validator("visit_stats", mode="before")
-    @classmethod
-    def _empty_visit_stats_flag_is_false(cls, v: object) -> object:
-        # Same compose-passthrough trap as EXPOSE_API_DOCS — blank means off, not a crash.
-        if isinstance(v, str) and v.strip() == "":
-            return False
-        return v
-
     # Expose the OpenAPI docs (/docs, /redoc, /openapi.json) in production. Off by default —
     # the API has no public surface beyond the same-origin SPA — but a self-hoster can turn it
     # on for integration work. Dev always exposes them regardless of this flag.
     expose_api_docs: bool = False
 
-    @field_validator("expose_api_docs", mode="before")
+    @field_validator(
+        # The optional typed overrides a deployer plausibly leaves empty: compose passes every
+        # listed variable through, unset ones as "", and Railway or `docker run -e X=` do the same.
+        "trusted_forwarded_hops",
+        "seed_database",
+        "dev_create_all",
+        "max_upload_mb",
+        "plans_pull_interval_minutes",
+        "demo_reset_seconds",
+        "require_plan_digest",
+        "traccar_fake",
+        "weather_layer_enabled",
+        "visit_stats",
+        "expose_api_docs",
+        mode="before",
+    )
     @classmethod
-    def _empty_docs_flag_is_false(cls, v: object) -> object:
-        # compose passes EXPOSE_API_DOCS through as "" when unset — treat blank as off
-        # instead of letting pydantic's bool parsing crash the whole boot.
-        if isinstance(v, str) and v.strip() == "":
-            return False
+    def _blank_is_default(cls, v: object, info: ValidationInfo) -> object:
+        """An empty value means the field's default (docs/CONFIGURATION.md), not a crash at start.
+        Only these fields: a blank anywhere else still fails, and so does a malformed value here
+        (``MAX_UPLOAD_MB=abc``)."""
+        if isinstance(v, str) and v.strip() == "" and info.field_name:
+            return cls.model_fields[info.field_name].default
         return v
 
     @property

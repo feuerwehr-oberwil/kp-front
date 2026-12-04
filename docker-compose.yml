@@ -85,7 +85,6 @@ services:
       # one such hop, and so is your own nginx/Caddy; the plain-LAN shape has none.
       # ⚠️ It has to be listed here like everything else, or a 1 in .env never reaches the
       # process and every request keeps sharing one bucket, silently.
-      # (Numeric default here on purpose: an empty value would break int parsing.)
       TRUSTED_FORWARDED_HOPS: ${TRUSTED_FORWARDED_HOPS:-0}
       MEDIA_STORAGE_DIR: /data/storage
       SEED_DATABASE: ${SEED_DATABASE:-true}
@@ -99,11 +98,6 @@ services:
       # interpolation-only). ⚠️ It changes nothing on this path: `app/main.py` gates it with
       # `and not settings.is_production`, and this file pins ENVIRONMENT=production above.
       # Alembic owns the schema here, full stop.
-      #
-      # ⚠️ The fallback repeats the application default (`true`) and must stay a PARSEABLE
-      # boolean. Unlike EXPOSE_API_DOCS / VISIT_STATS / TRACCAR_FAKE, this field has no
-      # blank-is-false validator in app/config.py, so `${DEV_CREATE_ALL:-}` would hand pydantic
-      # an empty string and crash the boot of every compose deployment.
       DEV_CREATE_ALL: ${DEV_CREATE_ALL:-true}
       # Aggregate, cookie-free visit counters are for the public demo only. Keep the
       # self-host default off, but pass an explicit opt-in through: compose's .env is
@@ -191,17 +185,12 @@ services:
       PLANS_S3_REGION: ${PLANS_S3_REGION:-us-east-1}
       PLANS_S3_ACCESS_KEY_ID: ${PLANS_S3_ACCESS_KEY_ID:-}
       PLANS_S3_SECRET_ACCESS_KEY: ${PLANS_S3_SECRET_ACCESS_KEY:-}
-      # (Numeric default here on purpose: an empty value would break int parsing.)
       PLANS_PULL_INTERVAL_MINUTES: ${PLANS_PULL_INTERVAL_MINUTES:-60}
       # Make an AUTOMATED plan publish (admin secret, no logged-in user) declare the SHA-256 of
       # the bytes it uploads. The application default is «auto» = on for the public demo, off
       # for a station – and a compose deployment is never the demo (DEMO_RESET_CRON /
       # DEMO_RESET_SECONDS are not passed in here at all), so `false` IS what auto resolves to
       # on this path. Set it to true in .env to require the digest anyway.
-      #
-      # ⚠️ Same missing-validator trap as DEV_CREATE_ALL above: the field is `bool | None` with
-      # no blank-is-off coercion, so the value here must always parse as a boolean. Never
-      # `${REQUIRE_PLAN_DIGEST:-}`.
       REQUIRE_PLAN_DIGEST: ${REQUIRE_PLAN_DIGEST:-false}
       # The credentials added after the credential store existed (app/credentials.py · FIELDS).
       # Normally set in /admin → Anbindungen; listed here so a value in .env reaches the process
@@ -230,7 +219,6 @@ services:
       ENTRA_LOGIN_CLIENT_SECRET: ${ENTRA_LOGIN_CLIENT_SECRET:-}
       ENTRA_LOGIN_ACCOUNTS: ${ENTRA_LOGIN_ACCOUNTS:-}
       # Multipart upload cap in MB — keep above the media endpoint's 100 MB per-file cap.
-      # (Numeric default here on purpose: an empty value would break int parsing.)
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-110}
       # swisstopo SearchServer for address autocomplete; override only with a compatible endpoint.
       GEOCODER_URL: ${GEOCODER_URL:-https://api3.geo.admin.ch/rest/services/api/SearchServer}

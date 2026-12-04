@@ -1634,11 +1634,14 @@ and locks the field – see the rule above).
 > leaves lying in `.env`.
 >
 > If you add one yourself, note the second half of the trap: compose materialises a named
-> variable as an **empty string** when `.env` does not set it, and only some of these fields
-> tolerate that. `EXPOSE_API_DOCS`, `VISIT_STATS` and `TRACCAR_FAKE` have
-> an explicit blank-is-false coercion in `app/config.py`; `REQUIRE_PLAN_DIGEST`, `DEV_CREATE_ALL`
-> and every numeric setting do **not**, so a blank fallback for those crashes the boot with a
-> pydantic validation error. Give them a fallback that parses – which is what the file does.
+> variable as an **empty string** when `.env` does not set it (Railway and `docker run -e X=` do
+> the same). For the optional typed settings in this table an **empty value means the default**:
+> `TRUSTED_FORWARDED_HOPS`, `SEED_DATABASE`, `DEV_CREATE_ALL`, `MAX_UPLOAD_MB`,
+> `PLANS_PULL_INTERVAL_MINUTES`, `DEMO_RESET_SECONDS`, `REQUIRE_PLAN_DIGEST`, `TRACCAR_FAKE`,
+> `WEATHER_LAYER_ENABLED`, `VISIT_STATS` and `EXPOSE_API_DOCS` (`app/config.py` ·
+> `_blank_is_default`). A value that does not parse (`MAX_UPLOAD_MB=abc`) still stops the start
+> with a validation error that names the variable, and so does an empty value for any other
+> number or flag – add a new optional one to that list, or give it a fallback that parses.
 
 Weather (MeteoSwiss/Open-Meteo) and the swisstopo geocoder need **no** credentials – public
 endpoints, national, work everywhere *in Switzerland*. The same holds for the Karte's weather
