@@ -591,5 +591,11 @@ export const helpCopy = {
         ],
       },
     ] as HelpSection[],
+    // «Lernen» (lib/lernen, 04.12.2026): the line under a section's title that opens its clip on
+    // the Lern-Clips site – «Video: Trupp anmelden · 1:33 ↗». `clip` leads it; the title (German,
+    // the site's own) and the length follow. And the menu row under «Funktionen & Hilfe» that opens
+    // the site. Other languages say the video is German.
+    clip: 'Video:',
+    videos: 'Videoanleitungen',
   },
 } as const

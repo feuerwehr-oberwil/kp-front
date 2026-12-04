@@ -32,7 +32,9 @@
     "githubAria": "KP Front sin GitHub",
     "languageAria": "Lingua",
     "options": "Lingua ed apparientscha",
-    "skip": "Siglir al cuntegn"
+    "skip": "Siglir al cuntegn",
+    "learn": "Emprender",
+    "learnTitle": "L’app en curts videos (en tudestg)"
   },
   "theme": {
     "label": "Apparientscha stgira"

@@ -61,6 +61,9 @@ const base = {
     // internally overrides `mailto` and can blank `github` to hide the route entirely.
     github: 'https://github.com/feuerwehr-oberwil/kp-front',
   },
+  // The Lern-Clips site (narrated videos per help section, a separate site – the app only links
+  // to it). Station override or «off»: `identity.clipsUrl` (lib/lernen · clipsBase).
+  lernen: { url: 'https://lernen.kp-front.ch' },
   defaults: {
     operationalLayerId: 'taktisch', // placed symbols
     drawingLayerId: 'markup',   // freehand/area drawings, notes, photos

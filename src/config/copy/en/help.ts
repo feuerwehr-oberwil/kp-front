@@ -549,5 +549,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         ],
       },
     ],
+    clip: 'Video (in German):',
+    videos: 'Video tutorials (German)',
   },
 }

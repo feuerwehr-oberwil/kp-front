@@ -1460,6 +1460,10 @@ class IdentityAssets(BaseModel):
 #: exactly what the manifest trusts.
 _ACCENT_HEX = re.compile(r"^#?(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 _ACCENT_ERROR = "Akzentfarbe muss ein Hex-Farbwert sein, z. B. #e8392b (leer = Standardfarbe)"
+_CLIPS_URL = re.compile(r"^https?://[^\s/]+\S*$", re.IGNORECASE)
+_CLIPS_URL_ERROR = (
+    "Videoanleitungen: eine http(s)-Adresse, z. B. https://lernen.kp-front.ch – oder «off» für keine Links"
+)
 
 
 #: `identity.shortName`: the station's short label on the Karte's menu button (owner, review
@@ -1542,6 +1546,30 @@ class IdentityConfig(BaseModel):
     # mode off also retires the «PIN 000000 für alle» line without anyone having to clear it.
     demoMode: bool | None = None
     demoNote: str | None = None
+    #: The Lern-Clips site the help sections and the menu row «Videoanleitungen» link to
+    #: (src/lib/lernen.ts). Unset → the app's built-in default (https://lernen.kp-front.ch);
+    #: «off» (or «») → no clip links anywhere; anything else must be an http(s) URL.
+    clipsUrl: str | None = None
+
+    @field_validator("clipsUrl", mode="before")
+    @classmethod
+    def _clips_url_or_off(cls, v: Any, info: ValidationInfo) -> str | None:
+        """Trim; «» and «off» are stored as «off» (switched off – NOT unset, which means the
+        default); a URL must be http(s). A STORED value that is neither is served unset, like
+        `accentColor`, so an old row cannot lock a station out of /admin."""
+        if v is None:
+            return None
+        if not isinstance(v, str):
+            raise ValueError(_CLIPS_URL_ERROR)
+        text = v.strip()
+        if not text or text.lower() == "off":
+            return "off"
+        if _CLIPS_URL.match(text):
+            return text.rstrip("/")
+        if (info.context or {}).get("stored"):
+            logger.warning("identity.clipsUrl %r is not an http(s) URL – serving it unset", text)
+            return None
+        raise ValueError(_CLIPS_URL_ERROR)
 
 
 class MapDefaultView(BaseModel):

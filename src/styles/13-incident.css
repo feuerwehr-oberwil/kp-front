@@ -357,6 +357,10 @@
    wrapper for layout.) */
 
 .ip-menu-act.danger { color: var(--red-strong); }
+/* «Videoanleitungen» (lib/lernen): a link, not a button – it leaves the app for the Lern-Clips site
+   in a new tab, and says so with the ↗ at the row's far end (owner pick 2A, 04.12.2026) */
+.ip-menu-ext { text-decoration: none; }
+.ip-menu-ext > svg:last-child { margin-left: auto; }
 /* every row locks while an Einsatz is being opened or an alarm taken (home's sheet: App · opening /
    taking) — the one it is happening on carries the Shell trail */
 .ip-menu-row:disabled { opacity: var(--disabled); cursor: default; }

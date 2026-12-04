@@ -881,6 +881,18 @@
           ],
           "default": null,
           "title": "Demonote"
+        },
+        "clipsUrl": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clipsurl"
         }
       },
       "title": "IdentityConfig",

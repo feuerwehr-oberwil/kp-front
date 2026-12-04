@@ -5,18 +5,21 @@ import { matchesQuery, searchQuery } from '../lib/search'
 import { Overlay } from '../lib/overlays'
 import { scrollBehavior } from '../lib/reducedMotion'
 import { appConfig } from '../config/appConfig'
-import { fillTemplate } from '../lib/format'
+import { fillTemplate, fmtDuration } from '../lib/format'
 import { atemschutzDoctrine, getDeploymentConfig } from '../lib/deploymentConfig'
 import { DEFAULT_HOURS_ROUNDING } from '../lib/attendanceHours'
 import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
 import { helpShows } from '../lib/helpDevice'
 import { pickActiveSection } from '../lib/scrollSpy'
+import { clipsBase, clipsHref, helpClip } from '../lib/lernen'
 
 // In-app capabilities/help overlay reached from the incident menu ("Funktionen &
 // Hilfe"). One scrollable column of feature sections with a sticky TOC + scroll-spy
 // (lib/scrollSpy: the TOC follows the reading position both ways and keeps its entry in view).
 // Content is authored as data in appConfig.copy.help.sections (no markdown dependency)
 // so it bundles offline; inline markup is **bold** + [[key]] keyboard chips.
+// Under a section's title: the link to its clip on the Lern-Clips site (lib/lernen) – none when
+// the section has no clip or the station switched the links off.
 
 /**
  * Wrap every occurrence of `q` in a plain string with <mark>. Case-insensitive and
@@ -120,6 +123,7 @@ export function HelpOverlay({ onClose }: { onClose: () => void }) {
       .map((sec) => ({ ...sec, blocks: sec.blocks.filter((b) => b.kind === 'intro' || helpShows(b.only, d)) }))
   }, [C.sections, phone, coarse, anyFine])
   const intro = getDeploymentConfig().identity?.helpIntro ?? C.introFallback
+  const clips = clipsBase()
   const [query, setQuery] = useState('')
   // The help is long and gets opened WITH a question, not to be read. The filter narrows the
   // TOC and the sections themselves — on a phone the TOC is hidden (see .help-toc in app.css),
@@ -237,9 +241,18 @@ export function HelpOverlay({ onClose }: { onClose: () => void }) {
                 <p className="help-empty-hint">{C.searchHint}</p>
               </div>
             )}
-            {sections.map((s) => (
+            {sections.map((s) => {
+              const clip = clips ? helpClip(s.id) : undefined
+              return (
               <section key={s.id} id={`help-${s.id}`} className="help-sec">
                 <h3><Icon id={s.icon} />{mark(s.title, q, 'h')}</h3>
+                {clips && clip && (
+                  <a className="help-clip" href={clipsHref(clips, clip.id)} target="_blank" rel="noopener">
+                    <Icon id="play-circle" />
+                    <span>{C.clip} <b>{clip.title}</b> · {fmtDuration(clip.dur, { compact: true })}</span>
+                    <Icon id="external" />
+                  </a>
+                )}
                 {s.blocks.map((b, i) => {
                   switch (b.kind) {
                     case 'intro':
@@ -261,7 +274,8 @@ export function HelpOverlay({ onClose }: { onClose: () => void }) {
                   }
                 })}
               </section>
-            ))}
+              )
+            })}
           </div>
         </div>
     </Overlay>

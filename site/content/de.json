@@ -31,7 +31,9 @@
     "githubAria": "KP Front auf GitHub",
     "languageAria": "Sprache",
     "options": "Sprache und Darstellung",
-    "skip": "Zum Inhalt springen"
+    "skip": "Zum Inhalt springen",
+    "learn": "Lernen",
+    "learnTitle": "Die App in kurzen Videos"
   },
   "theme": {
     "label": "Dunkle Darstellung"
