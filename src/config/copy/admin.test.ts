@@ -99,14 +99,27 @@ describe('the admin texts follow the station language', () => {
     expect(getAdminCopy().modes.map).toBe(getCopy().modes.map)
   })
 
-  it('stays German, like the field catalogue, when the overlay cannot load', async () => {
+  it('follows a catalogue that lands after the admin rendered (boot budget passed)', async () => {
+    await loadAdminCopy()
+    expect(getAdminCopy().admin.shell.verwaltung).toBe('Verwaltung')
+    await applyLocale('fr')
+    await vi.waitFor(() => expect(getAdminCopy().admin.shell.verwaltung).toBe('Administration'))
+    expect(getAdminCopy().modes.map).toBe('Carte')
+  })
+
+  it('stays German when its overlay cannot load', async () => {
     vi.resetModules()
-    vi.doMock('./it/admin', () => { throw new Error('offline') })
+    let tried = 0
+    // the load the catalogue change starts is the only one: a second import of the mocked overlay
+    // got the real module here (vitest, after resetModules)
+    vi.doMock('./it/admin', () => ({ get adminCopy(): never { tried++; throw new Error('offline') } }))
     try {
       const index = await import('./index')
       const admin = await import('./admin')
       await index.applyLocale('it')
-      await admin.loadAdminCopy()
+      await vi.waitFor(() => expect(tried).toBe(1))
+      await new Promise((r) => setTimeout(r, 0))
+      expect(index.getCopy().modes.map).not.toBe('Karte') // the field catalogue is Italian
       expect(admin.getAdminCopy().admin.shell.verwaltung).toBe('Verwaltung')
     } finally {
       vi.doUnmock('./it/admin')

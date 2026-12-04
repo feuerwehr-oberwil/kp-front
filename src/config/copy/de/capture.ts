@@ -124,17 +124,8 @@ export const captureCopy = {
     // changedReportMetaLines), marked like every other poster row
     logMetaStatement: '{statement} (QR)',
   },
-  // admin/capturePdf: the Erfassungsblatt (field Einstellungen and /admin) and the QR poster (/admin)
+  // admin/capturePdf · downloadSheetPdf: the Erfassungsblatt (field Einstellungen and /admin)
   capturePdf: {
-    posterHead: 'Einsatz erfassen',
-    // The steps have to match what actually happens on the phone: the name is tapped while
-    // ticking off, not picked beforehand, and with a single fresh Einsatz the page opens it
-    // directly (autoOpenTarget) — hence «falls gefragt».
-    posterStep1: 'QR-Code mit der Handy-Kamera scannen',
-    posterStep2: 'Falls gefragt: den eigenen Einsatz antippen',
-    posterStep3: 'Eigenen Namen antippen – Häkchen heisst anwesend',
-    posterHint: 'Kein Login, keine App. Alles wird sofort gespeichert.',
-    posterFoot: 'Material, Zeiten und Kurzbericht trägt die Einsatzleitung nach.',
     sheetHead: 'Erfassungsblatt Einsatz',
     sheetIncident: 'Einsatz',
     sheetAdresse: 'Adresse / Objekt',

@@ -102,12 +102,6 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
     logMetaStatement: '{statement} (QR)',
   },
   capturePdf: {
-    posterHead: 'Record incident',
-    posterStep1: 'Scan the QR code with your phone camera',
-    posterStep2: 'If asked: tap your incident',
-    posterStep3: 'Tap your own name – a tick means present',
-    posterHint: 'No login, no app. Everything saves instantly.',
-    posterFoot: 'Materials, times and the summary are added by incident command.',
     sheetHead: 'Incident capture sheet',
     sheetIncident: 'Incident',
     sheetAdresse: 'Address / object',

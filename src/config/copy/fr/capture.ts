@@ -102,10 +102,6 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
     logMetaStatement: '{statement} (QR)',
   },
   capturePdf: {
-    posterHead: 'Saisir l’intervention',
-    posterStep1: 'Scanner le code QR avec le téléphone',
-    posterStep2: 'Toucher l’intervention et choisir son nom',
-    posterStep3: 'Cocher les présents, saisir matériel et notes',
     sheetHead: 'Feuille de saisie d’intervention',
     sheetIncident: 'Intervention',
     sheetAdresse: 'Adresse / objet',
@@ -129,7 +125,5 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
     sheetPersonen: 'Personnel / présences',
     sheetMaterial: 'Matériel',
     sheetNotizen: 'Description brève / travaux effectués',
-    posterHint: 'Pas de connexion, pas d\'application. Tout est enregistré immédiatement.',
-    posterFoot: 'Le matériel, les heures et le bref rapport sont complétés ensuite par la direction de l\'intervention.',
   },
 }

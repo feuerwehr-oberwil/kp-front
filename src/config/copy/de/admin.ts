@@ -399,6 +399,15 @@ export const adminCopy = {
       disableMsg: 'Erfassung deaktivieren? Der QR-Code auf allen Postern funktioniert danach nicht mehr.',
       disabled: 'Erfassung deaktiviert.',
       printBtn: 'Poster als PDF (A4)',
+      posterHead: 'Einsatz erfassen',
+      // The steps have to match what actually happens on the phone: the name is tapped while
+      // ticking off, not picked beforehand, and with a single fresh Einsatz the page opens it
+      // directly (autoOpenTarget) — hence «falls gefragt».
+      posterStep1: 'QR-Code mit der Handy-Kamera scannen',
+      posterStep2: 'Falls gefragt: den eigenen Einsatz antippen',
+      posterStep3: 'Eigenen Namen antippen – Häkchen heisst anwesend',
+      posterHint: 'Kein Login, keine App. Alles wird sofort gespeichert.',
+      posterFoot: 'Material, Zeiten und Kurzbericht trägt die Einsatzleitung nach.',
       failed: 'Aktion fehlgeschlagen',
       hint: 'Der Link gilt für laufende und noch nicht rapportierte Einsätze; rapportierte verschwinden nach wenigen Stunden (Standard 12 h, alarms.captureWindowHours). Kein Zugriff auf Karte, Verwaltung oder archivierte Einsätze.',
       // The link IS the poster's secret — whoever sends it around hands out the whole Wache's

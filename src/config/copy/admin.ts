@@ -9,7 +9,7 @@
 // anything; `getAdminCopy()` is then the field catalogue plus the admin part, in one language.
 
 import { adminCopy } from './de/admin'
-import { getCopy, localizePart, type Copy, type Localizable } from './index'
+import { getCopy, localizePart, subscribeCopy, type Copy, type Localizable } from './index'
 
 /** The admin part: `{ admin: … }`, German. */
 export type AdminCopy = typeof adminCopy
@@ -26,12 +26,20 @@ const LOADERS: Record<string, () => Promise<Localizable<AdminCopy>>> = {
 
 let part: AdminCopy = adminCopy
 let merged: { field: Copy; part: AdminCopy; all: AdminCatalogue } | null = null
+/** Counts the loads, so a slow one that a newer one overtook never lands. */
+let loads = 0
 
 /** Brings the admin part into the language the app shows. AdminApp awaits it before it renders;
  *  it never rejects (German stays when the overlay cannot load). */
 export async function loadAdminCopy(): Promise<void> {
-  part = await localizePart(adminCopy, LOADERS)
+  const load = ++loads
+  const next = await localizePart(adminCopy, LOADERS)
+  if (load === loads) part = next
 }
+
+// A catalogue can land after AdminApp rendered: main.tsx stops waiting for the boot's locale after
+// its budget, and applyLocale installs the overlay when it arrives. The admin part follows it.
+subscribeCopy(() => { void loadAdminCopy() })
 
 /** The field catalogue plus the admin part; the same reference until either changes. */
 export function getAdminCopy(): AdminCatalogue {

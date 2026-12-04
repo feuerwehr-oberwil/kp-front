@@ -328,7 +328,7 @@ export function LinksView({ onNavigate }: { onNavigate?: (id: string) => void } 
   const printPoster = async (token: string) => {
     try {
       const { downloadPosterPdf } = await import('./capturePdf')
-      await downloadPosterPdf(captureUrl(token), appName())
+      await downloadPosterPdf(captureUrl(token), appName(), appConfig.copy.admin.erfassung)
     } catch { capture.report('err', E.failed) }
   }
   const printCard = async (token: string) => {
