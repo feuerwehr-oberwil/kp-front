@@ -11,7 +11,7 @@
     "description": "Condotta d’intervento digitale e carta della situazione per i pompieri – con carte swisstopo, segni convenzionali secondo la CSP, sorveglianza della protezione respiratoria e diario d’intervento continuo.",
     "featureList": [
       "Carta della situazione su carte swisstopo con segni convenzionali secondo la CSP",
-      "Sorveglianza della protezione respiratoria con pressione, tempo di rientro, tempo dall’ultimo contatto e allarmi",
+      "Sorveglianza della protezione respiratoria con pressione, pressione stimata, tempo dall’ultimo contatto e allarmi",
       "Piani d’oggetto e degli edifici come lavagna per disegnare e misurare",
       "Trasporto d’acqua: pressione lungo la condotta con posizionamento automatico delle pompe",
       "Diario d’intervento che viene solo integrato e mai riscritto",
@@ -101,9 +101,9 @@
       {
         "was": "Tabella protezione respiratoria e cronometro",
         "h2": "Una sorveglianza che avvisa automaticamente.",
-        "p": "Pressione, tempo di rientro e tempo dall’ultimo contatto vengono rilevati per ogni squadra. L’app avvisa prima che il margine diventi critico – anche quando nessuno sta guardando l’ora. Sul telefono come sul tablet.",
+        "p": "Pressione, pressione stimata e tempo dall’ultimo contatto vengono rilevati per ogni squadra. L’app avvisa prima che il margine diventi critico – anche quando nessuno sta guardando l’ora. Sul telefono come sul tablet.",
         "li": [
-          "Tempo dal contatto e tempo di rientro per ogni squadra",
+          "Tempo dal contatto e pressione stimata per ogni squadra",
           "Emergenza protezione respiratoria subito in cima, su tutti i dispositivi",
           "Squadre con o senza protezione respiratoria, con il loro compito"
         ],
@@ -197,7 +197,7 @@
         "h3": "Personale &amp; mezzi",
         "peek": "Sorveglianza protezione respiratoria · presenze · piano turni · condivisione posizione · materiale",
         "items": [
-          "<strong>Sorveglianza della protezione respiratoria</strong>: pressione, tempo di rientro, tempo dall’ultimo contatto, allarmi",
+          "<strong>Sorveglianza della protezione respiratoria</strong>: pressione, pressione stimata, tempo dall’ultimo contatto, allarmi",
           "<strong>Emergenza protezione respiratoria</strong>: una squadra in difficoltà appare subito in rosso, in cima, su tutti i dispositivi – con cronometro d’emergenza e squadra di sicurezza",
           "<strong>Squadre con o senza protezione respiratoria</strong>: personale, incarico e caposquadra – sulla carta, sul piano e nei piani sovrapposti, con il proprio colore di squadra, lo stesso ovunque",
           "Presenze con orari di arrivo e gradi",

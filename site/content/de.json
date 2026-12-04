@@ -10,7 +10,7 @@
     "description": "Digitale Einsatzführung und Lagekarte für Feuerwehren – mit swisstopo-Karten, taktischen Zeichen nach FKS, Atemschutzüberwachung und laufendem Einsatzjournal.",
     "featureList": [
       "Lagekarte auf swisstopo-Karten mit taktischen Zeichen nach FKS",
-      "Atemschutzüberwachung mit Druck, Rückzugszeit, Kontaktuhr und Alarmen",
+      "Atemschutzüberwachung mit Druck, geschätztem Druck, Kontaktuhr und Alarmen",
       "Objekt- und Gebäudepläne als Whiteboard zum Draufzeichnen und Messen",
       "Wassertransport: Druckverlauf entlang der Schlauchleitung mit automatischer Pumpenplatzierung",
       "Einsatzjournal (Verlauf), das nur ergänzt und nie umgeschrieben wird",
@@ -107,9 +107,9 @@
       {
         "was": "Atemschutztafel und Stoppuhr",
         "h2": "Überwachung, die sich selbst meldet.",
-        "p": "Druck, Rückzugszeit und Kontaktuhr laufen pro Trupp mit. Die App meldet sich, bevor es knapp wird – auch wenn gerade niemand auf die Uhr schaut. Auf dem Handy wie auf dem Tablet.",
+        "p": "Druck, geschätzter Druck und Kontaktuhr laufen pro Trupp mit. Die App meldet sich, bevor es knapp wird – auch wenn gerade niemand auf die Uhr schaut. Auf dem Handy wie auf dem Tablet.",
         "li": [
-          "Kontaktuhr und Rückzugszeit pro Trupp",
+          "Kontaktuhr und geschätzter Druck pro Trupp",
           "Atemschutznotfall sofort zuoberst, auf allen Geräten",
           "Trupps mit oder ohne Atemschutz, mit Auftrag"
         ],
@@ -217,7 +217,7 @@
         "h3": "Mannschaft &amp; Mittel",
         "peek": "Atemschutzüberwachung · Anwesenheit · Zeitplan · Standort teilen · Material",
         "items": [
-          "<strong>Atemschutzüberwachung</strong>: Druck, Rückzugszeit, Kontaktuhr, Alarme",
+          "<strong>Atemschutzüberwachung</strong>: Druck, geschätzter Druck, Kontaktuhr, Alarme",
           "<strong>Atemschutznotfall</strong>: ein Trupp in Not steht auf allen Geräten sofort rot zuoberst – mit Notfalluhr und Sicherungstrupp",
           "<strong>Trupps mit oder ohne Atemschutz</strong>: Mannschaft, Auftrag und Führungsperson – auf Karte, Plan und im Geschossstapel, mit eigener Truppfarbe, überall dieselbe",
           "Anwesenheit mit Ankunftszeiten und Dienstgraden",

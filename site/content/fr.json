@@ -11,7 +11,7 @@
     "description": "Conduite d’intervention numérique et carte de situation pour les sapeurs-pompiers – avec cartes swisstopo, signes conventionnels selon la CSSP, surveillance PR et journal d’intervention continu.",
     "featureList": [
       "Carte de situation sur fonds swisstopo avec signes conventionnels selon la CSSP",
-      "Surveillance PR avec pression, moment du repli, temps depuis le dernier contact et alarmes",
+      "Surveillance PR avec pression, pression estimée, temps depuis le dernier contact et alarmes",
       "Plans d’objet et de bâtiment comme tableau blanc pour dessiner et mesurer",
       "Transport d’eau : pression le long de la conduite avec placement automatique des pompes",
       "Journal d’intervention qui ne fait que s’allonger et ne se réécrit jamais",
@@ -101,9 +101,9 @@
       {
         "was": "Tableau de surveillance et chronomètre",
         "h2": "Une surveillance qui alerte automatiquement.",
-        "p": "Pression, moment du repli et temps depuis le dernier contact sont décomptés pour chaque équipe. L’application alerte avant que la marge ne devienne trop courte – même si personne ne regarde l’heure. Sur le téléphone comme sur la tablette.",
+        "p": "Pression, pression estimée et temps depuis le dernier contact sont décomptés pour chaque équipe. L’application alerte avant que la marge ne devienne trop courte – même si personne ne regarde l’heure. Sur le téléphone comme sur la tablette.",
         "li": [
-          "Temps depuis le contact et moment du repli pour chaque équipe",
+          "Temps depuis le contact et pression estimée pour chaque équipe",
           "Urgence PR tout en haut, immédiatement, sur tous les appareils",
           "Équipes avec ou sans appareil respiratoire, avec leur mission"
         ],
@@ -197,7 +197,7 @@
         "h3": "Effectif &amp; moyens",
         "peek": "Surveillance PR · présences · plan de relève · partage de position · matériel",
         "items": [
-          "<strong>Surveillance PR</strong> : pression, moment du repli, temps depuis le dernier contact, alarmes",
+          "<strong>Surveillance PR</strong> : pression, pression estimée, temps depuis le dernier contact, alarmes",
           "<strong>Urgence PR</strong>&nbsp;: une équipe en détresse apparaît aussitôt en rouge, tout en haut, sur tous les appareils – avec chrono d’urgence et équipe de sécurité",
           "<strong>Équipes avec ou sans protection respiratoire</strong>&nbsp;: effectif, mission et chef d’équipe – sur la carte, sur le plan et dans les étages, avec leur propre couleur, la même partout",
           "Présences avec heures d’arrivée et grades",
