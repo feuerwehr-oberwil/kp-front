@@ -3,9 +3,8 @@
 // top of that file before adding or renaming a key here.
 
 export const whiteboardCopy = {
-  // data-layer messages (lib/incidents): generated incident title + client-side GeoJSON checks
+  // data-layer messages (lib/incidents): client-side GeoJSON checks
   incidents: {
-    migratedTitle: 'Migrierter Arbeitsstand',
     geojsonNotJson: 'Keine gültige JSON-Datei.',
     geojsonNotFc: 'Kein GeoJSON FeatureCollection.',
     geojsonNotWgs84: 'Koordinaten wirken wie LV95, nicht WGS84 [lng, lat]. Vorher nach EPSG:4326 umprojizieren.',
