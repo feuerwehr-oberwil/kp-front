@@ -7,7 +7,7 @@
 // step, because `just build-stack` and the Dockerfile run `vite build` too. It runs after
 // vite-plugin-pwa has written sw.js, so the copies never enter the precache list. Plain Node zlib:
 // same input, same bytes.
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
@@ -28,10 +28,14 @@ async function walk(dir) {
 }
 
 /** Writes `<file>.br` (quality 11) and `<file>.gz` (level 9) beside each compressible file of
- *  `dir` that has 1 KiB or more, each only when it is smaller than the file. Returns the count. */
+ *  `dir` that has 1 KiB or more, each only when it is smaller than the file. Returns the count.
+ *  A copy that an earlier build left in the same folder goes first: a file that gets no copy now
+ *  (it shrank, or it is index.html) must not keep an old one – the server would send it. */
 export async function precompressDir(dir) {
-  const files = (await walk(dir)).filter((f) => COMPRESSIBLE.test(f) && basename(f) !== 'index.html')
+  const files = (await walk(dir)).filter((f) => COMPRESSIBLE.test(f))
   const written = await Promise.all(files.map(async (file) => {
+    await Promise.all(['.br', '.gz'].map((suffix) => rm(file + suffix, { force: true })))
+    if (basename(file) === 'index.html') return 0
     const body = await readFile(file)
     if (body.length < MIN_BYTES) return 0
     const copies = await Promise.all([

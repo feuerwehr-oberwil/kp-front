@@ -39,6 +39,17 @@ describe('precompressDir', () => {
     }
   })
 
+  it('removes a copy that an earlier build left beside a file that gets none now', async () => {
+    const dir = build()
+    await precompressDir(dir)
+    writeFileSync(join(dir, 'sw.js'), 'x=1') // the file shrank under 1 KiB
+    for (const suffix of ['.br', '.gz']) writeFileSync(join(dir, `index.html${suffix}`), 'old')
+    expect(await precompressDir(dir)).toBe(2)
+    for (const name of ['sw.js', 'index.html']) {
+      expect([existsSync(join(dir, `${name}.br`)), existsSync(join(dir, `${name}.gz`))]).toEqual([false, false])
+    }
+  })
+
   it('writes the same bytes for the same input', async () => {
     const [a, b] = [build(), build()]
     await precompressDir(a)
