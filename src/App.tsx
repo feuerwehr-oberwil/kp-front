@@ -9,7 +9,7 @@ import { isKartePath, KARTE_BASE, useKarteRoute } from './lib/karte/route'
 import { appScreen, bootPlan } from './lib/karte/home'
 import { startOutboxRunner } from './objectVisits/outbox'
 import { fillTemplate } from './lib/format'
-import { Overlays, toast, undoToast, confirmDialog } from './lib/ui'
+import { Overlays, toast, confirmDialog } from './lib/ui'
 import { confirmLogout } from './lib/logoutConfirm'
 import { persistedPendingRows } from './lib/journalStore'
 import { loadPrefs, savePrefs } from './lib/prefs'
@@ -38,7 +38,7 @@ import { isAtemschutzLinkKind, useAuth } from './lib/auth'
 import { IncidentWorkspace } from './IncidentWorkspace'
 import {
   listIncidentsResilient, getIncident, getIncidentMeta,
-  migrateLegacyWorkspace, takeDiveraAlarm, attachDiveraAlarm, discardWorkspaceCache,
+  migrateLegacyWorkspace, takeDiveraAlarm, attachDiveraAlarm, discardWorkspaceCache, getJournalRows,
   isIncidentRunning, showAlarmUpdate, type DiveraAlarm, type IncidentFull, type IncidentMeta, type Workspace,
 } from './lib/incidents'
 import { useArmOnAnyTap } from './lib/useArmOnAnyTap'
@@ -50,7 +50,7 @@ import { dismissAlarm, loadDismissedAlarms, shownAlarms, waitingAlarms } from '.
 import { alarmUpdateHidden } from './lib/alarmUpdate'
 import { useIncidentWatch } from './lib/useIncidentWatch'
 import { useArrivalTone } from './lib/useArrivalTone'
-import { loadReviewedIncidents, needsIntakeReview, sameForWorkspace, sameIncidentList, saveReviewedIncident, shouldReopenClosed, undoTakeReturn } from './lib/incidentAlerts'
+import { hasCrewRows, loadReviewedIncidents, needsIntakeReview, sameForWorkspace, sameIncidentList, saveReviewedIncident, shouldReopenClosed, undoTakeReturn } from './lib/incidentAlerts'
 import { useKept } from './lib/useKept'
 import { useSteadyFns } from './lib/useSteadyFns'
 import type { CloseKnown } from './lib/useAbschluss'
@@ -348,6 +348,11 @@ function IncidentApp() {
   const [taking, setTaking] = useState<number | null>(null) // divera_id mid-take
   // incident just opened one-tap → show the correct-in-place review banner until confirmed
   const [reviewPendingId, setReviewPendingId] = useState<string | null>(null)
+  // The take THIS device made, still undoable: «Rückgängig» on the review row (owner pick «One at
+  // a time», 03.12.2026 – it was a 12 s toast stacked on that row). Until «Passt» or a saved
+  // correction (markReviewed); the workspace hides it too once anybody entered something
+  // (IncidentWorkspace · takeUndoable), so an undo never archives real work.
+  const [takeUndo, setTakeUndo] = useState<{ id: string; back: 'karte' | { incidentId: string | null } } | null>(null)
   // …and the same banner for an Einsatz that opened ITSELF: nobody reviewed the dispatch's
   // guesses on the way in any more, so the FIRST editor to look at it gets the offer — once for
   // the whole crew, not once per tablet. Answering it here remembers it on the device
@@ -360,6 +365,7 @@ function IncidentApp() {
     setReviewedIncidents(loadReviewedIncidents())
     setReviewedStamp({ id, at: new Date().toISOString() })
     setReviewPendingId(null)
+    setTakeUndo(null)
   }, [])
   const [syncRef] = useState(() => new IncidentSelection())
   // A toast and an awaited confirmation can outlive the signed-in operator that created them.
@@ -637,6 +643,16 @@ function IncidentApp() {
   // was the other one. An Einsatz that is gone meanwhile, or does not open, is home too.
   const undoTake = useCallback(async (id: string, back: 'karte' | { incidentId: string | null }) => {
     if (!isSessionCurrent()) return
+    setTakeUndo(null) // one tap: the row's «Rückgängig» goes at once
+    // ⚠️ The row's gate read THIS device's Verlauf. A row another tablet saved a moment ago may not
+    // be here yet, and the archive would take it along: ask the server once more (Sol review,
+    // 03.12.2026). Offline, the archive below fails and says so.
+    const worked = await getJournalRows(id).then(hasCrewRows, () => false)
+    if (!isSessionCurrent()) return
+    if (worked) {
+      toast(appConfig.copy.intake.undoTakeWorked, { icon: 'warn', tone: 'fail' })
+      return
+    }
     const selection = syncRef.generation
     // this device's own archive — not «auf einem anderen Gerät abgeschlossen» (lib/incidentClosed)
     closingLocallyRef.current = id
@@ -647,7 +663,9 @@ function IncidentApp() {
     try {
       list = await undoTakenIncident(syncRef, id, () => syncRef.generation === selection, refreshList)
     } catch (e) {
-      if (isSessionCurrent()) toast(e instanceof ApiError ? e.detail : appConfig.copy.intake.undoTakeFailed, { icon: 'warn', tone: 'fail' })
+      if (!isSessionCurrent()) return
+      toast(e instanceof ApiError ? e.detail : appConfig.copy.intake.undoTakeFailed, { icon: 'warn', tone: 'fail' })
+      setTakeUndo({ id, back }) // not undone: the row offers it again, for a retry once online
       return
     } finally {
       if (closingLocallyRef.current === id) closingLocallyRef.current = null
@@ -669,24 +687,24 @@ function IncidentApp() {
     const back = from ?? { incidentId: activeId } // read before the take makes its own Einsatz active
     setTaking(a.divera_id)
     try {
-      const inc = await takeDiveraAlarm(a.divera_id)
+      const { incident: inc, created } = await takeDiveraAlarm(a.divera_id)
       if (!isSessionCurrent()) return
       await openCreated(inc)
       if (!isSessionCurrent()) return
       setReviewPendingId(inc.id)
       // confirm-with-undo: a one-tap take is otherwise only reversible via a multi-tap
-      // menu-archive. Undo archives the just-created incident and returns to the prior view.
-      // Twelve seconds, not the six-second floor: the map is filling in underneath, and «did I
-      // mean that?» takes longer at 3am than a toast that is already fading. Its own kind: the
-      // pill is the ONLY way back (the take is no ↶ step), so a later undo pill must not replace it.
-      undoToast(appConfig.copy.intake.taken, () => void undoTake(inc.id, back), isSessionCurrent, { glyph: 'check', kind: 'alarm-take', duration: 12_000 })
+      // menu-archive. Undo archives the just-created incident and returns to the prior view. It
+      // rides the review row, not a toast: the row already says what was taken, and a toast on
+      // top of it hid the map (owner pick «One at a time», 03.12.2026). The take is no ↶ step.
+      // only a take that OPENED the Einsatz: another device's take (200) is not ours to undo
+      if (created) setTakeUndo({ id: inc.id, back })
     } catch (e) {
       if (isSessionCurrent()) toast(actFailedText(e, appConfig.copy.intake.errorTake), { icon: 'warn', tone: 'fail' })
     } finally {
       setTaking(null)
       if (isSessionCurrent()) void refreshPool()
     }
-  }, [taking, activeId, openCreated, refreshPool, undoTake, isSessionCurrent])
+  }, [taking, activeId, openCreated, refreshPool, isSessionCurrent])
 
   // Split dispatch: the banner alarm may be the SAME Einsatz already open (reworded group
   // dispatch, Nachalarm) — attach it to the ACTIVE incident instead of opening a duplicate.
@@ -817,6 +835,7 @@ function IncidentApp() {
     onOpenCoverDone: clearCover,
     onReviewDone: () => { if (activeMeta) markReviewed(activeMeta.id) },
     onEditMeta: () => { if (activeMeta) setEditMeta(activeMeta) },
+    onUndoTake: () => { if (takeUndo && takeUndo.id === activeMeta?.id) void undoTake(takeUndo.id, takeUndo.back) },
     onTakeAlarm: (a: DiveraAlarm) => void takeAndOpen(a),
   })
   const menuAlarms = useKept(
@@ -983,6 +1002,7 @@ function IncidentApp() {
             })
           }
           reviewedLocallyAt={reviewedStamp?.id === activeMeta.id ? reviewedStamp.at : undefined}
+          takeUndoable={takeUndo?.id === activeMeta.id}
         />
         </ErrorBoundary>
       ) : screen === 'einsatz' ? (

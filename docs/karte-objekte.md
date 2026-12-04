@@ -1234,8 +1234,8 @@ With no Einsatz open, an **account** lands on the viewer at `/` instead of the o
   red dot is running Einsätze + alarms waiting to be taken. The old card (`components/HomeMenus · LauncherBody`) is
   left only for a link session whose Einsatz could not be fetched.
 - **Alarms** show in the Meldeleiste and the banner (no «Anhängen»: no Einsatz is being worked on
-  screen); nothing switches by itself. Taking one keeps the 12 s «Alarm übernommen · Rückgängig»,
-  and the undo returns to the viewer, not into another open Einsatz. The banner's ✕ puts only the
+  screen); nothing switches by itself. Taking one puts a quiet «Rückgängig» on its «Einsatzdaten prüfen»
+  row until «Passt» or the first entry (owner pick 03.12.2026), and the undo returns to the viewer, not into another open Einsatz. The banner's ✕ puts only the
   banner away on this device: the alarm stays listed in «Einsätze ▾» and in the Einsatz menu – a
   bell where a running row shows its age, the Stichwort and the address, «Öffnen», no ✕ – until it
   is opened or 3 h old, and it keeps the red dot lit (owner, 17.11.2026: «Just list it, no hidden

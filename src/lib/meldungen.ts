@@ -105,6 +105,9 @@ export type MeldungAction = {
   /** a primary whose move KEEPS things safely as they are, filled green like the Atemschutz
    *  «Eintritt» (`--green`) — «Am Einsatzort lassen» (GpsFollowMeldung, D3-a). Only with `primary`. */
   go?: boolean
+  /** a word on the row, not a button: the way BACK from what the row reports («Rückgängig» on a
+   *  fresh take, Banners · ReviewBanner) – it must not weigh as much as the next step. Never with `primary`. */
+  quiet?: boolean
   disabled?: boolean
 } & (
   | { onClick: () => void; menu?: never }

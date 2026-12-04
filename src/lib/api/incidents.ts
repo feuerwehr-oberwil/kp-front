@@ -6,6 +6,7 @@ import { idbGet, idbSet, readThrough } from '../idb'
 import { appConfig } from '../../config/appConfig'
 import { putWorkspace, type Workspace } from './workspace'
 import type { CachedWithout, In, Out } from './wire'
+import type { TimelineEvent } from '../../types'
 
 // --- Types (the server's, ./wire) ---------------------------------------------------
 // the running rule lives in a leaf (lib/incidentRunning) so incidentClosed can ask it without an
@@ -123,6 +124,10 @@ export const showAlarmUpdate = (id: string) => apiPost<IncidentFull>(`/api/incid
 /** «Rückgängig» after a take: the old values back, the update pending again */
 export const undoAlarmUpdate = (id: string) => apiPost<IncidentFull>(`/api/incidents/${id}/alarm-update/undo`, {})
 export const archiveIncident = (id: string) => patchIncident(id, { is_archived: true })
+/** Every Verlauf row of an Einsatz as the server has it now – the last look before a fresh take
+ *  is undone (App · undoTake): a row another tablet saved may not have reached this one yet. */
+export const getJournalRows = async (id: string): Promise<TimelineEvent[]> =>
+  (await apiGet<{ entries: { row: TimelineEvent }[] }>(`/api/incidents/${id}/journal?since_seq=0`)).entries.map((e) => e.row)
 export const reactivateIncident = (id: string) => patchIncident(id, { is_archived: false })
 /** Hard delete — the backend only permits this for Übungen (403 otherwise). */
 export const deleteIncident = (id: string) => apiDelete(`/api/incidents/${id}`)

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
-import { IncomingAlarmBanner } from './Banners'
+import { IncomingAlarmBanner, ReviewBanner } from './Banners'
 import { Meldeleiste } from '../Meldeleiste'
 import { appConfig } from '../../config/appConfig'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
@@ -98,5 +98,25 @@ describe('✕-ed alarms and updates', () => {
     unmount()
     render(<><AlarmUpdateBanner meta={meta('pending')} onChanged={() => {}} onEdit={() => {}} /><Meldeleiste /></>)
     expect(document.querySelector('.ml-row')?.textContent).toContain(ix.alarmUpdate.title)
+  })
+})
+
+// The take's «Rückgängig» rides the review row on the device that took it (owner pick «One at a
+// time», 03.12.2026): a quiet word first, never weighing as much as «Passt».
+describe('ReviewBanner · undo of the take', () => {
+  const meta = { id: 'inc-1', title: 'Zimmerbrand', lng: 7.55, lat: 47.51, updated_at: new Date().toISOString() } as IncidentMeta
+  const actions = (onUndo?: () => void) => {
+    render(<><ReviewBanner meta={meta} onEdit={() => {}} onDone={() => {}} onUndo={onUndo} /><Meldeleiste /></>)
+    return Array.from(document.querySelectorAll<HTMLElement>('.ml-act button'))
+  }
+
+  it('leads with a quiet «Rückgängig» while the take may be undone', () => {
+    const b = actions(() => {})
+    expect(b.map((x) => x.textContent?.trim())).toEqual([appConfig.copy.undo, appConfig.copy.edit, ix.ok])
+    expect(b[0].classList.contains('quiet')).toBe(true)
+  })
+
+  it('shows no «Rückgängig» on any other device, or once confirmed or entered into', () => {
+    expect(actions().map((x) => x.textContent?.trim())).toEqual([appConfig.copy.edit, ix.ok])
   })
 })

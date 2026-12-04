@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { freshAlarmCandidate, needsIntakeReview, pickBootIncident, sameForWorkspace, sameIncidentList, shouldReopenClosed, undoTakeReturn } from './incidentAlerts'
+import { freshAlarmCandidate, hasCrewRows, needsIntakeReview, pickBootIncident, sameForWorkspace, sameIncidentList, shouldReopenClosed, undoTakeReturn } from './incidentAlerts'
 import type { IncidentMeta } from './incidents'
+import type { TimelineEvent } from '../types'
 
 const NOW = new Date('2026-07-08T12:00:00Z').getTime()
 
@@ -282,5 +283,19 @@ describe('undoTakeReturn', () => {
   it('is home when that Einsatz is gone, or when there was none', () => {
     expect(undoTakeReturn([uebung], 'r')).toBeNull()
     expect(undoTakeReturn([uebung, real], null)).toBeNull()
+  })
+})
+
+describe('hasCrewRows', () => {
+  const row = (over: Partial<TimelineEvent>): TimelineEvent => ({ id: 'r', t: '12:00', icon: 'wind', text: 'Wind 3 m/s', ...over })
+  it('rows that write themselves are no work – a take stays undoable', () => {
+    expect(hasCrewRows([])).toBe(false)
+    expect(hasCrewRows([row({}), row({ icon: 'truck', text: 'TLF ab Magazin' })])).toBe(false)
+  })
+  it('a row a person made is', () => {
+    expect(hasCrewRows([row({}), row({ kind: 'journal', text: 'Lage erkundet' })])).toBe(true)
+    expect(hasCrewRows([row({ entryType: 'auftrag' })])).toBe(true)
+    // «Alarm hinzugefügt» – the server writes it, a person decided it
+    expect(hasCrewRows([row({ icon: 'bell', text: 'Alarm hinzugefügt (12:03): BMA' })])).toBe(true)
   })
 })

@@ -607,7 +607,7 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     **a toast is for what the operator must know NOW and cannot see where they are looking – or
     the one tap back when nothing else on screen can undo it.** Five things earn one:
     the confirm-with-undo of an act just done **that the top bar's ↶ cannot reach**
-    (`undoToast`: the Alarm take, an «Alarm aktualisiert», a record outside the
+    (`undoToast`: an «Alarm aktualisiert», a record outside the
     workspace undo – a Verlauf patch, a Wiedervorlage, a Trupp's Leitung unlinked, the plan's
     Massstab, the Rapport poster's rows, an Objektbesuch, a device reset, the alarm opt-out); a
     failure after the operator's own act, saying the state it leaves; a refusal the tapped control

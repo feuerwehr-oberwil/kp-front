@@ -186,7 +186,8 @@
 @media (hover: hover) {
   .ml-open:hover > .ml-title { text-decoration-color: currentColor; }
 }
-/* the message's OWN actions, at most two. `min-width` is not cosmetic: with every row visible
+/* the message's OWN actions, at most two – plus, on a fresh take's review row, a quiet
+   «Rückgängig» in front (MeldungAction · quiet). `min-width` is not cosmetic: with every row visible
    the buttons form a column, and «Erledigt» beside «Übernehmen» used to leave a ragged right
    edge that made the shorter row look unfinished. */
 .ml-act { flex: none; display: flex; align-items: center; gap: var(--sp-2); }

@@ -53,7 +53,6 @@ export const intakeCopy = {
     editTitle: 'Einsatzdaten bearbeiten',
     save: 'Speichern',
     saving: 'Speichert …',
-    taken: 'Alarm übernommen',
     alarmTime: 'Zeit Alarmierung',
     alarmMessage: 'Alarmmeldung',
     // --- Divera pool + incoming banner + in-map review ---
@@ -70,7 +69,7 @@ export const intakeCopy = {
     attachError: 'Alarm nicht angehängt – er bleibt in der Liste, erneut «Zu Einsatz»',
     newDiveraAlarm: 'Neuer Alarm',
     hide: 'Ausblenden',
-    fromDivera: 'Aus der Alarmquelle übernommen',
+    fromDivera: 'Aus dem Alarm übernommen',
     // Zeilentitel in der Meldeleiste; fromDivera darunter ist der Untertitel. Die Zeile
     // ERSETZT die 700px-Karte mit Meldung und Kategorie-Combo — geprüft wird beim
     // Bearbeiten, bestätigt wird mit «Passt».
@@ -124,6 +123,8 @@ export const intakeCopy = {
     addressOffline: 'Adresssuche braucht Netz. Objekte werden trotzdem gefunden.',
     addressFailed: 'Adresssuche gerade nicht erreichbar.',
     undoTakeFailed: 'Alarm nicht zurückgenommen – der Einsatz bleibt offen',
+    // a row another device saved arrived just before «Rückgängig» (App · undoTake)
+    undoTakeWorked: 'Nicht zurückgenommen – inzwischen wurde eingetragen, der Einsatz bleibt offen',
     // «Ernstfall | Übung» – the form's FIRST question (owner pick C7, 17.11.2026); «Übung» is
     // `exerciseLabel`. The list filter's words.
     kindLabel: 'Ernstfall / Übung',
@@ -131,7 +132,5 @@ export const intakeCopy = {
     // «Zeigen» on a hidden alarm's (or «Alarm aktualisiert»'s) row in the «Einsätze» lists – the way
     // back after ✕ (rare-user round M3 / F7, 17.11.2026; panels/AppMenuRows · FoldedRow)
     showAlarm: 'Zeigen',
-    // the review row's sub-line while it shows the Alarmmeldung (Banners · ReviewBanner, owner pick B3·4, 25.11.2026)
-    fromDiveraRead: 'Aus der Alarmquelle übernommen – nur zum Lesen',
   },
 } as const
