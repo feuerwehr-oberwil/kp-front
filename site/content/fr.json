@@ -95,7 +95,7 @@
           "Signes conventionnels selon la CSSP – avec étage, propagation et notes",
           "Transport d’eau : pression le long de la conduite et emplacement des pompes",
           "Infos sur le bâtiment et mesures immédiates pour l’objet",
-          "Poser une plaque de danger – la distance de protection apparaît en rayon sur la carte, jour ou nuit selon le soleil sur place"
+          "Poser une plaque de danger avec son numéro ONU – la distance de protection apparaît en rayon sur la carte, comme aide à la planification, jour ou nuit selon le soleil sur place"
         ],
         "alt": "Carte de situation avec le signe feu sélectionné : étage, propagation et notes dans le panneau de détail"
       },
@@ -141,7 +141,7 @@
           "Rapport d’intervention en PDF prêt à l’emploi",
           "Contrôle – la vérification avant la clôture : montre ce qui reste ouvert",
           "Relecture : l’intervention minute par minute",
-          "Interface statistique : uniquement les vraies interventions, sans alarmes de test ni exercices – pour la statistique annuelle et la comparaison avec WinFAP"
+          "Interface statistique : sans exercices ni alarmes que personne n’a jamais ouvertes au poste de commandement – pour la statistique annuelle et la comparaison avec WinFAP"
         ],
         "alt": "Rapport d’intervention : données déjà reprises, résumé et chef d’intervention à compléter"
       }
@@ -187,7 +187,7 @@
           "Couches : bornes hydrantes, cadastre des conduites, services cartographiques cantonaux",
           "<strong>Répertoire des matières dangereuses</strong>&nbsp;: numéros ONU, informations sur les substances et indications concernant les distances d’isolation et de protection, disponibles directement pendant l’intervention",
           "Informations météorologiques et données sur le vent pour soutenir l’appréciation de la situation, ainsi que le radar de précipitations de MétéoSuisse comme couche",
-          "Plans d’objet comme tableau blanc et étages superposés",
+          "Plans d’objet comme tableau blanc et pile d’étages",
           "<strong>Carte &amp; objets</strong> : hors intervention, la carte de votre propre corps – consulter objets, dangers, hydrantes et plans d’objet",
           "<strong>Tableau avec pages CSSP</strong>&nbsp;: croquis libre, Première Conduite et feuilles du manuel – imprimés dans le rapport comme l’original",
           "<strong>Info bâtiment</strong>&nbsp;: données du registre des bâtiments – gaz, mazout, photovoltaïque – et mesures immédiates pour l’objet",
@@ -201,8 +201,8 @@
         "peek": "Surveillance PR · présences · plan de relève · partage de position · matériel",
         "items": [
           "<strong>Surveillance PR</strong> : pression, pression estimée, temps depuis le dernier contact, alarmes",
-          "<strong>Urgence PR</strong>&nbsp;: une équipe en détresse apparaît aussitôt en rouge, tout en haut, sur tous les appareils – avec le chrono «&nbsp;depuis l’urgence&nbsp;» et équipe de sécurité",
-          "<strong>Équipes avec ou sans protection respiratoire</strong>&nbsp;: effectif, mission et chef d’équipe – sur la carte, sur le plan et dans les étages, avec leur propre couleur, la même partout",
+          "<strong>Urgence PR</strong>&nbsp;: une équipe en détresse apparaît aussitôt en rouge, tout en haut, sur tous les appareils – avec chrono d’urgence «&nbsp;depuis l’urgence&nbsp;» et équipe de sécurité",
+          "<strong>Équipes avec ou sans protection respiratoire</strong>&nbsp;: effectif, mission et chef d’équipe – sur la carte, sur le plan et dans la pile d’étages, avec leur propre couleur, la même partout",
           "Présences avec heures d’arrivée et grades",
           "En route&nbsp;: qui a confirmé l’alarme Divera, directement au-dessus des présences",
           "<strong>Plan de relève</strong> : planifier les disponibilités et les tours par\n            personne, visualiser la couverture sur toute l’intervention et imprimer les\n            formulaires de conduite",

@@ -94,7 +94,7 @@
           "Tactical symbols to FKS conventions – with floor, spread and notes",
           "Water relay: pressure along the hose line and where the pumps go",
           "Building info and immediate measures for the property",
-          "Set a hazard placard – the protective distance shows as a radius on the map, day or night by the sun at the spot"
+          "Set a hazard placard with its UN number – the protective distance shows as a radius on the map, as a planning aid, day or night by the sun at the spot"
         ],
         "alt": "Situation map with the fire symbol selected: floor, spread and notes in the detail panel"
       },
@@ -140,7 +140,7 @@
           "Incident report as a finished PDF",
           "Checks – the final check: shows what is still open",
           "Replay: the incident minute by minute",
-          "Statistics feed: real incidents only, without test alarms and exercises – for the yearly statistics and matching with WinFAP"
+          "Statistics feed: without exercises and without alarms nobody ever opened at the command post – for the yearly statistics and matching with WinFAP"
         ],
         "alt": "Incident report: incident data already filled in, summary and incident commander to complete"
       }
@@ -186,7 +186,7 @@
           "Layers: hydrants, utility cadastre, cantonal map services",
           "<strong>Hazardous materials reference</strong>: UN numbers, substance information and guidance on isolation and protective distances, available directly during the incident",
           "Weather and wind information to support the situation assessment, plus the MeteoSwiss precipitation radar as a layer",
-          "Building plans as a whiteboard and a stack of floors",
+          "Building plans as a whiteboard and a floor stack",
           "<strong>Map &amp; objects</strong>: outside an incident, your brigade’s own map – look up objects, hazards, hydrants and building plans",
           "<strong>Board with FKS pages</strong>: free sketch, First command and handbook sheets – printed in the report like the original",
           "<strong>Building info</strong>: facts from the building register – gas, heating oil, solar PV – and the immediate measures for the object",
@@ -200,8 +200,8 @@
         "peek": "SCBA monitoring · attendance · shift plan · location sharing · material",
         "items": [
           "<strong>SCBA monitoring</strong>: pressure, estimated pressure, contact clock, alarms",
-          "<strong>SCBA emergency</strong>: a team in trouble turns red at the top of every device at once – with the emergency clock «since emergency» and the safety team",
-          "<strong>Teams with or without breathing apparatus</strong>: crew, assignment and team leader – on the map, on the plan and in the stack of floors, each with its own team colour, the same everywhere",
+          "<strong>SCBA emergency</strong>: a team in trouble turns red at the top of every device at once – with an emergency clock «since emergency» and the safety team",
+          "<strong>Teams with or without breathing apparatus</strong>: crew, assignment and team leader – on the map, on the plan and in the floor stack, each with its own team colour, the same everywhere",
           "Attendance with arrival times and ranks",
           "On the way: who has confirmed the Divera alert, right above attendance",
           "<strong>Shift plan</strong>: plan availability and shifts per person, see coverage\n            across the incident and print command forms",
