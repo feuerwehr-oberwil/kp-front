@@ -3,7 +3,7 @@
 A station sets ``identity.appName``, an accent colour and (via the branding slots) its own
 app icons, and every surface becomes theirs — except the one the crew actually taps. The
 manifest is baked at BUILD time by ``vite-plugin-pwa`` (vite.config.ts), so a single image
-serving many brigades would put «kp-front» on every tablet's home screen forever.
+serving many brigades would put «KP Front» on every tablet's home screen forever.
 
 So this route shadows the built file: it reads ``dist/manifest.webmanifest`` as the base
 (everything the build decided — display, scope, shortcuts, launch_handler — stays exactly as
@@ -60,8 +60,8 @@ MANIFEST_PATH = "/manifest.webmanifest"
 #: minimum a browser needs to treat the app as installable; the real values live in
 #: vite.config.ts and are read from the built file whenever there is one.
 _FALLBACK_BASE: dict[str, Any] = {
-    "name": "kp-front Einsatzkarte",
-    "short_name": "kp-front",
+    "name": "KP Front",
+    "short_name": "KP Front",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
