@@ -217,8 +217,8 @@ stay CI's.
   way to pass. The gzipped entry, App, maplibre, pdf-worker and CSS chunks have a +5 % budget
   against `scripts/bundle-baseline.json` (`scripts/check-bundle-size.mjs`, CI), and so do two
   sums: `preload`, every chunk `index.html` modulepreloads (loaded on every start beside the
-  entry), and `precache`, every file the service worker precaches (the install and post-deploy
-  download). Each file is gzipped on its own (level 6, `zlib` default). A deliberate growth is an
+  entry), and `precache`, every file the service worker precaches (what a fresh install
+  downloads; an update re-fetches only the changed files). Each file is gzipped on its own (level 6, `zlib` default). A deliberate growth is an
   `--update` in its own commit, with the reason.
 - **The baseline guard holds that rule** (`scripts/baseline-guard.mjs`, first step of
   `just ci-static-analysis`). For every commit since the merge base with `origin/main` it compares

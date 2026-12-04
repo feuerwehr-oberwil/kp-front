@@ -18,7 +18,7 @@
 //              the shared vendor chunks): loaded on every start beside the entry. One sum, not one
 //              entry per chunk – the bundler re-cuts and renames these small shared chunks freely
 //   precache   the SUM of every file the service worker precaches (sw.js · precacheAndRoute):
-//              what a device downloads on install and again after every deploy
+//              what a fresh install downloads (an update re-fetches only the files that changed)
 //
 // Run after `pnpm build` (CI does): `node scripts/check-bundle-size.mjs [distDir]`.
 // `--update` writes today's sizes as the new baseline — for a growth the change deliberately
