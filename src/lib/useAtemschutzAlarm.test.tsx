@@ -201,6 +201,24 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
     expect(logAlarm).toHaveBeenCalledTimes(1)
   })
 
+  // A replay of a running Einsatz keeps the alarm on but writes nothing (the device has no Trupp
+  // writer while it replays): the crossing it watched is still owed to the record once it is back.
+  it('a crossing watched without a writer is logged once the writer comes back, same turnus', () => {
+    const logAlarm = vi.fn()
+    const el = (log?: typeof logAlarm) => (
+      <AtemschutzAlarmHost trupps={[trupp()]} muted active logAlarm={log}
+        intervalMin={5} graceSec={60} onState={() => {}} />
+    )
+    const { rerender } = render(el())
+    act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) }) // crosses into überfällig, unwritten
+    rerender(el(logAlarm))
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+    expect(logAlarm.mock.calls[0]).toEqual(['t1', 'ueberfaellig', new Date(T0).toISOString()])
+    act(() => { vi.advanceTimersByTime(5 * 60_000) })
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+  })
+
   // ⚠️ 03.09.: Fabich's 06:50 alarm stands twice in the record, four seconds apart, because two
   // tablets each wrote their own copy. The row is minted under an id built from the Trupp and
   // the Funkkontakt-Turnus, which is the same on every device (useTruppActions · logTruppAlarm).

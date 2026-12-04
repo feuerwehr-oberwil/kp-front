@@ -14,7 +14,7 @@ import { appConfig } from '../config/appConfig'
 // order is pinned end to end in IncidentWorkspace.harness; these pin the derived values.
 const args = (over: Partial<Parameters<typeof useAbschluss>[0]> = {}): Parameters<typeof useAbschluss>[0] => ({
   reportMeta: {} as ReportMeta, attendance: {}, mittel: [], openConflictCount: 0, trupps: [], openPendenzen: [], showVerlaufRow: vi.fn(), reportBeforeNachtrag: false,
-  incidentMeta: { is_archived: false, status: 'offen', closed_at: null }, replayActive: false,
+  incidentMeta: { is_archived: false, status: 'offen', closed_at: null },
   media: { pendingCount: 0, flush: vi.fn(async () => {}) } as never,
   onCompleteRapport: vi.fn(async () => true),
   setMode: vi.fn(), setPanel: vi.fn(), setOfflineReadyOpen: vi.fn(), requestReportStep: vi.fn(),
@@ -22,9 +22,8 @@ const args = (over: Partial<Parameters<typeof useAbschluss>[0]> = {}): Parameter
 })
 
 describe('useAbschluss', () => {
-  it('a running Einsatz monitors and freezes nothing; replay and an archived one stop the alarm', () => {
+  it('a running Einsatz monitors and freezes nothing; an archived one stops the alarm', () => {
     expect(renderHook(() => useAbschluss(args())).result.current).toMatchObject({ azMonitoring: true, azFrozenAt: undefined })
-    expect(renderHook(() => useAbschluss(args({ replayActive: true }))).result.current.azMonitoring).toBe(false)
     const closed = renderHook(() => useAbschluss(args({
       incidentMeta: { is_archived: true, status: 'offen', closed_at: '2026-09-23T12:00:00Z' },
       reportMeta: { endedAt: '2026-09-23T03:30:00Z' } as ReportMeta,

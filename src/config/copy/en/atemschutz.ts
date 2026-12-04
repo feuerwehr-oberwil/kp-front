@@ -484,6 +484,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     earlyLowTooLate: 'Entry pressure can no longer be replaced – {bar} bar recorded as a pressure report. Change it under «{edit}».',
     contactViaLink: '{time} · via link',
     contactViaLinkLong: 'last contact {time} via link',
+    alarmRowNow: 'Now',
   },
   lineDecor: {
     W: 'Water',

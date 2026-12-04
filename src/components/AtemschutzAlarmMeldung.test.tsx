@@ -42,7 +42,7 @@ describe('atemschutzAlarmRows', () => {
       .toEqual({ id: 'a', name: 'Meier', reason: 'pressure', bar: 45, line: 50 })
   })
 
-  it('says nothing while the fold is silent — no severities during replay means no rows', () => {
+  it('says nothing while the fold is silent — no severities in a closed Einsatz means no rows', () => {
     expect(atemschutzAlarmRows([trupp({ id: 'a', name: 'Meier' })], {}, NOW, 5, 60, DOCTRINE)).toEqual([])
   })
 
@@ -81,6 +81,23 @@ describe('the published rows', () => {
     // no ✕ anywhere on the strip — an überfällig Trupp is not dismissible
     expect(document.querySelectorAll('.ml-x')).toHaveLength(0)
     expect(document.querySelectorAll('.ml-act button')).toHaveLength(2) // «Zum Trupp», once per row
+  })
+
+  // During a replay of a running Einsatz the row stands over the replayed past: «Jetzt» says it
+  // is not part of it. Outside a replay the title is untouched.
+  it('says «Jetzt» before the title during a replay, and nothing otherwise', () => {
+    const strip = (live: boolean) => (
+      <>
+        <AtemschutzAlarmMeldungen trupps={[trupp({ id: 'a', name: 'Meier', lastContactTime: ago(600) })]}
+          severities={{ a: 2 }} intervalMin={5} graceSec={60} onGoToTrupp={() => {}} live={live} />
+        <Meldeleiste />
+      </>
+    )
+    const { rerender } = render(strip(false))
+    const title = () => document.querySelector('.ml-title')?.textContent
+    expect(title()).toBe('Atemschutz überfällig – Meier')
+    rerender(strip(true))
+    expect(title()).toBe('Jetzt · Atemschutz überfällig – Meier')
   })
 
   // The filled «Zum Trupp» button is what makes this row readable as actionable from across the

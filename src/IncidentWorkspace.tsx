@@ -167,7 +167,7 @@ import type { PlanStepLink } from './lib/planStepLink'
 import { mittelLineCount } from './lib/mittel'
 import { autoNoteWPx } from './lib/notes'
 import { photoUrlKey, setDevicePositionSource, withPhotoUrls } from './lib/photoGeo'
-import { useSessionRole, useWorkspaceFlags, viewOnlyReason } from './workspace/access'
+import { useSessionRole, useWorkspaceFlags, viewOnlyReason, workspaceFlags } from './workspace/access'
 import { useOfflinePrefetch } from './workspace/useOfflinePrefetch'
 import { requestReportStep } from './workspace/lazySurfaces'
 import { useWarmUps } from './workspace/useWarmUps'
@@ -212,6 +212,8 @@ import { joinRefs, readsStrip } from './lib/laneVars'
 /** the Atemschutz-Link's shell: the Meldeleiste's host, and it pads for the strip's height
  *  (08-toasts · .as-link-shell, lib/laneVars) */
 const linkShellRef = joinRefs(registerMeldeleisteHost, readsStrip)
+/** the alarm a replayed picture draws its hose tags with: none (see `pictureAlarm`) */
+const NO_AZ_ALARM: AtemschutzAlarmState = { peak: 0, urgent: null, severities: {} }
 const META_LOG_SETTLE_MS = 4000
 
 /** Is the caret in a free-text Rapportangabe right now? Read off the `[data-sync]` markers the
@@ -1507,7 +1509,8 @@ function IncidentWorkspaceView({
   })
 
   // SCBA contact-clock alarm runs app-wide (not just on the Atemschutz surface) so an überfällig
-  // Trupp alerts no matter which page is open. Paused during replay (read-only past view).
+  // Trupp alerts no matter which page is open. A replay of a running Einsatz does not pause it: it
+  // reads the LIVE Trupps (`alarmTrupps`, never `effTrupps`) — the crews are still inside.
   // Hosted in a null-rendering child (see AtemschutzAlarmHost): its 1 Hz tick must NOT re-render
   // App — that repainted the whole tree every second a Trupp was in the field (battery drain).
   // Declared up here (not with the Atemschutz block) because the sync loop below reads it.
@@ -1739,7 +1742,7 @@ function IncidentWorkspaceView({
   // the Kroki's EL the Rapport shows but – opening being read-only – has not stored
   const shownEinsatzleiter = useMemo(() => einsatzleiterFromScene(entities), [entities])
   const { abschlussMissing, azFrozenAt, azMonitoring, confirmAndComplete } = useAbschluss({
-    reportMeta, attendance, mittel, openConflictCount, trupps, openPendenzen, showVerlaufRow, reportBeforeNachtrag: paperBeforeNachtrag, incidentMeta, replayActive, media, onCompleteRapport,
+    reportMeta, attendance, mittel, openConflictCount, trupps, openPendenzen, showVerlaufRow, reportBeforeNachtrag: paperBeforeNachtrag, incidentMeta, media, onCompleteRapport,
     setMode, setPanel, setOfflineReadyOpen, requestReportStep,
     // only where the Tafel may be written — a viewer's or a replay's Abschluss has nothing to close
     standDownTrupps: canEditTrupps ? standDownTrupps : undefined,
@@ -1775,6 +1778,14 @@ function IncidentWorkspaceView({
   const reopenPending = running && lifecycleBoundary?.kind === 'closed'
   const alarmTrupps = useMemo(() => clocksAfterReopen(trupps, running ? lifecycleBoundary : null), [trupps, running, lifecycleBoundary])
   const azAlarmActive = azMonitoring && !reopenPending
+  // …and a replayed PICTURE (the Karte's and the Plan's hose tags, drawn off `effTrupps`) is not
+  // tinted by it: those are the past's Trupps, the alarm is about the live ones
+  const pictureAlarm = replayActive ? NO_AZ_ALARM : azAlarm
+  // …while the alarm ROW is about the live board, where «Zum Trupp» lands after leaving the replay:
+  // whether this device can end the alarm THERE decides its «nur lesend» (AtemschutzAlarmMeldung · canEdit)
+  const canEndAzAlarm = replayActive
+    ? workspaceFlags({ user, asLink, isEl, isEditor, roleReadOnly, forceReadOnly, tabLockLost, replayActive: false, incidentMeta, olderBuild }).canEditTrupps
+    : canEditTrupps
   /* ANOTHER Einsatz's overdue / Notfall Trupps (FLOW.1, 13.11.2026; lib/foreignAlarm): the full
    * alarm only while this device is not working a live Ernstfall itself, and only a live
    * Ernstfall's — otherwise the red mark on its row in the Einsatz list is all. «Zum Trupp» mutes
@@ -3171,6 +3182,8 @@ function IncidentWorkspaceView({
    * The reminder clock keeps running too. AFTER every hook, like the link shell below. */
   if (covered) {
     const goToTrupp = (id: string) => {
+      // the alarm is about the live board: a replay ends first (WorkspaceMeldungen · toLiveTrupp)
+      if (replayActive) exitReplay()
       onUncover?.()
       setMode('atemschutz'); setPanel(null)
       setTruppFocus({ id, nonce: Date.now() })
@@ -3367,7 +3380,7 @@ function IncidentWorkspaceView({
         symbolCaptions, incidentView, initialFitPoints, locateReq, camera,
         onBasemapUnavailable, onMapSettled, selection, store, mapDrawing, mapActions, truppActions,
         teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive, noteTextCommit,
-        setNotePanelId, effTrupps, azAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail, trails,
+        setNotePanelId, effTrupps, azAlarm: pictureAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail, trails,
         deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mode,
         planTwins: mode === 'plans' && georefFits.planLive.length > 0,
       }} />
@@ -3402,7 +3415,7 @@ function IncidentWorkspaceView({
         reminders, setJournalOpen, setJournalLandOn, sym, symbolsRowHidden, setSymbolsRowHidden, noBasemap,
         setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,
         setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
-        releaseOnSite, revertAll, followAll, replayActive, incidentMeta, journal, rapportReturn,
+        releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
         setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, needsReview,
         readOnly, intakeReviewedAt, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
         saveStatus, exportEntries, syncNow, onUndoTake: takeUndoable && !workEntered ? onUndoTake : undefined,
@@ -3486,7 +3499,7 @@ function IncidentWorkspaceView({
         setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
         replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, gebaeude, logPlan,
         roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
-        azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel,
+        azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },
         readingsChip: replayActive ? null : <ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} />,
         presentation: presentation.board,

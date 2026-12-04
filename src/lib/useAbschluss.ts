@@ -38,7 +38,6 @@ interface Args {
   /** …and `title` / `started_at` / `is_exercise` for the line that names the Einsatz above every
    *  close button (lib/einsatzSubject, LISTS.11) */
   incidentMeta: Pick<IncidentMeta, 'is_archived' | 'status' | 'closed_at' | 'last_closed_at'> & Partial<Pick<IncidentMeta, 'title' | 'started_at' | 'is_exercise'>>
-  replayActive: boolean
   media: MediaQueueApi
   /** App's handover: stamp report_done_at + close. TRUE only when the close really happened. */
   onCompleteRapport: (known: CloseKnown) => Promise<boolean>
@@ -94,7 +93,7 @@ interface Args {
  * used to stand, so the hook order and every identity downstream are unchanged.
  */
 export function useAbschluss({
-  reportMeta, attendance, mittel, openConflictCount, trupps, openPendenzen, showVerlaufRow, reportBeforeNachtrag, incidentMeta, replayActive, media, onCompleteRapport,
+  reportMeta, attendance, mittel, openConflictCount, trupps, openPendenzen, showVerlaufRow, reportBeforeNachtrag, incidentMeta, media, onCompleteRapport,
   setMode, setPanel, setOfflineReadyOpen, requestReportStep, standDownTrupps, noteInsideAtClose, noteNotfallAtClose, flushOutboxes, markClosing,
   patchReportMeta, shownEinsatzleiter, fileEinsatzleiterAtClose,
 }: Args) {
@@ -143,9 +142,13 @@ export function useAbschluss({
      notification, and it ran off the live clock regardless of the Einsatz's state — so opening a
      closed Akte with a Trupp that was never reported out started an überfällig alarm about a
      crew that went home hours ago. `active: false` stops the tone and reports a silent state, so
-     the TopBar chip and the NavRail dot go quiet with it. Replay was already excluded for the
-     same reason: a read-only past does not alarm. */
-  const azMonitoring = !replayActive && running
+     the TopBar chip and the NavRail dot go quiet with it.
+     ⚠️ A REPLAY of a running Einsatz does NOT stop it (full sweep 03.12.2026): the crews are
+     still inside while this device looks at the past. The alarm reads the LIVE Trupps and the
+     live clock (IncidentWorkspace · alarmTrupps), never the replayed ones, and its row says
+     «Jetzt» (AtemschutzAlarmMeldung · live). A replay of a closed Einsatz stays silent – by
+     `running`, as any closed view. */
+  const azMonitoring = running
   /** Resolves TRUE when the Einsatz was actually handed over for closing — the Rapport uses that
    *  to decide whether to forget its scroll position, and a cancelled confirm must not. */
   const confirmAndComplete = useCallback(async (): Promise<boolean> => {
