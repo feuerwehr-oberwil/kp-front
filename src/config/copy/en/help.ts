@@ -99,7 +99,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'Everything is in the **Menu** at the top left – during an incident it carries the incident name, on «Map & objects» the brigade’s emblem.' },
           { kind: 'list', items: [
             'At the very top, the open incident: **Edit** (the incident data), **Share**, **Present** and **Complete** – its number counts the required report fields still missing.',
-            'Below it the other running incidents – tap one to switch. When several are running, the incident at the top shows a **+N**.',
+            'Below it the other running incidents – tap one to switch. When several are running, the incident at the top of «Map & objects» shows a **+N**; during an incident the menu button carries a red dot while another real incident is running.',
             '**New alarm** – an incoming alarm that is not an incident yet: **Open** opens it. The **✕** only hides the message on this device; under **Incidents** it stays listed with the bell until somebody opens it. A hidden **Alarm updated** comes back with **Show** in the incident menu.',
             '**Open incident** – an incident by hand, without an alarm. The first question is **Real | Exercise**, then the location (object, address or on the map) and the keyword. What is half typed stays, even if the app reloads.',
             '**All incidents** – the closed ones too: tap one to read it, **Reopen** to add to it.',
@@ -172,7 +172,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             'Numbers open the plan module with that number – which ones exist depends on this brigade’s modules: [[1]] module 1, [[2]] or [[3]] the «2/3» module, [[4]] module 4 …',
             '[[K]] Map · [[C]] Checklist · [[A]] Teams (A as in Atemschutz) · [[P]] Attendance · [[M]] Material · [[R]] Report – each the first letter of the German area name (Anwesenheit: P as in Personal).',
-            '[[⌘]] [[[]] / [[⌘]] [[]]] steps through all areas one at a time (including Surroundings and Building, which have no number).',
+            '[[⌘]] [[[]] / [[⌘]] [[]]] steps through all areas one at a time (including Tafel and Building, which have no number).',
           ] },
           { kind: 'sub', text: 'Tools (the same on map & plan)' },
           { kind: 'list', items: [
@@ -215,7 +215,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Via **Layers** you show the utility and hazard data – ordered by type.' },
           { kind: 'list', items: [
-            '**Inhalte** – tactical symbols, vehicles, vehicle tracks, people (live), sketches & notes. When one of them is hidden, the **Layers** button carries a dot.',
+            '**Inhalte** – tactical symbols, vehicles, vehicle tracks, people (live), sketches & notes. When tactical symbols, vehicles or sketches & notes are hidden, the **Layers** button carries a dot.',
             '**Station** – underground structures (garages, shelters, tunnels) from the official survey, dashed from street zoom; shown by default.',
             'Which layers exist depends on this brigade’s geodata – none of it ships with the app. Common ones are:',
             '**Sewer** – foul/combined, storm/clean, manholes / gullies.',
@@ -314,7 +314,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Where an object **stands** is decided by the last hand that placed it: dragged onto a sheet it stands on the sheet – and moves along when the link is corrected. Dragged onto the map it stands on the ground. A corrected link relocates everything standing on that sheet – one row in the log, and one ↶ takes it back. **Sheet shape measured** is the same relocation without a hand involved: the app measured the opened sheet and re-solved the link at its true shape. **Removing** the link loses nothing: sheet and map both keep what they show.',
             'In **Layers** every linked sheet gets one row of its own («Plan (Module 2)»): the sheet itself, as an image under the map. The objects on it need no row any more – they belong to the layer they were placed on.',
           ] },
-          { kind: 'note', text: '**Building** is ONE tile in the area bar: as long as none is chosen (outline icon) it shows the building outlines live from OpenStreetMap – tap a building, apply, and the tile becomes the floor stack. When the incident has a location, the building there is already marked – checking and applying is enough. At the bottom left, «Choose another building» leads back to the choice. **Module 6** (floor plans) is by default a pure page/zoom viewer – annotations go on the building’s floor stack, not on the Module 6 PDF. Whether a module is a viewer is set in this brigade’s module configuration.' },
+          { kind: 'note', text: '**Building** is ONE tile in the area bar: as long as none is chosen (outline icon) it shows the building outlines live from OpenStreetMap – tap a building, apply, and the tile becomes the floor stack. When the incident has a location, the building there is already marked – checking and applying is enough. After that the chip at the bottom left carries the building’s address: a tap opens «Plan · …», whose first row, **choose another building**, leads back to the choice. **Module 6** (floor plans) is by default a pure page/zoom viewer – annotations go on the building’s floor stack, not on the Module 6 PDF. Whether a module is a viewer is set in this brigade’s module configuration.' },
           { kind: 'note', text: '**Which way is the building facing?** A tap on the floor stack’s **north arrow** (in the view bar) opens the small window «Rotate building»: a **Rotation** slider with live preview, plus **North up** and **Rotate to long axis** as one tap each. The outline turns with it, the markings stay where they sit on the building – and the printed floor pages show the angle you set.' },
         ],
       },
@@ -327,7 +327,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Under **Team**, each person is added through **Search person …**. A tap on a name in the team makes that person the team leader (**Leader**), the **✕** beside it takes them out of the team.',
             'The search reaches the whole roster, not only those present; beside each name stands whatever argues against them (not present, at the station, already in a team). For a guest (neighbouring brigade), type the name and choose **Add «…» as a guest** – on saving they are added to the attendance too, and counted there as the same person.',
             '**Entry pressure** (bar) and **Radio channel** sit to the right of it.',
-            'Below that the **Task**: type (under SCBA Rescue, Extinguish, Search, Secure, Reconnoitre, Other; without SCBA Traffic, Medical, Water supply, Secure, Standby, Other), **Target** in plain text, **Line no.** (lines already drawn are offered beside it as a quick pick) and the **colour** on the map and plan.',
+            'Below that the **Task**: type (under SCBA Rescue, Extinguish, Search, Secure, Reconnoitre, Other; without SCBA Traffic, Medical, Water supply, Secure, Standby, Other), **Target** in plain text and **Line** (lines already drawn as a quick pick, **No. …** for one not drawn yet). The colour on the map and plan is not chosen: it comes from the task, or is the next free one.',
             'The task holds nobody up: **Register team** works without it. The card then reads **«No task yet»**, and tapping that opens the form.',
             'What is typed survives closing the window with **✕** or a tap outside – only **Cancel** discards it.',
           ] },
@@ -416,12 +416,12 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'A shared, running log across map and plan – the incident chronicle.' },
           { kind: 'list', items: [
-            '**Entry**: a short tap opens text input. **Press and hold** opens two fields – **Voice memo** and **Photo** – that stay until one is tapped; the button itself becomes an **✕** meanwhile and cancels. In the entry itself, record, file and photo attach something; when space runs short (mostly with the keyboard up) they are gathered under the **paper clip**.',
+            '**Entry**: a short tap opens text input. **Press and hold** opens two fields – **Record** and **Photo** – that stay until one is tapped; the button itself becomes an **✕** meanwhile and cancels. In the entry itself the **paper clip** attaches something: **Record**, **Attach file** and **Photo**.',
             'From **one letter** on, names are suggested – personnel, material, partner organisations, vehicles and alarm groups, plus the posts **EL** and **Stv. EL**. Tapping one inserts the whole name; it is highlighted in the log and on the printed report. Write the post and you get the name too («EL (Widmer Céline)»), write the name and you get the post. There is no separate «from» field: the sentence already says who reported it.',
             'As soon as the sentence ends on a name, **→** and **←** are offered beside it: one tap writes the arrow, and «EL → ambulance: patient stable» reads like the radio log the log is. On paper it becomes «->».',
             'While the field is **empty**, starter chips stand ready: **EL →** first, then the phrases already written on this incident (otherwise the brigade’s list). They stay until something is actually typed – a second chip appends to the first.',
             'Significant actions (symbol placed, drawing created/removed …) land in the log automatically.',
-            '**Undo/Redo** applies to map, plan, teams – and to **Attendance**, where it takes back the last tap.',
+            '**Undo/Redo** applies to the whole incident – map, plan, teams, material, checklist, report – and to **Attendance**, where it takes back the last tap.',
             'A log entry with a location jumps back to the spot in map or plan when tapped; photos and voice memos can be opened/played directly in the log.',
             'A **typo** can be corrected: the **pencil** in the row sits on everything somebody typed themselves – not on what the app wrote about an action («Team 2 back in»). The row then carries **Corrected HH:MM**; the original wording stays in the record and in the audit chain.',
             '**Playback** (▶ by the log, on a phone at the time ruler) plays map and plan back to an earlier point in time (time slider; editing is locked meanwhile). On a running incident it opens at «Now», and **Play** starts from the beginning; on a closed one it opens at the beginning.',
@@ -429,10 +429,10 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           ] },
           { kind: 'sub', text: 'Open items' },
           { kind: 'list', items: [
-            'The **ring** next to «Info · Order · Immediate measure» turns an entry into an **open item**: it stays open until it is ticked off. A tap on the ring opens the choice – **New open item**, **Urgent open item**, or one that is already open, to which this entry is attached as an **Update**.',
+            'The **Open item** button next to «Info · Order · Immediate measure» turns an entry into an open item: it stays open until it is ticked off. Its menu: **No reminder**, **Urgent** or **No open item** – and under **Update on** the items already open, to which this entry is attached as an **Update**.',
             'Open items stand **at the top of the log**, urgent ones first, then the oldest. The time says **when they were given**; a tap on it shows the age instead. The ring on the left ticks them off.',
             'An open item collects **updates**: tapping the row writes one – with everything an entry can do, so as a voice memo or photo too. All updates stand under their open item, and in the log each carries the start of the open item as a reference; a tap on it jumps there.',
-            'An open item has **no due time** by itself – on the incident ground nobody reports back on the clock. If you want one, tap the **clock** next to the ring: **in 5/10/15/30/60 min** or **Time …** with day and time – in the same time picker as everywhere (wheels, or type the time), today or on one of the next days; a moment that has already passed cannot be applied. So a reminder is no longer a row of its own kind, but an entry that also reports by itself – with type, photo and voice memo like any other. In the list the due time stands as a time next to the row.',
+            'An open item has **no due time** by itself – on the incident ground nobody reports back on the clock. If you want one, choose it in the same menu under **Open item – remind in**: **10 min**, **30 min**, **60 min** or **Time …** with day and time in the same time picker as everywhere (wheels, or type the time), today or on one of the next days; a moment that has already passed cannot be applied. A reminder makes the entry an open item as well. So a reminder is no longer a row of its own kind, but an entry that also reports by itself – with type, photo and voice memo like any other. In the list the due time stands as a time next to the row.',
             'On the report they appear as **«Tasks / open items»** with what, who, given and done; ones still open stand as **open**. The section can be deselected under **More print options** (the **▾** beside the PDF). On the **board** the same list stands as the page «Tasks / open items» – ticked off on one side is ticked off on both.',
           ] },
           { kind: 'note', text: '**Who** is not asked for: the sentence names it. «Werkhof Oberwil provides barrier material» is enough – the highlighted name lands on the report as who.' },
@@ -444,7 +444,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'The **incident report** is its own area in the area bar, after Material – a pre-filled capture sheet, not a form from scratch. It is filled in across the whole incident, not only at the end.' },
           { kind: 'list', items: [
             'On wide screens, two columns: on the left the **form** to type in (alerting, short report, times, remarks, report back to dispatch), on the right the **reconciliation** to tick off (attendance, material, partner organisations, photos).',
-            'Under the title stands what has been captured – and a **Checks** chip that counts what is **still open** («4 open · 1 note»): times, attendance, material, incident commander, short report, report back to dispatch. A tap opens the list. None of it ever blocks printing.',
+            'Under the title stands what has been captured – and a **Checks** chip that counts what is **still open** («4 open · 1 note»). A tap opens the list of what is still open of: summary, incident commander, contact person, incident end, report back to ELZ, attendance, material, divergences. None of it ever blocks printing.',
             'The **sketch section** sits as a field next to the form: pan, zoom, **Portrait/Landscape** and the **sketch time** – which moment the picture shows, with marks where something happened. What prints is exactly what is on screen; there is no confirmation step.',
             '**Incident report (PDF)** produces the finished report – rendered server-side, one button. The **▾** beside it, **More print options**, chooses the sections – what goes on paper (sketch, plans, building, SCBA, attendance, material, incident log, tasks / open items, photos …) – and downloads the attachments as a ZIP. The menu stays open while you tick.',
             'Where a brigade runs a **station printer**: **Print** puts the report in its queue. Queued is not printed – while the job is outstanding, **Print job outstanding** stands under the report head, with **Check** and **Cancel**. Only when the printer reports «printed» does the report count as produced.',
@@ -494,7 +494,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'list', items: [
             'Changes are synced automatically; the indicator on top shows the state.',
             'Concurrent editing is merged per object (latest change wins).',
-            '**Read-only**: viewers see the map live, without the tactical tools.',
+            '**View only**: viewers see the map live, without the tactical tools.',
           ] },
           { kind: 'sub', text: 'Offline' },
           { kind: 'list', items: [
@@ -545,7 +545,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'lead', text: 'Anything that holds for the whole brigade – personnel, ranks, vehicles, material, map layers, object plans, checklists – is maintained under **Administration**, not during an incident. Getting in takes its own **Admin key**, not the incident PIN.' },
           { kind: 'sub', text: 'The workbook (Excel)' },
           { kind: 'list', items: [
-            'Under **Data › Workbook** the brigade’s lists come as one Excel file: download it, edit it in Excel, Numbers or LibreOffice, upload it back. Eight sheets – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (the sheets are named as they appear in the file).',
+            'Under **Vehicles & material › Workbook** the brigade’s lists come as one Excel file: download it, edit it in Excel, Numbers or LibreOffice, upload it back. Eight sheets – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (the sheets are named as they appear in the file).',
             'A **preview** always comes before any writing: sheet by sheet, what would be new, what changes, what falls away – and every refused row with its sheet and row number. Nothing is written until you confirm, and cancelling writes nothing.',
             'Uploading the same file again changes nothing at all. The download is therefore also the template – and safe to fetch just to look at.',
           ] },

@@ -106,4 +106,25 @@ describe('the help names the buttons by the app’s own words', () => {
     expect(text(section('ueberblick').filter((b) => b.kind === 'list' && b.only === 'wide'))).not.toContain(railPlans)
     expect(text(section('ueberblick').filter((b) => b.kind === 'list' && b.only === 'phone'))).toContain(railPlans)
   })
+
+  // The sections #938 did not touch, checked against the app in the same sweep: the Trupp form's
+  // fields, the Anwesenheit's state word, the composer's «Pendenz» menu and paper-clip, the
+  // Rapport's open points, the Gebäude sheet, «Nur ansehen» and the Verwaltung's path.
+  it.each(['de-CH', 'en', 'fr', 'it'])('%s – the rest of the help', async (locale) => {
+    await applyLocale(locale)
+    const c = getCopy()
+    const has = (id: string, words: string[]) => { for (const w of words) expect(text(section(id))).toContain(`**${w}**`) }
+    const az = c.atemschutz
+    has('atemschutz', [az.zielLabel, az.lineNoLabel, az.lineTyped])
+    const A = c.anwesenheit
+    expect(text(section('anwesenheit'))).toContain(`**${A.statusFrei} → ${A.statusPresent} → ${A.statusLeft} → ${A.statusFrei}**`)
+    const J = c.journal
+    has('verlauf', [J.record, J.photo, J.attachUpload, J.pendenzButton, J.pendenzNoRemind, J.pendenzUrgent, J.pendenzNotOpen,
+      J.linkPendenzTitle, J.pendenzRemindHead, J.reminderExact, ...J.reminderChips.map((n) => J.pendenzRemindMins.replace('{n}', String(n)))])
+    // every open point the Rapport's «Kontrolle» can list, by the word its list shows
+    for (const step of Object.values(c.abschluss.steps)) expect(text(section('rapport')).toLowerCase()).toContain(step.toLowerCase())
+    has('plan', [c.whiteboard.facts.switchBuilding])
+    has('sync', [c.incidentSwitcher.viewOnly])
+    expect(text(section('verwaltung'))).toContain(`**${c.admin.nav.groupFleet}`)
+  })
 })
