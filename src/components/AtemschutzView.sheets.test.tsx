@@ -372,6 +372,26 @@ describe('the handed-over board on a phone (focus mode)', () => {
     } finally { vi.useRealTimers() }
   })
 
+  // sweep 03.12.2026 (block 14): the engine says `offline` only when a save fails, so a link
+  // device that lost the network with all saved said «✓ Synchronisiert» – the Einsatz card's rule
+  // (IncidentSwitcher · `shown`) makes it «Offline · 18:05», and the `online` event undoes it
+  it('says «Offline» on the Tafel\'s sync line while the device is offline and all is saved', () => {
+    mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()], syncStatus: 'synced', lastSyncedAt: Date.parse('2026-09-09T18:05:00') })
+    const line = () => document.querySelector('.az-syncline')!
+    const cp = appConfig.copy.incidentSwitcher
+    try {
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      const chip = line().querySelector('.ip-offline-chip')!
+      expect(chip.classList.contains('ip-error-chip')).toBe(false)
+      expect(chip.textContent).toBe(`${cp.offlineShort} · 18:05`)
+      expect(chip.getAttribute('title')).toBe(`${cp.offlineShort} · ${fillTemplate(cp.savedAt, { t: '18:05' })}`)
+      expect(line().querySelector('.az-sync-quiet')).toBeNull()
+      act(() => { window.dispatchEvent(new Event('online')) })
+      expect(line().querySelector('.ip-offline-chip')).toBeNull()
+      expect(line().querySelector('.az-sync-quiet .fold-long')?.textContent).toBe(fillTemplate(cp.savedAt, { t: '18:05' }))
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
   // owner pick UX journeys M·18 (25.11.2026): ↶ ↷ are glyphs on the link phone head, so the
   // Einsatz title keeps its room – their words broke «Brand Wohnhaus» into «Wohnha / us»
   it('draws ↶ ↷ without words on the link phone head, the words staying their names', () => {

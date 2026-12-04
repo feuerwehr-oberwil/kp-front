@@ -69,7 +69,8 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   the card's pill show «Offline» from the network state (`useOnline`, `lib/connectivity`) instead
   of «✓ Synchronisiert» – the other devices' work no longer arrives. Only the display changes
   (`IncidentSwitcher · shown`): `data-sync`, the pending grace and every other engine status stay
-  the engine's.
+  the engine's. The Atemschutz-Link Tafel's own sync line follows the same rule
+  (`AtemschutzView · shownSync`): «Offline · 22:09».
 - **A sent Verlauf row stays on display until a pull holds it** (27.11.2026). The server answers
   a POST with the rows it NEWLY took, so a retry after a lost answer (or the replay after a
   restart inside the acknowledgement gap) is answered «nothing new» and the row leaves the

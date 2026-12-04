@@ -31,6 +31,7 @@ import { truppAuftragLabel, truppEquipmentLabels } from '../lib/report'
 import { useIsPhone } from '../lib/useIsPhone'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import { useLate } from '../lib/useLate'
+import { useOnline } from '../lib/useOnline'
 import type { AttendanceState, Person, Trupp, TruppAuftrag, TruppFields } from '../types'
 import { assignedPersonIds, doubleAssignments, rosterIdByName, truppCrewSlots } from '../lib/personnel'
 import { truppLineNo, type LeitungOption } from '../lib/truppLines'
@@ -1450,11 +1451,21 @@ export function AtemschutzView({
   const savedAtText = lastSyncedAt != null
     ? fillTemplate(cpSync.savedAt, { t: formatTime(new Date(lastSyncedAt)) })
     : cpSync.saved
+  /* What the line SHOWS – the Einsatz card's rule (IncidentSwitcher · `shown`): the engine says
+   * `offline` only when a save fails, so a device that lost the link with nothing to send would
+   * stay «✓ Synchronisiert» while the other devices' Trupps stop arriving. The network state
+   * (useOnline) turns that `synced` into «Offline»; every other engine status shows as it is.
+   * Its long voice is «Offline · Synchronisiert um 22:09», never «… auf diesem Gerät gespeichert»:
+   * nothing waits to be sent. */
+  const online = useOnline()
+  const netOffline = syncStatus === 'synced' && !online
+  const shownSync = netOffline ? 'offline' : syncStatus
   const syncShort: Record<'offline' | 'error' | 'storage', string> = {
     offline: cpSync.offlineShort, error: cpSync.errorShort, storage: cpSync.storageShort,
   }
   const syncLong: Record<'offline' | 'error' | 'storage', string> = {
-    offline: cpSync.badgeOffline, error: cpSync.badgeError, storage: cpSync.badgeStorage,
+    offline: netOffline ? `${cpSync.offlineShort} · ${savedAtText}` : cpSync.badgeOffline,
+    error: cpSync.badgeError, storage: cpSync.badgeStorage,
   }
   const skewMin = clockSkewMs != null ? Math.round(clockSkewMs / 60_000) : null
   const skewLoud = skewMin != null && Math.abs(skewMin) > CLOCK_SKEW_WARN_MIN
@@ -1465,7 +1476,7 @@ export function AtemschutzView({
    * The 01.09. safety rule holds: this screen still says whether what it shows is synchronised. */
   const pendingLate = useLate(syncStatus === 'pending', PENDING_GRACE_MS)
   const quietPending = focusMode && syncStatus === 'pending' && !pendingLate
-  const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : 'synced') : syncStatus
+  const lineStatus = focusMode && syncStatus === 'pending' ? (pendingLate ? 'error' : 'synced') : shownSync
   const syncLoud = skewLoud || (!!lineStatus && lineStatus !== 'synced' && lineStatus !== 'pending')
   /* ⚠️ A <span>, not a <div> (09.09.): on the phone focus board this whole line rides INSIDE the
    * title's popover trigger, and a <button> may only contain phrasing content. `.az-syncline` is
@@ -1546,15 +1557,15 @@ export function AtemschutzView({
       {lite && <p className="az-hd-hint">{az.linkReentryHint}</p>}
       {(syncStatus || skewLoud) && (
         <div className="az-hd-sync">
-          {syncStatus === 'synced' || syncStatus === 'pending' ? (
-            <span className={cx('az-sync-quiet', syncStatus === 'pending' && 'az-sync-pending')}>
-              {syncStatus === 'synced' ? <Icon id="check" /> : <span className="ip-status-dot" />}
-              <span>{syncStatus === 'pending' ? cpSync.badgePending : savedAtText}</span>
+          {shownSync === 'synced' || shownSync === 'pending' ? (
+            <span className={cx('az-sync-quiet', shownSync === 'pending' && 'az-sync-pending')}>
+              {shownSync === 'synced' ? <Icon id="check" /> : <span className="ip-status-dot" />}
+              <span>{shownSync === 'pending' ? cpSync.badgePending : savedAtText}</span>
             </span>
-          ) : syncStatus ? (
-            <span className={cx('ip-offline-chip', syncStatus !== 'offline' && 'ip-error-chip')}>
-              <Icon id={syncStatus === 'offline' ? 'cloud-off' : 'warn'} />
-              <span>{syncLong[syncStatus]}</span>
+          ) : shownSync ? (
+            <span className={cx('ip-offline-chip', shownSync !== 'offline' && 'ip-error-chip')}>
+              <Icon id={shownSync === 'offline' ? 'cloud-off' : 'warn'} />
+              <span>{syncLong[shownSync]}</span>
             </span>
           ) : null}
           {skewLoud && (
@@ -1587,7 +1598,7 @@ export function AtemschutzView({
   const headRef = useRef<HTMLElement>(null)
   usePageHeadFit(headRef, [
     focusMode, overdueCount > 0 && overdueCount, removedTrupps.length > 0, orderOffered, muted, audioBlocked,
-    shareLinkActive, syncStatus, lastSyncedAt, skewLoud, canEdit,
+    shareLinkActive, shownSync, lastSyncedAt, skewLoud, canEdit,
   ].join('|'))
 
   /* The Notfall's Sicherungstrupp doors, as the banner (every board) and the link page's foot
