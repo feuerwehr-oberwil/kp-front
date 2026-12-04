@@ -45,9 +45,14 @@ in parallel, and `just ci-no-backend` runs all but the backend:
 - `just ci-static-analysis`: duplicates (jscpd), dead backend code (vulture), unused and missing
   backend dependencies (deptry) – CI's «Static analysis» job. A backend-only branch runs it too.
 
-The full pnpm audit runs through `scripts/audit-toolchain.sh`. The development-only Picomatch
-exception for GHSA-fc5q-39xc-vjpf includes 31 December 2026 UTC. The gate fails from
-1 January 2027 UTC or as soon as a production dependency brings in Picomatch.
+`ci-frontend` audits the production dependencies (`pnpm audit --prod --audit-level high`), then
+`scripts/audit-toolchain.sh` guards the development-only Picomatch exception for
+GHSA-fc5q-39xc-vjpf: it includes 31 December 2026 UTC, and the gate fails from 1 January 2027
+UTC or as soon as a production dependency brings in Picomatch. The audit of the whole tree at
+moderate, dev tooling included, runs daily in «Upstream APIs (daily)»
+(`.github/workflows/upstream-apis.yml`, job «Dependency audit (full tree)»): a red run opens the
+`dependency-audit` issue, the next green run closes it. In the required check it turned main and
+every PR red with no code change (17.11., 01.12. and 03.12.2026).
 
 Use `just --jobs 1 ci-all` on a memory-constrained machine or to diagnose a timing-sensitive
 test.
@@ -89,9 +94,9 @@ on `127.0.0.1` only. Their public test credentials must not expose a database to
 Vitest suites: workspace merging, workspace sync, the media queue, the audit outbox and event
 scope, the undo timeline, the server clock, sync alerts, Atemschutz calculations, alarm
 delivery and device alarm readiness. JSON equality and serialized work left the list on
-26.11.2026 (97 % and 100 % in the audit below: nothing left to learn); the next weekly run gives
-the first score of the two that replaced them. The source list in `stryker.config.json` and test list in
-`vitest.mutation.config.ts` define the scope; this is not an application-wide or backend score.
+26.11.2026 (97 % and 100 % in the audit below: nothing left to learn). The source list in
+`stryker.config.json` and test list in `vitest.mutation.config.ts` define the scope; this is not
+an application-wide or backend score.
 
 The runner changes copied source inside `.x-stryker-tmp`, never the working files. Four workers
 use Vitest's test-level coverage to select tests. Static mutants and every mutation operator
@@ -121,9 +126,31 @@ private implementation details or suppressing mutation operators to improve the 
 This is a quality check separate from the existing coverage floor and the eight required PR
 checks. It runs by hand, and every Monday in «Mutation testing (weekly)»
 (`.github/workflows/mutation.yml`, also Actions → Run workflow): a cold run whose per-module
-table lands in the job summary and whose HTML report is an artifact; it gates no merge. Its
-initial score floor is 78%; raise it deliberately as gaps close, never lower it to make a run
-pass. Run `just ci` before pushing as usual.
+table lands in the job summary and whose HTML report is an artifact; it gates no merge. Each
+module has its own floor in `scripts/mutation-floor.json`: its measured score, rounded down.
+`scripts/mutation-floor.mjs` writes the table and turns the run red when a module falls under
+its floor. A floor only goes up: raise it when a run measures the module higher, in its own
+commit; never lower it to make a run pass (the baseline guard holds that). A module new to the
+scope gets its floor from its first run. Run `just ci` before pushing as usual.
+
+One floor of 78 % over the whole scope held until workspace sync and the media queue joined it
+on 26.11.2026: the run of 30.11.2026 (job 141902628516, a cold run at `8d1754137`) scored
+73.85 % and stayed red with no module worse than before. Its scores are the floors:
+
+| Module | Score | Floor |
+| --- | ---: | ---: |
+| `api/workspaceSync.ts` | 61.53% | 61 |
+| `mergeWorkspace.ts` | 66.80% | 66 |
+| `auditEventStore.ts` | 72.41% | 72 |
+| `mediaQueue.ts` | 82.32% | 82 |
+| `atemschutz.ts` | 82.41% | 82 |
+| `alarm.ts` | 82.99% | 82 |
+| `serverClock.ts` | 87.31% | 87 |
+| `undoTimeline.ts` | 87.78% | 87 |
+| `alarmReadiness.ts` | 97.71% | 97 |
+| `syncAlert.ts` | 98.63% | 98 |
+| `eventScope.ts` | 100.00% | 100 |
+| all | 73.85% | – |
 
 ### Audit on 2026-10-28
 
@@ -186,8 +213,7 @@ Moved here from AGENTS.md on 2026-10-18, wording unchanged.
 
 **Tests** are Vitest, colocated as `*.test.ts(x)`: pure `src/lib` logic in the default node
 environment, and component and hook tests in jsdom (a `@vitest-environment jsdom` line at the
-top of the file – about half of the files); the backend uses pytest. Pre-commit covers backend Ruff and staged
-frontend ESLint, not the full gate. `just hooks` (once per
+top of the file – about half of the files); the backend uses pytest. `just hooks` (once per
 clone) points git at `.githooks/`, whose pre-push hook runs `just ci-static` (the deterministic gates; the suites flake under load on a shared box and stay `just ci`'s and CI's); `git push --no-verify`
 skips it for a 3am hotfix. `just ci` also runs the coverage floor, the bundle budget,
 audits, licenses, the static analysis and `just schema-check` (a throwaway Postgres migrated to
@@ -225,7 +251,8 @@ stay CI's.
   the limits each baseline file sets with the commit's parent's: the eslint, knip and style-debt
   counts, each chunk's bundle limit (size plus budget), the coverage floor, both jscpd thresholds,
   each perf metric's limit (value plus tolerance, on every runner speed the gate scales to),
-  jscpd's `minTokens`, `minLines` and `maxLines`, and Stryker's `break` floor. A loosened limit
+  jscpd's `minTokens`, `minLines` and `maxLines`, Stryker's `break` floor (unset since the
+  per-module floors) and each module's mutation floor. A loosened limit
   fails when the same commit changes any other file; tightening always passes, and so does a new
   baseline file. A new rule's first count is a raise too: commit it on its own. A merge commit may
   take either parent's limit, but none looser than every parent has – a conflict in a baseline is
