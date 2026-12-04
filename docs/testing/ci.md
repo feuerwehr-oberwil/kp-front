@@ -45,9 +45,14 @@ in parallel, and `just ci-no-backend` runs all but the backend:
 - `just ci-static-analysis`: duplicates (jscpd), dead backend code (vulture), unused and missing
   backend dependencies (deptry) – CI's «Static analysis» job. A backend-only branch runs it too.
 
-The full pnpm audit runs through `scripts/audit-toolchain.sh`. The development-only Picomatch
-exception for GHSA-fc5q-39xc-vjpf includes 31 December 2026 UTC. The gate fails from
-1 January 2027 UTC or as soon as a production dependency brings in Picomatch.
+`ci-frontend` audits the production dependencies (`pnpm audit --prod --audit-level high`), then
+`scripts/audit-toolchain.sh` guards the development-only Picomatch exception for
+GHSA-fc5q-39xc-vjpf: it includes 31 December 2026 UTC, and the gate fails from 1 January 2027
+UTC or as soon as a production dependency brings in Picomatch. The audit of the whole tree at
+moderate, dev tooling included, runs daily in «Upstream APIs (daily)»
+(`.github/workflows/upstream-apis.yml`, job «Dependency audit (full tree)»): a red run opens the
+`dependency-audit` issue, the next green run closes it. In the required check it turned main and
+every PR red with no code change (17.11., 01.12. and 03.12.2026).
 
 Use `just --jobs 1 ci-all` on a memory-constrained machine or to diagnose a timing-sensitive
 test.
