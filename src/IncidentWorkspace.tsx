@@ -3552,8 +3552,10 @@ function IncidentWorkspaceView({
 
       {mode === 'mittel' && guarded('mittel', mittelSurface)}
 
-      {/* time-travel replay scrubber — read-only past view, owns the playhead + fold */}
-      {replayActive && (
+      {/* time-travel replay scrubber — read-only past view, owns the playhead + fold. A lazy chunk
+          (workspace/lazySurfaces): its own fault line, so a chunk that fails to load never takes
+          the workspace and its alarm host down */}
+      {replayActive && guarded('replay', (
         <Suspense fallback={null}><ReplayBar
           incidentId={incidentMeta.id}
           startedAt={incidentMeta.started_at}
@@ -3574,7 +3576,7 @@ function IncidentWorkspaceView({
           // moves the moment.
           onShowEntry={journalOpen ? undefined : (rowId) => { setJournalOpen(true); setJournalLandOn({ id: rowId, nonce: Date.now() }) }}
         /></Suspense>
-      )}
+      ))}
 
       <RapportSurface {...{
         mode, guarded, incidentMeta, reportMeta, pickablePersonnel, presentIds, timeline, annotatedPlanCount,

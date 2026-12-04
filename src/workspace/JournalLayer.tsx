@@ -148,8 +148,9 @@ export function JournalLayer({
           onPhotoShow={!replayActive ? showPhotoOnMap : undefined}
         />
       ))}
-      {/* lazy (workspace/lazySurfaces): its chunk is warmed on idle */}
-      {player && (
+      {/* lazy (workspace/lazySurfaces): its chunk is warmed on idle; its own fault line, so a
+          chunk that fails to load never takes the workspace down */}
+      {player && guarded('player', (
         <Suspense fallback={null}><AudioPlayerSheet
           row={player.row}
           events={timeline}
@@ -187,7 +188,7 @@ export function JournalLayer({
           } : undefined}
           onClose={() => setPlayer(null)}
         /></Suspense>
-      )}
+      ))}
       {composerOpen && !roleReadOnly && (
         <JournalComposer
           // everything this Einsatz has words for — Mannschaft, Mittel, Partnerorganisationen,
