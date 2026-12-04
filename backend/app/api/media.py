@@ -92,9 +92,14 @@ _CHUNK = 1024 * 1024
 async def refuse_too_many_pixels(key: str) -> None:
     """The pixel check of a stored photo upload (app/image_safety): over the limit, the blob is
     deleted and the upload answers 413 – the refusal the clients already treat as permanent, like
-    the byte cap. The capture route calls this too."""
-    if await asyncio.to_thread(image_safety.within_limits, storage.local_path(key)):
-        return
+    the byte cap. The capture route calls this too. The blob is published but not yet owned by a
+    transaction, so a request cancelled during the check deletes it too."""
+    try:
+        if await asyncio.to_thread(image_safety.within_limits, storage.local_path(key)):
+            return
+    except BaseException:
+        storage.delete(key)
+        raise
     storage.delete(key)
     raise HTTPException(status_code=413, detail="Bild zu gross (zu viele Pixel)")
 

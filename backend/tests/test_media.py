@@ -479,6 +479,10 @@ async def test_a_webp_over_its_limit_is_refused():
     path = pathlib.Path(storage_mod._ROOT) / "big.webp"
     path.write_bytes(buf.getvalue())
     assert not image_safety.within_limits(path)
+    small = io.BytesIO()
+    Image.new("RGB", (4000, 3000)).save(small, "WEBP", quality=50)
+    path.write_bytes(small.getvalue())
+    assert image_safety.within_limits(path)
 
 
 @pytest.mark.parametrize("options", [{"quality": 50}, {"lossless": True}, {"exif": b"Exif\x00\x00MM"}])

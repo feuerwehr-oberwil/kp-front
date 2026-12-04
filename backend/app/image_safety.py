@@ -120,6 +120,8 @@ def within_limits(path: str | Path) -> bool:
     try:
         with open(path, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as raw:
             _precheck(raw)
+            if _webp_size(raw) is not None:  # passed its header check; Pillow would read it all
+                return True
             with Image.open(fh) as im:
                 _check(im, raw)
     except (TooManyPixelsError, Image.DecompressionBombError):
