@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import type { MittelEntry } from './types'
-import { AUTH, SYM, rec, meta, mode, registerHarnessHooks, settle, truck, workspaceTree } from './IncidentWorkspace.harness.setup'
+import { AUTH, SYM, rec, meta, mode, registerHarnessHooks, settle, truck, workspaceTree, type WsProps } from './IncidentWorkspace.harness.setup'
 import { Meldeleiste } from './components/Meldeleiste'
 import { WorkspaceSync } from './lib/api/workspaceSync'
 import type { IncidentMeta } from './lib/api/incidents'
@@ -99,13 +99,17 @@ describe('the Atemschutz alarm during a replay', () => {
       return new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })
     }))
     const ws = { entities: [truck], trupps: [overdue()] } as unknown as Saved
-    render(<><Meldeleiste />{workspaceTree(m, { sync: new WorkspaceSync(m.id), workspace: ws }).tree}</>)
+    const sync = new WorkspaceSync(m.id)
+    const tree = (over: Partial<WsProps> = {}) => <><Meldeleiste />{workspaceTree(m, { sync, workspace: ws, ...over }).tree}</>
+    const { rerender } = render(tree())
     await settle(60)
     fireEvent.click(document.querySelector('button.tb-act[aria-expanded]')!)
     fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.journal.replay }, { timeout: 10_000 }))
     await waitFor(() => expect(replayBar()).toBeTruthy())
     tone.mockClear()
     await settle(1_100)
+    /** the same workspace with other props — e.g. covered by Karte & Objekte */
+    return (over: Partial<WsProps>) => rerender(tree(over))
   }
 
   it('a running Einsatz: the alarm rings on the live Trupp, its row says «Jetzt», «Zum Trupp» leaves the replay first', async () => {
@@ -142,6 +146,35 @@ describe('the Atemschutz alarm during a replay', () => {
     expect(replayBar()).toBeNull()
     expect(mode()).toBe('atemschutz')
     tone.mockRestore()
+  })
+
+  // A tapped alarm notification while Karte & Objekte (or Objektbesuche) covers the replay: it
+  // leaves the replay AND brings the Einsatz back in front, or the tap looks dead.
+  it('a notification tap on a covered replay leaves the replay and brings the Einsatz in front', async () => {
+    const { Alarm } = await import('./lib/alarm')
+    const tone = vi.spyOn(Alarm.prototype, 'set')
+    let onSwMessage: ((e: MessageEvent) => void) | undefined
+    const nav = navigator as unknown as { serviceWorker?: unknown }
+    nav.serviceWorker = {
+      addEventListener: (type: string, h: (e: MessageEvent) => void) => { if (type === 'message') onSwMessage = h },
+      removeEventListener: () => {},
+    }
+    try {
+      const withProps = await replaying(meta(), tone)
+      const onUncover = vi.fn()
+      withProps({ covered: true, onUncover })
+      await settle(60)
+      act(() => onSwMessage!(new MessageEvent('message', { data: { type: 'kp-notification-click', target: 'atemschutz:tr-o' } })))
+      await settle(60)
+      expect(onUncover).toHaveBeenCalledOnce()
+      withProps({ covered: false, onUncover })
+      await settle(60)
+      expect(replayBar()).toBeNull()
+      expect(mode()).toBe('atemschutz')
+    } finally {
+      delete nav.serviceWorker
+      tone.mockRestore()
+    }
   })
 
   it('a closed Einsatz: its replay stays silent', async () => {

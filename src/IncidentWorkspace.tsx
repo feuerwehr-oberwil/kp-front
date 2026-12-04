@@ -1285,8 +1285,9 @@ function IncidentWorkspaceView({
   // opens the Verlauf where reminders live. If the tap COLD-STARTED a killed app the target
   // arrives as the ?kpn= boot param instead (a postMessage would land before this listener
   // exists); claim is one-shot so an incident switch can't re-route the same tap.
-  // read at the tap, not at the mount: only a RUNNING Einsatz's replay is left for the live board
-  const runningAtTap = useLatest(running)
+  // read at the tap, not at the mount: only a RUNNING Einsatz's replay is left for the live board,
+  // and a covered one is also brought back in front (like the covered rows' «Zum Trupp» below)
+  const atTap = useLatest({ running, replayActive, covered, onUncover })
   useEffect(() => {
     const route = (target: unknown) => {
       if (typeof target !== 'string') return
@@ -1295,7 +1296,10 @@ function IncidentWorkspaceView({
       if (target === 'atemschutz' || target.startsWith('atemschutz:')) {
         // the alarm is about the LIVE board: a running Einsatz's replay ends first (WorkspaceMeldungen ·
         // toLiveTrupp). Leaving no replay changes nothing; a closed Einsatz's replay stays, as before.
-        if (runningAtTap.current) exitReplay()
+        const tap = atTap.current
+        if (tap.running) exitReplay()
+        // a replay behind Karte & Objekte / Objektbesuche: without this the cover stays in front
+        if (tap.running && tap.replayActive && tap.covered) tap.onUncover?.()
         setMode('atemschutz')
         const truppId = target.startsWith('atemschutz:') ? target.slice('atemschutz:'.length) : ''
         if (truppId) setTruppFocus({ id: truppId, nonce: Date.now() })
@@ -1309,7 +1313,7 @@ function IncidentWorkspaceView({
     }
     sw.addEventListener('message', onMsg)
     return () => sw.removeEventListener('message', onMsg)
-  }, [exitReplay, runningAtTap])
+  }, [exitReplay, atTap])
   const [composerOpen, setComposerOpen] = useState(false)
   // the phone's floating chip rows (the Karte's and the plan's) stand on the lowest FREE line —
   // beside a short tool dock, not a row above it (lib/floatRow, sweep 27.10.2026 #9)
