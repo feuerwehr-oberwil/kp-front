@@ -358,8 +358,9 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
         // ONE red door per alarm on screen (29.09.2026, sweep 3 T1): on the Trupps board the head's
         // «⚠ n» badge is it, elsewhere the Meldeleiste row naming the same Trupp; the chip comes
         // back once «Zum Trupp» took that row down, and the amber lead always keeps it
-        // (only the LIVE board says the alarm: a replayed one shows the past's Trupps)
-        azChipHidden={azChipRedundant(azAlarm, mode === 'atemschutz' && !replayActive, azRowsShown)}
+        // …only on the LIVE board: a replayed one shows the past's Trupps, and its strip folds all
+        // but one row away (08-toasts · .az-tafel), so there the chip always stands
+        azChipHidden={!(replayActive && mode === 'atemschutz') && azChipRedundant(azAlarm, mode === 'atemschutz', azRowsShown)}
         onOpenAtemschutz={bar.onOpenAtemschutz}
         // Only on the map surface: the chip is a caveat about what the MAP is showing, and on
         // Plan/Atemschutz there are no vehicle symbols for it to qualify. During replay the
