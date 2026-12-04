@@ -11,7 +11,7 @@
     "description": "Direcziun digitala d’acziun e charta da situaziun per ils pumpiers – cun chartas da swisstopo, segns tactics tenor las convenziuns FKS, surveglianza da la protecziun respiratorica e decurs d’acziun continuant.",
     "featureList": [
       "Charta da situaziun sin chartas da swisstopo cun segns tactics tenor las convenziuns FKS",
-      "Surveglianza da la protecziun respiratorica cun pressiun, temp da retratga, ura da contact ed alarms",
+      "Surveglianza da la protecziun respiratorica cun pressiun, pressiun stimada, ura da contact ed alarms",
       "Plans d’object e d’edifizis sco tavla da lavur per dissegnar e mesirar",
       "Transport d’aua: squitsch lung la conducziun cun plazzament automatic da las pumpas",
       "Decurs d’acziun che vegn mo cumplettà e mai surscrit",
@@ -101,9 +101,9 @@
       {
         "was": "Tavla da protecziun respiratorica e cronometra",
         "h2": "Surveglianza che avertescha automaticamain.",
-        "p": "Pressiun, temp da retratga e temp dapi l’ultim contact vegnan registrads per mintga gruppa. L’applicaziun avertescha avant che la situaziun daventia critica – er sch’i na guarda nagin gist sin l’ura. Sin il telefonin sco sin il tablet.",
+        "p": "Pressiun, pressiun stimada e temp dapi l’ultim contact vegnan registrads per mintga gruppa. L’applicaziun avertescha avant che la situaziun daventia critica – er sch’i na guarda nagin gist sin l’ura. Sin il telefonin sco sin il tablet.",
         "li": [
-          "Temp dapi il contact e temp da retratga per mintga gruppa",
+          "Temp dapi il contact e pressiun stimada per mintga gruppa",
           "Urgenza da protecziun respiratorica immediatamain survart, sin tut ils apparats",
           "Gruppas cun u senza protecziun respiratorica, cun lur incumbensa"
         ],
@@ -197,7 +197,7 @@
         "h3": "Persunal &amp; meds",
         "peek": "Surveglianza da protecziun respiratorica · preschientscha · plan da temp · cundivider la posiziun · material",
         "items": [
-          "<strong>Surveglianza da la protecziun respiratorica</strong>: pressiun, temp da retratga, ura da contact, alarms",
+          "<strong>Surveglianza da la protecziun respiratorica</strong>: pressiun, pressiun stimada, ura da contact, alarms",
           "<strong>Urgenza da protecziun respiratorica</strong>: ina gruppa en privel cumpara immediatamain cotschna sisum sin tut ils apparats – cun ura d’urgenza e gruppa da segirezza",
           "<strong>Gruppas cun u senza protecziun respiratorica</strong>: persunal, incumbensa e persuna da direcziun – sin charta, plan e plauns cun l’atgna colur da la gruppa, dapertut la medema",
           "Preschientscha cun uras d’arriv e grads",
