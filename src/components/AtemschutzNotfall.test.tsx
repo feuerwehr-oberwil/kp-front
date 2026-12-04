@@ -232,6 +232,12 @@ describe('the Notfall on the Meldeleiste', () => {
     expect(went).toEqual(['a'])
   })
 
+  // during a replay the Notfall is NOW, not part of the replayed past (AtemschutzAlarmMeldung · live)
+  it('says «Jetzt» before its title during a replay', () => {
+    render(<><AtemschutzNotfallMeldungen trupps={[inNotfall]} live onGoToTrupp={() => {}} /><Meldeleiste /></>)
+    expect(document.querySelector('.ml-title')?.textContent).toMatch(/^Jetzt · Notfall – Trupp 2 /)
+  })
+
   it('steps aside on the Tafel, whose banner stands there instead', () => {
     render(<><AtemschutzNotfallMeldungen trupps={[inNotfall]} onBoard onGoToTrupp={() => {}} /><Meldeleiste /></>)
     expect(document.querySelectorAll('.ml-row')).toHaveLength(0)

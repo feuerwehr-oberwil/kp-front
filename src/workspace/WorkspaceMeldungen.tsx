@@ -169,6 +169,7 @@ export function WorkspaceMeldungen({
           onBoard={onLiveBoard}
           onAcknowledge={muteAtemschutz}
           onGoToTrupp={toLiveTrupp}
+          live={replayActive}
           onDeploySafety={(id) => setTruppStatus(id, 'aktiv')}
         />
       )}

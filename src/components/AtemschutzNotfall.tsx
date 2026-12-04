@@ -375,7 +375,7 @@ export function NotfallStrip({ strip, now, onGo }: { strip: NotfallStripModel; n
  * already inside, «Zum Trupp» is the one move. A device that cannot write the Tafel gets «Zur
  * Kenntnis genommen», which hides the row on THIS device until the next Notfall.
  */
-export function AtemschutzNotfallMeldungen({ trupps, placeOf, canEdit = true, onBoard = false, onAcknowledge, onGoToTrupp, onDeploySafety }: {
+export function AtemschutzNotfallMeldungen({ trupps, placeOf, canEdit = true, onBoard = false, onAcknowledge, onGoToTrupp, onDeploySafety, live = false }: {
   trupps: readonly Trupp[]
   placeOf?: (t: Trupp) => string | undefined
   canEdit?: boolean
@@ -383,6 +383,9 @@ export function AtemschutzNotfallMeldungen({ trupps, placeOf, canEdit = true, on
   onAcknowledge?: () => void
   onGoToTrupp: (id: string) => void
   onDeploySafety?: (id: string) => void
+  /** the device replays the Einsatz while this Notfall runs NOW — «Jetzt ·» before the title, as
+   *  on the alarm row (AtemschutzAlarmMeldung · live) */
+  live?: boolean
 }) {
   const inNotfall = trupps.filter(truppInNotfall)
   const now = useSecondTick(inNotfall.length > 0 && !onBoard)
@@ -392,13 +395,13 @@ export function AtemschutzNotfallMeldungen({ trupps, placeOf, canEdit = true, on
   const inside = safetyInside(trupps)
   return <>{inNotfall.filter((t) => !seen.includes(`${t.id}:${t.notfallAt}`)).map((t) => (
     <NotfallMeldung key={t.id} t={t} now={now} place={placeOf?.(t)} ready={ready} insideCount={inside.length}
-      canEdit={canEdit} onAcknowledge={onAcknowledge} onGoToTrupp={onGoToTrupp} onDeploySafety={onDeploySafety}
+      canEdit={canEdit} live={live} onAcknowledge={onAcknowledge} onGoToTrupp={onGoToTrupp} onDeploySafety={onDeploySafety}
       onAck={canEdit ? undefined : () => setSeen((v) => [...v, `${t.id}:${t.notfallAt}`])} />
   ))}</>
 }
 
-function NotfallMeldung({ t, now, place, ready, insideCount, canEdit, onAcknowledge, onGoToTrupp, onDeploySafety, onAck }: {
-  t: Trupp; now: number; place?: string; ready: Trupp[]; insideCount: number; canEdit: boolean
+function NotfallMeldung({ t, now, place, ready, insideCount, canEdit, live, onAcknowledge, onGoToTrupp, onDeploySafety, onAck }: {
+  t: Trupp; now: number; place?: string; ready: Trupp[]; insideCount: number; canEdit: boolean; live: boolean
   onAcknowledge?: () => void
   onGoToTrupp: (id: string) => void
   onDeploySafety?: (id: string) => void
@@ -416,7 +419,7 @@ function NotfallMeldung({ t, now, place, ready, insideCount, canEdit, onAcknowle
     kind: 'notfall',
     tone: 'alarm',
     icon: 'warn',
-    title: `${fillTemplate(nf.rowTitle, { name: truppLogName(t) })} · ${fmtClock(f.sinceSec)}`,
+    title: `${live ? `${az.alarmRowNow} · ` : ''}${fillTemplate(nf.rowTitle, { name: truppLogName(t) })} · ${fmtClock(f.sinceSec)}`,
     sub: [...notfallFactLine(t, now, place), ...(onAck ? [az.alarmRowReadOnly] : [])].join(' · '),
     // the facts are the message — a row cut at «seit 14:32 · 2. O…» would hide the place
     wrap: true,
