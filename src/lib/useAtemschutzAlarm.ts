@@ -134,7 +134,9 @@ export function useAtemschutzAlarm({
      * weaker kind of proof on a document whose whole purpose is the first kind. */
     const closeAlarm = (t: Trupp) => {
       const turnus = alarmedFor.current.get(t.id)
-      if (turnus === undefined) return
+      // …and with no writer (a replay) the end stays owed: the alarm is closed on the first
+      // evaluation once the writer is back, off the Trupp as it stands then
+      if (turnus === undefined || (!demo && !logAlarmCleared)) return
       alarmedFor.current.delete(t.id)
       if (!demo) logAlarmCleared?.(t.id, turnus, t)
     }
@@ -186,7 +188,7 @@ export function useAtemschutzAlarm({
       // the Verlauf already carries the pressure crossing from recordPressure (logPressureAlarm),
       // so only the contact crossing is recorded here — otherwise one reading writes two lines
       const turnus = t.lastContactTime ?? t.entryTime ?? ''
-      const owed = owedFor.current.get(t.id) === turnus
+      const owed = sev >= 2 && owedFor.current.get(t.id) === turnus
       if (!demo && (justCrossed || owed) && !lowPressure && !notfall && alarmedFor.current.get(t.id) !== turnus) {
         if (logAlarm) {
           owedFor.current.delete(t.id)

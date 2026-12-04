@@ -1290,6 +1290,9 @@ function IncidentWorkspaceView({
       // 'atemschutz:<truppId>' lands ON the overdue Trupp's card; the bare 'atemschutz' (older
       // service workers, older server pushes) keeps opening the board without a focus.
       if (target === 'atemschutz' || target.startsWith('atemschutz:')) {
+        // the alarm is about the LIVE board: a replay ends first (WorkspaceMeldungen · toLiveTrupp).
+        // Unconditional – this listener is mounted once, and leaving no replay changes nothing.
+        exitReplay()
         setMode('atemschutz')
         const truppId = target.startsWith('atemschutz:') ? target.slice('atemschutz:'.length) : ''
         if (truppId) setTruppFocus({ id: truppId, nonce: Date.now() })
@@ -1303,7 +1306,7 @@ function IncidentWorkspaceView({
     }
     sw.addEventListener('message', onMsg)
     return () => sw.removeEventListener('message', onMsg)
-  }, [])
+  }, [exitReplay])
   const [composerOpen, setComposerOpen] = useState(false)
   // the phone's floating chip rows (the Karte's and the plan's) stand on the lowest FREE line —
   // beside a short tool dock, not a row above it (lib/floatRow, sweep 27.10.2026 #9)
@@ -3196,11 +3199,12 @@ function IncidentWorkspaceView({
         <AtemschutzAlarmMeldungen
           trupps={trupps}
           severities={azAlarm.severities}
-          canEdit={canEditTrupps}
+          canEdit={canEndAzAlarm}
           intervalMin={azIntervalMin}
           graceSec={azGraceSec}
           onAcknowledge={muteAtemschutz}
           onGoToTrupp={goToTrupp}
+          live={replayActive}
         />
         <ForeignAtemschutzMeldungen incidents={foreignLoud} onGo={goToForeignTrupp} />
         {azAlarmActive && (

@@ -219,6 +219,28 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
     expect(logAlarm).toHaveBeenCalledTimes(1)
   })
 
+  // …and the END of an alarm that a Funkkontakt from another device brings in during the replay
+  // is owed the same way: written once the writer is back, never dropped
+  it('an alarm ended while there is no writer is closed once the writer comes back', () => {
+    const logAlarm = vi.fn()
+    const logAlarmCleared = vi.fn()
+    const el = (t: Trupp, writer: boolean) => (
+      <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={writer ? logAlarm : undefined}
+        logAlarmCleared={writer ? logAlarmCleared : undefined} intervalMin={5} graceSec={60} onState={() => {}} />
+    )
+    const { rerender } = render(el(trupp(), true))
+    act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+    const reached = trupp({ lastContactTime: new Date(Date.now()).toISOString() })
+    rerender(el(reached, false))
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    rerender(el(reached, true))
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(logAlarmCleared).toHaveBeenCalledTimes(1)
+    expect(logAlarmCleared.mock.calls[0][1]).toBe(new Date(T0).toISOString())
+  })
+
   // ⚠️ 03.09.: Fabich's 06:50 alarm stands twice in the record, four seconds apart, because two
   // tablets each wrote their own copy. The row is minted under an id built from the Trupp and
   // the Funkkontakt-Turnus, which is the same on every device (useTruppActions · logTruppAlarm).
