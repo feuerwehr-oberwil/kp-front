@@ -3221,6 +3221,7 @@ function IncidentWorkspaceView({
             onAcknowledge={muteAtemschutz}
             onGoToTrupp={goToTrupp}
             onDeploySafety={(id) => setTruppStatus(id, 'aktiv')}
+            live={replayActive}
           />
         )}
       </>
@@ -3400,7 +3401,7 @@ function IncidentWorkspaceView({
         linkScoped, readOnly, setComposerOpen, tabLockLost, isEditor,
         histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
         canEditRecord, displayWeather, camera, azAlarm, mode, azRowsShown, setMode,
-        setPanel, setTruppFocus, mapUI, replayActive, gpsStale,
+        setPanel, setTruppFocus, mapUI, replayActive, exitReplay, gpsStale,
         isPhone, phoneTools, planFit, incidents, saveStatus, user, setSettingsOpen,
         activeObjectId, canEditMeta, menuAlarms, canShareLink, setShareLink,
         setHelpOpen, setInstallGuideOpen, settingsOpen,

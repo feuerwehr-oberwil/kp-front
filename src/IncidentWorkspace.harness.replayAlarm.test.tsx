@@ -121,6 +121,29 @@ describe('the Atemschutz alarm during a replay', () => {
     tone.mockRestore()
   })
 
+  // The TopBar chip is the same live alarm. Its tap leaves the replay too, and on a REPLAYED board
+  // it does not step aside: that board shows the past's Trupps, not this alarm.
+  it('the TopBar chip: shown on the replayed board, its tap leaves the replay for the live board', async () => {
+    const { Alarm } = await import('./lib/alarm')
+    const tone = vi.spyOn(Alarm.prototype, 'set')
+    await replaying(meta(), tone)
+    // «Zum Trupp» takes the row down (this device has seen it) and lands on the live board…
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.atemschutz.alarmRowGo }))
+    await settle(60)
+    // …from where a second replay starts on the Trupps board, now the replayed one
+    fireEvent.click(document.querySelector('button.tb-act[aria-expanded]')!)
+    fireEvent.click(await screen.findByRole('button', { name: appConfig.copy.journal.replay }, { timeout: 10_000 }))
+    await waitFor(() => expect(replayBar()).toBeTruthy())
+    expect(mode()).toBe('atemschutz')
+    const chip = () => document.querySelector<HTMLButtonElement>('button.tb-az')
+    await waitFor(() => expect(chip()).toBeTruthy())
+    fireEvent.click(chip()!)
+    await settle(60)
+    expect(replayBar()).toBeNull()
+    expect(mode()).toBe('atemschutz')
+    tone.mockRestore()
+  })
+
   it('a closed Einsatz: its replay stays silent', async () => {
     const { Alarm } = await import('./lib/alarm')
     const tone = vi.spyOn(Alarm.prototype, 'set')
