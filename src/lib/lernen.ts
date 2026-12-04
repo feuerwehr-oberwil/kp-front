@@ -73,10 +73,9 @@ export function clipsBase(): string | null {
 }
 
 /** The site opened on KP Front's clips, at one clip when `clip` is given. Built on the parsed
- *  URL, so a base with its own path or query keeps it. */
+ *  URL, so a base keeps its own path and query exactly as configured. */
 export function clipsHref(base: string, clip?: string): string {
   const url = new URL(base)
-  if (!url.pathname.endsWith('/')) url.pathname += '/'
   url.searchParams.set('app', 'front')
   if (clip) url.searchParams.set('clip', clip)
   return url.href

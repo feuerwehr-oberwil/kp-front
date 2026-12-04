@@ -155,7 +155,7 @@ describe('AppMenuRows · «Videoanleitungen» (lib/lernen)', () => {
   })
 
   it('follows the station’s own site', () => {
-    station.cfg = { identity: { clipsUrl: 'https://clips.example.ch/fw' } }
+    station.cfg = { identity: { clipsUrl: 'https://clips.example.ch/fw/' } }
     renderHome()
     expect((videos() as HTMLAnchorElement).href).toBe('https://clips.example.ch/fw/?app=front')
   })

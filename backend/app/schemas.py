@@ -1469,6 +1469,7 @@ def _is_http_url(text: str) -> bool:
         return False
     try:
         parts = urlsplit(text)
+        _ = parts.port  # raises ValueError on a port the browser would refuse («:video», «:65536»)
         return parts.scheme.lower() in ("http", "https") and bool(parts.hostname)
     except ValueError:
         return False
@@ -1578,7 +1579,7 @@ class IdentityConfig(BaseModel):
         if not text or text.lower() == "off":
             return "off"
         if _is_http_url(text):
-            return text.rstrip("/")
+            return text
         if (info.context or {}).get("stored"):
             logger.warning("identity.clipsUrl %r is not an http(s) URL – serving it unset", text)
             return None

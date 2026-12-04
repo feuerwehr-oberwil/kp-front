@@ -90,7 +90,7 @@ describe('HelpOverlay · the clip line under a section title (lib/lernen)', () =
   })
 
   it('follows the station’s own site', () => {
-    station.cfg = { identity: { clipsUrl: 'https://clips.example.ch/fw' } }
+    station.cfg = { identity: { clipsUrl: 'https://clips.example.ch/fw/' } }
     render(<HelpOverlay onClose={vi.fn()} />)
     expect((sectionOf('plan').querySelector('a.help-clip') as HTMLAnchorElement).href)
       .toBe('https://clips.example.ch/fw/?app=front&clip=gebaeude-plaene')

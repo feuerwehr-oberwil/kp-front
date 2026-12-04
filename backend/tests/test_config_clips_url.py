@@ -16,7 +16,8 @@ from app.schemas import IdentityConfig, load_stored_config
     [
         (None, None),  # unset → the app's default
         ("https://lernen.kp-front.ch", "https://lernen.kp-front.ch"),
-        ("  https://clips.example.ch/fw/  ", "https://clips.example.ch/fw"),  # trimmed, no trailing /
+        ("  https://clips.example.ch/fw/  ", "https://clips.example.ch/fw/"),  # trimmed, else as typed
+        ("https://clips.example.ch/?next=/", "https://clips.example.ch/?next=/"),
         ("off", "off"),
         ("OFF", "off"),
         ("", "off"),  # a cleared value is a deliberate «no links», never the empty string
@@ -28,7 +29,17 @@ def test_a_url_or_off_is_accepted(value, stored):
 
 
 @pytest.mark.parametrize(
-    "value", ["lernen.kp-front.ch", "javascript:alert(1)", "ftp://x.ch", "https://?foo", "https://", 42]
+    "value",
+    [
+        "lernen.kp-front.ch",
+        "javascript:alert(1)",
+        "ftp://x.ch",
+        "https://?foo",
+        "https://",
+        "https://x.ch:video",
+        "https://x.ch:65536",
+        42,
+    ],
 )
 def test_anything_else_is_refused_in_german(value):
     with pytest.raises(ValidationError) as e:
