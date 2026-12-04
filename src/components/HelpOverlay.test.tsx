@@ -96,6 +96,13 @@ describe('HelpOverlay · the clip line under a section title (lib/lernen)', () =
       .toBe('https://clips.example.ch/fw/?app=front&clip=gebaeude-plaene')
   })
 
+  it('never links another scheme – a cached non-http value falls back to the default site', () => {
+    station.cfg = { identity: { clipsUrl: 'javascript:alert(1)' } }
+    render(<HelpOverlay onClose={vi.fn()} />)
+    expect((sectionOf('plan').querySelector('a.help-clip') as HTMLAnchorElement).href)
+      .toBe('https://lernen.kp-front.ch/?app=front&clip=gebaeude-plaene')
+  })
+
   it('switched off, the help has no link at all – it renders as before the clips', () => {
     station.cfg = { identity: { clipsUrl: 'off' } }
     render(<HelpOverlay onClose={vi.fn()} />)

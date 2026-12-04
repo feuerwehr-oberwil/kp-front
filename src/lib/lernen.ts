@@ -53,17 +53,31 @@ export function helpClip(sectionId: string): HelpClip | undefined {
   return (HELP_CLIPS as Record<string, HelpClip>)[sectionId]
 }
 
-/** The Lern-Clips site's base URL without a trailing slash, or null when the station switched
- *  the links off. Read per call: the boot-resolved deployment config applies. */
-export function clipsBase(): string | null {
-  const own = getDeploymentConfig().identity?.clipsUrl
-  if (own === 'off') return null
-  return (own ?? appConfig.lernen.url).replace(/\/+$/, '') || null
+// `text` as an absolute http(s) URL, else null – no other scheme ever becomes a link.
+const httpUrl = (text: string): string | null => {
+  try {
+    const url = new URL(text)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null
+  } catch {
+    return null
+  }
 }
 
-/** The site opened on KP Front's clips, at one clip when `clip` is given. */
+/** The Lern-Clips site's base URL, or null when the station switched the links off. Read per
+ *  call: the boot-resolved deployment config applies. A station value that is not an http(s)
+ *  URL counts as unset (the backend does the same for a stored one). */
+export function clipsBase(): string | null {
+  const own = getDeploymentConfig().identity?.clipsUrl
+  if (own === 'off' || own === '') return null
+  return (typeof own === 'string' ? httpUrl(own) : null) ?? httpUrl(appConfig.lernen.url)
+}
+
+/** The site opened on KP Front's clips, at one clip when `clip` is given. Built on the parsed
+ *  URL, so a base with its own path or query keeps it. */
 export function clipsHref(base: string, clip?: string): string {
-  const q = new URLSearchParams({ app: 'front' })
-  if (clip) q.set('clip', clip)
-  return `${base}/?${q}`
+  const url = new URL(base)
+  if (!url.pathname.endsWith('/')) url.pathname += '/'
+  url.searchParams.set('app', 'front')
+  if (clip) url.searchParams.set('clip', clip)
+  return url.href
 }

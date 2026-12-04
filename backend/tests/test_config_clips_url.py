@@ -27,7 +27,9 @@ def test_a_url_or_off_is_accepted(value, stored):
     assert IdentityConfig(clipsUrl=value).clipsUrl == stored
 
 
-@pytest.mark.parametrize("value", ["lernen.kp-front.ch", "javascript:alert(1)", "ftp://x.ch", 42])
+@pytest.mark.parametrize(
+    "value", ["lernen.kp-front.ch", "javascript:alert(1)", "ftp://x.ch", "https://?foo", "https://", 42]
+)
 def test_anything_else_is_refused_in_german(value):
     with pytest.raises(ValidationError) as e:
         IdentityConfig(clipsUrl=value)

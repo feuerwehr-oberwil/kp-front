@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from pydantic import (
@@ -1460,7 +1461,19 @@ class IdentityAssets(BaseModel):
 #: exactly what the manifest trusts.
 _ACCENT_HEX = re.compile(r"^#?(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 _ACCENT_ERROR = "Akzentfarbe muss ein Hex-Farbwert sein, z. B. #e8392b (leer = Standardfarbe)"
-_CLIPS_URL = re.compile(r"^https?://[^\s/]+\S*$", re.IGNORECASE)
+
+
+def _is_http_url(text: str) -> bool:
+    """An absolute http(s) URL with a host and no whitespace – what `identity.clipsUrl` may hold."""
+    if any(c.isspace() for c in text):
+        return False
+    try:
+        parts = urlsplit(text)
+        return parts.scheme.lower() in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        return False
+
+
 _CLIPS_URL_ERROR = (
     "Videoanleitungen: eine http(s)-Adresse, z. B. https://lernen.kp-front.ch – oder «off» für keine Links"
 )
@@ -1564,7 +1577,7 @@ class IdentityConfig(BaseModel):
         text = v.strip()
         if not text or text.lower() == "off":
             return "off"
-        if _CLIPS_URL.match(text):
+        if _is_http_url(text):
             return text.rstrip("/")
         if (info.context or {}).get("stored"):
             logger.warning("identity.clipsUrl %r is not an http(s) URL – serving it unset", text)
