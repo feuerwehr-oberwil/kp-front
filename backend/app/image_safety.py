@@ -6,20 +6,22 @@ at ~2 GB (sweep 03.12.2026). So the upload routes and every decode of a stored p
 Rapport, Objektbesuch report) go through this module:
 
 · `within_limits` – the upload check. Reads the size from the HEADER, never decodes.
-· `upright_thumbnail` – the decode. A JPEG decodes at reduced scale (`draft`, 1/2 … 1/8) BEFORE
-  anything else, and the EXIF orientation is applied to the small result, so a huge camera JPEG
-  costs a few MB. Raises `TooManyPixelsError` above the limit for the picture's format.
+· `upright_thumbnail` – the decode. A picture within `MAX_PIXELS` goes through main's exact steps
+  (open → EXIF turn → `thumbnail()`), so every normal photo gives the same bytes as before. Only a
+  single-scan JPEG above it takes a new path: decoded at reduced scale (`draft`, 1/2 … 1/8), scaled,
+  then turned. Raises `TooManyPixelsError` above the limit for the picture's format.
 · `header` – format and size without a decode, for a caller with its own decode (the Rapport);
   `fits` – the same as a yes/no against a caller's own limit (map tiles in app/kroki.py).
 
 The limits, per kind of picture (`pixel_limit`), each bounding one decode to a few hundred MB:
 
+· `MAX_PIXELS` (64 MP) – the budget: everything decoded in full, as main did. Every picture that is
+  not a single-scan JPEG stops here: PNG, GIF, a progressive or other multi-scan JPEG (its decoder
+  keeps every coefficient of the full picture, ~3 B/px, whatever the draft scale), and the raster
+  a JPEG drafts to. Above what any phone or tablet camera writes by default (48/50 MP sensors:
+  8160 × 6144 = 50.1 MP); one 64 MP RGBA decode is 256 MB, main's turn-and-scale ~510 MB.
 · `MAX_JPEG_PIXELS` (16384 × 16384 = 268 MP) – a single-scan (baseline) JPEG, what every camera
-  writes. It decodes reduced; covers the 108 and 200 MP sensor modes (16320 × 12240).
-· `MAX_PIXELS` (64 MP) – everything decoded in full: PNG, a progressive or other multi-scan JPEG
-  (its decoder keeps every coefficient of the full picture, ~3 B/px, whatever the draft scale),
-  and the raster a JPEG drafts to. Above what any phone or tablet camera writes by default (48/50 MP sensors: 8160 × 6144
-  = 50.1 MP); 64 MP RGBA = 256 MB.
+  writes, above the budget: it decodes reduced; covers the 108 and 200 MP sensor modes.
 · `MAX_WEBP_PIXELS` (24 MP) – WebP, whose decoder holds two full RGBA canvases next to Pillow's
   copy: ~16 B/px (a 50 MP WebP thumbnail measured 786 MB). No camera writes WebP; the app
   re-encodes every photo to a 2200 px JPEG before the upload (src/lib/imagePrep.ts).
@@ -38,7 +40,7 @@ import mmap
 from collections.abc import Callable
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 MAX_JPEG_PIXELS = 16384 * 16384
 MAX_PIXELS = 64_000_000
@@ -175,15 +177,15 @@ _TURN = {
 }
 
 
-def _fit(width: int, height: int, edge: int) -> tuple[int, int] | None:
+def _fit(width: int, height: int, edge: int) -> tuple[int, int]:
     """The size `Image.thumbnail((edge, edge))` gives a `width` × `height` picture – its own
-    rounding, copied from Pillow 13 – or None when the picture already fits."""
+    rounding, copied from Pillow 13; a picture that already fits keeps its size."""
 
     def round_aspect(number: float, key: Callable[[int], float]) -> int:
         return max(min(math.floor(number), math.ceil(number), key=key), 1)
 
     if edge >= width and edge >= height:
-        return None
+        return width, height
     aspect = width / height
     if aspect <= 1:  # Pillow: provided_x / provided_y >= aspect, with a square box
         return round_aspect(edge * aspect, key=lambda n: abs(aspect - n / edge)), edge
@@ -191,9 +193,12 @@ def _fit(width: int, height: int, edge: int) -> tuple[int, int] | None:
 
 
 def upright_thumbnail(source: str | bytes, edge: int) -> Image.Image:
-    """The picture at most `edge` px on its long side, turned by its EXIF orientation – the same
-    size as `exif_transpose` then `thumbnail((edge, edge))` gives, without decoding a JPEG in full
-    or copying the full raster to turn it.
+    """The picture at most `edge` px on its long side, turned by its EXIF orientation.
+
+    Within `MAX_PIXELS`: main's exact steps, `exif_transpose` then `thumbnail((edge, edge))`, so the
+    caller's encode gives main's bytes. A single-scan JPEG above it: drafted to the size it scales
+    to, resized to main's size (`_fit`, from the upright picture), then turned – a new path,
+    because main could not decode these in its memory.
 
     Raises `TooManyPixelsError` (a `ValueError`) above the limit for its format, and whatever Pillow
     raises for a file it cannot decode (`OSError`, `ValueError`, `SyntaxError`, `EOFError`). A
@@ -209,12 +214,15 @@ def upright_thumbnail(source: str | bytes, edge: int) -> Image.Image:
             _precheck(raw)
             opened = stack.enter_context(Image.open(fh, formats=OPEN_FORMATS))
         _check(opened, raw)
-        if opened.format not in JPEG_FORMATS:
-            # decoded in full anyway; loading first reads the metadata a PNG may carry AFTER its
-            # pixels (an XMP orientation behind IDAT), as main's `exif_transpose` did
-            opened.load()
-        turn = _TURN.get(opened.getexif().get(0x0112, 1))
         width, height = opened.size
+        if width * height <= MAX_PIXELS:
+            # main's steps, untouched (exif_transpose hands back a copy, so nothing here depends
+            # on the file once it is closed)
+            im = ImageOps.exif_transpose(opened) or opened.copy()
+            im.thumbnail((edge, edge))
+            return im
+        # only a single-scan JPEG gets here (`pixel_limit`)
+        turn = _TURN.get(opened.getexif().get(0x0112, 1))
         sideways = turn in (
             Image.Transpose.TRANSPOSE,
             Image.Transpose.ROTATE_270,
@@ -223,17 +231,14 @@ def upright_thumbnail(source: str | bytes, edge: int) -> Image.Image:
         )
         # main's rounding is that of the UPRIGHT picture; scaled in the stored orientation, then turned
         upright = _fit(height, width, edge) if sideways else _fit(width, height, edge)
-        if upright is None:
-            im = opened.copy()
-        else:
-            target = (upright[1], upright[0]) if sideways else upright
-            scale = edge / max(width, height)
-            # The draft target is rounded DOWN – Pillow picks the factor by floor division, so 8191 px
-            # for a 4096 px target would otherwise decode at full size. A JPEG decodes at the smallest
-            # of 1/2 … 1/8 that still covers it; the box crops the draft's rounding back out.
-            drafted = opened.draft(None, (max(1, int(width * scale)), max(1, int(height * scale))))
-            if opened.size[0] * opened.size[1] > MAX_PIXELS:
-                raise TooManyPixelsError(f"{width} × {height} px still decodes to {opened.size}")
-            box = drafted[1] if drafted else None
-            im = opened.resize(target, Image.Resampling.BICUBIC, box=box, reducing_gap=2.0)
+        target = (upright[1], upright[0]) if sideways else upright
+        scale = edge / max(width, height)
+        # The draft target is rounded DOWN – Pillow picks the factor by floor division, so 8191 px
+        # for a 4096 px target would otherwise decode at full size. A JPEG decodes at the smallest
+        # of 1/2 … 1/8 that still covers it; the box crops the draft's rounding back out.
+        drafted = opened.draft(None, (max(1, int(width * scale)), max(1, int(height * scale))))
+        if opened.size[0] * opened.size[1] > MAX_PIXELS:
+            raise TooManyPixelsError(f"{width} × {height} px still decodes to {opened.size}")
+        box = drafted[1] if drafted else None
+        im = opened.resize(target, Image.Resampling.BICUBIC, box=box, reducing_gap=2.0)
         return im.transpose(turn) if turn is not None else im
