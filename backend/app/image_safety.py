@@ -44,6 +44,11 @@ MAX_WEBP_PIXELS = 24_000_000
 
 Image.MAX_IMAGE_PIXELS = MAX_JPEG_PIXELS
 
+#: The only formats outside bytes are opened as. Without the list Pillow tries every plugin it has,
+#: and some (ICO) decode pixels inside `Image.open`, before any check here could run. MPO opens
+#: through the JPEG plugin.
+OPEN_FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
+
 #: The formats `draft` can decode at reduced scale. MPO is how Pillow opens most phone JPEGs (a
 #: JPEG with a second, preview picture appended).
 JPEG_FORMATS = frozenset({"JPEG", "MPO"})
@@ -125,7 +130,7 @@ def within_limits(path: str | Path) -> bool:
             _precheck(raw)
             if _webp_size(raw) is not None:  # passed its header check; Pillow would read it all
                 return True
-            with Image.open(fh) as im:
+            with Image.open(fh, formats=OPEN_FORMATS) as im:
                 _check(im, raw)
     except (TooManyPixelsError, Image.DecompressionBombError):
         return False
@@ -144,11 +149,11 @@ def fits(data: bytes, max_pixels: int) -> bool:
 
 def header(data: bytes) -> tuple[str, int, int] | None:
     """Format, width and height from the header, without a decode; None when Pillow cannot read
-    it. Over Pillow's own guard counts as the largest size there is."""
+    it as one of `OPEN_FORMATS`. Over Pillow's own guard counts as the largest size there is."""
     if (webp := _webp_size(data)) is not None:
         return "WEBP", *webp
     try:
-        with Image.open(io.BytesIO(data)) as im:
+        with Image.open(io.BytesIO(data), formats=OPEN_FORMATS) as im:
             return im.format or "", *im.size
     except Image.DecompressionBombError:
         return "", MAX_JPEG_PIXELS, MAX_JPEG_PIXELS
@@ -167,12 +172,12 @@ def upright_thumbnail(source: str | bytes, edge: int) -> Image.Image:
         if isinstance(source, bytes):
             raw: bytes | mmap.mmap = source
             _precheck(raw)
-            opened = stack.enter_context(Image.open(io.BytesIO(source)))
+            opened = stack.enter_context(Image.open(io.BytesIO(source), formats=OPEN_FORMATS))
         else:
             fh = stack.enter_context(open(source, "rb"))
             raw = stack.enter_context(mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ))
             _precheck(raw)
-            opened = stack.enter_context(Image.open(fh))
+            opened = stack.enter_context(Image.open(fh, formats=OPEN_FORMATS))
         _check(opened, raw)
         opened.getexif()  # read the orientation before the scale replaces the decoder
         width, height = opened.size

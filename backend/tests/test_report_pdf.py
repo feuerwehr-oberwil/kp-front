@@ -700,16 +700,13 @@ async def test_a_very_large_camera_jpeg_prints_reduced_and_upright(monkeypatch):
     assert img.drawHeight > img.drawWidth
 
 
-async def test_a_large_transparent_png_prints_reduced_and_keeps_its_alpha():
-    from app.report.styles import _PRINT_EDGE, _bounded, _fit_image
+async def test_a_50_megapixel_png_reaches_the_rapport_as_it_is():
+    from app.report.styles import _bounded
 
     buf = io.BytesIO()
-    PILImage.new("RGBA", (5000, 4000), (30, 60, 200, 100)).save(buf, "PNG")
-    with PILImage.open(io.BytesIO(_bounded(buf.getvalue()) or b"")) as printed:
-        assert printed.format == "PNG"
-        assert printed.mode == "RGBA"
-        assert printed.size == (_PRINT_EDGE, round(_PRINT_EDGE * 4 / 5))
-    assert _fit_image(buf.getvalue(), 300, 300) is not None
+    PILImage.new("L", (8160, 6144), 90).save(buf, "PNG")
+    data = buf.getvalue()
+    assert _bounded(data) is data
 
 
 async def test_an_odd_sized_jpeg_at_the_cutoff_drafts_to_half_and_prints():
@@ -722,13 +719,15 @@ async def test_an_odd_sized_jpeg_at_the_cutoff_drafts_to_half_and_prints():
         assert printed.size == (_PRINT_EDGE, _PRINT_EDGE)
 
 
-async def test_a_large_cmyk_picture_prints_reduced_instead_of_failing_the_rapport():
-    from app.report.styles import _bounded
+@pytest.mark.parametrize("fmt", ["TIFF", "ICO"])
+async def test_a_picture_outside_the_known_formats_is_left_out_of_the_rapport(fmt):
+    """ReportLab opens with every Pillow plugin, and ICO decodes inside `Image.open` – before any
+    pixel check. Only JPEG, PNG, WebP and GIF reach it (app/image_safety · OPEN_FORMATS)."""
+    from app.report.styles import _fit_image
 
     buf = io.BytesIO()
-    PILImage.new("CMYK", (5000, 4000)).save(buf, "TIFF")
-    with PILImage.open(io.BytesIO(_bounded(buf.getvalue()) or b"")) as printed:
-        assert (printed.format, printed.mode) == ("PNG", "RGB")
+    PILImage.new("RGB", (64, 64)).save(buf, fmt)
+    assert _fit_image(buf.getvalue(), 300, 300) is None
 
 
 async def test_a_50_megapixel_photo_reaches_the_rapport_as_it_is():

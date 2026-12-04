@@ -198,6 +198,22 @@ def test_a_downloaded_tile_larger_than_a_tile_is_left_blank_without_a_decode():
     assert img.getcolors() == [(256 * 256, (0xE8, 0xEC, 0xEF))]  # the neutral background, no black tile
 
 
+def test_a_downloaded_tile_in_an_unexpected_format_is_left_blank():
+    """An ICO decodes inside Pillow's `Image.open`, before a size check: a tile must be a known format."""
+    tile = io.BytesIO()
+    Image.new("RGB", (64, 64), "#000000").save(tile, "ICO")
+
+    class Client:
+        def get(self, url: str):
+            import httpx
+
+            return httpx.Response(200, content=tile.getvalue(), request=httpx.Request("GET", url))
+
+    view = kk.center_view((7.55, 47.51), 17, 256, 256)
+    img = kk.render_base(view, "https://tiles/{z}/{x}/{y}.png", client=Client())
+    assert img.getcolors() == [(256 * 256, (0xE8, 0xEC, 0xEF))]
+
+
 def test_render_plan_page_with_annotations():
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=landscape(A4))
