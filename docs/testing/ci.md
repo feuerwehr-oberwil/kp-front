@@ -213,8 +213,7 @@ Moved here from AGENTS.md on 2026-10-18, wording unchanged.
 
 **Tests** are Vitest, colocated as `*.test.ts(x)`: pure `src/lib` logic in the default node
 environment, and component and hook tests in jsdom (a `@vitest-environment jsdom` line at the
-top of the file – about half of the files); the backend uses pytest. Pre-commit covers backend Ruff and staged
-frontend ESLint, not the full gate. `just hooks` (once per
+top of the file – about half of the files); the backend uses pytest. `just hooks` (once per
 clone) points git at `.githooks/`, whose pre-push hook runs `just ci-static` (the deterministic gates; the suites flake under load on a shared box and stay `just ci`'s and CI's); `git push --no-verify`
 skips it for a 3am hotfix. `just ci` also runs the coverage floor, the bundle budget,
 audits, licenses, the static analysis and `just schema-check` (a throwaway Postgres migrated to
