@@ -360,5 +360,14 @@
     },
     "security": "Sécurité",
     "privacy": "Protection des données"
+  },
+  "clips": {
+    "eyebrow": "Apprendre",
+    "h2": "L’application en clips.",
+    "p": "65 clips courts, 108 minutes en tout, commentés en allemand : chaque geste montré une fois – pour l’exercice, ou pour revoir après six mois.",
+    "link": "Tous les clips sur lernen.kp-front.ch",
+    "intro": "Avant de commencer",
+    "ueberblick": "Vue d’ensemble",
+    "gefahrgut": "Matières dangereuses"
   }
 }

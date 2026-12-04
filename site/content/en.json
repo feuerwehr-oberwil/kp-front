@@ -359,5 +359,14 @@
     },
     "security": "Security",
     "privacy": "Privacy"
+  },
+  "clips": {
+    "eyebrow": "Learn",
+    "h2": "The app in clips.",
+    "p": "65 short clips, 108 minutes in all, narrated in German: every move shown once – for a drill, or to look something up after six months.",
+    "link": "All clips on lernen.kp-front.ch",
+    "intro": "Before you start",
+    "ueberblick": "The overview",
+    "gefahrgut": "Hazardous goods"
   }
 }

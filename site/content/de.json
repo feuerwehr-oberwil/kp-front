@@ -380,5 +380,14 @@
     },
     "security": "Sicherheit",
     "privacy": "Datenschutz"
+  },
+  "clips": {
+    "eyebrow": "Lernen",
+    "h2": "Die App in Clips.",
+    "p": "65 kurze Clips, zusammen 108 Minuten: jeder Handgriff einmal vorgezeigt – für die Übung, oder um nach sechs Monaten nachzuschauen.",
+    "link": "Alle Clips auf lernen.kp-front.ch",
+    "intro": "Bevor es losgeht",
+    "ueberblick": "Der Überblick",
+    "gefahrgut": "Gefahrgut"
   }
 }

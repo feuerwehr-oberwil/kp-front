@@ -57,6 +57,27 @@
 <link rel="preload" href="{{base}}fonts/sora.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{base}}fonts/spline-sans-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{base}}landing.css">
+<!--@template
+  The clip strip (#lernen) is KP Front's own section, so its few rules live here: landing.css is
+  shared byte for byte with kp-rueck (shared/MANIFEST.json). Colours come from its tokens.
+-->
+<style>
+  .clip-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 28px; }
+  .clip { display: block; color: var(--ink); text-decoration: none; }
+  .clip-still { position: relative; display: block; overflow: hidden; border-radius: var(--r-surface);
+    outline: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent); outline-offset: -.75px; }
+  .clip-still img { display: block; width: 100%; height: auto; }
+  .clip-play { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+    border-radius: 50%; background: rgba(20, 23, 27, .78); display: flex; align-items: center; justify-content: center; }
+  .clip-play .ico { width: 22px; height: 22px; fill: #fff; margin-left: 3px; }
+  .clip-dur { position: absolute; right: 8px; bottom: 8px; padding: 5px 7px; border-radius: 5px;
+    background: rgba(20, 23, 27, .8); color: #fff; font: 600 12px/1 var(--mono); }
+  .clip-n { display: block; margin-top: 12px; font: 600 12.5px/1 var(--mono); color: var(--red-text); }
+  .clip h3 { margin-top: 6px; font-size: 1.02rem; font-weight: 700; }
+  .clip:hover h3 { text-decoration: underline; }
+  @media (max-width: 860px) { .clip-row { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { .clip-row { grid-template-columns: 1fr; } }
+</style>
 
 <!--@template The first Tab stop: it jumps over the header's eleven links to <main>. -->
 <a class="skip" href="#main">{{nav.skip}}</a>
@@ -235,6 +256,39 @@
     </section>
     {{/chapters.items}}
   </div>
+
+  <!--@template
+    The clip strip: three clips of the Lern-Clips site (lernen.kp-front.ch, German narration). The
+    ids, numbers and lengths come from its catalogue (`front/catalogue.json`; the length as the app's
+    `fmtDuration` writes it), the stills are frames of the clips, under shots/clips/ so the
+    single-file hand-out embeds them. Deep link format: `?app=front&clip=<clip id>` (src/lib/lernen.ts).
+    The count and minutes in `clips.p` are the catalogue's too – a re-recording updates them here.
+  -->
+  <section class="wrap" id="lernen">
+    <div class="sec-head">
+      <p class="eyebrow">{{clips.eyebrow}}</p>
+      <h2>{{clips.h2}}</h2>
+      <p>{{clips.p}}</p>
+    </div>
+    <div class="clip-row">
+      <a class="clip" href="https://lernen.kp-front.ch/?app=front&amp;clip=startseite-intro" target="_blank" rel="noopener">
+        <span class="clip-still"><img src="{{base}}shots/clips/startseite-intro.webp" alt="" width="800" height="556" loading="lazy" decoding="async"><span class="clip-play"><svg class="ico"><use href="#i-play"/></svg></span><span class="clip-dur">1:43</span></span>
+        <span class="clip-n">Clip 1.1</span>
+        <h3>{{clips.intro}}</h3>
+      </a>
+      <a class="clip" href="https://lernen.kp-front.ch/?app=front&amp;clip=startseite-ueberblick" target="_blank" rel="noopener">
+        <span class="clip-still"><img src="{{base}}shots/clips/startseite-ueberblick.webp" alt="" width="800" height="556" loading="lazy" decoding="async"><span class="clip-play"><svg class="ico"><use href="#i-play"/></svg></span><span class="clip-dur">2:46</span></span>
+        <span class="clip-n">Clip 1.2</span>
+        <h3>{{clips.ueberblick}}</h3>
+      </a>
+      <a class="clip" href="https://lernen.kp-front.ch/?app=front&amp;clip=startseite-gefahrgut" target="_blank" rel="noopener">
+        <span class="clip-still"><img src="{{base}}shots/clips/startseite-gefahrgut.webp" alt="" width="800" height="556" loading="lazy" decoding="async"><span class="clip-play"><svg class="ico"><use href="#i-play"/></svg></span><span class="clip-dur">1:40</span></span>
+        <span class="clip-n">Clip 1.11</span>
+        <h3>{{clips.gefahrgut}}</h3>
+      </a>
+    </div>
+    <p class="own-link"><a href="https://lernen.kp-front.ch/?app=front" target="_blank" rel="noopener">{{clips.link}} →</a></p>
+  </section>
 
   <section class="wrap" id="betrieb">
     <div class="sec-head">
