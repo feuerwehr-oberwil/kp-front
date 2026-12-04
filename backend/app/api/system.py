@@ -183,9 +183,9 @@ async def _webhook_receivers(db: AsyncSession) -> list[dict]:
     from ..webhooks import receiver_host, receiver_state_name
 
     def delivered(url: str) -> bool:
-        # The `webhooks.delivered_urls` filter, but a URL `urlsplit` refuses is skipped rather
-        # than raised: it would take the whole connector section down, and its error text can
-        # quote the URL.
+        # The `webhooks._notify` filter (http(s) only), but a URL `urlsplit` refuses is skipped
+        # rather than raised: it would take the whole connector section down, and its error text
+        # can quote the URL.
         try:
             return urlsplit(url).scheme in ("http", "https")
         except ValueError:

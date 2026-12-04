@@ -44,19 +44,18 @@ RETRY_DELAYS_S = (0, 2, 8)  # first attempt immediate, then backoff
 # Strong references to in-flight delivery tasks; see notify_incident_created.
 _inflight: set[asyncio.Task] = set()
 
-#: How long one result write may take before it is dropped — it holds a connection from the
-#: pool alarm intake uses too.
+#: How long one result write may take, its wait for a slot included, before it is dropped
+#: (the card keeps the older result).
 RECORD_DEADLINE_S = 5
+
+#: At most this many result writes hold a connection at once: they share the pool with alarm
+#: intake, and a slow database must not let many receivers' writes fill it.
+_record_slots = asyncio.Semaphore(2)
 
 #: One lock per receiver row: `connector_state.record` writes only the columns that changed, so
 #: two deliveries ending together could otherwise mix one's event with the other's error. The
 #: app runs ONE uvicorn worker (backend/start.sh), so an in-process lock is enough.
 _record_locks: dict[str, asyncio.Lock] = {}
-
-
-def delivered_urls(urls: list[str]) -> list[str]:
-    """The configured webhook URLs that are actually POSTed to — `http(s)` only."""
-    return [u for u in urls if urlsplit(u).scheme in ("http", "https")]
 
 
 def receiver_host(url: str) -> str:
@@ -156,6 +155,7 @@ async def _record(url: str, payload: dict, *, ok: bool, error: str | None) -> No
         async with (
             asyncio.timeout(RECORD_DEADLINE_S),
             _record_locks.setdefault(name, asyncio.Lock()),
+            _record_slots,
             async_session_maker() as db,
         ):
             await connector_state.record(db, name, ok=ok, error=error, detail={"event": payload.get("event")})
@@ -179,7 +179,17 @@ async def _notify(db: AsyncSession, build_payload: Callable[[str | None], dict])
         from .models import DeploymentConfig
 
         cfg = await get_alarms_config(db)
-        urls = delivered_urls(cfg.webhooks)
+        urls = []
+        for position, url in enumerate(cfg.webhooks, start=1):
+            try:
+                scheme = urlsplit(url).scheme
+            except ValueError:
+                # One unreadable URL stops this event for every receiver, as it always has. Named
+                # by position only, with no exception text: the parse error can quote the URL.
+                logger.error("Scheduling incident webhooks failed: receiver %d has an unreadable URL", position)
+                return 0
+            if scheme in ("http", "https"):
+                urls.append(url)
         if not urls:
             return 0
         # The secret column, not the config document — and never `config_row`: a webhook must not

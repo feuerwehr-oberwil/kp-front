@@ -405,3 +405,47 @@ async def test_a_delivered_post_is_not_sent_again_when_recording_breaks(patch_ht
     patch_httpx_client(lambda request: calls.append(request) or httpx.Response(200))
     await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
     assert len(calls) == 1
+
+
+async def test_result_writes_never_hold_more_than_two_sessions(patch_httpx_client, monkeypatch):
+    """They share the pool with alarm intake: a stuck database must not let many receivers'
+    writes fill it. A write that gets no slot inside the deadline is dropped."""
+    from contextlib import asynccontextmanager
+
+    from app import connector_state
+
+    monkeypatch.setattr(webhooks, "RECORD_DEADLINE_S", 0.2)
+    sessions = {"open": 0, "most": 0}
+
+    @asynccontextmanager
+    async def counting_session():
+        sessions["open"] += 1
+        sessions["most"] = max(sessions["most"], sessions["open"])
+        try:
+            yield None
+        finally:
+            sessions["open"] -= 1
+
+    async def stuck_record(*args, **kwargs):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(webhooks, "async_session_maker", counting_session)
+    monkeypatch.setattr(connector_state, "record", stuck_record)
+    posts = []
+    patch_httpx_client(lambda request: posts.append(request.url.host) or httpx.Response(200))
+
+    urls = [f"https://r{i}.example.org/hook" for i in range(6)]
+    await asyncio.wait_for(asyncio.gather(*(webhooks._deliver(u, {"event": "incident.created"}) for u in urls)), 5)
+    assert sorted(posts) == sorted(f"r{i}.example.org" for i in range(6))  # every delivery went out
+    assert sessions["most"] == 2
+
+
+async def test_an_unreadable_receiver_url_is_logged_by_position_only(db_session, caplog):
+    """Delivery as on main: one URL `urlsplit` refuses queues nothing. The log never quotes it."""
+    await _set_webhooks(db_session, ["https://ok.example.org/a", "http://s3cr3t\uff03@host/x"])
+    inc = Incident(title="Brand", source="manual", status="offen", started_at=datetime.now(UTC))
+    with caplog.at_level(logging.WARNING, logger="app.webhooks"):
+        queued = await webhooks.notify_incident_created(db_session, inc)
+    assert queued == 0
+    assert "receiver 2 has an unreadable URL" in caplog.text
+    assert "s3cr3t" not in caplog.text
