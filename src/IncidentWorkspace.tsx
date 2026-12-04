@@ -3554,9 +3554,9 @@ function IncidentWorkspaceView({
 
       {/* time-travel replay scrubber — read-only past view, owns the playhead + fold. A lazy chunk
           (workspace/lazySurfaces): its own fault line, so a chunk that fails to load never takes
-          the workspace and its alarm host down */}
-      {replayActive && guarded('replay', (
-        <Suspense fallback={null}><ReplayBar
+          the workspace and its alarm host down; «Zur Karte» there leaves the Wiedergabe too */}
+      {replayActive && (
+        <SurfaceBoundary surface="replay" onToMap={() => { exitReplay(); crashToMap() }}><Suspense fallback={null}><ReplayBar
           incidentId={incidentMeta.id}
           startedAt={incidentMeta.started_at}
           onState={onReplayState}
@@ -3575,8 +3575,8 @@ function IncidentWorkspaceView({
           // every row is right there, the one at the playhead is marked, and tapping any of them
           // moves the moment.
           onShowEntry={journalOpen ? undefined : (rowId) => { setJournalOpen(true); setJournalLandOn({ id: rowId, nonce: Date.now() }) }}
-        /></Suspense>
-      ))}
+        /></Suspense></SurfaceBoundary>
+      )}
 
       <RapportSurface {...{
         mode, guarded, incidentMeta, reportMeta, pickablePersonnel, presentIds, timeline, annotatedPlanCount,

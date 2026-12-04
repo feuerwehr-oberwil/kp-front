@@ -5,6 +5,7 @@
 
 import { Suspense, type Dispatch, type ReactElement, type ReactNode, type SetStateAction } from 'react'
 import { Journal } from '../components/Journal'
+import { SurfaceBoundary } from '../components/SurfaceBoundary'
 import { type JournalDraft, JournalComposer } from '../components/JournalComposer'
 import { JournalDeliveryNotice } from '../components/JournalDeliveryNotice'
 import { appConfig } from '../config/appConfig'
@@ -149,9 +150,9 @@ export function JournalLayer({
         />
       ))}
       {/* lazy (workspace/lazySurfaces): its chunk is warmed on idle; its own fault line, so a
-          chunk that fails to load never takes the workspace down */}
-      {player && guarded('player', (
-        <Suspense fallback={null}><AudioPlayerSheet
+          chunk that fails to load never takes the workspace down – its way out closes the player */}
+      {player && (
+        <SurfaceBoundary surface="player" onToMap={() => setPlayer(null)}><Suspense fallback={null}><AudioPlayerSheet
           row={player.row}
           events={timeline}
           readOnly={readOnly}
@@ -187,8 +188,8 @@ export function JournalLayer({
             undoToast(appConfig.copy.journal.entryRemoved, () => journal.appendPatch(rowId, { retracted: false }), undefined, { glyph: 'trash', kind: 'journal-patch' })
           } : undefined}
           onClose={() => setPlayer(null)}
-        /></Suspense>
-      ))}
+        /></Suspense></SurfaceBoundary>
+      )}
       {composerOpen && !roleReadOnly && (
         <JournalComposer
           // everything this Einsatz has words for — Mannschaft, Mittel, Partnerorganisationen,
