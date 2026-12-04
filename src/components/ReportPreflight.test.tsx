@@ -351,4 +351,20 @@ describe('ReportPreflight · the Karte as GeoJSON', () => {
     expect(fc.features).toMatchObject([{ id: 'f1', geometry: { type: 'Point', coordinates: [7.55, 47.51] } }])
     expect(fc.metadata.einsatzId).toBe('geojson-1')
   })
+
+  it('stays off during a Wiedergabe – the scene is the past, not this device\'s Stand', async () => {
+    const mint = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:geojson')
+    render(
+      <ReportPreflight
+        incident={{ ...incident, id: 'geojson-2' }} reportMeta={{}} events={[]} mapContentCount={0}
+        scene={{ entities: [], drawings: [], layers: [], byName: {}, center: [7.55, 47.51], view: { center: [7.55, 47.51], zoom: 17 }, replay: true }}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={0} mittelCount={0} onSaveMeta={() => {}}
+      />,
+    )
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: P.geojsonExport })) })
+    expect(mint).not.toHaveBeenCalled()
+    mint.mockRestore()
+  })
 })

@@ -72,6 +72,8 @@ export interface RapportSurfaceProps {
   /** may close the Einsatz: the Rapport's green bands and its close (access · canCloseIncident) */
   canCloseIncident: boolean
   readOnly: boolean
+  /** a Wiedergabe runs: `entities` / `drawings` are the replayed past (the scene says so) */
+  replayActive: boolean
   confirmAndComplete: () => Promise<boolean>
   setJournalOpen: Dispatch<SetStateAction<boolean>>
   setJournalFromRapport: Dispatch<SetStateAction<boolean>>
@@ -87,7 +89,7 @@ export function RapportSurface({
   planDocs, mapLayers, sym, incidentView, camera, symbolCaptions, board, effBuilding, captureUsage,
   attachments, canEditRapport, canSignRapport, onReactivateActive, addAttachments, captionAttachment, removeAttachment, canShareLink,
   running, assignRole, assignTypedName, saveReportMeta, canEditMeta, onEditMeta, setMode,
-  setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly,
+  setRapportReturn, canWriteRecord, resolveAttendanceConflict, canCloseIncident, readOnly, replayActive,
   confirmAndComplete, setJournalOpen, setJournalFromRapport, showVerlaufRow, reportSignatures, signRapport,
 }: RapportSurfaceProps) {
   const view = useLiveValue(camera)
@@ -129,7 +131,7 @@ export function RapportSurface({
           contactGraceSec={azGraceSec}
           checklists={checklists}
           plans={planDocs}
-          scene={{ entities, drawings, layers: mapLayers, byName: sym.byName, center: incidentView.center, view: { center: view.center, zoom: view.zoom }, captionMode: symbolCaptions ?? 'auto' }}
+          scene={{ entities, drawings, layers: mapLayers, byName: sym.byName, center: incidentView.center, view: { center: view.center, zoom: view.zoom }, captionMode: symbolCaptions ?? 'auto', replay: replayActive }}
           board={board}
           building={effBuilding}
           captureUsage={captureUsage}

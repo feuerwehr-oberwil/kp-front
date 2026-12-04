@@ -365,4 +365,5 @@ in** (owner, mock round 04.12.2026, question 7 B): a Trupp marker as the screen 
 Leitung's `person`, a symbol's Name field. Left out: photo markers (their picture needs the station
 login), live crew positions (personal, never part of the record), a Trupp's Spur, and what the
 screen derives (a Leitung's drawn pumps, ERG rings), and a Fläche whose closed ring has fewer than four positions (RFC 7946's Polygon minimum). An
-empty Karte downloads an empty FeatureCollection.
+empty Karte downloads an empty FeatureCollection. During a Wiedergabe the row is off: the Karte then
+shows the past, and the file would call it this device's Stand (`scene.replay`, `RapportSurface`).
