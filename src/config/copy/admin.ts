@@ -29,12 +29,29 @@ let merged: { field: Copy; part: AdminCopy; all: AdminCatalogue } | null = null
 /** Counts the loads, so a slow one that a newer one overtook never lands. */
 let loads = 0
 
+const listeners = new Set<() => void>()
+
 /** Brings the admin part into the language the app shows. AdminApp awaits it before it renders;
- *  it never rejects (German stays when the overlay cannot load). */
+ *  it never rejects. German stays when the overlay cannot load – beside a field catalogue that may
+ *  have loaded, so /admin can then show two languages (each part falls back on its own). */
 export async function loadAdminCopy(): Promise<void> {
   const load = ++loads
   const next = await localizePart(adminCopy, LOADERS)
-  if (load === loads) part = next
+  if (load !== loads || next === part) return
+  part = next
+  listeners.forEach((l) => l())
+}
+
+/** Calls `listener` whenever `getAdminCopy()` changes: a new field catalogue or a new admin part.
+ *  Returns the unsubscribe. With `getAdminCopy` as the snapshot it is AdminApp's
+ *  `useSyncExternalStore` source, so a language that lands late re-renders /admin. */
+export function subscribeAdminCopy(listener: () => void): () => void {
+  listeners.add(listener)
+  const offField = subscribeCopy(listener)
+  return () => {
+    listeners.delete(listener)
+    offField()
+  }
 }
 
 // A catalogue can land after AdminApp rendered: main.tsx stops waiting for the boot's locale after

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useAuth } from '../lib/auth'
 import { AdminShell } from './AdminShell'
 import { AdminUnlock } from './AdminUnlock'
 import { adminLogout, getAdminSession } from './adminAuth'
 import { appConfig } from './adminAppConfig'
-import { loadAdminCopy } from '../config/copy/admin'
+import { getAdminCopy, loadAdminCopy, subscribeAdminCopy } from '../config/copy/admin'
 import { Splash } from '../components/Splash'
 import './admin.css'
 
@@ -20,17 +20,22 @@ export default function AdminApp() {
   const [gate, setGate] = useState<AdminGate>('probing')
 
   // The admin texts (config/copy/admin.ts) load with the session probe, behind the same Splash:
-  // nothing below renders before they are in the station's language.
+  // nothing below renders before they are in the station's language. A language that lands later
+  // (the boot's locale past main.tsx's budget) re-renders through the subscription.
+  const copy = useSyncExternalStore(subscribeAdminCopy, getAdminCopy)
   useEffect(() => {
     let alive = true
     void Promise.all([getAdminSession().catch(() => null), loadAdminCopy()])
       .then(([s]) => {
-        document.title = `KP Front — ${appConfig.copy.admin.shell.verwaltung}`
         if (!alive) return
         setGate(s === null ? 'locked' : !s.configured ? 'disabled' : s.authenticated ? 'unlocked' : 'locked')
       })
     return () => { alive = false }
   }, [])
+
+  useEffect(() => {
+    if (gate !== 'probing') document.title = `KP Front — ${copy.admin.shell.verwaltung}`
+  }, [gate, copy])
 
   // Logging out of admin clears the admin session and any kiosk session (best-effort).
   const fullLogout = useCallback(async () => {

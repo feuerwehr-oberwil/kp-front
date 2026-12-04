@@ -22,7 +22,10 @@ const resolveLocal = (from: string, spec: string): string | null => {
 
 /** The modules a file loads at run time: its value imports and re-exports and every `import()`
  *  (a lazy chunk is precached like the rest). Type-only imports are erased, so they do not count. */
+const parsed = new Map<string, string[]>()
 function runtimeImports(file: string): string[] {
+  const hit = parsed.get(file)
+  if (hit) return hit
   const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, false)
   const specs: string[] = []
   const visit = (node: ts.Node) => {
@@ -40,7 +43,9 @@ function runtimeImports(file: string): string[] {
     ts.forEachChild(node, visit)
   }
   visit(sf)
-  return specs.flatMap((s) => resolveLocal(file, s) ?? [])
+  const out = specs.flatMap((s) => resolveLocal(file, s) ?? [])
+  parsed.set(file, out)
+  return out
 }
 
 /** Every module reachable from `entry` (paths relative to src/), each with the module that first
@@ -72,13 +77,13 @@ describe('the field app never loads the admin texts', () => {
     const field = reachable('main.tsx', 'admin/AdminApp.tsx')
     expect(field.has('config/copy/de.ts')).toBe(true) // the walk does reach the copy
     expect([...field.keys()].filter(isAdminCopy).map((rel) => chain(field, rel))).toEqual([])
-  })
+  }, 30_000) // parses the field graph with the TS compiler – ~2 s idle, more on a loaded box
 
   it('the admin entry does reach them', () => {
     expect([...reachable('admin/AdminApp.tsx').keys()].filter(isAdminCopy).sort()).toEqual([
       'config/copy/admin.ts', 'config/copy/de/admin.ts', 'config/copy/en/admin.ts', 'config/copy/fr/admin.ts', 'config/copy/it/admin.ts',
     ])
-  })
+  }, 30_000)
 })
 
 describe('the admin texts follow the station language', () => {
