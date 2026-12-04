@@ -9,13 +9,23 @@ Photos/audio are the incident's legal artifacts, so this covers the whole guard 
 - the storage-key path-traversal guard refuses keys that escape the root.
 """
 
+import asyncio
+import io
 import pathlib
+import struct
+import time
 import uuid
+import zlib
 
 import pytest
+from PIL import Image, ImageChops, ImageOps, ImageStat
+from sqlalchemy import func, select
 
 import app.storage as storage_mod
+from app import image_safety
 from app.api import media as media_mod
+from app.models import Media
+from tests.image_fixtures import blank_png, camera_jpeg
 
 JPEG = b"\xff\xd8\xff\xe0fakejpegbytes"
 # minimal ISO-BMFF header: 32-byte ftyp box (size + 'ftyp' + brand) + payload
@@ -385,15 +395,237 @@ async def test_thumb_of_a_non_photo_is_404(client, editor):
     assert (await client.get(f"/api/media/{r.json()['id']}/thumb")).status_code == 404
 
 
-async def test_undecodable_photo_falls_back_to_the_original(client, editor):
-    """A row must never lose its picture because Pillow could not open the file."""
+async def test_undecodable_photo_gets_no_thumbnail_never_the_original(client, editor):
+    """The chip shows nothing rather than the full picture: the original is the full decode on a
+    phone this route exists to prevent (sweep 03.12.2026)."""
     await _login(client, editor)
     inc = await _create_incident(client)
     r = await client.post(f"/api/incidents/{inc}/media", files=_photo(), data={"kind": "photo"})
     assert r.status_code == 201, r.text
-    got = await client.get(f"/api/media/{r.json()['id']}/thumb")
-    assert got.status_code == 200
-    assert got.content == JPEG
+    assert (await client.get(f"/api/media/{r.json()['id']}/thumb")).status_code == 404
+
+
+# --- pixel limits (app/image_safety) -------------------------------------------------------
+# A 640 kB PNG of 13000 × 13000 px used to cost ~2 GB of server memory per thumbnail request.
+# THE HARD RULE: every picture a phone or tablet camera makes uploads and thumbnails as before.
+
+
+def _thumb_as_on_main(data: bytes) -> Image.Image:
+    """The thumbnail steps before the pixel limits: turn, then scale – the reference."""
+    with Image.open(io.BytesIO(data)) as opened:
+        im = ImageOps.exif_transpose(opened) or opened
+        im.thumbnail((media_mod.THUMB_EDGE, media_mod.THUMB_EDGE))
+        return im.convert("RGB")
+
+
+@pytest.mark.parametrize("orientation", [1, 3, 6, 8])
+async def test_a_camera_photo_thumbnail_is_the_same_as_before(client, editor, orientation):
+    data = camera_jpeg(4032, 3024, orientation)  # a 12 MP phone photo
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    r = await client.post(f"/api/incidents/{inc}/media", files=_photo(data=data), data={"kind": "photo"})
+    assert r.status_code == 201, r.text
+    thumb = await client.get(f"/api/media/{r.json()['id']}/thumb")
+    assert thumb.status_code == 200
+
+    expected = _thumb_as_on_main(data)
+    with Image.open(io.BytesIO(thumb.content)) as got:
+        assert got.size == expected.size
+        diff = ImageChops.difference(got.convert("RGB"), expected).convert("L")
+        assert ImageStat.Stat(diff).mean[0] < 4  # same picture, same way up; only JPEG noise
+
+
+async def test_a_50_megapixel_camera_jpeg_is_accepted_and_thumbnailed(client, editor):
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    data = camera_jpeg(8160, 6144, 6)  # 50 MP sensor, held upright
+    r = await client.post(f"/api/incidents/{inc}/media", files=_photo(data=data), data={"kind": "photo"})
+    assert r.status_code == 201, r.text
+    thumb = await client.get(f"/api/media/{r.json()['id']}/thumb")
+    assert thumb.status_code == 200
+    with Image.open(io.BytesIO(thumb.content)) as im:
+        assert im.size == _thumb_as_on_main(data).size  # 241 × 320: portrait, as before
+
+
+async def test_a_crafted_huge_png_is_refused_at_upload_and_not_stored(client, editor, db_session, tmp_path):
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    r = await client.post(
+        f"/api/incidents/{inc}/media",
+        files=_photo("b.png", "image/png", blank_png(13000, 13000)),
+        data={"kind": "photo"},
+    )
+    assert r.status_code == 413
+    assert (await db_session.execute(select(func.count()).select_from(Media))).scalar_one() == 0
+    assert not list((tmp_path / "media").rglob("*.png"))
+
+
+@pytest.mark.parametrize(("progressive", "status"), [(False, 201), (True, 413)])
+async def test_only_a_single_scan_jpeg_may_pass_64_megapixels(client, editor, progressive, status):
+    """A progressive JPEG keeps every coefficient of the full picture whatever the draft scale
+    (a 256 MP one measured 770 MB), so it gets the full-decode limit; a baseline one – what a
+    camera writes, the 108 and 200 MP modes included – decodes reduced."""
+    buf = io.BytesIO()
+    Image.new("L", (9000, 8000), 90).save(buf, "JPEG", progressive=progressive)
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    r = await client.post(f"/api/incidents/{inc}/media", files=_photo(data=buf.getvalue()), data={"kind": "photo"})
+    assert r.status_code == status, r.text
+
+
+async def test_a_webp_over_its_limit_is_refused():
+    """WebP decodes at ~16 B/px (two full canvases in libwebp), so it has its own, lower limit."""
+    buf = io.BytesIO()
+    Image.new("RGB", (5000, 5000), (30, 60, 200)).save(buf, "WEBP", quality=50)
+    path = pathlib.Path(storage_mod._ROOT) / "big.webp"
+    path.write_bytes(buf.getvalue())
+    assert not image_safety.within_limits(path)
+    small = io.BytesIO()
+    Image.new("RGB", (4000, 3000)).save(small, "WEBP", quality=50)
+    path.write_bytes(small.getvalue())
+    assert image_safety.within_limits(path)
+
+
+@pytest.mark.parametrize("options", [{"quality": 50}, {"lossless": True}, {"exif": b"Exif\x00\x00MM"}])
+def test_the_webp_size_is_read_before_pillow_opens_it(options):
+    """VP8, VP8L and VP8X headers: the size the WebP limit is checked on before the decoder exists."""
+    buf = io.BytesIO()
+    Image.new("RGB", (321, 123)).save(buf, "WEBP", **options)
+    assert image_safety._webp_size(buf.getvalue()) == (321, 123)
+
+
+async def test_a_thumbnail_decode_that_fails_in_any_way_is_a_404(client, editor, monkeypatch):
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    r = await client.post(f"/api/incidents/{inc}/media", files=_photo(data=_real_jpeg()), data={"kind": "photo"})
+
+    def broken_exif(source: str, dest: str) -> None:
+        raise struct.error("unpack requires a buffer of 4 bytes")  # Pillow on a truncated EXIF block
+
+    monkeypatch.setattr(media_mod, "_render_thumb", broken_exif)
+    assert (await client.get(f"/api/media/{r.json()['id']}/thumb")).status_code == 404
+
+
+def test_a_camera_jpeg_with_an_exif_thumbnail_and_a_preview_is_single_scan():
+    """A phone JPEG carries a whole JPEG thumbnail inside its EXIF block and, as MPO, a second
+    picture after its end – neither may make the main picture count as multi-scan."""
+    small = io.BytesIO()
+    Image.new("RGB", (16, 12)).save(small, "JPEG")
+    thumb = b"Exif\x00\x00" + small.getvalue()
+    app1 = b"\xff\xe1" + (len(thumb) + 2).to_bytes(2, "big") + thumb
+    main = _real_jpeg((64, 48))
+    phone = main[:2] + app1 + main[2:] + small.getvalue()
+    assert image_safety._single_scan(phone)
+    progressive = io.BytesIO()
+    Image.new("RGB", (64, 48)).save(progressive, "JPEG", progressive=True)
+    assert not image_safety._single_scan(progressive.getvalue())
+    # a sequential frame whose first scan carries one of three components decodes buffered too
+    sos = main.index(b"\xff\xda")
+    assert not image_safety._single_scan(main[: sos + 4] + b"\x01" + main[sos + 5 :])
+
+
+async def test_a_stored_picture_over_the_limit_gets_no_thumbnail(client, editor, db_session):
+    """An old upload from before the limit: refused at the decode, and never sent as the original."""
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    key = storage_mod.new_key(f"media/{inc}", ".png")
+    storage_mod.put_bytes(key, blank_png(13000, 13000))
+    media = Media(incident_id=uuid.UUID(inc), kind="photo", storage_key=key, content_type="image/png")
+    db_session.add(media)
+    await db_session.commit()
+    got = await client.get(f"/api/media/{media.id}/thumb")
+    assert got.status_code == 404
+    assert not storage_mod.exists(media_mod._thumb_key(key))
+
+
+@pytest.mark.parametrize(
+    ("fmt", "size", "orientation", "edge"),
+    [
+        ("JPEG", (2200, 1467), 1, 320),  # the app's own upload size
+        ("JPEG", (2200, 1467), 6, 320),
+        ("PNG", (640, 425), 6, 320),
+        ("WEBP", (640, 425), 6, 320),
+        ("JPEG", (3019, 4032), 1, 1400),  # the Objektbesuch report's edge
+        ("JPEG", (3019, 4032), 6, 1400),
+    ],
+)
+def test_the_thumbnail_has_mains_size_to_the_pixel(fmt, size, orientation, edge):
+    """main turned the full picture, then `thumbnail()` rounded the UPRIGHT size; a draft first
+    must not move that rounding by a pixel (hard rule)."""
+    im = Image.new("RGB", size, (30, 60, 200))
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    buf = io.BytesIO()
+    im.save(buf, fmt, exif=exif)
+    data = buf.getvalue()
+    with Image.open(io.BytesIO(data)) as opened:
+        on_main = ImageOps.exif_transpose(opened) or opened
+        on_main.thumbnail((edge, edge))
+        assert image_safety.upright_thumbnail(data, edge).size == on_main.size
+
+
+def test_a_png_turned_by_an_xmp_orientation_after_its_pixels_is_turned_as_on_main():
+    """A PNG may carry its metadata AFTER IDAT; main's exif_transpose found an XMP orientation
+    there, so the thumbnail must too."""
+    exif = Image.Exif()
+    exif[0x0110] = "cam"  # an eXIf chunk before IDAT, without an orientation
+    buf = io.BytesIO()
+    Image.new("RGB", (640, 425), (30, 60, 200)).save(buf, "PNG", exif=exif)
+    xmp = (
+        b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        b'<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" tiff:Orientation="6"/></rdf:RDF></x:xmpmeta>'
+    )
+    body = b"iTXt" + b"XML:com.adobe.xmp\x00\x00\x00\x00\x00" + xmp
+    itxt = struct.pack(">I", len(body) - 4) + body + struct.pack(">I", zlib.crc32(body))
+    png = buf.getvalue()
+    data = png[:-12] + itxt + png[-12:]  # before IEND
+    with Image.open(io.BytesIO(data)) as opened:
+        on_main = ImageOps.exif_transpose(opened) or opened
+        on_main.thumbnail((media_mod.THUMB_EDGE, media_mod.THUMB_EDGE))
+    assert on_main.size == (212, 320)
+    assert image_safety.upright_thumbnail(data, media_mod.THUMB_EDGE).size == on_main.size
+
+
+async def test_a_render_that_does_not_finish_in_time_answers_503(client, editor, monkeypatch):
+    """A stalled render keeps its slot; the request does not wait for it without bound."""
+    import threading
+
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    r = await client.post(f"/api/incidents/{inc}/media", files=_photo(data=_real_jpeg()), data={"kind": "photo"})
+    release = threading.Event()
+
+    def stalled(source: str, dest: str) -> None:
+        release.wait(5)
+
+    monkeypatch.setattr(media_mod, "_render_thumb", stalled)
+    monkeypatch.setattr(media_mod, "_THUMB_WAIT_S", 0.2)
+    try:
+        assert (await client.get(f"/api/media/{r.json()['id']}/thumb")).status_code == 503
+    finally:
+        release.set()
+        await asyncio.gather(*media_mod._thumb_jobs.values())  # hand the slot back before the loop ends
+
+
+async def test_parallel_thumbnail_requests_render_once(client, editor, monkeypatch):
+    """Ten devices opening the Verlauf at the same moment start ONE decode of a picture."""
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    r = await client.post(f"/api/incidents/{inc}/media", files=_photo(data=_real_jpeg()), data={"kind": "photo"})
+    mid = r.json()["id"]
+    renders = 0
+    real = media_mod._render_thumb
+
+    def counting(source: str, dest: str) -> None:
+        nonlocal renders
+        renders += 1
+        time.sleep(0.2)  # long enough for every request to arrive while it runs
+        real(source, dest)
+
+    monkeypatch.setattr(media_mod, "_render_thumb", counting)
+    got = await asyncio.gather(*(client.get(f"/api/media/{mid}/thumb") for _ in range(5)))
+    assert [g.status_code for g in got] == [200] * 5
+    assert renders == 1
 
 
 async def test_thumb_requires_a_session(client, editor):

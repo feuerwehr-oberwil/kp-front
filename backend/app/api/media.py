@@ -20,14 +20,13 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
-from PIL import Image, ImageOps
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
-from .. import audio, database, incident_archive, storage
+from .. import audio, database, image_safety, incident_archive, storage
 from ..auth.dependencies import CurrentEditor, CurrentRecordWriter, CurrentUser
 from ..auth.incident_link import link_session_incident
 from ..credentials import get as credential
@@ -88,6 +87,21 @@ _M4A_TYPES = {"audio/mp4", "audio/x-m4a", "audio/m4a"}
 # whole body into memory) and cap the size. Cap is a module constant so tests can shrink it.
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 _CHUNK = 1024 * 1024
+
+
+async def refuse_too_many_pixels(key: str) -> None:
+    """The pixel check of a stored photo upload (app/image_safety): over the limit, the blob is
+    deleted and the upload answers 413 – the refusal the clients already treat as permanent, like
+    the byte cap. The capture route calls this too. The blob is published but not yet owned by a
+    transaction, so a request cancelled during the check deletes it too."""
+    try:
+        if await asyncio.to_thread(image_safety.within_limits, storage.local_path(key)):
+            return
+    except BaseException:
+        storage.delete(key)
+        raise
+    storage.delete(key)
+    raise HTTPException(status_code=413, detail="Bild zu gross (zu viele Pixel)")
 
 
 def _looks_like_isobmff(head: bytes) -> bool:
@@ -203,6 +217,8 @@ async def upload_media(
             status_code=413,
             detail=f"Datei zu gross (Maximum {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)",
         ) from None
+    if kind == "photo":
+        await refuse_too_many_pixels(key)
 
     # The DB row exists only after a complete, size-checked write — an aborted upload leaves
     # neither a partial blob (put_astream cleans up) nor a dangling Media record.
@@ -352,8 +368,22 @@ async def get_media(
 # rendering is one PIL decode, the file is tiny, and the incident's own media directory keeps
 # everything belonging to that Einsatz together (a hard delete of the incident removes the
 # original, and an orphaned 20 kB derivative is harmless where a missing one is a broken row).
+#
+# ⚠️ The decode is bounded (app/image_safety): a picture over the pixel limit, or one Pillow cannot
+# read, gets a 404 – the chip then shows no picture – and NEVER the original, which is exactly the
+# full decode on a phone this route exists to prevent. Renders are single-flight per picture (ten
+# devices opening the Verlauf at once start one decode) and at most `_THUMB_RENDERS` at a time.
+# A request waits at most `_THUMB_WAIT_S` for its render, then answers 503: a stalled render keeps
+# its slot, never the request (and never the pool connection – released before the wait).
+# `ensure_thumbnail` is the one entry point; the Objektbesuch photo route uses it too.
 THUMB_EDGE = 320
 _THUMB_QUALITY = 78
+_THUMB_RENDERS = 2
+#: ~15× the slowest render measured (a 64 MP RGBA PNG: 1 s), so a few renders queued ahead still
+#: finish; well under a proxy's timeout, and short enough that a chip does not hang on a phone.
+_THUMB_WAIT_S = 15.0
+_thumb_gate = asyncio.Semaphore(_THUMB_RENDERS)
+_thumb_jobs: dict[str, asyncio.Future[None]] = {}
 
 
 def _thumb_key(storage_key: str) -> str:
@@ -362,15 +392,50 @@ def _thumb_key(storage_key: str) -> str:
 
 def _render_thumb(source_path: str, dest_key: str) -> None:
     """Decode, downscale and store one thumbnail. Blocking — call it in a worker thread."""
-    with Image.open(source_path) as opened:
-        # EXIF orientation is applied here, not in CSS: the chip is square-cropped by the layout,
-        # and a sideways thumbnail next to an upright viewer reads as a different picture.
-        # (Its own name — exif_transpose returns a plain Image, not the ImageFile it was given.)
-        im = ImageOps.exif_transpose(opened) or opened
-        im.thumbnail((THUMB_EDGE, THUMB_EDGE))
-        buf = io.BytesIO()
-        im.convert("RGB").save(buf, format="JPEG", quality=_THUMB_QUALITY, optimize=True)
+    # EXIF orientation is applied (by upright_thumbnail), not left to CSS: the chip is square-cropped
+    # by the layout, and a sideways thumbnail next to an upright viewer reads as a different picture.
+    im = image_safety.upright_thumbnail(source_path, THUMB_EDGE)
+    buf = io.BytesIO()
+    im.convert("RGB").save(buf, format="JPEG", quality=_THUMB_QUALITY, optimize=True)
     storage.put_bytes(dest_key, buf.getvalue())
+
+
+async def _gated_render(source_path: str, dest_key: str) -> None:
+    async with _thumb_gate:
+        if not storage.exists(dest_key):  # a render that finished while this one queued
+            await asyncio.to_thread(_render_thumb, source_path, dest_key)
+
+
+async def _ensure_thumb(source_path: str, dest_key: str) -> None:
+    """Render the thumbnail once, however many requests ask for it at the same time. Shielded:
+    a client that goes away does not cancel the render the others wait on."""
+    job = _thumb_jobs.get(dest_key)
+    if job is None:
+        job = asyncio.ensure_future(_gated_render(source_path, dest_key))
+        _thumb_jobs[dest_key] = job
+        job.add_done_callback(lambda _j: _thumb_jobs.pop(dest_key, None))
+    await asyncio.shield(job)
+
+
+async def ensure_thumbnail(db: AsyncSession, source_path: str, dest_key: str, label: str) -> None:
+    """Make sure the thumbnail at `dest_key` exists, or answer for the route: 404 «Kein
+    Vorschaubild» when the picture cannot be thumbnailed (over the pixel limit, undecodable),
+    503 when the render did not finish within `_THUMB_WAIT_S`. Never the original. Ends the
+    route's transaction first, so a queued request holds no pool connection. `label` names the
+    picture in the log."""
+    if storage.exists(dest_key):
+        return
+    await db.commit()
+    try:
+        await asyncio.wait_for(_ensure_thumb(source_path, dest_key), _THUMB_WAIT_S)
+    except TimeoutError:
+        logger.warning("thumbnail for %s still rendering after %s s", label, _THUMB_WAIT_S)
+        raise HTTPException(status_code=503, detail="Vorschaubild noch nicht bereit") from None
+    except Exception:
+        # too many pixels (image_safety.TooManyPixelsError) or a file Pillow cannot decode,
+        # which surfaces as OSError, ValueError, SyntaxError, EOFError, struct.error …
+        logger.warning("thumbnail failed for %s — no thumbnail", label, exc_info=True)
+        raise HTTPException(status_code=404, detail="Kein Vorschaubild") from None
 
 
 @router.get("/media/{media_id}/thumb")
@@ -381,20 +446,15 @@ async def get_media_thumb(
     db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
     """A small JPEG for list chips and map markers. Photos only — everything else is a 404, so a
-    caller can never make this route decode an arbitrary stored blob."""
+    caller can never make this route decode an arbitrary stored blob. A photo that cannot be
+    thumbnailed is a 404 too («Kein Vorschaubild»), never the original; a render that takes too
+    long is a 503 (`ensure_thumbnail`)."""
     media = (await db.execute(select(Media).where(Media.id == media_id))).scalar_one_or_none()
     if media is None or media.kind != "photo" or not storage.exists(media.storage_key):
         raise HTTPException(status_code=404, detail="Medium nicht gefunden")
     _deny_media_outside_link_scope(request, media)
     key = _thumb_key(media.storage_key)
-    if not storage.exists(key):
-        try:
-            await asyncio.to_thread(_render_thumb, storage.local_path(media.storage_key), key)
-        except (OSError, ValueError, Image.DecompressionBombError):
-            # An undecodable image (or one too large to open safely) must not cost the row its
-            # picture: fall back to the original, which is what every caller used to get.
-            logger.warning("thumbnail failed for media %s — serving the original", media_id, exc_info=True)
-            return FileResponse(storage.local_path(media.storage_key), media_type=media.content_type or None)
+    await ensure_thumbnail(db, storage.local_path(media.storage_key), key, f"media {media_id}")
     return FileResponse(storage.local_path(key), media_type="image/jpeg")
 
 

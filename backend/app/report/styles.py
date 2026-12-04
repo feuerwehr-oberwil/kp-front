@@ -30,6 +30,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from .. import image_safety
 from .labels import _TIME_STUB
 from .schema import SignatureStrokesIn
 
@@ -786,8 +787,42 @@ def _exif_upright(data: bytes) -> bytes:
         return data
 
 
+#: The long edge a picture over the full-decode limit is printed at – well above the 2200 px the
+#: app uploads and above what 180 mm of paper shows.
+_PRINT_EDGE = 4096
+
+
+def _bounded(data: bytes) -> bytes | None:
+    """``data`` as it is, or a JPEG over `image_safety.MAX_PIXELS` reduced to `_PRINT_EDGE` and
+    turned upright; None for a format outside `image_safety.OPEN_FORMATS` or a picture over its
+    limit (any non-JPEG over the full-decode limit). ReportLab opens what it is given with every
+    Pillow plugin and decodes it in full, so it gets only a known format up to the full-decode
+    limit – a camera photo up to 64 MP prints exactly as it always did."""
+    head = image_safety.header(data)
+    if head is None:
+        logger.warning("report: a picture is not JPEG, PNG, WebP or GIF and is left out")
+        return None
+    fmt, width, height = head
+    if width * height <= image_safety.MAX_PIXELS:
+        return data
+    if fmt not in image_safety.JPEG_FORMATS:  # only a JPEG decodes reduced
+        logger.warning("report: a %s of %d × %d px is over the pixel limit and is left out", fmt, width, height)
+        return None
+    buf = io.BytesIO()
+    try:
+        im = image_safety.upright_thumbnail(data, _PRINT_EDGE)
+        im.convert("RGB").save(buf, format="JPEG", quality=_UPRIGHT_QUALITY, optimize=True)
+    except Exception:
+        logger.warning("report: a picture is over the pixel limit and is left out", exc_info=True)
+        return None
+    return buf.getvalue()
+
+
 def _fit_image(data: bytes | None, max_w: float, max_h: float) -> Image | None:
     if not data:
+        return None
+    data = _bounded(data)
+    if data is None:
         return None
     data = _exif_upright(data)
     try:

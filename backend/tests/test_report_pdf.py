@@ -664,6 +664,80 @@ async def test_a_picture_with_nothing_to_turn_is_handed_on_untouched():
     assert _exif_upright(b"not an image at all") == b"not an image at all"
 
 
+# ── Pixel limits (app/image_safety) ──────────────────────────────────────────────────────────
+# ReportLab decodes every picture it places in full, so nothing over the full-decode limit may
+# reach it: a crafted PNG is left out, a very large camera JPEG prints reduced.
+
+
+async def test_a_crafted_huge_png_is_left_out_of_the_rapport():
+    from app.report.styles import _fit_image
+    from tests.image_fixtures import blank_png
+
+    assert _fit_image(blank_png(13000, 13000), 300, 300) is None
+
+
+async def test_a_very_large_camera_jpeg_prints_reduced_and_upright(monkeypatch):
+    from PIL import JpegImagePlugin
+
+    from app.report.styles import _PRINT_EDGE, _bounded, _fit_image
+    from tests.image_fixtures import camera_jpeg
+
+    decoded: list[tuple[int, int]] = []
+    real_load = JpegImagePlugin.JpegImageFile.load
+
+    def spy(self):
+        decoded.append(self.size)
+        return real_load(self)
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "load", spy)
+    data = camera_jpeg(12000, 9000, 6)  # 108 MP sensor mode, held upright
+    printed_bytes = _bounded(data) or b""
+    assert decoded[0] == (6000, 4500)  # drafted to 1/2, never the full 108 MP raster
+    with PILImage.open(io.BytesIO(printed_bytes)) as printed:
+        assert printed.size == (_PRINT_EDGE * 3 // 4, _PRINT_EDGE)
+    img = _fit_image(data, 300, 300)
+    assert img is not None
+    assert img.drawHeight > img.drawWidth
+
+
+async def test_a_50_megapixel_png_reaches_the_rapport_as_it_is():
+    from app.report.styles import _bounded
+
+    buf = io.BytesIO()
+    PILImage.new("L", (8160, 6144), 90).save(buf, "PNG")
+    data = buf.getvalue()
+    assert _bounded(data) is data
+
+
+async def test_an_odd_sized_jpeg_at_the_cutoff_drafts_to_half_and_prints():
+    """8192 × 8191 is just over the full-decode limit; at half scale it fits, so it prints."""
+    from app.report.styles import _PRINT_EDGE, _bounded
+
+    buf = io.BytesIO()
+    PILImage.new("L", (8192, 8191), 90).save(buf, "JPEG")
+    with PILImage.open(io.BytesIO(_bounded(buf.getvalue()) or b"")) as printed:
+        assert printed.size == (_PRINT_EDGE, _PRINT_EDGE)
+
+
+@pytest.mark.parametrize("fmt", ["TIFF", "ICO"])
+async def test_a_picture_outside_the_known_formats_is_left_out_of_the_rapport(fmt):
+    """ReportLab opens with every Pillow plugin, and ICO decodes inside `Image.open` – before any
+    pixel check. Only JPEG, PNG, WebP and GIF reach it (app/image_safety · OPEN_FORMATS)."""
+    from app.report.styles import _fit_image
+
+    buf = io.BytesIO()
+    PILImage.new("RGB", (64, 64)).save(buf, fmt)
+    assert _fit_image(buf.getvalue(), 300, 300) is None
+
+
+async def test_a_50_megapixel_photo_reaches_the_rapport_as_it_is():
+    from app.report.styles import _bounded
+    from tests.image_fixtures import camera_jpeg
+
+    data = camera_jpeg(8160, 6144, 1)
+    assert _bounded(data) is data
+
+
 # ── The Atemschutz block's «Nicht eingesetzt» row ─────────────────────────────────────────────
 
 

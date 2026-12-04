@@ -355,6 +355,34 @@ async def test_photo_refusals(client, editor, on, obj):
     assert files == []
 
 
+async def test_a_crafted_huge_png_is_refused_at_photo_upload(client, editor, on, obj):
+    """A 13000 × 13000 px PNG is 160 kB: the byte cap never sees it (app/image_safety)."""
+    from tests.image_fixtures import blank_png
+
+    await login(client, editor)
+    vid = new_id("ov")
+    await put(client, vid, visit_doc(vid, obj), None)
+    r = await upload(client, vid, new_id("ova"), blank_png(13000, 13000), ctype="image/png")
+    assert r.status_code == 413 and r.json()["code"] == "too_many_pixels"
+    files = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*") if p.is_file() and ".kp-backup" not in p.parts]
+    assert files == []
+
+
+async def test_a_stored_photo_over_the_limit_gets_no_thumbnail_never_the_original(client, editor, on, obj):
+    """A photo stored before the limit: the thumbnail route answers like the Verlauf's (api/media),
+    and never sends the full picture to the phone."""
+    from tests.image_fixtures import blank_png
+
+    await login(client, editor)
+    vid, att = new_id("ov"), new_id("ova")
+    await put(client, vid, visit_doc(vid, obj), None)
+    assert (await upload(client, vid, att, jpeg())).status_code == 201
+    [stored] = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*.jpg") if ".kp-backup" not in p.parts]
+    stored.write_bytes(blank_png(13000, 13000))  # what an upload before the limit could leave
+    thumb = await client.get(f"/api/object-visits/{vid}/attachments/{att}", params={"thumb": 1})
+    assert thumb.status_code == 404
+
+
 async def test_photo_over_the_cap_is_refused(client, editor, on, obj, monkeypatch):
     from app import object_visits
 

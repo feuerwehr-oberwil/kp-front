@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import personnel as personnel_svc
 from .. import storage
 from ..alarms import get_alarms_config
-from ..api.media import _ALLOWED_PHOTO, MAX_UPLOAD_BYTES, _matches_declared_type
+from ..api.media import _ALLOWED_PHOTO, MAX_UPLOAD_BYTES, _matches_declared_type, refuse_too_many_pixels
 from ..api.media import _CHUNK as _MEDIA_CHUNK
 from ..auth.capture_limiter import capture_limiter
 from ..auth.client_ip import client_ip
@@ -437,7 +437,7 @@ async def capture_upload_media(
 
     PHOTOS ONLY, and only for an incident this token may reach — the poster records paperwork,
     and a Beilage is paperwork. Everything else about the upload is the editor route's rules
-    (`api/media`): the same content-type allowlist, the same size cap, the same storage. No
+    (`api/media`): the same content-type allowlist, the same size and pixel caps, the same storage. No
     `kind` parameter, because there is exactly one kind the poster may add: audio would be a
     recording of people, which is not what the clipboard by the door is for.
 
@@ -471,6 +471,7 @@ async def capture_upload_media(
             status_code=413,
             detail=f"Datei zu gross (Maximum {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)",
         ) from None
+    await refuse_too_many_pixels(key)
     storage.created_in_transaction(db, key)
 
     # created_by stays NULL: a poster upload has no user behind it, and inventing one would put
