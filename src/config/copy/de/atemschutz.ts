@@ -359,7 +359,6 @@ export const atemschutzCopy = {
     estimatedHintHistory: 'Planungshilfe – aus dem bestätigten Druckverbrauch dieses Trupps hochgerechnet. Ersetzt keine Druckmeldung.',
     estimatedSourceHistory: 'aus {count} Druckwerten · Stand {time} Uhr',
     estimatedSourceFallback: '{rate} L/min angenommen · Stand {time} Uhr',
-    currentPressure: 'Druck',
     lowestPressure: 'Tiefster',
     // Alarmdruck on the Trupp card. The «Schätzung» variant applies when only the projection has
     // reached the threshold – an estimate must never sound like a reported Druckmeldung.

@@ -20,8 +20,6 @@ export const anwesenheitCopy = {
     // The entry holds only the CURRENT state; the Verlauf holds when it changed.
     ortScene: 'Vor Ort',
     ortStation: 'Magazin',
-    ortToScene: '{name} an den Einsatzort schicken',
-    ortToStation: '{name} ins Magazin setzen',
     logOrtScene: '{name} vor Ort',
     logOrtStation: '{name} im Magazin',
     // header line: how many are here first, then where they are

@@ -160,7 +160,6 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     estimatedHintHistory: 'Planning aid – projected from this team’s confirmed pressure consumption. Does not replace a pressure report.',
     estimatedSourceHistory: 'from {count} pressure values · as of {time}',
     estimatedSourceFallback: '{rate} L/min assumed · as of {time}',
-    currentPressure: 'Pressure',
     lowestPressure: 'Lowest',
     alarmNote: 'Alarm pressure {bar} bar reached',
     alarmNoteEst: 'Alarm pressure {bar} bar (estimate)',
