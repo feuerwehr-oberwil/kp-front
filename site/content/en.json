@@ -10,7 +10,7 @@
     "description": "Digital incident command and situation map for fire brigades – with swisstopo maps, tactical symbols to FKS conventions, SCBA monitoring and a running incident log.",
     "featureList": [
       "Situation map on swisstopo maps with tactical symbols to FKS conventions",
-      "SCBA monitoring with pressure, turnaround time, contact clock and alarms",
+      "SCBA monitoring with pressure, estimated pressure, contact clock and alarms",
       "Building and object plans as a whiteboard for drawing and measuring",
       "Water relay: pressure along the hose line with automatic pump placement",
       "Incident log that is only added to and never rewritten",
@@ -100,9 +100,9 @@
       {
         "was": "SCBA board and stopwatch",
         "h2": "Monitoring that alerts automatically.",
-        "p": "Cylinder pressure, turnaround time and contact clock run per team. The app speaks up before it gets tight – even when nobody happens to be watching the clock. On the phone as on the tablet.",
+        "p": "Cylinder pressure, estimated pressure and contact clock run per team. The app speaks up before it gets tight – even when nobody happens to be watching the clock. On the phone as on the tablet.",
         "li": [
-          "Contact clock and turnaround time per team",
+          "Contact clock and estimated pressure per team",
           "SCBA emergency on top at once, on every device",
           "Teams with or without breathing apparatus, with their task"
         ],
@@ -196,7 +196,7 @@
         "h3": "Crew &amp; resources",
         "peek": "SCBA monitoring · attendance · shift plan · location sharing · material",
         "items": [
-          "<strong>SCBA monitoring</strong>: pressure, turnaround time, contact clock, alarms",
+          "<strong>SCBA monitoring</strong>: pressure, estimated pressure, contact clock, alarms",
           "<strong>SCBA emergency</strong>: a team in trouble turns red at the top of every device at once – with an emergency clock and the safety team",
           "<strong>Teams with or without breathing apparatus</strong>: crew, assignment and team leader – on the map, on the plan and in the stack of floors, each with its own team colour, the same everywhere",
           "Attendance with arrival times and ranks",

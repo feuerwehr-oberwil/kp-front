@@ -14,7 +14,6 @@ Module off ⇒ 404 ``{code: "object_visits_disabled"}`` for everyone but the adm
 
 from __future__ import annotations
 
-import asyncio
 import io
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -113,7 +112,10 @@ CurrentWriter = Annotated[Reader, Depends(get_writer)]
 
 
 async def attachment_response(db: AsyncSession, visit_id: str, att_id: str, thumb: bool) -> FileResponse:
-    from .media import _render_thumb
+    """One stored photo of a visit, or its thumbnail – through the incident media's thumbnail path
+    (api/media · ensure_thumbnail): bounded decode, the same render gate, 404 «Kein Vorschaubild»
+    and never the original when it cannot be made."""
+    from .media import _thumb_key, ensure_thumbnail
 
     stored = (await ov.stored_attachments(db, visit_id)).get(att_id)
     if stored is None or not storage.exists(stored.storage_key):
@@ -121,12 +123,8 @@ async def attachment_response(db: AsyncSession, visit_id: str, att_id: str, thum
     headers = {"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
     if not thumb:
         return FileResponse(storage.local_path(stored.storage_key), media_type=stored.content_type, headers=headers)
-    key = f"{stored.storage_key}.thumb.jpg"
-    if not storage.exists(key):
-        try:
-            await asyncio.to_thread(_render_thumb, storage.local_path(stored.storage_key), key)
-        except Exception:  # noqa: BLE001 — a derived file; the original is the fallback
-            return FileResponse(storage.local_path(stored.storage_key), media_type=stored.content_type, headers=headers)
+    key = _thumb_key(stored.storage_key)
+    await ensure_thumbnail(db, storage.local_path(stored.storage_key), key, f"visit {visit_id} photo {att_id}")
     return FileResponse(storage.local_path(key), media_type="image/jpeg", headers=headers)
 
 

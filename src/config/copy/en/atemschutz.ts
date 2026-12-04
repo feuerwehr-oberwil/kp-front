@@ -160,7 +160,6 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     estimatedHintHistory: 'Planning aid – projected from this team’s confirmed pressure consumption. Does not replace a pressure report.',
     estimatedSourceHistory: 'from {count} pressure values · as of {time}',
     estimatedSourceFallback: '{rate} L/min assumed · as of {time}',
-    currentPressure: 'Pressure',
     lowestPressure: 'Lowest',
     alarmNote: 'Alarm pressure {bar} bar reached',
     alarmNoteEst: 'Alarm pressure {bar} bar (estimate)',
@@ -484,6 +483,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     earlyLowTooLate: 'Entry pressure can no longer be replaced – {bar} bar recorded as a pressure report. Change it under «{edit}».',
     contactViaLink: '{time} · via link',
     contactViaLinkLong: 'last contact {time} via link',
+    alarmRowNow: 'Now',
   },
   lineDecor: {
     W: 'Water',

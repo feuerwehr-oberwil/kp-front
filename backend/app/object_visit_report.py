@@ -23,8 +23,6 @@ from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from PIL import Image as PILImage
-from PIL import ImageOps
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -41,6 +39,7 @@ from reportlab.platypus import (
 
 from .checklist_templates import visit_items
 from .geo_util import wgs84_to_lv95
+from .image_safety import upright_thumbnail
 
 logger = logging.getLogger("kpfront.objectvisits")
 
@@ -132,31 +131,28 @@ def answer_text(item: dict[str, Any], answer: dict[str, Any] | None) -> str:
 
 def downscale_photo(data: bytes) -> bytes | None:
     """The photo as the report prints it: upright, at most ``_PHOTO_EDGE`` px, JPEG. None when
-    PIL cannot read it. A delivery pass caches this, so a history of n revisions decodes each
-    original once instead of n times."""
+    PIL cannot read it or it is over the pixel limit (app/image_safety). A delivery pass caches
+    this, so a history of n revisions decodes each original once instead of n times."""
     try:
-        with PILImage.open(io.BytesIO(data)) as opened:
-            im = ImageOps.exif_transpose(opened) or opened
-            im.thumbnail((_PHOTO_EDGE, _PHOTO_EDGE))
-            buf = io.BytesIO()
-            im.convert("RGB").save(buf, format="JPEG", quality=_PHOTO_QUALITY, optimize=True)
-            return buf.getvalue()
+        im = upright_thumbnail(data, _PHOTO_EDGE)
+        buf = io.BytesIO()
+        im.convert("RGB").save(buf, format="JPEG", quality=_PHOTO_QUALITY, optimize=True)
+        return buf.getvalue()
     except Exception:  # an unreadable photo prints as a placeholder
         logger.warning("object visit report: a photo could not be read; it prints as a placeholder", exc_info=True)
         return None
 
 
 def _photo_flowable(data: bytes | None, max_w: float, max_h: float) -> Image | None:
-    """Upright, downscaled, re-encoded — or None for bytes PIL cannot read."""
+    """Upright, downscaled, re-encoded — or None for bytes PIL cannot read or that are over the
+    pixel limit (app/image_safety)."""
     if not data:
         return None
     try:
-        with PILImage.open(io.BytesIO(data)) as opened:
-            im = ImageOps.exif_transpose(opened) or opened
-            im.thumbnail((_PHOTO_EDGE, _PHOTO_EDGE))
-            buf = io.BytesIO()
-            im.convert("RGB").save(buf, format="JPEG", quality=_PHOTO_QUALITY, optimize=True)
-            width, height = im.size
+        im = upright_thumbnail(data, _PHOTO_EDGE)
+        buf = io.BytesIO()
+        im.convert("RGB").save(buf, format="JPEG", quality=_PHOTO_QUALITY, optimize=True)
+        width, height = im.size
     except Exception:  # an unreadable photo prints as a placeholder
         logger.warning("object visit report: a photo could not be read; it prints as a placeholder", exc_info=True)
         return None

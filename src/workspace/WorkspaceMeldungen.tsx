@@ -59,6 +59,10 @@ export interface WorkspaceMeldungenProps {
   revertAll: (ends: readonly GpsEnd[]) => void
   followAll: (ends: readonly GpsEnd[]) => void
   replayActive: boolean
+  /** leave the replay — the Atemschutz rows' way in goes to the LIVE board (useReplay · exit) */
+  exitReplay: () => void
+  /** this device can end the Atemschutz alarm on the LIVE board — `canEditTrupps`, as if no replay ran */
+  canEndAzAlarm: boolean
   incidentMeta: IncidentMeta
   journal: ReturnType<typeof useJournal>
   rapportReturn: boolean
@@ -92,13 +96,20 @@ export function WorkspaceMeldungen({
   reminders, setJournalOpen, setJournalLandOn, sym, symbolsRowHidden, setSymbolsRowHidden, noBasemap,
   setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,
   setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
-  releaseOnSite, revertAll, followAll, replayActive, incidentMeta, journal, rapportReturn,
+  releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
   setRapportReturn, openRapport, tabLockLost, followingPresentation, user, onTakeOverTab, needsReview,
   readOnly, intakeReviewedAt, onEditMeta, onReviewDone, onUndoTake, azAlarmActive, truppPlace, setTruppStatus,
   saveStatus, exportEntries, syncNow,
 }: WorkspaceMeldungenProps) {
   // renders the Meldeleiste only when the row comes or goes, not on every save
   const storageFull = useSaveStatus(saveStatus, badgeIsStorage)
+  // the way in of every Atemschutz row: the LIVE board. A replay shows the past's Trupps, and the
+  // alarm is about the crews inside now — so it ends first, then the board opens on the Trupp.
+  const toLiveBoard = () => { if (replayActive) exitReplay(); setMode('atemschutz'); setPanel(null) }
+  const toLiveTrupp = (id: string) => { toLiveBoard(); setTruppFocus({ id, nonce: Date.now() }) }
+  // the rows step aside for the board only where it is the LIVE one: a replayed board names
+  // nobody's alarm now
+  const onLiveBoard = mode === 'atemschutz' && !replayActive
   return (
     <>
       {/* local storage is full: nothing typed now survives a close (components/StorageFullMeldung) */}
@@ -116,10 +127,11 @@ export function WorkspaceMeldungen({
       />
 
       {/* One row per Trupp in Alarm — the tone's own message. Fed from the SAME fold that drives
-          the tone (azAlarm.severities), so the strip cannot be silent while the app is not; and
-          empty during replay, where the fold is silent too. «Zum Trupp» points at the card the
-          Funkkontakt / die Druckmeldung is entered on — the same gesture the Anwesenheit's locked
-          rows already use (onJumpToTrupp below). */}
+          the tone (azAlarm.severities), so the strip cannot be silent while the app is not. It
+          stands during a replay of a running Einsatz too, marked «Jetzt» (`live`): the fold reads
+          the live Trupps. «Zum Trupp» points at the card the Funkkontakt / die Druckmeldung is
+          entered on — the same gesture the Anwesenheit's locked rows already use (onJumpToTrupp
+          below) — on the live board (toLiveTrupp). */}
       {/* the two degraded-map rows (see the state above): symbols that did not load, a basemap
           that is not cached for this view — each says what still works */}
       {sym.error && !symbolsRowHidden && (
@@ -131,36 +143,34 @@ export function WorkspaceMeldungen({
       <AtemschutzAlarmMeldungen
         trupps={trupps}
         severities={azAlarm.severities}
-        // a device that cannot end the alarm gets «Zur Kenntnis genommen» (see the component)
-        canEdit={canEditTrupps}
+        // a device that cannot end the alarm gets «Zur Kenntnis genommen» (see the component) –
+        // judged on the live board, where «Zum Trupp» goes even from a replay
+        canEdit={canEndAzAlarm}
         intervalMin={azIntervalMin}
         graceSec={azGraceSec}
         // withheld while the board itself is on screen — it shows the alarm in full and the
         // strip only covered its controls (see AtemschutzAlarmMeldung's header)
-        onBoard={mode === 'atemschutz'}
+        onBoard={onLiveBoard}
         onShown={setAzRowsShown}
         // Reaching the named card is acknowledgement enough to stop the room's tone and tray
         // re-notifications. The row itself stays until a real contact/pressure event clears it.
         onAcknowledge={muteAtemschutz}
-        onGoToTrupp={(id) => {
-          setMode('atemschutz'); setPanel(null)
-          setTruppFocus({ id, nonce: Date.now() })
-        }}
+        onGoToTrupp={toLiveTrupp}
+        live={replayActive}
       />
       {/* The Atemschutznotfall's row — the TOP of the strip (MELDUNG_RANK.notfall), on every
           surface but the Tafel, whose own banner stands there instead (F1, 08.10.2026). Not while
-          the Einsatz is closed or replayed: those alarm nothing (azAlarmActive). */}
+          the Einsatz is closed: that alarms nothing (azAlarmActive). */}
       {azAlarmActive && (
         <AtemschutzNotfallMeldungen
           trupps={trupps}
           placeOf={truppPlace}
           canEdit={canEditTrupps}
-          onBoard={mode === 'atemschutz'}
+          canEnd={canEndAzAlarm}
+          onBoard={onLiveBoard}
           onAcknowledge={muteAtemschutz}
-          onGoToTrupp={(id) => {
-            setMode('atemschutz'); setPanel(null)
-            setTruppFocus({ id, nonce: Date.now() })
-          }}
+          onGoToTrupp={toLiveTrupp}
+          live={replayActive}
           onDeploySafety={(id) => setTruppStatus(id, 'aktiv')}
         />
       )}
@@ -169,7 +179,7 @@ export function WorkspaceMeldungen({
           surface, the board and the Link included (components/SafetyMissingMeldung, FEEDBACK.1) */}
       {azAlarmActive && (
         <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps}
-          onGoToBoard={mode === 'atemschutz' ? undefined : () => { setMode('atemschutz'); setPanel(null) }} />
+          onGoToBoard={onLiveBoard ? undefined : toLiveBoard} />
       )}
 
       {/* one row per GPS end with something to say — they queue behind each other instead of

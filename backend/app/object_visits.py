@@ -22,6 +22,7 @@ unrelated. The domain here is ``object_visits`` / ``ov``.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -38,7 +39,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
-from . import storage
+from . import image_safety, storage
 from .checklist_templates import visit_items
 from .config import settings
 from .deployment_config import read_config
@@ -1062,6 +1063,8 @@ async def store_attachment(
         refusal = invalid("Inhalt passt nicht zu X-Content-SHA256")
     elif not _matches_type(ctype, bytes(head)):
         refusal = invalid(f"Dateiinhalt entspricht nicht dem Typ {ctype}")
+    elif not await asyncio.to_thread(image_safety.within_limits, storage.local_path(key)):
+        refusal = ObjectVisitError(413, "too_many_pixels", "Foto hat zu viele Pixel")
     if refusal is not None:
         storage.delete(key)
         raise refusal

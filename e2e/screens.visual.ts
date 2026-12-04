@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './helpers'
 import type { Prefs } from '../src/lib/prefs'
 import type { RosterEntry } from '../src/lib/auth'
-import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, startClock, TABLET, type Surface } from './visual/harness'
+import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, SHOT, startClock, TABLET, type Surface } from './visual/harness'
 
 // Screenshot regression tests — a handful of frozen states, compared pixel by pixel against the
 // baselines in e2e/visual/baseline/. They catch what no assertion names: a merged visual pass that
@@ -29,6 +29,13 @@ const truppAnmelden = async (page: Page) => {
   await page.getByRole('dialog', { name: 'Trupp anmelden' }).waitFor()
 }
 
+/** Ten minutes past SHOT: the fat incident's Trupps inside are überfällig (5 min + 60 s Nachfrist),
+ *  so the Atemschutz alarm row stands. The wall clock only moves forward, as it does in the field. */
+const overdue = async (page: Page) => {
+  await page.clock.setFixedTime(SHOT + 10 * 60_000)
+  await page.locator('.ml-row.t-alarm.sub2').first().waitFor()
+}
+
 const STATES: State[] = [
   { name: 'lage-tablet', device: TABLET, surface: 'map', then: mapDrawn },
   { name: 'lage-tablet-night', device: TABLET, surface: 'map', theme: 'night', then: mapDrawn },
@@ -53,6 +60,18 @@ const STATES: State[] = [
     await rapportOpen(page)
     await page.locator('[data-sync="verursacher"]').scrollIntoViewIfNeeded()
   } },
+  // the Einsatz menu while the link is gone and nothing waits to be sent: «Offline» in the head
+  // and the card (sweep 03.12.2026), never «✓ Synchronisiert». Settled first, so no save is in
+  // flight. Every /api request fails, the harness's canned answers too (perf/harness ·
+  // isolateFromOutside): any answer counts as reach (lib/connectivity).
+  { name: 'einsatz-menu-offline-phone', device: PHONE, surface: 'atemschutz', then: async (page) => {
+    await settled(page)
+    await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
+    await page.context().setOffline(true)
+    await page.locator('.ip-switch-btn .ip-sync-word').waitFor()
+    await page.locator('.ip-switch-btn').click()
+    await page.locator('.ip-card-pill.ip-status-offline').waitFor()
+  } },
   { name: 'trupp-anmelden-phone', device: PHONE, surface: 'atemschutz', then: truppAnmelden },
   { name: 'trupp-anmelden-phone-night', device: PHONE, surface: 'atemschutz', theme: 'night', then: truppAnmelden },
   { name: 'symbol-editor-tablet', device: TABLET, surface: 'map', then: async (page) => {
@@ -67,6 +86,27 @@ const STATES: State[] = [
   { name: 'karte-home-phone', device: PHONE, surface: 'karte', then: mapDrawn },
   // «Beschriftung» off: every bar and floating square a glyph only (owner, 01.12.2026: «Punkt
   // setzen» and «Ansichten» kept their words)
+  // the Atemschutz alarm during a replay of the RUNNING Einsatz: its row stays, marked «Jetzt»
+  // (full sweep 03.12.2026)
+  { name: 'alarm-replay-phone', device: PHONE, surface: 'map', then: async (page) => {
+    await overdue(page)
+    // the «Überfällig» line in the Verlauf is delivered first: a replay holds the outbox (the
+    // head would stay «pending»), and the shot is of the replay, not of that wait
+    await settled(page)
+    await page.locator('button.tb-act[aria-expanded]').first().click()
+    await page.getByRole('button', { name: 'Wiedergabe starten' }).click()
+    await page.locator('.ml-row.t-alarm.sub2', { hasText: 'Jetzt' }).waitFor()
+    // the scrubber's range and clocks come from the server's own event times (real ones, not
+    // SHOT): blanked, so the shot is the same every run – the banner and the caption stay
+    await page.addStyleTag({ content: '[role="region"][aria-label="Verlauf-Wiedergabe"] > :nth-child(2) { visibility: hidden; }' })
+    await mapDrawn(page)
+  } },
+  // …and on a phone held sideways: the compact row, «Zum Trupp» on the title's line
+  { name: 'alarm-karte-phone-landscape', device: PHONE, surface: 'map', then: async (page) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    await overdue(page)
+    await mapDrawn(page)
+  } },
   { name: 'karte-home-phone-bare', device: PHONE, surface: 'karte', prefs: { railLabels: 'off', railLabelsChosen: true }, then: mapDrawn },
 ]
 

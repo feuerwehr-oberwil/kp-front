@@ -1864,6 +1864,11 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       cleared: 'cleared',
       clearConfirm: 'Clear the offline cache on THIS device?\n\nThe stored maps, plans and app files will be deleted. On the next load they are fetched again from the server (internet required). Sign-in and server data remain untouched.',
       offlineCacheCaption: 'Local maintenance: clears only the offline cache on THIS device. On the next load the files are fetched again. Sign-in and server remain untouched.',
+      connOutboundWebhook: 'Alarm webhook to {host}',
+      connLastDelivery: 'Last sent: {time} ({event})',
+      connReceiverN: 'receiver {n}',
+      connUnreadableAddress: 'Address cannot be read – this receiver gets nothing',
+      connLastTry: 'Last attempt: {time} ({event})',
     },
 
     unlock: {

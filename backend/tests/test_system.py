@@ -322,3 +322,37 @@ async def test_system_requires_admin(client, editor):
 async def test_system_requires_auth(client):
     r = await client.get("/api/system")
     assert r.status_code == 401
+
+
+async def test_each_webhook_receiver_gets_its_own_row_named_by_host(client, editor, admin_login, db_session):
+    """One row per receiver with its last result; the host only — a webhook URL may carry a token."""
+    from app import connector_state, webhooks
+    from app.models import DeploymentConfig
+
+    down = "https://printer.example.org/hook?token=s3cr3t"
+    up = "https://times.example.org/s3cr3t/in"
+    # `urlsplit` refuses this one: never delivered to, so it reads as failed, by position — and it
+    # must not take the other rows down with it.
+    broken = "http://[s3cr3t"
+    db_session.add(DeploymentConfig(id=1, config_json={"alarms": {"webhooks": [down, broken, up]}}))
+    await connector_state.record(db_session, webhooks.receiver_state_name(down), ok=False, error="HTTP 503")
+    await connector_state.record(db_session, webhooks.receiver_state_name(up), ok=True)
+    await db_session.commit()
+
+    await _login(client, editor)
+    await admin_login(client)
+    r = await client.get("/api/system")
+    rows = [c for c in r.json()["connectors"] if c["id"].startswith("outbound_webhook")]
+    assert [(c["id"], c["detail"], c["state"], c["lastError"], c.get("position")) for c in rows] == [
+        ("outbound_webhook", "printer.example.org", "offline", "HTTP 503", None),
+        ("outbound_webhook_unreadable", None, "offline", None, 2),
+        ("outbound_webhook", "times.example.org", "online", None, None),
+    ]
+    assert "s3cr3t" not in r.text
+
+
+async def test_no_webhooks_configured_means_no_webhook_row(client, editor, admin_login):
+    await _login(client, editor)
+    await admin_login(client)
+    connectors = (await client.get("/api/system")).json()["connectors"]
+    assert not [c for c in connectors if c["id"] == "outbound_webhook"]

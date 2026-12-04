@@ -76,7 +76,7 @@ station, one incident, one operator**, not scaled down from dispatch-center soft
   them, read-only **Anleitungen** (step-by-step guides with pictures, grouped by Gerät) that work
   offline.
 - **Trupps:** every Trupp on one board – Atemschutz or not – with its Auftragsliste; AS-Trupps
-  add pressure and return estimates, alarms, map links, and the Überwachungs-Log.
+  add reported and estimated pressure, alarms, map links, and the Überwachungs-Log.
 - **Atemschutznotfall:** Hold «Notfall» on one Trupp and every device turns it red at the top,
   with a running clock, its last place and Druck, and «Sicherungstrupp einsetzen» as the first
   offer – plus tone, OS notification and Web Push. Raising and ending it land in the Verlauf and

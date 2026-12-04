@@ -140,7 +140,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   // synchronisiert» was a sentence to read for the most boring outcome there is. Offline and
   // failure still get one, because those change what the operator should do next.
   const [syncPhase, setSyncPhase] = useState<'idle' | 'busy' | 'done'>('idle')
-  // offline the button is not drawn at all (see `syncButton`)
+  // offline the button is not drawn at all (see `syncButton`), and a saved Einsatz shows «Offline» (`shown`)
   const online = useOnline()
   const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (doneTimer.current) clearTimeout(doneTimer.current) }, [])
@@ -205,29 +205,38 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   // leave the menu sitting on the new surface — any surface change closes it
   useEffect(() => { setOpen(false) }, [navKey])
 
+  // What the head and the card SHOW. The engine says `offline` only when a save fails, so a device
+  // that lost the link with nothing to send stayed «✓ Gespeichert» while the other devices' work
+  // stopped arriving (sweep 03.12.2026). The network state (useOnline) turns that `synced` into
+  // «Offline»; every other engine status – unsent edits above all – shows as it is. `data-sync`
+  // and the pending grace keep the engine's own status. Its words are «Offline» alone, never
+  // «… auf diesem Gerät gespeichert»: nothing waits to be sent, and the title keeps the last sync.
+  const netOffline = syncStatus === 'synced' && !online
+  const shown = netOffline ? 'offline' : syncStatus
   // Sync state surfaced two ways: a FIXED-WIDTH coloured mark in the header (so the constant
   // saving↔saved flip never shifts the title/chevron — no inline time/label), and the full
   // text + save time in the dropdown the user taps open (hover tooltips don't fire on a tablet).
-  const savedText = syncStatus === 'synced'
-    ? (lastSyncedAt != null ? fillTemplate(cp.savedAt, { t: fmtClock(lastSyncedAt) }) : cp.saved)
-    : syncDetail ?? badgeTitle[syncStatus]
+  const syncedText = lastSyncedAt != null ? fillTemplate(cp.savedAt, { t: fmtClock(lastSyncedAt) }) : cp.saved
+  const savedText = netOffline ? `${cp.offlineShort} · ${syncedText}`
+    : shown === 'synced' ? syncedText
+      : syncDetail ?? badgeTitle[shown]
   // The CARD's pill says «Gespeichert» without the time (27.09.2026, slim sweep · decision D1):
   // one wording for one fact, the same the Trupps head shows; the time stays in the title (it
   // was «Gespeichert um 23:16»). The other states keep their words — they are warnings.
-  const savedPill = syncStatus === 'synced' ? cp.saved : savedText
+  const savedPill = netOffline ? cp.offlineShort : shown === 'synced' ? cp.saved : savedText
   // «Speicher voll» wears its own glyph (lib/icons · #storage, S1): on a phone the chip is its
   // glyph alone, and the ⚠ it shared with «Sync-Fehler» made the worse state read as the milder.
   // Not yet synced is a cloud in the quiet ink (M2, owner's pick A, 13.11.2026: amber is the open
   // count's alone), Offline the same cloud struck through (round 2b: a plain cloud reads «online»).
   // The ✓ is the CARD's alone (round 2b, owner's pick «Only show problems»): the head shows no mark
   // while all is saved – see `headMark`.
-  const statusMark = syncStatus === 'synced'
+  const statusMark = shown === 'synced'
     ? <Icon id="check" />
-    : syncStatus === 'storage'
+    : shown === 'storage'
       ? <Icon id="storage" />
-      : syncStatus === 'error'
+      : shown === 'error'
         ? <Icon id="warn" />
-        : <Icon id={syncStatus === 'offline' ? 'cloud-off' : 'wx-cloud'} />
+        : <Icon id={shown === 'offline' ? 'cloud-off' : 'wx-cloud'} />
   // «Nicht synchronisiert» in the head only once it outlasts a normal save (the 3 s debounce + the
   // round trip): every edit is «pending» for a moment, and with the ✓ gone that flicker would be
   // the head's only movement
@@ -266,13 +275,13 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
       .catch(() => {})
       .finally(() => { if (alive.current) setReopening(false) })
   }
-  const closedMark = closed && syncStatus === 'synced'
+  const closedMark = closed && shown === 'synced'
   // ── «Nur ansehen» (13.11.2026, owner pick M6 A) ── a session that writes nothing here says so
   // in the ✓'s slot (a viewer saw the green ✓ for work it cannot do); the reason (Betrachter ·
   // Einsatzleitung · Einsatz-Link) is the card's pill. Neutral, not amber: it is not a problem.
   // Never beside the closed lock (viewOnlyReason is null then) and never over a sync warning. On
   // a phone it rides the clock line — in the title row it cut the Einsatz name.
-  const viewOnlyMark = active && viewOnly && syncStatus === 'synced' && (
+  const viewOnlyMark = active && viewOnly && shown === 'synced' && (
     <span className="ip-offline-chip ip-viewonly-chip" title={`${cp.viewOnly} · ${cp.viewOnlyWhy[viewOnly]}`}>
       <Icon id="eye" /><span className="ip-chip-word">{cp.viewOnly}</span>
     </span>
@@ -350,25 +359,23 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
         {/* Offline and sync-error get a LOUD text chip (not just the tiny mark) — offline
             blocks switching incidents to the server, and a failing sync means edits are
             stranded on this device; the operator needs to recognise both at a glance
-            WITHOUT opening the dropdown. (Since 07.09. an offline spell past 60 s also
-            raises a standing Meldung — components/OfflineMeldung; this chip stays the
-            immediate, always-on indicator.) */}
+            WITHOUT opening the dropdown. Offline shows from the network state too (`shown`). */}
         {/* Storage-full is the loudest of the three: offline and sync-error both still mean the
             work is safely cached on this device, this one means it is not saved ANYWHERE. */}
-        {active && syncStatus === 'storage' ? (
+        {active && shown === 'storage' ? (
           <span className="ip-offline-chip ip-error-chip" title={savedText} aria-label={savedText}>
             <Icon id="storage" /><span className="ip-chip-word">{cp.storageShort}</span>
           </span>
-        ) : active && syncStatus === 'offline' ? (
+        ) : active && shown === 'offline' ? (
           <span className="ip-offline-chip ip-sync-word" title={savedText} aria-label={savedText}>
             <Icon id="cloud-off" />{cp.offlineShort}
           </span>
-        ) : active && syncStatus === 'error' ? (
+        ) : active && shown === 'error' ? (
           <span className="ip-offline-chip ip-error-chip" title={savedText} aria-label={savedText}>
             <Icon id="warn" /><span className="ip-chip-word">{cp.errorShort}</span>
           </span>
         ) : viewOnlyMark ? (twoLine ? null : viewOnlyMark) : active && (closedMark || pendingLate) && (
-          <span className={`ip-status ip-status-${closedMark ? 'closed' : syncStatus}`}
+          <span className={`ip-status ip-status-${closedMark ? 'closed' : shown}`}
             title={closedMark ? `${closedWord} · ${savedText}` : savedText} aria-label={closedMark ? closedWord : savedText}>
             {closedMark ? <Icon id="lock" /> : statusMark}
           </span>
@@ -421,8 +428,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
                     <Icon id="lock" /><span>{closedWord}</span><Icon id="chevron-down" className="chev" />
                   </button>
                 )}
-                {(closed ? syncStatus !== 'synced' : user.role !== 'viewer' || syncStatus !== 'synced') && (
-                  <span className={`ip-card-pill ip-status-${syncStatus}`} title={savedText}>{statusMark}<span>{savedPill}</span></span>
+                {(closed ? shown !== 'synced' : user.role !== 'viewer' || shown !== 'synced') && (
+                  <span className={`ip-card-pill ip-status-${shown}`} title={savedText}>{statusMark}<span>{savedPill}</span></span>
                 )}
                 {/* «🕓 21:22 · 1 h 54» — the clock glyph is the label; «Einsatzbeginn» is the title */}
                 {active.started_at && (() => {

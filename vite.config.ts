@@ -17,6 +17,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa'
 import { resolveCustomMedia } from './src/lib/breakpoints.ts'
 import { gradientPngs, splashGradients, startupImages } from './scripts/startup-images.mjs'
+import { precompress } from './scripts/precompress.mjs'
 
 type RuntimeCache = NonNullable<NonNullable<VitePWAOptions['workbox']>['runtimeCaching']>[number]
 type RuntimePlugin = NonNullable<NonNullable<RuntimeCache['options']>['plugins']>[number]
@@ -292,9 +293,12 @@ export default defineConfig(({ mode }) => {
         // App shell is precached for offline launch on station/vehicle tablets.
         includeAssets: ['icons/apple-touch-icon.png'],
         manifest: {
-          name: 'kp-front Einsatzkarte',
-          short_name: 'kp-front',
-          description: 'Operative Einsatzkarte der Feuerwehr — Einsätze, Pläne, Fahrzeuge.',
+          // The defaults a fresh station installs; a station's own identity.appName overlays
+          // name and short_name (backend/app/webmanifest.py). The description is the landing
+          // page's (site/content/de.json), word for word.
+          name: 'KP Front',
+          short_name: 'KP Front',
+          description: 'KP Front ist der digitale Kommandoposten am Einsatzort: Karte, Pläne, Trupps, Verlauf und Rapport – offline-fähig und quelloffen.',
           lang: 'de-CH',
           display: 'standalone',
           orientation: 'any',
@@ -322,6 +326,13 @@ export default defineConfig(({ mode }) => {
           // 'journal' opens the Verlauf once the incident is mounted. German like the
           // rest of the manifest — it's baked at build time, before the deployment
           // locale is known.
+          // Android's rich install sheet needs one wide and one narrow picture. The landing
+          // page's «Karte» shots (site/shots), copied – webp is outside globPatterns, so the
+          // service worker never precaches them.
+          screenshots: [
+            { src: 'screenshots/wide.webp', sizes: '1600x1090', type: 'image/webp', form_factor: 'wide', label: 'Karte eines Einsatzes auf dem Tablet' },
+            { src: 'screenshots/narrow.webp', sizes: '780x1592', type: 'image/webp', form_factor: 'narrow', label: 'Karte eines Einsatzes auf dem Telefon' },
+          ],
           shortcuts: [
             { name: 'Neuer Einsatz', url: '/?kpn=divera', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
             { name: 'Verlauf', url: '/?kpn=journal', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
@@ -509,6 +520,7 @@ export default defineConfig(({ mode }) => {
       adminPrecache.plugin,
       // MUST stay after VitePWA — it rewrites the sw.js that plugin has just written.
       dropManifestFromPrecache(),
+      precompress(), // last: .br/.gz copies of the finished files (scripts/precompress.mjs)
     ],
     server: {
       // Loopback-only by default (SEC-11): a bare `pnpm dev` no longer exposes the dev server —

@@ -26,5 +26,5 @@
   "tempDirName": ".x-stryker-tmp",
   "ignorePatterns": ["/.x-*", "/backend/.venv", "/coverage", "/dist"],
   "incremental": true,
-  "thresholds": { "high": 90, "low": 80, "break": 78 }
+  "thresholds": { "high": 90, "low": 80 }
 }

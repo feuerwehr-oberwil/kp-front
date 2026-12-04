@@ -63,6 +63,8 @@ interface SystemIntegrations {
 interface SystemConnectorCounts {
   /** personnel: leavers the «safe» level counted but deliberately did NOT deactivate */
   staleOutstanding?: number | null
+  /** outbound webhook: the event of its last ended delivery (`incident.created` | `alarm.attached`) */
+  event?: string
   [key: string]: unknown
 }
 interface SystemConnector {
@@ -78,6 +80,8 @@ interface SystemConnector {
   lastSuccess?: string | null
   lastError?: string | null
   counts?: SystemConnectorCounts | null
+  /** outbound webhook with an unreadable address: its 1-based place in `alarms.webhooks` */
+  position?: number
 }
 interface SystemResponse {
   version: SystemVersion | null
@@ -133,6 +137,14 @@ const STALE_AFTER_MS: Record<string, number> = {
 /** Does this connector record health at all? The polling rows do; the webhook/push rows carry
  *  nulls, and a «zuletzt erfolgreich: —» under those would be a fact they never claimed. */
 const pollsFor = (id: string): boolean => id in STALE_AFTER_MS
+
+/** One row per outbound alarm webhook receiver (backend · `_webhook_receivers`): `detail` is its
+ *  host, the health fields its last ENDED delivery. No staleness window – a quiet station sends
+ *  nothing for weeks, and that is not a fault. */
+const OUTBOUND_WEBHOOK = 'outbound_webhook'
+/** A receiver whose address cannot be read: never delivered to, so always failed, and named by
+ *  its place in the list rather than by any part of its text. */
+const UNREADABLE_WEBHOOK = 'outbound_webhook_unreadable'
 
 /** What one polling connector's health READS as. Red = broken (the last attempt failed), amber =
  *  warning (it worked, but too long ago), grey = configured and not yet heard from. */
@@ -893,7 +905,9 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
                           </td>
                         </tr>
                       ))}
-                      {(state.data.connectors ?? []).map((conn) => {
+                      {(state.data.connectors ?? []).map((conn, index) => {
+                        const webhook = conn.id === OUTBOUND_WEBHOOK
+                        const unreadable = conn.id === UNREADABLE_WEBHOOK
                         const label = ({
                           divera_alarms: C.connDiveraAlarms,
                           traccar: C.connTraccar,
@@ -906,10 +920,14 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
                           alarm_webhook: C.connAlarmWebhook,
                           push: C.connPush,
                           stt: C.connStt,
-                        } as Record<string, string>)[conn.id] ?? conn.id
+                        } as Record<string, string>)[conn.id]
+                          ?? (webhook ? fillTemplate(C.connOutboundWebhook, { host: conn.detail ?? '' })
+                            : unreadable ? fillTemplate(C.connOutboundWebhook, { host: fillTemplate(C.connReceiverN, { n: conn.position ?? '' }) })
+                            : conn.id)
                         // The polling rows are judged on their own health (last success + the
-                        // per-connector staleness window); everything else still reads off the
-                        // configured/state pair the server sends.
+                        // per-connector staleness window), the webhook receivers on their last
+                        // delivery; everything else still reads off the configured/state pair the
+                        // server sends.
                         // A run the deactivation cap HELD is not an outage: the feed works, a
                         // person has to look at it. Its own word, and the cap's sentence below
                         // instead of the server's English refusal line.
@@ -917,7 +935,9 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
                         const held = Boolean(snapshot?.held)
                         const health = held
                           ? { tone: 'warn' as const, state: C.snapHeld }
-                          : pollsFor(conn.id)
+                          : unreadable
+                          ? { tone: 'err' as const, state: C.connOffline }
+                          : pollsFor(conn.id) || webhook
                           ? connectorHealth(conn, Date.now())
                           : {
                             tone: !conn.configured ? 'off' as const
@@ -931,7 +951,7 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
                         // somewhere to finish, so it is a link, not a sentence.
                         const leavers = conn.counts?.staleOutstanding ?? 0
                         return (
-                          <tr key={conn.id}>
+                          <tr key={webhook || unreadable ? `${conn.id}:${index}` : conn.id}>
                             <td><span className="adm-ref-title">{label}</span></td>
                             <td>{conn.direction === 'in' ? C.directionIn : C.directionOut}</td>
                             <td>
@@ -939,6 +959,16 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
                               {conn.id === 'print_relay' && conn.detail && (
                                 <p className="adm-card-cap">
                                   {fillTemplate(C.connLastSeen, { time: fmtClock(new Date(conn.detail)) })}
+                                </p>
+                              )}
+                              {unreadable && <p className="adm-card-cap">{C.connUnreadableAddress}</p>}
+                              {webhook && conn.lastAttempt && (
+                                <p className="adm-card-cap">
+                                  {/* a failed one was a try, not a delivery */}
+                                  {fillTemplate(conn.lastError ? C.connLastTry : C.connLastDelivery, {
+                                    time: fmtRelTime(conn.lastAttempt),
+                                    event: conn.counts?.event ?? '',
+                                  })}
                                 </p>
                               )}
                               {pollsFor(conn.id) && conn.configured && conn.lastSuccess && (

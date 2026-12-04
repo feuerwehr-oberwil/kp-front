@@ -359,7 +359,6 @@ export const atemschutzCopy = {
     estimatedHintHistory: 'Planungshilfe – aus dem bestätigten Druckverbrauch dieses Trupps hochgerechnet. Ersetzt keine Druckmeldung.',
     estimatedSourceHistory: 'aus {count} Druckwerten · Stand {time} Uhr',
     estimatedSourceFallback: '{rate} L/min angenommen · Stand {time} Uhr',
-    currentPressure: 'Druck',
     lowestPressure: 'Tiefster',
     // Alarmdruck on the Trupp card. The «Schätzung» variant applies when only the projection has
     // reached the threshold – an estimate must never sound like a reported Druckmeldung.
@@ -1013,6 +1012,9 @@ export const atemschutzCopy = {
     // pick UX journeys M·12, 25.11.2026 – lib/atemschutz · contactViaLink); die lange Form ist ihr Name
     contactViaLink: '{time} Uhr · über Link',
     contactViaLinkLong: 'letzter Kontakt {time} Uhr über Link',
+    // vor dem Titel der Alarmzeile während einer Wiedergabe: der Alarm gilt der Gegenwart, nicht der
+    // wiedergegebenen Vergangenheit (AtemschutzAlarmMeldung · live)
+    alarmRowNow: 'Jetzt',
   },
   // FKS hose-line device-letter labels (line decoration editor + tooltips)
   lineDecor: {

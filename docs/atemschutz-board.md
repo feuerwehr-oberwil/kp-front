@@ -543,6 +543,28 @@ back on this board at that card. Until then the Objektbesuche over an Einsatz un
 the alarm went silent. Details: docs/karte-objekte.md · «Home»; pinned by
 `IncidentWorkspace.harness.lifecycle.test.tsx` · (k).
 
+## The alarm during a replay (full sweep 03.12.2026)
+
+A replay («Wiedergabe») of a RUNNING Einsatz does not silence its alarm: the crews are still inside
+while this device looks at the past. `AtemschutzAlarmHost` reads the live Trupps (`alarmTrupps`,
+never the replayed `effTrupps`) on the live clock, so the tone, the OS notification, the TopBar chip
+and the NavRail dot run as outside a replay. The Meldeleiste row says «Jetzt ·» before its title
+(`AtemschutzAlarmMeldungen · live`; the Notfall row too), stands on the replayed Trupps board too,
+and its «Zum Trupp» ends the replay first, then opens the live board on the Trupp
+(`WorkspaceMeldungen · toLiveTrupp`; the Notfall row, «Kein Sicherungstrupp bereit» and the TopBar
+chip the same – the chip steps aside only on the LIVE board). Its «nur lesend» is judged on the live
+board (`canEndAzAlarm`). The replayed Karte and Plan draw their hose tags without the live alarm
+(`pictureAlarm`). The device writes no Verlauf row while it replays; a crossing it saw is written
+once the replay ends, if the alarm still runs in that turnus, and an alarm ended meanwhile is
+closed then (`useAtemschutzAlarm · logHeld`). An Atemschutz notification tapped during the replay
+leaves it too. A
+replay of a CLOSED Einsatz stays silent, like every closed view. Pinned by
+`IncidentWorkspace.harness.replayAlarm.test.tsx`.
+
+On a phone the row's instruction wraps to a second line instead of «…» (`subLines`). On a phone
+held sideways the strip's cap is one short row, so the row goes compact: glyph, title and
+«Zum Trupp» on one line, no instruction (08-toasts · the compact alarm row).
+
 ## Another Einsatz's alarm (FLOW.1, 13.11.2026)
 
 The incident list carries each running Einsatz's Trupps at the alarm tier (`IncidentMeta ·

@@ -29,14 +29,15 @@ const ALARM_RENOTIFY_MS = 30_000
  *
  * Drives the escalating tone (Alarm), records the überfällig crossing once, and posts an OS
  * notification (the reliable attention channel when the in-page tone is suspended) on the
- * crossing and on a cadence while still overdue. `active` is false during replay (read-only past).
+ * crossing and on a cadence while still overdue. `active` is false in a closed Einsatz; a replay of
+ * a RUNNING one keeps it on, and the caller hands in the live Trupps, not the replayed ones.
  *
  * `muted` covers BOTH channels — tone and notification. The bell is one button and it says it
  * silences the alarm, so it has to silence all of it (see useAtemschutzMute). The VISUAL state
  * is never muted: the board, the count badge and the NavRail dot stay as loud as they were.
  */
 export function useAtemschutzAlarm({
-  trupps, muted, active, logAlarm, logAlarmCleared,
+  trupps, muted, active, logAlarm, logAlarmCleared, logHeld = false,
   intervalMin = cfg.contactIntervalMin, graceSec = cfg.contactGraceSec,
 }: {
   trupps: Trupp[]
@@ -53,6 +54,9 @@ export function useAtemschutzAlarm({
   /** …and the line that says the alarm is over. Same turnus, same idempotency. */
   /** `seen` is the Trupp exactly as THIS evaluation saw it — restart markers included (F1, 26.09.). */
   logAlarmCleared?: (id: string, turnus: string, seen?: Trupp) => void
+  /** the two writers are absent only FOR NOW — a replay of a running Einsatz on a device that
+   *  writes the Trupps: the lines it would write are owed and written once they are back */
+  logHeld?: boolean
   /** per-incident Funkkontakt-Intervall (min) + Nachfrist (sec); default = appConfig doctrine */
   intervalMin?: number
   graceSec?: number
@@ -84,6 +88,11 @@ export function useAtemschutzAlarm({
    *  tab woke up) cannot write the same alarm twice. `prevSeverity` alone could not promise
    *  that — it is session memory about a crossing, this is a fact about the record. */
   const alarmedFor = useRef<Map<string, string>>(new Map())
+  /** a crossing this session saw while its writers were held (`logHeld`, a replay), by the
+   *  turnus it belongs to. Its line is OWED: written once the writer is back, while the alarm still
+   *  runs in that turnus — the same line, at the same moment, as when a paused engine used to see
+   *  the crossing only after the replay. */
+  const owedFor = useRef<Map<string, string>>(new Map())
 
   // per-second tick — only while monitoring is active AND at least one Trupp is actually in the
   // field. With no Trupp inside there is no contact clock to advance, so we skip the tick entirely
@@ -128,7 +137,9 @@ export function useAtemschutzAlarm({
      * weaker kind of proof on a document whose whole purpose is the first kind. */
     const closeAlarm = (t: Trupp) => {
       const turnus = alarmedFor.current.get(t.id)
-      if (turnus === undefined) return
+      // …and while the writer is held (a replay) the end stays owed: the alarm is closed on the
+      // first evaluation once the writer is back, off the Trupp as it stands then
+      if (turnus === undefined || (!demo && !logAlarmCleared && logHeld)) return
       alarmedFor.current.delete(t.id)
       if (!demo) logAlarmCleared?.(t.id, turnus, t)
     }
@@ -139,6 +150,7 @@ export function useAtemschutzAlarm({
         // …the Austritt included: a crew standing outside is the strongest answer an alarm can
         // get, and it is the one the record used to swallow (Fabich, 03.09. 06:50).
         closeAlarm(t)
+        owedFor.current.delete(t.id)
         prevSeverity.current.set(t.id, 0)
         prevReason.current.set(t.id, null)
         prevPressureAlert.current.delete(t.id)
@@ -179,14 +191,18 @@ export function useAtemschutzAlarm({
       // the Verlauf already carries the pressure crossing from recordPressure (logPressureAlarm),
       // so only the contact crossing is recorded here — otherwise one reading writes two lines
       const turnus = t.lastContactTime ?? t.entryTime ?? ''
-      if (!demo && justCrossed && !lowPressure && !notfall && alarmedFor.current.get(t.id) !== turnus) {
-        alarmedFor.current.set(t.id, turnus)
-        logAlarm?.(t.id, 'ueberfaellig', turnus) // crossed into overdue → record once PER TURNUS
+      const owed = sev >= 2 && owedFor.current.get(t.id) === turnus
+      if (!demo && (justCrossed || owed) && !lowPressure && !notfall && alarmedFor.current.get(t.id) !== turnus) {
+        if (logAlarm || !logHeld) {
+          owedFor.current.delete(t.id)
+          alarmedFor.current.set(t.id, turnus)
+          logAlarm?.(t.id, 'ueberfaellig', turnus) // crossed into overdue → record once PER TURNUS
+        } else owedFor.current.set(t.id, turnus)
       }
       // …and once it is no longer tier 2, the alarm this session opened is over. Placed AFTER
       // the crossing so a tier that goes 2 → 2 in one pass cannot open and close in the same
       // evaluation; `alarmedFor` is the guard either way (closeAlarm no-ops without an entry).
-      if (sev < 2) closeAlarm(t)
+      if (sev < 2) { closeAlarm(t); owedFor.current.delete(t.id) }
       // opt-in early nudge: a soft one-shot pip the moment a Trupp crosses into the amber
       // «Kontakt fällig» lead (sev 0→1). Off by default; muted/demo suppress it like the alarm.
       if (cfg.contactDueChime && !muted && !demo && sev >= 1 && was < 1) chime()
@@ -241,13 +257,13 @@ export function useAtemschutzAlarm({
     // Only ÜBERFÄLLIG (tier 2) makes a sound — the amber "Kontakt fällig" lead stays silent (and
     // board-only), so the tone/wake-lock don't nag before a Trupp is actually overdue.
     alarm.current.set(peak >= 2 ? 2 : 0)
-  }, [trupps, now, muted, active, logAlarm, logAlarmCleared, intervalMin, graceSec, az, demo, alarmBar, alarmBarRueckzug])
+  }, [trupps, now, muted, active, logAlarm, logAlarmCleared, logHeld, intervalMin, graceSec, az, demo, alarmBar, alarmBarRueckzug])
 
   useEffect(() => () => alarm.current?.stop(), [])
 
   // The same per-second `now` drives a pure fold of the fleet into {peak, urgent} — the single
   // source for the cross-surface surfaces (NavRail dot + TopBar chip), so they never disagree with
-  // the tone. Silent during replay (read-only past).
+  // the tone. Silent while `active` is false (a closed Einsatz).
   return useMemo(
     () => (active ? peakAtemschutzAlarm(trupps, now, intervalMin, graceSec, alarmBar, alarmBarRueckzug) : SILENT),
     [active, trupps, now, intervalMin, graceSec, alarmBar, alarmBarRueckzug],

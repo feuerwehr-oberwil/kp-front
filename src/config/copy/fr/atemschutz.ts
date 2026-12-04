@@ -151,7 +151,6 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     outForPlain: 'Sans mission depuis', // ⚠️ app only — see de/atemschutz.ts · outForPlain
     // the Trupp card foot's one word (de/atemschutz.ts · footInside)
     footInside: 'dedans',
-    currentPressure: 'Pression',
     lowestPressure: 'Le plus bas',
     edit: 'Modifier',
     verlauf: 'Journal',
@@ -480,6 +479,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     earlyLowTooLate: 'La pression d’entrée ne peut plus être remplacée – {bar} bar enregistré comme relevé de pression. Modifier sous «{edit}».',
     contactViaLink: '{time} · via lien',
     contactViaLinkLong: 'dernier contact {time} via lien',
+    alarmRowNow: 'Maintenant',
   },
   lineDecor: {
     W: 'Eau',

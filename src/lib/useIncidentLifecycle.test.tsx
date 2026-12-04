@@ -14,7 +14,7 @@ import { useCloseReopen, useIncidentLifecycle } from './useIncidentLifecycle'
 const server = vi.hoisted(() => ({ meta: null as IncidentMeta | null }))
 vi.mock('./incidents', async (orig) => ({
   ...(await orig<typeof import('./incidents')>()),
-  getIncident: vi.fn(async () => server.meta),
+  getIncidentMeta: vi.fn(async () => server.meta),
   reactivateIncident: vi.fn(async () => server.meta),
   patchIncident: vi.fn(),
 }))

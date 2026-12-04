@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/ui', () => ({ toast: vi.fn() }))
 vi.mock('../lib/stationPlanScale', () => ({ resolvePlanScale: () => null }))
 import { toast } from '../lib/ui'
-import { measureSheetKey, planMeasureMemory, usePlanMeasure, type PlanMeasureMemory } from './usePlanMeasure'
+import { measureSheetKey, usePlanMeasure } from './usePlanMeasure'
+import { planMeasureMemory, type PlanMeasureMemory } from './planMeasureMemory'
 import type { FloorPackView } from '../lib/floorPackBinding'
 import type { GeorefFit } from '../lib/georef'
 import type { BuildingDoc, PlanDocument } from '../types'

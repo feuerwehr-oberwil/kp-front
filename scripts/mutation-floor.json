@@ -1,0 +1,16 @@
+{
+  "_comment": "Mutation score floor per module (scripts/mutation-floor.mjs, the weekly mutation.yml). Each is the module's measured Stryker score rounded down; raise one when a run measures it higher, never lower it to pass. A module new to stryker.config.json · mutate gets its floor from its first run.",
+  "floor": {
+    "src/lib/alarm.ts": 82,
+    "src/lib/alarmReadiness.ts": 97,
+    "src/lib/api/workspaceSync.ts": 61,
+    "src/lib/atemschutz.ts": 82,
+    "src/lib/auditEventStore.ts": 72,
+    "src/lib/eventScope.ts": 100,
+    "src/lib/mediaQueue.ts": 82,
+    "src/lib/mergeWorkspace.ts": 66,
+    "src/lib/serverClock.ts": 87,
+    "src/lib/syncAlert.ts": 98,
+    "src/lib/undoTimeline.ts": 87
+  }
+}

@@ -31,12 +31,14 @@ from pathlib import Path
 import httpx
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from . import carto
+from . import carto, image_safety
 from .geo_util import M_PER_DEG_EQUATOR, M_PER_DEG_LAT
 
 logger = logging.getLogger(__name__)
 
 TILE = 256
+#: The most pixels a downloaded tile may claim before it is decoded: a 512 px «@2x» tile, no more.
+_TILE_MAX_PIXELS = (2 * TILE) ** 2
 _UA = {"User-Agent": "kp-front-kroki/1.0 (+https://github.com/feuerwehr-oberwil/kp-front)"}
 
 # ----------------------------------------------------------------------------- projection
@@ -361,6 +363,11 @@ def render_base(
         with ThreadPoolExecutor(max_workers=8) as ex:
             for tx, ty, data in ex.map(fetch, coords):
                 if data is None:
+                    continue
+                # a tile is TILE px square: anything that claims more pixels is not decoded
+                # (app/image_safety – Pillow's own guard is set far above a tile's size)
+                if not image_safety.fits(data, _TILE_MAX_PIXELS):
+                    logger.warning("kroki: tile %s/%s is larger than a map tile and is left blank", tx, ty)
                     continue
                 try:
                     tile = Image.open(io.BytesIO(data)).convert("RGB")

@@ -75,7 +75,7 @@ noted.
 
 | Integration | What leaves | Who it goes to | Turn it off |
 |---|---|---|---|
-| Incident webhooks | when an Einsatz opens: its title, type, priority, address, coordinates, alarm source and id, start time and – if `PUBLIC_URL` is set – its `/e/<token>` capture link, which opens that Einsatz's capture page for whoever holds it; when an alarm is attached to an Einsatz: the Einsatz id and title and the alarm's source and id | every URL in `alarms.webhooks`, without an auth header | leave `alarms.webhooks` empty |
+| Incident webhooks | when an Einsatz opens: its title, type, priority, address, coordinates, alarm source and id, start time and – if `PUBLIC_URL` is set and the Erfassungs-Poster is active – the station's Erfassungs-Poster link `/e/<token>`, the same for every Einsatz: without a login, whoever holds it reaches attendance, material, journal, Einsatzende and photos of every unarchived Einsatz that lacks a completed Rapport or started inside `alarms.captureWindowHours`, until the poster token is rotated or deleted under System › Links & Zugänge; when an alarm is attached to an Einsatz: the Einsatz id and title and the alarm's source and id | every URL in `alarms.webhooks`, without an auth header | leave `alarms.webhooks` empty |
 | Web Push | the notification's title and text – e.g. «Neuer Einsatz» with title and address, an Atemschutz alert naming the Trupp, a Wiedervorlage's text, an Objektbesuch summary with names – encrypted to the subscribed browser's own keys | the push service of each subscribed browser's vendor (e.g. Google, Mozilla, Apple), which relays it without being able to read it, but sees when and to which subscription | leave the `VAPID_*` keys unset |
 | Speech-to-text | the audio of one recording, when an editor taps «Transkribieren» | the server at `STT_BASE_URL` (OpenAI, Groq, or self-hosted) | leave `STT_BASE_URL` empty |
 | Objektbesuche filing | each visit's full record (object, who visited, checklist answers, Bemerkungen, Korrekturvorschläge) as PDF and JSON, plus its photos – one way, nothing deleted remotely | the station's own SharePoint folder via Microsoft Graph, under a separate app registration | disable the destination in `objectVisits`, or leave `SHAREPOINT_EXPORT_*` unset |
@@ -220,9 +220,10 @@ visible to you before you press send, which is the point of doing it this way.
 ## The project website
 
 `kp-front.ch` is the project's landing page. It is **not** part of the software and has nothing
-to do with your installation: it is a handful of static files on GitHub Pages. It makes exactly
-two requests to anything of ours — a visit count (below) and, if you submit it, the contact form
-— and it never talks to a station's server.
+to do with your installation: it is a handful of static files on GitHub Pages. Beyond those files it
+sends a visit count to the demo host (below), the demo wake page's repeated question whether the
+demo is awake (below), and – only if you submit it – the contact form, which goes to a third
+party (below). It never talks to a station's server.
 
 The appearance control stores only your explicit light/dark choice in localStorage under
 `kp-landing-theme`. It stays in your browser, applies across the site's language pages, and

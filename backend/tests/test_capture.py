@@ -511,6 +511,25 @@ async def test_capture_upload_checks_magic_bytes(client, capture_secret, db_sess
     assert "Dateiinhalt" in r.json()["detail"]
 
 
+async def test_capture_upload_refuses_a_crafted_huge_png(client, capture_secret, db_session):
+    """The poster link is the one upload path outside a login: a 640 kB PNG of 13000 × 13000 px
+    must not be stored for every device's Verlauf to decode (app/image_safety)."""
+    from app.models import Media
+    from tests.image_fixtures import blank_png
+
+    inc = _incident()
+    db_session.add(inc)
+    await db_session.commit()
+
+    r = await client.post(
+        f"/api/capture/incidents/{inc.id}/media?t={TOKEN}",
+        files={"file": ("b.png", blank_png(13000, 13000), "image/png")},
+    )
+    assert r.status_code == 413
+    stored = (await db_session.execute(select(Media).where(Media.incident_id == inc.id))).scalars().all()
+    assert stored == []
+
+
 async def test_capture_workspace_carries_beilagen(client, capture_secret, db_session):
     """`attachments` is one of the capture keys, so a Beilage recorded at the poster is visible
     to the poster on the next read — and everything outside the key set still stays invisible."""

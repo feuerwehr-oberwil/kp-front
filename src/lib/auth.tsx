@@ -8,6 +8,7 @@ import { USER_CACHE } from './userCache'
 import { syncMediaCacheAuth } from './authMediaCache'
 import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceSync'
 import { linkPageOwnsSession } from './linkMode'
+import { forgetPushRegistration } from './push'
 import { appConfig } from '../config/appConfig'
 
 // The demo's public PIN (shown to every visitor) — used to auto-sign-in on demo instances so
@@ -99,6 +100,12 @@ function readCachedUser(): Promise<AuthUser | null> {
 function writeCachedUser(u: AuthUser | null) {
   void (u && !u.link_scoped ? idbSet(USER_CACHE, u) : idbDel(USER_CACHE))
 }
+
+/** How long a sign-out's push DELETE may take (lib/push · forgetPushRegistration). It runs beside
+ *  the logout POST, never before it: a DELETE on a live link answers well under a second, and
+ *  three seconds cover a slow radio. One that does not get through costs nothing – the browser
+ *  has already unsubscribed, and the sender prunes the dead endpoint at the next alarm. */
+const PUSH_CLEANUP_TIMEOUT_MS = 3_000
 
 /** The /me bound when a cached user is waiting behind it. The default 20 s is right for a
  *  request nothing else can answer — but here the cached user IS the answer until the server
@@ -404,6 +411,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = async () => {
+    // This browser stops receiving alarms for the account it leaves. Beside the logout, not
+    // awaited: the POST leaves at once with the cookies of the session being ended, as always.
+    void forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
     try { await apiPost('/api/auth/logout') } catch { /* best-effort — clear locally regardless */ }
     // Signing out is a refusal the operator asked for: the caches close behind it exactly as
     // they do on a server-side revocation, and unsynced edits wait for the same user's return.

@@ -107,8 +107,8 @@ convention changes.
   component – add a key and reference it.
 - **Theming:** use tokens / `color-mix(in srgb, var(--accent) N%, …)`, never a frozen `rgba()`
   of the accent – that breaks day/night and per-station accent theming.
-- Pre-commit covers backend Ruff and staged frontend ESLint, not the full gate – **run
-  `just ci` before pushing**. `just lint` and `just test` are no gate: they skip mypy and the
+- `just hooks` (once per clone) makes every push run `just ci-static` – lint, types, build,
+  Ruff, mypy and the static analysis, not the test suites – so **run `just ci` before pushing**. `just lint` and `just test` are no gate: they skip mypy and the
   build, and `just test` can run the backend on in-memory SQLite, where Postgres-only test
   modules skip. See [local validation](docs/testing/ci.md).
 - **Some files are shared with KP Rück by copy** – the telemetry sanitiser, the alarm keyword

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { applyLocale } from '../config/copy'
 import { buildingChipSummary, buildingChips, buildingSources, fmtDay, hasBuildingContent, noteLines, objectCaption, visitLine } from './buildingCard'
 import type { BuildingInfo } from './api/building'
 
@@ -180,5 +181,23 @@ describe('buildingChipSummary', () => {
     const calm = buildingChipSummary(info({ gwr: { ...gwr, heating: ['district'], hot_water: [] }, plants: [] }))
     expect(calm).toMatchObject({ hazard: false, words: [], label: 'Gebäude-Steckbrief öffnen' })
     expect(buildingChipSummary(info({ gwr: null, gwr_status: 'error', plants: [], pv_status: 'error' }))).toBeNull()
+  })
+})
+
+describe('district heating in en / fr / it', () => {
+  afterEach(() => applyLocale('de-CH'))
+
+  // the label already says heating: «Heating district heating» / «Chauffage chauffage à distance» / «Riscaldamento teleriscaldamento» read twice
+  it.each([
+    ['en', ['Heating district network', 'Hot water district network']],
+    ['fr', ['Chauffage réseau de chaleur', 'Eau chaude réseau de chaleur']],
+    ['it', ['Riscaldamento da rete termica', 'Acqua calda da rete termica']],
+  ])('%s names the energy without repeating the label', async (locale, texts) => {
+    await applyLocale(locale)
+    const chip = (heating: string[], hotWater: string[], key: string) =>
+      buildingChips(info({ gwr: { ...gwr, heating, hot_water: hotWater }, plants: [] })).find((c) => c.key === key)?.text
+    const heat = chip(['district'], [], 'heat-0')
+    const water = chip([], ['district'], 'water-0')
+    expect([heat, water]).toEqual(texts)
   })
 })

@@ -80,11 +80,11 @@ _.raw_payload_json  # unused attribute (app/divera.py:294)
 _.responses_at  # unused attribute (app/divera.py:587)
 _.metadata_json  # unused attribute (app/personnel.py:136)
 
-# Library hooks and attributes read by name: HTMLParser, ReportLab, openpyxl, Starlette, requests.
+# Library hooks and attributes read by name: HTMLParser, ReportLab, openpyxl, Starlette, requests,
+# Pillow.
 _.handle_starttag  # unused method (app/csp.py:48)
 _.handle_endtag  # unused method (app/csp.py:52)
 _.handle_data  # unused method (app/csp.py:57)
-_.content_type_is_excluded  # unused attribute (app/gzip_response.py:26)
 _.resolve_redirects  # unused attribute (app/push.py:514)
 _.useA85  # unused attribute (app/report/__init__.py:71)
 _.keepWithNext  # unused attribute (app/report/compose.py:133)
@@ -102,6 +102,7 @@ _.keepWithNext  # unused attribute (app/report/tafel.py:147)
 _.number_format  # unused attribute (app/services/station_workbook.py:875)
 _.number_format  # unused attribute (app/services/station_workbook.py:880)
 _.freeze_panes  # unused attribute (app/services/station_workbook.py:881)
+_.MAX_IMAGE_PIXELS  # unused attribute (app/image_safety.py:42)
 
 # Pydantic, TypedDict and dataclass fields: the API, config and settings contracts. Clients and
 # env variables read them by name, and model_validate fills them.
