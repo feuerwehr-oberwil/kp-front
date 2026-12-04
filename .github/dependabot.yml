@@ -14,9 +14,13 @@ updates:
     # MapLibre 6 did not fix it: jsdom 31.0.0 on maplibre-gl 6.14 still fails that way, plus five
     # JournalComposer cases (#557, 08.11.2026). Held on 30.0.x with no upper bound, so no later
     # release is proposed again; lifting the hold is a deliberate PR that removes this rule.
+    # @types/node follows the Node runtime (24 LTS, Dockerfile and node-deps), not the newest
+    # release: Dependabot offered 25 (#925). Move it with the runtime, by hand.
     ignore:
       - dependency-name: jsdom
         versions: [">= 30.1.0"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       # Keep noise down: batch non-major bumps into one PR.
       minor-and-patch:
