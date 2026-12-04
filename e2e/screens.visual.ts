@@ -161,6 +161,7 @@ for (const login of LOGINS) {
  *  Synced first, so no save is in flight; then every /api request fails, as in
  *  `einsatz-menu-offline-phone`. */
 test('trupps-link-offline-phone', async ({ browser, baseURL }) => {
+  if (!baseURL) throw new Error('the visual project sets baseURL')
   const station = await apiRequest.newContext({ baseURL })
   await signIn(station)
   const seeded = await seedIncident(station, 'Brand Mehrfamilienhaus Hauptstrasse', SHOT)
@@ -168,21 +169,22 @@ test('trupps-link-offline-phone', async ({ browser, baseURL }) => {
   if (!minted.ok()) throw new Error(`mint the Atemschutz-Link: HTTP ${minted.status()}`)
   const { token } = await minted.json() as { token: string }
   await station.dispose()
-  const context = await frozenContext(browser, baseURL!, PHONE)
+  const context = await frozenContext(browser, baseURL, PHONE)
   const page = await context.newPage()
   try {
-    await context.addCookies([{ name: 'kp-front-prefs', url: baseURL!, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])
+    await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])
     await startClock(page)
     await page.goto(`/l/${token}`)
     await page.locator('.az-syncline .az-sync-quiet').waitFor({ timeout: 60_000 })
     await settled(page)
     await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
     await context.setOffline(true)
-    await page.locator('.az-syncline .ip-offline-chip').waitFor()
+    // the network's «Offline», not a failed save's «… auf diesem Gerät gespeichert»
+    await expect(page.locator('.az-syncline .ip-offline-chip')).toHaveAttribute('title', 'Offline · Synchronisiert um 19:05')
     await settled(page)
     await expect(page).toHaveScreenshot('trupps-link-offline-phone.png')
   } finally {
     await closeFrozen(context)
-    await retireIncident(baseURL!, seeded.id)
+    await retireIncident(baseURL, seeded.id)
   }
 })
