@@ -4,7 +4,7 @@
 2026-11-15 (owner decisions): a difference warns and uploads the pictures, it no longer fails the check
 **Audience:** anyone whose PR gets the «Visual differs» warning, and whoever accepts a new baseline
 
-Every PR shoots sixteen frozen states of the app and compares them pixel by pixel with the baselines
+Every PR shoots twenty-one frozen states of the app and compares them pixel by pixel with the baselines
 committed in `e2e/visual/baseline/`. Unit tests and the e2e specs assert what someone thought to
 name; a screenshot catches the rest: a merged visual pass that a later merge silently undid (#231
 was lost from staging that way, 26.09.2026), a token that changed under a surface, a bar that
