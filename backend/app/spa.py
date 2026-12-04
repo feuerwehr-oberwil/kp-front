@@ -85,7 +85,7 @@ def _precompressed(path: str, scope: Scope) -> tuple[str, str, os.stat_result] |
     headers = Headers(scope=scope)
     if "range" in headers:
         return None
-    accepted = _accepted_codings(headers.get("accept-encoding", ""))
+    accepted = _accepted_codings(", ".join(headers.getlist("accept-encoding")))
     for coding, suffix in _SIBLINGS:
         if coding in accepted:
             try:
@@ -101,7 +101,8 @@ def _precompressed_response(
     original: str, sibling: tuple[str, str, os.stat_result], cache_control: str
 ) -> FileResponse:
     """The copy, sent as `original`: its type, today's `Cache-Control`, the coding, and an ETag
-    of its own (the copy's stat plus the coding), so a 304 never confirms another coding."""
+    of its own (the copy's stat plus the coding), so a 304 never confirms another coding. No
+    `Last-Modified`: the copy's date would let `If-Modified-Since` confirm the file's other codings."""
     coding, path, stat_result = sibling
     response = FileResponse(
         path,
@@ -110,6 +111,7 @@ def _precompressed_response(
         headers={"Cache-Control": cache_control, "Content-Encoding": coding, "Vary": "Accept-Encoding"},
     )
     response.headers["etag"] = response.headers["etag"][:-1] + f'-{coding}"'
+    del response.headers["last-modified"]
     return response
 
 

@@ -112,6 +112,22 @@ async def test_a_304_confirms_only_the_coding_it_was_given_for(client: httpx.Asy
     assert (other.status_code, body) == (200, GZ)
 
 
+async def test_the_copys_date_never_confirms_another_coding(client: httpx.AsyncClient):
+    first, _ = await _wire(client, "/assets/App.js", {"Accept-Encoding": "br"})
+    assert "last-modified" not in first.headers
+    # a date a client could only have from the copy (later than the file) confirms no coding
+    later = "Fri, 01 Jan 2100 00:00:00 GMT"
+    br = await client.get("/assets/App.js", headers={"Accept-Encoding": "br", "If-Modified-Since": later})
+    assert br.status_code == 200
+
+
+async def test_accept_encoding_on_two_header_lines_is_read_as_one(client: httpx.AsyncClient):
+    async with client.stream(
+        "GET", "/assets/App.js", headers=[("Accept-Encoding", "gzip"), ("Accept-Encoding", "br")]
+    ) as r:
+        assert r.headers["content-encoding"] == "br"
+
+
 async def test_head_answers_like_get(client: httpx.AsyncClient):
     r = await client.head("/assets/App.js", headers={"Accept-Encoding": "br"})
     assert (r.status_code, r.headers["content-encoding"], r.headers["content-length"]) == (200, "br", str(len(BR)))
