@@ -39,7 +39,17 @@ export const helpCopy = {
           { kind: 'intro' },
           { kind: 'sub', text: 'Die Arbeitsbereiche (linke Leiste)', only: 'wide' },
           { kind: 'sub', text: 'Die Arbeitsbereiche (Leiste unten)', only: 'phone' },
-          { kind: 'list', items: [
+          { kind: 'list', only: 'wide', items: [
+            '**Karte** – die taktische Karte mit Symbolen, Linien, Flächen und den Werkleitungs-Ebenen.',
+            '**Module** – jedes Modul dieser Wehr hat ein eigenes Feld mit seinem Namen (z. B. «Modul 1», «Modul 2/3», «Tafel»): eine taktische Arbeitsfläche, geschossweise.',
+            '**Gebäude** – der Geschoss-Stapel des Gebäudes am Einsatzort.',
+            '**Checkliste** – abarbeitbare Einsatz-Checklisten.',
+            '**Trupps** – Überwachung der eingesetzten Trupps mit Zeit und Druck, mit und ohne Atemschutz.',
+            '**Anwesenheit** – wer im Einsatz ist, mit Zeiten und Bemerkung; auch Gäste von ausserhalb der Personalliste.',
+            '**Material** – was eingesetzt wurde, aus dem Katalog oder frei erfasst.',
+            '**Rapport** – der Einsatzrapport: ein vorausgefülltes Formular, das über den ganzen Einsatz hinweg ergänzt und am Schluss gedruckt wird.',
+          ] },
+          { kind: 'list', only: 'phone', items: [
             '**Karte** – die taktische Karte mit Symbolen, Linien, Flächen und den Werkleitungs-Ebenen.',
             '**Pläne** – Module und Gebäudeansichten dieser Wehr als taktische Arbeitsflächen, geschossweise.',
             '**Checkliste** – abarbeitbare Einsatz-Checklisten.',
@@ -107,7 +117,7 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: 'Alles im **Menü** oben links – im Einsatz trägt es den Einsatznamen, auf «Karte & Objekte» das Zeichen der Wehr.' },
           { kind: 'list', items: [
-            'Zuoberst der offene Einsatz: **Bearbeiten** (die Einsatzdaten), **Abschliessen** mit der Zahl dessen, was noch offen ist, und **Teilen**.',
+            'Zuoberst der offene Einsatz: **Ändern** (die Einsatzdaten), **Teilen**, **Präsentieren** und **Abschliessen** mit der Zahl dessen, was noch offen ist.',
             'Darunter die anderen laufenden Einsätze – antippen wechselt. Laufen mehrere, zeigt der Einsatz oben ein **+N**.',
             '**Neuer Alarm** – ein eingegangener Alarm, der noch kein Einsatz ist: **Öffnen** eröffnet ihn. Das **✕** blendet nur die Meldung auf diesem Gerät aus; in **Einsätze** bleibt er mit der Glocke stehen, bis ihn jemand öffnet. Ein ausgeblendetes **Alarm aktualisiert** holt **Zeigen** im Einsatzmenü zurück.',
             '**Einsatz eröffnen** – ein Einsatz von Hand, ohne Alarm. Die erste Frage ist **Ernstfall | Übung**, danach Ort (Objekt, Adresse oder auf der Karte) und Stichwort. Halb Getipptes bleibt stehen, auch wenn die App neu lädt.',
@@ -118,7 +128,7 @@ export const helpCopy = {
           { kind: 'sub', text: 'Übung' },
           { kind: 'list', items: [
             'Eine Übung ist ein Einsatz wie jeder andere – alles funktioniert gleich. Sie zählt nicht zur Einsatzstatistik und steht schraffiert und mit dem Wort «Übung» in der Leiste.',
-            'Eröffnen: **Einsatz eröffnen** › **Übung** – der Knopf heisst dann **Übung eröffnen**. Ein laufender Einsatz wird über **Bearbeiten** zur Übung oder zurück.',
+            'Eröffnen: **Einsatz eröffnen** › **Übung** – der Knopf heisst dann **Übung eröffnen**. Ein laufender Einsatz wird über **Ändern** zur Übung oder zurück.',
             'Löschen lässt sich in **Alle Einsätze** nur eine abgeschlossene Übung, die von Anfang an eine war. Alle anderen löscht die Verwaltung.',
           ] },
         ],
@@ -185,7 +195,7 @@ export const helpCopy = {
           ] },
           { kind: 'sub', text: 'Werkzeuge (Karte & Plan gleich)' },
           { kind: 'list', items: [
-            '[[V]] Auswahl · [[W]] Mehrfach wählen · [[S]] Symbol · [[L]] Linie · [[F]] Fläche · [[U]] Umkreis · [[N]] Notiz · [[T]] Trupp · [[D]] Messen.',
+            '[[V]] Auswahl · [[W]] Mehrfach wählen · [[S]] Symbol · [[L]] Linie · [[F]] Fläche · [[U]] Sperrkreis · [[N]] Notiz · [[T]] Trupp · [[D]] Messen.',
           ] },
           { kind: 'sub', text: 'Bearbeiten' },
           { kind: 'list', items: [
@@ -250,7 +260,7 @@ export const helpCopy = {
             '**Mehrfach** – nochmals auf **Auswahl** tippen, während sie aktiv ist: der Knopf wechselt auf Mehrfach (Zeichen und Wort), und ein gezogener Rahmen wählt mehrere Symbole/Zeichnungen auf einmal aus. Ein weiterer Tipp führt zurück zur Auswahl.',
             '**Linie** – ziehen (**Freihand**) oder Punkte tippen (**Punkte**, ✓ Fertig). Im Editor zuoberst das **Linienende** – Pfeil, Pfeil mit Stopp (Entwicklungsgrenze), Teilstück (die Leitung teilt sich) –, darunter die **Linienart**: durchgezogen, gestrichelt, Haltelinie, Wasserabwurfzone. **Richtung umkehren** setzt das Linienende ans andere Ende, ohne die Linie zu verschieben.',
             '**Fläche** – Umriss ziehen (**Freihand**) oder Ecken tippen und ✓ (**Punkte**); Ecken ziehen, einfügen, gedrückt halten entfernt eine.',
-            '**Absperrkreis** – von der Mitte zum Rand ziehen setzt den Radius in Metern (Füllung einstellbar).',
+            '**Absperrkreis** (in der Leiste «Sperrkreis») – von der Mitte zum Rand ziehen setzt den Radius in Metern (Füllung einstellbar).',
             '**Notiz** – freier Text direkt auf die Karte.',
             '**Trupp** – den Marker eines Trupps setzen: tippen und den Trupp wählen.',
             '**Messen** – Strecke (Distanz + Höhenprofil) oder Fläche (Inhalt + Umfang). Punkte ziehen verschiebt, das **+** in der Mitte einer Strecke setzt einen Zwischenpunkt, einen Punkt **gedrückt halten** entfernt ihn (mit der Maus: Rechtsklick).',
@@ -349,7 +359,7 @@ export const helpCopy = {
             'Draussene Trupps stehen grau unter **Draussen**. In der Ordnung «Wie gesetzt» behalten sie stattdessen ihren Platz.',
             'Ein **entfernter Trupp** verschwindet nur aus der Überwachung: auf dem Rapport steht er weiter, mit allem, was gemessen wurde, und als **«Entfernt»**. Über **Entfernte Trupps** in der Kopfzeile kommt er zurück – der «Rückgängig»-Hinweis ist die schnelle Tür, nicht die einzige.',
             '**Verlauf** je Trupp (ausklappbar) zeigt jeden Kontakt mit Uhrzeit und Druck.',
-            'Das **⋯** am Fuss der Karte: **Bearbeiten** passt Auftrag / Ziel oder Trupp mitten im Einsatz an, **Platzieren** setzt den Trupp auf Karte oder Plan (danach **Auf Plan zeigen**), dazu Leitung, Sortierung und **Entfernen**.',
+            'Das **⋯ Mehr** am Fuss der Karte: **Bearbeiten** passt Auftrag / Ziel oder Trupp mitten im Einsatz an, **Platzieren** setzt den Trupp auf Karte oder Plan (danach **Auf Plan zeigen**), dazu Leitung, Sortierung und **Entfernen**.',
             'Wer in einem Trupp ist, lässt sich in der **Anwesenheit** nicht abmelden – ein Tipp auf die Zeile springt stattdessen auf die Karte dieses Trupps und hebt sie kurz hervor.',
             'Überfällige Trupps rücken nach oben, oben erscheint ein Zähler. Die **Glocke** schaltet den Alarm pro Gerät stumm – Ton **und** Benachrichtigung, und nur bis zum Ende dieses Einsatzes. Zeigt sie rot, hat der Browser den Ton nicht freigegeben: antippen. Die Überwachung selbst wird nie stumm. Alles landet im Verlauf.',
             '**Trupps teilen** (der QR neben der Glocke) bringt die Trupps auch auf ein weiteres Gerät – siehe «Teilen & Präsentieren».',
@@ -465,7 +475,7 @@ export const helpCopy = {
             'Kontaktperson, Verursacher und Rückmeldung ELZ haben am Ende der Zeile ein **Entfällt** – für den Fehlalarm oder die Ölspur, wo es sie nicht gibt. Das ist eine Antwort, keine Übergehung: sie wird festgehalten und steht so im Rapport.',
             '**Einsatz abschliessen** beendet den Einsatz und hält die Endzeit fest. Die Funktion steht im Rapportkopf zur Verfügung, sobald ein PDF oder Druck vorhanden ist, sonst im Menü; dort nennt der Dialog den fehlenden Rapport als offenen Punkt. Danach kann der Rapport nur noch gelesen und unterschrieben werden. Noch nicht synchronisierte Fotos und Sprachnotizen werden vorher übertragen. Ist dies offline nicht möglich, bleiben sie auf dem Gerät gespeichert und werden beim nächsten Öffnen synchronisiert; die Bestätigung nennt die Anzahl.',
             '**Unterschriften** (freiwillig): Einsatzleiter und Kommandant unterschreiben mit dem Finger – im laufenden wie im abgeschlossenen Einsatz. Ändert sich danach etwas am unterschriebenen Teil, steht die Unterschrift als **ungültig** da; ein Tipp unterschreibt neu.',
-            'Über **Teilen** unten im Rapport oder **Einsatz teilen** im Menü wird ein Link auf genau diesen Einsatz erstellt. Der Link gewährt ausschliesslich Lesezugriff; weitere Informationen stehen unter **Teilen & Präsentieren**.',
+            'Über **Teilen** unten im Rapport oder im Menü wird ein Link auf genau diesen Einsatz erstellt. Der Link gewährt ausschliesslich Lesezugriff; weitere Informationen stehen unter **Teilen & Präsentieren**.',
           ] },
           { kind: 'note', text: 'Ein abgeschlossener Einsatz lässt sich **wieder öffnen** – spätere Ergänzungen erscheinen in Verlauf und Rapport als **Nachträge**, nichts geht verloren.' },
         ],
@@ -473,7 +483,7 @@ export const helpCopy = {
       {
         id: 'links', title: 'Teilen & Präsentieren', icon: 'link',
         blocks: [
-          { kind: 'lead', text: '**Einsatz teilen** im Menü eines offenen Einsatzes oder im Rapport erstellt einen Link als QR-Code und Adresse. Mit **Link aufheben** wird er sofort ungültig.' },
+          { kind: 'lead', text: '**Teilen** im Menü eines offenen Einsatzes oder im Rapport erstellt einen Link als QR-Code und Adresse. Mit **Link aufheben** wird er sofort ungültig.' },
           { kind: 'list', items: [
             '**Einsatz · lesen** zeigt Karte, Pläne, Verlauf, Fotos und Zeiten. Ein Login ist nicht erforderlich, Änderungen sind nicht möglich. Der Link eignet sich während des Einsatzes für Zentrale, Einsatzleitung oder Nachbarwehr und bleibt auch nach dem Abschluss gültig.',
             '**Trupps · bedienen** teilt ausschliesslich die Trupps dieses Einsatzes zur Bedienung auf einem separaten Gerät. Die Funktion ist bei den Trupps unter **Trupps teilen** erreichbar. Alle dort erfassten Angaben erscheinen im Rapport; der Link gilt bis zum Einsatzabschluss.',

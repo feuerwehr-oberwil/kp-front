@@ -17,7 +17,17 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'intro' },
           { kind: 'sub', text: 'Le aree di lavoro (barra sinistra)', only: 'wide' },
           { kind: 'sub', text: 'Le aree di lavoro (barra in basso)', only: 'phone' },
-          { kind: 'list', items: [
+          { kind: 'list', only: 'wide', items: [
+            '**Mappa** – la carta tattica con simboli, linee, superfici e i livelli delle condotte.',
+            '**Moduli** – ogni modulo di questo corpo ha un proprio campo con il suo nome (p. es. «Modul 1», «Modul 2/3», «Tafel»): una superficie di lavoro tattica, piano per piano.',
+            '**Edificio** – la pila dei piani dell’edificio sul luogo d’intervento.',
+            '**Checklist** – checklist d’intervento eseguibili.',
+            '**Squadre** – sorveglianza delle squadre impiegate con tempo e pressione, con e senza autoprotezione.',
+            '**Presenza** – chi è in intervento, con orari e osservazione; anche ospiti che non sono nell’elenco del personale.',
+            '**Materiale** – ciò che è stato impiegato, dal catalogo o registrato liberamente.',
+            '**Rapporto** – il rapporto d’intervento: un modulo precompilato, completato lungo tutto l’intervento e stampato alla fine.',
+          ] },
+          { kind: 'list', only: 'phone', items: [
             '**Mappa** – la carta tattica con simboli, linee, superfici e i livelli delle condotte.',
             '**Piani** – moduli e viste degli edifici di questo corpo come superfici di lavoro tattiche, piano per piano.',
             '**Checklist** – checklist d’intervento eseguibili.',
@@ -85,7 +95,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Tutto nel **Menu** in alto a sinistra – nell’intervento porta il nome dell’intervento, su «Mappa & oggetti» il segno del corpo.' },
           { kind: 'list', items: [
-            'In cima l’intervento aperto: **Modifica** (i dati dell’intervento), **Chiudi** con il numero di ciò che è ancora aperto, e **Condividi**.',
+            'In cima l’intervento aperto: **Modifica** (i dati dell’intervento), **Condividi**, **Presentare** e **Chiudi** con il numero di ciò che è ancora aperto.',
             'Sotto, gli altri interventi in corso – toccarne uno per passarci. Se ne sono in corso diversi, l’intervento in alto mostra un **+N**.',
             '**Nuovo allarme** – un allarme arrivato che non è ancora un intervento: **Apri** lo apre. La **✕** nasconde solo il messaggio su questo dispositivo; sotto **Interventi** resta elencato con la campana finché qualcuno non lo apre. Un **Allarme aggiornato** nascosto torna con **Mostra** nel menu dell’intervento.',
             '**Apri intervento** – un intervento a mano, senza allarme. La prima domanda è **Reale | Esercitazione**, poi luogo (oggetto, indirizzo o sulla carta) e parola chiave. Ciò che è stato digitato a metà resta, anche se l’app si ricarica.',
@@ -163,7 +173,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           ] },
           { kind: 'sub', text: 'Strumenti (uguali su mappa e piano)' },
           { kind: 'list', items: [
-            '[[V]] Selezione · [[W]] Multiplo · [[S]] Simbolo · [[L]] Linea · [[F]] Superficie · [[U]] Perimetro di sicurezza · [[N]] Nota · [[T]] Squadra · [[D]] Misura.',
+            '[[V]] Selezione · [[W]] Multiplo · [[S]] Simbolo · [[L]] Linea · [[F]] Superficie · [[U]] Perimetro · [[N]] Nota · [[T]] Squadra · [[D]] Misura.',
           ] },
           { kind: 'sub', text: 'Modifica' },
           { kind: 'list', items: [
@@ -327,7 +337,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Le squadre fuori stanno in grigio sotto **Fuori**. Nell’ordine «Come posate» mantengono invece il loro posto.',
             'Una **squadra rimossa** sparisce solo dalla sorveglianza: sul rapporto resta, con tutto ciò che è stato misurato, e come **«Rimosso»**. Con **Squadre rimosse** nell’intestazione torna indietro – l’avviso «Annulla» è la porta veloce, non l’unica.',
             '**Diario** per squadra (espandibile) mostra ogni contatto con ora e pressione.',
-            'Il **⋯** in fondo alla scheda: **Modifica** adatta compito / obiettivo o squadra durante l’intervento, **Posiziona** mette la squadra sulla mappa o sul piano (poi **Mostra sul piano**), inoltre linea, ordinamento e **Rimuovi**.',
+            'Il **⋯ Altro** in fondo alla scheda: **Modifica** adatta compito / obiettivo o squadra durante l’intervento, **Posiziona** mette la squadra sulla mappa o sul piano (poi **Mostra sul piano**), inoltre linea, ordinamento e **Rimuovi**.',
             'Chi è in una squadra non si può congedare nella **Presenza** – toccando la riga si salta invece alla scheda di quella squadra, evidenziata per un momento.',
             'Le squadre in ritardo salgono in alto e in cima appare un contatore. La **campanella** silenzia l’allarme per dispositivo – suono **e** notifica, e solo fino alla fine di questo intervento. Se è rossa, il browser non ha sbloccato l’audio: toccarla. La sorveglianza stessa non è mai muta. Tutto finisce nel diario.',
             '**Condividi squadre** (il QR accanto alla campanella) porta le squadre anche su un altro dispositivo – vedi «Condividere e presentare».',
@@ -440,7 +450,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Persona di contatto, responsabile e rapporto alla centrale hanno a fine riga un **Non applicabile** – per il falso allarme o la perdita d’olio dove non esistono. È una risposta, non un salto: viene registrata e appare così nel rapporto.',
             '**Chiudi intervento** chiude l’intervento e fissa la fine dell’intervento – nella testata del rapporto, appena c’è un PDF o una stampa, altrimenti nel menu (il dialogo nomina allora il rapporto mancante come punto aperto). Dopo, il rapporto si può solo leggere e firmare. Le foto e le note vocali non ancora sincronizzate vengono sincronizzate prima; se non è possibile (offline) **restano salvate su questo dispositivo** e vengono sincronizzate alla prossima apertura – la conferma dice quante.',
             '**Firme** (facoltative): capo intervento e comandante firmano con il dito – nell’intervento in corso come in quello chiuso. Se dopo cambia qualcosa nella parte firmata, la firma compare come **non valida**; un tocco firma di nuovo.',
-            '**Condividi** (in fondo al rapporto, e nel menu sotto **Condividi l’intervento**): un link a questo solo intervento, in sola lettura – di più in «Condividere e presentare».',
+            '**Condividi** (in fondo al rapporto, e nel menu): un link a questo solo intervento, in sola lettura – di più in «Condividere e presentare».',
           ] },
           { kind: 'note', text: 'Un intervento chiuso si può **riaprire** – le aggiunte successive compaiono nel diario e nel rapporto come **aggiunte**, e nulla va perso.' },
         ],
@@ -448,7 +458,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       {
         id: 'links', title: 'Condividere e presentare', icon: 'link',
         blocks: [
-          { kind: 'lead', text: '**Condividi l’intervento** (nel menu dell’intervento aperto, e nel rapporto) dà un link come codice QR e come indirizzo. **Revoca link** lo rende subito non valido.' },
+          { kind: 'lead', text: '**Condividi** (nel menu dell’intervento aperto, e nel rapporto) dà un link come codice QR e come indirizzo. **Revoca link** lo rende subito non valido.' },
           { kind: 'list', items: [
             '**Intervento · leggere** – mappa, piani, diario, foto, orari. Nessun login, nulla è modificabile. Per la centrale, il CI e i corpi vicini durante l’intervento, per il comune e i corpi vicini dopo: resta valido oltre la chiusura.',
             '**Squadre · operare** – solo le squadre di questo intervento, da portare su un proprio dispositivo (nelle squadre: **Condividi squadre**). Ciò che vi si registra finisce nel rapporto. Vale fino alla chiusura.',

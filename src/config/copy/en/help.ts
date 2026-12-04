@@ -19,7 +19,17 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'intro' },
           { kind: 'sub', text: 'The work areas (left rail)', only: 'wide' },
           { kind: 'sub', text: 'The work areas (bar at the bottom)', only: 'phone' },
-          { kind: 'list', items: [
+          { kind: 'list', only: 'wide', items: [
+            '**Map** – the tactical map with symbols, lines, areas and the utility layers.',
+            '**Modules** – each of this brigade’s modules has its own field with its name (e.g. «Modul 1», «Modul 2/3», «Tafel»): a tactical work surface, storey by storey.',
+            '**Building** – the storey stack of the building at the incident location.',
+            '**Checklist** – runnable incident checklists.',
+            '**Teams** – monitoring of deployed teams with time and pressure, with and without SCBA.',
+            '**Attendance** – who is on the incident, with times and a remark; guests from outside the roster too.',
+            '**Material** – what was used, from the catalogue or recorded freely.',
+            '**Report** – the incident report: a pre-filled form that is completed across the whole incident and printed at the end.',
+          ] },
+          { kind: 'list', only: 'phone', items: [
             '**Map** – the tactical map with symbols, lines, areas and the utility layers.',
             '**Plans** – this brigade’s modules and building views as tactical work surfaces, storey by storey.',
             '**Checklist** – runnable incident checklists.',
@@ -87,7 +97,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Everything is in the **Menu** at the top left – during an incident it carries the incident name, on «Map & objects» the brigade’s emblem.' },
           { kind: 'list', items: [
-            'At the very top, the open incident: **Edit** (the incident data), **Complete** with the count of what is still open, and **Share**.',
+            'At the very top, the open incident: **Edit** (the incident data), **Share**, **Present** and **Complete** with the count of what is still open.',
             'Below it the other running incidents – tap one to switch. When several are running, the incident at the top shows a **+N**.',
             '**New alarm** – an incoming alarm that is not an incident yet: **Open** opens it. The **✕** only hides the message on this device; under **Incidents** it stays listed with the bell until somebody opens it. A hidden **Alarm updated** comes back with **Show** in the incident menu.',
             '**Open incident** – an incident by hand, without an alarm. The first question is **Real | Exercise**, then the location (object, address or on the map) and the keyword. What is half typed stays, even if the app reloads.',
@@ -329,7 +339,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Teams that are out stand grey under **Out**. In the order «As placed» they keep their place instead.',
             'A **removed team** only leaves monitoring: it still prints on the report, with everything that was measured, marked **«Removed»**. **Removed teams** in the header brings it back – the «undo» toast is the quick door, not the only one.',
             '**Log** per team (expandable) shows every contact with time and pressure.',
-            'The **⋯** at the foot of the card: **Edit** adjusts task / target or team mid-incident, **Place** puts the team on the map or plan (then **Show on plan**), plus line, order and **Remove**.',
+            'The **⋯ More** at the foot of the card: **Edit** adjusts task / target or team mid-incident, **Place** puts the team on the map or plan (then **Show on plan**), plus line, order and **Remove**.',
             'Somebody in a team cannot be signed out in **Attendance** – a tap on the row jumps to that team’s card instead and highlights it briefly.',
             'Overdue teams move to the top and a counter appears. The **bell** mutes the alarm per device – sound **and** notification, and only until this incident ends. If it shows red the browser has not released audio: tap it. The monitoring itself is never muted. Everything lands in the log.',
             '**Share teams** (the QR next to the bell) brings the teams onto a second device as well – see «Share & present».',
@@ -442,7 +452,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Contact person, party responsible and report back to dispatch carry a **Not applicable** at the end of the line – for the false alarm or the oil spill where they do not exist. That is an answer, not a skip: it is recorded and reads that way on the report.',
             '**Close incident** closes the incident and records the time it ended – in the report head as soon as there is a PDF or a print, otherwise in the menu (the dialog then names the missing report as an open point). After that the report can only be read and signed. Photos and voice memos that have not been synced yet are synced first; if that is impossible (offline) they **stay saved on this device** and are synced the next time it is opened – the confirmation says how many.',
             '**Signatures** (optional): the incident commander and the commander sign with a finger – on a running incident as on a closed one. If the signed part changes afterwards, the signature stands as **invalid**; a tap signs again.',
-            '**Share** (at the bottom of the report, and in the menu under **Share incident**): a link to this incident alone, read-only – more under «Share & present».',
+            '**Share** (at the bottom of the report, and in the menu): a link to this incident alone, read-only – more under «Share & present».',
           ] },
           { kind: 'note', text: 'A closed incident can be **reopened** – later additions appear in the log and the report as **addenda**, and nothing is lost.' },
         ],
@@ -450,7 +460,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       {
         id: 'links', title: 'Share & present', icon: 'link',
         blocks: [
-          { kind: 'lead', text: '**Share incident** (in the menu by the open incident, and in the report) gives a link as a QR code and as an address. **Revoke link** makes it invalid at once.' },
+          { kind: 'lead', text: '**Share** (in the menu by the open incident, and in the report) gives a link as a QR code and as an address. **Revoke link** makes it invalid at once.' },
           { kind: 'list', items: [
             '**Incident · read** – map, plans, log, photos, times. No login, nothing can be changed. For dispatch, the IC and a neighbouring brigade during the incident, for the municipality and neighbouring brigades afterwards: it holds beyond the close.',
             '**Teams · operate** – only this incident’s teams, to carry along on a device of their own (in the teams: **Share teams**). What is entered there stands in the report. Holds until the close.',

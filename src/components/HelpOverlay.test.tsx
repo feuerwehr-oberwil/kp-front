@@ -15,6 +15,8 @@ vi.mock('../lib/deploymentConfig', () => ({
 }))
 
 import { HelpOverlay } from './HelpOverlay'
+import { applyLocale, getCopy } from '../config/copy'
+import type { HelpBlock } from '../config/copy/de/help'
 
 // unmount after each test: the scroll-spy's frame must not land after the DOM is torn down
 afterEach(cleanup)
@@ -62,5 +64,28 @@ describe('the help search finds what a rare user types', () => {
     ['Unterschriften', 'Rapport & Abschluss'],
   ])('«%s» → %s', (q, section) => {
     expect(hits(q)).toContain(section)
+  })
+})
+
+// The help follows the app: it names a button by the word the button shows, read here from the
+// same copy keys the app renders – in every locale (full sweep 03.12.2026: the help still said
+// «Bearbeiten», «Einsatz teilen» and «[[U]] Umkreis» after the app had renamed them).
+describe('the help names the buttons by the app’s own words', () => {
+  afterEach(() => applyLocale('de-CH'))
+  const section = (id: string) => getCopy().help.sections.find((s) => s.id === id)?.blocks ?? []
+  const text = (blocks: HelpBlock[]) => blocks.map((b) => ('items' in b ? b.items.join(' ') : 'text' in b ? b.text : '')).join(' ')
+
+  it.each(['de-CH', 'en', 'fr', 'it'])('%s', async (locale) => {
+    await applyLocale(locale)
+    const c = getCopy()
+    const card = c.incidentSwitcher
+    expect(text(section('einsatz'))).toContain(`**${card.editMetaShort}** (`)
+    for (const word of [card.shareShort, c.presentation.title, card.archiveShort]) expect(text(section('einsatz'))).toContain(`**${word}**`)
+    const circle = c.mapTools.find((t) => t.id === 'circle')
+    expect(text(section('tastatur'))).toContain(`[[U]] ${circle && 'short' in circle ? circle.short : ''} ·`)
+    // the tablet rail shows each Modul and the Gebäude on its own – «Pläne» is the phone's field
+    const railPlans = `**${c.navRail.plansGroup}**`
+    expect(text(section('ueberblick').filter((b) => b.kind === 'list' && b.only === 'wide'))).not.toContain(railPlans)
+    expect(text(section('ueberblick').filter((b) => b.kind === 'list' && b.only === 'phone'))).toContain(railPlans)
   })
 })

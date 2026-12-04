@@ -17,7 +17,17 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'intro' },
           { kind: 'sub', text: 'Les espaces de travail (barre de gauche)', only: 'wide' },
           { kind: 'sub', text: 'Les espaces de travail (barre du bas)', only: 'phone' },
-          { kind: 'list', items: [
+          { kind: 'list', only: 'wide', items: [
+            '**Carte** – la carte tactique avec symboles, lignes, surfaces et les couches des réseaux.',
+            '**Modules** – chaque module de ce corps a son propre champ avec son nom (p. ex. «Modul 1», «Modul 2/3», «Tafel») : une surface de travail tactique, étage par étage.',
+            '**Bâtiment** – la pile d’étages du bâtiment sur le lieu d’intervention.',
+            '**Checklist** – listes de contrôle d’intervention à dérouler.',
+            '**Binômes** – surveillance des binômes engagés avec temps et pression, avec ou sans ARI.',
+            '**Présence** – qui est engagé, avec heures et remarque ; aussi des invités hors de la liste du personnel.',
+            '**Matériel** – ce qui a été engagé, depuis le catalogue ou saisi librement.',
+            '**Rapport** – le rapport d’intervention : un formulaire prérempli, complété tout au long de l’intervention et imprimé à la fin.',
+          ] },
+          { kind: 'list', only: 'phone', items: [
             '**Carte** – la carte tactique avec symboles, lignes, surfaces et les couches des réseaux.',
             '**Plans** – les modules et vues de bâtiment de ce corps comme surfaces de travail tactiques, étage par étage.',
             '**Checklist** – listes de contrôle d’intervention à dérouler.',
@@ -85,7 +95,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Tout se trouve dans le **Menu** en haut à gauche – en intervention il porte le nom de l’intervention, sur «Carte & objets» l’emblème du corps.' },
           { kind: 'list', items: [
-            'Tout en haut, l’intervention ouverte : **Modifier** (les données d’intervention), **Clore** avec le nombre de points encore ouverts, et **Transmettre**.',
+            'Tout en haut, l’intervention ouverte : **Modifier** (les données d’intervention), **Transmettre**, **Présenter** et **Clore** avec le nombre de points encore ouverts.',
             'En dessous, les autres interventions en cours – un toucher change d’intervention. S’il y en a plusieurs, l’intervention en haut affiche un **+N**.',
             '**Nouvelle alarme** – une alarme reçue qui n’est pas encore une intervention : **Ouvrir** l’ouvre. Le **✕** masque seulement le message sur cet appareil ; sous **Interventions** elle reste listée avec la cloche jusqu’à ce que quelqu’un l’ouvre. Une **Alarme mise à jour** masquée revient avec **Afficher** dans le menu de l’intervention.',
             '**Ouvrir une intervention** – une intervention à la main, sans alarme. La première question est **Réel | Exercice**, ensuite le lieu (objet, adresse ou sur la carte) et le mot-clé. Ce qui est à moitié saisi reste, même si l’app se recharge.',
@@ -327,7 +337,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Les binômes sortis figurent en gris sous **Sortis**. Dans l’ordre «Tel que placé», ils gardent au contraire leur place.',
             'Un **binôme retiré** ne quitte que la surveillance : il figure toujours sur le rapport, avec tout ce qui a été mesuré, marqué **«Retiré»**. **Groupes retirés** dans l’en-tête le ramène – le message «annuler» est la porte rapide, pas la seule.',
             'Le **journal** par binôme (dépliable) montre chaque contact avec l’heure et la pression.',
-            'Le **⋯** au pied de la carte : **Modifier** ajuste la mission / l’objectif ou le binôme en cours d’intervention, **Placer** pose le binôme sur la carte ou le plan (ensuite **Montrer sur le plan**), plus conduite, tri et **Retirer**.',
+            'Le **⋯ Plus** au pied de la carte : **Modifier** ajuste la mission / l’objectif ou le binôme en cours d’intervention, **Placer** pose le binôme sur la carte ou le plan (ensuite **Montrer sur le plan**), plus conduite, tri et **Retirer**.',
             'Une personne dans un binôme ne peut pas être désinscrite dans la **Présence** – toucher sa ligne saute à la carte de ce binôme et la met brièvement en évidence.',
             'Les binômes en retard remontent en haut et un compteur apparaît. La **cloche** coupe l’alarme par appareil – son **et** notification, et seulement jusqu’à la fin de cette intervention. Si elle est rouge, le navigateur n’a pas autorisé le son : la toucher. La surveillance elle-même n’est jamais muette. Tout est consigné au journal.',
             '**Partager les binômes** (le QR à côté de la cloche) met les binômes aussi sur un autre appareil – voir «Partager et présenter».',
@@ -440,7 +450,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'La personne de contact, le responsable et le retour à la centrale portent un **Sans objet** en fin de ligne – pour la fausse alarme ou la nappe d’huile où ils n’existent pas. C’est une réponse, pas un contournement : elle est consignée et figure ainsi au rapport.',
             '**Clore l’intervention** clôt l’intervention et fixe l’heure de fin – dans l’en-tête du rapport dès qu’un PDF ou une impression existe, sinon dans le menu (le dialogue cite alors le rapport manquant comme point ouvert). Ensuite, le rapport ne peut plus qu’être lu et signé. Les photos et notes vocales non encore synchronisées le sont d’abord ; si c’est impossible (hors ligne), elles **restent enregistrées sur cet appareil** et seront synchronisées à la prochaine ouverture – la confirmation dit combien.',
             '**Signatures** (facultatives) : le chef d’intervention et le commandant signent du doigt – en intervention comme après la clôture. Si la partie signée change ensuite, la signature figure comme **non valable** ; un toucher signe à nouveau.',
-            '**Partager** (en bas du rapport, et dans le menu sous **Partager l’intervention**) : un lien vers cette intervention uniquement, en lecture seule – plus sous «Partager et présenter».',
+            '**Partager** (en bas du rapport), **Transmettre** (dans le menu) : un lien vers cette intervention uniquement, en lecture seule – plus sous «Partager et présenter».',
           ] },
           { kind: 'note', text: 'Une intervention close peut être **rouverte** – les compléments ultérieurs apparaissent dans le journal et dans le rapport comme **compléments**, et rien n’est perdu.' },
         ],
@@ -448,7 +458,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       {
         id: 'links', title: 'Partager et présenter', icon: 'link',
         blocks: [
-          { kind: 'lead', text: '**Partager l’intervention** (dans le menu à l’intervention ouverte, et dans le rapport) donne un lien en QR code et en adresse. **Révoquer le lien** le rend immédiatement invalide.' },
+          { kind: 'lead', text: '**Transmettre** (dans le menu à l’intervention ouverte) et **Partager** (dans le rapport) donne un lien en QR code et en adresse. **Révoquer le lien** le rend immédiatement invalide.' },
           { kind: 'list', items: [
             '**Intervention · lire** – carte, plans, journal, photos, heures. Sans connexion, rien ne peut être modifié. Pour la centrale, le CI et un corps voisin pendant l’intervention, pour la commune et le corps voisin après : il reste valable au-delà de la clôture.',
             '**Binômes · utiliser** – seulement les binômes de cette intervention, à tenir sur un appareil à part (aux binômes : **Partager les binômes**). Ce qui y est saisi figure au rapport. Valable jusqu’à la clôture.',
