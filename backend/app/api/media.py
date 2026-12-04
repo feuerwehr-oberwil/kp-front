@@ -427,6 +427,9 @@ async def get_media_thumb(
     _deny_media_outside_link_scope(request, media)
     key = _thumb_key(media.storage_key)
     if not storage.exists(key):
+        # End the transaction first: a render can queue behind `_THUMB_RENDERS` others, and a
+        # waiting request must not hold one of the pool's connections for it.
+        await db.commit()
         try:
             await _ensure_thumb(storage.local_path(media.storage_key), key)
         except Exception:
