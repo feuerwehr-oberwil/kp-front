@@ -112,7 +112,8 @@ const STATES: State[] = [
   { name: 'rapport-pdf-menu-tablet', device: TABLET, surface: 'rapport', then: async (page) => {
     await rapportOpen(page)
     await page.getByRole('button', { name: 'Weitere Druckoptionen' }).click()
-    await page.getByRole('menuitem', { name: 'Karte herunterladen (GeoJSON)' }).waitFor()
+    // the menu scrolls inside itself: the new row is its last
+    await page.getByRole('menuitem', { name: 'Karte herunterladen (GeoJSON)' }).scrollIntoViewIfNeeded()
   } },
 ]
 

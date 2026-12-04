@@ -1400,7 +1400,7 @@ export function ReportPreflight({
                     disabled: mapContentCount === 0 || !scene,
                     onClick: () => {
                       if (scene) downloadLageGeojson({
-                        ...scene, trupps, exportedAt: serverNowIso(),
+                        ...scene, exportedAt: serverNowIso(),
                         incident: { ...incident, startedAt: reportMeta.startedAt ?? incident.started_at },
                       })
                     },

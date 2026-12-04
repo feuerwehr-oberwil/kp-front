@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Drawing, Entity, LayerDef, Trupp } from '../types'
+import type { Drawing, Entity, LayerDef } from '../types'
 import { lageGeojson, type LageGeojsonArgs } from './lageGeojson'
 import { appConfig } from '../config/appConfig'
 
@@ -61,9 +61,8 @@ describe('lageGeojson', () => {
     expect(f.properties).toMatchObject({ kind: 'team', name: 'Müller H.', description: 'Müller H.' })
   })
 
-  it('a Linie is a LineString with its number, Typ and who works it', () => {
-    const trupp: Trupp = { id: 't1', no: 1, name: 'Müller Hans', entryPressureBar: 300, entryTime: '', lastContactTime: '', status: 'aktiv', readings: [] }
-    const f = only({ drawings: [draw({ lineNo: 1, content: 'S', truppId: 't1', label: 'Angriff' })], trupps: [trupp] })
+  it('a Linie is a LineString with its number, Typ and person, as its end tag shows them', () => {
+    const f = only({ drawings: [draw({ lineNo: 1, content: 'S', person: 'Müller Hans', label: 'Angriff' })] })
     expect(f.geometry).toEqual({ type: 'LineString', coordinates: [AT, [7.56, 47.52]] })
     expect(f.properties).toMatchObject({ kind: 'line', name: 'Angriff', lineNo: 1, content: 'S', person: 'Müller H.' })
   })
@@ -74,7 +73,7 @@ describe('lageGeojson', () => {
     const f = lageGeojson(args({ entities: [target], drawings: [line] })).features.find((x) => x.properties.kind === 'line')
     expect(f?.geometry).toMatchObject({ type: 'LineString' })
     const coords = f?.geometry.type === 'LineString' ? f.geometry.coordinates : []
-    expect(coords.at(-1)).not.toEqual([7.56, 47.52])
+    expect(coords[coords.length - 1]).not.toEqual([7.56, 47.52])
   })
 
   it('a Fläche is a closed counter-clockwise Polygon with its Abschnitt', () => {
@@ -94,7 +93,10 @@ describe('lageGeojson', () => {
     const f = only({ drawings: [draw({ kind: 'circle', coords: [AT], radiusM: 100, label: 'Absperrung' })] })
     expect(f.properties).toMatchObject({ kind: 'circle', radiusM: 100, name: 'Absperrung' })
     const ring = f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : []
-    expect(ring[0]).toEqual(ring.at(-1))
+    // closed exactly – on the equator too, where sin(2π) leaves the computed last point a hair off
+    const equator = only({ drawings: [draw({ kind: 'circle', coords: [[7.55, 0]], radiusM: 100 })] })
+    const eqRing = equator.geometry.type === 'Polygon' ? equator.geometry.coordinates[0] : []
+    expect(eqRing[0]).toStrictEqual(eqRing[eqRing.length - 1])
     // 100 m north of the centre is ≈ 0.0009° of latitude
     expect(Math.max(...ring.map((p) => p[1])) - AT[1]).toBeCloseTo(100 / 111_320, 4)
   })
@@ -116,7 +118,7 @@ describe('lageGeojson', () => {
   it('says which state it holds: the Einsatz, the moment, this device', () => {
     const fc = lageGeojson(args({}))
     expect(fc.metadata).toEqual({
-      einsatz: 'Brand Werkhof', einsatzId: 'inc-1', adresse: 'Hauptstrasse 1', alarmiert: '2026-12-04T13:00:00.000Z',
+      einsatz: 'Brand Werkhof', einsatzId: 'inc-1', adresse: 'Hauptstrasse 1',
       exportedAt: '2026-12-04T14:30:00.000Z', stand: appConfig.copy.preflight.geojsonStand,
     })
     expect(fc.name).toContain('Brand Werkhof')

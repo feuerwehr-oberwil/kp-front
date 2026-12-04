@@ -15,13 +15,13 @@
 // a Leitung draws, ERG rings).
 
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
-import type { Drawing, Entity, LayerDef, Trupp } from '../types'
+import type { Drawing, Entity, LayerDef } from '../types'
 import { appConfig } from '../config/appConfig'
 import { circlePolygon } from './geo'
 import { effectiveLayer } from './mapView'
 import { resolveMapDrawings } from './lineAttachments'
 import { symbolLegendText } from './symbols'
-import { paperTagWho } from './krokiPayload'
+import { endTagPerson } from './endTagSpots'
 import { formatDateTime } from './report'
 import { fillTemplate } from './format'
 import { downloadBlob } from './download'
@@ -49,7 +49,7 @@ export interface LageProps {
   // Linie
   lineNo?: number
   content?: Drawing['content']
-  /** who works the Leitung: the Trupp's leader and the plain person on it */
+  /** the person on the Leitung, as its end tag shows it (a Trupp's leader stands on its marker) */
   person?: string
   // Fläche (an Abschnitt)
   leiter?: string
@@ -63,7 +63,6 @@ export interface LageMetadata {
   einsatz: string
   einsatzId: string
   adresse?: string
-  alarmiert: string
   /** the moment this device built the file (deployment clock) */
   exportedAt: string
   /** which state the file holds – this device's, edits not yet sent included */
@@ -80,7 +79,7 @@ export interface LageGeojsonArgs {
   entities: Entity[]
   drawings: Drawing[]
   layers: LayerDef[]
-  trupps?: Trupp[]
+  /** `startedAt` names the file only, like the PDF's */
   incident: { id: string; title: string; address?: string | null; startedAt: string }
   exportedAt: string
 }
@@ -120,14 +119,14 @@ function entityFeature(e: Entity): Feature<Geometry, LageProps> | null {
   }
 }
 
-function drawingFeature(d: Drawing, trupps: Trupp[]): Feature<Geometry, LageProps> | null {
+function drawingFeature(d: Drawing): Feature<Geometry, LageProps> | null {
   const base = { kind: d.kind, name: d.label?.trim() || undefined, color: d.color }
   if (d.kind === 'line') {
     if (d.coords.length < 2) return null
     return {
       type: 'Feature', id: d.id,
       geometry: { type: 'LineString', coordinates: d.coords },
-      properties: { ...base, lineNo: d.lineNo, content: d.content, person: paperTagWho(d, trupps) },
+      properties: { ...base, lineNo: d.lineNo, content: d.content, person: endTagPerson(d) },
     }
   }
   if (d.kind === 'area') {
@@ -141,18 +140,19 @@ function drawingFeature(d: Drawing, trupps: Trupp[]): Feature<Geometry, LageProp
   if (!d.coords[0] || !(d.radiusM && d.radiusM > 0)) return null
   return {
     type: 'Feature', id: d.id,
-    geometry: { type: 'Polygon', coordinates: circlePolygon(d.coords[0], d.radiusM, 64) },
+    // the last position IS the first: cos/sin of 2π leave the computed one a hair off (RFC 7946 §3.1.6)
+    geometry: { type: 'Polygon', coordinates: circlePolygon(d.coords[0], d.radiusM, 64).map((r) => [...r.slice(0, -1), r[0]]) },
     properties: { ...base, radiusM: d.radiusM, hatch: d.hatch },
   }
 }
 
 /** The Karte's objects as one FeatureCollection, WGS84 `[lng, lat]`. Pure: the caller passes
  *  the moment (`exportedAt`) and what the screen shows. */
-export function lageGeojson({ entities, drawings, layers, trupps = [], incident, exportedAt }: LageGeojsonArgs): LageCollection {
+export function lageGeojson({ entities, drawings, layers, incident, exportedAt }: LageGeojsonArgs): LageCollection {
   const visible = (id: string) => layers.find((l) => l.id === id)?.visible ?? true
   const ents = entities.filter((e) => visible(effectiveLayer(e))).map(entityFeature)
   const draws = visible(appConfig.defaults.drawingLayerId)
-    ? resolveMapDrawings(drawings, entities).map((d) => drawingFeature(d, trupps))
+    ? resolveMapDrawings(drawings, entities).map(drawingFeature)
     : []
   return {
     type: 'FeatureCollection',
@@ -161,7 +161,6 @@ export function lageGeojson({ entities, drawings, layers, trupps = [], incident,
       einsatz: incident.title,
       einsatzId: incident.id,
       adresse: incident.address ?? undefined,
-      alarmiert: incident.startedAt,
       exportedAt,
       stand: appConfig.copy.preflight.geojsonStand,
     },
