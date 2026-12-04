@@ -81,6 +81,8 @@ describe('the help names the buttons by the app’s own words', () => {
     const card = c.incidentSwitcher
     expect(text(section('einsatz'))).toContain(`**${card.editMetaShort}** (`)
     for (const word of [card.shareShort, c.presentation.title, card.archiveShort]) expect(text(section('einsatz'))).toContain(`**${word}**`)
+    expect(text(section('atemschutz'))).toContain(`**⋯ ${c.atemschutz.cardMenuWord}**`)
+    expect(text(section('einsatz'))).toContain(`**${card.archiveShort}** `)
     const circle = c.mapTools.find((t) => t.id === 'circle')
     expect(text(section('tastatur'))).toContain(`[[U]] ${circle && 'short' in circle ? circle.short : ''} ·`)
     // the tablet rail shows each Modul and the Gebäude on its own – «Pläne» is the phone's field

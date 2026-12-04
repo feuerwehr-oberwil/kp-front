@@ -294,10 +294,10 @@ export default defineConfig(({ mode }) => {
         manifest: {
           // The defaults a fresh station installs; a station's own identity.appName overlays
           // name and short_name (backend/app/webmanifest.py). The description is the landing
-          // page's.
+          // page's (site/content/de.json), word for word.
           name: 'KP Front',
           short_name: 'KP Front',
-          description: 'Der digitale Kommandoposten am Einsatzort – Karte, Pläne, Trupps, Verlauf und Rapport, offline-fähig.',
+          description: 'KP Front ist der digitale Kommandoposten am Einsatzort: Karte, Pläne, Trupps, Verlauf und Rapport – offline-fähig und quelloffen.',
           lang: 'de-CH',
           display: 'standalone',
           orientation: 'any',
