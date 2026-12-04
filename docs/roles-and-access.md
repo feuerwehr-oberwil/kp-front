@@ -101,7 +101,9 @@ wording unchanged.
   and the device's own «Abmelden» **does** clear the link cookie — headerless requests (typed
   address, `<img>`, service worker) answer as the link guest otherwise. That «Abmelden» **always
   confirms** (23.09.2026, `lib/logoutConfirm`), in one card that adds the offline and the
-  unsent-entries cost when there is one.
+  unsent-entries cost when there is one. It also drops this browser's push registration
+  (`lib/push` · `forgetPushRegistration`, beside the logout POST) without an opt-out, so the next
+  sign-in registers again; a first registration still running at the sign-out can survive it.
 - **Alerts and requests per session** (RBAC audit, 22.10.2026). A due Wiedervorlage rings – tone
   and OS notification – only for the sessions that can tick it off, `editor` and `el`
   (`RemindersHost · alert`); a viewer or a link shows the due row silently and its Pendenzen ring
