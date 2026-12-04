@@ -455,6 +455,27 @@ async def test_subscription_endpoints(client, editor, viewer, monkeypatch):
     assert (await client.request("DELETE", "/api/push/subscriptions", json=sub)).status_code == 204
 
 
+async def test_signing_out_drops_this_devices_registration_only(client, editor, db_session, monkeypatch):
+    # «Abmelden» (src/lib/push · forgetPushRegistration) removes the row of THIS browser's
+    # endpoint before the logout; the same account's other devices keep ringing.
+    from app import egress
+    from app.models import PushSubscription
+
+    monkeypatch.setattr(egress, "_resolved_addresses", lambda host: ["93.184.216.34"])
+    login = await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    assert login.status_code == 200
+    tablet = {"endpoint": "https://fcm.googleapis.com/fcm/send/tablet", "keys": {"p256dh": "k1", "auth": "a1"}}
+    phone = {"endpoint": "https://fcm.googleapis.com/fcm/send/phone", "keys": {"p256dh": "k2", "auth": "a2"}}
+    for sub in (tablet, phone):
+        assert (await client.post("/api/push/subscriptions", json=sub)).status_code == 201
+
+    assert (await client.request("DELETE", "/api/push/subscriptions", json=tablet)).status_code == 204
+    assert (await client.post("/api/auth/logout")).status_code == 200
+
+    left = (await db_session.execute(select(PushSubscription.endpoint))).scalars().all()
+    assert left == [phone["endpoint"]]
+
+
 async def test_push_endpoints_require_auth(client):
     assert (await client.get("/api/push/vapid-key")).status_code == 401
     sub = {"endpoint": "https://fcm.googleapis.com/fcm/send/x", "keys": {"p256dh": "k", "auth": "a"}}
