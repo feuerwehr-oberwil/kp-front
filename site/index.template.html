@@ -75,7 +75,6 @@
   <symbol id="i-play" viewBox="0 0 16 16">
     <path d="M4.5 3.1a.7.7 0 0 1 1.05-.6l7.2 4.9a.7.7 0 0 1 0 1.2l-7.2 4.9a.7.7 0 0 1-1.05-.6z"/>
   </symbol>
-  <symbol id="i-ext" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.5v3a1.5 1.5 0 0 1-1.5 1.5H3.5A1.5 1.5 0 0 1 2 12.5V5a1.5 1.5 0 0 1 1.5-1.5h3"/><path d="M10 2h4v4M14 2 8 8"/></g></symbol>
   <symbol id="i-arrow" viewBox="0 0 16 16">
     <path d="M8.8 2.3a.9.9 0 0 0-1.3 1.25L10.4 6.6H2.2a.9.9 0 0 0 0 1.8h8.2l-2.9 3.05a.9.9 0 0 0 1.3 1.25l4.3-4.5a.9.9 0 0 0 0-1.2z"/>
   </symbol>
@@ -109,7 +108,6 @@
       <span>KP Front</span></a>
     <nav aria-label="{{nav.aria}}">
       <a href="#funktionen">{{nav.features}}</a>
-      <a href="https://lernen.kp-front.ch/?app=front" target="_blank" rel="noopener" title="{{nav.learnTitle}}">{{nav.learn}}<svg class="ico" style="width:13px;height:13px;margin-left:5px;vertical-align:-1px" aria-hidden="true"><use href="#i-ext"/></svg></a>
       <a href="#kontakt">{{nav.contact}}</a>
       <span class="langs desktop-options" role="group" aria-label="{{nav.languageAria}}">{{#langLinks}}<a class="lang{{#current}} on{{/current}}" data-language-link href="{{href}}" hreflang="{{code}}" lang="{{code}}"{{#current}} aria-current="page"{{/current}}><abbr title="{{name}}">{{label}}</abbr></a>{{/langLinks}}</span>
       <button class="icon-link theme-toggle desktop-options" type="button" aria-label="{{theme.label}}" title="{{theme.label}}" aria-pressed="false" hidden><svg class="ico theme-moon"><use href="#i-moon"/></svg><svg class="ico theme-sun"><use href="#i-sun"/></svg></button>
@@ -128,7 +126,6 @@
                other desktop options (860px); the two section links stay until 560px, so `.menu-narrow`
                lists them only below that. theme.js closes the menu after a link to a section. -->
           <div class="menu-links">
-            <a class="menu-link menu-narrow" href="https://lernen.kp-front.ch/?app=front" target="_blank" rel="noopener" title="{{nav.learnTitle}}"><svg class="ico"><use href="#i-play"/></svg>{{nav.learn}}<svg class="ico" style="margin-left:auto;width:14px;height:14px" aria-hidden="true"><use href="#i-ext"/></svg></a>
             <a class="menu-link menu-narrow" href="#funktionen">{{nav.features}}</a>
             <a class="menu-link menu-narrow" href="#kontakt">{{nav.contact}}</a>
             <a class="menu-link" href="https://github.com/feuerwehr-oberwil/kp-front" target="_blank" rel="noopener"><svg class="ico"><use href="#i-gh"/></svg>GitHub</a>
