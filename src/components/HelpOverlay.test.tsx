@@ -82,7 +82,9 @@ describe('the help names the buttons by the app’s own words', () => {
     expect(text(section('einsatz'))).toContain(`**${card.editMetaShort}** (`)
     for (const word of [card.shareShort, c.presentation.title, card.archiveShort]) expect(text(section('einsatz'))).toContain(`**${word}**`)
     expect(text(section('atemschutz'))).toContain(`**⋯ ${c.atemschutz.cardMenuWord}**`)
-    expect(text(section('einsatz'))).toContain(`**${card.archiveShort}** `)
+    // …and the menu's own close line, not only the card summary
+    const items = section('einsatz').flatMap((b) => ('items' in b ? b.items : []))
+    expect(items.some((i) => i.startsWith(`**${card.archiveShort}** `))).toBe(true)
     const circle = c.mapTools.find((t) => t.id === 'circle')
     expect(text(section('tastatur'))).toContain(`[[U]] ${circle && 'short' in circle ? circle.short : ''} ·`)
     // the tablet rail shows each Modul and the Gebäude on its own – «Pläne» is the phone's field

@@ -41,7 +41,8 @@ export const helpCopy = {
           { kind: 'sub', text: 'Die Arbeitsbereiche (Leiste unten)', only: 'phone' },
           { kind: 'list', only: 'wide', items: [
             '**Karte** – die taktische Karte mit Symbolen, Linien, Flächen und den Werkleitungs-Ebenen.',
-            '**Module** – die Pläne des Objekts dieses Einsatzes, jedes Modul ein eigenes Feld mit seinem Namen (z. B. «Modul 1», «Modul 2/3», «Tafel»): eine taktische Arbeitsfläche, geschossweise.',
+            '**Module** – die Pläne des Objekts dieses Einsatzes, jedes Modul ein eigenes Feld mit seinem Namen (z. B. «Modul 1», «Modul 2/3»): eine taktische Arbeitsfläche, geschossweise.',
+            '**Tafel** – die leere Fläche für Skizzen und die Formularseiten der Wehr, auch ohne Objektplan.',
             '**Gebäude** – zuerst die Wahl des Gebäudes auf der Karte, danach sein Geschoss-Stapel.',
             '**Checkliste** – abarbeitbare Einsatz-Checklisten.',
             '**Trupps** – Überwachung der eingesetzten Trupps mit Zeit und Druck, mit und ohne Atemschutz.',

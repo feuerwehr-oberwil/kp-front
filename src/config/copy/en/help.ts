@@ -21,7 +21,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'sub', text: 'The work areas (bar at the bottom)', only: 'phone' },
           { kind: 'list', only: 'wide', items: [
             '**Map** – the tactical map with symbols, lines, areas and the utility layers.',
-            '**Modules** – the plans of this incident’s object, each module its own field with its name (e.g. «Modul 1», «Modul 2/3», «Tafel»): a tactical work surface, storey by storey.',
+            '**Modules** – the plans of this incident’s object, each module its own field with its name (e.g. «Modul 1», «Modul 2/3»): a tactical work surface, storey by storey.',
+            '**Tafel** – the blank board for sketches and the brigade’s form pages, also without an object plan.',
             '**Building** – first the choice of the building on the map, then its storey stack.',
             '**Checklist** – runnable incident checklists.',
             '**Teams** – monitoring of deployed teams with time and pressure, with and without SCBA.',

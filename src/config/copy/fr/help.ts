@@ -19,7 +19,8 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'sub', text: 'Les espaces de travail (barre du bas)', only: 'phone' },
           { kind: 'list', only: 'wide', items: [
             '**Carte** – la carte tactique avec symboles, lignes, surfaces et les couches des réseaux.',
-            '**Modules** – les plans de l’objet de cette intervention, chaque module dans son propre champ avec son nom (p. ex. «Modul 1», «Modul 2/3», «Tafel») : une surface de travail tactique, étage par étage.',
+            '**Modules** – les plans de l’objet de cette intervention, chaque module dans son propre champ avec son nom (p. ex. «Modul 1», «Modul 2/3») : une surface de travail tactique, étage par étage.',
+            '**Tafel** – le tableau vierge pour les croquis et les pages de formulaire du corps, aussi sans plan d’objet.',
             '**Bâtiment** – d’abord le choix du bâtiment sur la carte, ensuite sa pile d’étages.',
             '**Checklist** – listes de contrôle d’intervention à dérouler.',
             '**Binômes** – surveillance des binômes engagés avec temps et pression, avec ou sans ARI.',
