@@ -19,7 +19,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'sub', text: 'Le aree di lavoro (barra in basso)', only: 'phone' },
           { kind: 'list', only: 'wide', items: [
             '**Mappa** – la carta tattica con simboli, linee, superfici e i livelli delle condotte.',
-            '**Moduli** – i piani dell’oggetto di questo intervento, ogni modulo in un proprio campo con il suo nome (p. es. «Modul 1», «Modul 2/3»): una superficie di lavoro tattica, piano per piano.',
+            '**Moduli** – i piani dell’oggetto di questo intervento, ogni modulo in un proprio campo con il suo nome (p. es. «Modul 1», «Modul 2/3»).',
             '**Tafel** – la lavagna vuota per gli schizzi e le pagine modulo del corpo, anche senza piano dell’oggetto.',
             '**Edificio** – prima la scelta dell’edificio sulla mappa, poi la sua pila di piani.',
             '**Checklist** – checklist d’intervento eseguibili.',
