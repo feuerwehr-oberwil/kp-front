@@ -203,10 +203,10 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
 
   // A replay of a running Einsatz keeps the alarm on but writes nothing (the device has no Trupp
   // writer while it replays): the crossing it watched is still owed to the record once it is back.
-  it('a crossing watched without a writer is logged once the writer comes back, same turnus', () => {
+  it('a crossing watched while the writer is held is logged once the writer comes back, same turnus', () => {
     const logAlarm = vi.fn()
     const el = (log?: typeof logAlarm) => (
-      <AtemschutzAlarmHost trupps={[trupp()]} muted active logAlarm={log}
+      <AtemschutzAlarmHost trupps={[trupp()]} muted active logAlarm={log} logHeld={!log}
         intervalMin={5} graceSec={60} onState={() => {}} />
     )
     const { rerender } = render(el())
@@ -221,12 +221,12 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
 
   // …and the END of an alarm that a Funkkontakt from another device brings in during the replay
   // is owed the same way: written once the writer is back, never dropped
-  it('an alarm ended while there is no writer is closed once the writer comes back', () => {
+  it('an alarm ended while the writer is held is closed once the writer comes back', () => {
     const logAlarm = vi.fn()
     const logAlarmCleared = vi.fn()
     const el = (t: Trupp, writer: boolean) => (
       <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={writer ? logAlarm : undefined}
-        logAlarmCleared={writer ? logAlarmCleared : undefined} intervalMin={5} graceSec={60} onState={() => {}} />
+        logAlarmCleared={writer ? logAlarmCleared : undefined} logHeld={!writer} intervalMin={5} graceSec={60} onState={() => {}} />
     )
     const { rerender } = render(el(trupp(), true))
     act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })

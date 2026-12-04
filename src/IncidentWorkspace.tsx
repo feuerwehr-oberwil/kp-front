@@ -28,6 +28,7 @@ import { themeToken } from './lib/themeToken'
 import { UNDERGROUND_LAYER_ID, undergroundOverlay, useUnderground } from './lib/underground'
 import { type PlanFit } from './lib/tacticalObjects'
 import { useReplay } from './lib/useReplay'
+import { useLatest } from './lib/useLatest'
 import { isTypingTarget, keyOwnedElsewhere } from './lib/hotkeys'
 import { navStops } from './lib/navRail'
 import { incident as demoIncident, planDocuments, gebaeudeDoc } from './data/demoIncident'
@@ -1284,15 +1285,17 @@ function IncidentWorkspaceView({
   // opens the Verlauf where reminders live. If the tap COLD-STARTED a killed app the target
   // arrives as the ?kpn= boot param instead (a postMessage would land before this listener
   // exists); claim is one-shot so an incident switch can't re-route the same tap.
+  // read at the tap, not at the mount: only a RUNNING Einsatz's replay is left for the live board
+  const runningAtTap = useLatest(running)
   useEffect(() => {
     const route = (target: unknown) => {
       if (typeof target !== 'string') return
       // 'atemschutz:<truppId>' lands ON the overdue Trupp's card; the bare 'atemschutz' (older
       // service workers, older server pushes) keeps opening the board without a focus.
       if (target === 'atemschutz' || target.startsWith('atemschutz:')) {
-        // the alarm is about the LIVE board: a replay ends first (WorkspaceMeldungen · toLiveTrupp).
-        // Unconditional – this listener is mounted once, and leaving no replay changes nothing.
-        exitReplay()
+        // the alarm is about the LIVE board: a running Einsatz's replay ends first (WorkspaceMeldungen ·
+        // toLiveTrupp). Leaving no replay changes nothing; a closed Einsatz's replay stays, as before.
+        if (runningAtTap.current) exitReplay()
         setMode('atemschutz')
         const truppId = target.startsWith('atemschutz:') ? target.slice('atemschutz:'.length) : ''
         if (truppId) setTruppFocus({ id: truppId, nonce: Date.now() })
@@ -1306,7 +1309,7 @@ function IncidentWorkspaceView({
     }
     sw.addEventListener('message', onMsg)
     return () => sw.removeEventListener('message', onMsg)
-  }, [exitReplay])
+  }, [exitReplay, runningAtTap])
   const [composerOpen, setComposerOpen] = useState(false)
   // the phone's floating chip rows (the Karte's and the plan's) stand on the lowest FREE line —
   // beside a short tool dock, not a row above it (lib/floatRow, sweep 27.10.2026 #9)
@@ -2498,7 +2501,10 @@ function IncidentWorkspaceView({
   // The alarm host runs on EVERY device – tone and OS notification are the point – but only a
   // session that writes the Trupps records the crossing in the Verlauf (RBAC audit V1, 22.10.2026).
   // The FU or the Atemschutz-Link writes that row, once per turnus, for everybody.
-  const alarmLog = canEditTrupps ? { logAlarm: logTruppAlarm, logAlarmCleared: logTruppAlarmCleared } : {}
+  // …and a replay holds this device's writers back only for now: what the alarm would write is
+  // owed until it ends (useAtemschutzAlarm · logHeld) — never for a device that cannot write anyway
+  const alarmLog = canEditTrupps ? { logAlarm: logTruppAlarm, logAlarmCleared: logTruppAlarmCleared }
+    : replayActive && canEndAzAlarm ? { logHeld: true } : {}
   /** a due Wiedervorlage rings (tone + OS notification) only for the sessions that can tick it
    *  off – editor and el (owner, 22.10.2026); viewers and every link see the due row silently */
   const remindersAlert = isEditor || isEl
