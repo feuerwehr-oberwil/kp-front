@@ -125,6 +125,7 @@ describe('the help names the buttons by the app’s own words', () => {
     for (const step of Object.values(c.abschluss.steps)) expect(text(section('rapport')).toLowerCase()).toContain(step.toLowerCase())
     has('plan', [c.whiteboard.facts.switchBuilding])
     has('sync', [c.incidentSwitcher.viewOnly])
-    expect(text(section('verwaltung'))).toContain(`**${c.admin.nav.groupFleet}`)
+    // the Arbeitsmappe's path: its group, then its own entry («unter» in de, «›» in the others)
+    expect(text(section('verwaltung'))).toMatch(new RegExp(`\\*\\*${c.admin.nav.groupFleet}(\\*\\* unter \\*\\*| › )${c.admin.nav.arbeitsmappe.label}\\*\\*`))
   })
 })
