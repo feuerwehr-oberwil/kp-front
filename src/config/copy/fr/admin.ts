@@ -1868,6 +1868,8 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       cleared: 'vidé',
       clearConfirm: 'Vider le cache hors ligne sur CET appareil ?\n\nLes cartes, plans et fichiers d’app stockés seront supprimés. Au prochain chargement, ils seront récupérés à nouveau depuis le serveur (Internet requis). La connexion et les données du serveur restent intactes.',
       offlineCacheCaption: 'Maintenance locale : vide uniquement le cache hors ligne sur CET appareil. Au prochain chargement, les fichiers sont récupérés à nouveau. La connexion et le serveur restent intacts.',
+      connOutboundWebhook: 'Webhook d’alarme vers {host}',
+      connLastDelivery: 'Dernier envoi : {time} ({event})',
     },
 
     unlock: {

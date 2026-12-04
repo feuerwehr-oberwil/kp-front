@@ -521,6 +521,28 @@ describe('Verbindungen — a poll says when it last actually worked', () => {
     expect(await screen.findByText(C.connNeverRan)).toBeTruthy()
   })
 
+  it('gives each outbound webhook receiver its own row, so a failing one cannot hide behind a healthy one', async () => {
+    const hook = (host: string, over: Record<string, unknown>) =>
+      poll({ id: 'outbound_webhook', direction: 'out', detail: host, ...over })
+    serve(NO_SHAREPOINT, withConnectors([
+      hook('printer.example.org', {
+        state: 'offline', lastAttempt: ago(5 * 60_000), lastError: 'HTTP 503', counts: { host: 'printer.example.org', event: 'incident.created' },
+      }),
+      hook('times.example.org', {
+        lastAttempt: ago(5 * 60_000), lastSuccess: ago(5 * 60_000), counts: { host: 'times.example.org', event: 'incident.created' },
+      }),
+    ]))
+    render(<SystemView />)
+
+    const down = fillTemplate(C.connOutboundWebhook, { host: 'printer.example.org' })
+    const up = fillTemplate(C.connOutboundWebhook, { host: 'times.example.org' })
+    await screen.findByText(down)
+    expect(tone(down)).toContain('err')
+    expect(within(row(down)).getByText('HTTP 503')).toBeTruthy()
+    expect(within(row(down)).getByText(/5 min.*incident\.created/)).toBeTruthy()
+    expect(tone(up)).toContain('on')
+  })
+
   it('offers the «safe» level’s outstanding leavers as a way to the Mannschaft', async () => {
     // The whole point of `staleOutstanding`: «safe» counts a disappearance and deliberately does
     // NOT deactivate anybody, so the number has to reach a person — together with the page it is

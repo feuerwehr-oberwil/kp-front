@@ -183,10 +183,12 @@ async def test_a_refused_attach_announces_nothing(client, db_session, editor, ca
 
 
 @pytest.fixture
-def patch_httpx_client(monkeypatch):
+def patch_httpx_client(monkeypatch, session_factory):
     """Install a MockTransport-backed httpx.AsyncClient for the duration of a test — the
     same technique as test_weather.py's `patch_httpx`. `_deliver` opens a fresh
-    AsyncClient per attempt, so this has to survive being applied more than once."""
+    AsyncClient per attempt, so this has to survive being applied more than once.
+    The result `_deliver` records goes through the TEST session factory, never the app's engine."""
+    monkeypatch.setattr(webhooks, "async_session_maker", session_factory)
 
     def _install(handler):
         transport = httpx.MockTransport(handler)
@@ -280,3 +282,84 @@ async def test_a_broken_config_lookup_cannot_break_intake(db_session, monkeypatc
         queued = await webhooks.notify_incident_created(db_session, inc)
     assert queued == 0
     assert "Scheduling incident webhooks failed" in caplog.text
+
+
+# --- the per-receiver result the System card reads ------------------------------------------
+
+_TOKEN_URL = "https://printer.example.org/hooks/s3cr3t-path?token=s3cr3t-query"
+
+
+async def _last(db, url):
+    from app import connector_state
+
+    return (await connector_state.states(db, (webhooks.receiver_state_name(url),)))[webhooks.receiver_state_name(url)]
+
+
+async def test_a_failed_delivery_is_recorded_and_a_later_success_replaces_it(
+    patch_httpx_client, monkeypatch, db_session
+):
+    monkeypatch.setattr(webhooks, "RETRY_DELAYS_S", (0, 0, 0))
+    status = {"code": 503}
+    patch_httpx_client(lambda request: httpx.Response(status["code"]))
+
+    await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
+    failed = await _last(db_session, _TOKEN_URL)
+    assert failed["lastError"] == "HTTP 503" and failed["lastSuccess"] is None
+    assert failed["counts"] == {"host": "printer.example.org", "event": "incident.created"}
+
+    status["code"] = 204
+    await webhooks._deliver(_TOKEN_URL, {"event": "alarm.attached"})
+    db_session.expire_all()
+    ok = await _last(db_session, _TOKEN_URL)
+    assert ok["lastError"] is None and ok["lastSuccess"] is not None
+    assert ok["counts"]["event"] == "alarm.attached"
+
+
+async def test_two_receivers_keep_separate_results(patch_httpx_client, monkeypatch, db_session):
+    monkeypatch.setattr(webhooks, "RETRY_DELAYS_S", (0, 0, 0))
+    down, up = "https://down.example.org/a", "https://up.example.org/b"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "down.example.org":
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200)
+
+    patch_httpx_client(handler)
+    await webhooks._deliver(down, {"event": "incident.created"})
+    await webhooks._deliver(up, {"event": "incident.created"})
+    assert (await _last(db_session, down))["lastError"] == "ConnectError"
+    assert (await _last(db_session, up))["lastError"] is None
+
+
+async def test_the_log_of_a_failed_delivery_names_the_host_never_the_url(patch_httpx_client, monkeypatch, caplog):
+    monkeypatch.setattr(webhooks, "RETRY_DELAYS_S", (0, 0, 0))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        # httpx's own errors quote the URL; the log must not pass that on.
+        raise httpx.ConnectError(f"could not reach {request.url}", request=request)
+
+    patch_httpx_client(handler)
+    with caplog.at_level(logging.WARNING, logger="app.webhooks"):
+        await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
+    assert "printer.example.org" in caplog.text
+    assert "s3cr3t" not in caplog.text
+
+
+async def test_a_failing_record_does_not_touch_the_delivery(patch_httpx_client, monkeypatch, caplog):
+    """The hard rule: the result is written AFTER the delivery and never raises."""
+    calls = []
+
+    def broken_session():
+        raise RuntimeError("database gone")
+
+    monkeypatch.setattr(webhooks, "async_session_maker", broken_session)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200)
+
+    patch_httpx_client(handler)
+    with caplog.at_level(logging.WARNING, logger="app.webhooks"):
+        await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
+    assert len(calls) == 1
+    assert "Could not record the webhook result for printer.example.org" in caplog.text

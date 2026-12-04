@@ -1869,6 +1869,8 @@ export const adminCopy: Localizable<Pick<Copy, 'admin'>> = {
       cleared: 'svuotato',
       clearConfirm: 'Svuotare la cache offline su QUESTO dispositivo?\n\nLe carte, i piani e i file dell’app salvati verranno eliminati. Al prossimo caricamento verranno recuperati di nuovo dal server (serve internet). Accesso e dati del server restano intatti.',
       offlineCacheCaption: 'Manutenzione locale: svuota solo la cache offline su QUESTO dispositivo. Al prossimo caricamento i file vengono recuperati di nuovo. Accesso e server restano intatti.',
+      connOutboundWebhook: 'Webhook di allarme a {host}',
+      connLastDelivery: 'Ultimo invio: {time} ({event})',
     },
 
     unlock: {

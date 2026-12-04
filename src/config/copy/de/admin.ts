@@ -2250,6 +2250,10 @@ export const adminCopy = {
       cleared: 'geleert',
       clearConfirm: 'Offline-Cache auf DIESEM Gerät leeren?\n\nDie gespeicherten Karten, Pläne und App-Dateien werden gelöscht. Beim nächsten Laden werden sie neu vom Server geholt (Internet nötig). Anmeldung und Server-Daten bleiben unberührt.',
       offlineCacheCaption: 'Lokale Wartung: leert nur den Offline-Cache auf DIESEM Gerät. Beim nächsten Laden werden die Dateien neu geholt. Anmeldung und Server bleiben unberührt.',
+      // Ausgehende Alarm-Webhooks (alarms.webhooks): eine Zeile pro Empfänger, benannt nur nach
+      // dem Host – die URL kann das Token des Empfängers tragen.
+      connOutboundWebhook: 'Alarm-Webhook an {host}',
+      connLastDelivery: 'Letzter Versand: {time} ({event})',
     },
     // Error reports going outside. Default: off. The tone here is deliberately sober – the
     // installation belongs to the Feuerwehr, we ask, we don't merely inform.

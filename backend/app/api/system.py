@@ -168,14 +168,48 @@ def _polling_connector(cid: str, *, configured: bool, health: dict) -> dict:
     return {"id": cid, "direction": "in", "configured": configured, "state": state, "detail": None} | health
 
 
+async def _webhook_receivers(db: AsyncSession) -> list[dict]:
+    """One row per outbound webhook receiver (`alarms.webhooks`), with the last delivery result
+    app/webhooks.py recorded for it. No webhooks configured → no rows.
+
+    ⚠️ `detail` is the receiver's HOST, never the URL: a webhook URL may carry its token. `state`
+    follows the last ENDED delivery only — a process that died mid-retry left the previous result,
+    and `lastAttempt` says how old it is.
+    """
+    from .. import connector_state
+    from ..alarms import get_alarms_config
+    from ..webhooks import delivered_urls, receiver_host, receiver_state_name
+
+    urls = delivered_urls((await get_alarms_config(db)).webhooks)
+    if not urls:
+        return []
+    health = await connector_state.states(db, tuple(receiver_state_name(u) for u in urls))
+    rows = []
+    for url in urls:
+        last = health[receiver_state_name(url)]
+        state = "offline" if last["lastError"] else ("online" if last["lastSuccess"] else None)
+        rows.append(
+            {
+                "id": "outbound_webhook",
+                "direction": "out",
+                "configured": True,
+                "state": state,
+                "detail": receiver_host(url),
+            }
+            | last
+        )
+    return rows
+
+
 async def _connectors(db: AsyncSession) -> list[dict]:
     """Every consumer/producer this deployment talks to, read-only — one row each for the
     admin System card. Direction is from the backend's point of view: 'in' = something
     sends/fetches data into us (webhooks, QR capture, stats pull, print agent, the Divera and
     Traccar polls), 'out' = we push/call an external service (web push, STT).
 
-    The three POLLING connectors carry health as well as configuration: when they last tried,
-    when they last actually worked, and why they did not. That pair is the point — «Divera ist
+    The POLLING connectors carry health as well as configuration: when they last tried,
+    when they last actually worked, and why they did not — and so does each outbound webhook
+    receiver (`_webhook_receivers`), from its last delivery. That pair is the point — «Divera ist
     konfiguriert» is the same sentence on a station whose key was rotated two years ago, and
     the silent death is the failure this card exists for. The provider registry above still
     answers the other question (which provider serves which domain) and is not repeated here.
@@ -254,6 +288,7 @@ async def _connectors(db: AsyncSession) -> list[dict]:
             "detail": None,
             **_NO_HEALTH,
         },
+        *await _webhook_receivers(db),
         {
             "id": "push",
             "direction": "out",

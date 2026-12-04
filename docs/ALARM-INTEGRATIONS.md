@@ -219,6 +219,12 @@ Two events go to every URL – **fail-open**: retried (0s/2s/8s), logged, never 
 delaying intake. **Switch on `event`:** a receiver that acts on everything it is handed
 (prints a slip, pages someone) would act twice for one Einsatz.
 
+**Is it arriving?** `/admin` → System › **Verbindungen** shows one row per receiver, named by
+its host: the last delivery's result (sent, or the HTTP status / error type after the last
+retry), its event and its time. A delivery the server could not finish – a deploy restarted it
+mid-retry – records nothing, so the row keeps the previous result with its older time. The log
+names a receiver by host only, never by URL.
+
 ### `incident.created`
 
 Every incident creation (manual wizard, Divera take, Divera auto-open, generic intake)
