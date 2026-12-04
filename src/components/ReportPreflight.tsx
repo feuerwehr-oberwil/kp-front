@@ -23,6 +23,7 @@ import { serverNowIso } from '../lib/serverClock'
 import type { SignSubmit } from './SignatureSheet'
 import { warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
 import { downloadUrl } from '../lib/download'
+import { downloadLageGeojson } from '../lib/lageGeojson'
 import { thumbUrl } from '../lib/mediaUrl'
 import { geretteteFromLage, geretteteOffer } from '../lib/gerettete'
 import { rowPhotos } from '../lib/verlauf'
@@ -1390,6 +1391,19 @@ export function ReportPreflight({
                     label: P.archiveZip,
                     disabled: !hasStoredMedia,
                     onClick: () => { downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
+                  },
+                  // the Karte as GeoJSON for Zivilschutz, Polizei, Kanton (lib/lageGeojson): built on
+                  // this device from what the Karte shows now – the live Lage, not the Kroki's Stand –
+                  // so it works offline. Disabled like the Kroki tick while nothing is placed or drawn.
+                  {
+                    label: P.geojsonExport,
+                    disabled: mapContentCount === 0 || !scene,
+                    onClick: () => {
+                      if (scene) downloadLageGeojson({
+                        ...scene, trupps, exportedAt: serverNowIso(),
+                        incident: { ...incident, startedAt: reportMeta.startedAt ?? incident.started_at },
+                      })
+                    },
                   },
                 ]}
               />

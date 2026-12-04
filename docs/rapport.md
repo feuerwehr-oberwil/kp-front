@@ -349,3 +349,20 @@ Einsatzjournal and the Pendenzen (`lib/readingLog · readingsForReport` → `Rep
   dense cross-hatch on top of their amber/red, and the chart is canvas strokes (never a bitmap).
   Milestones are numbered diamonds with the words in a list underneath – the Kroki's rule, numbers
   on the picture and words in the legend.
+
+## The Karte as GeoJSON (04.12.2026)
+
+Owner pick, full sweep 03.12.2026 block 31: the PDF ▾ menu's last row, «Karte herunterladen
+(GeoJSON)», saves the Karte as an RFC 7946 FeatureCollection for Zivilschutz, Polizei or Kanton
+(`lib/lageGeojson`). It is built on the device from what the Karte shows now (visible Ebenen, the
+live Lage – not the Kroki's Stand), so it works offline and holds edits not yet sent; the top-level
+`metadata` says so («Stand dieses Geräts …») with the Einsatz, its id and `exportedAt`, and `name`
+is the layer name GDAL/QGIS shows. Symbols, vehicles, notes, Formen and Trupp markers are Points;
+a Linie is a LineString (attached ends where the screen draws them), a Fläche a counter-clockwise
+Polygon, an Absperrkreis the Polygon of its outline with `radiusM` (every GIS draws a polygon, few
+read a radius off a Point). Each feature's `description` is the Kroki's legend line. **Names stay
+in** (owner, mock round 04.12.2026, question 7 B): a Trupp marker as the screen names it, a
+Leitung's `person`, a symbol's Name field. Left out: photo markers (their picture needs the station
+login), live crew positions (personal, never part of the record), a Trupp's Spur, and what the
+screen derives (a Leitung's drawn pumps, ERG rings). Disabled, like the Kroki tick, while nothing is
+placed or drawn.

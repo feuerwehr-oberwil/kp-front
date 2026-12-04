@@ -568,6 +568,10 @@ export const reportCopy = {
     attachmentsJournalPhoto: 'Foto',
     attachmentsJournalPrints: 'Verlauf {t} · druckt im Einsatzjournal',
     attachmentsJournalAt: 'Verlauf {t}',
+    // the Karte as a GeoJSON file for Zivilschutz, Polizei, Kanton (lib/lageGeojson) – a row of the
+    // PDF ▾ menu; `geojsonStand` goes INTO the file and says whose state it holds
+    geojsonExport: 'Karte herunterladen (GeoJSON)',
+    geojsonStand: 'Stand dieses Geräts – auch noch nicht gesendete Änderungen',
   },
   // Station print relay — «Drucken» (preflight + capture)
   printRelay: {
