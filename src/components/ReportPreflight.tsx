@@ -1394,10 +1394,10 @@ export function ReportPreflight({
                   },
                   // the Karte as GeoJSON for Zivilschutz, Polizei, Kanton (lib/lageGeojson): built on
                   // this device from what the Karte shows now – the live Lage, not the Kroki's Stand –
-                  // so it works offline. Disabled like the Kroki tick while nothing is placed or drawn.
+                  // so it works offline. An empty Karte is an empty FeatureCollection, still a valid file.
                   {
                     label: P.geojsonExport,
-                    disabled: mapContentCount === 0 || !scene,
+                    disabled: !scene,
                     onClick: () => {
                       if (scene) downloadLageGeojson({
                         ...scene, exportedAt: serverNowIso(),

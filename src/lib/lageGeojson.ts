@@ -94,7 +94,7 @@ function outerRing(coords: Position[]): Position[] {
 }
 
 function entityFeature(e: Entity): Feature<Geometry, LageProps> | null {
-  if (e.kind === 'photo' || e.kind === 'person' || !Array.isArray(e.coord)) return null
+  if (e.kind === 'photo' || e.kind === 'person') return null
   if (e.kind === 'note' && !e.label?.trim()) return null
   const name = e.label?.trim() || undefined
   return {
@@ -130,10 +130,12 @@ function drawingFeature(d: Drawing): Feature<Geometry, LageProps> | null {
     }
   }
   if (d.kind === 'area') {
-    if (d.coords.length < 3) return null
+    const ring = d.coords.length ? outerRing(d.coords) : []
+    // a Polygon needs four positions with the closing one (RFC 7946 §3.1.6): A, B, A is no Fläche
+    if (ring.length < 4) return null
     return {
       type: 'Feature', id: d.id,
-      geometry: { type: 'Polygon', coordinates: [outerRing(d.coords)] },
+      geometry: { type: 'Polygon', coordinates: [ring] },
       properties: { ...base, leiter: d.abschnittLeiter, auftrag: d.abschnittAuftrag, hatch: d.hatch },
     }
   }
@@ -150,9 +152,12 @@ function drawingFeature(d: Drawing): Feature<Geometry, LageProps> | null {
  *  the moment (`exportedAt`) and what the screen shows. */
 export function lageGeojson({ entities, drawings, layers, incident, exportedAt }: LageGeojsonArgs): LageCollection {
   const visible = (id: string) => layers.find((l) => l.id === id)?.visible ?? true
-  const ents = entities.filter((e) => visible(effectiveLayer(e))).map(entityFeature)
+  // a row without a position is skipped, as the map skips it (MapMarkers) – a Linie attached to
+  // one keeps its stored end
+  const placed = entities.filter((e) => Array.isArray(e.coord))
+  const ents = placed.filter((e) => visible(effectiveLayer(e))).map(entityFeature)
   const draws = visible(appConfig.defaults.drawingLayerId)
-    ? resolveMapDrawings(drawings, entities).map(drawingFeature)
+    ? resolveMapDrawings(drawings, placed).map(drawingFeature)
     : []
   return {
     type: 'FeatureCollection',

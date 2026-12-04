@@ -89,6 +89,18 @@ describe('lageGeojson', () => {
     expect(twiceArea).toBeGreaterThan(0)
   })
 
+  it('a Fläche of three taps on two points (A, B, A) is no Polygon, and is left out', () => {
+    expect(lageGeojson(args({ drawings: [draw({ kind: 'area', coords: [AT, [7.56, 47.52], AT] })] })).features).toEqual([])
+  })
+
+  it('skips an object without a position, as the map does – a Linie attached to it keeps its stored end', () => {
+    // a damaged row: the map skips it (MapMarkers), the export must not throw on it
+    const broken = JSON.parse('{"id":"tlf","kind":"symbol","layer":"taktisch","symbol":"VKF Feuer"}') as Entity
+    const line = draw({ endAttachment: { target: { kind: 'object', id: 'tlf' }, routing: 'direct' } })
+    const f = only({ entities: [broken], drawings: [line] })
+    expect(f.geometry).toEqual({ type: 'LineString', coordinates: [AT, [7.56, 47.52]] })
+  })
+
   it('an Absperrkreis is the Polygon of its outline, with its radius', () => {
     const f = only({ drawings: [draw({ kind: 'circle', coords: [AT], radiusM: 100, label: 'Absperrung' })] })
     expect(f.properties).toMatchObject({ kind: 'circle', radiusM: 100, name: 'Absperrung' })
