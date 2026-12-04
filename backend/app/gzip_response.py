@@ -7,6 +7,9 @@ shrink at all — a crew opening an object makes every tablet prefetch its tiles
 
 Built on Starlette's public API only: its `GZipMiddleware` does the compressing, and the app it
 wraps sends an already-compressed response straight to the server, past the gzip responder.
+
+The SPA's text files mostly arrive here encoded already – the build's .br/.gz copies, picked in
+app/spa.py – and `GZipMiddleware` passes an answer with a `Content-Encoding` through untouched.
 """
 
 from starlette.datastructures import Headers
