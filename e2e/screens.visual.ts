@@ -55,11 +55,11 @@ const STATES: State[] = [
   } },
   // the Einsatz menu while the link is gone and nothing waits to be sent: «Offline» in the head
   // and the card (sweep 03.12.2026), never «✓ Synchronisiert». Settled first, so no save is in
-  // flight; the canned building answer (harness · buildingAlreadyRead) is cut too, since any
-  // answer counts as reach (lib/connectivity).
+  // flight. Every /api request fails, the harness's canned answers too (perf/harness ·
+  // isolateFromOutside): any answer counts as reach (lib/connectivity).
   { name: 'einsatz-menu-offline-phone', device: PHONE, surface: 'atemschutz', then: async (page) => {
     await settled(page)
-    await page.route('**/building**', (route) => route.abort('internetdisconnected'))
+    await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
     await page.context().setOffline(true)
     await page.locator('.ip-switch-btn .ip-sync-word').waitFor()
     await page.locator('.ip-switch-btn').click()
