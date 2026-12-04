@@ -1,12 +1,15 @@
 """Reference data (global): list, download, replace, fetch-trigger (deferred)."""
 
+import gzip
+import hashlib
 import json
 import re
+from collections import OrderedDict
 from urllib.parse import quote
 
 import anyio
 import httpx
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +18,9 @@ from .. import plan_tiles, storage
 from ..auth.dependencies import CurrentAdmin, OptionalUser, UserOrAdmin
 from ..board_templates import board_template_problem
 from ..checklist_templates import template_problem
+from ..config import settings
 from ..database import get_db
+from ..gzip_response import COMPRESS_LEVEL
 from ..models import ObjectSite, PlanAlignment, PlanAlignmentEvent, PlanRevision, ReferenceDataset, User
 from ..plan_floors import fit_publishable, load_floors
 from ..plan_revision_info import revision_page_count
@@ -159,6 +164,85 @@ def _cropped_geojson(storage_key: str, qbox: tuple[float, float, float, float]) 
     return json.dumps({**fc, "features": kept}, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
 
 
+type _Box = tuple[float, float, float, float]
+type _CropKey = tuple[str, _Box]
+
+
+def _gzipped_crop(storage_key: str, qbox: _Box) -> tuple[bytes, int] | None:
+    """`_cropped_geojson`, gzipped as the middleware would, plus the raw length – one thread hop."""
+    body = _cropped_geojson(storage_key, qbox)
+    return None if body is None else (gzip.compress(body, COMPRESS_LEVEL, mtime=0), len(body))
+
+
+class _CropCache:
+    """LRU of finished crops, `(storage_key, box) → (gzip body, raw length)`, capped by the gzip
+    bytes it holds. One per process, used by `_cached_crop` only. Never stale: a replaced layer is
+    written under a NEW storage key (`storage.new_key`), so its old crops just age out."""
+
+    def __init__(self, max_bytes: int) -> None:
+        self.max_bytes = max_bytes
+        self.size = 0
+        self._entries: OrderedDict[_CropKey, tuple[bytes, int]] = OrderedDict()
+
+    def get(self, key: _CropKey) -> tuple[bytes, int] | None:
+        hit = self._entries.get(key)
+        if hit is not None:
+            self._entries.move_to_end(key)
+        return hit
+
+    def put(self, key: _CropKey, crop: tuple[bytes, int]) -> None:
+        self._entries[key] = crop
+        self.size += len(crop[0])
+        while self.size > self.max_bytes:
+            _, (dropped, _) = self._entries.popitem(last=False)
+            self.size -= len(dropped)
+
+    def clear(self) -> None:
+        self._entries.clear()
+        self.size = 0
+
+
+#: ~1.4 MB of gzip is one Einsatz area across the station's nine layers, so ~17 areas.
+_crop_cache = _CropCache(max_bytes=25 * 1024 * 1024)
+#: One lock per crop being cut: at alarm time every device warms the same layers for the same box
+#: at once (`useOfflinePrefetch`), and each cut parses megabytes while holding the GIL.
+_crop_locks: dict[_CropKey, anyio.Lock] = {}
+
+
+async def _cached_crop(storage_key: str, qbox: _Box) -> tuple[bytes, int] | None:
+    """The gzipped crop and its raw length: cut once per (stored bytes, box) and process, every
+    later request answered from `_crop_cache`. Requests that arrive during a cut wait for it.
+    None (not a FeatureCollection) is not kept; a failed read raises as `_cropped_geojson` does."""
+    key = (storage_key, qbox)
+    if (hit := _crop_cache.get(key)) is not None:
+        return hit
+    lock = _crop_locks.setdefault(key, anyio.Lock())
+    try:
+        async with lock:
+            if (hit := _crop_cache.get(key)) is None:
+                hit = await anyio.to_thread.run_sync(_gzipped_crop, storage_key, qbox)
+                if hit is not None:
+                    _crop_cache.put(key, hit)
+            return hit
+    finally:
+        # A release hands the lock straight to the next waiter, so it stays locked until the last.
+        if not lock.locked():
+            _crop_locks.pop(key, None)
+
+
+def _crop_etag(storage_key: str, qbox: _Box) -> str:
+    """Weak (the gzip and the plain answer are the same crop), and per build, so a deploy that
+    changes the cut never confirms a device's old copy."""
+    digest = hashlib.sha256(f"{settings.build['commit']}|{storage_key}|{qbox}".encode()).hexdigest()[:32]
+    return f'W/"{digest}"'
+
+
+def _etag_matches(if_none_match: str | None, etag: str) -> bool:
+    """Weak comparison (RFC 9110 §13.1.2) against every tag the client lists."""
+    opaque = etag.removeprefix("W/")
+    return any(tag.strip().removeprefix("W/") == opaque for tag in (if_none_match or "").split(","))
+
+
 #: The same two headers `api/branding · serve_branding` puts on an admin-uploaded asset, and
 #: for the same reason: `image/svg+xml` is an accepted checklist-diagram type, and an SVG is a
 #: DOCUMENT — navigate straight to it and any `<script>` inside runs on this origin, with the
@@ -209,6 +293,7 @@ def _raw_bytes(storage_key: str) -> dict[str, str]:
 @router.get("/{dataset_id}")
 async def download_reference(
     dataset_id: str,
+    request: Request,
     _user: UserOrAdmin,
     bbox: str | None = Query(default=None, description="Crop geo: GeoJSON to west,south,east,north"),
     v: int | None = Query(default=None, ge=1, description="Exact pinned revision (plans)"),
@@ -240,12 +325,24 @@ async def download_reference(
         try:
             w, s, e, n = (float(v) for v in bbox.split(","))
             qbox = (min(w, e), min(s, n), max(w, e), max(s, n))
-            # Read, parse, crop and encode in ONE thread hop (_cropped_geojson): at tens of
-            # megabytes each step would otherwise freeze the event loop for the whole request —
-            # every other tablet's polling stalls behind one bbox crop.
-            body = await anyio.to_thread.run_sync(_cropped_geojson, ds.storage_key, qbox)
-            if body is not None:
-                return Response(body, media_type="application/geo+json", headers={_RAW_BYTES_HEADER: str(len(body))})
+            # The crop is a function of the stored bytes and the box, so its ETag is too: a
+            # device revalidating its copy gets a 304 before any cut or cache lookup.
+            headers = {"ETag": _crop_etag(ds.storage_key, qbox), "Cache-Control": _CURRENT_CACHE_CONTROL}
+            if _etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
+                return Response(status_code=304, headers=headers)
+            # Read, parse, crop, encode and gzip in ONE thread hop, once per layer and box
+            # (_cached_crop): at tens of megabytes each step would otherwise freeze the event
+            # loop – every other tablet's polling stalls behind one bbox crop.
+            crop = await _cached_crop(ds.storage_key, qbox)
+            if crop is not None:
+                gz, raw_len = crop
+                headers[_RAW_BYTES_HEADER] = str(raw_len)
+                if "gzip" in request.headers.get("accept-encoding", ""):
+                    # A set Content-Encoding makes the gzip middleware pass the body untouched.
+                    headers |= {"Content-Encoding": "gzip", "Vary": "Accept-Encoding"}
+                    return Response(gz, media_type="application/geo+json", headers=headers)
+                body = await anyio.to_thread.run_sync(gzip.decompress, gz)
+                return Response(body, media_type="application/geo+json", headers=headers)
         except (ValueError, TypeError, OSError):
             pass  # malformed bbox / unreadable → fall through to the full file
     media_type = ds.content_type or None
