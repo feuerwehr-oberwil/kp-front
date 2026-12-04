@@ -184,13 +184,14 @@ describe('buildingChipSummary', () => {
   })
 })
 
-describe('district heating in en / fr', () => {
+describe('district heating in en / fr / it', () => {
   afterEach(() => applyLocale('de-CH'))
 
-  // the label already says heating: «Heating district heating» / «Chauffage chauffage à distance» read twice
+  // the label already says heating: «Heating district heating» / «Chauffage chauffage à distance» / «Riscaldamento teleriscaldamento» read twice
   it.each([
     ['en', ['Heating district network', 'Hot water district network']],
     ['fr', ['Chauffage réseau de chaleur', 'Eau chaude réseau de chaleur']],
+    ['it', ['Riscaldamento da rete termica', 'Acqua calda da rete termica']],
   ])('%s names the energy without repeating the label', async (locale, texts) => {
     await applyLocale(locale)
     const chip = (heating: string[], hotWater: string[], key: string) =>

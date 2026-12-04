@@ -85,6 +85,20 @@ describe('the help names the buttons by the app’s own words', () => {
     // …and the menu's own close line, not only the card summary
     const items = section('einsatz').flatMap((b) => ('items' in b ? b.items : []))
     expect(items.some((i) => i.startsWith(`**${card.archiveShort}** `))).toBe(true)
+    // a template's {placeholder} reads «…» in the help
+    const said = (t: string) => t.replace(/\{\w+\}/g, '…')
+    const az = c.atemschutz
+    const trupps = text(section('atemschutz'))
+    for (const word of [az.sectionTeam, az.teamSearchPlaceholder, said(az.teamGuestAdd), az.showOnMap, az.showOnPlan, az.shareLink, az.headMoreWord]) expect(trupps).toContain(`**${word}**`)
+    expect(text(section('einsatz'))).toContain(`**${c.abschluss.reportMissing}**`)
+    expect(text(section('einsatz'))).toContain(`**${said(c.abschluss.reportBeforeNachtrag)}**`)
+    const P = c.preflight
+    for (const word of [P.shareCreate, P.shareKindFull, P.shareRevoke, P.tabs.beilagen]) expect(text(section('links'))).toContain(`**${word}**`)
+    expect(text(section('rapport'))).toContain(`**${c.abschluss.complete}**`)
+    const lasso = c.mapTools.find((t) => t.id === 'select')
+    expect(text(section('tastatur'))).toContain(`[[W]] ${lasso && 'alt' in lasso ? lasso.alt.label : ''} ·`)
+    // the tablet rail's module example is the rail's own word (`karte.planRow`)
+    expect(text(section('ueberblick'))).toContain(`«${c.karte.planRow.replace('{m}', '1')}»`)
     const circle = c.mapTools.find((t) => t.id === 'circle')
     expect(text(section('tastatur'))).toContain(`[[U]] ${circle && 'short' in circle ? circle.short : ''} ·`)
     // the tablet rail shows each Modul and the Gebäude on its own – «Pläne» is the phone's field

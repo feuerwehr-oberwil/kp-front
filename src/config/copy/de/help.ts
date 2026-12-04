@@ -48,16 +48,16 @@ export const helpCopy = {
             '**Trupps** – Überwachung der eingesetzten Trupps mit Zeit und Druck, mit und ohne Atemschutz.',
             '**Anwesenheit** – wer im Einsatz ist, mit Zeiten und Bemerkung; auch Gäste von ausserhalb der Personalliste.',
             '**Material** – was eingesetzt wurde, aus dem Katalog oder frei erfasst.',
-            '**Rapport** – der Einsatzrapport: ein vorausgefülltes Formular, das über den ganzen Einsatz hinweg ergänzt und am Schluss gedruckt wird.',
+            '**Rapport** – der Einsatzrapport: ein vorausgefülltes Formular, das über den ganzen Einsatz hinweg ergänzt wird – als PDF erstellt oder gedruckt.',
           ] },
           { kind: 'list', only: 'phone', items: [
             '**Karte** – die taktische Karte mit Symbolen, Linien, Flächen und den Werkleitungs-Ebenen.',
-            '**Pläne** – Module und Gebäudeansichten dieser Wehr als taktische Arbeitsflächen, geschossweise.',
+            '**Pläne** – die Tafel, die Module des Objekts dieses Einsatzes und das Gebäude mit seinen Geschossen.',
             '**Checkliste** – abarbeitbare Einsatz-Checklisten.',
             '**Trupps** – Überwachung der eingesetzten Trupps mit Zeit und Druck, mit und ohne Atemschutz.',
             '**Anwesenheit** (über **Rapport**) – wer im Einsatz ist, mit Zeiten und Bemerkung; auch Gäste von ausserhalb der Personalliste.',
             '**Material** (über **Rapport**) – was eingesetzt wurde, aus dem Katalog oder frei erfasst.',
-            '**Rapport** – der Einsatzrapport: ein vorausgefülltes Formular, das über den ganzen Einsatz hinweg ergänzt und am Schluss gedruckt wird.',
+            '**Rapport** – der Einsatzrapport: ein vorausgefülltes Formular, das über den ganzen Einsatz hinweg ergänzt wird – als PDF erstellt oder gedruckt.',
           ] },
           { kind: 'note', text: 'Leitgedanke: bedienbar um 3 Uhr morgens, nach einem halben Jahr ohne Übung. Wiedererkennen statt auswendig lernen, mit Handschuhen und offline nutzbar.' },
         ],
@@ -118,13 +118,13 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: 'Alles im **Menü** oben links – im Einsatz trägt es den Einsatznamen, auf «Karte & Objekte» das Zeichen der Wehr.' },
           { kind: 'list', items: [
-            'Zuoberst der offene Einsatz: **Ändern** (die Einsatzdaten), **Teilen**, **Präsentieren** und **Abschliessen** mit der Zahl dessen, was noch offen ist.',
+            'Zuoberst der offene Einsatz: **Ändern** (die Einsatzdaten), **Teilen**, **Präsentieren** und **Abschliessen** – die Zahl daran nennt die Pflichtangaben, die im Rapport noch fehlen.',
             'Darunter die anderen laufenden Einsätze – antippen wechselt. Laufen mehrere, zeigt der Einsatz oben ein **+N**.',
             '**Neuer Alarm** – ein eingegangener Alarm, der noch kein Einsatz ist: **Öffnen** eröffnet ihn. Das **✕** blendet nur die Meldung auf diesem Gerät aus; in **Einsätze** bleibt er mit der Glocke stehen, bis ihn jemand öffnet. Ein ausgeblendetes **Alarm aktualisiert** holt **Zeigen** im Einsatzmenü zurück.',
             '**Einsatz eröffnen** – ein Einsatz von Hand, ohne Alarm. Die erste Frage ist **Ernstfall | Übung**, danach Ort (Objekt, Adresse oder auf der Karte) und Stichwort. Halb Getipptes bleibt stehen, auch wenn die App neu lädt.',
             '**Alle Einsätze** – auch die abgeschlossenen: antippen öffnet zum Lesen, **Wieder öffnen** zum Ergänzen.',
             '**Einsatz verlassen** – zurück zur Karte; der Einsatz läuft weiter.',
-            '**Abschliessen** schliesst den laufenden Einsatz ab – derselbe Dialog wie im Rapport, mit derselben Liste dessen, was noch offen ist. Gibt es weder ein PDF noch einen fertigen Druck, steht **Rapport noch nicht erstellt** zuoberst – auch wieder, wenn danach etwas am Rapport geändert wurde; **Trotzdem abschliessen** geht.',
+            '**Abschliessen** schliesst den laufenden Einsatz ab – derselbe Dialog wie im Rapport, mit derselben Liste dessen, was noch offen ist. Gibt es weder ein PDF noch einen fertigen Druck, steht **Rapport noch nicht erstellt** darin; stammt der Rapport von vor einem Nachtrag, **Rapport von … – vor dem Nachtrag**. **Trotzdem abschliessen** geht.',
           ] },
           { kind: 'sub', text: 'Übung' },
           { kind: 'list', items: [
@@ -196,7 +196,7 @@ export const helpCopy = {
           ] },
           { kind: 'sub', text: 'Werkzeuge (Karte & Plan gleich)' },
           { kind: 'list', items: [
-            '[[V]] Auswahl · [[W]] Mehrfach wählen · [[S]] Symbol · [[L]] Linie · [[F]] Fläche · [[U]] Sperrkreis · [[N]] Notiz · [[T]] Trupp · [[D]] Messen.',
+            '[[V]] Auswahl · [[W]] Mehrfach · [[S]] Symbol · [[L]] Linie · [[F]] Fläche · [[U]] Sperrkreis · [[N]] Notiz · [[T]] Trupp · [[D]] Messen.',
           ] },
           { kind: 'sub', text: 'Bearbeiten' },
           { kind: 'list', items: [
@@ -344,8 +344,8 @@ export const helpCopy = {
           { kind: 'lead', text: 'Lückenlose Überwachung jedes Atemschutztrupps nach FKS – das Sicherheitssignal ist die **Zeit seit dem letzten Funkkontakt**, nicht eine geschätzte Restzeit.' },
           { kind: 'sub', text: 'Trupp anmelden' },
           { kind: 'list', items: [
-            '**Wer geht rein**: drei Slots, der oberste ist der **GF** – die ganze Zeile antippen macht jemanden zum Gruppenführer, das **✕** entfernt ihn. Ein grösserer Trupp hängt einfach weitere Zeilen an.',
-            'Über die **Personensuche** wird das ganze Personal gefunden, nicht nur die Anwesenden; neben jedem Namen steht, was dagegen spricht (nicht anwesend, Magazin, schon in einem Trupp). **(+)** erfasst einen Gast (Nachbarwehr) – der landet zugleich in der Anwesenheit und gilt dort als derselbe Mensch.',
+            'Unter **Trupp** kommt jede Person über **Person suchen …** dazu. Ein Tipp auf einen Namen im Trupp macht ihn zum Gruppenführer (**GF**), das **✕** daneben nimmt ihn aus dem Trupp.',
+            'Die Suche findet das ganze Personal, nicht nur die Anwesenden; neben jedem Namen steht, was dagegen spricht (nicht anwesend, Magazin, schon in einem Trupp). Für einen Gast (Nachbarwehr) den Namen eintippen und **«…» als Gast hinzufügen** wählen – beim Speichern kommt er auch in die Anwesenheit und gilt dort als derselbe Mensch.',
             '**Eingangsdruck** (bar) und **Funkkanal** stehen rechts daneben.',
             'Darunter der **Auftrag**: Art (unter Atemschutz Retten, Löschen, Absuchen, Sichern, Erkunden, Anderes; ohne Atemschutz Verkehr, Sanität, Wasserversorgung, Sichern, Bereitstellung, Anderes), **Ziel / Ort** in Klartext, **Leitung Nr.** (die bereits gezeichneten Leitungen stehen als Schnellwahl daneben) und die **Farbe** auf Karte und Plan.',
             'Der Auftrag hält niemanden auf: **Trupp anmelden** geht auch ohne ihn. Die Karte trägt dann **«Auftrag offen»**, und ein Tipp darauf öffnet das Formular.',
@@ -360,10 +360,10 @@ export const helpCopy = {
             'Draussene Trupps stehen grau unter **Draussen**. In der Ordnung «Wie gesetzt» behalten sie stattdessen ihren Platz.',
             'Ein **entfernter Trupp** verschwindet nur aus der Überwachung: auf dem Rapport steht er weiter, mit allem, was gemessen wurde, und als **«Entfernt»**. Über **Entfernte Trupps** in der Kopfzeile kommt er zurück – der «Rückgängig»-Hinweis ist die schnelle Tür, nicht die einzige.',
             '**Verlauf** je Trupp (ausklappbar) zeigt jeden Kontakt mit Uhrzeit und Druck.',
-            'Das **⋯ Mehr** am Fuss der Karte: **Bearbeiten** passt Auftrag / Ziel oder Trupp mitten im Einsatz an, **Platzieren** setzt den Trupp auf Karte oder Plan (danach **Auf Plan zeigen**), dazu Leitung, Sortierung und **Entfernen**.',
+            'Das **⋯ Mehr** am Fuss der Karte: **Bearbeiten** passt Auftrag / Ziel oder Trupp mitten im Einsatz an, **Platzieren** setzt den Trupp auf die Karte oder einen Plan (danach führt **Auf der Karte zeigen** bzw. **Auf Plan zeigen** zu seinem Marker), dazu Leitung, Sortierung und **Entfernen**.',
             'Wer in einem Trupp ist, lässt sich in der **Anwesenheit** nicht abmelden – ein Tipp auf die Zeile springt stattdessen auf die Karte dieses Trupps und hebt sie kurz hervor.',
             'Überfällige Trupps rücken nach oben, oben erscheint ein Zähler. Die **Glocke** schaltet den Alarm pro Gerät stumm – Ton **und** Benachrichtigung, und nur bis zum Ende dieses Einsatzes. Zeigt sie rot, hat der Browser den Ton nicht freigegeben: antippen. Die Überwachung selbst wird nie stumm. Alles landet im Verlauf.',
-            '**Trupps teilen** (der QR neben der Glocke) bringt die Trupps auch auf ein weiteres Gerät – siehe «Teilen & Präsentieren».',
+            '**Trupps teilen** (der QR neben der Glocke, bei wenig Platz oben unter **Mehr**) bringt die Trupps auch auf ein weiteres Gerät – siehe «Teilen & Präsentieren».',
           ] },
           { kind: 'sub', text: 'Atemschutz-Notfall' },
           { kind: 'list', items: [
@@ -474,9 +474,9 @@ export const helpCopy = {
             'Hat die Feuerwehr eigene Formulare hinterlegt, erscheinen diese am Ende des Rapports unter **Formulare & Links**. Mit **Öffnen** wird das Formular aufgerufen; Stichwort, Ort, Datum und Einsatzleiter werden vorausgefüllt, soweit der Link dies unterstützt. Der Haken wird manuell gesetzt, weil die App nicht erkennen kann, ob das Formular übermittelt wurde.',
             'Weist der Datensatz Probleme auf, beispielsweise eine unterbrochene Prüfkette, eine Sprachnotiz ohne Transkript oder ein noch nicht synchronisiertes Foto, zählt der Chip **Kontrolle** diese als Hinweise. Sind keine offenen Punkte oder Hinweise vorhanden, wird der Chip nicht angezeigt.',
             'Kontaktperson, Verursacher und Rückmeldung ELZ haben am Ende der Zeile ein **Entfällt** – für den Fehlalarm oder die Ölspur, wo es sie nicht gibt. Das ist eine Antwort, keine Übergehung: sie wird festgehalten und steht so im Rapport.',
-            '**Einsatz abschliessen** beendet den Einsatz und hält die Endzeit fest. Die Funktion steht im Rapportkopf zur Verfügung, sobald ein PDF oder Druck vorhanden ist, sonst im Menü; dort nennt der Dialog den fehlenden Rapport als offenen Punkt. Danach kann der Rapport nur noch gelesen und unterschrieben werden. Noch nicht synchronisierte Fotos und Sprachnotizen werden vorher übertragen. Ist dies offline nicht möglich, bleiben sie auf dem Gerät gespeichert und werden beim nächsten Öffnen synchronisiert; die Bestätigung nennt die Anzahl.',
+            '**Einsatz abschliessen** beendet den Einsatz und hält die Endzeit fest. Im Rapportkopf steht es, sobald alle Pflichtangaben ausgefüllt sind und der Rapport als PDF oder gedruckt vorliegt; sonst schliesst **Abschliessen** im Menü ab, und der Dialog nennt, was noch fehlt. Danach kann der Rapport nur noch gelesen und unterschrieben werden. Noch nicht synchronisierte Fotos und Sprachnotizen werden vorher übertragen. Ist dies offline nicht möglich, bleiben sie auf dem Gerät gespeichert und werden beim nächsten Öffnen synchronisiert; die Bestätigung nennt die Anzahl.',
             '**Unterschriften** (freiwillig): Einsatzleiter und Kommandant unterschreiben mit dem Finger – im laufenden wie im abgeschlossenen Einsatz. Ändert sich danach etwas am unterschriebenen Teil, steht die Unterschrift als **ungültig** da; ein Tipp unterschreibt neu.',
-            'Über **Teilen** unten im Rapport oder im Menü wird ein Link auf genau diesen Einsatz erstellt. Der Link gewährt ausschliesslich Lesezugriff; weitere Informationen stehen unter **Teilen & Präsentieren**.',
+            'Über **Teilen** im Menü oder unten im Rapport (am Telefon unter **Beilagen**) entsteht mit **Link erstellen** ein Link auf genau diesen Einsatz. Der Link gewährt ausschliesslich Lesezugriff; weitere Informationen stehen unter **Teilen & Präsentieren**.',
           ] },
           { kind: 'note', text: 'Ein abgeschlossener Einsatz lässt sich **wieder öffnen** – spätere Ergänzungen erscheinen in Verlauf und Rapport als **Nachträge**, nichts geht verloren.' },
         ],
@@ -484,7 +484,7 @@ export const helpCopy = {
       {
         id: 'links', title: 'Teilen & Präsentieren', icon: 'link',
         blocks: [
-          { kind: 'lead', text: '**Teilen** im Menü eines offenen Einsatzes oder im Rapport erstellt einen Link als QR-Code und Adresse. Mit **Link aufheben** wird er sofort ungültig.' },
+          { kind: 'lead', text: '**Teilen** im Menü eines offenen Einsatzes oder der Abschnitt **Teilen** im Rapport (am Telefon unter **Beilagen**) öffnet die Freigabe: wo die Wahl steht, **Einsatz · lesen** wählen; **Link erstellen** erzeugt QR-Code und Adresse. **Link aufheben** macht den Link nach einer Rückfrage ungültig.' },
           { kind: 'list', items: [
             '**Einsatz · lesen** zeigt Karte, Pläne, Verlauf, Fotos und Zeiten. Ein Login ist nicht erforderlich, Änderungen sind nicht möglich. Der Link eignet sich während des Einsatzes für Zentrale, Einsatzleitung oder Nachbarwehr und bleibt auch nach dem Abschluss gültig.',
             '**Trupps · bedienen** teilt ausschliesslich die Trupps dieses Einsatzes zur Bedienung auf einem separaten Gerät. Die Funktion ist bei den Trupps unter **Trupps teilen** erreichbar. Alle dort erfassten Angaben erscheinen im Rapport; der Link gilt bis zum Einsatzabschluss.',
