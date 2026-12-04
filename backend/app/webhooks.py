@@ -134,22 +134,25 @@ async def _deliver(url: str, payload: dict) -> None:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 r = await client.post(url, json=payload)
             if r.status_code < 300:
-                await _record(url, payload, ok=True, error=None)
-                return
+                break
             failure = f"HTTP {r.status_code}"
             logger.warning("Incident webhook %s answered %s", host, r.status_code)
         except Exception as e:  # noqa: BLE001 — fail-open, keep retrying
             failure = type(e).__name__
             logger.warning("Incident webhook %s failed: %s", host, failure)
-    logger.error("Incident webhook %s gave up after %d attempts (%s)", host, len(RETRY_DELAYS_S), failure)
-    await _record(url, payload, ok=False, error=failure)
+    else:
+        logger.error("Incident webhook %s gave up after %d attempts (%s)", host, len(RETRY_DELAYS_S), failure)
+        await _record(url, payload, ok=False, error=failure)
+        return
+    # Outside the retry loop: whatever recording does, a delivered POST is never sent again.
+    await _record(url, payload, ok=True, error=None)
 
 
 async def _record(url: str, payload: dict, *, ok: bool, error: str | None) -> None:
     """Store one ended delivery's result for the System card. Never raises: the delivery it
     reports on is already over, and a status row is worth less than the alarm."""
-    name = receiver_state_name(url)
     try:
+        name = receiver_state_name(url)
         async with (
             asyncio.timeout(RECORD_DEADLINE_S),
             _record_locks.setdefault(name, asyncio.Lock()),

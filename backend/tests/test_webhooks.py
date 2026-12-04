@@ -393,3 +393,15 @@ async def test_two_deliveries_ending_together_leave_one_whole_result(monkeypatch
         ("alarm.attached", None),
         ("incident.created", "HTTP 503"),
     }
+
+
+async def test_a_delivered_post_is_not_sent_again_when_recording_breaks(patch_httpx_client, monkeypatch):
+    calls = []
+
+    def broken_name(url):
+        raise UnicodeEncodeError("utf-8", "x", 0, 1, "surrogate")
+
+    monkeypatch.setattr(webhooks, "receiver_state_name", broken_name)
+    patch_httpx_client(lambda request: calls.append(request) or httpx.Response(200))
+    await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
+    assert len(calls) == 1
