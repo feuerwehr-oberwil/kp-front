@@ -2,16 +2,16 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prewarmPlans } from '../lib/pdfRaster'
-import { loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
+import { loadAudioPlayerSheet, loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
 import { useWarmUps } from './useWarmUps'
 
 vi.mock('./lazySurfaces', () => ({
-  loadWhiteboard: vi.fn(), loadReportPreflight: vi.fn(), loadReplayBar: vi.fn(),
+  loadWhiteboard: vi.fn(), loadReportPreflight: vi.fn(), loadReplayBar: vi.fn(), loadAudioPlayerSheet: vi.fn(),
 }))
 vi.mock('../lib/pdfRaster', () => ({ prewarmPlans: vi.fn() }))
 
 const plans = [{ id: 'p1', imageUrl: '/plans/p1.png' }]
-const loaders = [loadWhiteboard, loadReportPreflight, loadReplayBar]
+const loaders = [loadWhiteboard, loadReportPreflight, loadReplayBar, loadAudioPlayerSheet]
 const started = () => [...loaders, prewarmPlans].reduce((n, f) => n + vi.mocked(f).mock.calls.length, 0)
 
 // WebKit's shape: no requestIdleCallback, so whenIdle is a plain 600 ms timer
