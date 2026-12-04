@@ -20,7 +20,7 @@ import type { ClosedReceipt } from '../components/ClosedReceiptMeldung'
 import { closedMetaFor, closedNoticeAt, onIncidentClosed, onIncidentReopened, reopenedMetaFor, reportIncidentClosed, reportIncidentReopened, type IncidentClosedSignal, type IncidentReopenedSignal } from './incidentClosed'
 import { serverNow, serverNowIso } from './serverClock'
 import { ApiError, isUnverifiable } from './api'
-import { getIncident, isIncidentRunning, patchIncident, reactivateIncident, type IncidentMeta, type Workspace, type WorkspaceSync } from './incidents'
+import { getIncidentMeta, isIncidentRunning, patchIncident, reactivateIncident, type IncidentMeta, type Workspace, type WorkspaceSync } from './incidents'
 import { getWorkspace } from './api/workspace'
 import { sanitizeWorkspace } from './workspace'
 import { truppStillDeployed } from './atemschutz'
@@ -103,12 +103,13 @@ export function useIncidentLifecycle({ activeMeta, incidents, setActiveMeta, set
   // IncidentWorkspace turns every writer off and says so (its IncidentClosedMeldung) — no
   // remount, so the operator keeps the surface they were on, and NEVER a jump into another
   // Einsatz. «Zurück» from here goes to «Alle Einsätze», not into whatever was open before.
-  // The server's own meta is asked for first; a signal the SERVER sent (poll header, refusal)
-  // stands on its own if that read fails, the list's mere absence does not.
+  // The server's own meta (without the workspace blob) is asked for first; a signal the SERVER
+  // sent (poll header, refusal) stands on its own if that read fails, the list's mere absence
+  // does not.
   useEffect(() => {
     const handle = async (sig: IncidentClosedSignal) => {
       if (!closedMetaFor(activeMetaRef.current, { ...sig, source: 'poll' }, null, closingLocallyRef.current)) return
-      const fresh = (await getIncident(sig.incidentId).catch(() => null)) as IncidentMeta | null
+      const fresh = await getIncidentMeta(sig.incidentId).catch(() => null)
       // re-read after the await: a switch, a local close or an earlier signal may have settled it
       const meta = closedMetaFor(activeMetaRef.current, sig, fresh, closingLocallyRef.current)
       if (!meta) return
@@ -128,7 +129,7 @@ export function useIncidentLifecycle({ activeMeta, incidents, setActiveMeta, set
   useEffect(() => {
     const handle = async (sig: IncidentReopenedSignal) => {
       if (!reopenedMetaFor(activeMetaRef.current, { ...sig, source: 'poll' }, null, reopeningLocallyRef.current)) return
-      const fresh = (await getIncident(sig.incidentId).catch(() => null)) as IncidentMeta | null
+      const fresh = await getIncidentMeta(sig.incidentId).catch(() => null)
       // re-read after the await: a switch, a local reopen or an earlier signal may have settled it
       const meta = reopenedMetaFor(activeMetaRef.current, sig, fresh, reopeningLocallyRef.current)
       if (!meta) return
