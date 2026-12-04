@@ -38,7 +38,7 @@ export type UebenTry = { onClick: () => void } | { href: string }
 const SPEEDS = [1, 1.25, 1.5, 2, 3] as const
 type Speed = (typeof SPEEDS)[number]
 
-export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
+export function UebenPlayer({ base, start, tryIt, onClose, brand, heading }: {
   /** the clips' folder (appConfig.ueben.clipsUrl) */
   base: string
   /** the clip to open on (a help link); absent = where this device left off */
@@ -49,6 +49,8 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
   onClose?: () => void
   /** before the head's title – the site's way home */
   brand?: ReactNode
+  /** the head's title; the site says «Lernen» (owner, 04.12.2026), the app its menu word */
+  heading?: string
 }) {
   const C = appConfig.copy.ueben.player
   // one column on a phone, and on a tablet held upright – beside the list its video was half wide
@@ -85,7 +87,7 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand }: {
   const head = (
     <div className={s.head}>
       {brand}
-      <h2 className={s.headTitle}>{appConfig.copy.ueben.menu}</h2>
+      <h2 className={s.headTitle}>{heading ?? appConfig.copy.ueben.menu}</h2>
       <span className={s.grow} />
       {tryButton('secondary')}
       {onClose && <button type="button" className="ip-x" onClick={onClose} aria-label={C.close}><Icon id="close" /></button>}

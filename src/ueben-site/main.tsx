@@ -1,6 +1,6 @@
-// «Üben» on the website: the app's clip player (components/ueben/UebenPlayer) as a page of its own,
-// built by `pnpm build:ueben-site` (vite.ueben-site.config.ts) into site/ueben/, which GitHub Pages
-// serves as kp-front.ch/ueben/. German only for now; the other languages link here.
+// «Lernen» on the website: the app's clip player (components/ueben/UebenPlayer) as a page of its own,
+// built by `pnpm build:ueben-site` (vite.ueben-site.config.ts) and served at the root of the
+// Cloudflare Pages project kp-ueben (lernen.kp-front.ch, alias kp-ueben.pages.dev). German only for now.
 // «Selbst ausprobieren» opens the public demo's practice Einsatz (lib/practice · `?ueben=1`).
 //
 // VITE_UEBEN_APPS="front,rueck" builds the review page instead: one button per app in the head
@@ -25,8 +25,9 @@ type App = keyof typeof APPS
 const isApp = (a: string): a is App => a in APPS
 
 const shown: App[] = String(import.meta.env.VITE_UEBEN_APPS ?? 'front').split(',').filter(isApp)
-// clipsUrl is front's folder; another app's is its sibling (kp-ueben.pages.dev/<app>)
-const folder = (app: App) => new URL(`../${app}`, `${appConfig.ueben.clipsUrl}/`).href
+// clipsUrl is front's folder; another app's is its sibling (<site>/<app>). A relative clipsUrl
+// (`/front`) resolves against the page, so one build serves lernen.kp-front.ch and kp-ueben.pages.dev.
+const folder = (app: App) => new URL(`../${app}`, new URL(`${appConfig.ueben.clipsUrl}/`, location.href)).href
 
 // the landing's theme (site/theme.js: a stored choice, else the OS) in the app's words
 let choice: string | null = null
@@ -57,7 +58,7 @@ function Page() {
       ))
     : <a className="ip-btn quiet" href="../">{appConfig.copy.ueben.player.brand}</a>
   return (
-    <UebenPlayer key={app} base={folder(app)} start={app === first ? clip : undefined} tryIt={{ href: APPS[app].tryIt }} brand={brand} />
+    <UebenPlayer key={app} base={folder(app)} start={app === first ? clip : undefined} tryIt={{ href: APPS[app].tryIt }} brand={brand} heading="Lernen" />
   )
 }
 
