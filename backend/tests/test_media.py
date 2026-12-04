@@ -537,6 +537,53 @@ async def test_a_stored_picture_over_the_limit_gets_no_thumbnail(client, editor,
     assert not storage_mod.exists(media_mod._thumb_key(key))
 
 
+@pytest.mark.parametrize(
+    ("fmt", "size", "orientation", "edge"),
+    [
+        ("JPEG", (2200, 1467), 1, 320),  # the app's own upload size
+        ("JPEG", (2200, 1467), 6, 320),
+        ("PNG", (640, 425), 6, 320),
+        ("WEBP", (640, 425), 6, 320),
+        ("JPEG", (3019, 4032), 1, 1400),  # the Objektbesuch report's edge
+        ("JPEG", (3019, 4032), 6, 1400),
+    ],
+)
+def test_the_thumbnail_has_mains_size_to_the_pixel(fmt, size, orientation, edge):
+    """main turned the full picture, then `thumbnail()` rounded the UPRIGHT size; a draft first
+    must not move that rounding by a pixel (hard rule)."""
+    im = Image.new("RGB", size, (30, 60, 200))
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    buf = io.BytesIO()
+    im.save(buf, fmt, exif=exif)
+    data = buf.getvalue()
+    with Image.open(io.BytesIO(data)) as opened:
+        on_main = ImageOps.exif_transpose(opened) or opened
+        on_main.thumbnail((edge, edge))
+        assert image_safety.upright_thumbnail(data, edge).size == on_main.size
+
+
+async def test_a_render_that_does_not_finish_in_time_answers_503(client, editor, monkeypatch):
+    """A stalled render keeps its slot; the request does not wait for it without bound."""
+    import threading
+
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    r = await client.post(f"/api/incidents/{inc}/media", files=_photo(data=_real_jpeg()), data={"kind": "photo"})
+    release = threading.Event()
+
+    def stalled(source: str, dest: str) -> None:
+        release.wait(5)
+
+    monkeypatch.setattr(media_mod, "_render_thumb", stalled)
+    monkeypatch.setattr(media_mod, "_THUMB_WAIT_S", 0.2)
+    try:
+        assert (await client.get(f"/api/media/{r.json()['id']}/thumb")).status_code == 503
+    finally:
+        release.set()
+        await asyncio.gather(*media_mod._thumb_jobs.values())  # hand the slot back before the loop ends
+
+
 async def test_parallel_thumbnail_requests_render_once(client, editor, monkeypatch):
     """Ten devices opening the Verlauf at the same moment start ONE decode of a picture."""
     await _login(client, editor)

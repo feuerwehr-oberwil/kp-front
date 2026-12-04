@@ -373,9 +373,15 @@ async def get_media(
 # read, gets a 404 – the chip then shows no picture – and NEVER the original, which is exactly the
 # full decode on a phone this route exists to prevent. Renders are single-flight per picture (ten
 # devices opening the Verlauf at once start one decode) and at most `_THUMB_RENDERS` at a time.
+# A request waits at most `_THUMB_WAIT_S` for its render, then answers 503: a stalled render keeps
+# its slot, never the request (and never the pool connection – released before the wait).
+# `ensure_thumbnail` is the one entry point; the Objektbesuch photo route uses it too.
 THUMB_EDGE = 320
 _THUMB_QUALITY = 78
 _THUMB_RENDERS = 2
+#: ~15× the slowest render measured (a 64 MP RGBA PNG: 1 s), so a few renders queued ahead still
+#: finish; well under a proxy's timeout, and short enough that a chip does not hang on a phone.
+_THUMB_WAIT_S = 15.0
 _thumb_gate = asyncio.Semaphore(_THUMB_RENDERS)
 _thumb_jobs: dict[str, asyncio.Future[None]] = {}
 
@@ -411,6 +417,27 @@ async def _ensure_thumb(source_path: str, dest_key: str) -> None:
     await asyncio.shield(job)
 
 
+async def ensure_thumbnail(db: AsyncSession, source_path: str, dest_key: str, label: str) -> None:
+    """Make sure the thumbnail at `dest_key` exists, or answer for the route: 404 «Kein
+    Vorschaubild» when the picture cannot be thumbnailed (over the pixel limit, undecodable),
+    503 when the render did not finish within `_THUMB_WAIT_S`. Never the original. Ends the
+    route's transaction first, so a queued request holds no pool connection. `label` names the
+    picture in the log."""
+    if storage.exists(dest_key):
+        return
+    await db.commit()
+    try:
+        await asyncio.wait_for(_ensure_thumb(source_path, dest_key), _THUMB_WAIT_S)
+    except TimeoutError:
+        logger.warning("thumbnail for %s still rendering after %s s", label, _THUMB_WAIT_S)
+        raise HTTPException(status_code=503, detail="Vorschaubild noch nicht bereit") from None
+    except Exception:
+        # too many pixels (image_safety.TooManyPixelsError) or a file Pillow cannot decode,
+        # which surfaces as OSError, ValueError, SyntaxError, EOFError, struct.error …
+        logger.warning("thumbnail failed for %s — no thumbnail", label, exc_info=True)
+        raise HTTPException(status_code=404, detail="Kein Vorschaubild") from None
+
+
 @router.get("/media/{media_id}/thumb")
 async def get_media_thumb(
     media_id: uuid.UUID,
@@ -420,23 +447,14 @@ async def get_media_thumb(
 ) -> FileResponse:
     """A small JPEG for list chips and map markers. Photos only — everything else is a 404, so a
     caller can never make this route decode an arbitrary stored blob. A photo that cannot be
-    thumbnailed is a 404 too («Kein Vorschaubild»), never the original."""
+    thumbnailed is a 404 too («Kein Vorschaubild»), never the original; a render that takes too
+    long is a 503 (`ensure_thumbnail`)."""
     media = (await db.execute(select(Media).where(Media.id == media_id))).scalar_one_or_none()
     if media is None or media.kind != "photo" or not storage.exists(media.storage_key):
         raise HTTPException(status_code=404, detail="Medium nicht gefunden")
     _deny_media_outside_link_scope(request, media)
     key = _thumb_key(media.storage_key)
-    if not storage.exists(key):
-        # End the transaction first: a render can queue behind `_THUMB_RENDERS` others, and a
-        # waiting request must not hold one of the pool's connections for it.
-        await db.commit()
-        try:
-            await _ensure_thumb(storage.local_path(media.storage_key), key)
-        except Exception:
-            # too many pixels (image_safety.TooManyPixelsError) or a file Pillow cannot decode,
-            # which surfaces as OSError, ValueError, SyntaxError, EOFError, struct.error …
-            logger.warning("thumbnail failed for media %s — no thumbnail", media_id, exc_info=True)
-            raise HTTPException(status_code=404, detail="Kein Vorschaubild") from None
+    await ensure_thumbnail(db, storage.local_path(media.storage_key), key, f"media {media_id}")
     return FileResponse(storage.local_path(key), media_type="image/jpeg")
 
 

@@ -33,10 +33,12 @@ this server rendered itself.
 
 import contextlib
 import io
+import math
 import mmap
+from collections.abc import Callable
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image
 
 MAX_JPEG_PIXELS = 16384 * 16384
 MAX_PIXELS = 64_000_000
@@ -161,13 +163,41 @@ def header(data: bytes) -> tuple[str, int, int] | None:
         return None
 
 
+#: EXIF orientation → the turn that makes the picture upright (what `ImageOps.exif_transpose` does).
+_TURN = {
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_270,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_90,
+}
+
+
+def _fit(width: int, height: int, edge: int) -> tuple[int, int] | None:
+    """The size `Image.thumbnail((edge, edge))` gives a `width` × `height` picture – its own
+    rounding, copied from Pillow 13 – or None when the picture already fits."""
+
+    def round_aspect(number: float, key: Callable[[int], float]) -> int:
+        return max(min(math.floor(number), math.ceil(number), key=key), 1)
+
+    if edge >= width and edge >= height:
+        return None
+    aspect = width / height
+    if aspect <= 1:  # Pillow: provided_x / provided_y >= aspect, with a square box
+        return round_aspect(edge * aspect, key=lambda n: abs(aspect - n / edge)), edge
+    return edge, round_aspect(edge / aspect, key=lambda n: 0 if n == 0 else abs(aspect - edge / n))
+
+
 def upright_thumbnail(source: str | bytes, edge: int) -> Image.Image:
-    """The picture at most `edge` px on its long side, turned by its EXIF orientation.
+    """The picture at most `edge` px on its long side, turned by its EXIF orientation – the same
+    size as `exif_transpose` then `thumbnail((edge, edge))` gives, without decoding a JPEG in full
+    or copying the full raster to turn it.
 
     Raises `TooManyPixelsError` (a `ValueError`) above the limit for its format, and whatever Pillow
-    raises for a file it cannot decode (`OSError`, `ValueError`, `SyntaxError`, `EOFError`). The box
-    is square, so scaling before turning gives the same size as turning first. A stored file is
-    mapped, not read: only its header pages are touched before the decode."""
+    raises for a file it cannot decode (`OSError`, `ValueError`, `SyntaxError`, `EOFError`). A
+    stored file is mapped, not read: only its header pages are touched before the decode."""
     with contextlib.ExitStack() as stack:
         if isinstance(source, bytes):
             raw: bytes | mmap.mmap = source
@@ -179,15 +209,27 @@ def upright_thumbnail(source: str | bytes, edge: int) -> Image.Image:
             _precheck(raw)
             opened = stack.enter_context(Image.open(fh, formats=OPEN_FORMATS))
         _check(opened, raw)
-        opened.getexif()  # read the orientation before the scale replaces the decoder
+        turn = _TURN.get(opened.getexif().get(0x0112, 1))
         width, height = opened.size
-        scale = min(1.0, edge / max(width, height))
-        # The draft target is the size the picture scales to, rounded DOWN – Pillow picks the factor
-        # by floor division, so 8191 px for a 4096 px target would otherwise decode at full size. A
-        # JPEG then decodes at the smallest of 1/2 … 1/8 that still covers it (thumbnail()'s own
-        # draft asks for twice the box).
-        opened.draft(None, (max(1, int(width * scale)), max(1, int(height * scale))))
-        if opened.size[0] * opened.size[1] > MAX_PIXELS:
-            raise TooManyPixelsError(f"{width} × {height} px still decodes to {opened.size}")
-        opened.thumbnail((edge, edge))
-        return ImageOps.exif_transpose(opened) or opened.copy()
+        sideways = turn in (
+            Image.Transpose.TRANSPOSE,
+            Image.Transpose.ROTATE_270,
+            Image.Transpose.TRANSVERSE,
+            Image.Transpose.ROTATE_90,
+        )
+        # main's rounding is that of the UPRIGHT picture; scaled in the stored orientation, then turned
+        upright = _fit(height, width, edge) if sideways else _fit(width, height, edge)
+        if upright is None:
+            im = opened.copy()
+        else:
+            target = (upright[1], upright[0]) if sideways else upright
+            scale = edge / max(width, height)
+            # The draft target is rounded DOWN – Pillow picks the factor by floor division, so 8191 px
+            # for a 4096 px target would otherwise decode at full size. A JPEG decodes at the smallest
+            # of 1/2 … 1/8 that still covers it; the box crops the draft's rounding back out.
+            drafted = opened.draft(None, (max(1, int(width * scale)), max(1, int(height * scale))))
+            if opened.size[0] * opened.size[1] > MAX_PIXELS:
+                raise TooManyPixelsError(f"{width} × {height} px still decodes to {opened.size}")
+            box = drafted[1] if drafted else None
+            im = opened.resize(target, Image.Resampling.BICUBIC, box=box, reducing_gap=2.0)
+        return im.transpose(turn) if turn is not None else im

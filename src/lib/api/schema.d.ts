@@ -1115,7 +1115,9 @@ export interface paths {
         /**
          * Get Media Thumb
          * @description A small JPEG for list chips and map markers. Photos only — everything else is a 404, so a
-         *     caller can never make this route decode an arbitrary stored blob.
+         *     caller can never make this route decode an arbitrary stored blob. A photo that cannot be
+         *     thumbnailed is a 404 too («Kein Vorschaubild»), never the original; a render that takes too
+         *     long is a 503 (`ensure_thumbnail`).
          */
         get: operations["get_media_thumb_api_media__media_id__thumb_get"];
         put?: never;
@@ -1743,7 +1745,7 @@ export interface paths {
          *
          *     PHOTOS ONLY, and only for an incident this token may reach — the poster records paperwork,
          *     and a Beilage is paperwork. Everything else about the upload is the editor route's rules
-         *     (`api/media`): the same content-type allowlist, the same size cap, the same storage. No
+         *     (`api/media`): the same content-type allowlist, the same size and pixel caps, the same storage. No
          *     `kind` parameter, because there is exactly one kind the poster may add: audio would be a
          *     recording of people, which is not what the clipboard by the door is for.
          *

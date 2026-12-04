@@ -3654,7 +3654,7 @@
           "media"
         ],
         "summary": "Get Media Thumb",
-        "description": "A small JPEG for list chips and map markers. Photos only — everything else is a 404, so a\ncaller can never make this route decode an arbitrary stored blob.",
+        "description": "A small JPEG for list chips and map markers. Photos only — everything else is a 404, so a\ncaller can never make this route decode an arbitrary stored blob. A photo that cannot be\nthumbnailed is a 404 too («Kein Vorschaubild»), never the original; a render that takes too\nlong is a 503 (`ensure_thumbnail`).",
         "operationId": "get_media_thumb_api_media__media_id__thumb_get",
         "parameters": [
           {
@@ -5595,7 +5595,7 @@
           "capture"
         ],
         "summary": "Capture Upload Media",
-        "description": "Upload one Rapport-Beilage (photo) from the poster.\n\nPHOTOS ONLY, and only for an incident this token may reach — the poster records paperwork,\nand a Beilage is paperwork. Everything else about the upload is the editor route's rules\n(`api/media`): the same content-type allowlist, the same size cap, the same storage. No\n`kind` parameter, because there is exactly one kind the poster may add: audio would be a\nrecording of people, which is not what the clipboard by the door is for.\n\nThe returned URL is what the caller writes into `attachments` on the workspace.",
+        "description": "Upload one Rapport-Beilage (photo) from the poster.\n\nPHOTOS ONLY, and only for an incident this token may reach — the poster records paperwork,\nand a Beilage is paperwork. Everything else about the upload is the editor route's rules\n(`api/media`): the same content-type allowlist, the same size and pixel caps, the same storage. No\n`kind` parameter, because there is exactly one kind the poster may add: audio would be a\nrecording of people, which is not what the clipboard by the door is for.\n\nThe returned URL is what the caller writes into `attachments` on the workspace.",
         "operationId": "capture_upload_media_api_capture_incidents__incident_id__media_post",
         "parameters": [
           {
