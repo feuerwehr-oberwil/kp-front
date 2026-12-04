@@ -115,7 +115,8 @@ export async function disablePush(): Promise<void> {
  *  registers a NEW endpoint instead of re-posting the one being dropped, and a DELETE that is
  *  refused (the logout landed first) or not reached (offline) leaves only a row whose endpoint is
  *  dead – the sender prunes it at the next alarm (push · `_send_one` answers 404/410 as «gone»).
- *  Unlike `disablePush` no opt-out: the next sign-in's App mount registers again. */
+ *  Unlike `disablePush` no opt-out: the next sign-in's App mount registers again – and until one
+ *  succeeds, the readiness record says this device is not registered. */
 export async function forgetPushRegistration(timeoutMs: number): Promise<void> {
   attempted = false
   try {
@@ -125,6 +126,10 @@ export async function forgetPushRegistration(timeoutMs: number): Promise<void> {
     if (!sub || !json?.endpoint || !json.keys?.p256dh || !json.keys?.auth) return
     const body = JSON.stringify({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } })
     await sub.unsubscribe()
+    // The next sign-in's App mount has to SUBSCRIBE anew, without a user gesture, and a browser may
+    // refuse that. Undated, the «Alarm-Abo» row turns red with its fix (a tap) instead of
+    // staying green over a device that gets no alarm (alarmReadiness · readinessRows).
+    patchReadinessStore({ subscribedAt: null })
     // ⚠️ A bare fetch, not the api client: its 401 → refresh would rotate the cookies behind the
     // logout, and a fresh access cookie would outlive the sign-out.
     await fetch('/api/push/subscriptions', {

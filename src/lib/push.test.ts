@@ -70,6 +70,26 @@ describe('forgetPushRegistration', () => {
     expect(apiPost).toHaveBeenCalledWith('/api/push/subscriptions', SUB)
   })
 
+  it('marks the device unregistered until a new registration actually succeeds', async () => {
+    const { pushManager } = browserWithSubscription()
+    vi.mocked(apiGet).mockResolvedValue({ key: 'AAAA', enabled: true })
+    vi.mocked(apiPost).mockResolvedValue({ ok: true })
+    await ensurePushSubscription(true)
+    expect(readReadinessStore().subscribedAt).not.toBeNull()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
+
+    await forgetPushRegistration(3_000)
+    expect(readReadinessStore().subscribedAt).toBeNull() // «Alarm-Abo» red, with its fix
+
+    // the next sign-in subscribes without a user gesture – a browser may refuse that
+    pushManager.subscribe.mockRejectedValueOnce(new DOMException('not allowed', 'NotAllowedError'))
+    expect(await ensurePushSubscription(true)).toBe(false)
+    expect(readReadinessStore().subscribedAt).toBeNull() // never silently green
+
+    expect(await ensurePushSubscription(true)).toBe(true) // the row's fix, a tap
+    expect(readReadinessStore().subscribedAt).not.toBeNull()
+  })
+
   it('unsubscribes the browser even when the DELETE does not get through, and never rejects', async () => {
     const { unsubscribe } = browserWithSubscription()
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
