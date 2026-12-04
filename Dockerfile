@@ -86,7 +86,8 @@ RUN uv sync --locked --no-dev --no-install-project --extra georef
 COPY --chown=app:app backend/ /app/backend/
 RUN uv sync --locked --no-dev --extra georef
 
-# SPA build + public assets (plans, leitungskataster, symbols seed source).
+# The SPA build, plus public/: the repo-path fallback for the tactical-symbol pack the server-side
+# Kroki renderer reads (app/kroki.py · default_pack_path).
 COPY --from=frontend --chown=app:app /app/dist /app/dist
 COPY --chown=app:app public /app/public
 # Synthetic demo dataset (Musterdorf) — small (~276K). Needed in-image so the demo deployment's
@@ -116,5 +117,4 @@ ENV GIT_SHA=${GIT_SHA:-$RAILWAY_GIT_COMMIT_SHA} \
     BUILD_TIME=${BUILD_TIME}
 ENV GIT_SHA=${RUNTIME_GIT_SHA:-$GIT_SHA}
 
-USER app
 CMD ["/app/backend/start.sh"]
