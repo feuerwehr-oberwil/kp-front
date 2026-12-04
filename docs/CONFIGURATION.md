@@ -169,6 +169,7 @@ for this?"; the German names are the pages in the left-hand `/admin` nav.
 |---------|---------|-------|
 | `identity.*` (`appName`, `shortName`, `locale`, `accentColor`, `helpIntro`, `kommandant`) | ✅ | Station › **Station & Karte** |
 | `identity.assets` | ✅ | the branding uploads – **not** part of this document (see the ⚠️ below and §3a) |
+| `identity.clipsUrl` | ❌ | config-as-code only (`admin_config`); the Lern-Clips site the help sections and the menu row «Videoanleitungen» link to – unset = `https://lernen.kp-front.ch`, `"off"` = no clip links at all (`src/lib/lernen.ts`) |
 | `map.defaultView`, `map.geocoder.*` | ✅ | Station › **Station & Karte** |
 | `map.offlineRadiusM` | ✅ | Station › **Station & Karte** › «Offline-Umkreis (m)» – the box (half-width) every device caches around an Einsatz and crops the Leitungskataster to; 500–3000, unset = 1200 m. A device slider until 13.11.2026 |
 | `map.buildingRegister` | ❌ | config-as-code only (`admin_config`); unset = on in CH ([`building-card.md`](building-card.md)) |
@@ -294,9 +295,15 @@ both now have browser pages – §9e and §9f.
     },
     "helpIntro": "… ist die digitale Lage- und Einsatzführung der Feuerwehr Musterdorf …",
     "kommandant": "Maj Hans Muster",            // pre-fills the Kommandant signature line on the Einsatzrapport
-    "demoNote": null                            // demo deployments only: a note on the login screen
+    "demoNote": null,                           // demo deployments only: a note on the login screen
                                                 //    (e.g. the shared PIN), shown only while
                                                 //    identity.demoMode is true
+    "clipsUrl": null                            // the Lern-Clips site (narrated videos, German):
+                                                //    a line under each help section with a clip
+                                                //    and the menu row «Videoanleitungen» link to
+                                                //    it. null/unset = https://lernen.kp-front.ch,
+                                                //    "off" (or "") = no clip links anywhere, else
+                                                //    an http(s) URL (anything else → 422)
   },
 
   "map": {

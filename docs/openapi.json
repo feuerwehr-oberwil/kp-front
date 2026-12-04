@@ -19393,6 +19393,17 @@
               }
             ],
             "title": "Demonote"
+          },
+          "clipsUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clipsurl"
           }
         },
         "type": "object",

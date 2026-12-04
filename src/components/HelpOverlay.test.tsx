@@ -11,15 +11,22 @@ vi.mock('../lib/deploymentConfig', () => ({
     defaultFunkkanal: 11, funkkanalMin: 1, funkkanalMax: 99,
     defaultPressureBar: 300, pressureMax: 320, cylinderLiters: 7, estConsumptionLPerMin: 50,
   }),
-  getDeploymentConfig: () => ({}),
+  getDeploymentConfig: () => station.cfg,
 }))
+// the station's config as lib/lernen reads it – `{}` is a station that set nothing
+const station = vi.hoisted(() => ({ cfg: {} as { identity?: { clipsUrl?: string } } }))
 
 import { HelpOverlay } from './HelpOverlay'
+import { HELP_CLIPS } from '../lib/lernen'
+import { helpCopy as de } from '../config/copy/de/help'
+import { helpCopy as en } from '../config/copy/en/help'
+import { helpCopy as fr } from '../config/copy/fr/help'
+import { helpCopy as it_ } from '../config/copy/it/help'
 import { applyLocale, getCopy } from '../config/copy'
 import type { HelpBlock } from '../config/copy/de/help'
 
 // unmount after each test: the scroll-spy's frame must not land after the DOM is torn down
-afterEach(cleanup)
+afterEach(() => { cleanup(); station.cfg = {} })
 
 describe('HelpOverlay states THIS station’s thresholds', () => {
   it('names the amber interval and the Nachfrist that follows it', () => {
@@ -64,6 +71,56 @@ describe('the help search finds what a rare user types', () => {
     ['Unterschriften', 'Rapport & Abschluss'],
   ])('«%s» → %s', (q, section) => {
     expect(hits(q)).toContain(section)
+  })
+})
+
+describe('HelpOverlay · the clip line under a section title (lib/lernen)', () => {
+  const sectionOf = (id: string) => document.getElementById(`help-${id}`) as HTMLElement
+
+  it('links a mapped section to its clip, in a new tab', () => {
+    render(<HelpOverlay onClose={vi.fn()} />)
+    const link = sectionOf('atemschutz').querySelector('h3 + a.help-clip') as HTMLAnchorElement
+    expect(link.href).toBe('https://lernen.kp-front.ch/?app=front&clip=trupps-anmelden')
+    expect(link.target).toBe('_blank')
+    expect(link.rel).toBe('noopener')
+    expect(link.textContent).toBe('Video: Trupp anmelden · 1:33')
+  })
+
+  it('draws no line for a section without a clip', () => {
+    render(<HelpOverlay onClose={vi.fn()} />)
+    expect(sectionOf('verwaltung').querySelector('a')).toBeNull()
+  })
+
+  it('follows the station’s own site', () => {
+    station.cfg = { identity: { clipsUrl: 'https://clips.example.ch/fw/' } }
+    render(<HelpOverlay onClose={vi.fn()} />)
+    expect((sectionOf('plan').querySelector('a.help-clip') as HTMLAnchorElement).href)
+      .toBe('https://clips.example.ch/fw/?app=front&clip=gebaeude-plaene')
+  })
+
+  it('never links another scheme – a cached non-http value falls back to the default site', () => {
+    station.cfg = { identity: { clipsUrl: 'javascript:alert(1)' } }
+    render(<HelpOverlay onClose={vi.fn()} />)
+    expect((sectionOf('plan').querySelector('a.help-clip') as HTMLAnchorElement).href)
+      .toBe('https://lernen.kp-front.ch/?app=front&clip=gebaeude-plaene')
+  })
+
+  it('switched off, the help has no link at all – it renders as before the clips', () => {
+    station.cfg = { identity: { clipsUrl: 'off' } }
+    render(<HelpOverlay onClose={vi.fn()} />)
+    expect(document.querySelector('.help-clip, .help-content a')).toBeNull()
+    // and every section still opens with its title followed straight by its text
+    for (const sec of document.querySelectorAll('.help-sec')) {
+      expect(sec.firstElementChild?.tagName).toBe('H3')
+      expect(sec.children[1]?.tagName).not.toBe('A')
+    }
+  })
+
+  it('maps real help sections only, in every language', () => {
+    for (const [locale, copy] of Object.entries({ de, en, fr, it: it_ })) {
+      const ids = new Set((copy.help?.sections ?? []).map((s) => s?.id))
+      for (const key of Object.keys(HELP_CLIPS)) expect(ids.has(key), `${locale}: ${key}`).toBe(true)
+    }
   })
 })
 

@@ -561,5 +561,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
 
     search: 'Rechercher dans l\'aide …',
     searchHint: 'Essaie un autre mot-clé – la recherche porte sur les titres et le texte.',
+    clip: 'Vidéo (en allemand) :',
+    videos: 'Tutoriels vidéo (en allemand)',
   },
 }

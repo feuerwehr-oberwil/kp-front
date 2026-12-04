@@ -7,7 +7,9 @@
 // What it renders, top to bottom: the «Einsätze» group (the running ones as rows, the alarms
 // waiting to be opened, a hidden «Alarm aktualisiert» – `FoldedRow` –,
 // «Einsatz verlassen», «Alle Einsätze», «Einsatz eröffnen»),
-// the «App» group (Objektbesuche, «Dieses Gerät», Hilfe, Installieren), who is signed in with
+// the «App» group (Objektbesuche, «Dieses Gerät», Hilfe, «Videoanleitungen» – a link to the
+// Lern-Clips site in a new tab, absent when the station switched it off (lib/lernen) –,
+// Installieren), who is signed in with
 // «Abmelden» – or «Anmelden» for a view-link guest without a login –, the build label and a
 // waiting update. Every row is drawn only when its handler is
 // handed in — a door the session cannot go through is not drawn (docs/roles-and-access.md) — and
@@ -28,6 +30,7 @@ import { runningOthers } from '../../lib/switcherLists'
 import { foreignMark } from '../../lib/foreignAlarm'
 import { loadKarteView } from '../../lib/karte/session'
 import { useDeviceName } from '../../lib/deviceName'
+import { clipsBase, clipsHref } from '../../lib/lernen'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 
 export interface AppMenuAlarms {
@@ -120,6 +123,7 @@ export function AppMenuRows({
   const cu = appConfig.copy.update
   const ci = appConfig.copy.intake
   const hasCard = activeId != null
+  const clips = clipsBase()
   // A waiting build, and whether this device may take it in place (iOS wedges — updatePolicy).
   // `onUpdateAvailable` answers at once when a build is already waiting, so subscribing while the
   // menu is open is enough; it also flips the moment a deploy lands with the menu standing open.
@@ -241,6 +245,11 @@ export function AppMenuRows({
       )}
       {onDevice && <button type="button" className="ip-menu-act" onClick={onDevice}><Icon id="gear" /><ActLabel>{appConfig.copy.settings.sheetTitle}</ActLabel></button>}
       <button type="button" className="ip-menu-act" onClick={onHelp}><Icon id="info" /><ActLabel>{appConfig.copy.help.menu}</ActLabel></button>
+      {clips && (
+        <a className="ip-menu-act ip-menu-ext" href={clipsHref(clips)} target="_blank" rel="noopener">
+          <Icon id="play-circle" /><ActLabel>{appConfig.copy.help.videos}</ActLabel><Icon id="external" />
+        </a>
+      )}
       {onInstall && <button type="button" className="ip-menu-act" onClick={onInstall}><Icon id="share-ios" /><ActLabel>{appConfig.copy.install.menu}</ActLabel></button>}
       {/* ONE hairline in this menu, above the identity row (22.09.2026): the small-caps label
           heads «App» on its own, but the row under the actions is not an action — it is who

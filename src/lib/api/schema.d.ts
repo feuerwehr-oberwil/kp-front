@@ -5817,6 +5817,8 @@ export interface components {
             demoMode?: boolean | null;
             /** Demonote */
             demoNote?: string | null;
+            /** Clipsurl */
+            clipsUrl?: string | null;
         };
         /**
          * IncidentArchiveConfig

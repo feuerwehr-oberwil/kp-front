@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from pydantic import (
@@ -1462,6 +1463,23 @@ _ACCENT_HEX = re.compile(r"^#?(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})
 _ACCENT_ERROR = "Akzentfarbe muss ein Hex-Farbwert sein, z. B. #e8392b (leer = Standardfarbe)"
 
 
+def _is_http_url(text: str) -> bool:
+    """An absolute http(s) URL with a host and no whitespace – what `identity.clipsUrl` may hold."""
+    if any(c.isspace() for c in text):
+        return False
+    try:
+        parts = urlsplit(text)
+        _ = parts.port  # raises ValueError on a port the browser would refuse («:video», «:65536»)
+        return parts.scheme.lower() in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        return False
+
+
+_CLIPS_URL_ERROR = (
+    "Videoanleitungen: eine http(s)-Adresse, z. B. https://lernen.kp-front.ch – oder «off» für keine Links"
+)
+
+
 #: `identity.shortName`: the station's short label on the Karte's menu button (owner, review
 #: round 5: «a new short name like "fwo" that others can configure»). The button shares a 44 px
 #: bar with the search on a 390 px phone, so the cap is what fits there beside the mark and the ▾.
@@ -1542,6 +1560,29 @@ class IdentityConfig(BaseModel):
     # mode off also retires the «PIN 000000 für alle» line without anyone having to clear it.
     demoMode: bool | None = None
     demoNote: str | None = None
+    #: The Lern-Clips site the help sections and the menu row «Videoanleitungen» link to
+    #: (src/lib/lernen.ts). Unset → the app's built-in default (https://lernen.kp-front.ch);
+    #: «off» (or «») → no clip links anywhere; anything else must be an http(s) URL.
+    clipsUrl: str | None = None
+
+    @field_validator("clipsUrl", mode="before")
+    @classmethod
+    def _clips_url_or_off(cls, v: Any, info: ValidationInfo) -> str | None:
+        """Trim; «» and «off» are stored as «off» (switched off – NOT unset, which means the
+        default); a URL must be http(s). A STORED value that is neither is served unset, like
+        `accentColor`, so an old row cannot lock a station out of /admin."""
+        if v is None:
+            return None
+        if isinstance(v, str):
+            text = v.strip()
+            if not text or text.lower() == "off":
+                return "off"
+            if _is_http_url(text):
+                return text
+        if (info.context or {}).get("stored"):
+            logger.warning("identity.clipsUrl %r is not an http(s) URL – serving it unset", v)
+            return None
+        raise ValueError(_CLIPS_URL_ERROR)
 
 
 class MapDefaultView(BaseModel):
