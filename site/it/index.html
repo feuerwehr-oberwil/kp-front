@@ -114,7 +114,7 @@
         "Diario d’intervento che viene solo integrato e mai riscritto",
         "Piano turni per interventi lunghi, con vista sulla copertura",
         "Rapporto d’intervento in PDF, precompilato con i dati dell’intervento",
-        "Viaggio nel tempo: riprodurre l’intervento per il debriefing"
+        "Riproduzione: riprodurre l’intervento per il debriefing"
       ],
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser",
@@ -236,7 +236,7 @@
         "height": 937
       },
       "inLanguage": "it-CH",
-      "dateModified": "2026-12-04",
+      "dateModified": "2026-12-05",
       "isPartOf": {
         "@id": "https://kp-front.ch/#website"
       },
@@ -320,7 +320,7 @@
           "name": "KP Front funziona senza connessione a Internet?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Sì. KP Front è in linea di principio utilizzabile offline. Le mappe e gli altri dati necessari vengono salvati localmente. L’app carica da sé le mappe e i piani attorno a un intervento, poco dopo che è stato aperto – e la verifica di prontezza indica prima dell’intervento se i dati necessari sono sul dispositivo. Offline, i dati meteo e gli altri dati esterni legati al tempo corrispondono allo stato dell’ultimo aggiornamento. Più dispositivi possono essere sincronizzati tramite una connessione di rete esistente, se necessario anche all’interno di una propria rete locale senza accesso a Internet. Dopo un’interruzione le modifiche vengono sincronizzate appena la connessione è di nuovo disponibile; quanto è stato registrato nel frattempo viene conservato."
+            "text": "Sì. KP Front è in linea di principio utilizzabile offline. Le mappe e gli altri dati necessari vengono salvati localmente. L’app carica da sé le mappe e i piani attorno a un intervento, poco dopo che è stato aperto – e Impostazioni › Questo dispositivo, la verifica di prontezza, indica prima dell’intervento se i dati necessari sono sul dispositivo. Offline, i dati meteo e gli altri dati esterni legati al tempo corrispondono allo stato dell’ultimo aggiornamento. Più dispositivi possono essere sincronizzati tramite una connessione di rete esistente, se necessario anche all’interno di una propria rete locale senza accesso a Internet. Dopo un’interruzione le modifiche vengono sincronizzate appena la connessione è di nuovo disponibile; quanto è stato registrato nel frattempo viene conservato."
           }
         },
         {
@@ -493,6 +493,7 @@
           <li>Segni convenzionali secondo la CSP – con piano, propagazione e note</li>
           <li>Trasporto d’acqua: pressione lungo la condotta e posizione delle pompe</li>
           <li>Informazioni sull’edificio e misure immediate per l’oggetto</li>
+          <li>Posare una targa di pericolo – la distanza di protezione appare come raggio sulla mappa, giorno o notte secondo il sole sul posto</li>
         </ul>
       </div>
       <div class="chap-img">
@@ -525,6 +526,7 @@
           <li>Tempo dal contatto e pressione stimata per ogni squadra</li>
           <li>Emergenza protezione respiratoria subito in cima, su tutti i dispositivi</li>
           <li>Squadre con o senza protezione respiratoria, con il loro compito</li>
+          <li>Link APR: chi sorveglia scansiona un codice QR e gestisce la sorveglianza APR sul proprio telefono – senza account</li>
         </ul>
       </div>
       <div class="chap-img">
@@ -598,11 +600,12 @@
       <div class="chap-txt">
         <p class="chap-was">Rapporto il giorno dopo</p>
         <h2>Il rapporto al rientro.</h2>
-        <p>Situazione, personale, materiale e diario confluiscono direttamente nel rapporto: controllare, completare, stampare come PDF. Per il debriefing il viaggio nel tempo riproduce tutta la notte.</p>
+        <p>Situazione, personale, materiale e diario confluiscono direttamente nel rapporto: controllare, completare, stampare come PDF. Per il debriefing la riproduzione – il viaggio nel tempo attraverso l’intervento – ripercorre tutta la notte.</p>
         <ul class="checks">
           <li>Rapporto d’intervento come PDF pronto</li>
-          <li>Il controllo finale mostra cosa manca ancora</li>
-          <li>Viaggio nel tempo: l’intervento minuto per minuto</li>
+          <li>Controlli – la verifica prima della chiusura: mostrano cosa è ancora aperto</li>
+          <li>Riproduzione: l’intervento minuto per minuto</li>
+          <li>Interfaccia statistica: solo interventi veri, senza allarmi di prova ed esercitazioni – per la statistica annuale e il confronto con WinFAP</li>
         </ul>
       </div>
       <div class="chap-img">
@@ -632,7 +635,7 @@
     <div class="sec-head">
       <p class="eyebrow">Funzionamento</p>
       <h2>I vostri dati restano vostri.</h2>
-      <p>KP Front è open source. Ogni corpo gestisce la propria installazione – non c’è un server centrale, e niente ci viene inviato automaticamente.</p>
+      <p>KP Front è open source. Ogni corpo gestisce la propria installazione – non c’è un server centrale, e niente ci viene inviato automaticamente. L’app parla tedesco, francese, italiano e inglese.</p>
     </div>
     <div class="own">
       <div class="own-card">
@@ -689,7 +692,7 @@
           <summary><span>Personale &amp; mezzi<span class="peek">Sorveglianza protezione respiratoria · presenze · piano turni · condivisione posizione · materiale</span></span></summary>
           <ul class="flist">
             <li><strong>Sorveglianza della protezione respiratoria</strong>: pressione, pressione stimata, tempo dall’ultimo contatto, allarmi</li>
-            <li><strong>Emergenza protezione respiratoria</strong>: una squadra in difficoltà appare subito in rosso, in cima, su tutti i dispositivi – con cronometro d’emergenza e squadra di sicurezza</li>
+            <li><strong>Emergenza protezione respiratoria</strong>: una squadra in difficoltà appare subito in rosso, in cima, su tutti i dispositivi – con il cronometro «dall’emergenza» e squadra di sicurezza</li>
             <li><strong>Squadre con o senza protezione respiratoria</strong>: personale, incarico e caposquadra – sulla carta, sul piano e nei piani sovrapposti, con il proprio colore di squadra, lo stesso ovunque</li>
             <li>Presenze con orari di arrivo e gradi</li>
             <li>In arrivo: chi ha confermato l’allarme Divera, direttamente sopra le presenze</li>
@@ -706,18 +709,18 @@
           </ul>
         </details>
         <details>
-          <summary><span>Documentazione<span class="peek">Diario · viaggio nel tempo · rapporto in PDF · stampante della caserma</span></span></summary>
+          <summary><span>Documentazione<span class="peek">Diario · riproduzione · rapporto in PDF · stampante della caserma</span></span></summary>
           <ul class="flist">
             <li>Un <strong>diario</strong> che viene solo integrato e mai riscritto</li>
             <li>Note vocali con trascrizione, foto, promemoria</li>
-            <li><strong>Viaggio nel tempo</strong>: riprodurre l’intervento minuto per minuto, con le
+            <li><strong>Riproduzione</strong> – il viaggio nel tempo attraverso l’intervento: riprodurre l’intervento minuto per minuto, con le
             attese saltate – per il debriefing</li>
             <li>Rapporto d’intervento pronto in PDF, con personale, materiale, orari, diario, croquis,
             foto e sorveglianza della protezione respiratoria</li>
             <li>Stampare rapporto e piano orario direttamente sulla <strong>stampante della caserma</strong> <span class="opt">opzionale</span></li>
             <li><strong>Analisi</strong> per il debriefing: cifre chiave e linea del tempo su un foglio a parte, alla fine del rapporto</li>
             <li>Foto come allegati al rapporto</li>
-            <li><strong>Controllo finale</strong>: prima della chiusura, KP Front mostra quali informazioni o chiarimenti mancano ancora nel rapporto</li>
+            <li><strong>Controlli</strong> – il controllo finale: prima della chiusura, KP Front mostra quali informazioni o chiarimenti mancano ancora nel rapporto</li>
             <li>Organizzazioni partner con la loro osservazione nel rapporto</li>
             <li>Scheda di rilevamento via codice QR per tutti quelli che hanno qualcosa da aggiungere</li>
             <li>Orari di allarme e d’intervento dallo svolgimento invece che dalla memoria</li>
@@ -726,7 +729,7 @@
         <details>
           <summary><span>Funzionamento<span class="peek">Offline · più dispositivi · ruoli · allarme · accesso Microsoft</span></span></summary>
           <ul class="flist">
-            <li><strong>Funziona offline</strong> come app installabile – la verifica di prontezza indica prima dell’intervento se i dati necessari sono sul dispositivo</li>
+            <li><strong>Funziona offline</strong> come app installabile – «Impostazioni › Questo dispositivo», la verifica di prontezza, indica prima dell’intervento se i dati necessari sono sul dispositivo</li>
             <li>Più dispositivi collegati lavorano sullo stesso stato – dopo un’interruzione della connessione, le modifiche vengono nuovamente sincronizzate</li>
             <li>Tre ruoli: l’aiuto alla condotta modifica tutto, il capo intervento tiene la documentazione e segue la situazione, gli osservatori leggono soltanto</li>
             <li>Modalità giorno/notte, dimensione dei simboli e grandi superfici di comando per il tablet</li>
@@ -784,7 +787,7 @@
           <summary><span>KP Front funziona senza connessione a Internet?</span></summary>
           <p>Sì. KP Front è in linea di principio utilizzabile offline. Le mappe e gli altri dati necessari vengono
           salvati localmente. L’app carica da sé le mappe e i piani attorno a un intervento, poco dopo che è stato
-          aperto – e la <strong>verifica di prontezza</strong> indica prima dell’intervento se i dati necessari sono
+          aperto – e <strong>Impostazioni › Questo dispositivo</strong>, la verifica di prontezza, indica prima dell’intervento se i dati necessari sono
           sul dispositivo. Offline, i dati meteo e gli altri dati esterni legati al tempo corrispondono allo stato
           dell’ultimo aggiornamento. Più dispositivi possono essere sincronizzati tramite una connessione di rete
           esistente, se necessario anche all’interno di una propria rete locale senza accesso a Internet. Dopo

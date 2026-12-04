@@ -114,7 +114,7 @@
         "Journal d’intervention qui ne fait que s’allonger et ne se réécrit jamais",
         "Plan de relève pour les longues interventions, avec vue de la couverture",
         "Rapport d’intervention en PDF, prérempli à partir des données de l’intervention",
-        "Rejouer : repasser l’intervention pour le débriefing"
+        "Relecture : repasser l’intervention pour le débriefing"
       ],
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser",
@@ -236,7 +236,7 @@
         "height": 937
       },
       "inLanguage": "fr-CH",
-      "dateModified": "2026-12-04",
+      "dateModified": "2026-12-05",
       "isPartOf": {
         "@id": "https://kp-front.ch/#website"
       },
@@ -320,7 +320,7 @@
           "name": "KP Front fonctionne-t-il sans connexion Internet ?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Oui. KP Front est en principe utilisable hors ligne. Les cartes et les autres données nécessaires sont enregistrées localement. L’application charge d’elle-même les cartes et les plans autour d’une intervention, peu après son ouverture – et le contrôle de disponibilité indique avant l’intervention si les données nécessaires sont sur l’appareil. Hors ligne, les données météo et les autres données externes dépendant du temps correspondent à l’état de la dernière mise à jour. Plusieurs appareils peuvent être synchronisés via une connexion réseau existante, au besoin aussi au sein d’un réseau local propre, sans accès à Internet. Après une coupure, les modifications sont synchronisées dès qu’une connexion est de nouveau disponible ; ce qui a été saisi entre-temps est conservé."
+            "text": "Oui. KP Front est en principe utilisable hors ligne. Les cartes et les autres données nécessaires sont enregistrées localement. L’application charge d’elle-même les cartes et les plans autour d’une intervention, peu après son ouverture – et Réglages › Cet appareil, le contrôle de disponibilité, indique avant l’intervention si les données nécessaires sont sur l’appareil. Hors ligne, les données météo et les autres données externes dépendant du temps correspondent à l’état de la dernière mise à jour. Plusieurs appareils peuvent être synchronisés via une connexion réseau existante, au besoin aussi au sein d’un réseau local propre, sans accès à Internet. Après une coupure, les modifications sont synchronisées dès qu’une connexion est de nouveau disponible ; ce qui a été saisi entre-temps est conservé."
           }
         },
         {
@@ -493,6 +493,7 @@
           <li>Signes conventionnels selon la CSSP – avec étage, propagation et notes</li>
           <li>Transport d’eau : pression le long de la conduite et emplacement des pompes</li>
           <li>Infos sur le bâtiment et mesures immédiates pour l’objet</li>
+          <li>Poser une plaque de danger – la distance de protection apparaît en rayon sur la carte, jour ou nuit selon le soleil sur place</li>
         </ul>
       </div>
       <div class="chap-img">
@@ -525,6 +526,7 @@
           <li>Temps depuis le contact et pression estimée pour chaque équipe</li>
           <li>Urgence PR tout en haut, immédiatement, sur tous les appareils</li>
           <li>Équipes avec ou sans appareil respiratoire, avec leur mission</li>
+          <li>Lien ARI : qui surveille scanne un code QR et tient la surveillance ARI sur son propre téléphone – sans compte</li>
         </ul>
       </div>
       <div class="chap-img">
@@ -598,11 +600,12 @@
       <div class="chap-txt">
         <p class="chap-was">Rapport le lendemain</p>
         <h2>Le rapport au retour à la caserne.</h2>
-        <p>Situation, effectif, matériel et journal alimentent directement le rapport : vérifier, compléter, imprimer en PDF. Pour le débriefing, la fonction Rejouer repasse toute la nuit.</p>
+        <p>Situation, effectif, matériel et journal alimentent directement le rapport : vérifier, compléter, imprimer en PDF. Pour le débriefing, la relecture – le voyage dans le temps à travers l’intervention – repasse toute la nuit.</p>
         <ul class="checks">
           <li>Rapport d’intervention en PDF prêt à l’emploi</li>
-          <li>Le contrôle final montre ce qui manque encore</li>
-          <li>Rejouer : l’intervention minute par minute</li>
+          <li>Contrôle – la vérification avant la clôture : montre ce qui reste ouvert</li>
+          <li>Relecture : l’intervention minute par minute</li>
+          <li>Interface statistique : uniquement les vraies interventions, sans alarmes de test ni exercices – pour la statistique annuelle et la comparaison avec WinFAP</li>
         </ul>
       </div>
       <div class="chap-img">
@@ -632,7 +635,7 @@
     <div class="sec-head">
       <p class="eyebrow">Exploitation</p>
       <h2>Vos données restent chez vous.</h2>
-      <p>KP Front est open source. Chaque corps exploite sa propre installation – il n’y a pas de serveur central, et rien ne nous est envoyé automatiquement.</p>
+      <p>KP Front est open source. Chaque corps exploite sa propre installation – il n’y a pas de serveur central, et rien ne nous est envoyé automatiquement. L’application parle allemand, français, italien et anglais.</p>
     </div>
     <div class="own">
       <div class="own-card">
@@ -689,7 +692,7 @@
           <summary><span>Effectif &amp; moyens<span class="peek">Surveillance PR · présences · plan de relève · partage de position · matériel</span></span></summary>
           <ul class="flist">
             <li><strong>Surveillance PR</strong> : pression, pression estimée, temps depuis le dernier contact, alarmes</li>
-            <li><strong>Urgence PR</strong> : une équipe en détresse apparaît aussitôt en rouge, tout en haut, sur tous les appareils – avec chrono d’urgence et équipe de sécurité</li>
+            <li><strong>Urgence PR</strong> : une équipe en détresse apparaît aussitôt en rouge, tout en haut, sur tous les appareils – avec le chrono « depuis l’urgence » et équipe de sécurité</li>
             <li><strong>Équipes avec ou sans protection respiratoire</strong> : effectif, mission et chef d’équipe – sur la carte, sur le plan et dans les étages, avec leur propre couleur, la même partout</li>
             <li>Présences avec heures d’arrivée et grades</li>
             <li>En route : qui a confirmé l’alarme Divera, directement au-dessus des présences</li>
@@ -707,18 +710,18 @@
           </ul>
         </details>
         <details>
-          <summary><span>Documentation<span class="peek">Journal · Rejouer · rapport en PDF · imprimante de la caserne</span></span></summary>
+          <summary><span>Documentation<span class="peek">Journal · Relecture · rapport en PDF · imprimante de la caserne</span></span></summary>
           <ul class="flist">
             <li><strong>Un journal</strong> qui ne fait que s’allonger et ne se réécrit jamais</li>
             <li>Notes vocales avec transcription, photos, rappels</li>
-            <li><strong>Rejouer</strong> : repasser l’intervention minute par minute, attentes sautées –
+            <li><strong>Relecture</strong> – le voyage dans le temps à travers l’intervention : repasser l’intervention minute par minute, attentes sautées –
             pour le débriefing</li>
             <li>Rapport d’intervention prêt au format PDF, avec effectif, matériel, horaires, journal,
             croquis, photos et surveillance PR</li>
             <li>Imprimer le rapport et le plan horaire directement sur l’<strong>imprimante de la caserne</strong> <span class="opt">facultatif</span></li>
             <li><strong>Analyse</strong> pour le débriefing : chiffres clés et ligne du temps sur une feuille à part, à la fin du rapport</li>
             <li>Photos en annexe au rapport</li>
-            <li><strong>Contrôle final</strong> : avant la clôture, KP Front indique quelles informations ou clarifications manquent encore dans le rapport</li>
+            <li><strong>Contrôle</strong> – le contrôle final : avant la clôture, KP Front indique quelles informations ou clarifications manquent encore dans le rapport</li>
             <li>Organisations partenaires avec leur remarque dans le rapport</li>
             <li>Feuille de saisie par code QR, pour tous ceux qui ont quelque chose à apporter</li>
             <li>Heures d’alarme et d’intervention tirées du déroulement, pas de la mémoire</li>
@@ -727,7 +730,7 @@
         <details>
           <summary><span>Exploitation<span class="peek">Hors ligne · plusieurs appareils · rôles · alarme · connexion Microsoft</span></span></summary>
           <ul class="flist">
-            <li><strong>Fonctionne hors ligne</strong> comme application installable – le contrôle de disponibilité indique avant l’intervention si les données nécessaires sont sur l’appareil</li>
+            <li><strong>Fonctionne hors ligne</strong> comme application installable – « Réglages › Cet appareil », le contrôle de disponibilité, indique avant l’intervention si les données nécessaires sont sur l’appareil</li>
             <li>Plusieurs appareils connectés travaillent sur le même état – après une interruption de connexion, les modifications sont à nouveau synchronisées</li>
             <li>Trois rôles : l’aide à la conduite modifie tout, le chef d’intervention tient la documentation et suit la situation, les observateurs lisent seulement</li>
             <li>Mode jour/nuit, taille des symboles, grandes zones tactiles pour la tablette</li>
@@ -793,7 +796,7 @@
           <summary><span>KP Front fonctionne-t-il sans connexion Internet ?</span></summary>
           <p>Oui. KP Front est en principe utilisable hors ligne. Les cartes et les autres données nécessaires sont
           enregistrées localement. L’application charge d’elle-même les cartes et les plans autour d’une intervention,
-          peu après son ouverture – et le <strong>contrôle de disponibilité</strong> indique avant l’intervention si
+          peu après son ouverture – et <strong>Réglages › Cet appareil</strong>, le contrôle de disponibilité, indique avant l’intervention si
           les données nécessaires sont sur l’appareil. Hors ligne, les données météo et les autres données externes
           dépendant du temps correspondent à l’état de la dernière mise à jour. Plusieurs appareils peuvent être
           synchronisés via une connexion réseau existante, au besoin aussi au sein d’un réseau local propre, sans accès

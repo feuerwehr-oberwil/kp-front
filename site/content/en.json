@@ -93,7 +93,8 @@
         "li": [
           "Tactical symbols to FKS conventions – with floor, spread and notes",
           "Water relay: pressure along the hose line and where the pumps go",
-          "Building info and immediate measures for the property"
+          "Building info and immediate measures for the property",
+          "Set a hazard placard – the protective distance shows as a radius on the map, day or night by the sun at the spot"
         ],
         "alt": "Situation map with the fire symbol selected: floor, spread and notes in the detail panel"
       },
@@ -104,7 +105,8 @@
         "li": [
           "Contact clock and estimated pressure per team",
           "SCBA emergency on top at once, on every device",
-          "Teams with or without breathing apparatus, with their task"
+          "Teams with or without breathing apparatus, with their task",
+          "SCBA link: whoever monitors scans a QR code and runs the SCBA monitoring on their own phone – no account"
         ],
         "alt": "Teams on a phone: cylinder pressure and running contact clock per team"
       },
@@ -136,8 +138,9 @@
         "p": "Situation, crew, material and log flow straight into the report: check it, complete it, print it as a PDF. For the debrief, the replay runs the whole night once more.",
         "li": [
           "Incident report as a finished PDF",
-          "The final check shows what is still missing",
-          "Replay: the incident minute by minute"
+          "Checks – the final check: shows what is still open",
+          "Replay: the incident minute by minute",
+          "Statistics feed: real incidents only, without test alarms and exercises – for the yearly statistics and matching with WinFAP"
         ],
         "alt": "Incident report: incident data already filled in, summary and incident commander to complete"
       }
@@ -145,7 +148,7 @@
   },
   "betrieb": {
     "eyebrow": "Running it",
-    "p": "KP Front is open source. Every fire brigade runs its own installation – there is no central server, and nothing is sent to us automatically.",
+    "p": "KP Front is open source. Every fire brigade runs its own installation – there is no central server, and nothing is sent to us automatically. The app speaks German, French, Italian and English.",
     "cards": [
       {
         "h3": "Free",
@@ -197,7 +200,7 @@
         "peek": "SCBA monitoring · attendance · shift plan · location sharing · material",
         "items": [
           "<strong>SCBA monitoring</strong>: pressure, estimated pressure, contact clock, alarms",
-          "<strong>SCBA emergency</strong>: a team in trouble turns red at the top of every device at once – with an emergency clock and the safety team",
+          "<strong>SCBA emergency</strong>: a team in trouble turns red at the top of every device at once – with the emergency clock «since emergency» and the safety team",
           "<strong>Teams with or without breathing apparatus</strong>: crew, assignment and team leader – on the map, on the plan and in the stack of floors, each with its own team colour, the same everywhere",
           "Attendance with arrival times and ranks",
           "On the way: who has confirmed the Divera alert, right above attendance",
@@ -221,7 +224,7 @@
           "Print the report and the shift plan straight to the <strong>station printer</strong> <span class=\"opt\">optional</span>",
           "<strong>Debrief sheet</strong> for the after-action review: key figures and a timeline on a page of its own at the end of the report",
           "Photos as attachments to the report",
-          "<strong>Completion check</strong>: before closing, KP Front shows which information or clarifications are still missing from the report",
+          "<strong>Checks</strong> – the completion check: before closing, KP Front shows which information or clarifications are still missing from the report",
           "Partner organisations with their remarks in the report",
           "A capture sheet by QR code for everyone who has something to contribute",
           "Alert and incident times from what actually happened, not from memory"
@@ -231,7 +234,7 @@
         "h3": "Running it",
         "peek": "Works offline · several devices · roles · alerting · Microsoft sign-in",
         "items": [
-          "<strong>Offline-capable</strong> as an installable app – the readiness check shows before an incident whether the required data is on the device",
+          "<strong>Offline-capable</strong> as an installable app – «Settings › This device», the readiness check, shows before an incident whether the required data is on the device",
           "Several connected devices work on the same state – after a connection interruption, changes are synchronised again",
           "Three roles: command support edits everything, the incident commander keeps the record and reads the situation, viewers read along only",
           "Day/night mode, symbol size, large touch targets for the tablet",
@@ -283,7 +286,7 @@
       },
       {
         "q": "Does KP Front work without an internet connection?",
-        "a": "Yes. KP Front can generally be used offline. Maps and other required data are stored locally. The app\n          loads the maps and plans around an incident by itself, shortly after it is opened – and the\n          <strong>readiness check</strong> shows before an incident whether the required data is on the device.\n          Offline, weather and other time-dependent external data reflect the state of the last update. Several\n          devices can be synchronised over an existing network connection, if needed also within your own local\n          network without internet access. After an interruption, changes are synchronised again as soon as a\n          connection is available; whatever was recorded in the meantime is kept."
+        "a": "Yes. KP Front can generally be used offline. Maps and other required data are stored locally. The app\n          loads the maps and plans around an incident by itself, shortly after it is opened – and\n          <strong>Settings › This device</strong>, the readiness check, shows before an incident whether the required data is on the device.\n          Offline, weather and other time-dependent external data reflect the state of the last update. Several\n          devices can be synchronised over an existing network connection, if needed also within your own local\n          network without internet access. After an interruption, changes are synchronised again as soon as a\n          connection is available; whatever was recorded in the meantime is kept."
       },
       {
         "q": "Can we adapt it to how we work?",

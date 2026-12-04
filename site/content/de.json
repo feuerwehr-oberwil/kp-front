@@ -16,7 +16,7 @@
       "Einsatzjournal (Verlauf), das nur ergänzt und nie umgeschrieben wird",
       "Schichtplanung für lange Einsätze mit Übersicht über die Deckung",
       "Einsatzrapport als PDF, aus den Einsatzdaten vorausgefüllt",
-      "Zeitreise: den Einsatz für die Nachbesprechung nochmals abspielen"
+      "Wiedergabe: den Einsatz für die Nachbesprechung nochmals abspielen"
     ],
     "audience": [
       "Feuerwehren"
@@ -96,7 +96,8 @@
         "li": [
           "Taktische Zeichen nach FKS – mit Geschoss, Entwicklung und Notizen",
           "Wassertransport: Druckverlauf und Pumpen entlang der Leitung",
-          "Gebäude-Info und Sofortmassnahmen zum Objekt"
+          "Gebäude-Info und Sofortmassnahmen zum Objekt",
+          "Gefahrentafel setzen – der Schutzabstand steht als Radius auf der Karte, Tag oder Nacht nach dem Sonnenstand am Ort"
         ],
         "img": {
           "tablet": "feuer.webp",
@@ -111,7 +112,8 @@
         "li": [
           "Kontaktuhr und geschätzter Druck pro Trupp",
           "Atemschutznotfall sofort zuoberst, auf allen Geräten",
-          "Trupps mit oder ohne Atemschutz, mit Auftrag"
+          "Trupps mit oder ohne Atemschutz, mit Auftrag",
+          "Atemschutz-Link: wer überwacht, scannt einen QR-Code und führt die Atemschutzüberwachung auf dem eigenen Handy – ohne Konto"
         ],
         "img": {
           "phone": "trupps.webp"
@@ -121,11 +123,11 @@
       {
         "was": "Objektplan im Ordner",
         "h2": "Ein Plan zum Draufzeichnen.",
-        "p": "Einsatzplan öffnen, drauf zeichnen, Trupps platzieren, massstabsgetreu messen – mit denselben Werkzeugen wie auf der Karte. Im Geschossstapel seht ihr, welcher Trupp auf welchem Stock arbeitet.",
+        "p": "Einsatzplan öffnen, drauf zeichnen, Trupps platzieren, massstabsgetreu messen – mit denselben Werkzeugen wie auf der Karte. Im Geschoss-Stapel – ein Plan pro Geschoss – seht ihr, welcher Trupp auf welchem Stock arbeitet.",
         "li": [
           "Objekt- und Einsatzpläne der eigenen Feuerwehr",
           "Georeferenziert: was auf der Karte steht, steht auch auf dem Plan",
-          "Geschossstapel mit Trupps pro Stock"
+          "Geschoss-Stapel mit Trupps pro Stock"
         ],
         "img": {
           "tablet": "plan.webp",
@@ -150,11 +152,12 @@
       {
         "was": "Rapport am Tag danach",
         "h2": "Der Rapport beim Einrücken.",
-        "p": "Lage, Mannschaft, Material und Verlauf fliessen direkt in den Rapport: kontrollieren, ergänzen, als PDF drucken. Für die Nachbesprechung spielt die Zeitreise die ganze Nacht nochmals ab.",
+        "p": "Lage, Mannschaft, Material und Verlauf fliessen direkt in den Rapport: kontrollieren, ergänzen, als PDF drucken. Für die Nachbesprechung spielt die Wiedergabe – die Zeitreise durch den Einsatz – die ganze Nacht nochmals ab.",
         "li": [
           "Einsatzrapport als fixfertiges PDF",
-          "Abschlussprüfung zeigt, was noch fehlt",
-          "Zeitreise: den Einsatz Minute für Minute nachspielen"
+          "Kontrolle – die Prüfung vor dem Abschluss: zeigt, was noch offen ist",
+          "Wiedergabe: den Einsatz Minute für Minute nachspielen",
+          "Statistik-Schnittstelle: nur echte Einsätze, ohne Testalarme und Übungen – für die Jahresstatistik und den Abgleich mit WinFAP"
         ],
         "img": {
           "tablet": "rapport.webp",
@@ -166,7 +169,7 @@
   },
   "betrieb": {
     "eyebrow": "Betrieb",
-    "p": "KP Front ist Open Source. Jede Feuerwehr betreibt ihre eigene Installation – es gibt keinen zentralen Server, und nichts geht automatisch an uns.",
+    "p": "KP Front ist Open Source. Jede Feuerwehr betreibt ihre eigene Installation – es gibt keinen zentralen Server, und nichts geht automatisch an uns. Die App spricht Deutsch, Französisch, Italienisch und Englisch.",
     "cards": [
       {
         "h3": "Kostenlos",
@@ -204,7 +207,7 @@
           "Ebenen: Hydranten, Leitungskataster, kantonale Kartendienste",
           "<strong>Gefahrgut-Nachschlagewerk</strong>: UN-Nummern, Stoffinformationen sowie Hinweise zu Absperr- und Schutzdistanzen, direkt im Einsatz verfügbar",
           "Wetter- und Windinformationen als Unterstützung für die Lagebeurteilung, dazu das Niederschlagsradar von MeteoSchweiz als Ebene",
-          "Objektpläne als Whiteboard und Geschossstapel",
+          "Objektpläne als Whiteboard und Geschoss-Stapel",
           "<strong>Karte &amp; Objekte</strong>: ohne Einsatz die Karte der eigenen Feuerwehr – Objekte, Gefahren, Hydranten und Objektpläne nachschlagen",
           "<strong>Tafel mit FKS-Seiten</strong>: freie Skizze, Erste Führung und Handbuch-Blätter – im Rapport gedruckt wie das Original",
           "<strong>Gebäude-Info</strong>: Angaben aus dem Gebäuderegister – Gas, Heizöl, PV – und die Sofortmassnahmen zum Objekt",
@@ -218,8 +221,8 @@
         "peek": "Atemschutzüberwachung · Anwesenheit · Zeitplan · Standort teilen · Material",
         "items": [
           "<strong>Atemschutzüberwachung</strong>: Druck, geschätzter Druck, Kontaktuhr, Alarme",
-          "<strong>Atemschutznotfall</strong>: ein Trupp in Not steht auf allen Geräten sofort rot zuoberst – mit Notfalluhr und Sicherungstrupp",
-          "<strong>Trupps mit oder ohne Atemschutz</strong>: Mannschaft, Auftrag und Führungsperson – auf Karte, Plan und im Geschossstapel, mit eigener Truppfarbe, überall dieselbe",
+          "<strong>Atemschutznotfall</strong>: ein Trupp in Not steht auf allen Geräten sofort rot zuoberst – mit Notfalluhr «seit Notfall» und Sicherungstrupp",
+          "<strong>Trupps mit oder ohne Atemschutz</strong>: Mannschaft, Auftrag und Führungsperson – auf Karte, Plan und im Geschoss-Stapel, mit eigener Truppfarbe, überall dieselbe",
           "Anwesenheit mit Ankunftszeiten und Dienstgraden",
           "Anrückend: wer auf den Divera-Alarm zugesagt hat, direkt über der Anwesenheit",
           "<strong>Zeitplan</strong>: Verfügbarkeiten und Schichten pro Person planen, Deckung\n            über den ganzen Einsatz erkennen und als Führungsformular ausgeben",
@@ -233,16 +236,16 @@
       },
       {
         "h3": "Dokumentation",
-        "peek": "Verlauf · Zeitreise · Rapport als PDF · Stationsdrucker",
+        "peek": "Verlauf · Wiedergabe · Rapport als PDF · Stationsdrucker",
         "items": [
           "<strong>Verlauf</strong>, der nur ergänzt und nie umgeschrieben wird",
           "Sprachnotizen mit Transkription, Fotos, Erinnerungen",
-          "<strong>Zeitreise</strong>: den Einsatz Minute für Minute nachspielen, Wartezeiten\n            übersprungen – für die Nachbesprechung",
+          "<strong>Wiedergabe</strong> – die Zeitreise durch den Einsatz: den Einsatz Minute für Minute nachspielen, Wartezeiten\n            übersprungen – für die Nachbesprechung",
           "Einsatzrapport als fixfertiges PDF mit Personal, Material, Zeiten, Journal, Kroki,\n            Fotos und Atemschutzüberwachung",
           "Rapport und Zeitplan direkt auf dem <strong>Stationsdrucker</strong> im Magazin ausdrucken <span class=\"opt\">optional</span>",
           "<strong>Auswertung</strong> für die Nachbesprechung: Kennzahlen und Zeitachse auf einem eigenen Blatt am Schluss des Rapports",
           "Fotos als Beilagen zum Rapport",
-          "<strong>Abschlussprüfung</strong>: vor dem Abschluss zeigt KP Front, welche Angaben oder Klärungen im Rapport noch fehlen",
+          "<strong>Kontrolle</strong> – die Abschlussprüfung: vor dem Abschluss zeigt KP Front, welche Angaben oder Klärungen im Rapport noch fehlen",
           "Partnerorganisationen mit Bemerkung im Rapport",
           "Erfassungsblatt für alle, die etwas beitragen, per QR-Code",
           "Alarm- und Einsatzzeiten aus dem Ablauf statt aus dem Gedächtnis"
@@ -252,7 +255,7 @@
         "h3": "Betrieb",
         "peek": "Offline-fähig · mehrere Geräte · Rollen · Alarmierung · Microsoft-Anmeldung",
         "items": [
-          "<strong>Offline-fähig</strong> als installierbare App – die Bereitschaftsprüfung zeigt vor dem Einsatz, ob die benötigten Daten auf dem Gerät sind",
+          "<strong>Offline-fähig</strong> als installierbare App – «Einstellungen › Dieses Gerät», die Bereitschaftsprüfung, zeigt vor dem Einsatz, ob die benötigten Daten auf dem Gerät sind",
           "Mehrere verbundene Geräte arbeiten auf demselben Stand – nach einem Verbindungsunterbruch werden Änderungen wieder abgeglichen",
           "Drei Rollen: Führungsunterstützung bearbeitet alles, der Einsatzleiter führt die Dokumentation und liest die Lage mit, Betrachter lesen nur mit",
           "Tag-/Nachtmodus, Symbolgrösse, grosse Bedienflächen fürs Tablet",
@@ -304,7 +307,7 @@
       },
       {
         "q": "Funktioniert KP Front ohne Internetverbindung?",
-        "a": "Ja. KP Front ist grundsätzlich offline nutzbar. Karten und weitere benötigte Daten werden lokal gespeichert.\n          Die Karten und Pläne rund um den Einsatz lädt die App selbst, kurz nachdem er geöffnet wurde – und die\n          <strong>Bereitschaftsprüfung</strong> zeigt vor dem Einsatz, ob die benötigten Daten auf dem Gerät sind.\n          Wetter- und andere zeitabhängige externe Daten entsprechen offline dem Stand der letzten Aktualisierung.\n          Mehrere Geräte können über eine bestehende Netzwerkverbindung synchronisiert werden, bei Bedarf auch\n          innerhalb eines eigenen lokalen Netzes ohne Internetzugang. Nach einem Unterbruch wird abgeglichen, sobald\n          wieder eine Verbindung besteht; was in der Zwischenzeit erfasst wurde, bleibt erhalten."
+        "a": "Ja. KP Front ist grundsätzlich offline nutzbar. Karten und weitere benötigte Daten werden lokal gespeichert.\n          Die Karten und Pläne rund um den Einsatz lädt die App selbst, kurz nachdem er geöffnet wurde – und\n          <strong>Einstellungen › Dieses Gerät</strong>, die Bereitschaftsprüfung, zeigt vor dem Einsatz, ob die benötigten Daten auf dem Gerät sind.\n          Wetter- und andere zeitabhängige externe Daten entsprechen offline dem Stand der letzten Aktualisierung.\n          Mehrere Geräte können über eine bestehende Netzwerkverbindung synchronisiert werden, bei Bedarf auch\n          innerhalb eines eigenen lokalen Netzes ohne Internetzugang. Nach einem Unterbruch wird abgeglichen, sobald\n          wieder eine Verbindung besteht; was in der Zwischenzeit erfasst wurde, bleibt erhalten."
       },
       {
         "q": "Können wir es an unsere Abläufe anpassen?",
