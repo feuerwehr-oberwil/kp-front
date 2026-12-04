@@ -1,9 +1,9 @@
 {
   "_comment": "vitest coverage floor (vite.config.ts · test.coverage.thresholds). Only goes up: `pnpm coverage:raise` after `pnpm test:coverage`. Never lower it to pass.",
   "floor": {
-    "statements": 74,
-    "branches": 67.9,
-    "functions": 69.5,
-    "lines": 78
+    "statements": 78.4,
+    "branches": 72,
+    "functions": 74.4,
+    "lines": 82.2
   }
 }
