@@ -17,6 +17,12 @@ vi.mock('../lib/deploymentConfig', () => ({
 import { HelpOverlay } from './HelpOverlay'
 import { applyLocale, getCopy } from '../config/copy'
 import type { HelpBlock } from '../config/copy/de/help'
+// The Verwaltung's nav labels come from the admin texts' own modules: they are what /admin renders,
+// and they stay put however the catalogue loads them (the admin part is not always in `Copy`).
+import { adminCopy as adminDe } from '../config/copy/de/admin'
+import { adminCopy as adminEn } from '../config/copy/en/admin'
+import { adminCopy as adminFr } from '../config/copy/fr/admin'
+import { adminCopy as adminIt } from '../config/copy/it/admin'
 
 // unmount after each test: the scroll-spy's frame must not land after the DOM is torn down
 afterEach(cleanup)
@@ -129,8 +135,11 @@ describe('the help names the buttons by the app’s own words', () => {
     const remind = section('verlauf').flatMap((b) => ('items' in b ? b.items : [])).find((i) => i.includes(`**${J.pendenzRemindHead}**`))
     expect(remind).toContain(`**${J.noteOnTitle}**`)
     // the Arbeitsmappe's path: its group, then its own entry («unter» in de, «›» in the others)
-    const N = c.admin.nav
-    const path = locale === 'de-CH' ? `**${N.groupFleet}** unter **${N.arbeitsmappe.label}**` : `**${N.groupFleet} › ${N.arbeitsmappe.label}**`
+    const base = adminDe.admin.nav
+    const nav = { 'de-CH': base, en: adminEn.admin?.nav, fr: adminFr.admin?.nav, it: adminIt.admin?.nav }[locale]
+    const fleet = nav?.groupFleet ?? base.groupFleet
+    const mappe = nav?.arbeitsmappe?.label ?? base.arbeitsmappe.label
+    const path = locale === 'de-CH' ? `**${fleet}** unter **${mappe}**` : `**${fleet} › ${mappe}**`
     expect(text(section('verwaltung'))).toContain(path)
   })
 })
