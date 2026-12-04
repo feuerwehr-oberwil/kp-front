@@ -805,16 +805,17 @@ def _bounded(data: bytes) -> bytes | None:
     is_jpeg = fmt in image_safety.JPEG_FORMATS
     if width * height <= (image_safety.MAX_PIXELS if is_jpeg else _PRINT_EDGE * _PRINT_EDGE):
         return data
+    buf = io.BytesIO()
     try:
         im = image_safety.upright_thumbnail(data, _PRINT_EDGE)
+        if is_jpeg:
+            im.convert("RGB").save(buf, format="JPEG", quality=_UPRIGHT_QUALITY, optimize=True)
+        else:
+            alpha = "A" in im.getbands() or "transparency" in im.info
+            im.convert("RGBA" if alpha else "RGB").save(buf, format="PNG")
     except Exception:
         logger.warning("report: a picture is over the pixel limit and is left out", exc_info=True)
         return None
-    buf = io.BytesIO()
-    if is_jpeg:
-        im.convert("RGB").save(buf, format="JPEG", quality=_UPRIGHT_QUALITY, optimize=True)
-    else:
-        im.save(buf, format="PNG")
     return buf.getvalue()
 
 

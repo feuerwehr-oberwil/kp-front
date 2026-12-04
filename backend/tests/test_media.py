@@ -480,7 +480,7 @@ async def test_a_webp_over_its_limit_is_refused():
     assert not image_safety.within_limits(path)
 
 
-def test_a_camera_jpeg_with_an_exif_thumbnail_and_a_preview_is_one_scan():
+def test_a_camera_jpeg_with_an_exif_thumbnail_and_a_preview_is_single_scan():
     """A phone JPEG carries a whole JPEG thumbnail inside its EXIF block and, as MPO, a second
     picture after its end – neither may make the main picture count as multi-scan."""
     small = io.BytesIO()
@@ -489,10 +489,13 @@ def test_a_camera_jpeg_with_an_exif_thumbnail_and_a_preview_is_one_scan():
     app1 = b"\xff\xe1" + (len(thumb) + 2).to_bytes(2, "big") + thumb
     main = _real_jpeg((64, 48))
     phone = main[:2] + app1 + main[2:] + small.getvalue()
-    assert not image_safety._multi_scan(phone)
+    assert image_safety._single_scan(phone)
     progressive = io.BytesIO()
     Image.new("RGB", (64, 48)).save(progressive, "JPEG", progressive=True)
-    assert image_safety._multi_scan(progressive.getvalue())
+    assert not image_safety._single_scan(progressive.getvalue())
+    # a sequential frame whose first scan carries one of three components decodes buffered too
+    sos = main.index(b"\xff\xda")
+    assert not image_safety._single_scan(main[: sos + 4] + b"\x01" + main[sos + 5 :])
 
 
 async def test_a_stored_picture_over_the_limit_gets_no_thumbnail(client, editor, db_session):

@@ -425,9 +425,9 @@ async def get_media_thumb(
     if not storage.exists(key):
         try:
             await _ensure_thumb(storage.local_path(media.storage_key), key)
-        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        except (OSError, ValueError, SyntaxError, EOFError, Image.DecompressionBombError):
             # too many pixels (image_safety.TooManyPixelsError is a ValueError) or undecodable –
-            # Pillow raises SyntaxError for a broken header or EXIF block
+            # Pillow raises SyntaxError for a broken header, EOFError for a broken WebP frame
             logger.warning("thumbnail failed for media %s — no thumbnail", media_id, exc_info=True)
             raise HTTPException(status_code=404, detail="Kein Vorschaubild") from None
     return FileResponse(storage.local_path(key), media_type="image/jpeg")

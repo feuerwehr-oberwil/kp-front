@@ -676,12 +676,24 @@ async def test_a_crafted_huge_png_is_left_out_of_the_rapport():
     assert _fit_image(blank_png(13000, 13000), 300, 300) is None
 
 
-async def test_a_very_large_camera_jpeg_prints_reduced_and_upright():
+async def test_a_very_large_camera_jpeg_prints_reduced_and_upright(monkeypatch):
+    from PIL import JpegImagePlugin
+
     from app.report.styles import _PRINT_EDGE, _bounded, _fit_image
     from tests.image_fixtures import camera_jpeg
 
+    decoded: list[tuple[int, int]] = []
+    real_load = JpegImagePlugin.JpegImageFile.load
+
+    def spy(self):
+        decoded.append(self.size)
+        return real_load(self)
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "load", spy)
     data = camera_jpeg(12000, 9000, 6)  # 108 MP sensor mode, held upright
-    with PILImage.open(io.BytesIO(_bounded(data) or b"")) as printed:
+    printed_bytes = _bounded(data) or b""
+    assert decoded[0] == (6000, 4500)  # drafted to 1/2, never the full 108 MP raster
+    with PILImage.open(io.BytesIO(printed_bytes)) as printed:
         assert printed.size == (_PRINT_EDGE * 3 // 4, _PRINT_EDGE)
     img = _fit_image(data, 300, 300)
     assert img is not None
@@ -698,6 +710,15 @@ async def test_a_large_transparent_png_prints_reduced_and_keeps_its_alpha():
         assert printed.mode == "RGBA"
         assert printed.size == (_PRINT_EDGE, round(_PRINT_EDGE * 4 / 5))
     assert _fit_image(buf.getvalue(), 300, 300) is not None
+
+
+async def test_a_large_cmyk_picture_prints_reduced_instead_of_failing_the_rapport():
+    from app.report.styles import _bounded
+
+    buf = io.BytesIO()
+    PILImage.new("CMYK", (5000, 4000)).save(buf, "TIFF")
+    with PILImage.open(io.BytesIO(_bounded(buf.getvalue()) or b"")) as printed:
+        assert (printed.format, printed.mode) == ("PNG", "RGB")
 
 
 async def test_a_50_megapixel_photo_reaches_the_rapport_as_it_is():
