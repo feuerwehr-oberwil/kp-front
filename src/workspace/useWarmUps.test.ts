@@ -2,15 +2,17 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prewarmPlans } from '../lib/pdfRaster'
-import { loadReportPreflight, loadWhiteboard } from './lazySurfaces'
+import { loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
 import { useWarmUps } from './useWarmUps'
 
-vi.mock('./lazySurfaces', () => ({ loadWhiteboard: vi.fn(), loadReportPreflight: vi.fn() }))
+vi.mock('./lazySurfaces', () => ({
+  loadWhiteboard: vi.fn(), loadReportPreflight: vi.fn(), loadReplayBar: vi.fn(),
+}))
 vi.mock('../lib/pdfRaster', () => ({ prewarmPlans: vi.fn() }))
 
 const plans = [{ id: 'p1', imageUrl: '/plans/p1.png' }]
-const started = () => vi.mocked(loadWhiteboard).mock.calls.length + vi.mocked(loadReportPreflight).mock.calls.length
-  + vi.mocked(prewarmPlans).mock.calls.length
+const loaders = [loadWhiteboard, loadReportPreflight, loadReplayBar]
+const started = () => [...loaders, prewarmPlans].reduce((n, f) => n + vi.mocked(f).mock.calls.length, 0)
 
 // WebKit's shape: no requestIdleCallback, so whenIdle is a plain 600 ms timer
 let ric: unknown
@@ -33,15 +35,14 @@ describe('useWarmUps — speculative warm-ups wait for the opening cover', () =>
     expect(started()).toBe(0)
     rerender({ coverOff: true })
     vi.advanceTimersByTime(600)
-    expect(loadWhiteboard).toHaveBeenCalledTimes(1)
-    expect(loadReportPreflight).toHaveBeenCalledTimes(1)
+    for (const load of loaders) expect(load).toHaveBeenCalledTimes(1)
     expect(prewarmPlans).toHaveBeenCalledTimes(1)
   })
 
   it('warms up a session that opened without a cover', () => {
     renderHook(() => useWarmUps({ coverOff: true, asLink: false, resolvedPlanDocs: plans, activePlanId: 'p1' }))
     vi.advanceTimersByTime(600)
-    expect(started()).toBe(3)
+    expect(started()).toBe(loaders.length + 1)
   })
 
   it('never warms up an Atemschutz-Link phone', () => {

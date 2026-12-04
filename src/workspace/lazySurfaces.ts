@@ -1,4 +1,5 @@
-// The workspace's two lazy surfaces (split out of IncidentWorkspace, E1 09.10.2026).
+// The workspace's lazy surfaces (split out of IncidentWorkspace, E1 09.10.2026): each is its own
+// chunk, mounted under its own `<Suspense>` and warmed on idle (useWarmUps · the `load*` below).
 
 import { lazy } from 'react'
 
@@ -18,3 +19,13 @@ export const ReportPreflight = lazy(() => loadReportPreflight().then((m) => ({ d
 export const requestReportStep = (step: Parameters<typeof import('../components/ReportPreflight').requestReportStep>[0]) => {
   void loadReportPreflight().then((m) => m.requestReportStep(step))
 }
+
+/* Views few Einsätze open (full sweep 04.12.2026, out of the App chunk's 5 % budget). Only
+ * the view is lazy: what must listen stays in App, so nothing is missed while a chunk loads —
+ * the Wiedergabe's state (lib/useReplay).
+ *   · ReplayBar (+ lib/replay) – the Wiedergabe scrubber, mounted while it runs
+ * ⚠️ Not the Präsentationsmodus' Presentation.tsx: splitting it made rolldown re-cut the entry's
+ * shared chunks (+30 KB entry, −28 KB preload, measured 04.12.2026). A new lazy view here: check
+ * `node scripts/check-bundle-size.mjs` for the entry, not only for App. */
+export const loadReplayBar = () => import('../components/ReplayBar')
+export const ReplayBar = lazy(() => loadReplayBar().then((m) => ({ default: m.ReplayBar })))

@@ -7,7 +7,7 @@
 // docs/sync-and-offline.md.
 
 import type { AppMenuAlarms, FoldedMenuRow } from './components/panels/AppMenuRows'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react'
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import './app.css'
 import { useLiveGeometryScope } from './lib/liveGeometry'
@@ -108,7 +108,6 @@ import { GeorefModeBars } from './components/GeorefMode'
 import { georefDispatch, setGeorefOpenDroppedHandler, useGeorefMode, useGeorefSurfaceBridge } from './lib/georefMode'
 import { endZielPick, useZielPick } from './lib/zielPick'
 import { ZielPickBar } from './components/ZielPickBar'
-import { ReplayBar } from './components/ReplayBar'
 import { FabEntry } from './components/FabEntry'
 import { useFloatRowPlacement } from './lib/floatRow'
 import { prefetchOutlines } from './components/OsmOutline'
@@ -170,7 +169,7 @@ import { autoNoteWPx } from './lib/notes'
 import { photoUrlKey, setDevicePositionSource, withPhotoUrls } from './lib/photoGeo'
 import { useSessionRole, useWorkspaceFlags, viewOnlyReason, workspaceFlags } from './workspace/access'
 import { useOfflinePrefetch } from './workspace/useOfflinePrefetch'
-import { requestReportStep } from './workspace/lazySurfaces'
+import { ReplayBar, requestReportStep } from './workspace/lazySurfaces'
 import { useWarmUps } from './workspace/useWarmUps'
 import { useTafelPages } from './workspace/useTafelPages'
 import { calibratePlan } from './workspace/planCalibration'
@@ -3555,7 +3554,7 @@ function IncidentWorkspaceView({
 
       {/* time-travel replay scrubber — read-only past view, owns the playhead + fold */}
       {replayActive && (
-        <ReplayBar
+        <Suspense fallback={null}><ReplayBar
           incidentId={incidentMeta.id}
           startedAt={incidentMeta.started_at}
           onState={onReplayState}
@@ -3574,7 +3573,7 @@ function IncidentWorkspaceView({
           // every row is right there, the one at the playhead is marked, and tapping any of them
           // moves the moment.
           onShowEntry={journalOpen ? undefined : (rowId) => { setJournalOpen(true); setJournalLandOn({ id: rowId, nonce: Date.now() }) }}
-        />
+        /></Suspense>
       )}
 
       <RapportSurface {...{

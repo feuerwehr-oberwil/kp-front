@@ -4,12 +4,12 @@
 import { useEffect } from 'react'
 import { whenIdle } from '../lib/idle'
 import { prewarmPlans } from '../lib/pdfRaster'
-import { loadReportPreflight, loadWhiteboard } from './lazySurfaces'
+import { loadReplayBar, loadReportPreflight, loadWhiteboard } from './lazySurfaces'
 
 /**
  * Called once by IncidentWorkspace. Warms, on idle:
- * - the CODE of the two lazy surfaces (Plan, Rapport — lazySurfaces), so a mode switch finds its
- *   chunk already parsed;
+ * - the CODE of the lazy surfaces (Plan, Rapport, Wiedergabe — lazySurfaces), so a
+ *   mode switch or a first open finds its chunk already parsed;
  * - the plan bitmaps, so the first open of the Plan tab appears instantly — the exact-fit bake
  *   reuses these unless the stage is larger. ⚠️ Only the active plan and its two rail neighbours
  *   are baked at window size; the rest get a small preview (~5 MB instead of up to ~83 MB each on
@@ -31,7 +31,10 @@ export function useWarmUps({ coverOff, asLink, resolvedPlanDocs, activePlanId }:
   const warm = coverOff && !asLink
   useEffect(() => {
     if (!warm) return
-    return whenIdle(() => { void loadWhiteboard(); void loadReportPreflight() })
+    return whenIdle(() => {
+      void loadWhiteboard(); void loadReportPreflight()
+      void loadReplayBar()
+    })
   }, [warm])
 
   useEffect(() => {
