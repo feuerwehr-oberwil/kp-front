@@ -1360,6 +1360,8 @@ class ConnectorState(Base):
 
     * ``roster_snapshot`` — the roster-snapshot poll (app/roster_snapshot_sync.py), written by
       the scheduled tick and by «Jetzt abrufen».
+    * ``webhook:<hash>`` — one row per outbound alarm webhook receiver (app/webhooks.py), named
+      by a hash of its URL so the token is not stored, written once its delivery has ended.
 
     ``detail`` carries the connector-specific numbers the UI shows beside the timestamps (the
     personnel sync's added/updated/deactivated, and the stale members a 'safe' level leaves
@@ -1372,6 +1374,7 @@ class ConnectorState(Base):
     __tablename__ = "connector_states"
 
     #: 'divera_alarms' | 'traccar' | 'divera_personnel' | 'roster_snapshot' (app/connector_state.py)
+    #: | 'webhook:<sha256(url)[:24]>' (app/webhooks.py · receiver_state_name)
     name: Mapped[str] = mapped_column(String(32), primary_key=True)
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: NEVER touched by a failed run, and never by a run that fetched nothing.

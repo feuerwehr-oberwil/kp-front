@@ -170,10 +170,13 @@ def as_json(row: ConnectorState | None) -> dict:
     }
 
 
-async def states(db: AsyncSession) -> dict[str, dict]:
-    """Every known connector's projection, keyed by name — absent rows included."""
-    rows = {r.name: r for r in (await db.execute(select(ConnectorState))).scalars()}
-    return {name: as_json(rows.get(name)) for name in NAMES}
+async def states(db: AsyncSession, names: tuple[str, ...] = NAMES) -> dict[str, dict]:
+    """These connectors' projections, keyed by name — absent rows included. By default every
+    polling connector; the outbound webhooks pass their own per-receiver names (app/webhooks.py)."""
+    rows = {
+        r.name: r for r in (await db.execute(select(ConnectorState).where(ConnectorState.name.in_(names)))).scalars()
+    }
+    return {name: as_json(rows.get(name)) for name in names}
 
 
 def reset_memo() -> None:

@@ -521,6 +521,44 @@ describe('Verbindungen — a poll says when it last actually worked', () => {
     expect(await screen.findByText(C.connNeverRan)).toBeTruthy()
   })
 
+  it('gives each outbound webhook receiver its own row, so a failing one cannot hide behind a healthy one', async () => {
+    const hook = (host: string, over: Record<string, unknown>) =>
+      poll({ id: 'outbound_webhook', direction: 'out', detail: host, ...over })
+    serve(NO_SHAREPOINT, withConnectors([
+      hook('printer.example.org', {
+        state: 'offline', lastAttempt: ago(5 * 60_000), lastError: 'HTTP 503', counts: { host: 'printer.example.org', event: 'incident.created' },
+      }),
+      hook('times.example.org', {
+        lastAttempt: ago(5 * 60_000), lastSuccess: ago(5 * 60_000), counts: { host: 'times.example.org', event: 'incident.created' },
+      }),
+    ]))
+    render(<SystemView />)
+
+    const down = fillTemplate(C.connOutboundWebhook, { host: 'printer.example.org' })
+    const up = fillTemplate(C.connOutboundWebhook, { host: 'times.example.org' })
+    await screen.findByText(down)
+    expect(tone(down)).toContain('err')
+    expect(within(row(down)).getByText('HTTP 503')).toBeTruthy()
+    // a failed one was a try, not a delivery
+    expect(within(row(down)).getByText(/5 min.*incident\.created/).textContent).toBe(
+      fillTemplate(C.connLastTry, { time: 'vor 5 min', event: 'incident.created' }))
+    expect(tone(up)).toContain('on')
+    expect(within(row(up)).getByText(/5 min.*incident\.created/).textContent).toBe(
+      fillTemplate(C.connLastDelivery, { time: 'vor 5 min', event: 'incident.created' }))
+  })
+
+  it('shows a receiver whose address cannot be read as failed, by its place in the list', async () => {
+    serve(NO_SHAREPOINT, withConnectors([
+      poll({ id: 'outbound_webhook_unreadable', direction: 'out', state: 'offline', position: 2 }),
+    ]))
+    render(<SystemView />)
+
+    const label = fillTemplate(C.connOutboundWebhook, { host: fillTemplate(C.connReceiverN, { n: 2 }) })
+    await screen.findByText(label)
+    expect(tone(label)).toContain('err')
+    expect(within(row(label)).getByText(C.connUnreadableAddress)).toBeTruthy()
+  })
+
   it('offers the «safe» level’s outstanding leavers as a way to the Mannschaft', async () => {
     // The whole point of `staleOutstanding`: «safe» counts a disappearance and deliberately does
     // NOT deactivate anybody, so the number has to reach a person — together with the page it is

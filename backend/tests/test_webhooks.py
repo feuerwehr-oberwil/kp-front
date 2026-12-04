@@ -8,6 +8,7 @@ MockTransport-backed AsyncClient (same technique as test_weather.py) — to exer
 `_deliver`'s own retry/backoff/give-up logic, and the `notify_incident_created` guard that
 keeps a broken config lookup from ever reaching alarm intake."""
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 
@@ -183,10 +184,12 @@ async def test_a_refused_attach_announces_nothing(client, db_session, editor, ca
 
 
 @pytest.fixture
-def patch_httpx_client(monkeypatch):
+def patch_httpx_client(monkeypatch, session_factory):
     """Install a MockTransport-backed httpx.AsyncClient for the duration of a test — the
     same technique as test_weather.py's `patch_httpx`. `_deliver` opens a fresh
-    AsyncClient per attempt, so this has to survive being applied more than once."""
+    AsyncClient per attempt, so this has to survive being applied more than once.
+    The result `_deliver` records goes through the TEST session factory, never the app's engine."""
+    monkeypatch.setattr(webhooks, "async_session_maker", session_factory)
 
     def _install(handler):
         transport = httpx.MockTransport(handler)
@@ -280,3 +283,190 @@ async def test_a_broken_config_lookup_cannot_break_intake(db_session, monkeypatc
         queued = await webhooks.notify_incident_created(db_session, inc)
     assert queued == 0
     assert "Scheduling incident webhooks failed" in caplog.text
+
+
+# --- the per-receiver result the System card reads ------------------------------------------
+
+_TOKEN_URL = "https://printer.example.org/hooks/s3cr3t-path?token=s3cr3t-query"
+
+
+async def _last(db, url):
+    from app import connector_state
+
+    return (await connector_state.states(db, (webhooks.receiver_state_name(url),)))[webhooks.receiver_state_name(url)]
+
+
+async def test_a_failed_delivery_is_recorded_and_a_later_success_replaces_it(
+    patch_httpx_client, monkeypatch, db_session
+):
+    monkeypatch.setattr(webhooks, "RETRY_DELAYS_S", (0, 0, 0))
+    status = {"code": 503}
+    patch_httpx_client(lambda request: httpx.Response(status["code"]))
+
+    await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
+    failed = await _last(db_session, _TOKEN_URL)
+    assert failed["lastError"] == "HTTP 503" and failed["lastSuccess"] is None
+    assert failed["counts"] == {"event": "incident.created"}
+
+    status["code"] = 204
+    await webhooks._deliver(_TOKEN_URL, {"event": "alarm.attached"})
+    db_session.expire_all()
+    ok = await _last(db_session, _TOKEN_URL)
+    assert ok["lastError"] is None and ok["lastSuccess"] is not None
+    assert ok["counts"]["event"] == "alarm.attached"
+
+
+async def test_two_receivers_keep_separate_results(patch_httpx_client, monkeypatch, db_session):
+    monkeypatch.setattr(webhooks, "RETRY_DELAYS_S", (0, 0, 0))
+    down, up = "https://down.example.org/a", "https://up.example.org/b"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "down.example.org":
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200)
+
+    patch_httpx_client(handler)
+    await webhooks._deliver(down, {"event": "incident.created"})
+    await webhooks._deliver(up, {"event": "incident.created"})
+    assert (await _last(db_session, down))["lastError"] == "ConnectError"
+    assert (await _last(db_session, up))["lastError"] is None
+
+
+async def test_the_log_of_a_failed_delivery_names_the_host_never_the_url(patch_httpx_client, monkeypatch, caplog):
+    monkeypatch.setattr(webhooks, "RETRY_DELAYS_S", (0, 0, 0))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        # httpx's own errors quote the URL; the log must not pass that on.
+        raise httpx.ConnectError(f"could not reach {request.url}", request=request)
+
+    patch_httpx_client(handler)
+    with caplog.at_level(logging.WARNING, logger="app.webhooks"):
+        await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
+    assert {record.args[0] for record in caplog.records} == {"printer.example.org"}
+    assert "s3cr3t" not in caplog.text
+
+
+async def test_a_failing_record_does_not_touch_the_delivery(patch_httpx_client, monkeypatch, caplog):
+    """The hard rule: the result is written AFTER the delivery and never raises."""
+    calls = []
+
+    def broken_session():
+        raise RuntimeError("database gone")
+
+    monkeypatch.setattr(webhooks, "async_session_maker", broken_session)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200)
+
+    patch_httpx_client(handler)
+    with caplog.at_level(logging.WARNING, logger="app.webhooks"):
+        await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
+    assert len(calls) == 1
+    assert [r.args for r in caplog.records if r.msg == "Could not record the webhook result for %s"] == [
+        ("printer.example.org",)
+    ]
+
+
+async def test_two_deliveries_ending_together_leave_one_whole_result(monkeypatch, session_factory, db_session):
+    """`record` writes only changed columns; without the per-receiver lock a success and a
+    failure ending together left the failure's event under a cleared error."""
+    from app import connector_state
+
+    monkeypatch.setattr(webhooks, "async_session_maker", session_factory)
+    await webhooks._record(_TOKEN_URL, {"event": "alarm.attached"}, ok=False, error="HTTP 503")
+    real_record = connector_state.record
+
+    async def slow_record(*args, **kwargs):
+        # Hold the written-but-uncommitted row, so a second writer would read it stale.
+        written = await real_record(*args, **kwargs)
+        await asyncio.sleep(0.05)
+        return written
+
+    monkeypatch.setattr(connector_state, "record", slow_record)
+    await asyncio.gather(
+        webhooks._record(_TOKEN_URL, {"event": "alarm.attached"}, ok=True, error=None),
+        webhooks._record(_TOKEN_URL, {"event": "incident.created"}, ok=False, error="HTTP 503"),
+    )
+    connector_state.reset_memo()
+    db_session.expire_all()
+    last = await _last(db_session, _TOKEN_URL)
+    assert (last["counts"]["event"], last["lastError"]) in {
+        ("alarm.attached", None),
+        ("incident.created", "HTTP 503"),
+    }
+
+
+async def test_a_delivered_post_is_not_sent_again_when_recording_breaks(patch_httpx_client, monkeypatch):
+    calls = []
+
+    def broken_name(url):
+        raise UnicodeEncodeError("utf-8", "x", 0, 1, "surrogate")
+
+    monkeypatch.setattr(webhooks, "receiver_state_name", broken_name)
+    patch_httpx_client(lambda request: calls.append(request) or httpx.Response(200))
+    await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("sql_s", "close_s"),
+    [
+        (60, 0),  # the SQL is stuck: the deadline drops the write
+        (0.1, 0.5),  # the close is slow: a session still closing keeps its slot
+    ],
+)
+async def test_result_writes_never_hold_more_than_two_sessions(patch_httpx_client, monkeypatch, sql_s, close_s):
+    """They share the pool with alarm intake: a stuck database must not let many receivers'
+    writes fill it. A session counts until it has CLOSED — like SQLAlchemy's, the fake's close
+    is shielded, so a cancellation does not stop it."""
+    from contextlib import asynccontextmanager
+
+    from app import connector_state
+
+    monkeypatch.setattr(webhooks, "RECORD_DEADLINE_S", 0.2)
+    sessions = {"open": 0, "most": 0}
+
+    async def close() -> None:
+        await asyncio.sleep(close_s)
+        sessions["open"] -= 1
+
+    @asynccontextmanager
+    async def counting_session():
+        sessions["open"] += 1
+        sessions["most"] = max(sessions["most"], sessions["open"])
+        try:
+            yield None
+        finally:
+            await asyncio.shield(asyncio.ensure_future(close()))
+
+    async def slow_record(*args, **kwargs):
+        await asyncio.sleep(sql_s)
+
+    monkeypatch.setattr(webhooks, "async_session_maker", counting_session)
+    monkeypatch.setattr(connector_state, "record", slow_record)
+    posts = []
+    patch_httpx_client(lambda request: posts.append(request.url.host) or httpx.Response(200))
+
+    urls = [f"https://r{i}.example.org/hook" for i in range(6)]
+    await asyncio.wait_for(asyncio.gather(*(webhooks._deliver(u, {"event": "incident.created"}) for u in urls)), 5)
+    assert sorted(posts) == sorted(f"r{i}.example.org" for i in range(6))  # every delivery went out
+    assert sessions["most"] == 2
+
+
+async def test_an_unreadable_receiver_url_is_skipped_and_logged_by_position_only(
+    db_session, caplog, capture_deliveries
+):
+    """One URL `urlsplit` refuses must not silence the others. The log never quotes it."""
+    ok = "https://ok.example.org/a"
+    await _set_webhooks(db_session, [ok, "http://s3cr3t\uff03@host/x"])
+    inc = Incident(title="Brand", source="manual", status="offen", started_at=datetime.now(UTC))
+    db_session.add(inc)
+    with caplog.at_level(logging.WARNING, logger="app.webhooks"):
+        queued = await webhooks.notify_incident_created(db_session, inc)
+        await db_session.commit()  # delivery starts only after COMMIT
+        await asyncio.sleep(0)
+    assert queued == 1
+    assert [url for url, _ in capture_deliveries] == [ok]
+    assert "receiver 2 has an unreadable URL" in caplog.text
+    assert "s3cr3t" not in caplog.text

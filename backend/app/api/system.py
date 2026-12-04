@@ -168,14 +168,74 @@ def _polling_connector(cid: str, *, configured: bool, health: dict) -> dict:
     return {"id": cid, "direction": "in", "configured": configured, "state": state, "detail": None} | health
 
 
+async def _webhook_receivers(db: AsyncSession) -> list[dict]:
+    """One row per outbound webhook receiver (`alarms.webhooks`), in config order, with the last
+    delivery result app/webhooks.py recorded for it. No webhooks configured → no rows.
+
+    ⚠️ `detail` is the receiver's HOST, never the URL: a webhook URL may carry its token. `state`
+    follows the last ENDED delivery only — a process that died mid-retry left the previous result,
+    and `lastAttempt` says how old it is.
+
+    An address `urlsplit` refuses is never delivered to (`webhooks._notify` skips it), so it gets
+    its own `outbound_webhook_unreadable` row: failed, named by its 1-based `position` in the
+    list, and independent of any stored result.
+    """
+    from urllib.parse import urlsplit
+
+    from .. import connector_state
+    from ..alarms import get_alarms_config
+    from ..webhooks import receiver_host, receiver_state_name
+
+    # The `webhooks._notify` filter: http(s) only; None for an address `urlsplit` refuses.
+    entries: list[tuple[int, str | None]] = []
+    for position, address in enumerate((await get_alarms_config(db)).webhooks, start=1):
+        try:
+            if urlsplit(address).scheme in ("http", "https"):
+                entries.append((position, address))
+        except ValueError:
+            entries.append((position, None))
+    if not entries:
+        return []
+    health = await connector_state.states(db, tuple(receiver_state_name(u) for _, u in entries if u is not None))
+    rows: list[dict] = []
+    for position, url in entries:
+        if url is None:
+            rows.append(
+                {
+                    "id": "outbound_webhook_unreadable",
+                    "direction": "out",
+                    "configured": True,
+                    "state": "offline",
+                    "detail": None,
+                    "position": position,
+                    **_NO_HEALTH,
+                }
+            )
+            continue
+        last = health[receiver_state_name(url)]
+        state = "offline" if last["lastError"] else ("online" if last["lastSuccess"] else None)
+        rows.append(
+            {
+                "id": "outbound_webhook",
+                "direction": "out",
+                "configured": True,
+                "state": state,
+                "detail": receiver_host(url),
+            }
+            | last
+        )
+    return rows
+
+
 async def _connectors(db: AsyncSession) -> list[dict]:
     """Every consumer/producer this deployment talks to, read-only — one row each for the
     admin System card. Direction is from the backend's point of view: 'in' = something
     sends/fetches data into us (webhooks, QR capture, stats pull, print agent, the Divera and
     Traccar polls), 'out' = we push/call an external service (web push, STT).
 
-    The three POLLING connectors carry health as well as configuration: when they last tried,
-    when they last actually worked, and why they did not. That pair is the point — «Divera ist
+    The POLLING connectors carry health as well as configuration: when they last tried,
+    when they last actually worked, and why they did not — and so does each outbound webhook
+    receiver (`_webhook_receivers`), from its last delivery. That pair is the point — «Divera ist
     konfiguriert» is the same sentence on a station whose key was rotated two years ago, and
     the silent death is the failure this card exists for. The provider registry above still
     answers the other question (which provider serves which domain) and is not repeated here.
@@ -254,6 +314,7 @@ async def _connectors(db: AsyncSession) -> list[dict]:
             "detail": None,
             **_NO_HEALTH,
         },
+        *await _webhook_receivers(db),
         {
             "id": "push",
             "direction": "out",
