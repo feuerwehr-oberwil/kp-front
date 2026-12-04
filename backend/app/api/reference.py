@@ -226,8 +226,9 @@ async def _cached_crop(storage_key: str, qbox: _Box) -> tuple[bytes, int] | None
             return hit
     finally:
         # A release hands the lock straight to the next waiter, so it stays locked until the last.
-        if not lock.locked():
-            _crop_locks.pop(key, None)
+        # A cancelled waiter may resume after a newer lock took this key – leave that one alone.
+        if not lock.locked() and _crop_locks.get(key) is lock:
+            del _crop_locks[key]
 
 
 def _crop_etag(storage_key: str, qbox: _Box) -> str:
@@ -327,7 +328,12 @@ async def download_reference(
             qbox = (min(w, e), min(s, n), max(w, e), max(s, n))
             # The crop is a function of the stored bytes and the box, so its ETag is too: a
             # device revalidating its copy gets a 304 before any cut or cache lookup.
-            headers = {"ETag": _crop_etag(ds.storage_key, qbox), "Cache-Control": _CURRENT_CACHE_CONTROL}
+            # Vary on every variant, the 304 included: gzip and plain share the ETag.
+            headers = {
+                "ETag": _crop_etag(ds.storage_key, qbox),
+                "Cache-Control": _CURRENT_CACHE_CONTROL,
+                "Vary": "Accept-Encoding",
+            }
             if _etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
                 return Response(status_code=304, headers=headers)
             # Read, parse, crop, encode and gzip in ONE thread hop, once per layer and box
@@ -339,7 +345,7 @@ async def download_reference(
                 headers[_RAW_BYTES_HEADER] = str(raw_len)
                 if "gzip" in request.headers.get("accept-encoding", ""):
                     # A set Content-Encoding makes the gzip middleware pass the body untouched.
-                    headers |= {"Content-Encoding": "gzip", "Vary": "Accept-Encoding"}
+                    headers["Content-Encoding"] = "gzip"
                     return Response(gz, media_type="application/geo+json", headers=headers)
                 body = await anyio.to_thread.run_sync(gzip.decompress, gz)
                 return Response(body, media_type="application/geo+json", headers=headers)

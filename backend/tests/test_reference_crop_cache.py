@@ -127,6 +127,7 @@ async def test_every_answer_decodes_to_mains_cut(client, viewer, admin_login, db
                 assert r.headers["content-type"].startswith("application/geo+json")
                 # gzip exactly once: the middleware passes the kept gzip through untouched
                 assert r.headers.get("content-encoding") == ("gzip" if "gzip" in accept else None)
+                assert "Accept-Encoding" in r.headers["vary"]
 
 
 async def test_five_devices_at_once_cause_one_cut(client, viewer, admin_login, cuts):
@@ -151,6 +152,7 @@ async def test_a_matching_etag_is_a_304_without_a_cut(client, viewer, admin_logi
     assert again.status_code == 304
     assert again.content == b""
     assert again.headers["etag"] == etag
+    assert again.headers["vary"] == "Accept-Encoding"
     assert len(cuts) == 1
 
     other_box = await client.get(
