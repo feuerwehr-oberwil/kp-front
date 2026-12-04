@@ -43,6 +43,10 @@ import type { Trupp } from '../types'
 //    device replays a running Einsatz, so its row stands over the replayed past. `live` puts
 //    «Jetzt ·» before the title, so nobody reads it as part of that past, and the caller's
 //    «Zum Trupp» ends the replay first (WorkspaceMeldungen · toLiveTrupp).
+//  · THE INSTRUCTION WRAPS to a second line (`subLines`), not «…» – «Aucun contact radio –
+//    établir le contact immédiatement.» is the sentence that says what to do. On a phone held
+//    sideways the row goes compact instead: glyph, title and «Zum Trupp» on one line, no sub-line
+//    (08-toasts · the compact alarm row), so it fits the strip's short cap.
 //  · NO ✕. A Trupp that is überfällig cannot be waved away with nothing done. «Zum Trupp» is
 //    the one dismissal (28.08., field feedback): it acknowledges, silences the device AND takes
 //    the row down — the operator is now standing on the very board that shows the alarm in
@@ -256,6 +260,9 @@ function AtemschutzAlarmMeldung({ group, live, onAcknowledge, onGo, onAck }: {
     title,
     // a read-only device says so on the row, so its acknowledgement is not mistaken for a contact
     sub: onAck ? `${sub} · ${az.alarmRowReadOnly}` : sub,
+    // the instruction is what to do: two lines before the ellipsis (see the header). ⚠️ It is
+    // also how 08-toasts finds THIS row for the compact phone-landscape layout.
+    subLines: 2,
     // ONE move, and it is forward: the board is where a Funkkontakt or a Druckmeldung is
     // entered, i.e. where this row is actually ended. The read-only device's second button is
     // secondary and hides the row here only.

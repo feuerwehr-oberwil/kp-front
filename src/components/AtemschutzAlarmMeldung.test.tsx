@@ -84,7 +84,8 @@ describe('the published rows', () => {
   })
 
   // During a replay of a running Einsatz the row stands over the replayed past: «Jetzt» says it
-  // is not part of it. Outside a replay the title is untouched.
+  // is not part of it. Outside a replay the title is untouched. Both rows keep their instruction
+  // to two lines (`sub2`), which is also the handle of the compact phone-landscape row.
   it('says «Jetzt» before the title during a replay, and nothing otherwise', () => {
     const strip = (live: boolean) => (
       <>
@@ -96,6 +97,7 @@ describe('the published rows', () => {
     const { rerender } = render(strip(false))
     const title = () => document.querySelector('.ml-title')?.textContent
     expect(title()).toBe('Atemschutz überfällig – Meier')
+    expect(document.querySelector('.ml-row')?.classList.contains('sub2')).toBe(true)
     rerender(strip(true))
     expect(title()).toBe('Jetzt · Atemschutz überfällig – Meier')
   })

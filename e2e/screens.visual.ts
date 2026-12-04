@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './helpers'
 import type { Prefs } from '../src/lib/prefs'
 import type { RosterEntry } from '../src/lib/auth'
-import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, startClock, TABLET, type Surface } from './visual/harness'
+import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, SHOT, startClock, TABLET, type Surface } from './visual/harness'
 
 // Screenshot regression tests — a handful of frozen states, compared pixel by pixel against the
 // baselines in e2e/visual/baseline/. They catch what no assertion names: a merged visual pass that
@@ -27,6 +27,13 @@ const rapportOpen = async (page: Page) => { await page.locator('.report-prefligh
 const truppAnmelden = async (page: Page) => {
   await page.getByRole('button', { name: 'Trupp anmelden', exact: true }).click()
   await page.getByRole('dialog', { name: 'Trupp anmelden' }).waitFor()
+}
+
+/** Ten minutes past SHOT: the fat incident's Trupps inside are überfällig (5 min + 60 s Nachfrist),
+ *  so the Atemschutz alarm row stands. The wall clock only moves forward, as it does in the field. */
+const overdue = async (page: Page) => {
+  await page.clock.setFixedTime(SHOT + 10 * 60_000)
+  await page.locator('.ml-row.t-alarm.sub2').first().waitFor()
 }
 
 const STATES: State[] = [
@@ -67,6 +74,27 @@ const STATES: State[] = [
   { name: 'karte-home-phone', device: PHONE, surface: 'karte', then: mapDrawn },
   // «Beschriftung» off: every bar and floating square a glyph only (owner, 01.12.2026: «Punkt
   // setzen» and «Ansichten» kept their words)
+  // the Atemschutz alarm during a replay of the RUNNING Einsatz: its row stays, marked «Jetzt»
+  // (full sweep 03.12.2026)
+  { name: 'alarm-replay-phone', device: PHONE, surface: 'map', then: async (page) => {
+    await overdue(page)
+    // the «Überfällig» line in the Verlauf is delivered first: a replay holds the outbox (the
+    // head would stay «pending»), and the shot is of the replay, not of that wait
+    await settled(page)
+    await page.locator('button.tb-act[aria-expanded]').first().click()
+    await page.getByRole('button', { name: 'Wiedergabe starten' }).click()
+    await page.locator('.ml-row.t-alarm.sub2', { hasText: 'Jetzt' }).waitFor()
+    // the scrubber's range and clocks come from the server's own event times (real ones, not
+    // SHOT): blanked, so the shot is the same every run – the banner and the caption stay
+    await page.addStyleTag({ content: '[role="region"][aria-label="Verlauf-Wiedergabe"] > :nth-child(2) { visibility: hidden; }' })
+    await mapDrawn(page)
+  } },
+  // …and on a phone held sideways: the compact row, «Zum Trupp» on the title's line
+  { name: 'alarm-karte-phone-landscape', device: PHONE, surface: 'map', then: async (page) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    await overdue(page)
+    await mapDrawn(page)
+  } },
   { name: 'karte-home-phone-bare', device: PHONE, surface: 'karte', prefs: { railLabels: 'off', railLabelsChosen: true }, then: mapDrawn },
 ]
 

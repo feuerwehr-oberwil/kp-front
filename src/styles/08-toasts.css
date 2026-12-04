@@ -289,6 +289,20 @@
   .ml-row.quote .ml-sub::before { content: none; }
 }
 
+/* THE COMPACT ALARM ROW – a phone held sideways (full sweep 03.12.2026). There the strip's cap is
+   what the head and the two bars leave (~27px at 844×390), and the Atemschutz row's phone layout –
+   title, instruction, then «Zum Trupp» on a line of its own – put the button outside it, with
+   nothing to show that the strip scrolls. The cap stays (it keeps the map controls free); the row
+   shrinks: glyph, title and «Zum Trupp» on ONE line, the instruction dropped. Only the Atemschutz
+   alarm row: the one alarm row with a two-line sub-line whose title is its button's twin
+   (AtemschutzAlarmMeldung · subLines, Meldeleiste · MeldungTitle `.plain`). */
+@media (--phone-landscape) {
+  .ml-row.t-alarm.sub2:has(.ml-open.plain) { flex-wrap: nowrap; min-height: 0; padding-block: 0; }
+  .ml-row.t-alarm.sub2:has(.ml-open.plain) .ml-sub { display: none; }
+  .ml-row.t-alarm.sub2:has(.ml-open.plain) .ml-title { -webkit-line-clamp: 1; line-clamp: 1; }
+  .ml-row.t-alarm.sub2:has(.ml-open.plain) .ml-act { order: 0; flex: none; }
+}
+
 /* pinned to both edges (NOT left:50% + translate: an auto-width fixed box only gets the
    space right of the 50% mark as shrink-to-fit width, so long undo toasts collapsed to a
    half-viewport pill with per-character wrapping); pills center themselves inside */

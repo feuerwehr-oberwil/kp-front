@@ -558,6 +558,10 @@ once the replay ends, if the alarm still runs in that turnus (`useAtemschutzAlar
 replay of a CLOSED Einsatz stays silent, like every closed view. Pinned by
 `IncidentWorkspace.harness.replayAlarm.test.tsx`.
 
+On a phone the row's instruction wraps to a second line instead of «…» (`subLines`). On a phone
+held sideways the strip's cap is one short row, so the row goes compact: glyph, title and
+«Zum Trupp» on one line, no instruction (08-toasts · the compact alarm row).
+
 ## Another Einsatz's alarm (FLOW.1, 13.11.2026)
 
 The incident list carries each running Einsatz's Trupps at the alarm tier (`IncidentMeta ·
