@@ -712,6 +712,16 @@ async def test_a_large_transparent_png_prints_reduced_and_keeps_its_alpha():
     assert _fit_image(buf.getvalue(), 300, 300) is not None
 
 
+async def test_an_odd_sized_jpeg_at_the_cutoff_drafts_to_half_and_prints():
+    """8192 × 8191 is just over the full-decode limit; at half scale it fits, so it prints."""
+    from app.report.styles import _PRINT_EDGE, _bounded
+
+    buf = io.BytesIO()
+    PILImage.new("L", (8192, 8191), 90).save(buf, "JPEG")
+    with PILImage.open(io.BytesIO(_bounded(buf.getvalue()) or b"")) as printed:
+        assert printed.size == (_PRINT_EDGE, _PRINT_EDGE)
+
+
 async def test_a_large_cmyk_picture_prints_reduced_instead_of_failing_the_rapport():
     from app.report.styles import _bounded
 

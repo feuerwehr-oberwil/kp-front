@@ -12,6 +12,7 @@ Photos/audio are the incident's legal artifacts, so this covers the whole guard 
 import asyncio
 import io
 import pathlib
+import struct
 import time
 import uuid
 
@@ -478,6 +479,26 @@ async def test_a_webp_over_its_limit_is_refused():
     path = pathlib.Path(storage_mod._ROOT) / "big.webp"
     path.write_bytes(buf.getvalue())
     assert not image_safety.within_limits(path)
+
+
+@pytest.mark.parametrize("options", [{"quality": 50}, {"lossless": True}, {"exif": b"Exif\x00\x00MM"}])
+def test_the_webp_size_is_read_before_pillow_opens_it(options):
+    """VP8, VP8L and VP8X headers: the size the WebP limit is checked on before the decoder exists."""
+    buf = io.BytesIO()
+    Image.new("RGB", (321, 123)).save(buf, "WEBP", **options)
+    assert image_safety._webp_size(buf.getvalue()) == (321, 123)
+
+
+async def test_a_thumbnail_decode_that_fails_in_any_way_is_a_404(client, editor, monkeypatch):
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    r = await client.post(f"/api/incidents/{inc}/media", files=_photo(data=_real_jpeg()), data={"kind": "photo"})
+
+    def broken_exif(source: str, dest: str) -> None:
+        raise struct.error("unpack requires a buffer of 4 bytes")  # Pillow on a truncated EXIF block
+
+    monkeypatch.setattr(media_mod, "_render_thumb", broken_exif)
+    assert (await client.get(f"/api/media/{r.json()['id']}/thumb")).status_code == 404
 
 
 def test_a_camera_jpeg_with_an_exif_thumbnail_and_a_preview_is_single_scan():

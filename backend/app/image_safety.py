@@ -30,7 +30,6 @@ that do not come through here (map tiles, radar, own renders – none of them ta
 
 import contextlib
 import io
-import math
 import mmap
 from pathlib import Path
 
@@ -91,13 +90,38 @@ def _check(im: Image.Image, raw: bytes | mmap.mmap) -> None:
         raise TooManyPixelsError(f"{width} × {height} px is over the limit of {limit} px for {im.format}")
 
 
+def _webp_size(raw: bytes | mmap.mmap) -> tuple[int, int] | None:
+    """A WebP's canvas size from its RIFF header, or None for a file that is not a WebP. Read
+    before `Image.open`, which reads the whole file and sets up the decoder's full canvases."""
+    if raw[:4] != b"RIFF" or raw[8:12] != b"WEBP":
+        return None
+    chunk = raw[12:16]
+    if chunk == b"VP8X" and len(raw) >= 30:
+        return 1 + int.from_bytes(raw[24:27], "little"), 1 + int.from_bytes(raw[27:30], "little")
+    if chunk == b"VP8 " and len(raw) >= 30:
+        return int.from_bytes(raw[26:28], "little") & 0x3FFF, int.from_bytes(raw[28:30], "little") & 0x3FFF
+    if chunk == b"VP8L" and len(raw) >= 25:
+        bits = int.from_bytes(raw[21:25], "little")
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    return MAX_WEBP_PIXELS, MAX_WEBP_PIXELS  # a WebP this cannot read counts as too large
+
+
+def _precheck(raw: bytes | mmap.mmap) -> None:
+    """The check that must run before `Image.open`: a WebP over its limit."""
+    size = _webp_size(raw)
+    if size is not None and size[0] * size[1] > MAX_WEBP_PIXELS:
+        raise TooManyPixelsError(f"{size[0]} × {size[1]} px is over the limit of {MAX_WEBP_PIXELS} px for WEBP")
+
+
 def within_limits(path: str | Path) -> bool:
     """The upload check: False when the stored file's header names more pixels than the limit
     for its format. A header Pillow cannot read passes – the decode sites refuse that file
     themselves, as they always did."""
     try:
-        with open(path, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as raw, Image.open(fh) as im:
-            _check(im, raw)
+        with open(path, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as raw:
+            _precheck(raw)
+            with Image.open(fh) as im:
+                _check(im, raw)
     except (TooManyPixelsError, Image.DecompressionBombError):
         return False
     except Exception:  # noqa: BLE001 – unreadable is not «too large»; see above
@@ -108,6 +132,8 @@ def within_limits(path: str | Path) -> bool:
 def header(data: bytes) -> tuple[str, int, int] | None:
     """Format, width and height from the header, without a decode; None when Pillow cannot read
     it. Over Pillow's own guard counts as the largest size there is."""
+    if (webp := _webp_size(data)) is not None:
+        return "WEBP", *webp
     try:
         with Image.open(io.BytesIO(data)) as im:
             return im.format or "", *im.size
@@ -127,18 +153,22 @@ def upright_thumbnail(source: str | bytes, edge: int) -> Image.Image:
     with contextlib.ExitStack() as stack:
         if isinstance(source, bytes):
             raw: bytes | mmap.mmap = source
+            _precheck(raw)
             opened = stack.enter_context(Image.open(io.BytesIO(source)))
         else:
             fh = stack.enter_context(open(source, "rb"))
             raw = stack.enter_context(mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ))
+            _precheck(raw)
             opened = stack.enter_context(Image.open(fh))
         _check(opened, raw)
         opened.getexif()  # read the orientation before the scale replaces the decoder
         width, height = opened.size
         scale = min(1.0, edge / max(width, height))
-        # The draft target is the size the picture scales to, so a JPEG decodes at the smallest of
-        # 1/2 … 1/8 that still covers it (thumbnail()'s own draft asks for twice the box).
-        opened.draft(None, (max(1, math.ceil(width * scale)), max(1, math.ceil(height * scale))))
+        # The draft target is the size the picture scales to, rounded DOWN – Pillow picks the factor
+        # by floor division, so 8191 px for a 4096 px target would otherwise decode at full size. A
+        # JPEG then decodes at the smallest of 1/2 … 1/8 that still covers it (thumbnail()'s own
+        # draft asks for twice the box).
+        opened.draft(None, (max(1, int(width * scale)), max(1, int(height * scale))))
         if opened.size[0] * opened.size[1] > MAX_PIXELS:
             raise TooManyPixelsError(f"{width} × {height} px still decodes to {opened.size}")
         opened.thumbnail((edge, edge))

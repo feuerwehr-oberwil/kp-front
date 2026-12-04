@@ -20,7 +20,6 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
-from PIL import Image
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -425,9 +424,9 @@ async def get_media_thumb(
     if not storage.exists(key):
         try:
             await _ensure_thumb(storage.local_path(media.storage_key), key)
-        except (OSError, ValueError, SyntaxError, EOFError, Image.DecompressionBombError):
-            # too many pixels (image_safety.TooManyPixelsError is a ValueError) or undecodable –
-            # Pillow raises SyntaxError for a broken header, EOFError for a broken WebP frame
+        except Exception:
+            # too many pixels (image_safety.TooManyPixelsError) or a file Pillow cannot decode,
+            # which surfaces as OSError, ValueError, SyntaxError, EOFError, struct.error …
             logger.warning("thumbnail failed for media %s — no thumbnail", media_id, exc_info=True)
             raise HTTPException(status_code=404, detail="Kein Vorschaubild") from None
     return FileResponse(storage.local_path(key), media_type="image/jpeg")
