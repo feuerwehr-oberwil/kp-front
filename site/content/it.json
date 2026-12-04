@@ -95,7 +95,7 @@
           "Segni convenzionali secondo la CSP – con piano, propagazione e note",
           "Trasporto d’acqua: pressione lungo la condotta e posizione delle pompe",
           "Informazioni sull’edificio e misure immediate per l’oggetto",
-          "Posare una targa di pericolo con il suo numero ONU – la distanza di protezione appare come raggio sulla mappa, come aiuto alla pianificazione, giorno o notte secondo il sole sul posto"
+          "Posare una targa di pericolo con il suo numero ONU – se la sostanza ha una distanza di protezione ERG, appare come raggio sulla mappa, come aiuto alla pianificazione, giorno o notte secondo il sole sul posto"
         ],
         "alt": "Carta della situazione con il simbolo fuoco selezionato: piano, propagazione e note nel pannello dei dettagli"
       },
@@ -141,7 +141,7 @@
           "Rapporto d’intervento come PDF pronto",
           "Controlli – la verifica prima della chiusura: mostrano cosa è ancora aperto",
           "Riproduzione: l’intervento minuto per minuto",
-          "Interfaccia statistica: senza esercitazioni né allarmi che nessuno ha mai aperto al posto di comando – per la statistica annuale e il confronto con WinFAP"
+          "Interfaccia statistica: senza esercitazioni né allarmi che nessuno dell’aiuto alla condotta ha mai aperto – per la statistica annuale e il confronto con WinFAP"
         ],
         "alt": "Rapporto d’intervento: dati già ripresi, rapporto breve e capo intervento da completare"
       }

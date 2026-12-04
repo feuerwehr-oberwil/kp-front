@@ -97,7 +97,7 @@
           "Taktische Zeichen nach FKS – mit Geschoss, Entwicklung und Notizen",
           "Wassertransport: Druckverlauf und Pumpen entlang der Leitung",
           "Gebäude-Info und Sofortmassnahmen zum Objekt",
-          "Gefahrentafel mit UN-Nummer setzen – der Schutzabstand steht als Radius auf der Karte, als Planungshilfe, Tag oder Nacht nach dem Sonnenstand am Ort"
+          "Gefahrentafel mit UN-Nummer setzen – hat der Stoff einen ERG-Schutzabstand, steht er als Radius auf der Karte, als Planungshilfe, Tag oder Nacht nach dem Sonnenstand am Ort"
         ],
         "img": {
           "tablet": "feuer.webp",
@@ -157,7 +157,7 @@
           "Einsatzrapport als fixfertiges PDF",
           "Kontrolle – die Prüfung vor dem Abschluss: zeigt, was noch offen ist",
           "Wiedergabe: den Einsatz Minute für Minute nachspielen",
-          "Statistik-Schnittstelle: ohne Übungen und ohne Alarme, die nie jemand am KP geöffnet hat – für die Jahresstatistik und den Abgleich mit WinFAP"
+          "Statistik-Schnittstelle: ohne Übungen und ohne Alarme, die nie jemand von der Führungsunterstützung geöffnet hat – für die Jahresstatistik und den Abgleich mit WinFAP"
         ],
         "img": {
           "tablet": "rapport.webp",
