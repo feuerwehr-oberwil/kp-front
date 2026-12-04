@@ -1013,6 +1013,9 @@ export const atemschutzCopy = {
     // pick UX journeys M·12, 25.11.2026 – lib/atemschutz · contactViaLink); die lange Form ist ihr Name
     contactViaLink: '{time} Uhr · über Link',
     contactViaLinkLong: 'letzter Kontakt {time} Uhr über Link',
+    // vor dem Titel der Alarmzeile während einer Wiedergabe: der Alarm gilt der Gegenwart, nicht der
+    // wiedergegebenen Vergangenheit (AtemschutzAlarmMeldung · live)
+    alarmRowNow: 'Jetzt',
   },
   // FKS hose-line device-letter labels (line decoration editor + tooltips)
   lineDecor: {

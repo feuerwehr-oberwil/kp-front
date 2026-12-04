@@ -232,6 +232,21 @@ describe('the Notfall on the Meldeleiste', () => {
     expect(went).toEqual(['a'])
   })
 
+  // during a replay the Notfall is NOW, not part of the replayed past (AtemschutzAlarmMeldung · live)
+  it('says «Jetzt» before its title during a replay', () => {
+    render(<><AtemschutzNotfallMeldungen trupps={[inNotfall]} live onGoToTrupp={() => {}} /><Meldeleiste /></>)
+    expect(document.querySelector('.ml-title')?.textContent).toMatch(/^Jetzt · Notfall – Trupp 2 /)
+  })
+
+  // …and an editor replaying it ends it on the live board: no viewer's «Zur Kenntnis genommen»
+  // (which would mute the Notfall), and no «Sicherungstrupp einsetzen» – a replay writes nothing
+  it('a device that can end it on the live board but not write now gets neither ack nor deploy', () => {
+    render(<><AtemschutzNotfallMeldungen trupps={[inNotfall, sitr]} canEdit={false} canEnd live
+      onGoToTrupp={() => {}} onDeploySafety={() => {}} /><Meldeleiste /></>)
+    const acts = [...document.querySelectorAll('.ml-act button')].map((b) => b.textContent)
+    expect(acts).toEqual(['Zum Trupp'])
+  })
+
   it('steps aside on the Tafel, whose banner stands there instead', () => {
     render(<><AtemschutzNotfallMeldungen trupps={[inNotfall]} onBoard onGoToTrupp={() => {}} /><Meldeleiste /></>)
     expect(document.querySelectorAll('.ml-row')).toHaveLength(0)

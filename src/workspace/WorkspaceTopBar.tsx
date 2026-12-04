@@ -77,6 +77,8 @@ export interface WorkspaceTopBarProps {
   setTruppFocus: Dispatch<SetStateAction<{ id: string; nonce: number } | null>>
   mapUI: boolean
   replayActive: boolean
+  /** leave the replay — the Atemschutz chip's tap goes to the LIVE board (useReplay · exit) */
+  exitReplay: () => void
   gpsStale: boolean
   gpsAgeMs: number | null
   share: SharePillApi
@@ -159,7 +161,7 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
   linkScoped, readOnly, setComposerOpen, tabLockLost, isEditor, onTakeOverTab, startVoiceMemo,
   startQuickPhoto, onHistoryPress, histCanUndo, histCanRedo, undoLabel, redoLabel, canEditIncident, canCloseIncident,
   canEditRecord, displayWeather, openWeatherDetails, camera, azAlarm, mode, azRowsShown, setMode,
-  setPanel, setTruppFocus, mapUI, replayActive, gpsStale, gpsAgeMs, share, onShareChangeName,
+  setPanel, setTruppFocus, mapUI, replayActive, exitReplay, gpsStale, gpsAgeMs, share, onShareChangeName,
   onBackFromArchive, onReactivateActive, isPhone, phoneTools, planFit, incidents, saveStatus,
   unsentEntries, user, setSettingsOpen,
   onSwitchIncident, onOpenHistory, onOpenObjectVisits, onOpenKarte, activeObjectId, canEditMeta, onEditMeta,
@@ -198,7 +200,10 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
     onRedo: (e: ReactMouseEvent<HTMLButtonElement>) => onHistoryPress('redo')(e),
     // …and the chip lands ON the urgent Trupp's card, like every other way in (Meldeleiste,
     // Anwesenheit, the notification tap) — the chip names a Trupp, so the tap must find it.
+    // The chip is the LIVE alarm, so during a replay of a running Einsatz the replay ends first
+    // (WorkspaceMeldungen · toLiveTrupp) – the replayed board may not even hold that Trupp.
     onOpenAtemschutz: (truppId?: string) => {
+      if (replayActive && running) exitReplay()
       setMode('atemschutz'); setPanel(null)
       if (truppId) setTruppFocus({ id: truppId, nonce: Date.now() })
     },
@@ -353,7 +358,9 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
         // ONE red door per alarm on screen (29.09.2026, sweep 3 T1): on the Trupps board the head's
         // «⚠ n» badge is it, elsewhere the Meldeleiste row naming the same Trupp; the chip comes
         // back once «Zum Trupp» took that row down, and the amber lead always keeps it
-        azChipHidden={azChipRedundant(azAlarm, mode === 'atemschutz', azRowsShown)}
+        // …only on the LIVE board: a replayed one shows the past's Trupps, and its strip folds all
+        // but one row away (08-toasts · .az-tafel), so there the chip always stands
+        azChipHidden={!(replayActive && mode === 'atemschutz') && azChipRedundant(azAlarm, mode === 'atemschutz', azRowsShown)}
         onOpenAtemschutz={bar.onOpenAtemschutz}
         // Only on the map surface: the chip is a caveat about what the MAP is showing, and on
         // Plan/Atemschutz there are no vehicle symbols for it to qualify. During replay the
