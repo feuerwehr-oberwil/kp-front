@@ -176,11 +176,22 @@ async def _webhook_receivers(db: AsyncSession) -> list[dict]:
     follows the last ENDED delivery only — a process that died mid-retry left the previous result,
     and `lastAttempt` says how old it is.
     """
+    from urllib.parse import urlsplit
+
     from .. import connector_state
     from ..alarms import get_alarms_config
-    from ..webhooks import delivered_urls, receiver_host, receiver_state_name
+    from ..webhooks import receiver_host, receiver_state_name
 
-    urls = delivered_urls((await get_alarms_config(db)).webhooks)
+    def delivered(url: str) -> bool:
+        # The `webhooks.delivered_urls` filter, but a URL `urlsplit` refuses is skipped rather
+        # than raised: it would take the whole connector section down, and its error text can
+        # quote the URL.
+        try:
+            return urlsplit(url).scheme in ("http", "https")
+        except ValueError:
+            return False
+
+    urls = [u for u in (await get_alarms_config(db)).webhooks if delivered(u)]
     if not urls:
         return []
     health = await connector_state.states(db, tuple(receiver_state_name(u) for u in urls))

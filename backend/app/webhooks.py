@@ -44,6 +44,15 @@ RETRY_DELAYS_S = (0, 2, 8)  # first attempt immediate, then backoff
 # Strong references to in-flight delivery tasks; see notify_incident_created.
 _inflight: set[asyncio.Task] = set()
 
+#: How long one result write may take before it is dropped — it holds a connection from the
+#: pool alarm intake uses too.
+RECORD_DEADLINE_S = 5
+
+#: One lock per receiver row: `connector_state.record` writes only the columns that changed, so
+#: two deliveries ending together could otherwise mix one's event with the other's error. The
+#: app runs ONE uvicorn worker (backend/start.sh), so an in-process lock is enough.
+_record_locks: dict[str, asyncio.Lock] = {}
+
 
 def delivered_urls(urls: list[str]) -> list[str]:
     """The configured webhook URLs that are actually POSTed to — `http(s)` only."""
@@ -139,15 +148,14 @@ async def _deliver(url: str, payload: dict) -> None:
 async def _record(url: str, payload: dict, *, ok: bool, error: str | None) -> None:
     """Store one ended delivery's result for the System card. Never raises: the delivery it
     reports on is already over, and a status row is worth less than the alarm."""
+    name = receiver_state_name(url)
     try:
-        async with async_session_maker() as db:
-            await connector_state.record(
-                db,
-                receiver_state_name(url),
-                ok=ok,
-                error=error,
-                detail={"host": receiver_host(url), "event": payload.get("event")},
-            )
+        async with (
+            asyncio.timeout(RECORD_DEADLINE_S),
+            _record_locks.setdefault(name, asyncio.Lock()),
+            async_session_maker() as db,
+        ):
+            await connector_state.record(db, name, ok=ok, error=error, detail={"event": payload.get("event")})
             await db.commit()
     except Exception:  # noqa: BLE001 — reporting must never become a failure of its own
         logger.warning("Could not record the webhook result for %s", receiver_host(url))

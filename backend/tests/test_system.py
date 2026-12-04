@@ -331,7 +331,9 @@ async def test_each_webhook_receiver_gets_its_own_row_named_by_host(client, edit
 
     down = "https://printer.example.org/hook?token=s3cr3t"
     up = "https://times.example.org/s3cr3t/in"
-    db_session.add(DeploymentConfig(id=1, config_json={"alarms": {"webhooks": [down, up]}}))
+    # `urlsplit` refuses this one: skipped, and it must not take the other rows down with it.
+    broken = "http://[s3cr3t"
+    db_session.add(DeploymentConfig(id=1, config_json={"alarms": {"webhooks": [down, broken, up]}}))
     await connector_state.record(db_session, webhooks.receiver_state_name(down), ok=False, error="HTTP 503")
     await connector_state.record(db_session, webhooks.receiver_state_name(up), ok=True)
     await db_session.commit()

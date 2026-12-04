@@ -8,6 +8,7 @@ MockTransport-backed AsyncClient (same technique as test_weather.py) — to exer
 `_deliver`'s own retry/backoff/give-up logic, and the `notify_incident_created` guard that
 keeps a broken config lookup from ever reaching alarm intake."""
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 
@@ -305,7 +306,7 @@ async def test_a_failed_delivery_is_recorded_and_a_later_success_replaces_it(
     await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
     failed = await _last(db_session, _TOKEN_URL)
     assert failed["lastError"] == "HTTP 503" and failed["lastSuccess"] is None
-    assert failed["counts"] == {"host": "printer.example.org", "event": "incident.created"}
+    assert failed["counts"] == {"event": "incident.created"}
 
     status["code"] = 204
     await webhooks._deliver(_TOKEN_URL, {"event": "alarm.attached"})
@@ -363,3 +364,32 @@ async def test_a_failing_record_does_not_touch_the_delivery(patch_httpx_client, 
         await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
     assert len(calls) == 1
     assert "Could not record the webhook result for printer.example.org" in caplog.text
+
+
+async def test_two_deliveries_ending_together_leave_one_whole_result(monkeypatch, session_factory, db_session):
+    """`record` writes only changed columns; without the per-receiver lock a success and a
+    failure ending together left the failure's event under a cleared error."""
+    from app import connector_state
+
+    monkeypatch.setattr(webhooks, "async_session_maker", session_factory)
+    await webhooks._record(_TOKEN_URL, {"event": "alarm.attached"}, ok=False, error="HTTP 503")
+    real_record = connector_state.record
+
+    async def slow_record(*args, **kwargs):
+        # Hold the written-but-uncommitted row, so a second writer would read it stale.
+        written = await real_record(*args, **kwargs)
+        await asyncio.sleep(0.05)
+        return written
+
+    monkeypatch.setattr(connector_state, "record", slow_record)
+    await asyncio.gather(
+        webhooks._record(_TOKEN_URL, {"event": "alarm.attached"}, ok=True, error=None),
+        webhooks._record(_TOKEN_URL, {"event": "incident.created"}, ok=False, error="HTTP 503"),
+    )
+    connector_state.reset_memo()
+    db_session.expire_all()
+    last = await _last(db_session, _TOKEN_URL)
+    assert (last["counts"]["event"], last["lastError"]) in {
+        ("alarm.attached", None),
+        ("incident.created", "HTTP 503"),
+    }
