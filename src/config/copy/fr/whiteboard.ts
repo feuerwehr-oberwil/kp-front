@@ -5,7 +5,6 @@ import type { Copy, Localizable } from '../index'
 
 export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | 'notes' | 'whiteboard' | 'tafel'>> = {
   incidents: {
-    migratedTitle: 'État de travail migré',
     geojsonNotJson: 'Fichier JSON non valide.',
     geojsonNotFc: 'Pas une FeatureCollection GeoJSON.',
     geojsonNotWgs84: 'Les coordonnées ressemblent à du LV95, pas du WGS84 [lng, lat]. Reprojeter d’abord en EPSG:4326.',

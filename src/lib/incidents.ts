@@ -6,7 +6,7 @@
 // cycles). Re-exports are explicit (not `export *`) so a symbol's origin stays greppable and an
 // unused one shows up (knip).
 //
-//   ./api/incidents     — incident CRUD + offline-resilient list + legacy migration
+//   ./api/incidents     — incident CRUD + offline-resilient list
 //   ./api/workspace     — the per-incident workspace blob (get/put/beacon/poll)
 //   ./api/workspaceSync — WorkspaceSync: offline cache + debounced merge-on-save engine
 //   ./api/events        — audit event ingest + hash-chain verify
@@ -20,7 +20,7 @@
 export {
   listIncidents, cacheIncidentList, readCachedIncidentList, listIncidentsResilient, listIncidentsShared,
   getIncident, getIncidentMeta, createIncident, patchIncident, reactivateIncident,
-  deleteIncident, getJournalRows, migrateLegacyWorkspace, acceptAlarmUpdate, dismissAlarmUpdate, showAlarmUpdate, undoAlarmUpdate,
+  deleteIncident, getJournalRows, acceptAlarmUpdate, dismissAlarmUpdate, showAlarmUpdate, undoAlarmUpdate,
 } from './api/incidents'
 export type { IncidentCreate, IncidentMeta, IncidentFull, AlarmUpdate, AlarmUpdateField } from './api/incidents'
 export { isIncidentRunning, closeTimeOf } from './api/incidents'

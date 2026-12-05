@@ -42,10 +42,6 @@ interface SymbolPreset {
 const base = {
   appName: 'Incident Map',
   locale: 'de-CH',
-  storage: {
-    key: 'incident-map-workspace-v1',
-    legacyKeys: ['kp-front-poc-v5'],
-  },
   // Rückmeldung (see lib/feedbackReport). Nothing is ever sent automatically — this is only the
   // address the «E-Mail schreiben» button pre-addresses, and the operator sees the whole text
   // first. Upstream by default so a fresh self-hosted station's feedback reaches the people who

@@ -21,7 +21,7 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   moved legacy operational keys over once. IndexedDB holds incident workspaces, pending sync,
   media queue metadata, reference/checklist/object metadata, and readiness; localStorage holds
   only tiny device flags (update banners, install prompts, once-per-device hints) and migration
-  flags. UI copy/locale/defaults/storage keys live in `src/config/appConfig.ts`; the neutral
+  flags. UI copy/locale/defaults live in `src/config/appConfig.ts`; the neutral
   fallback incident is `src/data/demoIncident.ts`.
 - **A half-typed form is a draft, not a record** (`src/lib/draftKeep.ts`): kept in memory across
   a surface switch or an outside tap, dropped on send, on «Abbrechen» and on an Einsatz switch.

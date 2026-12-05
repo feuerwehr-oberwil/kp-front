@@ -1,10 +1,7 @@
-// Incident CRUD + the offline-resilient active list, plus the one-time legacy-workspace
-// migration. Other incident subresources live in sibling modules: workspace blob (./workspace),
-// audit events (./events), media (./media).
+// Incident CRUD + the offline-resilient active list. Other incident subresources live in sibling
+// modules: workspace blob (./workspace), audit events (./events), media (./media).
 import { apiDelete, apiGet, apiPatch, apiPost } from '../api'
 import { idbGet, idbSet, readThrough } from '../idb'
-import { appConfig } from '../../config/appConfig'
-import { putWorkspace, type Workspace } from './workspace'
 import type { CachedWithout, In, Out } from './wire'
 import type { TimelineEvent } from '../../types'
 
@@ -131,36 +128,3 @@ export const getJournalRows = async (id: string): Promise<TimelineEvent[]> =>
 export const reactivateIncident = (id: string) => patchIncident(id, { is_archived: false })
 /** Hard delete — the backend only permits this for Übungen (403 otherwise). */
 export const deleteIncident = (id: string) => apiDelete(`/api/incidents/${id}`)
-
-/** One-time migration: move the legacy single-workspace localStorage blob into a new
- *  "Migrierter Arbeitsstand" incident. Returns the new incident, or null if nothing to
- *  migrate / already migrated. */
-const MIGRATION_FLAG = 'kp-front-migrated-v1'
-export async function migrateLegacyWorkspace(
-  legacyKeys: string[],
-): Promise<IncidentFull | null> {
-  if (localStorage.getItem(MIGRATION_FLAG)) return null
-  let blob: Workspace | null = null
-  for (const k of legacyKeys) {
-    try {
-      const raw = localStorage.getItem(k)
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        if (parsed && Array.isArray(parsed.entities)) {
-          blob = parsed
-          break
-        }
-      }
-    } catch {
-      /* skip corrupt */
-    }
-  }
-  if (!blob) {
-    localStorage.setItem(MIGRATION_FLAG, '1')
-    return null
-  }
-  const inc = await createIncident({ title: appConfig.copy.incidents.migratedTitle })
-  await putWorkspace(inc.id, blob, inc.workspace_rev)
-  localStorage.setItem(MIGRATION_FLAG, '1')
-  return inc
-}
