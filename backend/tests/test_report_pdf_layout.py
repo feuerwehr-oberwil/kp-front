@@ -1486,25 +1486,27 @@ def test_a_wrapping_page_caption_keeps_the_legend_on_its_pictures_sheet():
 def test_a_page_caption_that_does_not_wrap_prints_the_same_pdf(monkeypatch):
     """The hard rule of the caption measure: a figure page whose caption fits on one line prints
     byte-for-byte as before, when only Tafel photo pages measured their caption – the Kroki and
-    plan pages, landscape and portrait, with and without a legend."""
+    plan pages, landscape and portrait, with and without a legend; a blank caption too."""
     from reportlab import rl_config
 
     from app.report import compose
 
     monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
-    caption = "Brand MFH · 05.12.2026 03:14"
-    plans = _legend_payload((1.414, ["Melder 3. OG", "Fahrer Keller", "O₂ 20,4"]), (0.707, []), caption=caption)
-    payload = ReportPayload.model_validate(
-        {
-            **plans.model_dump(),
-            # a real Kroki page with no network: an unknown tile host prints the grey base
-            "kroki": {
-                "tiles": "https://tiles.invalid/{z}/{x}/{y}.png",
-                "entities": [{"coord": [7.55, 47.51], "symbol": "VKF Feuer"}],
-            },
-            "krokiCaption": caption,
-        }
-    )
-    ours = compose_report_pdf(payload, {})
-    monkeypatch.setattr(compose, "_caption_extra", lambda *_: 0.0)
-    assert ours == compose_report_pdf(payload, {})
+    measure = compose._caption_extra
+    for caption in ("Brand MFH · 05.12.2026 03:14", " "):
+        plans = _legend_payload((1.414, ["Melder 3. OG", "Fahrer Keller", "O₂ 20,4"]), (0.707, []), caption=caption)
+        payload = ReportPayload.model_validate(
+            {
+                **plans.model_dump(),
+                # a real Kroki page with no network: an unknown tile host prints the grey base
+                "kroki": {
+                    "tiles": "https://tiles.invalid/{z}/{x}/{y}.png",
+                    "entities": [{"coord": [7.55, 47.51], "symbol": "VKF Feuer"}],
+                },
+                "krokiCaption": caption,
+            }
+        )
+        monkeypatch.setattr(compose, "_caption_extra", measure)
+        ours = compose_report_pdf(payload, {})
+        monkeypatch.setattr(compose, "_caption_extra", lambda *_: 0.0)
+        assert ours == compose_report_pdf(payload, {}), repr(caption)
