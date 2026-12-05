@@ -45,6 +45,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       scaleStep1: 'Tocca un estremo della scala',
       scaleStep2: 'Tocca l’altro estremo',
       scaleStep3: 'Inserisci la lunghezza reale',
+      scaleStep1Photo: 'Tocca un estremo di una distanza nota, es. una porta',
     },
     scale: {
       tool: 'Scala',
@@ -74,6 +75,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Scala annullata',
       promptBodyPhoto: 'Lunghezza reale della distanza rilevata, es. una porta (≈ 0,9 m):',
+      promptWhyPhoto: 'Questa foto non ha ancora una scala – indicare prima una distanza nota',
     },
     georef: {
       chipLinked: 'collegato',

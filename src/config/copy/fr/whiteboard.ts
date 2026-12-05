@@ -45,6 +45,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       scaleStep1: 'Touchez une extrémité de l’échelle',
       scaleStep2: 'Touchez l’autre extrémité',
       scaleStep3: 'Saisissez la longueur réelle',
+      scaleStep1Photo: 'Touchez une extrémité d’une distance connue, p. ex. une porte',
     },
     scale: {
       tool: 'Échelle',
@@ -74,6 +75,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Échelle annulée',
       promptBodyPhoto: 'Longueur réelle de la distance relevée, p. ex. une porte (≈ 0,9 m) :',
+      promptWhyPhoto: 'Cette photo n’a pas encore d’échelle – indiquer d’abord une distance connue',
     },
     georef: {
       chipLinked: 'lié',

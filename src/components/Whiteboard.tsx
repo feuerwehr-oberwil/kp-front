@@ -3431,6 +3431,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           measurable={calibrated}
           truppFinder={truppFinder}
           armed={armed}
+          photo={!!active.photo}
         />}
       </div>
 

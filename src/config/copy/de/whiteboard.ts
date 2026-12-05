@@ -51,6 +51,8 @@ export const whiteboardCopy = {
       scaleStep1: 'Ein Ende des Massstabs antippen',
       scaleStep2: 'Das andere Ende antippen',
       scaleStep3: 'Die reale Länge eingeben',
+      /** a Tafel photo page (lib/tafelPhoto): its scale is a known length on the photo, a door */
+      scaleStep1Photo: 'Ein Ende einer bekannten Strecke antippen, z. B. einer Türe',
     },
     // Plan-Massstab (calibrate against a printed scale bar so plan lines read in metres)
     scale: {
@@ -88,6 +90,8 @@ export const whiteboardCopy = {
       undone: 'Massstab zurückgenommen',
       /** a Tafel photo page (lib/tafelPhoto): escape plans rarely carry a scale bar – a door does */
       promptBodyPhoto: 'Reale Länge der abgegriffenen Strecke, z. B. eine Türe (≈ 0,9 m):',
+      /** the «why» line on a Tafel photo page: a photo, not a plan */
+      promptWhyPhoto: 'Dieses Foto hat noch keinen Massstab – zuerst eine bekannte Strecke angeben',
     },
     // «Karte verknüpfen» – die Paarung markanter Punkte, die den Plan auf die Karte legt
     // (lib/georef · fitSimilarity, lib/georefMode). Zwei Punkte genügen; erst der dritte misst.
