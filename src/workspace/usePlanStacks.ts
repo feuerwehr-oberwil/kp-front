@@ -16,7 +16,7 @@ import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { createPlanStepLink, type PlanStepLink } from '../lib/planStepLink'
 import { setTafelPage, TAFEL_ID } from '../lib/tafelPages'
-import { photoPageBack } from '../lib/tafelPhoto'
+import { isPhotoSheet, photoPageBack, photoSheetId } from '../lib/tafelPhoto'
 import type { UndoTimeline } from '../lib/undoTimeline'
 import type { SetBoard } from '../lib/useObjectStore'
 import type { BoardDoc, TimelineEvent } from '../types'
@@ -44,11 +44,13 @@ export interface PlanStacksDeps {
   /** this Einsatz: a photo page a step brings back while the Plan is closed is put on screen
    *  for it (the open Plan lands on such a page itself, usePlanTafelPages) */
   incidentId?: string
+  /** …and when the Plan was left on another photo page's sheet, it comes back on this one's */
+  setActivePlanId?: (planId: string) => void
 }
 
 export function usePlanStacks({
   undoHist, histStep, beginSheetStep, endSheetStep, setBoard, boardRef, activePlanIdRef, planLabelRef,
-  planStepLabelRef, stepLabelRef, planStepLinkRef, takeIntoStore, incidentId,
+  planStepLabelRef, stepLabelRef, planStepLinkRef, takeIntoStore, incidentId, setActivePlanId,
 }: PlanStacksDeps) {
   // the Plan keeps its own per-document history (inside Whiteboard); it reports its
   // step fns up here so the GLOBAL TopBar undo/redo drives whichever
@@ -101,10 +103,14 @@ export function usePlanStacks({
     // projections included, and read as a hand it flipped any it still held at an older spot
     setBoard((all) => ({ ...all, [planId]: to.snap }), { gesture: false })
     // …and a photo page it brings back while the Plan is closed is the page the Tafel opens on, as
-    // the open Plan lands on it (usePlanTafelPages): this device's own step, so its own page
+    // the open Plan lands on it (usePlanTafelPages): this device's own step, so its own page. A
+    // Plan left on another photo page's sheet would come back on THAT page, so the sheet moves too.
     if (!planHist.current && planId === TAFEL_ID && incidentId) {
       const back = photoPageBack(from.snap, to.snap)
-      if (back) setTafelPage(incidentId, back)
+      if (back) {
+        setTafelPage(incidentId, back)
+        if (isPhotoSheet(activePlanIdRef.current)) setActivePlanId?.(photoSheetId(back))
+      }
     }
     return true
   }

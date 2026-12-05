@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createUndoTimeline } from '../lib/undoTimeline'
 import { formAnno, TAFEL_ID } from '../lib/boardForm'
 import { pickedTafelPage, resetTafelPageMemory } from '../lib/tafelPages'
-import { newPhotoPage } from '../lib/tafelPhoto'
+import { newPhotoPage, photoSheetId } from '../lib/tafelPhoto'
 import { pushBoardPast } from '../components/useBoardDoc'
 import type { BoardDoc } from '../types'
 import { usePlanStacks } from './usePlanStacks'
@@ -43,5 +43,23 @@ describe('usePlanStacks · ↶ that brings a photo page back while the Plan is c
     remove('s2')
     act(() => { undoHist.undo() })
     expect(pickedTafelPage('e1')).toBe(page.id)
+  })
+
+  it('moves a Plan left on another photo page\'s sheet onto the page it brings back', () => {
+    const page = formAnno(newPhotoPage({ row: 'j1' }, '2026-12-05T10:00:00.000Z'))
+    const other = formAnno(newPhotoPage({ row: 'j2' }, '2026-12-05T10:01:00.000Z'))
+    const removed = { ...page, form: { ...page.form, removedAt: Date.now() } }
+    const undoHist = createUndoTimeline()
+    const setActivePlanId = vi.fn()
+    const { result } = renderHook(() => usePlanStacks({
+      undoHist, histStep: (moved) => moved, beginSheetStep: vi.fn(), endSheetStep: vi.fn(), setBoard: vi.fn(),
+      boardRef: ref({ [TAFEL_ID]: [removed, other] }), activePlanIdRef: ref(photoSheetId(other.id)), planLabelRef: ref(() => 'Tafel'),
+      planStepLabelRef: ref(null), stepLabelRef: ref(null), planStepLinkRef: ref(null), incidentId: 'e1', setActivePlanId,
+    }))
+    act(() => { result.current.setPlanHistory((m) => pushBoardPast(m, TAFEL_ID, [page, other], 's1')) })
+    act(() => { result.current.rememberPlanStep(TAFEL_ID, 's1') })
+    act(() => { undoHist.undo() })
+    expect(pickedTafelPage('e1')).toBe(page.id)
+    expect(setActivePlanId).toHaveBeenCalledWith(photoSheetId(page.id))
   })
 })

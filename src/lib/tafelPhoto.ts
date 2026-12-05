@@ -277,7 +277,7 @@ export function withoutGonePhotoSheets(board: BoardDoc, live: readonly PlanDocum
 /** `withoutGonePhotoSheets`, the live pages read off the board's own Tafel – for a reader that has
  *  no plan catalog (lib/truppActions/lines: «Leitung zeigen»). */
 export const withoutRemovedPhotoSheets = (board: BoardDoc): BoardDoc =>
-  withoutGonePhotoSheets(board, photoPlanDocs(board[TAFEL_ID] ?? [], TAFEL_ID))
+  Object.keys(board).some(isPhotoSheet) ? withoutGonePhotoSheets(board, photoPlanDocs(board[TAFEL_ID] ?? [], TAFEL_ID)) : board
 
 /** Whether a Trupp can be PLACED on this sheet from the Atemschutz: a photo page only once its
  *  picture is on the server – on an uploading, failed or missing one the Trupp would stand at the
