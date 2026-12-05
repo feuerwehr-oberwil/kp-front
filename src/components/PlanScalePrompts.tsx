@@ -16,9 +16,11 @@ import type { PlanScale } from '../lib/planScale'
  */
 
 /** Metre entry after the two reference endpoints have been tapped. `why`: reached from Messen on a
- *  plan with no scale – the dialog first says so (C9, 17.11.2026), the field opens empty. */
-export function PlanScalePrompt({ refMInput, setRefMInput, onCommit, onClose, why = false }: {
+ *  plan with no scale – the dialog first says so (C9, 17.11.2026), the field opens empty. `photo`:
+ *  the sheet is a Tafel photo page, whose example is a door – an escape plan rarely has a scale bar. */
+export function PlanScalePrompt({ refMInput, setRefMInput, onCommit, onClose, why = false, photo = false }: {
   why?: boolean
+  photo?: boolean
   refMInput: string
   setRefMInput: (v: string) => void
   onCommit: (refM: number) => void
@@ -39,7 +41,7 @@ export function PlanScalePrompt({ refMInput, setRefMInput, onCommit, onClose, wh
     <Overlay open onClose={onClose} className="wb-cal-pop ui-dialog" ariaLabel={appConfig.copy.whiteboard.scale.promptTitle} initialFocus={inputRef}>
       <div className="wb-cal-title">{appConfig.copy.whiteboard.scale.promptTitle}</div>
       {why && <div className="wb-cal-body wb-cal-why">{appConfig.copy.whiteboard.scale.promptWhy}</div>}
-      <div className="wb-cal-body">{appConfig.copy.whiteboard.scale.promptBody}</div>
+      <div className="wb-cal-body">{photo ? appConfig.copy.whiteboard.scale.promptBodyPhoto : appConfig.copy.whiteboard.scale.promptBody}</div>
       <div className="wb-cal-chips">
         {appConfig.drawing.planScaleDefaultsM.map((m) => (
           <Chip key={m} className="wb-cal-chip" selected={val === m} onClick={() => setRefMInput(String(m))}>{m} m</Chip>

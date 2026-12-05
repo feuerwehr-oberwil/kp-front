@@ -86,6 +86,8 @@ export const whiteboardCopy = {
       promptWhy: 'Dieser Plan hat noch keinen Massstab – zuerst eine bekannte Strecke angeben',
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Massstab zurückgenommen',
+      /** a Tafel photo page (lib/tafelPhoto): escape plans rarely carry a scale bar – a door does */
+      promptBodyPhoto: 'Reale Länge der abgegriffenen Strecke, z. B. eine Türe (≈ 0,9 m):',
     },
     // «Karte verknüpfen» – die Paarung markanter Punkte, die den Plan auf die Karte legt
     // (lib/georef · fitSimilarity, lib/georefMode). Zwei Punkte genügen; erst der dritte misst.

@@ -244,7 +244,9 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   picture it never fetched says «Foto nicht offline verfügbar» and loads again when the network
   returns.
 - **On the board** a photo page has the full tool rail and Messen, but no Kartenverknüpfung, no
-  Objekt chip and no «Massstab merken?»: a photo's scale is this picture's alone. The tools wait
+  Objekt chip and no «Massstab merken?»: a photo's scale is this picture's alone. The station's
+  default scale is the plans', never a photo's: Messen asks for the scale, with a door as the
+  example (`usePlanMeasure`, `PlanScalePrompt`). The tools wait
   until the picture shows – again after each return to the page, and a tool armed by key too: ink
   drawn on the placeholder sheet would land elsewhere on the photo. The strip (going to a page,
   «+ Seite», «Seite entfernen») works meanwhile. An online load that fails is tried again three

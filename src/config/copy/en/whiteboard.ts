@@ -73,6 +73,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       promptWhy: 'This plan has no scale yet – first enter a known distance',
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Scale taken back',
+      promptBodyPhoto: 'Real length of the captured distance, e.g. a door (≈ 0.9 m):',
     },
     georef: {
       chipLinked: 'linked',

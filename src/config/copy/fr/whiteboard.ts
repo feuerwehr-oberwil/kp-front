@@ -73,6 +73,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       promptWhy: 'Ce plan n’a pas encore d’échelle – indiquer d’abord une distance connue',
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Échelle annulée',
+      promptBodyPhoto: 'Longueur réelle de la distance relevée, p. ex. une porte (≈ 0,9 m) :',
     },
     georef: {
       chipLinked: 'lié',
