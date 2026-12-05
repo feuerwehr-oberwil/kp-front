@@ -3,9 +3,9 @@
 // 09.10.2026) verbatim; the rows themselves are written by the workspace (addJournal,
 // addPlayerEntry, the reminders), which hands its writers in as props.
 
-import type { Dispatch, ReactElement, ReactNode, SetStateAction } from 'react'
-import { AudioPlayerSheet } from '../components/AudioPlayerSheet'
+import { Suspense, type Dispatch, type ReactElement, type ReactNode, type SetStateAction } from 'react'
 import { Journal } from '../components/Journal'
+import { SurfaceBoundary } from '../components/SurfaceBoundary'
 import { type JournalDraft, JournalComposer } from '../components/JournalComposer'
 import { JournalDeliveryNotice } from '../components/JournalDeliveryNotice'
 import { appConfig } from '../config/appConfig'
@@ -20,6 +20,7 @@ import type { useMediaQueue } from '../lib/useMediaQueue'
 import type { useReminders } from '../lib/useReminders'
 import type { LiveTargets } from '../lib/verlauf'
 import type { TimelineEvent, PlanDocument } from '../types'
+import { AudioPlayerSheet } from './lazySurfaces'
 
 export interface JournalLayerProps {
   journalOpen: boolean
@@ -148,8 +149,10 @@ export function JournalLayer({
           onPhotoShow={!replayActive ? showPhotoOnMap : undefined}
         />
       ))}
+      {/* lazy (workspace/lazySurfaces): its chunk is warmed on idle; its own fault line, so a
+          chunk that fails to load never takes the workspace down – its way out closes the player */}
       {player && (
-        <AudioPlayerSheet
+        <SurfaceBoundary surface="player" onToMap={() => setPlayer(null)}><Suspense fallback={null}><AudioPlayerSheet
           row={player.row}
           events={timeline}
           readOnly={readOnly}
@@ -185,7 +188,7 @@ export function JournalLayer({
             undoToast(appConfig.copy.journal.entryRemoved, () => journal.appendPatch(rowId, { retracted: false }), undefined, { glyph: 'trash', kind: 'journal-patch' })
           } : undefined}
           onClose={() => setPlayer(null)}
-        />
+        /></Suspense></SurfaceBoundary>
       )}
       {composerOpen && !roleReadOnly && (
         <JournalComposer
