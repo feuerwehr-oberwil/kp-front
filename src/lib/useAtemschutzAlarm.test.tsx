@@ -733,6 +733,22 @@ describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf',
     late.show(reached, both)
     expect(late.logAlarmCleared.mock.calls).toEqual([['t1', earlier, t], ['t1', turnus, reached]])
   })
+
+  // Sol r2 S1: the held line is A; B's row arrives late and stands BEFORE A in the Verlauf; the
+  // Trupp is still in its Notfall on contact C. A is over (B crossed since), B is held.
+  it('a later earlier-turnus line that arrives first in the Verlauf is held, the superseded one ends', () => {
+    const a = iso(T0 - 20 * 60_000)
+    const t = trupp({ notfallAt: iso(T0 - 5 * 60_000) })
+    const { logAlarmCleared, show } = setup(t, [row(`azal-t1-${a}`)])
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    const both = [row(`azal-t1-${turnus}`), row(`azal-t1-${a}`)]
+    show(t, both)
+    show(t, both)
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', a, t]])
+    const over = trupp({ readings: [{ t: iso(Date.now()), bar: 300, kind: 'notfallEnde' }] })
+    show(over, both)
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', a, t], ['t1', turnus, over]])
+  })
 })
 
 // Sol r1 S6: a longer interval ended the alarm during a replay, and a Funkkontakt came before the

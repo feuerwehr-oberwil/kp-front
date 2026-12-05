@@ -253,11 +253,21 @@ export function useAtemschutzAlarm({
         endedLines.current.add(id)
         if (notfall) { nfOpen.current.delete(t.id); nfEndSeen.current.delete(t.id) } else { alarmedFor.current.delete(t.id); heldSetting.current.delete(t.id) }
       }
+      // …and an earlier plain line held here (see below) is over once a later plain line reaches the
+      // record: ended now, before the scan, so it never stands in the later line's way
+      const held = alarmedFor.current.get(t.id)
+      if (logAlarmCleared && held !== undefined && adopted.current.has(alarmRowId('open', t.id, held, false))
+        && from(held) < from(turnus) && crossedSince(held)) {
+        adopted.current.delete(alarmRowId('open', t.id, held, false))
+        alarmedFor.current.delete(t.id)
+        heldSetting.current.delete(t.id)
+        endedLines.current.add(alarmRowId('open', t.id, held, false))
+        logAlarmCleared(t.id, held, endedAfter(t, held))
+      }
       for (const line of record.open.get(t.id) ?? []) {
         if (endedLines.current.has(line.id)) continue
         const mine = line.notfall ? nfOpen.current.get(t.id)?.turnus : alarmedFor.current.get(t.id)
-        // …an earlier plain line held below is over once a later plain line reaches the record
-        if (mine === line.turnus && !(!line.notfall && adopted.current.has(line.id) && crossedSince(line.turnus))) continue
+        if (mine === line.turnus) continue
         if (line.turnus === turnus) {
           if (mine !== undefined) continue
           // ⚠️ only on evidence that it is this clock's alarm: the deadline has passed here too, or the
@@ -278,7 +288,6 @@ export function useAtemschutzAlarm({
             alarmedFor.current.set(t.id, line.turnus)
             continue
           }
-          if (mine === line.turnus) { alarmedFor.current.delete(t.id); heldSetting.current.delete(t.id); adopted.current.delete(line.id) }
           endedLines.current.add(line.id)
           const seen = endedAfter(t, line.turnus)
           if (line.notfall) logAlarmCleared(t.id, line.turnus, seen, true)
