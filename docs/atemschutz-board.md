@@ -200,8 +200,10 @@ questions, and what the record keeps (`components/AtemschutzView`; the card and 
   and tier, and the time order its sorts and its badge read. A new value that changes with time
   goes into a leaf or into that key — anywhere else it stands still until something else renders.
   No Trupp with an Eintritt, an Austritt or a Notfall: no timer runs. A closed Einsatz reads a
-  stopped clock (`frozenAt`). `AtemschutzView.clocks.test.tsx` compares the board with a fresh
-  drawing at every second.
+  stopped clock (`frozenAt`). A replayed board reads one at the replayed instant (`replayAt`, from
+  `useReplay · at`), so its clocks and tiers are those of that moment and move with the scrubber;
+  a closed Einsatz's replay is frozen only from its Einsatzende on.
+  `AtemschutzView.clocks.test.tsx` compares the board with a fresh drawing at every second.
 - *A late station config or language* (follow-up of the above): with no clock running nothing
   ticks the board, so it subscribes to the config's and the catalogue's change signals
   (`deploymentConfig · subscribeDeploymentConfig`, `config/copy · subscribeCopy`) and draws again

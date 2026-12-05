@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 
 // Mock the replay data layer so the component never hits the network. loadReplay drives
 // what renders below the banner; the banner + "Zurück zu Live" exit render regardless.
 const { loadReplay, stateAt, vehiclesAt } = vi.hoisted(() => ({
   loadReplay: vi.fn(),
-  stateAt: vi.fn(async () => null),
+  stateAt: vi.fn(async (): Promise<ReplayState | null> => null),
   vehiclesAt: vi.fn(() => []),
 }))
 // Only the IO-shaped exports are stubbed. The gap/step helpers are pure, so the real ones are
@@ -22,6 +22,7 @@ vi.mock('../lib/replay', async (importOriginal) => ({
 import { ReplayBar } from './ReplayBar'
 import { GeorefDock } from './GeorefMode'
 import { resetLayers } from '../lib/overlays/layer'
+import type { ReplayState } from '../lib/replay'
 
 const bundle = {
   startMs: 1_000_000,
@@ -164,6 +165,17 @@ describe('ReplayBar', () => {
       expect(screen.getByRole('slider', { name: 'Zeitpunkt' }).getAttribute('aria-valuenow')).toBe('0')
       expect(stateAt).toHaveBeenLastCalledWith(bundle, bundle.startMs)
     })
+  })
+
+  // the replayed Trupps board counts its clocks against this instant (AtemschutzView · replayAt)
+  it('hands each folded state up with the instant it was folded for', async () => {
+    const ws = { entities: [], drawings: [], recent: [], layerState: [], timeline: [] }
+    stateAt.mockResolvedValue(ws)
+    const seekRef: { current: ((ms: number) => void) | null } = { current: null }
+    const p = setup({ seekRef })
+    await waitFor(() => expect(p.onState).toHaveBeenLastCalledWith(ws, bundle.startMs))
+    act(() => seekRef.current!(bundle.startMs + 30_000))
+    await waitFor(() => expect(p.onState).toHaveBeenLastCalledWith(ws, bundle.startMs + 30_000))
   })
 
   it('shows the error state when the bundle fails to load', async () => {
