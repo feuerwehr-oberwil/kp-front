@@ -24,6 +24,12 @@ import { helpCopy as fr } from '../config/copy/fr/help'
 import { helpCopy as it_ } from '../config/copy/it/help'
 import { applyLocale, getCopy } from '../config/copy'
 import type { HelpBlock } from '../config/copy/de/help'
+// The Verwaltung's nav labels come from the admin texts' own modules: they are what /admin renders,
+// and they stay put however the catalogue loads them (the admin part is not always in `Copy`).
+import { adminCopy as adminDe } from '../config/copy/de/admin'
+import { adminCopy as adminEn } from '../config/copy/en/admin'
+import { adminCopy as adminFr } from '../config/copy/fr/admin'
+import { adminCopy as adminIt } from '../config/copy/it/admin'
 
 // unmount after each test: the scroll-spy's frame must not land after the DOM is torn down
 afterEach(() => { cleanup(); station.cfg = {} })
@@ -162,5 +168,35 @@ describe('the help names the buttons by the app’s own words', () => {
     const railPlans = `**${c.navRail.plansGroup}**`
     expect(text(section('ueberblick').filter((b) => b.kind === 'list' && b.only === 'wide'))).not.toContain(railPlans)
     expect(text(section('ueberblick').filter((b) => b.kind === 'list' && b.only === 'phone'))).toContain(railPlans)
+  })
+
+  // The sections #938 did not touch, checked against the app in the same sweep: the Trupp form's
+  // fields, the Anwesenheit's state word, the composer's «Pendenz» menu and paper-clip, the
+  // Rapport's open points, the Gebäude sheet, «Nur ansehen» and the Verwaltung's path.
+  it.each(['de-CH', 'en', 'fr', 'it'])('%s – the rest of the help', async (locale) => {
+    await applyLocale(locale)
+    const c = getCopy()
+    const has = (id: string, words: string[]) => { for (const w of words) expect(text(section(id))).toContain(`**${w}**`) }
+    const az = c.atemschutz
+    has('atemschutz', [az.zielLabel, az.lineNoLabel, az.lineTyped])
+    const A = c.anwesenheit
+    expect(text(section('anwesenheit'))).toContain(`**${A.statusFrei} → ${A.statusPresent} → ${A.statusLeft} → ${A.statusFrei}**`)
+    const J = c.journal
+    has('verlauf', [J.record, J.photo, J.attachUpload, J.pendenzButton, J.pendenzNoRemind, J.pendenzUrgent, J.pendenzNotOpen,
+      J.linkPendenzTitle, J.pendenzRemindHead, J.reminderExact, ...J.reminderChips.map((n) => J.pendenzRemindMins.replace('{n}', String(n)))])
+    // every open point the Rapport's «Kontrolle» can list, by the word its list shows
+    for (const step of Object.values(c.abschluss.steps)) expect(text(section('rapport')).toLowerCase()).toContain(step.toLowerCase())
+    has('plan', [c.whiteboard.facts.switchBuilding])
+    has('sync', [c.incidentSwitcher.viewOnly])
+    // …and the reminder item names the Meldung it behaves differently on
+    const remind = section('verlauf').flatMap((b) => ('items' in b ? b.items : [])).find((i) => i.includes(`**${J.pendenzRemindHead}**`))
+    expect(remind).toContain(`**${J.noteOnTitle}**`)
+    // the Arbeitsmappe's path: its group, then its own entry («unter» in de, «›» in the others)
+    const base = adminDe.admin.nav
+    const nav = { 'de-CH': base, en: adminEn.admin?.nav, fr: adminFr.admin?.nav, it: adminIt.admin?.nav }[locale]
+    const fleet = nav?.groupFleet ?? base.groupFleet
+    const mappe = nav?.arbeitsmappe?.label ?? base.arbeitsmappe.label
+    const path = locale === 'de-CH' ? `**${fleet}** unter **${mappe}**` : `**${fleet} › ${mappe}**`
+    expect(text(section('verwaltung'))).toContain(path)
   })
 })
