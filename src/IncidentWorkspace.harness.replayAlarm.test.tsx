@@ -87,7 +87,7 @@ describe('the Atemschutz alarm during a replay', () => {
   const replayBar = () => screen.queryByRole('region', { name: appConfig.copy.replay.region })
   /** mount on the Karte with one overdue Trupp inside, open the Verlauf and start the replay —
    *  then forget the tone so far and let the 1 Hz alarm tick run once IN the replay */
-  const replaying = async (m: IncidentMeta, tone: { mockClear: () => void }) => {
+  const replaying = async (m: IncidentMeta, tone: { mockClear: () => void }, over: Partial<WsProps> = {}, trupps = [overdue()]) => {
     // two Verlauf rows an hour apart: the Verlauf's time strip — where «Wiedergabe starten»
     // stands — needs a span to draw
     const rows = [Date.now() - 60 * 60_000, Date.now() - 5 * 60_000].map((at, i) => (
@@ -98,9 +98,9 @@ describe('the Atemschutz alarm during a replay', () => {
       }
       return new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })
     }))
-    const ws = { entities: [truck], trupps: [overdue()] } as unknown as Saved
+    const ws = { entities: [truck], trupps } as unknown as Saved
     const sync = new WorkspaceSync(m.id)
-    const tree = (over: Partial<WsProps> = {}) => <><Meldeleiste />{workspaceTree(m, { sync, workspace: ws, ...over }).tree}</>
+    const tree = (more: Partial<WsProps> = {}) => <><Meldeleiste />{workspaceTree(m, { sync, workspace: ws, ...over, ...more }).tree}</>
     const { rerender } = render(tree())
     await settle(60)
     fireEvent.click(document.querySelector('button.tb-act[aria-expanded]')!)
@@ -175,6 +175,26 @@ describe('the Atemschutz alarm during a replay', () => {
       delete nav.serviceWorker
       tone.mockRestore()
     }
+  })
+
+  // ANOTHER live Ernstfall's alarm (lib/foreignAlarm) is as loud during a replay as outside one:
+  // this device replays an Übung, so it is not working a live Ernstfall and gets the full alarm
+  it('another live Ernstfall\'s alarm rings and stands in the strip during the replay', async () => {
+    const { Alarm } = await import('./lib/alarm')
+    // the level each tone stands at NOW: the foreign one rang from the mount on, before the replay
+    const levels = new Map<InstanceType<typeof Alarm>, number>()
+    const set = Alarm.prototype.set
+    const tone = vi.spyOn(Alarm.prototype, 'set').mockImplementation(function (this: InstanceType<typeof Alarm>, level: number) {
+      levels.set(this, level)
+      set.call(this, level)
+    })
+    const here = meta()
+    const other: IncidentMeta = { ...meta(), title: 'Brand Dorf', is_exercise: false, atemschutz_due: [{ id: 'tr-x', name: 'Tst Xaver', reason: 'contact' }] }
+    await replaying(here, tone, { incidents: [here, other] }, [])
+    expect(replayBar()).toBeTruthy()
+    expect([...levels.values()]).toContain(2)
+    expect(rows().some((t) => t.startsWith('Brand Dorf · ') && t.includes('Tst Xaver'))).toBe(true)
+    tone.mockRestore()
   })
 
   it('a closed Einsatz: its replay stays silent', async () => {

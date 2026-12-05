@@ -540,10 +540,11 @@ open — also while «Karte & Objekte» or the Objektbesuche stand in front of i
 stays mounted there with `covered` (App): no screen, no keys, but the same `AtemschutzAlarmHost`
 (tone, OS notification with its sound and vibration, the Verlauf rows), the same live poll that
 ends an alarm with a Funkkontakt from another device, and the same `AtemschutzAlarmMeldungen` /
-`AtemschutzNotfallMeldungen` rows over the surface in front, whose «Zum Trupp» brings the Einsatz
-back on this board at that card. Until then the Objektbesuche over an Einsatz unmounted it and
+`AtemschutzNotfallMeldungen` / `SafetyMissingMeldung` («Kein Sicherungstrupp bereit») rows over
+the surface in front, whose «Zum Trupp» (the safety row's pick) brings the Einsatz back on this
+board (at that card). Until then the Objektbesuche over an Einsatz unmounted it and
 the alarm went silent. Details: docs/karte-objekte.md · «Home»; pinned by
-`IncidentWorkspace.harness.lifecycle.test.tsx` · (k).
+`IncidentWorkspace.harness.lifecycle.test.tsx` · (k); CI Visual `safety-cover-phone`.
 
 ## The alarm during a replay (full sweep 03.12.2026)
 
@@ -583,4 +584,6 @@ this device works a live Ernstfall. A device standing in an
 Meldeleiste with the Einsatz's name in front, and the tone (`ForeignAtemschutzMeldungen`), muted
 per Einsatz; its «Zum Trupp» mutes that Einsatz, switches to it and opens the board on the Trupp
 (`notifyTarget · handOverNotifyTarget`). An Übung's Trupps never do more than the list mark. Not on
-the Atemschutz-Link, and not on «Karte & Objekte» with no Einsatz open behind it.
+the Atemschutz-Link, and not on «Karte & Objekte» with no Einsatz open behind it. A replay
+(«Wiedergabe») on this device changes none of it: the other Einsatz's crews are inside now
+(`IncidentWorkspace · foreignLoud`).
