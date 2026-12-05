@@ -3,6 +3,7 @@
 from collections.abc import AsyncGenerator
 from typing import Any, cast
 
+import anyio
 from fastapi import Depends
 from sqlalchemy import Delete, Update
 from sqlalchemy.engine import CursorResult
@@ -82,12 +83,23 @@ async def _committing_session() -> AsyncGenerator[AsyncSession, None]:
     returns — background tasks or a StreamingResponse body reading from `db`. This app has
     neither (the only streaming responses are FileResponse off disk); if one is ever added, it
     must open its own session rather than pushing this back to request scope.
+
+    An endpoint that is cancelled rolls back too, and its rollback hooks run (app/transaction_hooks):
+    a blob an upload stored for its row is removed, not left behind. That rollback is shielded,
+    because a cancel scope cancels every later await in it again; the cancel goes on unchanged.
     """
     async with async_session_maker() as session:
         try:
             yield session
+        except BaseException:
+            with anyio.CancelScope(shield=True):
+                await session.rollback()
+            raise
+        try:
             await session.commit()
         except Exception:
+            # ⚠️ Exception only: a cancel during the commit leaves it in doubt – the server may have
+            # committed – and a rollback hook would then delete a blob that a committed row owns.
             await session.rollback()
             raise
         finally:

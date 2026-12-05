@@ -1,12 +1,15 @@
 """Non-database side effects follow the transaction which made them reachable."""
 
 import asyncio
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
+import anyio
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import push, storage, webhooks
+from app import database, push, storage, webhooks
 from app.models import Incident
 from app.transaction_hooks import after_commit, after_rollback
 
@@ -132,3 +135,88 @@ async def test_push_runs_after_commit_and_not_after_rollback(db_session, monkeyp
     await db_session.commit()
     await asyncio.gather(*tuple(push._inflight))  # the push reads its audience, then sends
     assert [call["tag"] for call in calls] == ["committed"]
+
+
+async def _request_until_cancelled(on_stored, at_work=lambda _db: anyio.sleep_forever()) -> None:
+    """A request as FastAPI runs it: `_committing_session` around an endpoint that has stored a
+    new blob for its row and is still at work (`at_work`) when the cancel arrives."""
+    async with asynccontextmanager(database._committing_session)() as db:
+        await _start_transaction(db)
+        storage.put_bytes("media/cancelled.jpg", b"new")
+        storage.created_in_transaction(db, "media/cancelled.jpg")
+        on_stored()
+        await at_work(db)
+
+
+async def _a_running_query(db) -> None:
+    await db.execute(text("SELECT pg_sleep(2)"))
+
+
+async def _a_flush_behind_a_row_lock(db) -> None:
+    """The flush's UPDATE waits for the row lock the test holds (a cancel inside a flush can break
+    SQLAlchemy's own rollback, which then never announces it)."""
+    row = (await db.execute(select(Incident).where(Incident.title == "Gesperrt"))).scalar_one()
+    row.title = "Geändert"
+    await db.flush()
+
+
+@pytest.mark.parametrize("at_work", [None, _a_running_query, _a_flush_behind_a_row_lock])
+@pytest.mark.parametrize("cancel", ["task", "scope"])
+async def test_a_cancelled_request_rolls_back_and_drops_its_new_blob(
+    cancel, at_work, session_factory, isolated_storage, monkeypatch
+):
+    """`task`: asyncio's own cancel (uvicorn's shutdown). `scope`: an anyio cancel scope (Starlette,
+    task groups), which cancels every later await in it again – the rollback must not be one."""
+    if at_work is not None and session_factory.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("a query that waits needs Postgres")
+    monkeypatch.setattr(database, "async_session_maker", session_factory)
+    scope = anyio.CancelScope()
+
+    async def request() -> None:
+        with scope:
+            await _request_until_cancelled(stored.set, *([at_work] if at_work else []))
+
+    async with session_factory() as holder:
+        holder.add(Incident(title="Gesperrt", source="manual", status="offen", started_at=datetime.now(UTC)))
+        await holder.commit()
+        await holder.execute(select(Incident).where(Incident.title == "Gesperrt").with_for_update())
+        stored = asyncio.Event()
+        task = asyncio.create_task(request())
+        await stored.wait()
+        await asyncio.sleep(0.3)  # the endpoint is inside its await now
+        if cancel == "task":
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert task.cancelled()  # the cancel goes on unchanged
+        else:
+            scope.cancel()
+            await task
+            assert scope.cancelled_caught
+        await holder.rollback()
+    assert not storage.exists("media/cancelled.jpg")
+
+
+async def test_a_cancel_during_the_commit_keeps_the_blob(session_factory, isolated_storage, monkeypatch):
+    """The server may already have committed the row, so no rollback hook may delete its blob."""
+    monkeypatch.setattr(database, "async_session_maker", session_factory)
+    committing = asyncio.Event()
+
+    async def commit_in_flight(_session) -> None:  # waits for the server's answer
+        committing.set()
+        await anyio.sleep_forever()
+
+    monkeypatch.setattr(AsyncSession, "commit", commit_in_flight)
+
+    async def request() -> None:
+        async with asynccontextmanager(database._committing_session)() as db:
+            await _start_transaction(db)
+            storage.put_bytes("media/committing.jpg", b"new")
+            storage.created_in_transaction(db, "media/committing.jpg")
+
+    task = asyncio.create_task(request())
+    await committing.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert storage.exists("media/committing.jpg")
