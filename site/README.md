@@ -8,7 +8,7 @@ site/
   content/config.json   ← which languages exist, and under which URL
   content/de.json       ← the German text – the foundation
   content/fr|it|rm|en.json ← the translations, layered over de.json
-  landing.css           ← the shared design of KP Front and KP Rück
+  landing.css           ← the shared design of KP Front and KP Rück (the pages carry it minified and inline)
   fonts/                ← Sora + Spline Sans Mono (variable, self-hosted, no CDN)
   shots/                ← screenshots from a real instance (generated): tablet/, phone/, dark/, lage.jpg
   capture.mjs           ← re-captures shots/
@@ -117,6 +117,7 @@ node site/capture.mjs --base http://localhost:5188
 node site/capture.mjs --only feuer,trupps    # only individual images
 node site/capture.mjs --theme dark --site-only # night device pictures only
 node site/capture.mjs --scale 2 --docs-only  # refresh the README images at 2x
+node site/capture.mjs --variants             # only the smaller copies, from the pictures in shots/
 node site/build.mjs                          # then rebuild
 ```
 
@@ -126,7 +127,7 @@ hides the DEMO banner and the alarm strips. Two passes:
 
 | Pass | Output | what for |
 | --- | --- | --- |
-| devices | `shots/tablet/<name>.webp` (1600 × 1090), `shots/phone/<name>.webp` (780 × 1592), each with its `dark/` twin | the hero and the chapters |
+| devices | `shots/tablet/<name>.webp` (1600 × 1090), `shots/phone/<name>.webp` (780 × 1592), each with its `dark/` twin, plus smaller copies in `<device>/<width>/` | the hero and the chapters |
 | desktop | `shots/lage.jpg` (1500 × 937) | **only** the link preview (`og:image`): WhatsApp, Facebook and co. don't show WebP |
 | desktop | `docs/screenshots/*.png` | the README (see below) |
 
@@ -141,6 +142,12 @@ chapter's `img` in `content/de.json` – the filenames are the contract between 
 filename lives only in `de.json`; the translations inherit it and only provide the `alt` text.
 A chapter with `img.tablet` shows the iPad picture on wide screens and its phone picture on
 narrow ones; without one it shows the phone everywhere.
+
+**Every device picture comes in several widths.** The page offers them in `srcset` with a
+`sizes` that matches the picture's CSS width, so a phone loads a copy near its own size instead of
+the 1600 px file. The widths are `DEVICES.*.widths` in `capture.mjs` and are written out in
+`index.template.html`: change both, then run `--variants`. `src/lib/landingImages.test.ts` fails
+when a page names a file that does not exist.
 
 **The format is WebP**, encoded in the Chromium that Playwright brings along anyway (no second
 dependency, no `cwebp` on the machine).

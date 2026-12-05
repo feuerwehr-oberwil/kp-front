@@ -49,9 +49,10 @@
 {{jsonLd}}
 </script>
 <!--@template
-  Beide Schriften stehen in landing.css – der Browser entdeckt sie also erst, wenn das
-  Stylesheet geladen UND geparst ist (PageSpeed mass 770 ms für diese Kette). Der Preload
-  holt sie parallel zum Stylesheet. `crossorigin` ist bei Schriften Pflicht, auch bei
+  Beide Schriften stehen in landing.css – der Browser entdeckt sie also erst, wenn er das
+  Stylesheet geparst hat und Text damit setzt (PageSpeed mass 770 ms, als es noch eine eigene
+  Datei war). Der Preload holt sie sofort. build.mjs setzt landing.css minifiziert als <style>
+  an die Stelle des <link>: keine renderblockierende Anfrage. `crossorigin` ist bei Schriften Pflicht, auch bei
   eigenen: ohne das Attribut lädt der Browser die Datei ein zweites Mal.
 -->
 <link rel="preload" href="{{base}}fonts/sora.woff2" as="font" type="font/woff2" crossorigin>
@@ -169,6 +170,11 @@
     screen sizes, safe-area gap trimmed in the file) – shots/<device>/<name>.webp with the night
     twin under shots/dark/. Their pixel sizes are fixed per device: 1600×1090 and 780×1592.
     The iPad picture is the LCP element: eager and `fetchpriority="high"`.
+    Every device picture offers smaller copies in `srcset` (shots/<device>/<w>/<name>.webp, the
+    widths are `DEVICES.*.widths` in capture.mjs – change both together). Each `sizes` is the
+    picture's real CSS width from landing.css (.duo, section.chap, .chap .dev-ph), so a phone
+    loads a copy near its own size; the full file stays `src` for the lightbox and the hand-out.
+    The lazy chapter pictures lead with `auto`: a browser that knows it measures the laid-out box.
   -->
   <section class="hero hero-center wrap">
     <p class="eyebrow">{{hero.eyebrow}}</p>
@@ -182,16 +188,16 @@
     <div class="duo">
       <div class="dev dev-tab">
         <picture>
-          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/tablet/{{hero.img.tablet}}">
+          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/tablet/502/{{hero.img.tablet}} 502w, {{base}}shots/dark/tablet/640/{{hero.img.tablet}} 640w, {{base}}shots/dark/tablet/800/{{hero.img.tablet}} 800w, {{base}}shots/dark/tablet/960/{{hero.img.tablet}} 960w, {{base}}shots/dark/tablet/1280/{{hero.img.tablet}} 1280w, {{base}}shots/dark/tablet/{{hero.img.tablet}} 1600w" sizes="(min-width: 1040px) 883px, (min-width: 701px) calc(89vw - 43px), calc(74vw - 36px)">
           <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-          <img src="{{base}}shots/tablet/{{hero.img.tablet}}" alt="{{hero.alt.tablet}}" width="1600" height="1090" fetchpriority="high">
+          <img src="{{base}}shots/tablet/{{hero.img.tablet}}" srcset="{{base}}shots/tablet/502/{{hero.img.tablet}} 502w, {{base}}shots/tablet/640/{{hero.img.tablet}} 640w, {{base}}shots/tablet/800/{{hero.img.tablet}} 800w, {{base}}shots/tablet/960/{{hero.img.tablet}} 960w, {{base}}shots/tablet/1280/{{hero.img.tablet}} 1280w, {{base}}shots/tablet/{{hero.img.tablet}} 1600w" sizes="(min-width: 1040px) 883px, (min-width: 701px) calc(89vw - 43px), calc(74vw - 36px)" alt="{{hero.alt.tablet}}" width="1600" height="1090" fetchpriority="high">
         </picture>
       </div>
       <div class="dev dev-ph">
         <picture>
-          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/phone/{{hero.img.phone}}">
+          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/phone/244/{{hero.img.phone}} 244w, {{base}}shots/dark/phone/268/{{hero.img.phone}} 268w, {{base}}shots/dark/phone/317/{{hero.img.phone}} 317w, {{base}}shots/dark/phone/390/{{hero.img.phone}} 390w, {{base}}shots/dark/phone/463/{{hero.img.phone}} 463w, {{base}}shots/dark/phone/634/{{hero.img.phone}} 634w, {{base}}shots/dark/phone/{{hero.img.phone}} 780w" sizes="(min-width: 1040px) 238px, (min-width: 701px) calc(24vw - 12px), calc(42vw - 20px)">
           <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-          <img src="{{base}}shots/phone/{{hero.img.phone}}" alt="{{hero.alt.phone}}" width="780" height="1592">
+          <img src="{{base}}shots/phone/{{hero.img.phone}}" srcset="{{base}}shots/phone/244/{{hero.img.phone}} 244w, {{base}}shots/phone/268/{{hero.img.phone}} 268w, {{base}}shots/phone/317/{{hero.img.phone}} 317w, {{base}}shots/phone/390/{{hero.img.phone}} 390w, {{base}}shots/phone/463/{{hero.img.phone}} 463w, {{base}}shots/phone/634/{{hero.img.phone}} 634w, {{base}}shots/phone/{{hero.img.phone}} 780w" sizes="(min-width: 1040px) 238px, (min-width: 701px) calc(24vw - 12px), calc(42vw - 20px)" alt="{{hero.alt.phone}}" width="780" height="1592">
         </picture>
       </div>
     </div>
@@ -236,9 +242,9 @@
         <div class="dev dev-tab wide-only">
           <button class="shot-zoom" type="button" aria-label="{{lightbox.zoom}}: {{alt}}">
             <picture>
-              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/tablet/{{img.tablet}}">
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/tablet/502/{{img.tablet}} 502w, {{base}}shots/dark/tablet/640/{{img.tablet}} 640w, {{base}}shots/dark/tablet/800/{{img.tablet}} 800w, {{base}}shots/dark/tablet/960/{{img.tablet}} 960w, {{base}}shots/dark/tablet/1280/{{img.tablet}} 1280w, {{base}}shots/dark/tablet/{{img.tablet}} 1600w" sizes="auto, (min-width: 1040px) 496px, (min-width: 861px) calc(53.5vw - 60px), calc(100vw - 48px)">
               <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-              <img src="{{base}}shots/tablet/{{img.tablet}}" alt="{{alt}}" width="1600" height="1090" loading="lazy" decoding="async">
+              <img src="{{base}}shots/tablet/{{img.tablet}}" srcset="{{base}}shots/tablet/502/{{img.tablet}} 502w, {{base}}shots/tablet/640/{{img.tablet}} 640w, {{base}}shots/tablet/800/{{img.tablet}} 800w, {{base}}shots/tablet/960/{{img.tablet}} 960w, {{base}}shots/tablet/1280/{{img.tablet}} 1280w, {{base}}shots/tablet/{{img.tablet}} 1600w" sizes="auto, (min-width: 1040px) 496px, (min-width: 861px) calc(53.5vw - 60px), calc(100vw - 48px)" alt="{{alt}}" width="1600" height="1090" loading="lazy" decoding="async">
             </picture>
           </button>
         </div>
@@ -246,9 +252,9 @@
         <div class="dev dev-ph{{#img.tablet}} narrow-only{{/img.tablet}}">
           <button class="shot-zoom" type="button" aria-label="{{lightbox.zoom}}: {{alt}}">
             <picture>
-              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/phone/{{img.phone}}">
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/phone/244/{{img.phone}} 244w, {{base}}shots/dark/phone/268/{{img.phone}} 268w, {{base}}shots/dark/phone/317/{{img.phone}} 317w, {{base}}shots/dark/phone/390/{{img.phone}} 390w, {{base}}shots/dark/phone/463/{{img.phone}} 463w, {{base}}shots/dark/phone/634/{{img.phone}} 634w, {{base}}shots/dark/phone/{{img.phone}} 780w" sizes="auto, (min-width: 861px) 310px, 260px">
               <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-              <img src="{{base}}shots/phone/{{img.phone}}" alt="{{alt}}" width="780" height="1592" loading="lazy" decoding="async">
+              <img src="{{base}}shots/phone/{{img.phone}}" srcset="{{base}}shots/phone/244/{{img.phone}} 244w, {{base}}shots/phone/268/{{img.phone}} 268w, {{base}}shots/phone/317/{{img.phone}} 317w, {{base}}shots/phone/390/{{img.phone}} 390w, {{base}}shots/phone/463/{{img.phone}} 463w, {{base}}shots/phone/634/{{img.phone}} 634w, {{base}}shots/phone/{{img.phone}} 780w" sizes="auto, (min-width: 861px) 310px, 260px" alt="{{alt}}" width="780" height="1592" loading="lazy" decoding="async">
             </picture>
           </button>
         </div>
@@ -472,19 +478,21 @@
   document.documentElement.classList.add('js');
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
     var els = document.querySelectorAll('.sec-head, .chap-txt, .chap-img, .own-card, .acc, .tenet .wrap, .sib, .ways');
+    // No layout read here: this script runs before the first layout, so any read would force one
+    // (Lighthouse «forced reflow»). The observer's first report per element arrives after that
+    // layout and carries the position. What then stands in view (or in the top 90 % of the
+    // window) stays as it is; everything below is hidden – it is off screen – and fades in on
+    // the way into view.
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
-        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+        var el = e.target;
+        if (!el.classList.contains('reveal')) {
+          if (e.isIntersecting || e.boundingClientRect.top < innerHeight * 0.9) io.unobserve(el);
+          else el.classList.add('reveal');
+        } else if (e.isIntersecting) { el.classList.add('in'); io.unobserve(el); }
       });
     }, { rootMargin: '0px 0px -60px' });
-    // Read every position before the first class change: a read after each write forces a
-    // fresh layout per element (forced reflow).
-    var tops = Array.prototype.map.call(els, function (el) { return el.getBoundingClientRect().top; });
-    els.forEach(function (el, i) {
-      el.classList.add('reveal');
-      if (tops[i] < innerHeight * 0.9) el.classList.add('in');
-      else io.observe(el);
-    });
+    els.forEach(function (el) { io.observe(el); });
   }
 
   // Kontaktformular. Ohne JS bleibt es ein gewöhnlicher POST – der Absender
@@ -600,7 +608,9 @@
       var h = src.getAttribute('height');
       cur = btn;
       dark.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';
-      dark.srcset = btn.querySelector('source').srcset;
+      // The full picture for night as for day (`src.src`): a page's srcset may list smaller copies
+      // first, and the full file is always the last entry.
+      dark.srcset = btn.querySelector('source').srcset.split(',').pop().trim().split(' ')[0];
       // The size is known before the file arrives, so the box does not jump.
       img.width = w;
       img.height = h;

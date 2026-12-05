@@ -15,11 +15,12 @@
  *              (docs/screenshots/)
  *
  * --theme light|dark limits the device pass to one theme; --site-only skips the README PNGs;
- * --docs-only writes only the README PNGs. The device image names are the contract with
+ * --docs-only writes only the README PNGs. --variants captures nothing: it rebuilds the smaller
+ * copies (see `widths` below) from the device pictures already in shots/. The device image names are the contract with
  * `hero.img` and `chapters[].img` in site/content/de.json – rename one here, rename it there.
  */
 import { chromium } from '@playwright/test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -55,6 +56,7 @@ const scale = Number(arg('scale') || 1)
 // The public demo lets you in without signing in. A local instance does not – there it takes a
 // role and a PIN, otherwise the browser sits at the login screen and runs into the timeout.
 const pin = arg('pin')
+const variantsOnly = argv.includes('--variants')
 const wanted = (name) => !only || only.includes(name)
 
 /** Demo chrome that has no business being in a marketing picture. */
@@ -80,9 +82,18 @@ const HIDE_CSS = `
 //
 // ⚠️ Playwright's `devices['iPhone 14']` is the SAFARI viewport (390×664), not the screen. An
 // installed app has the whole 390×844 – the preset's pictures came out a third too short.
+//
+// `widths` are the smaller copies of each picture, at shots/[dark/]<device>/<w>/<name>.webp, that
+// the page's `srcset` offers next to the full `width`. They follow the pictures' CSS widths times
+// 1–3x pixel density (index.template.html, the `sizes` beside each `srcset`): the iPad picture
+// shows at 230–883 px, the iPhone picture at 130–310 px. Each width gives a whole-pixel height
+// (1600 × 1090 and 780 × 1592 scaled, ±0.02 px): a rounded height would change the picture's
+// ratio, and the page lays a loaded picture out by its own ratio – everything below would move
+// by a fraction of a pixel. The template lists the same numbers – change both, then `--variants`.
+// src/lib/landingImages.test.ts fails on a listed file that is missing.
 const DEVICES = {
-  tablet: { viewport: { width: 1180, height: 820 }, scale: 2, insets: { top: 24, bottom: 20 }, keep: { top: 8, bottom: 20 }, width: 1600, mobile: false },
-  phone: { viewport: { width: 390, height: 844 }, scale: 3, insets: { top: 47, bottom: 34 }, keep: { top: 19, bottom: 14 }, width: 780, mobile: true },
+  tablet: { viewport: { width: 1180, height: 820 }, scale: 2, insets: { top: 24, bottom: 20 }, keep: { top: 8, bottom: 20 }, width: 1600, widths: [502, 640, 800, 960, 1280], mobile: false },
+  phone: { viewport: { width: 390, height: 844 }, scale: 3, insets: { top: 47, bottom: 34 }, keep: { top: 19, bottom: 14 }, width: 780, widths: [244, 268, 317, 390, 463, 634], mobile: true },
 }
 
 // The Feuer symbol, selected with its detail panel open. The seeded Trupp pill «Müller H.» lies
@@ -179,10 +190,11 @@ const deviceShots = [
 ]
 
 /**
- * Crops one lossless capture to `keep` (device pixels from `cut`), scales it to `width` and
- * encodes it. `page` is a blank tab of the same browser – the app has nothing to do with it.
+ * Crops one capture to `keep` (device pixels from `cut`), scales it to `width` and encodes it.
+ * `page` is a blank tab of the same browser – the app has nothing to do with it. The source is
+ * the lossless PNG, except for `--variants`, which scales the stored WebP (`from`).
  */
-const encode = async (page, png, { width, type, quality, cut, crop }) => {
+const encode = async (page, png, { width, type, quality, cut, crop, from = 'image/png' }) => {
   const b64 = await page.evaluate(async ([src, width, type, quality, cut, crop]) => {
     const img = new Image()
     img.src = src
@@ -203,7 +215,7 @@ const encode = async (page, png, { width, type, quality, cut, crop }) => {
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
     return canvas.toDataURL(type, quality).split(',')[1]
-  }, [`data:image/png;base64,${png.toString('base64')}`, width, type, quality, cut ?? null, crop ?? null])
+  }, [`data:${from};base64,${png.toString('base64')}`, width, type, quality, cut ?? null, crop ?? null])
   return Buffer.from(b64, 'base64')
 }
 
@@ -286,8 +298,12 @@ const captureDevices = async (browser, theme) => {
       if (shot.prep) await shot.prep(page)
       const png = await page.screenshot({ type: 'png' })
       const cut = { top: (d.insets.top - d.keep.top) * d.scale, bottom: (d.insets.bottom - d.keep.bottom) * d.scale }
-      writeFileSync(join(output, `${shot.name}.webp`), await encode(encoder, png, { width: d.width, type: 'image/webp', quality: WEBP_QUALITY, cut }))
-      console.log(`  ✓ ${device}/${shot.name}.webp`)
+      for (const width of [d.width, ...d.widths]) {
+        const dir = width === d.width ? output : join(output, String(width))
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(join(dir, `${shot.name}.webp`), await encode(encoder, png, { width, type: 'image/webp', quality: WEBP_QUALITY, cut }))
+      }
+      console.log(`  ✓ ${device}/${shot.name}.webp (+ ${d.widths.join(', ')})`)
       await page.close()
     }
     await ctx.close()
@@ -351,11 +367,34 @@ const captureDesktop = async (browser) => {
   await ctx.close()
 }
 
+// `--variants`: the smaller copies again, from the full pictures already in shots/ – after the
+// `widths` changed, without capturing anything. Scaling a stored WebP re-encodes it once more;
+// a capture writes its copies from the lossless PNG instead.
+const writeVariants = async (browser) => {
+  const ctx = await browser.newContext()
+  const encoder = await ctx.newPage()
+  for (const theme of themes) {
+    for (const [device, d] of Object.entries(DEVICES)) {
+      const dir = join(SHOTS, ...(theme === 'dark' ? ['dark'] : []), device)
+      for (const file of readdirSync(dir).filter((f) => f.endsWith('.webp') && wanted(f.replace(/\.webp$/, '')))) {
+        const full = readFileSync(join(dir, file))
+        for (const width of d.widths) {
+          mkdirSync(join(dir, String(width)), { recursive: true })
+          writeFileSync(join(dir, String(width), file), await encode(encoder, full, { width, type: 'image/webp', quality: WEBP_QUALITY, from: 'image/webp' }))
+        }
+        console.log(`  ✓ ${theme === 'dark' ? 'dark/' : ''}${device}/${file} → ${d.widths.join(', ')}`)
+      }
+    }
+  }
+  await ctx.close()
+}
+
 const run = async () => {
   const names = [...deviceShots, ...desktopShots].map((s) => s.name)
   if (only && !only.some((n) => names.includes(n))) throw new Error(`--only matches no shot (${[...new Set(names)].join(', ')})`)
   const browser = await chromium.launch()
   try {
+    if (variantsOnly) return await writeVariants(browser)
     if (!docsOnly) for (const theme of themes) await captureDevices(browser, theme)
     if (!requestedTheme || requestedTheme === 'light') await captureDesktop(browser)
   } finally {

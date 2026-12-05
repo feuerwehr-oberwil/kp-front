@@ -153,7 +153,7 @@
         },
         {
           "path": "site/build.mjs",
-          "sha256": "94e783a251c77a55fdd7f743d4f53576fe0f3180325299a1ad473c275aa91162"
+          "sha256": "22105812e5da9ed3bb3f7b794801c822e798efe718ab561471c40f04139aed49"
         },
         {
           "path": "site/theme.js",
