@@ -13762,6 +13762,88 @@
         }
       }
     },
+    "/api/object-visits/{visit_id}/attachments/{att_id}/view": {
+      "get": {
+        "tags": [
+          "object-visits"
+        ],
+        "summary": "Get Attachment View",
+        "description": "The photo for the Foto sheet: an upright JPEG at most 2200 px on its long side (the Tafel\npage rendition, api/media · ensure_page_copy), stored once next to the original. A photo it\ncannot render is a 404 («Kein Vorschaubild»), never the original; a render that takes too long\nis a 503. Read like the original: the same readers, nobody else.",
+        "operationId": "get_attachment_view_api_object_visits__visit_id__attachments__att_id__view_get",
+        "parameters": [
+          {
+            "name": "visit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Visit Id"
+            }
+          },
+          {
+            "name": "att_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Att Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/object-visits/{visit_id}/revisions": {
       "get": {
         "tags": [

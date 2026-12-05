@@ -377,7 +377,8 @@ async def get_media(
 # A request waits at most `_THUMB_WAIT_S` for its render, then answers 503: a stalled render keeps
 # its slot, never the request (and never the pool connection – released before the wait).
 # `ensure_thumbnail` is the one entry point; the Objektbesuch photo route uses it too. The Tafel
-# page rendition below shares the gate and the single flight (`_ensure_rendition`).
+# page rendition below (also the Objektbesuch full view) shares the gate and the single flight
+# (`_ensure_rendition`).
 THUMB_EDGE = 320
 _THUMB_QUALITY = 78
 _THUMB_RENDERS = 2
@@ -483,6 +484,9 @@ async def get_media_thumb(
 # The thumbnail's twin: the same bounded decode, EXIF turn, gate, single flight and answers
 # (`_ensure_rendition`), stored once next to the original as `<key>.page.jpg`. A hard delete of
 # the Einsatz removes it with the original (api/incidents · delete_incident, demo_reset).
+# The Objektbesuch Foto sheet shows the same rendition of a visit photo (`ensure_page_copy`,
+# api/object_visits · `/attachments/{attId}/view`): a device without the photo never decodes the
+# original there either.
 PAGE_EDGE = 2200
 _PAGE_QUALITY = 85
 
@@ -497,13 +501,18 @@ def _render_page(source_path: str, dest_key: str) -> None:
     _render_jpeg(source_path, dest_key, PAGE_EDGE, _PAGE_QUALITY)
 
 
-async def ensure_page_rendition(db: AsyncSession, media: Media) -> str:
-    """The storage key of `media`'s page rendition, rendered on first use. Answers like
-    `ensure_thumbnail` (404 / 503, never the original); the caller has checked that `media` is a
-    stored photo."""
-    key = page_key(media.storage_key)
-    await _ensure_rendition(db, storage.local_path(media.storage_key), key, f"media {media.id} page", _render_page)
+async def ensure_page_copy(db: AsyncSession, storage_key: str, label: str) -> str:
+    """The storage key of the page rendition of the stored photo at `storage_key`, rendered on
+    first use. Answers like `ensure_thumbnail` (404 / 503, never the original); the caller has
+    checked that the original is a stored photo. `label` names the picture in the log."""
+    key = page_key(storage_key)
+    await _ensure_rendition(db, storage.local_path(storage_key), key, label, _render_page)
     return key
+
+
+async def ensure_page_rendition(db: AsyncSession, media: Media) -> str:
+    """`ensure_page_copy` of an incident photo – the Tafel page and the Rapport use it."""
+    return await ensure_page_copy(db, media.storage_key, f"media {media.id} page")
 
 
 @router.get("/media/{media_id}/page")

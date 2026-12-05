@@ -114,3 +114,20 @@ describe('usePhotoUrl · the full sheet of a picture the device holds', () => {
     expect(made).toEqual([normal])
   })
 })
+
+// Sweep 03.12.2026 (sign-off 10, block 9): a device without the photo opened the sheet from the
+// server's ORIGINAL – a picture over the limit (or from before #961) could still crash an iPhone.
+describe('usePhotoUrl · the full sheet from the server', () => {
+  const view = '/api/object-visits/ov1/attachments/ova1/view'
+
+  it('opens the server’s view, never the original, when the device holds nothing', async () => {
+    const { state } = await tile(null, { full: true })
+    expect(state).toEqual({ url: view, fallback: null, local: false })
+  })
+
+  it('opens the server’s view of a released photo, the device’s thumbnail as its fallback', async () => {
+    const { state, made } = await tile(att({ blob: null, thumb }), { full: true })
+    expect(state).toEqual({ url: view, fallback: 'blob:1', local: false })
+    expect(made).toEqual([thumb])
+  })
+})

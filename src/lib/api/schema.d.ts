@@ -4024,6 +4024,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/object-visits/{visit_id}/attachments/{att_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Attachment View
+         * @description The photo for the Foto sheet: an upright JPEG at most 2200 px on its long side (the Tafel
+         *     page rendition, api/media · ensure_page_copy), stored once next to the original. A photo it
+         *     cannot render is a 404 («Kein Vorschaubild»), never the original; a render that takes too long
+         *     is a 503. Read like the original: the same readers, nobody else.
+         */
+        get: operations["get_attachment_view_api_object_visits__visit_id__attachments__att_id__view_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/object-visits/{visit_id}/revisions": {
         parameters: {
             query?: never;
@@ -16242,6 +16265,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ObjectVisitAttachmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_attachment_view_api_object_visits__visit_id__attachments__att_id__view_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                visit_id: string;
+                att_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
