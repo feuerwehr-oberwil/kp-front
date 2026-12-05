@@ -257,6 +257,14 @@ export function usePhotoLoad(src: string | null, online: boolean) {
   return { key: `${src}|${cur.n}|${cur.round}`, broken, offline: broken && cur.failed === 'offline', onError, onLoad }
 }
 
+/** The photo page a restore of the Tafel's sheet brings back: live in `to`, not in `from` (the
+ *  sheet as it stood). The page a device lands on after its own ↶ / ↷ while the Plan is closed
+ *  (workspace/usePlanStacks · planStepAt). */
+export function photoPageBack(from: readonly BoardAnno[], to: readonly BoardAnno[]): string | undefined {
+  const live = new Set(findForms(from).map((a) => a.id))
+  return findForms(to).find((a) => isPhotoPage(a) && !live.has(a.id))?.id
+}
+
 /** `board` without the sheets of REMOVED photo pages (`live`: the live pages' sheets,
  *  photoPlanDocs). Their ink stays in the store, for ↶; nothing on them is offered – a Leitung in
  *  a Trupp's quick-picks. The same object when there is nothing to leave out. */
