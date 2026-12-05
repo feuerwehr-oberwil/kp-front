@@ -778,7 +778,7 @@ def compose_report_pdf(
         # the legend claims its room first, so the picture is sized to what is left and the words
         # stay on the SAME sheet as the discs they explain — never squeezed under a block that
         # then overflows onto a second sheet
-        img = _fit_image(data, mw, mh - _legend_height(legend))
+        img = _fit_image(data, mw, mh - _legend_height(legend, mw, mh, st))
         if img:
             story.append(Spacer(1, 4))
             story.append(img)
