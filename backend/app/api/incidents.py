@@ -1030,5 +1030,7 @@ async def delete_incident(
         # …and the list/marker thumbnail (api/media · _thumb_key). Same reasoning: delete is
         # idempotent for absent files, so queueing it for audio and snapshots costs nothing.
         storage.delete_after_commit(db, key + ".thumb.jpg")
+        # …and a photo's Tafel page rendition (api/media · page_key), by the same reasoning.
+        storage.delete_after_commit(db, key + ".page.jpg")
     await db.delete(inc)
     await db.flush()

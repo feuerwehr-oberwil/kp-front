@@ -691,3 +691,70 @@ def test_a_nameless_file_downloads_as_a_datei():
     mid = uuid.uuid4()
     assert media_mod._disposition_name(None, mid, ".pdf") == f"datei-{mid}.pdf"
     assert media_mod._disposition_name("Plan EG.pdf", mid, ".pdf") == "Plan EG.pdf"
+
+
+# --- the Tafel page rendition (docs/board-templates.md › Foto-Seiten) ----------------------
+# A photo page shows on every device, offline and on paper as ONE bitmap: upright, bounded, and
+# never the original (an accepted upload can be a small file of a huge picture, #932).
+
+
+async def _photo_row(db_session, mid: str) -> Media:
+    return (await db_session.execute(select(Media).where(Media.id == uuid.UUID(mid)))).scalar_one()
+
+
+async def test_the_page_rendition_is_upright_bounded_and_stored_once(client, editor, db_session):
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    # stored 3000 × 2000 with EXIF 6: upright it is portrait, the red block top-RIGHT
+    r = await client.post(
+        f"/api/incidents/{inc}/media", files=_photo(data=camera_jpeg(3000, 2000, 6)), data={"kind": "photo"}
+    )
+    assert r.status_code == 201, r.text
+    page = await client.get(f"/api/media/{r.json()['id']}/page")
+    assert page.status_code == 200
+    assert page.headers["content-type"] == "image/jpeg"
+    with Image.open(io.BytesIO(page.content)) as im:
+        assert im.size == (1467, media_mod.PAGE_EDGE)
+        assert im.getpixel((im.width - 20, 20))[0] > 180  # red: turned, not left sideways
+        assert im.getpixel((20, 20))[0] < 80
+    media = await _photo_row(db_session, r.json()["id"])
+    assert storage_mod.get_bytes(media_mod.page_key(media.storage_key)) == page.content
+    assert (await client.get(f"/api/media/{media.id}/page")).content == page.content
+
+
+async def test_a_picture_over_the_limit_gets_no_page_never_the_original(client, editor, db_session):
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    key = storage_mod.new_key(f"media/{inc}", ".png")
+    storage_mod.put_bytes(key, blank_png(13000, 13000))
+    media = Media(incident_id=uuid.UUID(inc), kind="photo", storage_key=key, content_type="image/png")
+    db_session.add(media)
+    await db_session.commit()
+    got = await client.get(f"/api/media/{media.id}/page")
+    assert got.status_code == 404
+    assert not got.content.startswith(b"\x89PNG")
+    assert not storage_mod.exists(media_mod.page_key(key))
+
+
+async def test_a_page_of_a_non_photo_is_404(client, editor):
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    r = await client.post(
+        f"/api/incidents/{inc}/media", files={"file": ("notiz.txt", b"hallo", "text/plain")}, data={"kind": "file"}
+    )
+    assert r.status_code == 201, r.text
+    got = await client.get(f"/api/media/{r.json()['id']}/page")
+    assert got.status_code == 404
+    assert got.json()["detail"] == "Medium nicht gefunden"  # the route's refusal, not a missing route
+
+
+async def test_deleting_the_einsatz_removes_the_page_rendition(client, editor, db_session):
+    await _login(client, editor)
+    r = await client.post("/api/incidents", json={"title": "Übung Treppenhaus", "is_exercise": True})
+    inc = r.json()["id"]
+    r = await client.post(f"/api/incidents/{inc}/media", files=_photo(data=_real_jpeg()), data={"kind": "photo"})
+    assert (await client.get(f"/api/media/{r.json()['id']}/page")).status_code == 200
+    page = media_mod.page_key((await _photo_row(db_session, r.json()["id"])).storage_key)
+    assert storage_mod.exists(page)
+    assert (await client.delete(f"/api/incidents/{inc}")).status_code == 204
+    assert not storage_mod.exists(page)

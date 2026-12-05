@@ -833,12 +833,13 @@ async def reset(wipe_objects: bool = True) -> None:
         # point at are files, and used to stay on the volume forever — a demo that resets nightly
         # and invites strangers to upload grew without bound (23.09.2026). Collect the keys first
         # and let them go once the wipe COMMITS, the way the incident delete does
-        # (api/incidents · delete_incident); the derived thumbnail and waveform go with them.
+        # (api/incidents · delete_incident); the derived thumbnail, Tafel page rendition and
+        # waveform go with them.
         keys = list((await db.execute(select(Media.storage_key))).scalars()) + list(
             (await db.execute(select(WorkspaceSnapshot.storage_key))).scalars()
         )
         for key in keys:
-            for derived in ("", ".thumb.jpg", ".peaks.json"):
+            for derived in ("", ".thumb.jpg", ".page.jpg", ".peaks.json"):
                 storage.delete_after_commit(db, key + derived)
         # Objektbesuche are station records, not incident-scoped — the demo wipes them too, with
         # their photo originals (+ derived thumbnails); revisions, photos and the delivery outbox

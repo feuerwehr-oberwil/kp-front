@@ -32,11 +32,13 @@ from .labels import _LINE_STUB, _WRITE_DASH, L
 from .messungen import _messungen_story
 from .schema import (
     _PAD_ROW,
+    MAX_PHOTO_PAGES,
     AttachmentIn,
     MittelFormRowIn,
     PartnerContact,
     PersonalRowIn,
     PersonalTimeIn,
+    PlanPageIn,
     ReportPayload,
     _alarm_ref_text,
     _clip_print,
@@ -67,15 +69,48 @@ from .tafel import _tafel_story
 logger = logging.getLogger(__name__)
 
 
+#: The one line for the Tafel photo pages past MAX_PHOTO_PAGES.
+_PHOTO_PAGES_OMITTED = "{n} weitere Foto-Seiten nicht gedruckt (max. {max})."
+
+
+#: heading, caption, picture, landscape, legend – one figure page of the Anhang (see `figure_pages`)
+_FigurePage = tuple[str, str | None, bytes | None, bool, list[str]]
+
+
+def _photo_figure_page(pp: PlanPageIn, rendition: bytes | None) -> _FigurePage:
+    """One Tafel photo page as a figure page (heading, caption, JPEG, landscape, legend); the
+    «Seite fehlt» line in place of the picture when there is none or it cannot be rendered."""
+    from .. import kroki as kk
+
+    missing: _FigurePage = (pp.label, L["pageFailed"].format(t=pp.label), None, False, [])
+    if rendition is None:
+        return missing
+    legend: list[str] = []
+    try:
+        rendered = kk.render_photo_page(rendition, [a.model_dump() for a in pp.annos], kk.get_pack(), legend_out=legend)
+    except Exception:  # one broken picture must not sink the rapport – and says so on the page
+        logger.error("Photo page %r could not be rendered; placeholder printed", pp.label, exc_info=True)
+        return missing
+    b = io.BytesIO()
+    # JPEG, not the plan pages' PNG: a photo of ~3.6 MP is ~0.3–0.6 MB this way, several MB as PNG
+    rendered.save(b, "JPEG", quality=85)
+    return (pp.label, pp.caption, b.getvalue(), rendered.width > rendered.height, legend)
+
+
 def compose_report_pdf(
-    payload: ReportPayload, figures: dict[str, bytes], plan_pdfs: dict[str, bytes] | None = None
+    payload: ReportPayload,
+    figures: dict[str, bytes],
+    plan_pdfs: dict[str, bytes] | None = None,
+    photo_pages: dict[str, bytes] | None = None,
 ) -> bytes:
     """Compose the full rapport. `figures` carries the uploaded journal photos and the
     server-resolved ones (key `photo:<url>`) plus the logo; `plan_pdfs` maps a planPage url
-    to the plan-PDF bytes the API layer loaded from the reference store."""
+    to the plan-PDF bytes the API layer loaded from the reference store; `photo_pages` maps a
+    Tafel photo page's `photo.media` to its page rendition (api/report · resolve_photo_pages)."""
     st = _styles()
     buf = io.BytesIO()
     plan_pdfs = plan_pdfs or {}
+    photo_pages = photo_pages or {}
 
     pw, ph = A4
     lw, lh = landscape(A4)
@@ -673,10 +708,28 @@ def compose_report_pdf(
     #: heading, caption, PNG, landscape, legend — every page numbers its symbol captions the same
     #: way, so the words travel back out of the renderer the same way (legend_out). No PNG = the
     #: renderer threw on that sheet: it keeps its place, with a line saying so instead of a picture.
-    figure_pages: list[tuple[str, str | None, bytes | None, bool, list[str]]] = []
+    figure_pages: list[_FigurePage] = []
     if kroki_png:
         figure_pages.append((L["kroki"], payload.krokiCaption, kroki_png, opt.krokiLandscape, kroki_legend))
+    photo_no = 0
+    #: indices into figure_pages of the photo pages – their caption is measured (below)
+    photo_figures: set[int] = set()
     for pp in payload.planPages:
+        # A Tafel photo page (docs/board-templates.md › Foto-Seiten): its rendition + the ink, as a
+        # JPEG – never skipped in silence (a pending or missing picture prints «Seite fehlt»), and
+        # at most MAX_PHOTO_PAGES of them, rendered one at a time; the rest print one line.
+        if pp.photo is not None:
+            photo_no += 1
+            if photo_no == MAX_PHOTO_PAGES + 1:
+                omitted = sum(1 for p in payload.planPages if p.photo is not None) - MAX_PHOTO_PAGES
+                figure_pages.append(
+                    (_PHOTO_PAGES_OMITTED.format(n=omitted, max=MAX_PHOTO_PAGES), None, None, False, [])
+                )
+            if photo_no > MAX_PHOTO_PAGES:
+                continue
+            photo_figures.add(len(figure_pages))
+            figure_pages.append(_photo_figure_page(pp, photo_pages.get(pp.photo.media or "")))
+            continue
         pdf_bytes = plan_pdfs.get(pp.url or "")
         if not pdf_bytes and not pp.blankAspect:
             continue
@@ -707,7 +760,7 @@ def compose_report_pdf(
         # the shape its author gave it, and the page that wastes least of it is the right one.
         figure_pages.append((pp.label, pp.caption, b.getvalue(), rendered.width >= rendered.height, plan_legend))
 
-    for heading, caption, data, is_landscape, legend in figure_pages:
+    for fig_no, (heading, caption, data, is_landscape, legend) in enumerate(figure_pages):
         story.append(NextPageTemplate("landscape" if is_landscape else "portrait"))
         story.append(PageBreak())
         story.extend(head(heading))
@@ -717,6 +770,11 @@ def compose_report_pdf(
             story.append(Paragraph(_esc(caption), st["muted"]))
         mw = land_inner_w if is_landscape else inner_w
         mh = (land_inner_h if is_landscape else (ph - 2 * margin)) - 22 * mm
+        # A photo page's caption carries its «Erstellt …» stamp and may wrap: the 22 mm hold ONE
+        # line, so every further line comes off the picture, or the picture and its ink would
+        # land on a sheet of their own. (Only photo pages: every other figure page prints as on main.)
+        if caption and fig_no in photo_figures:
+            mh -= Paragraph(_esc(caption), st["muted"]).wrap(mw, mh)[1] - Paragraph("x", st["muted"]).wrap(mw, mh)[1]
         # the legend claims its room first, so the picture is sized to what is left and the words
         # stay on the SAME sheet as the discs they explain — never squeezed under a block that
         # then overflows onto a second sheet

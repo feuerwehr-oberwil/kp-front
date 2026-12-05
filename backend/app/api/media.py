@@ -15,6 +15,7 @@ import re
 import tempfile
 import uuid
 import zipfile
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -375,7 +376,8 @@ async def get_media(
 # devices opening the Verlauf at once start one decode) and at most `_THUMB_RENDERS` at a time.
 # A request waits at most `_THUMB_WAIT_S` for its render, then answers 503: a stalled render keeps
 # its slot, never the request (and never the pool connection – released before the wait).
-# `ensure_thumbnail` is the one entry point; the Objektbesuch photo route uses it too.
+# `ensure_thumbnail` is the one entry point; the Objektbesuch photo route uses it too. The Tafel
+# page rendition below shares the gate and the single flight (`_ensure_rendition`).
 THUMB_EDGE = 320
 _THUMB_QUALITY = 78
 _THUMB_RENDERS = 2
@@ -390,28 +392,33 @@ def _thumb_key(storage_key: str) -> str:
     return f"{storage_key}.thumb{_EXT['image/jpeg']}"
 
 
-def _render_thumb(source_path: str, dest_key: str) -> None:
-    """Decode, downscale and store one thumbnail. Blocking — call it in a worker thread."""
+def _render_jpeg(source_path: str, dest_key: str, edge: int, quality: int) -> None:
+    """Decode, downscale and store one derived JPEG. Blocking — call it in a worker thread."""
     # EXIF orientation is applied (by upright_thumbnail), not left to CSS: the chip is square-cropped
     # by the layout, and a sideways thumbnail next to an upright viewer reads as a different picture.
-    im = image_safety.upright_thumbnail(source_path, THUMB_EDGE)
+    im = image_safety.upright_thumbnail(source_path, edge)
     buf = io.BytesIO()
-    im.convert("RGB").save(buf, format="JPEG", quality=_THUMB_QUALITY, optimize=True)
+    im.convert("RGB").save(buf, format="JPEG", quality=quality, optimize=True)
     storage.put_bytes(dest_key, buf.getvalue())
 
 
-async def _gated_render(source_path: str, dest_key: str) -> None:
+def _render_thumb(source_path: str, dest_key: str) -> None:
+    """The list/marker thumbnail (`THUMB_EDGE`)."""
+    _render_jpeg(source_path, dest_key, THUMB_EDGE, _THUMB_QUALITY)
+
+
+async def _gated_render(source_path: str, dest_key: str, render: Callable[[str, str], None]) -> None:
     async with _thumb_gate:
         if not storage.exists(dest_key):  # a render that finished while this one queued
-            await asyncio.to_thread(_render_thumb, source_path, dest_key)
+            await asyncio.to_thread(render, source_path, dest_key)
 
 
-async def _ensure_thumb(source_path: str, dest_key: str) -> None:
-    """Render the thumbnail once, however many requests ask for it at the same time. Shielded:
+async def _ensure_thumb(source_path: str, dest_key: str, render: Callable[[str, str], None]) -> None:
+    """Render the derivative once, however many requests ask for it at the same time. Shielded:
     a client that goes away does not cancel the render the others wait on."""
     job = _thumb_jobs.get(dest_key)
     if job is None:
-        job = asyncio.ensure_future(_gated_render(source_path, dest_key))
+        job = asyncio.ensure_future(_gated_render(source_path, dest_key, render))
         _thumb_jobs[dest_key] = job
         job.add_done_callback(lambda _j: _thumb_jobs.pop(dest_key, None))
     await asyncio.shield(job)
@@ -423,11 +430,19 @@ async def ensure_thumbnail(db: AsyncSession, source_path: str, dest_key: str, la
     503 when the render did not finish within `_THUMB_WAIT_S`. Never the original. Ends the
     route's transaction first, so a queued request holds no pool connection. `label` names the
     picture in the log."""
+    await _ensure_rendition(db, source_path, dest_key, label, _render_thumb)
+
+
+async def _ensure_rendition(
+    db: AsyncSession, source_path: str, dest_key: str, label: str, render: Callable[[str, str], None]
+) -> None:
+    """`ensure_thumbnail` for any derived JPEG – the thumbnail or the Tafel page rendition: the
+    same gate, the same single flight, the same answers."""
     if storage.exists(dest_key):
         return
     await db.commit()
     try:
-        await asyncio.wait_for(_ensure_thumb(source_path, dest_key), _THUMB_WAIT_S)
+        await asyncio.wait_for(_ensure_thumb(source_path, dest_key, render), _THUMB_WAIT_S)
     except TimeoutError:
         logger.warning("thumbnail for %s still rendering after %s s", label, _THUMB_WAIT_S)
         raise HTTPException(status_code=503, detail="Vorschaubild noch nicht bereit") from None
@@ -455,6 +470,59 @@ async def get_media_thumb(
     _deny_media_outside_link_scope(request, media)
     key = _thumb_key(media.storage_key)
     await ensure_thumbnail(db, storage.local_path(media.storage_key), key, f"media {media_id}")
+    return FileResponse(storage.local_path(key), media_type="image/jpeg")
+
+
+# ─── Tafel page rendition ──────────────────────────────────────────────────────────────
+#
+# A photo that becomes a page of the Tafel (docs/board-templates.md › Foto-Seiten) is shown on
+# EVERY device, cached offline by editor/EL devices (sw-media-cache · `tafel-pages`) and printed in
+# the Rapport (api/report · `resolve_photo_pages`) – always as THIS rendition, never the original:
+# an accepted upload can be a small file of a huge picture (#932), and the page must look the same,
+# upright, on screen and on paper so the ink's 0..1 coordinates land where they were drawn.
+# The thumbnail's twin: the same bounded decode, EXIF turn, gate, single flight and answers
+# (`_ensure_rendition`), stored once next to the original as `<key>.page.jpg`. A hard delete of
+# the Einsatz removes it with the original (api/incidents · delete_incident, demo_reset).
+PAGE_EDGE = 2200
+_PAGE_QUALITY = 85
+
+
+def page_key(storage_key: str) -> str:
+    """Where a photo's Tafel page rendition lives in storage."""
+    return f"{storage_key}.page{_EXT['image/jpeg']}"
+
+
+def _render_page(source_path: str, dest_key: str) -> None:
+    """The Tafel page rendition (`PAGE_EDGE`)."""
+    _render_jpeg(source_path, dest_key, PAGE_EDGE, _PAGE_QUALITY)
+
+
+async def ensure_page_rendition(db: AsyncSession, media: Media) -> str:
+    """The storage key of `media`'s page rendition, rendered on first use. Answers like
+    `ensure_thumbnail` (404 / 503, never the original); the caller has checked that `media` is a
+    stored photo."""
+    key = page_key(media.storage_key)
+    await _ensure_rendition(db, storage.local_path(media.storage_key), key, f"media {media.id} page", _render_page)
+    return key
+
+
+@router.get("/media/{media_id}/page")
+async def get_media_page(
+    media_id: uuid.UUID,
+    request: Request,
+    _user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> FileResponse:
+    """The picture of a Tafel photo page: an upright JPEG at most `PAGE_EDGE` px on its long side.
+    Photos only, like the thumbnail; a photo that cannot be rendered is a 404 («Kein
+    Vorschaubild»), never the original; a render that takes too long is a 503."""
+    media = (await db.execute(select(Media).where(Media.id == media_id))).scalar_one_or_none()
+    if media is None or media.kind != "photo" or not storage.exists(media.storage_key):
+        raise HTTPException(status_code=404, detail="Medium nicht gefunden")
+    # Not on the link allowlists (an Einsatz-Link session has no Tafel pages), so a link never
+    # reaches here – guarded anyway, like `get_peaks`.
+    _deny_media_outside_link_scope(request, media)
+    key = await ensure_page_rendition(db, media)
     return FileResponse(storage.local_path(key), media_type="image/jpeg")
 
 

@@ -3706,6 +3706,64 @@
         }
       }
     },
+    "/api/media/{media_id}/page": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Get Media Page",
+        "description": "The picture of a Tafel photo page: an upright JPEG at most `PAGE_EDGE` px on its long side.\nPhotos only, like the thumbnail; a photo that cannot be rendered is a 404 («Kein\nVorschaubild»), never the original; a render that takes too long is a 503.",
+        "operationId": "get_media_page_api_media__media_id__page_get",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/incidents/{incident_id}/media.zip": {
       "get": {
         "tags": [
