@@ -11,5 +11,8 @@ project(':capacitor-filesystem').projectDir = new File('../node_modules/.pnpm/@c
 include ':capacitor-file-transfer'
 project(':capacitor-file-transfer').projectDir = new File('../node_modules/.pnpm/@capacitor+file-transfer@2.0.7_@capacitor+core@8.6.3/node_modules/@capacitor/file-transfer/android')
 
+include ':capacitor-share'
+project(':capacitor-share').projectDir = new File('../node_modules/.pnpm/@capacitor+share@8.0.3_@capacitor+core@8.6.3/node_modules/@capacitor/share/android')
+
 include ':capawesome-team-capacitor-file-opener'
 project(':capawesome-team-capacitor-file-opener').projectDir = new File('../node_modules/.pnpm/@capawesome-team+capacitor-file-opener@8.1.1_@capacitor+core@8.6.3/node_modules/@capawesome-team/capacitor-file-opener/android')

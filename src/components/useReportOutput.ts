@@ -84,7 +84,11 @@ export function useReportOutput({ incidentId, meta, metaRef, canRecord, onSaveMe
   const downloadPdf = async (also: Partial<ReportMeta> = {}) => {
     setPdfBusy(true)
     try {
-      await downloadDirectReportPdf(await paper(also))
+      const result = await downloadDirectReportPdf(await paper(also))
+      if (result === 'cancelled' || result === 'failed') {
+        toast(appConfig.copy.report.pdfNotSaved, { icon: 'warn', tone: result === 'failed' ? 'fail' : 'warn' })
+        return
+      }
       // The PDF is the proof; the next step («Einsatz abschliessen») is the green head tile, which
       // `reportMadeAt` turns on once nothing is open. No toast beside it (owner #31, 30.10.2026).
       stampReportMade(also)

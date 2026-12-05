@@ -131,6 +131,7 @@ export const reportCopy = {
     // the export for «Kroki», found a column full of «Lage», and concluded the entries were
     // gone. The word people look for wins over the taxonomy.
     areaLage: 'Kroki',
+    pdfNotSaved: 'PDF nicht gespeichert',
   },
   // Einsatzrapport drucken — preflight sheet (ReportPreflight)
   wheel: {

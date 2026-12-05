@@ -12,7 +12,7 @@ export default {
   appName: 'KP Front',
   webDir: 'dist',
   includePlugins: [
-    '@capacitor/app', '@capacitor/filesystem', '@capacitor/file-transfer',
+    '@capacitor/app', '@capacitor/filesystem', '@capacitor/file-transfer', '@capacitor/share',
     '@capawesome-team/capacitor-file-opener',
   ],
   server: { url: server.origin },
