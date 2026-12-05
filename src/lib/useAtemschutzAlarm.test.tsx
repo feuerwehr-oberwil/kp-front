@@ -329,3 +329,202 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
     demo.mockRestore()
   })
 })
+
+// ⚠️ A Notfall holds the tier at 2, so the contact deadline passing under it was never a crossing,
+// and no device wrote its «Überfällig» line (full sweep 05.12.2026). The engine now follows the
+// contact clock beneath the Notfall and writes that line as an alarm of its OWN (`notfall` = true →
+// the `-nf` row ids, useTruppActions · logTruppAlarm), so it never touches the lines above.
+describe('AtemschutzAlarmHost · the contact deadline under a Notfall writes its own line', () => {
+  const iso = (ms: number) => new Date(ms).toISOString()
+  /** `log`: this session writes, is held (a replay), or has no writer at all (a viewer) */
+  type Show = { log?: 'write' | 'held' | 'none'; intervalMin?: number; active?: boolean }
+  const setup = (first: Trupp, opts: Show = {}) => {
+    const logAlarm = vi.fn()
+    const logAlarmCleared = vi.fn()
+    const el = (t: Trupp, { log = 'write', intervalMin = 5, active = true }: Show) => (
+      <AtemschutzAlarmHost trupps={[t]} muted active={active} logAlarm={log === 'write' ? logAlarm : undefined}
+        logAlarmCleared={log === 'write' ? logAlarmCleared : undefined} logHeld={log === 'held'}
+        intervalMin={intervalMin} graceSec={60} onState={() => {}} />
+    )
+    const r = render(el(first, opts))
+    const show = (t: Trupp, o: Show = {}) => { r.rerender(el(t, o)); act(() => { vi.advanceTimersByTime(1000) }) }
+    const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
+    return { logAlarm, logAlarmCleared, show, wait }
+  }
+  const PAST = 6 * 60_000 + 2000 // interval + grace, and a little
+  const held = { log: 'held' } as const
+
+  it('opens once when the deadline passes during the Notfall, and ends with the Funkkontakt', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt }))
+    wait(2 * 60_000)
+    expect(logAlarm).not.toHaveBeenCalled()
+    wait(5 * 60_000)
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0), true]])
+    // «Notfall beendet» with the contact still overdue: the same alarm runs on, nothing written
+    show(trupp())
+    wait(5 * 60_000)
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    const reached = trupp({ lastContactTime: iso(Date.now()) })
+    show(reached)
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), reached, true]])
+  })
+
+  it('an Austritt ends it', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt }))
+    wait(PAST)
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+    // «Raus» ends the Notfall in the same act (setTruppStatus · endsNotfall)
+    show(trupp({ status: 'raus', exitTime: iso(Date.now()) }))
+    expect(logAlarmCleared).toHaveBeenCalledTimes(1)
+    expect(logAlarmCleared.mock.calls[0][1]).toBe(iso(T0))
+    expect(logAlarmCleared.mock.calls[0][3]).toBe(true)
+    wait(10 * 60_000)
+    expect(logAlarmCleared).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the alarm open before the Notfall exactly as it is, beside its own line', () => {
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp())
+    wait(PAST) // main's alarm A
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0)]])
+    const notfallAt = iso(Date.now())
+    show(trupp({ notfallAt }))
+    const b = iso(Date.now())
+    show(trupp({ notfallAt, lastContactTime: b })) // Funkkontakt B: A stays open under the Notfall, as on main
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    wait(PAST) // B passes under the Notfall
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0)], ['t1', 'ueberfaellig', b, true]])
+    show(trupp({ lastContactTime: b })) // «Notfall beendet», B still overdue
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    const reached = trupp({ lastContactTime: iso(Date.now()) })
+    show(reached)
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), reached], ['t1', b, reached, true]])
+  })
+
+  it('a deadline that passed BEFORE the Notfall is not its line, also on a device that slept through it', () => {
+    const { logAlarm, show } = setup(trupp())
+    show(trupp(), { active: false }) // the tab sleeps: no evaluation at the deadline (T0 + 6:00)
+    act(() => { vi.advanceTimersByTime(7 * 60_000) })
+    show(trupp({ notfallAt: iso(T0 + 6 * 60_000 + 30_000) })) // it wakes with a Notfall raised after it
+    expect(logAlarm).not.toHaveBeenCalled()
+  })
+
+  it('a crossing seen during a replay is written once the writer is back, while still overdue', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, show, wait } = setup(trupp({ notfallAt }), held)
+    wait(PAST)
+    expect(logAlarm).not.toHaveBeenCalled()
+    show(trupp({ notfallAt }))
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0), true]])
+  })
+
+  it('…and owes nothing once a Funkkontakt came in during the replay', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt }), held)
+    wait(PAST)
+    show(trupp({ notfallAt, lastContactTime: iso(Date.now()) }), held)
+    show(trupp({ notfallAt, lastContactTime: iso(Date.now() - 1000) }))
+    expect(logAlarm).not.toHaveBeenCalled()
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+  })
+
+  it('a session without a writer opens nothing, so it never ends a line nobody wrote', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt }), { log: 'none' })
+    wait(PAST)
+    show(trupp({ notfallAt })) // it takes the writer over
+    show(trupp({ notfallAt, lastContactTime: iso(Date.now()) }))
+    expect(logAlarm).not.toHaveBeenCalled()
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+  })
+
+  it('an end held by a replay is credited to what ended it, not to a later report', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt }))
+    wait(PAST) // the line for T0
+    const c = iso(Date.now())
+    const contact = { t: c, bar: 250, kind: 'contact' as const }
+    const reached = trupp({ notfallAt, lastContactTime: c, readings: [contact] })
+    show(reached, held) // the replay: Funkkontakt C ends it, held
+    wait(60_000)
+    const p = iso(Date.now()) // …and a Druckmeldung after it, still in the replay
+    show(trupp({ notfallAt, lastContactTime: p, lastPressureTime: p, lastPressureBar: 200, readings: [contact, { t: p, bar: 200, kind: 'pressure' }] }), held)
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    show(trupp({ notfallAt, lastContactTime: p, lastPressureTime: p, lastPressureBar: 200, readings: [contact, { t: p, bar: 200, kind: 'pressure' }] }))
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), reached, true]])
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+  })
+
+  it('an end held by a replay is written before the next line, when the new turnus is overdue again', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt }))
+    wait(PAST) // the line for T0
+    const c = iso(Date.now())
+    show(trupp({ notfallAt, lastContactTime: c }), held) // Funkkontakt C ends it, held
+    wait(PAST) // C passes under the Notfall, still in the replay
+    show(trupp({ notfallAt, lastContactTime: c }))
+    expect(logAlarmCleared.mock.calls.map((c) => c[1])).toEqual([iso(T0)])
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0), true], ['t1', 'ueberfaellig', c, true]])
+    expect(logAlarmCleared.mock.invocationCallOrder[0]).toBeLessThan(logAlarm.mock.invocationCallOrder[1])
+  })
+
+  it('↶ of a Funkkontakt (an older turnus) keeps it open', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt }))
+    const b = iso(Date.now())
+    show(trupp({ notfallAt, lastContactTime: b }))
+    wait(PAST) // the line for B
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', b, true]])
+    show(trupp({ notfallAt })) // ↶ takes B back: the turnus is T0 again, overdue all along
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+    const reached = trupp({ notfallAt, lastContactTime: iso(Date.now()) })
+    show(reached)
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', b, reached, true]])
+  })
+
+  it('a Druckmeldung at the Alarmdruck ends it, also on a Trupp whose contact stamp is a legacy empty one', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt, lastContactTime: '' }))
+    wait(PAST) // the clock counts from the entry
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', '', true]])
+    const p = iso(Date.now())
+    const low = trupp({ notfallAt, lastContactTime: p, lastPressureTime: p, lastPressureBar: 90 }) // tier 2 stays: pressure
+    show(low)
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', '', low, true]])
+  })
+
+  it('an Alarmdruck still hides «Überfällig» (owner, 05.12.2026)', () => {
+    const { logAlarm, wait } = setup(trupp({ notfallAt: iso(T0 + 60_000), lastPressureBar: 90 }))
+    wait(PAST)
+    expect(logAlarm).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing for a deadline that had already passed when this session met the Trupp', () => {
+    const { logAlarm, wait } = setup(trupp({ notfallAt: iso(T0), lastContactTime: iso(T0 - 10 * 60_000) }))
+    wait(5 * 60_000)
+    expect(logAlarm).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing when the alarm open before the Notfall is the same turnus', () => {
+    const { logAlarm, show, wait } = setup(trupp())
+    wait(PAST) // main's alarm for T0
+    const notfallAt = iso(Date.now())
+    show(trupp({ notfallAt }), { intervalMin: 10 }) // a longer interval: the clock drops below its deadline…
+    wait(5 * 60_000) // …and the later deadline passes under the Notfall, same turnus
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0)]])
+  })
+
+  // Sol r3: joined overdue, Notfall, Funkkontakt B, ↶ B — the turnus is A again, whose deadline
+  // passed BEFORE the Notfall: not its line
+  it('↶ back to a deadline that passed before the Notfall writes nothing', () => {
+    const { logAlarm, show } = setup(trupp({ lastContactTime: iso(T0 - 10 * 60_000) }))
+    const notfallAt = iso(Date.now())
+    show(trupp({ lastContactTime: iso(T0 - 10 * 60_000), notfallAt }))
+    show(trupp({ lastContactTime: iso(Date.now()), notfallAt }))
+    show(trupp({ lastContactTime: iso(T0 - 10 * 60_000), notfallAt }))
+    expect(logAlarm).not.toHaveBeenCalled()
+  })
+})

@@ -9,6 +9,7 @@ import type { Doc } from './workspace'
 import { objectsFromLegacy } from './tacticalObjects'
 import { createUndoTimeline } from './undoTimeline'
 import { foreignContactAgo, resetOwnContacts } from './contactEcho'
+import { repeatRuns } from './verlauf'
 
 // Capture the confirm-with-undo toasts, so the undo the operator would tap can be tapped here.
 // `vi.hoisted` because vi.mock's factory is hoisted above the imports and would otherwise read
@@ -1142,6 +1143,60 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
       name: 'Fabich Mischa', lastContactTime: reopenAt, contactRestartedAt: reopenAt, contactBeforeRestart: '2026-07-06T10:39:00Z',
     }), ended).actions.logTruppAlarmCleared('T1', alarmOpenedOn)
     expect(ended).toEqual([])
+  })
+
+  // the deadline that passed UNDER a Notfall is an alarm of its own (useAtemschutzAlarm · prevClock):
+  // its own ids, so it never dedupes against the rows above — and its end reads past the Notfall's
+  // own readings, since «Raus» under a Notfall writes `exit` and then `notfallEnde` (Sol, 05.12.2026)
+  it('the Notfall line: own row and event ids, own words, its end named by what ended it', () => {
+    const turnus = '2026-07-06T10:00:00Z'
+    const rows: { text: string; id?: string }[] = []
+    const emitted: { observed?: string }[] = []
+    const h = harness(baseTrupp({ name: 'Fabich Mischa', notfallAt: '2026-07-06T10:03:00Z', readings: [] }), undefined, () => {}, rows)
+    const actions = useTruppActions({ ...h.deps, emit: (_op, _p, opts) => { emitted.push(opts ?? {}) }, liveTrupps: () => h.state.trupps })
+    actions.logTruppAlarm('T1', 'ueberfaellig', turnus, true)
+    actions.setTruppStatus('T1', 'raus')
+    actions.logTruppAlarmCleared('T1', turnus, h.state.trupps[0], true)
+    const alarm = rows.filter((r) => r.id?.startsWith('az'))
+    expect(alarm).toEqual([
+      { text: 'Atemschutz-Alarm (Notfall): Trupp Fabich Mischa – Überfällig', id: `azal-T1-${turnus}-nf`, subjectId: 'T1' },
+      { text: 'Atemschutz-Alarm (Notfall) beendet: Trupp Fabich Mischa – Austritt', id: `azcl-T1-${turnus}-nf`, subjectId: 'T1' },
+    ])
+    expect(emitted.filter((o) => o.observed)).toEqual([{ observed: `azal-T1-${turnus}-nf` }, { observed: `azcl-T1-${turnus}-nf` }])
+    // …and a reading AT the Alarmdruck is the Druckmeldung that ended it
+    const ended: { text: string; id?: string }[] = []
+    const p = harness(baseTrupp({ name: 'Fabich Mischa', notfallAt: '2026-07-06T10:03:00Z', lastPressureBar: 200, readings: [] }), undefined, () => {}, ended)
+    const pa = useTruppActions({ ...p.deps, liveTrupps: () => p.state.trupps })
+    pa.recordPressure('T1', appConfig.atemschutz.alarmBar)
+    pa.logTruppAlarmCleared('T1', turnus, p.state.trupps[0], true)
+    expect(ended[ended.length - 1]?.text).toBe('Atemschutz-Alarm (Notfall) beendet: Trupp Fabich Mischa – Druckmeldung')
+    // …and a Funkkontakt and a later Druckmeldung synced in together: the FIRST one ended it
+    const both: { text: string; id?: string }[] = []
+    rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [
+      { t: turnus, bar: 280, kind: 'contact' },
+      { t: '2026-07-06T10:07:00Z', bar: 250, kind: 'contact' },
+      { t: '2026-07-06T10:08:00Z', bar: 240, kind: 'pressure' },
+    ] }), both).actions.logTruppAlarmCleared('T1', turnus, undefined, true)
+    expect(both[0].text).toBe('Atemschutz-Alarm (Notfall) beendet: Trupp Fabich Mischa – Funkkontakt')
+    // …also when the contact stamp is a legacy empty one: the clock counted from the entry
+    const legacy: { text: string; id?: string }[] = []
+    rowHarness(baseTrupp({ name: 'Fabich Mischa', lastContactTime: '', readings: [
+      { t: '2026-07-06T10:07:00Z', bar: 250, kind: 'contact' },
+      { t: '2026-07-06T10:08:00Z', bar: 240, kind: 'pressure' },
+    ] }), legacy).actions.logTruppAlarmCleared('T1', '', undefined, true)
+    expect(legacy[0].text).toBe('Atemschutz-Alarm (Notfall) beendet: Trupp Fabich Mischa – Funkkontakt')
+  })
+
+  // …and one Funkkontakt can end the plain alarm and the Notfall line at once: two rows about the
+  // same Trupp in the same second, which the Verlauf must not fold into one «2×» (verlauf · repeatRuns)
+  it('the plain alarm end and the Notfall line end stay two rows in the Verlauf', () => {
+    const rows: { text: string; id?: string; subjectId?: string }[] = []
+    const { actions } = harness(baseTrupp({ name: 'Fabich Mischa', readings: [{ t: '2026-07-06T10:20:00Z', bar: 250, kind: 'contact' }] }), undefined, () => {}, rows)
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z')
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:08:00Z', undefined, true)
+    const at = '2026-07-06T10:20:01Z'
+    const events = rows.map((r) => ({ id: r.id ?? '', t: '10:20', at, icon: 'radio', text: r.text, kind: 'team' as const, subjectId: r.subjectId }))
+    expect(repeatRuns(events).hidden.size).toBe(0)
   })
 })
 

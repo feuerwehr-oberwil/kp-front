@@ -887,6 +887,11 @@ export const atemschutzCopy = {
       noSafetySub: '{n} Trupps drin',
       noSafetyGo: 'Zu den Trupps',
       noSafetySubOne: '1 Trupp drin',
+      // the contact deadline passed DURING the Notfall – an alarm line of its own
+      // (useAtemschutzAlarm · prevClock), worded apart so the Verlauf never folds it into the
+      // plain alarm's line beside it (verlauf · repeatRuns)
+      logAlarm: 'Atemschutz-Alarm (Notfall): Trupp {name} – {status}',
+      logAlarmCleared: 'Atemschutz-Alarm (Notfall) beendet: Trupp {name} – {reason}',
     },
     // «Entfernen» auf einem Trupp, der DRIN ist: zuerst fragen, «Raus melden» ist die sichere Antwort
     removeInsideTitle: 'Trupp {name} ist drin – erst rausmelden?',

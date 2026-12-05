@@ -334,6 +334,8 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       noSafetySub: '{n} squadre dentro',
       noSafetyGo: 'Alle squadre',
       noSafetySubOne: '1 squadra dentro',
+      logAlarm: 'Allarme autoprotezione (emergenza): squadra {name} – {status}',
+      logAlarmCleared: 'Allarme autoprotezione (emergenza) terminato: squadra {name} – {reason}',
     },
     removeInsideTitle: 'La squadra {name} è dentro – annunciarla fuori prima?',
     removeInsideMsg: 'Rimuovere toglie la squadra dalla sorveglianza e da ogni allarme. Di solito si intende: la squadra è uscita.',
