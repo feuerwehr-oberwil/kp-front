@@ -714,12 +714,24 @@ describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf',
   })
 
   // …but a plain line of a LATER turnus is a crossing since: the tier left 2 in between, and the
-  // earlier line is over even though the Trupp is overdue again
+  // earlier line is over even though the Trupp is overdue again — whether that row came with the
+  // reload or after the earlier line was held (Sol r1 S1)
   it('ends a line of an earlier turnus at once when the record holds a later plain line', () => {
     const t = overdue()
     const earlier = iso(T0 - 20 * 60_000)
-    const { logAlarmCleared } = setup(t, [row(`azal-t1-${earlier}`), row(`azal-t1-${turnus}`)])
+    const both = [row(`azal-t1-${earlier}`), row(`azal-t1-${turnus}`)]
+    const { logAlarmCleared } = setup(t, both)
     expect(logAlarmCleared.mock.calls).toEqual([['t1', earlier, t]])
+    cleanup()
+    const late = setup(t, [row(`azal-t1-${earlier}`)])
+    expect(late.logAlarmCleared).not.toHaveBeenCalled()
+    late.show(t, both)
+    expect(late.logAlarmCleared.mock.calls).toEqual([['t1', earlier, t]])
+    // …and the later line is the session's alarm then, ended by its Funkkontakt
+    late.show(t, both)
+    const reached = trupp({ lastContactTime: iso(Date.now()) })
+    late.show(reached, both)
+    expect(late.logAlarmCleared.mock.calls).toEqual([['t1', earlier, t], ['t1', turnus, reached]])
   })
 })
 

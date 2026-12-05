@@ -239,6 +239,9 @@ export function useAtemschutzAlarm({
       const turnus = t.lastContactTime ?? t.entryTime ?? ''
       // what the clock counts from (a legacy `''` contact stamp: the entry)
       const from = (stamp: string) => Date.parse(stamp || t.entryTime || '')
+      // a plain line of a turnus later than `stamp` in the record is a crossing since: the tier left
+      // 2 in between, so main's plain alarm of `stamp` is over
+      const crossedSince = (stamp: string) => (record.open.get(t.id) ?? []).some((l) => !l.notfall && from(l.turnus) > from(stamp))
       // a line taken over here whose end another device has written meanwhile is over: let it go.
       // Otherwise it ends by the session's own rules — a Druckmeldung at the Alarmdruck that keeps
       // tier 2 leaves it open, as it leaves a line this session opened.
@@ -253,7 +256,8 @@ export function useAtemschutzAlarm({
       for (const line of record.open.get(t.id) ?? []) {
         if (endedLines.current.has(line.id)) continue
         const mine = line.notfall ? nfOpen.current.get(t.id)?.turnus : alarmedFor.current.get(t.id)
-        if (mine === line.turnus) continue
+        // …an earlier plain line held below is over once a later plain line reaches the record
+        if (mine === line.turnus && !(!line.notfall && adopted.current.has(line.id) && crossedSince(line.turnus))) continue
         if (line.turnus === turnus) {
           if (mine !== undefined) continue
           // ⚠️ only on evidence that it is this clock's alarm: the deadline has passed here too, or the
@@ -268,14 +272,13 @@ export function useAtemschutzAlarm({
           else alarmedFor.current.set(t.id, turnus)
         } else if (logAlarmCleared && from(line.turnus) < from(turnus)) {
           // ⚠️ main's plain alarm ends only when the tier leaves 2 (wiring Sol r2 S1: a Funkkontakt
-          // under a Notfall). A plain line of a later turnus in the record is a crossing since, so
-          // the tier left 2 in between: this one is over.
-          const crossedSince = (record.open.get(t.id) ?? []).some((l) => !l.notfall && from(l.turnus) > from(line.turnus))
-          if (!line.notfall && sev >= 2 && mine === undefined && !crossedSince) {
+          // under a Notfall): held as the session's alarm until then, unless `crossedSince`
+          if (!line.notfall && sev >= 2 && mine === undefined && !crossedSince(line.turnus)) {
             adopted.current.add(line.id)
             alarmedFor.current.set(t.id, line.turnus)
             continue
           }
+          if (mine === line.turnus) { alarmedFor.current.delete(t.id); heldSetting.current.delete(t.id); adopted.current.delete(line.id) }
           endedLines.current.add(line.id)
           const seen = endedAfter(t, line.turnus)
           if (line.notfall) logAlarmCleared(t.id, line.turnus, seen, true)
