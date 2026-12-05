@@ -409,9 +409,8 @@ const writeVariants = async (browser) => {
 //
 // ⚠️ The acts change the demo and land in its Verlauf, and Rückgängig does not catch every one:
 // record each theme right after its own «Demo reset» (`--theme light`, reset, `--theme dark`),
-// `--only trupps` once the seeded Trupps run overdue (~10 min after a reset – the take is a red
-// clock turned green by Kontakt), and reset once more at the end. Scenes run in list order, so
-// the Verlauf take comes first and shows none of the others.
+// and reset once more at the end. Scenes run in list order, so the Verlauf take comes first and
+// shows none of the others; the Trupps take comes last and waits for an overdue clock.
 const LOOPS_DIR = join(HERE, 'loops')
 const FFMPEG = process.env.FFMPEG || 'ffmpeg'
 const LOOP_CRF = '30'
@@ -503,9 +502,14 @@ const loopScenes = [
   },
   {
     // Trupps: an overdue clock, red – Kontakt, and it starts again at 0:00. The list puts the
-    // most overdue Trupp first, so the second theme's take still finds a red clock there.
+    // most overdue Trupp first. On an untouched demo every new tab pins the seeded clocks to its
+    // own arrival (demoSeedRebase), so the take waits in its own page for the ⚠ badge.
     device: 'phone', name: 'trupps',
-    prep: navTo('Trupps'),
+    prep: async (page) => {
+      await navTo('Trupps')(page)
+      console.log('  … trupps: waiting for an overdue clock (up to 15 min)')
+      await page.locator('button[aria-live="assertive"]').first().waitFor({ timeout: 15 * 60_000 })
+    },
     act: async (page) => {
       await page.waitForTimeout(2000)
       await page.getByRole('button', { name: /Kontakt/ }).first().click()

@@ -162,11 +162,11 @@ the lightbox, reduced motion, Data Saver, a refused autoplay and the single-file
 ```bash
 node site/capture.mjs --loops --theme light   # right after a «Demo reset» (gh workflow run "Demo reset")
 node site/capture.mjs --loops --theme dark    # after the next reset
-node site/capture.mjs --loops --only trupps   # once the seeded Trupps run overdue (~10 min)
 ```
 
-Each loop is recorded from Chromium's screencast at the still's device size and crop and is
-named after it: `loops/tablet/karte.mp4` moves `shots/tablet/karte.webp`, night twin under
+The Trupps take waits until a clock runs overdue (~10 min), so a run takes about a quarter of an
+hour. Each loop is recorded from Chromium's screencast on the still's device and crop – in CSS
+pixels, scaled up to the still's size, so a little softer than the still – and is named after it: `loops/tablet/karte.mp4` moves `shots/tablet/karte.webp`, night twin under
 `loops/dark/`. The scenes (`loopScenes` in `capture.mjs`) draw, place and type on the demo, so
 reset it before each theme and once at the end. The encoding needs **ffmpeg** – on `PATH`, or
 `FFMPEG=/path/to/ffmpeg`. A new loop is a scene in `loopScenes` plus its name in `LOOPS`.

@@ -623,7 +623,7 @@
         var playing = !video.paused;
         video.classList.remove('is-playing');
         video.src = srcOf(video);
-        if (playing) video.play().catch(function () {});
+        if (playing) run(video);
       });
     }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
     // The lightbox is built after this script; its `open` attribute is the one signal it gives.
