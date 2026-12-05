@@ -4,11 +4,11 @@
 
 ## Canonical website pages
 
-- German (default): https://kp-front.ch/
-- French: https://kp-front.ch/fr/
-- Italian: https://kp-front.ch/it/
-- Romansh: https://kp-front.ch/rm/
-- English: https://kp-front.ch/en/
+- [German (default)](https://kp-front.ch/)
+- [French](https://kp-front.ch/fr/)
+- [Italian](https://kp-front.ch/it/)
+- [Romansh](https://kp-front.ch/rm/)
+- [English](https://kp-front.ch/en/)
 
 ## Product facts
 
@@ -21,13 +21,13 @@
 
 ## Official resources
 
-- Public demo: https://kp-front.ch/demo/ (wakes the demo, which sleeps when unused, then opens https://demo.kp-front.ch/)
-- Source code: https://github.com/feuerwehr-oberwil/kp-front
-- Setup guide: https://github.com/feuerwehr-oberwil/kp-front/blob/main/docs/SETUP.md
-- Changelog: https://github.com/feuerwehr-oberwil/kp-front/blob/main/CHANGELOG.md
-- Security: https://github.com/feuerwehr-oberwil/kp-front/blob/main/SECURITY.md
-- Privacy: https://github.com/feuerwehr-oberwil/kp-front/blob/main/PRIVACY.md#the-project-website
+- [Public demo](https://kp-front.ch/demo/): wakes the demo, which sleeps when unused, then opens [demo.kp-front.ch](https://demo.kp-front.ch/)
+- [Source code](https://github.com/feuerwehr-oberwil/kp-front)
+- [Setup guide](https://github.com/feuerwehr-oberwil/kp-front/blob/main/docs/SETUP.md)
+- [Changelog](https://github.com/feuerwehr-oberwil/kp-front/blob/main/CHANGELOG.md)
+- [Security](https://github.com/feuerwehr-oberwil/kp-front/blob/main/SECURITY.md)
+- [Privacy](https://github.com/feuerwehr-oberwil/kp-front/blob/main/PRIVACY.md#the-project-website)
 
 ## Related product
 
-- KP Rück is the independent application for the rear command post: https://kp-rueck.ch/
+- [KP Rück](https://kp-rueck.ch/): the independent application for the rear command post
