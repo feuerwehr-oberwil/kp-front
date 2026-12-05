@@ -554,6 +554,11 @@ The rules that are easy to break:
   was six featured Einsatzobjekte); objects without coordinates are found by typing. A row is
   glyph · name · address · distance — no plan count (owner, review round 2, 17.10.2026: «just the address is
   enough»; the sheet lists the plans; since round 3 the map tag carries no count either).
+- **Einsatz and plan pickers offline.** A signed-in account can use the same device catalogue
+  in the incident address field and in «Anderes Objekt» when the server is unreachable.
+  The address field searches every stored object. The plan picker lists objects with plans
+  and keeps the PDF revision from the catalogue. Browser tabs and the installed app each use
+  the catalogue available in their own storage. Free-address search still needs the geocoder.
 - **The address, never the kind word in its place** (review round 2). Plain objects are often
   named by their address with none stored; an object's address is the stored one, else
   its name when the name is street + number, else none (`lib/karte/places · objectAddress`). A

@@ -28,7 +28,7 @@ import { fold, matchesQuery, searchQuery } from '../search'
 
 /** the one search fold (lib/search: «Mueller» ↔ Müller), spaces collapsed */
 export function normText(s: string | null | undefined): string {
-  return fold(s ?? '').replace(/\s+/g, ' ').trim()
+  return fold((s ?? '').normalize('NFC')).replace(/\s+/g, ' ').trim()
 }
 
 const words = (s: string): string[] => s.split(/[\s,./()-]+/).filter(Boolean)
@@ -45,32 +45,47 @@ export interface ObjectHit {
 
 const KIND_ORDER: Record<StationObject['kind'], number> = { einsatzobjekt: 0, objekt: 1 }
 
-function rankToken(tok: string, name: string, others: string[]): number | null {
-  if (name.startsWith(tok)) return 1
-  if (words(name).some((w) => w.startsWith(tok))) return 2
+function rankToken(tok: string, names: string[], others: string[]): number | null {
+  if (names.some(n => n.startsWith(tok))) return 1
+  if (names.some(n => words(n).some(w => w.startsWith(tok)))) return 2
   if (others.some((o) => o.startsWith(tok) || words(o).some((w) => w.startsWith(tok)))) return 3
-  if (name.includes(tok)) return 4
+  if (names.some(n => n.includes(tok))) return 4
   if (others.some((o) => o.includes(tok))) return 5
   // one typo, or ü typed as u (lib/search) – the same forgiveness as every other list search
   const typo = searchQuery(tok)
-  if (typo?.fuzzy && matchesQuery(typo, name)) return 4
+  if (typo?.fuzzy && names.some(n => matchesQuery(typo, n))) return 4
   if (typo?.fuzzy && others.some((o) => matchesQuery(typo, o))) return 5
   return null
 }
 
+/** Keep the established German transliteration and also accept a plain keyboard spelling
+ *  («muh» for «Mühle»), even for prefixes too short for typo tolerance. */
+function spellings(text: string): string[] {
+  const canonical = normText(text)
+  const plain = normText(text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+  return plain === canonical ? [canonical] : [canonical, plain]
+}
+
 /** The objects that match `query`, ranked (see the header). Empty for an empty query. */
 export function searchObjects(objects: readonly StationObject[], query: string, center?: LngLat | null, limit = 8): ObjectHit[] {
-  const q = normText(query)
-  if (!q) return []
-  const tokens = words(q)
+  const phrases = spellings(query)
+  if (!phrases[0]) return []
+  const tokens = words(query).map(spellings)
   const hits: ObjectHit[] = []
   for (const obj of objects) {
-    const name = normText(obj.name)
-    const others = [obj.address, ...(obj.aliases ?? [])].map(normText).filter(Boolean)
+    const names = spellings(obj.name)
+    const others = [obj.address ?? '', ...(obj.aliases ?? [])].filter(Boolean).flatMap(spellings)
+    const rankWord = (variants: string[]) => {
+      for (const word of variants) {
+        const rank = rankToken(word, names, others)
+        if (rank != null) return rank
+      }
+      return null
+    }
     // the whole query as one phrase first («schloss mu»), then token by token
-    let rank = rankToken(q, name, others)
+    let rank = rankWord(phrases)
     if (rank == null && tokens.length > 1) {
-      const ranks = tokens.map((t) => rankToken(t, name, others))
+      const ranks = tokens.map(rankWord)
       if (ranks.every((r) => r != null)) rank = Math.max(...(ranks as number[]))
     }
     if (rank == null) continue

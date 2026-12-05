@@ -11,14 +11,13 @@ import { Segmented } from '../Segmented'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
 import { fmtDistance, haversineM } from '../../lib/geo'
-import { matchesAnyQuery, searchQuery } from '../../lib/search'
+import { pickerObjects, usePickerObjects } from '../../lib/karte/usePickerObjects'
 import { incidentCategories, isDemoMode, shortAddress } from '../../lib/deploymentConfig'
 import {
   createIncident,
   geocodeReverse,
   geocodeSearch,
   getIncident,
-  listObjects,
   patchIncident,
   type GeoHit,
   type IncidentCreate,
@@ -30,7 +29,7 @@ import {
 import { Modal, realCoord } from './_shared'
 import { ListGroup, ListRow } from '../ListRow'
 import { pointAtField } from '../../lib/pointAtField'
-import { objectPicklistSub, sortObjects, splitAddress } from '../../lib/karte/places'
+import { objectPicklistSub, splitAddress } from '../../lib/karte/places'
 import { useOnline } from '../../lib/useOnline'
 import { clearDraft, keepDraft, readDraft } from '../../lib/draftKeep'
 import { markNew } from '../../lib/alarmUpdate'
@@ -259,7 +258,6 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   const online = useOnline()
   const addrOpen = menu !== 'closed'
   const closeMenu = () => setMenu('closed')
-  const addrSeq = useRef(0)
   // ⚠️ The menu has to CLOSE on an outside tap, the way Combo does. Nothing but picking a hit
   // ever closed it, so in edit mode — where the field is prefilled — merely tapping in to fix a
   // typo opened a 220px list over the Stichwort field below it.
@@ -286,7 +284,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   }, [addrOpen])
 
   // the object library, loaded while the menu is open (null = not here yet)
-  const [objects, setObjects] = useState<ObjectWithPlans[] | null>(null)
+  const { data: objects } = usePickerObjects(addrOpen, coord ?? nearCoord)
 
   // map picker (self-contained — works with no active incident yet)
   const [mapOpen, setMapOpen] = useState(false)
@@ -367,42 +365,19 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // debounced swisstopo autocomplete on the address field (skip while a hit is locked in)
   useEffect(() => {
     const q = address.trim()
-    if (!addrOpen || q.length < 3) { setHits([]); setAddrLoading(false); setAddrFailed(false); return }
-    const seq = ++addrSeq.current
+    if (!online || !addrOpen || q.length < 3) { setHits([]); setAddrLoading(false); setAddrFailed(false); return }
+    let active = true
     setAddrLoading(true)
     const t = setTimeout(() => {
-      geocodeSearch(q).then((r) => { if (addrSeq.current === seq) { setHits(r); setAddrFailed(false); setAddrLoading(false) } })
-        .catch(() => { if (addrSeq.current === seq) { setHits([]); setAddrFailed(true); setAddrLoading(false) } })
+      geocodeSearch(q).then((r) => { if (active) { setHits(r); setAddrFailed(false); setAddrLoading(false) } })
+        .catch(() => { if (active) { setHits([]); setAddrFailed(true); setAddrLoading(false) } })
     }, 300)
-    return () => clearTimeout(t)
-  }, [address, addrOpen])
+    return () => { active = false; clearTimeout(t) }
+  }, [address, addrOpen, online])
 
-  // load the object library while the menu is open, ranked by the being-set / incident coord.
-  // (No device GPS here: tapping in to type must not throw the browser's location dialog.)
-  //
-  // The whole library comes down once and the typing is filtered HERE, exactly as the
-  // Planauswahl does it (components/PlanPicker): the list is ~150 objects, so filtering is
-  // instant, and it is the only way the search covers the ADDRESS as well as the name. The
-  // server's `q` matches one field at a time and forgives nothing — «grenzweg» found nothing
-  // while the object sitting at Grenzweg 1 was two rows down, and a typo emptied the list.
-  useEffect(() => {
-    if (!addrOpen) return
-    const ref = coord ?? nearCoord
-    const near = ref ? `${ref[0]},${ref[1]}` : undefined
-    listObjects(undefined, near).then(setObjects).catch(() => setObjects([]))
-  }, [addrOpen, coord, nearCoord])
-
-  // …the same tolerance every other picker has (lib/search): umlauts in either spelling and one
-  // typo from four characters up. Name OR address — «BLT» and «Grenzweg» must both find the
-  // Tramdepot, because an alarm names whichever of the two the caller knows. Objects match from
-  // TWO characters (they are on the device, «BLT» is three); the geocoder keeps its three.
   const typed = address.trim()
-  const shownObjects = useMemo(() => {
-    if (!objects) return []
-    if (!typed) return objects
-    const needle = searchQuery(typed)
-    return needle && typed.length >= 2 ? objects.filter((o) => matchesAnyQuery(needle, o.name, o.address)) : []
-  }, [objects, typed])
+  const shownObjects = useMemo(() => typed.length < 2 ? [] : pickerObjects(objects, typed, coord ?? nearCoord),
+    [objects, typed, coord, nearCoord])
 
   // Edit mode: pull the incident's Meldungstext (Alarmmeldung) — it isn't in IncidentMeta.
   useEffect(() => {
@@ -532,8 +507,6 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     void submit(true)
   }
 
-  // THE object order (lib/karte/places · sortObjects, LISTS.7): a name hit first, then nearest
-  const orderedObjects = sortObjects(shownObjects, searchQuery(typed))
   // the Karte search's rows (karte/KarteSearch): glyph · name · address · distance. No chevron –
   // a pick fills the form, it opens nothing
   const objRow = (o: ObjectWithPlans) => (
@@ -543,14 +516,15 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   )
   const menuBody = !!typed && (typed.length >= 3 || shownObjects.length > 0) && (
     <>
-      {shownObjects.length > 0 && <ListGroup label={ix.objectsGroup}>{orderedObjects.map(objRow)}</ListGroup>}
+      {shownObjects.length > 0 && <ListGroup label={ix.objectsGroup}>{shownObjects.map(objRow)}</ListGroup>}
       {/* the address search's four states (LISTS.1, the Karte search's): offline is not «no
           address», a failed lookup is not either – the objects above still work without both */}
+      {objects?.source === 'device' && ((online && !addrFailed) || typed.length < 3) && <div className="ip-ac-note">{appConfig.copy.karte.deviceObjects}</div>}
       {typed.length >= 3 && (
         !online || addrFailed || addrLoading || !hits.length ? (
           <ListGroup label={ix.addressGroup} bare>
             {!online ? <div className="ip-ac-note"><Icon id="cloud-off" /> {ix.addressOffline}</div>
-              : addrFailed ? <div className="form-warn form-warn-amber form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{ix.addressFailed}</span></div>
+              : addrFailed ? <div className="form-warn form-warn-amber form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{objects?.source === 'device' ? appConfig.copy.karte.searchFailed : ix.addressFailed}</span></div>
               : addrLoading ? <div className="ip-ac-note"><LoadingStatus>{ix.addressSearching}</LoadingStatus></div>
               : <p className="no-hits">{fillTemplate(appConfig.copy.noHits, { q: typed })}</p>}
           </ListGroup>

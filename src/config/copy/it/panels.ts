@@ -168,7 +168,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     loadingForOffline: 'Caricamento per l’offline …',
     cancel: 'Annulla',
     loadAll: 'Carica tutto per l’offline',
-    foot: 'Carica carta, piani, simboli e condotte di questo intervento su questo dispositivo. Meteo e ricerca oggetti richiedono la rete.',
+    foot: 'Carica carta, piani, simboli e condotte di questo intervento su questo dispositivo. Per il meteo e la ricerca degli indirizzi serve la rete.',
     dlPartial: 'Caricamento parziale – {n} di {total}. Ai bordi dell’area la carta manca.',
     dlPartialCapped: 'Caricamento parziale – {n} di {total}, area limitata. Ai bordi la carta manca.',
     dlNone: 'Nulla caricato – nessuna rete. Sul posto la carta non sarà disponibile.',
@@ -185,6 +185,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     wsNewerSub: 'Fino ad allora solo consultazione – modifiche bloccate.',
     wsNewerAction: 'Aggiorna',
     wsDroppedDismiss: 'Nascondi',
+    objectSearchReady: 'Oggetti offline, indirizzi solo con rete',
   },
   emptyApp: {
     title: 'Nessun intervento aperto',

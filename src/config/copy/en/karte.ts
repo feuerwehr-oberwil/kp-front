@@ -22,8 +22,8 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     searchNoObject: 'No object found.',
     searchNoAddress: 'No address found.',
     searchMinChars: 'Addresses from 3 characters.',
-    searchOffline: 'Address search needs a network. Objects are still found.',
-    searchFailed: 'Address search is not reachable right now.',
+    searchOffline: 'Offline – only objects on this device. Address search needs a connection.',
+    searchFailed: 'Address search unavailable. Objects come from this device.',
     searchHint: 'Name, address or keyword – e.g. «Schulhaus».',
     searchFoot: 'Coordinates partly imprecise – the list is authoritative.',
     addressKind: 'Address',
@@ -235,5 +235,6 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       storage: 'Storage unavailable',
       folderError: 'Could not open folder',
     },
+    deviceObjects: 'Objects on this device',
   },
 }

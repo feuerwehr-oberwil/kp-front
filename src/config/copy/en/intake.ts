@@ -86,7 +86,7 @@ export const intakeCopy: Localizable<Pick<Copy, 'intake'>> = {
     objectsGroup: 'Objects',
     addressGroup: 'Addresses',
     // the address search's own states (LISTS.1) – the Karte search's words
-    addressOffline: 'Address search needs a network. Objects are still found.',
+    addressOffline: 'Offline – only objects on this device. Address search needs a connection.',
     addressFailed: 'Address search is not reachable right now.',
     undoTakeFailed: 'Alarm take not undone – the incident stays open',
     undoTakeWorked: 'Not undone – entries were made meanwhile, the incident stays open',
