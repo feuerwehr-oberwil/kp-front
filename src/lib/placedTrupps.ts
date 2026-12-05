@@ -4,6 +4,7 @@ import { matchesQuery, type SearchQuery } from './search'
 import { abbreviateName } from './personnel'
 import type { TacticalObject } from './tacticalObjects'
 import { ghostCounterNames, type TruppTrail } from './truppTrails'
+import { isPhotoSheet } from './tafelPhoto'
 import type { LngLat, PlanDocument, Trupp, TruppKind } from '../types'
 
 /**
@@ -169,6 +170,9 @@ export function placedTrupps(
       const a = o.sheet.anno
       if (a.kind !== 'resource') continue
       const doc = planDocs.find((p) => p.id === o.sheet!.planId)
+      // a chip on the sheet of a Tafel photo page that was taken off the Tafel stands nowhere
+      // anybody can see – until ↶ brings the page back (lib/tafelPhoto)
+      if (!doc && isPhotoSheet(o.sheet.planId)) continue
       const t = truppOf(trupps, a.truppId)
       // a floor-stack chip says which storey; a flat plan has none to say
       const floor = a.floor ?? 0

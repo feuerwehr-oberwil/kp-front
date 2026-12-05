@@ -818,7 +818,16 @@ export interface PlanDocument {
    *  outranks any station calibration aspect: the binding may pin an older revision than the
    *  one the station later calibrated (lib/georefTwins · planAspect). */
   georefAspect?: number
+  /** a Tafel PHOTO page's sheet (lib/tafelPhoto · photoPlanDocs): the picture the page names,
+   *  drawn by components/PhotoViewport – never a PDF, never a plan of the object */
+  photo?: TafelPhotoRef
+  /** …and the Tafel page that sheet belongs to (its form anno id on `board['tafel']`) */
+  tafelPage?: string
 }
+
+/** The picture a Tafel photo page names (lib/tafelPhoto): its Verlauf row, and its media id when
+ *  known at the add. Never a URL – the snapshot is immutable and syncs to every device. */
+export interface TafelPhotoRef { row: string; media?: string }
 
 /** A selected building (or group of connected buildings) promoted into the
  *  floor-stack ("pseudo Modul 6"). `floors` are the storey indices present

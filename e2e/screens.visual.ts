@@ -212,3 +212,55 @@ test('trupps-link-offline-phone', async ({ browser, baseURL }) => {
     await retireIncident(baseURL, seeded.id)
   }
 })
+
+/** A picture for «Foto aus der Mediathek», drawn in the page: the same bytes every run (an
+ *  escape plan's walls, doors and green arrows on white). */
+async function escapePlanJpeg(page: Page): Promise<Buffer> {
+  return Buffer.from(await page.evaluate(async () => {
+    const c = document.createElement('canvas')
+    c.width = 1200; c.height = 900
+    const g = c.getContext('2d')
+    if (!g) throw new Error('no 2d canvas')
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1200, 900)
+    g.strokeStyle = '#222222'; g.lineWidth = 14
+    g.strokeRect(80, 80, 1040, 740); g.strokeRect(80, 80, 480, 360); g.strokeRect(640, 80, 480, 360)
+    g.fillStyle = '#1f9d55'
+    for (const [x, y] of [[300, 600], [860, 600]]) { g.beginPath(); g.moveTo(x, y - 40); g.lineTo(x + 90, y); g.lineTo(x, y + 40); g.fill() }
+    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.85))
+    if (!blob) throw new Error('no JPEG')
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  }))
+}
+
+/** A Tafel photo page (sweep 03.12.2026, finding 16): the fat incident's Tafel, «+ Seite › Foto
+ *  aus der Mediathek», the server's rendition under the board and the strip on «Foto». The Tafel
+ *  is opened through the device's prefs (lib/prefs · activePlanId), as a reload would land on it. */
+for (const [name, device] of [['tafel-foto-tablet', TABLET], ['tafel-foto-phone', PHONE]] as const) {
+  test(name, async ({ browser, baseURL }) => {
+    if (!baseURL) throw new Error('the visual project sets baseURL')
+    const context = await frozenContext(browser, baseURL, device)
+    const page = await context.newPage()
+    const seeded = await openIncident(page, baseURL, { surface: 'plans' })
+    try {
+      const raw = (await context.cookies(baseURL)).find((c) => c.name === 'kp-front-prefs')?.value
+      const prefs: Record<string, unknown> = raw ? JSON.parse(decodeURIComponent(raw)) : {}
+      await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ ...prefs, activePlanId: 'tafel' })) }])
+      await page.reload()
+      await page.getByTestId('tafel-strip').waitFor()
+      await page.getByRole('button', { name: 'Seite hinzufügen' }).click()
+      const chooser = page.waitForEvent('filechooser')
+      await page.getByRole('menuitem', { name: 'Foto aus der Mediathek' }).click()
+      await (await chooser).setFiles({ name: 'fluchtplan.jpg', mimeType: 'image/jpeg', buffer: await escapePlanJpeg(page) })
+      // the page shows «wird hochgeladen» until the upload lands, then the rendition
+      await page.waitForFunction(() => {
+        const img = document.querySelector<HTMLImageElement>('.whiteboard img[src$="/page"]')
+        return !!img && img.complete && img.naturalWidth > 0
+      }, undefined, { timeout: 60_000 })
+      await settled(page)
+      await expect(page).toHaveScreenshot(`${name}.png`)
+    } finally {
+      await closeFrozen(context)
+      await retireIncident(baseURL, seeded.id)
+    }
+  })
+}

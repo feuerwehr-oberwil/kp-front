@@ -6,6 +6,11 @@ module-level rules live in `lib/storeyClip`, `lib/footprintPick`, `components/Pl
 flow is in [`objektplaene-architecture.md`](objektplaene-architecture.md). Moved here from
 AGENTS.md on 2026-10-08, wording unchanged.
 
+⚠️ A Tafel photo page's sheet (`tafel:foto:<pageId>`, `PlanDocument.photo`) is in the plan
+catalog so it can be found by id, but it is not a plan: no rail tile (`railPlanTiles`), no
+«Pläne» in the Rapport, no Kartenverknüpfung, no station-wide Massstab. See
+[`board-templates.md`](board-templates.md) · «Foto-Seiten».
+
 ## Prepared Gebäude floors
 
 - **Prepared Gebäude floors belong to their frozen plan binding.** A Modul-6 stack stores

@@ -147,8 +147,9 @@ export function hasVisiblePlanAnnotation(board: BoardDoc, planId: string): boole
  *  counts as annotated by construction. It used to take a second list beside this one, and the
  *  two then had to be concatenated everywhere — which is how every anno came to print twice. */
 export function annotatedPlans(plans: PlanDocument[], board: BoardDoc, includeAll: boolean): PlanDocument[] {
-  // the Gebäude floor stack is not a «Plan» on paper — it has its own section (options.gebaeude)
-  const sheets = plans.filter((p) => !p.floorStack)
+  // the Gebäude floor stack is not a «Plan» on paper — it has its own section (options.gebaeude),
+  // and a Tafel photo page prints in the Tafel's (reportPdfDirect · tafelPayload)
+  const sheets = plans.filter((p) => !p.floorStack && !p.photo)
   return includeAll ? sheets : sheets.filter((p) => hasVisiblePlanAnnotation(board, p.id))
 }
 

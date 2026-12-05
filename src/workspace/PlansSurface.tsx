@@ -3,12 +3,15 @@
 // Trupps, the Georeferenz). Split out of IncidentWorkspace (E1, 09.10.2026); mounted only while
 // `mode === 'plans'` — which is why the plan STACKS live in the workspace, not here. The
 // workspace's hooks come in as their own result objects (the store, the object's plans, the
-// georeferenced fits, the map actions, the roster, the Trupp actions).
+// georeferenced fits, the map actions, the roster, the Trupp actions). The Tafel's photo pages
+// (lib/tafelPhoto) get their board half here – the Tafel's sheet, its writer, the sheet switch –
+// beside the Verlauf half the workspace hands in (`tafelPhotos`).
 
 import { type ReactNode, type Dispatch, type SetStateAction, Suspense } from 'react'
 import type { JSX } from 'react/jsx-runtime'
 import { LoadingStatus } from '../components/ShellLoader'
-import type { TafelPagesProps } from '../components/Whiteboard'
+import type { TafelPagesProps, TafelPhotoPort } from '../components/Whiteboard'
+import { TAFEL_ID } from '../lib/boardForm'
 import type { VehicleOverrides } from '../lib/useVehicleLayer'
 import type { TruppFinderDoor } from '../components/WbControls'
 import { appConfig } from '../config/appConfig'
@@ -104,6 +107,8 @@ export interface PlansSurfaceProps {
   calibratePlan: (planId: string, sc: PlanScale) => () => boolean
   /** the Tafel's pages (workspace/useTafelPages) — absent for a link session */
   tafel: TafelPagesProps | undefined
+  /** the Verlauf half of the Tafel's photo pages (IncidentWorkspace) — absent for a link session */
+  tafelPhotos: Pick<TafelPhotoPort, 'background' | 'take' | 'uploaded'> | undefined
   /** «Trupp finden» on the plan's Trupp dock, the Karte's finder (UX sweep M9) */
   truppFinder: TruppFinderDoor
 }
@@ -114,7 +119,7 @@ export function PlansSurface({
   setPickerOpen, symbolScale, symbolCaptions, readingsChip, georefFits, mapActions,
   replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, gebaeude, logPlan,
   roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
-  azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, truppFinder, presentation,
+  azAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan, historyGroup, undoGroup, tafel, tafelPhotos, truppFinder, presentation,
   vehicleOverrides,
 }: PlansSurfaceProps) {
   const { activeObjectName, activeObjectAddress, activeObjectNearby } = objectPlans
@@ -266,6 +271,15 @@ export function PlansSurface({
           // the plan chip's twin of the map marker's jump — it points at the card too
           onShowTrupp={showTrupp}
           tafel={tafel}
+          // a photo page's sheet writes the Tafel's own pages from here, on the live sheet and with
+          // the lock (the second wall, as `onChange`); during replay it reads the recorded Tafel
+          tafelPhotos={tafelPhotos && {
+            ...tafelPhotos,
+            sheet: (replayActive ? replayBoard : board)?.[TAFEL_ID] ?? [],
+            sheetNow: () => store.liveViews().board[TAFEL_ID] ?? [],
+            write: (fn) => { if (!tacticalLocked) setBoard((b) => ({ ...b, [TAFEL_ID]: fn(b[TAFEL_ID] ?? []) })) },
+            open: setActivePlanId,
+          }}
           truppFinder={truppFinder}
           planScale={planScale}
           onCalibrate={tacticalLocked ? undefined : calibratePlan}
