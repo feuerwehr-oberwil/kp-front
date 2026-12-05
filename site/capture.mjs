@@ -13,6 +13,11 @@
  *              both themes → shots/<device>/<name>.webp and shots/dark/<device>/<name>.webp
  *   desktop  – day theme only: the link-preview JPEG (shots/lage.jpg) and the README PNGs
  *              (docs/screenshots/)
+ *   loops    – only with --loops: a few seconds of the app at work, recorded on the device
+ *              shots' frame and named after the still they replace → loops/<device>/<name>.mp4
+ *              and loops/dark/<device>/<name>.mp4. Needs ffmpeg (on PATH, or FFMPEG=/path; with
+ *              uv: FFMPEG=$(uv run -q --with imageio-ffmpeg python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')).
+ *              The page lists which stills have a loop (LOOPS in index.template.html).
  *
  * --theme light|dark limits the device pass to one theme; --site-only skips the README PNGs;
  * --docs-only writes only the README PNGs. --variants captures nothing: it rebuilds the smaller
@@ -20,7 +25,9 @@
  * `hero.img` and `chapters[].img` in site/content/de.json – rename one here, rename it there.
  */
 import { chromium } from '@playwright/test'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -47,6 +54,7 @@ const only = arg('only')?.split(',').map((s) => s.trim()).filter(Boolean)
 // `--scale 2 --docs-only`.
 const docsOnly = argv.includes('--docs-only')
 const siteOnly = argv.includes('--site-only')
+const loopsOnly = argv.includes('--loops')
 const requestedTheme = arg('theme')
 if (requestedTheme && !['light', 'dark'].includes(requestedTheme)) throw new Error('--theme must be light or dark')
 const themes = requestedTheme ? [requestedTheme] : ['light', 'dark']
@@ -115,13 +123,13 @@ const selectFeuer = async (page) => {
 // The Einsatz camera fits the whole incident, so at load the Schloss is small in the frame.
 // Three wheel notches around the fire (≈2.3×) make the scene readable and keep the street and
 // the hose line in view; the same on both devices, so the hero pair shows one picture twice.
-const zoomToScene = async (page) => {
+const zoomToScene = async (page, notches = 3) => {
   const c = await page.evaluate(() => {
     const marker = [...document.querySelectorAll('.marker')].find((el) => el.querySelector('.sym-spread'))
     const r = marker.getBoundingClientRect()
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
   })
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < notches; i++) {
     await page.mouse.move(c.x, c.y)
     await page.mouse.wheel(0, -240)
     await page.waitForTimeout(500)
@@ -389,12 +397,223 @@ const writeVariants = async (browser) => {
   await ctx.close()
 }
 
+// ─── Loop pass (--loops) ──────────────────────────────────────────────────────
+//
+// A loop is the device shot of the same name, in motion: `prep` sets the scene off camera,
+// `act` is what gets recorded – a few seconds, starting and ending at rest – and `undo` taps
+// Rückgängig that often afterwards, so the next take (the other theme) starts from the same map. Frames come from
+// Chromium's screencast (only on repaint, each with its timestamp) and ffmpeg turns them into a
+// constant 30 fps H.264 MP4 – the one format every phone plays muted inline. The screencast
+// ignores deviceScaleFactor (frames come in CSS pixels), so the crop is in points and the loop is
+// scaled up to the still's width: same frame as the still, a little softer.
+//
+// ⚠️ The acts change the demo and land in its Verlauf, and Rückgängig does not catch every one:
+// record each theme right after its own «Demo reset» (`--theme light`, reset, `--theme dark`),
+// and reset once more at the end. Scenes run in list order, so the Verlauf take comes first and
+// shows none of the others; the Trupps take comes last and waits for an overdue clock.
+const LOOPS_DIR = join(HERE, 'loops')
+const FFMPEG = process.env.FFMPEG || 'ffmpeg'
+const LOOP_CRF = '30'
+
+/** A finger drawn through `pts` (screen px): down, a short glide per leg, up. */
+const stroke = async (page, pts) => {
+  await page.mouse.move(pts[0].x, pts[0].y)
+  await page.mouse.down()
+  for (const p of pts.slice(1)) await page.mouse.move(p.x, p.y, { steps: 10 })
+  await page.mouse.up()
+}
+const fireAt = (page) => page.evaluate(() => {
+  const r = [...document.querySelectorAll('.marker')].find((el) => el.querySelector('.sym-spread')).getBoundingClientRect()
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+})
+const tool = (page, name) => page.getByRole('button', { name, exact: true }).first().click()
+
+const loopScenes = [
+  {
+    // Verlauf: an Eintrag typed on the map, then found at the top of the Verlauf.
+    device: 'phone', name: 'verlauf',
+    prep: navTo('Karte'),
+    act: async (page) => {
+      await page.waitForTimeout(600)
+      await page.getByRole('button', { name: /^Eintrag/ }).last().click()
+      await page.waitForTimeout(800)
+      await page.keyboard.type('Wasserversorgung ab H1 steht', { delay: 55 })
+      await page.waitForTimeout(400)
+      await page.getByRole('button', { name: /Erfassen/ }).last().click()
+      await page.waitForTimeout(900)
+      await page.getByRole('button', { name: /^Verlauf/ }).first().click()
+      await page.waitForTimeout(2600)
+    },
+  },
+  {
+    // Hero: a second attack line drawn by finger from the TLF round the castle to the Feuer.
+    device: 'tablet', name: 'karte',
+    prep: async (page) => { await navTo('Karte')(page); await zoomToScene(page, 2) },
+    act: async (page) => {
+      const f = await fireAt(page)
+      await page.waitForTimeout(700)
+      await tool(page, 'Linie')
+      await page.waitForTimeout(700)
+      await stroke(page, [{ x: f.x + 20, y: f.y - 262 }, { x: f.x - 60, y: f.y - 200 }, { x: f.x - 120, y: f.y - 110 }, { x: f.x - 110, y: f.y - 20 }, { x: f.x - 45, y: f.y + 2 }])
+      await page.waitForTimeout(1100)
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(1600)
+    },
+    undo: 1,
+  },
+  {
+    // Lagebild: a Drehleiter picked from the symbols and set on the Schlossgasse.
+    device: 'tablet', name: 'feuer',
+    prep: async (page) => { await navTo('Karte')(page); await zoomToScene(page, 2) },
+    act: async (page) => {
+      const f = await fireAt(page)
+      await page.waitForTimeout(700)
+      await tool(page, 'Symbol')
+      await page.waitForTimeout(700)
+      await page.locator('.sym-search input').locator('visible=true').first().pressSequentially('Drehl', { delay: 90 })
+      await page.waitForTimeout(500)
+      await page.locator('.sym-cell').filter({ hasText: 'Drehleiter' }).locator('visible=true').first().click()
+      await page.waitForTimeout(500)
+      await page.mouse.click(f.x + 305, f.y - 275)
+      await page.waitForTimeout(1300)
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(1500)
+    },
+    undo: 1,
+  },
+  {
+    // Objektplan: the Angriffsweg sketched by finger on Modul 1, from the street into the castle.
+    device: 'tablet', name: 'plan',
+    prep: then(navTo('Modul 1'), zoomOnSheet(CASTLE, 12)),
+    act: async (page) => {
+      // zoomOnSheet leaves the castle at the same spot of the screen every time; on the sheet the
+      // Feuer is a picture, not a map marker, so the path is in fractions of the viewport
+      const v = page.viewportSize()
+      const at = (x, y) => ({ x: v.width * x, y: v.height * y })
+      await page.waitForTimeout(700)
+      await tool(page, 'Linie')
+      await page.waitForTimeout(700)
+      await stroke(page, [at(0.36, 0.2), at(0.43, 0.34), at(0.53, 0.47), at(0.62, 0.55)])
+      await page.waitForTimeout(1100)
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(1600)
+    },
+    undo: 1,
+  },
+  {
+    // Trupps: an overdue clock, red – Kontakt, and it starts again at 0:00. The list puts the
+    // most overdue Trupp first. On an untouched demo every new tab pins the seeded clocks to its
+    // own arrival (demoSeedRebase), so the take waits in its own page for the ⚠ badge.
+    device: 'phone', name: 'trupps',
+    prep: async (page) => {
+      await navTo('Trupps')(page)
+      console.log('  … trupps: waiting for an overdue clock (up to 15 min)')
+      await page.locator('button[aria-live="assertive"]').first().waitFor({ timeout: 15 * 60_000 })
+    },
+    act: async (page) => {
+      await page.waitForTimeout(2000)
+      await page.getByRole('button', { name: /Kontakt/ }).first().click()
+      await page.waitForTimeout(3000)
+    },
+  },
+]
+
+/** Records `act` from the screencast; returns the JPEG frames with their timestamps (s). */
+const record = async (page, cdp, act) => {
+  const frames = []
+  cdp.on('Page.screencastFrame', (f) => {
+    frames.push({ jpeg: Buffer.from(f.data, 'base64'), t: f.metadata.timestamp })
+    cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {})
+  })
+  const v = page.viewportSize()
+  const dpr = await page.evaluate(() => devicePixelRatio)
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 95, maxWidth: v.width * dpr, maxHeight: v.height * dpr })
+  // The first frames repeat whatever the compositor last held: settle, then start the clock.
+  await page.waitForTimeout(500)
+  const start = Date.now() / 1000
+  await act(page)
+  const end = Date.now() / 1000
+  await cdp.send('Page.stopScreencast')
+  // The scene as it stood at `start`, then every frame after it.
+  const first = frames.findLastIndex((f) => f.t <= start)
+  return { frames: frames.slice(Math.max(first, 0)), start, end }
+}
+
+/** Frames → MP4: each frame held until the next one, cropped like the still (`cut` in points
+ *  of a `height`-point viewport), `width` wide. */
+const encodeLoop = ({ frames, start, end }, out, { width, height, cut }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'kp-loop-'))
+  try {
+    let list = ''
+    frames.forEach((f, i) => {
+      writeFileSync(join(dir, `${i}.jpg`), f.jpeg)
+      const from = Math.max(f.t, start)
+      const to = i + 1 < frames.length ? frames[i + 1].t : end
+      list += `file '${i}.jpg'\nduration ${Math.max(to - from, 0.001).toFixed(3)}\n`
+    })
+    list += `file '${frames.length - 1}.jpg'\n` // the concat demuxer drops the last duration without it
+    writeFileSync(join(dir, 'list.txt'), list)
+    execFileSync(FFMPEG, [
+      '-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'),
+      '-vf', `crop=iw:ih*${(height - cut.top - cut.bottom) / height}:0:ih*${cut.top / height},fps=30,scale=${width}:-2:flags=lanczos`,
+      '-c:v', 'libx264', '-crf', LOOP_CRF, '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', out,
+    ])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const captureLoops = async (browser, theme) => {
+  // Before the first act touches the demo: a missing ffmpeg found after it would leave the edit.
+  execFileSync(FFMPEG, ['-version'], { stdio: 'ignore' })
+  console.log(`→ ${base} (loops, ${theme})`)
+  for (const scene of loopScenes.filter((s) => wanted(s.name))) {
+    const d = DEVICES[scene.device]
+    const output = join(LOOPS_DIR, ...(theme === 'dark' ? ['dark'] : []), scene.device)
+    mkdirSync(output, { recursive: true })
+    const ctx = await browser.newContext({
+      viewport: d.viewport,
+      deviceScaleFactor: d.scale,
+      isMobile: d.mobile,
+      hasTouch: true,
+      locale: 'de-CH',
+      timezoneId: 'Europe/Zurich',
+      colorScheme: theme,
+    })
+    await ctx.addCookies([prefsCookie(theme, 'map')])
+    await ctx.addInitScript(() => {
+      try { localStorage.setItem('kp.demo.welcomed', '1') } catch { /* private mode */ }
+    })
+    const page = await ctx.newPage()
+    page.on('pageerror', (e) => console.warn('  ! page error:', String(e).slice(0, 120)))
+    const cdp = await ctx.newCDPSession(page)
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { ...d.insets, left: 0, right: 0 } })
+    await openApp(page)
+    await scene.prep(page)
+    const take = await record(page, cdp, () => scene.act(page))
+    for (let i = 0; i < (scene.undo ?? 0); i++) {
+      await page.getByRole('button', { name: /^Rückgängig/ }).first().click()
+      await page.waitForTimeout(600)
+    }
+    await ctx.close()
+    const cut = { top: d.insets.top - d.keep.top, bottom: d.insets.bottom - d.keep.bottom }
+    encodeLoop(take, join(output, `${scene.name}.mp4`), { width: d.width, height: d.viewport.height, cut })
+    console.log(`  ✓ loops/${theme === 'dark' ? 'dark/' : ''}${scene.device}/${scene.name}.mp4  (${(take.end - take.start).toFixed(1)} s)`)
+  }
+}
+
 const run = async () => {
-  const names = [...deviceShots, ...desktopShots].map((s) => s.name)
+  const names = (loopsOnly ? loopScenes : [...deviceShots, ...desktopShots]).map((s) => s.name)
   if (only && !only.some((n) => names.includes(n))) throw new Error(`--only matches no shot (${[...new Set(names)].join(', ')})`)
+  // The Verlauf entry can't be undone: the second theme's take would show the first one's.
+  if (loopsOnly && themes.length > 1 && wanted('verlauf')) throw new Error('verlauf loop: one --theme per «Demo reset»')
   const browser = await chromium.launch()
   try {
     if (variantsOnly) return await writeVariants(browser)
+    if (loopsOnly) {
+      for (const theme of themes) await captureLoops(browser, theme)
+      return
+    }
     if (!docsOnly) for (const theme of themes) await captureDevices(browser, theme)
     if (!requestedTheme || requestedTheme === 'light') await captureDesktop(browser)
   } finally {

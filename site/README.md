@@ -152,6 +152,25 @@ when a page names a file that does not exist.
 **The format is WebP**, encoded in the Chromium that Playwright brings along anyway (no second
 dependency, no `cwebp` on the machine).
 
+### Loops
+
+A few device pictures move: the hero's iPad and the Lagebild, Plan, Trupps and Verlauf chapters
+play a short muted loop over their still while they are on screen (script «Loops» in
+`index.template.html`, its `LOOPS` list names them). The still stays underneath – for crawlers,
+the lightbox, reduced motion, Data Saver, a refused autoplay and the single-file hand-out.
+
+```bash
+node site/capture.mjs --loops --theme light   # right after a «Demo reset» (gh workflow run "Demo reset")
+node site/capture.mjs --loops --theme dark    # after the next reset
+```
+
+The Trupps take waits until a clock runs overdue (~10 min), so a run takes about a quarter of an
+hour. Each loop is recorded from Chromium's screencast on the still's device and crop – in CSS
+pixels, scaled up to the still's size, so a little softer than the still – and is named after it: `loops/tablet/karte.mp4` moves `shots/tablet/karte.webp`, night twin under
+`loops/dark/`. The scenes (`loopScenes` in `capture.mjs`) draw, place and type on the demo, so
+reset it before each theme and once at the end. The encoding needs **ffmpeg** – on `PATH`, or
+`FFMPEG=/path/to/ffmpeg`. A new loop is a scene in `loopScenes` plus its name in `LOOPS`.
+
 Two things about the demo: it is shared with visitors, and it sleeps when nobody uses it and
 starts fresh on every wake (otherwise it resets at 00:00 and 12:00 Europe/Zurich). So for clean
 images, capture right after a wake – the seeded Trupps run overdue within ~10 minutes – or use
