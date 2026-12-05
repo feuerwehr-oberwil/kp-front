@@ -234,6 +234,11 @@ export function conflictBackoffMs(attempt: number, random: () => number = Math.r
 // A different tab may already be open and writing: retired retries use the author's quotaKey.
 const writingCache = new Map<string, Set<Promise<boolean>>>()
 
+/** A debounced edit or its disk retry still belongs to this page. */
+export function hasPendingWorkspaceWrite(): boolean {
+  return pendingCacheWrites.size > 0 || writingCache.size > 0
+}
+
 async function readCache(id: string): Promise<IdbRead<CacheEntry>> {
   const writes = writingCache.get(id)
   if (writes) await Promise.all(writes)

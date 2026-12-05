@@ -217,13 +217,23 @@ function txOnce<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDB
 
 const isInvalidState = (e: unknown) => (e as { name?: unknown } | null)?.name === 'InvalidStateError'
 
+let activeWrites = 0
+
+/** Includes transactions waiting for the database to open or reconnect. */
+export function hasUnsettledLocalWrite(): boolean {
+  return activeWrites > 0 || isStorageDegraded()
+}
+
 /** One transaction, reopening the database ONCE when the cached connection turned out to be
  *  closed (see forgetConnection). Any other failure is the caller's to handle. */
 function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return txOnce(mode, run).catch((e) => {
+  const write = mode === 'readwrite'
+  if (write) activeWrites++
+  const transaction = txOnce(mode, run).catch((e) => {
     if (!isInvalidState(e) || idbUnavailable) throw e
     return txOnce(mode, run)
   })
+  return write ? transaction.finally(() => { activeWrites-- }) : transaction
 }
 
 // --- localStorage fallback (JSON, since localStorage is string-only) -----------------

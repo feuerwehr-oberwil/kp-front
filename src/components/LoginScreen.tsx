@@ -1,5 +1,5 @@
 import { LoadingStatus } from './ShellLoader'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { apiGet, ApiError } from '../lib/api'
 import { useAuth, type RosterEntry } from '../lib/auth'
 import { Brand } from './Brand'
@@ -13,6 +13,8 @@ import { isNativeApp } from '../lib/nativePlatform'
 import { cx } from '../lib/cx'
 import { cacheRoster, readCachedRoster, unsentAccounts, unsentLines, type UnsentAccount } from '../lib/unsentAccounts'
 import s from './LoginScreen.module.css'
+
+const NativeLoginUpdate = lazy(() => import('./NativeLoginUpdate'))
 
 const NEUTRAL_COLOR = '#6c7686' // --ink-faint, for roster tiles without an assigned colour
 
@@ -68,6 +70,7 @@ export function LoginScreen() {
   return (
     <div className="login">
       <IconSprite />
+      {isNativeApp() && <Suspense fallback={null}><NativeLoginUpdate /></Suspense>}
       <div className="login-card">
         <Brand sub={selected ? appConfig.copy.login.pinEnter : appConfig.copy.login.subtitle} />
 

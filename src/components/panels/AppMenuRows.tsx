@@ -22,6 +22,7 @@ import { Icon } from '../../lib/icons'
 import { initials, roleLabel, fillTemplate, fmtSpanShort } from '../../lib/format'
 import { buildLabel } from '../../lib/buildInfo'
 import { applyUpdateNow, onUpdateAvailable } from '../../lib/swUpdate'
+import { isNativeApp } from '../../lib/nativePlatform'
 import { canApplyInPlace } from '../../lib/updatePolicy'
 import { getInstallPlatform } from '../../lib/installPrompt'
 import { appConfig } from '../../config/appConfig'
@@ -130,7 +131,7 @@ export function AppMenuRows({
   const [updateWaiting, setUpdateWaiting] = useState(false)
   const [applyingUpdate, setApplyingUpdate] = useState(false)
   useEffect(() => onUpdateAvailable(setUpdateWaiting), [])
-  const updateReady = updateWaiting && canApplyInPlace(getInstallPlatform())
+  const updateReady = updateWaiting && canApplyInPlace(getInstallPlatform(), isNativeApp())
   // the laufende Zeit on each row — mounted only while the menu is open, so tick only then
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
