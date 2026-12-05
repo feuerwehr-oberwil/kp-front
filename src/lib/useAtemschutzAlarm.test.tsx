@@ -692,6 +692,35 @@ describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf',
     act(() => { vi.advanceTimersByTime(5 * 60_000) }) // …and its later deadline passes, same turnus
     expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0)]])
   })
+
+  // wiring Sol r2 S1: this device still counts 10 min, another device wrote the 5 min alarm; a
+  // Notfall comes, then a Funkkontakt. Main keeps the plain alarm open under the Notfall — so does
+  // the recovered line, until the tier leaves 2.
+  it('holds a line of an earlier turnus while the Trupp is still in alarm, and ends it by main\'s rules', () => {
+    vi.setSystemTime(T0 + 7 * 60_000)
+    const open = [row(`azal-t1-${iso(T0)}`)]
+    const { logAlarm, logAlarmCleared, show } = setup(trupp(), open, { intervalMin: 10 })
+    const notfallAt = iso(Date.now())
+    show(trupp({ notfallAt }), open, { intervalMin: 10 })
+    const reached = iso(Date.now())
+    show(trupp({ notfallAt, lastContactTime: reached }), open, { intervalMin: 10 })
+    act(() => { vi.advanceTimersByTime(60_000) })
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    const over = trupp({ lastContactTime: reached, readings: [{ t: iso(Date.now()), bar: 300, kind: 'notfallEnde' }] })
+    show(over, open, { intervalMin: 10 })
+    show(over, open, { intervalMin: 10 })
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), over]])
+    expect(logAlarm).not.toHaveBeenCalled()
+  })
+
+  // …but a plain line of a LATER turnus is a crossing since: the tier left 2 in between, and the
+  // earlier line is over even though the Trupp is overdue again
+  it('ends a line of an earlier turnus at once when the record holds a later plain line', () => {
+    const t = overdue()
+    const earlier = iso(T0 - 20 * 60_000)
+    const { logAlarmCleared } = setup(t, [row(`azal-t1-${earlier}`), row(`azal-t1-${turnus}`)])
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', earlier, t]])
+  })
 })
 
 // Sol r1 S6: a longer interval ended the alarm during a replay, and a Funkkontakt came before the

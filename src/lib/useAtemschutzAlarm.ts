@@ -228,11 +228,13 @@ export function useAtemschutzAlarm({
     /** Take over the Trupp's lines the record holds open (`record`). One of the turnus its
      *  clock runs from now is this session's alarm from here on, and ends by the rules below (a
      *  Funkkontakt, a Druckmeldung, the Austritt, a setting). One of an EARLIER turnus is over — a
-     *  later report reset the clock — and ends now, named by what ended it. One of a LATER turnus
-     *  than this device knows waits for the Trupp to catch up. Only a session that writes the end
-     *  (now, or after its replay); a Trupp taken off the board is not evaluated, so its line ends
-     *  with the removal row and runs on if ↶ brings it back. */
-    const recoverLines = (t: Trupp) => {
+     *  later report reset the clock — and ends now, named by what ended it; but while the Trupp is
+     *  still in alarm (`sev`, a Notfall or an Alarmdruck that kept tier 2 through that report) main
+     *  keeps its own plain line open, so the session holds it as its alarm and ends it by the same
+     *  rules. One of a LATER turnus than this device knows waits for the Trupp to catch up. Only a
+     *  session that writes the end (now, or after its replay); a Trupp taken off the board is not
+     *  evaluated, so its line ends with the removal row and runs on if ↶ brings it back. */
+    const recoverLines = (t: Trupp, sev: number) => {
       if (demo || (!logAlarmCleared && !logHeld)) return
       const turnus = t.lastContactTime ?? t.entryTime ?? ''
       // what the clock counts from (a legacy `''` contact stamp: the entry)
@@ -265,6 +267,15 @@ export function useAtemschutzAlarm({
           if (line.notfall) nfOpen.current.set(t.id, { turnus, since: from(turnus) })
           else alarmedFor.current.set(t.id, turnus)
         } else if (logAlarmCleared && from(line.turnus) < from(turnus)) {
+          // ⚠️ main's plain alarm ends only when the tier leaves 2 (wiring Sol r2 S1: a Funkkontakt
+          // under a Notfall). A plain line of a later turnus in the record is a crossing since, so
+          // the tier left 2 in between: this one is over.
+          const crossedSince = (record.open.get(t.id) ?? []).some((l) => !l.notfall && from(l.turnus) > from(line.turnus))
+          if (!line.notfall && sev >= 2 && mine === undefined && !crossedSince) {
+            adopted.current.add(line.id)
+            alarmedFor.current.set(t.id, line.turnus)
+            continue
+          }
           endedLines.current.add(line.id)
           const seen = endedAfter(t, line.turnus)
           if (line.notfall) logAlarmCleared(t.id, line.turnus, seen, true)
@@ -278,8 +289,14 @@ export function useAtemschutzAlarm({
       (notfall ? nfOpen.current.get(id)?.turnus : alarmedFor.current.get(id)) === turnus
         && !adopted.current.has(alarmRowId('open', id, turnus, notfall))
     for (const t of trupps) {
-      recoverLines(t)
       const l = deriveTruppLive(t, now, intervalMin, graceSec)
+      // ⚠️ Two emergencies, one tier. A Trupp at or below the Alarmdruck has to turn round NOW,
+      // exactly like one out of contact — and until 10.08. that fact lived on its card and
+      // nowhere else, so it reached nobody who was not already looking at the Atemschutz board.
+      // It is tier 2 outright: the Alarmdruck IS the deadline, it has no amber lead-up.
+      // ONE computation, shared with the fold below and with the board itself (lib · truppAlarm).
+      const { sev, reason, line } = truppAlarm(t, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug })
+      recoverLines(t, sev)
       // a Trupp in a Notfall is never «out» for the alarm, whatever its status says (F1)
       if ((l.status ?? t.status) === 'raus' && !truppInNotfall(t)) {
         // …the Austritt included: a crew standing outside is the strongest answer an alarm can
@@ -295,12 +312,6 @@ export function useAtemschutzAlarm({
         lastNotify.current.delete(t.id)
         continue
       }
-      // ⚠️ Two emergencies, one tier. A Trupp at or below the Alarmdruck has to turn round NOW,
-      // exactly like one out of contact — and until 10.08. that fact lived on its card and
-      // nowhere else, so it reached nobody who was not already looking at the Atemschutz board.
-      // It is tier 2 outright: the Alarmdruck IS the deadline, it has no amber lead-up.
-      // ONE computation, shared with the fold below and with the board itself (lib · truppAlarm).
-      const { sev, reason, line } = truppAlarm(t, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug })
       const lowPressure = reason === 'pressure'
       // the Notfall writes its OWN row when it is held (useTruppActions · triggerNotfall) — the
       // engine records no crossing for it, and ends no contact alarm while it runs
