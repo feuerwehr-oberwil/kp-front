@@ -13,7 +13,7 @@
 // Verbindung – Alarme kommen nicht an» when it fails (lib/alarmPollHealth); a phone shows the dot
 // alone. A tap shows the connection and the rows above («Mitteilungen») in a popover.
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { useNativePlanPill } from '../../lib/useNativePlanPill'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { appConfig } from '../../config/appConfig'
@@ -217,7 +217,8 @@ const loadPlanPill = () => import('./NativePlanPill')
  *  alone, the bar has no room for the words. Nothing before the first poll has answered. A tap
  *  opens the details: the connection, then «Alarm auf diesem Gerät» (the Mitteilungen). */
 export function AlarmReadyPill({ phone }: { phone: boolean }) {
-  const Pill = useNativePlanPill(isNativeApp(), loadPlanPill, ReadinessPill)
+  const [Pill, setPill] = useState<ComponentType<{ phone: boolean }>>(() => ReadinessPill)
+  useNativePlanPill(isNativeApp(), loadPlanPill, setPill)
   return <Pill phone={phone} />
 }
 
