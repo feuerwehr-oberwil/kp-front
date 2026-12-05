@@ -104,6 +104,29 @@ describe('a Tafel photo page’s picture', () => {
     } finally { vi.useRealTimers() }
   })
 
+  it('failed for good while the rest of the API answers: asked again quietly, and shown once it answers', async () => {
+    vi.useFakeTimers()
+    try {
+      // the rendition answers 503 (the <img> errors) – no request marks the server unreachable
+      const fetch = vi.fn(async (): Promise<Response> => new Response('', { status: 503 }))
+      vi.stubGlobal('fetch', fetch)
+      const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
+      for (const pause of [2_000, 5_000, 15_000]) {
+        fireEvent.error(container.querySelector('img')!)
+        act(() => { vi.advanceTimersByTime(pause) })
+      }
+      fireEvent.error(container.querySelector('img')!)
+      expect(state()).toBe('Foto konnte nicht geladen werden')
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(fetch).toHaveBeenCalledWith(SRC, expect.anything())
+      expect(state()).toBe('Foto konnte nicht geladen werden') // still 503: the message stays
+      fetch.mockImplementation(async () => new Response('', { status: 200 }))
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+      expect(container.querySelector('img')?.getAttribute('src')).toBe(SRC)
+      expect(state()).toBeNull()
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals() }
+  })
+
   it('online and failing on every try: «konnte nicht geladen werden»', () => {
     vi.useFakeTimers()
     try {

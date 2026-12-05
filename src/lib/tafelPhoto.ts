@@ -185,6 +185,9 @@ export function uploadedPhotos(rows: readonly TimelineEvent[]): { row: string; m
 
 /** the pauses before each new try of a rendition load that failed online */
 export const PHOTO_RETRY_MS = [2_000, 5_000, 15_000] as const
+/** the pauses before each quiet re-ask of a rendition that failed for good online – the last one
+ *  repeats for as long as the page stays open */
+export const PHOTO_PROBE_MS = [30_000, 60_000, 120_000] as const
 
 /** a photo page's load: its src, the tries it has had, how it failed for good, and its recoveries */
 type PhotoLoad = { src: string | null; n: number; failed: 'offline' | 'online' | null; round: number }
@@ -195,7 +198,10 @@ type PhotoLoad = { src: string | null; n: number; failed: 'offline' | 'online' |
  * it – and only after the last try is it `broken`. Offline it is broken at once, until the network
  * comes back (the <img> was gone meanwhile, so that is a fresh load). A picture broken ONLINE gets
  * a fresh set of tries when the network or the server comes back (lib/connectivity · `online`,
- * `onReachable`) – the page is never stuck on it. `key` remounts the <img> for each try and
+ * `onReachable`), and when a quiet re-ask of the rendition answers (`PHOTO_PROBE_MS`): neither the
+ * <img> nor the worker's fetch passes the API wrapper that notes the server unreachable, so a
+ * rendition that answered 503 while every other request got through wakes nothing else – the page
+ * is never stuck on it. `key` remounts the <img> for each try and
  * recovery, and for nothing else: a picture on screen stays when the network comes and goes; a new
  * src starts afresh. `onLoad`: the picture is there – an earlier failure is over.
  */
@@ -217,6 +223,25 @@ export function usePhotoLoad(src: string | null, online: boolean) {
     const offOnline = subscribeOnline(recover)
     return () => { offReach(); offOnline() }
   }, [])
+  // failed for good online: ask the rendition again now and then, the message staying up meanwhile
+  // (a plain fetch – the worker answers it from `tafel-pages` once the warming stored it)
+  const stuck = !!src && cur.failed === 'online' && online
+  useEffect(() => {
+    if (!stuck || !src) return
+    let live = true
+    let t: ReturnType<typeof setTimeout> | undefined
+    const ask = (i: number) => {
+      t = setTimeout(() => {
+        void fetch(src, { credentials: 'same-origin' }).then((r) => r.ok, () => false).then((ok) => {
+          if (!live) return
+          if (!ok) { ask(Math.min(i + 1, PHOTO_PROBE_MS.length - 1)); return }
+          setState((s) => (s.src === src && s.failed === 'online' ? { ...s, n: 0, failed: null, round: s.round + 1 } : s))
+        })
+      }, PHOTO_PROBE_MS[i])
+    }
+    ask(0)
+    return () => { live = false; clearTimeout(t) }
+  }, [stuck, src])
   const onError = () => {
     if (!src) return
     const pause = online && cur.n < PHOTO_RETRY_MS.length ? PHOTO_RETRY_MS[cur.n] : null

@@ -16,7 +16,7 @@ import s from './PhotoViewport.module.css'
  * fetched says «nicht offline verfügbar», and the load is tried again when the network returns.
  * Online, a failed load is tried again a few times (lib/tafelPhoto · usePhotoLoad) – the
  * rendition answers 503 while the server still renders it – and only then says «konnte nicht
- * geladen werden».
+ * geladen werden», asking quietly again now and then until the picture is there.
  */
 export function PhotoViewport({ bg, onAspect }: { bg: PhotoBackground; onAspect: (hOverW: number) => void }) {
   const T = appConfig.copy.tafel
