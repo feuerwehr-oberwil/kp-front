@@ -517,5 +517,19 @@ export const whiteboardCopy = {
     rowDeleted: '«{text}» gelöscht',
     rowDeletedEmpty: 'Zeile gelöscht',
     rowDeletedTick: '«{text}» gelöscht – Haken in der Checkliste entfernt',
+    // a photo as a Tafel page (lib/tafelPhoto, docs/board-templates.md · Foto-Seiten): the page's
+    // title («Foto», «Foto 2» …), its kind in the Rapport's print menu, the three «+ Seite» items,
+    // what the page says while its picture is not there, and «Foto aus dem Verlauf»
+    photoTitle: 'Foto',
+    photoKind: 'Fotos',
+    photoTake: 'Foto aufnehmen',
+    photoLibrary: 'Foto aus der Mediathek',
+    photoVerlauf: 'Foto aus dem Verlauf',
+    photoPending: 'Foto wird hochgeladen …',
+    photoFailed: 'Foto konnte nicht hochgeladen werden',
+    photoMissing: 'Foto fehlt',
+    photoOffline: 'Foto nicht offline verfügbar',
+    photoLoadFailed: 'Foto konnte nicht geladen werden',
+    photoNone: 'Noch kein hochgeladenes Foto im Verlauf',
   },
 } as const

@@ -34,7 +34,7 @@ import { navStops } from './lib/navRail'
 import { incident as demoIncident, planDocuments, gebaeudeDoc } from './data/demoIncident'
 import { anyRingUn, ergRingOverlays } from './lib/ergRings'
 import { useHazardData } from './lib/useHazardData'
-import type { BoardAnno, Drawing, Entity, Incident, LayerDef, LayerId, LngLat, MapCamera, MittelEntry, ReactivateResult, TimelineEvent, Trupp } from './types'
+import type { BoardAnno, Drawing, Entity, Incident, LayerDef, LayerId, LngLat, MapCamera, MittelEntry, ReactivateResult, TafelPhotoRef, TimelineEvent, Trupp } from './types'
 import { liveValue } from './lib/liveValue'
 import { appConfig } from './config/appConfig'
 import { clearAllDrafts } from './lib/draftKeep'
@@ -147,6 +147,8 @@ import { rosterWithGuests } from './lib/guests'
 import type { Item } from './lib/checklists'
 import { warmTemplates } from './lib/checklists'
 import { TAFEL_ID, findForms } from './lib/boardForm'
+import { isPhotoSheet, photoPageSrc, uploadedPhotos, usePhotoPlanDocs } from './lib/tafelPhoto'
+import { useTafelPhotoCache } from './lib/useTafelPhotoCache'
 import { hasProblems, type TickWrite } from './lib/problemLink'
 import { primeKeyboard } from './lib/keyboardPrime'
 import { createPortal, flushSync } from 'react-dom'
@@ -1170,13 +1172,17 @@ function IncidentWorkspaceView({
   // The plan CATALOG — every document this incident can address by id. Everything that looks a
   // plan up (the board, the Verlauf's row labels, the Rapport's page list, placedTrupps, the
   // Whiteboard itself) reads this one, so `osm` keeps resolving even once a Gebäude exists.
+  // …and the Tafel's PHOTO pages, one sheet each (lib/tafelPhoto · photoPlanDocs), from the Tafel
+  // as it is (as it was, during replay). Not in an Einsatz-Link session: it has no Tafel pages.
+  const photoDocs = usePhotoPlanDocs((replayActive ? replayBoard : board)?.[TAFEL_ID],
+    linkScoped ? undefined : resolvedPlanDocs.find((p) => p.id === TAFEL_ID)?.code)
   const planDocs = useMemo(() => {
-    if (!effBuilding) return resolvedPlanDocs
+    if (!effBuilding) return photoDocs.length ? [...resolvedPlanDocs, ...photoDocs] : resolvedPlanDocs
     const out = [...resolvedPlanDocs]
     const osmIdx = out.findIndex((p) => p.id === BUILDING_PICK_ID)
     out.splice(osmIdx >= 0 ? osmIdx + 1 : out.length, 0, gebaeudeDoc)
-    return out
-  }, [effBuilding, resolvedPlanDocs])
+    return [...out, ...photoDocs]
+  }, [effBuilding, resolvedPlanDocs, photoDocs])
   // the «Messungen» chip (components/ReadingsChip): every Messpunkt of the Einsatz, worst first,
   // tagged with where it stands – read off the store, so one point is one row (lib/readingsList)
   const readingPoints = useMemo(() => measuredPoints(objects, {
@@ -1189,6 +1195,8 @@ function IncidentWorkspaceView({
   // first and worked on the second, and the first stayed in the rail forever afterwards doing
   // nothing. See lib/useObjectPlans · railPlanTiles for why the two ids survive the merge.
   const railPlanDocs = useMemo(() => railPlanTiles(planDocs, activePlanId), [planDocs, activePlanId])
+  // a Tafel photo page's sheet is the Tafel's in the rail: its tile is lit, its stop is the Tafel's
+  const railPlanId = isPhotoSheet(activePlanId) ? TAFEL_ID : activePlanId
   // the plan titles the timeline's plan entries name (see `planLabelRef` above)
   planLabelRef.current = (id) => planDocs.find((p) => p.id === id)?.title ?? id
 
@@ -1240,7 +1248,7 @@ function IncidentWorkspaceView({
   // mode redirect below would bounce the step onward to the Rapport anyway.
   const navList = useMemo(() => navStops(railPlanDocs.map((d) => d.id), phoneFold), [railPlanDocs, phoneFold])
   const goToNav = (dir: -1 | 1) => {
-    const cur = navList.findIndex((n) => n.mode === mode && (n.mode !== 'plans' || n.planId === activePlanId))
+    const cur = navList.findIndex((n) => n.mode === mode && (n.mode !== 'plans' || n.planId === railPlanId))
     const next = cur >= 0 ? navList[cur + dir] : undefined
     if (!next) return
     // stepping to the next section leaves the map exactly as the nav rail does — see clearMapUi.
@@ -1259,7 +1267,8 @@ function IncidentWorkspaceView({
     if (planDocs.some((p) => p.id === activePlanId)) return // valid + present
     const stillLoading = planDocuments.some((p) => p.id === activePlanId) || activePlanId === gebaeudeDoc.id
     if (stillLoading) return // known plan, just not loaded yet — keep it
-    setActivePlanId(planDocs[0].id)
+    // a Tafel photo page that went (removed, ↶ of its add, another device) lands on the Tafel
+    setActivePlanId(isPhotoSheet(activePlanId) ? TAFEL_ID : planDocs[0].id)
   }, [planDocs, activePlanId])
   // unified journal (Verlauf): a single append-only stream shared by both
   // surfaces, plus its quick-add composer — both reachable from the TopBar.
@@ -2411,7 +2420,7 @@ function IncidentWorkspaceView({
   // the player, the Wiedervorlagen, voice memo and quick photo (workspace/useJournalWriters)
   const {
     reminders, voice, startVoiceMemo, startQuickPhoto, focusEvent, reRaisePendenz, photoOnMap, placePhotos,
-    showPhotoOnMap, addPlayerEntry, addJournal, photoInputRef, onQuickPhotoPicked,
+    showPhotoOnMap, addPlayerEntry, addJournal, photoInputRef, onQuickPhotoPicked, takeTafelPhoto,
   } = useJournalWriters({
     building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
     focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef: stepLabel, commit, emit,
@@ -2424,6 +2433,20 @@ function IncidentWorkspaceView({
     setJournalOpen, setJournalLandOn, undoHist, incidentId: incidentMeta.id, board,
     showPlan: (planId) => { setJournalOpen(false); if (mode !== 'plans') clearMapUi(); setMode('plans'); setPanel(null); setActivePlanId(planId) },
   })
+  // …and the Tafel's PHOTO pages (lib/tafelPhoto): what a page shows – its rendition, or why not,
+  // read off the Verlauf and the media queue – and where its picture comes from. Their renditions
+  // are kept ready offline on the devices whose worker keeps media at all (lib/useTafelPhotoCache).
+  const photoBackground = (photo: TafelPhotoRef) => photoPageSrc(photo, timeline, media.statusOf)
+  const tafelPhotos = linkScoped ? undefined : {
+    background: photoBackground,
+    take: takeTafelPhoto,
+    uploaded: () => uploadedPhotos(timeline),
+  }
+  const photoUrls = photoDocs.flatMap((d) => {
+    const bg = d.photo ? photoBackground(d.photo) : null
+    return bg && 'src' in bg ? [bg.src] : []
+  })
+  useTafelPhotoCache(photoUrls, !replayActive && (user?.role === 'editor' || user?.role === 'el'), board[TAFEL_ID])
 
   // --- Atemschutzüberwachung (SCBA monitoring): Trupp mutations live in useTruppActions ---
   /** WHERE a placed Trupp's symbol stands, in words — «Gebäude · 2. OG», «M6», «Karte · bei
@@ -3468,7 +3491,7 @@ function IncidentWorkspaceView({
         // the editor's to-do, so only where the Rapport can be edited (RBAC audit 22.10.2026)
         openCount={canEditRapport ? abschlussMissing.length : 0}
         mittelCount={mittelLineCount(mittel)}
-        activePlanId={activePlanId}
+        activePlanId={railPlanId}
         onSelectPlan={(id) => { if (mode !== 'plans') clearMapUi(); setMode('plans'); setActivePlanId(id) }}
         azSeverity={azAlarm.peak}
       />
@@ -3519,7 +3542,7 @@ function IncidentWorkspaceView({
         setPickerOpen, symbolScale, symbolCaptions, georefFits, mapActions,
         replayBoard, replayBuilding, store, trails, deleteGhostTrail, armTrailDrop, building, gebaeude, logPlan,
         roster, addRecent, user, emit, planStacks, planFocus, effTrupps, truppCounterNames, teamNameTaken,
-        azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel,
+        azAlarm: pictureAlarm, truppActions, newTruppFromMarker, showTrupp, planScale, calibratePlan: calibratePlanScale, historyGroup: compound.open, undoGroup, tafel: tafelPendenzen.tafel, tafelPhotos,
         truppFinder: { open: () => setFindTruppOpen(true), disabled: placed.length === 0 },
         readingsChip: replayActive ? null : <ReadingsChip points={readingPoints} compact={isPhone} onGo={goToReading} />,
         presentation: presentation.board,

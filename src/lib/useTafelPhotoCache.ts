@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react'
+
+/** The service worker's cache of photo-page renditions (public/sw-media-cache.js): owner-scoped
+ *  like `incident-media`, bounded, purged on the same explicit denial – and apart from it, so the
+ *  shared media cache trimming a fat Einsatz's thumbnails never pushes a page out. */
+export const TAFEL_PAGE_CACHE = 'tafel-pages'
+
+/** a page fetched but not stored is asked again after this pause */
+const RETRY_MS = 30_000
+
+const ready = async (url: string): Promise<boolean> => {
+  const cache = await caches.open(TAFEL_PAGE_CACHE)
+  return !!(await cache.match(url))
+}
+
+/**
+ * Keep the rendition of every live Tafel photo page ready OFFLINE on this device
+ * (lib/tafelPhoto, docs/board-templates.md · Foto-Seiten), as soon as the page arrives – not
+ * when somebody first opens it, which may be after the network is gone.
+ *
+ * ⚠️ Readiness is what the cache's `match` says, never what a fetch answered: the worker answers
+ * 200 without storing while its auth handshake is open or when a cache write fails. So each URL
+ * is matched; a missing one is fetched through the worker and matched again, and one still
+ * missing after that gets another round after a pause. A round also runs when the pages change,
+ * on every `again` change (the caller's board: «the next board change»), on `online` and on
+ * `controllerchange` (a worker that took over late).
+ *
+ * `on` only where the worker keeps media at all – editor and EL sessions; a viewer's media is
+ * network-only by policy (public/sw-media-cache.js, docs/roles-and-access.md).
+ */
+export function useTafelPhotoCache(urls: readonly string[], on: boolean, again?: unknown): void {
+  const [round, setRound] = useState(0)
+  const key = urls.join('\n')
+  useEffect(() => {
+    if (!on || !key || typeof caches === 'undefined') return
+    let live = true
+    let later: ReturnType<typeof setTimeout> | undefined
+    void (async () => {
+      let missing = false
+      for (const url of key.split('\n')) {
+        if (!live) return
+        try {
+          if (await ready(url)) continue
+          await fetch(url, { credentials: 'same-origin' })
+          // answered is not stored: only the cache says the page is ready
+          if (!(await ready(url))) missing = true
+        } catch {
+          // offline, or no cache here: `online` / the next board change asks again
+        }
+      }
+      // fetched but not stored (the worker's handshake was open, its write failed): once more soon
+      if (missing && live) later = setTimeout(() => setRound((r) => r + 1), RETRY_MS)
+    })()
+    return () => { live = false; clearTimeout(later) }
+  }, [on, key, again, round])
+  useEffect(() => {
+    if (!on) return
+    const next = () => setRound((r) => r + 1)
+    window.addEventListener('online', next)
+    navigator.serviceWorker?.addEventListener('controllerchange', next)
+    return () => {
+      window.removeEventListener('online', next)
+      navigator.serviceWorker?.removeEventListener('controllerchange', next)
+    }
+  }, [on])
+}

@@ -1,7 +1,8 @@
 // The workspace's Verlauf actions that the shells call: a row back to where it happened
 // (`focusEvent`), a row's pictures onto the Karte (F16), the composer's `addJournal` (Pendenz /
 // Meldung / Erinnerung lifecycle included), the Durchhören player's rows, the Wiedervorlagen
-// (useReminders) and «wieder in …», the voice memo and the quick photo. Split out of
+// (useReminders) and «wieder in …», the voice memo, the quick photo and the Tafel's photo page
+// (`takeTafelPhoto`, lib/tafelPhoto – the same one-photo row). Split out of
 // IncidentWorkspace (E1, 09.10.2026) verbatim; `pushEvent` / `log` themselves stay in the
 // workspace, because half of it writes through them.
 
@@ -139,12 +140,13 @@ export function useJournalWriters({
   }
 
   // quick-add a journal entry (text and/or voice memo), optionally pinned to the
-  // current view so the row becomes a clickable, located marker.
-  const addJournal = (d: JournalDraft, geoSettled = false) => {
+  // current view so the row becomes a clickable, located marker. Hands back the row's id – the
+  // id it WILL have when the save waits for a picture's position (a Tafel photo page names it).
+  const addJournal = (d: JournalDraft, geoSettled = false, rowId: string = newRowId('j')): string => {
     // a save pressed the instant a picture was picked waits (a few ms, at most
     // PHOTO_GEO_WAIT_MS) for its position to be read — it used to go out without it
     const geoWait = geoSettled ? null : photoGeoSettled(d.photoUrls ?? [])
-    if (geoWait) { void geoWait.then(() => addJournal(d, true)); return }
+    if (geoWait) { void geoWait.then(() => addJournal(d, true, rowId)); return rowId }
     const onPlan = mode === 'plans'
     // ⚠️ No coordinate. «An aktueller Kartenmitte anheften» is gone (14.08.): it wrote the
     // centre of whatever happened to be on screen — neither where the author stood nor where
@@ -166,7 +168,6 @@ export function useJournalWriters({
         // words the row would be a blank line with a play button. (Rows already written with the
         // placeholder are cleaned at render — lib/verlauf · rowText.)
         : d.audioUrl ? `${appConfig.copy.log.audioNote}${d.secs ? ` (${d.secs} s)` : ''}` : photoUrls.length ? '' : appConfig.copy.log.journalNote)
-    const rowId = newRowId('j')
     // ── Pendenz / Meldung ────────────────────────────────────────────────────────────────────
     // ⚠️ The lifecycle event rides on THIS row — the entry IS the Pendenz. «Auftrag · Trupp 2
     // entraucht Treppenhaus» is both the record and the open item; there is no shadow row.
@@ -265,6 +266,7 @@ export function useJournalWriters({
         ...(placeable ? { action: { label: appConfig.copy.photoGeo.place, onClick: () => placePhotos({ id: rowId, photoUrls, photoGeo }) } } : {}),
       })
     }
+    return rowId
   }
 
   const playerRow = player?.row ?? null
@@ -372,19 +374,30 @@ export function useJournalWriters({
   // same way (composerOpenedAt).
   const photoInputRef = useRef<HTMLInputElement>(null)
   const startQuickPhoto = () => { composerOpenedAtRef.current = new Date().toISOString(); photoInputRef.current?.click() }
+  /** `files` as ONE photo row, the way a picked photo always goes: thumbnails FIRST, then the
+   *  row – its chips read the session thumbnail the moment they render (lib/mediaUrl · thumbUrl),
+   *  and a chip pointed at the camera file is the decode that killed the tab. …and where each was
+   *  taken, off the ORIGINAL file before the upload re-encodes it (lib/photoGeo) — the row is
+   *  written with it, so it waits for both. Resolves with the row's id. */
+  const addPhotoRow = (files: readonly File[]): Promise<string> => {
+    const urls = files.map((f) => URL.createObjectURL(f))
+    return Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
+      .then(() => addJournal({ text: '', photoUrls: urls }))
+  }
   const onQuickPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])]
     e.target.value = '' // the same file twice in a row must still fire
     if (!files.length) return
-    const urls = files.map((f) => URL.createObjectURL(f))
-    // Thumbnails FIRST, then the row: its chips read the session thumbnail the moment they render
-    // (lib/mediaUrl · thumbUrl), and a chip pointed at the camera file is the decode that killed
-    // the tab. The row is stamped at the gesture (composerOpenedAt), so the moment it appears
-    // does not move its time.
-    // …and where each was taken, off the ORIGINAL file before the upload re-encodes it
-    // (lib/photoGeo) — the row is written with it, so it waits for both.
-    void Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
-      .then(() => addJournal({ text: '', photoUrls: urls }))
+    // The row is stamped at the gesture (composerOpenedAt), so the moment it appears does not
+    // move its time.
+    void addPhotoRow(files)
   }
-  return { reminders, voice, startVoiceMemo, startQuickPhoto, focusEvent, reRaisePendenz, photoOnMap, placePhotos, showPhotoOnMap, addPlayerEntry, addJournal, photoInputRef, onQuickPhotoPicked }
+  /** «+ Seite › Foto aufnehmen / aus der Mediathek» (lib/tafelPhoto): the picture is a Verlauf
+   *  photo first, exactly like the quick photo's – a ONE-photo row, uploaded by the media queue
+   *  (prepareUploadImage, offline-safe) – stamped now; the Tafel page then names the row. */
+  const takeTafelPhoto = (file: File): Promise<string> => {
+    composerOpenedAtRef.current = new Date().toISOString()
+    return addPhotoRow([file])
+  }
+  return { reminders, voice, startVoiceMemo, startQuickPhoto, focusEvent, reRaisePendenz, photoOnMap, placePhotos, showPhotoOnMap, addPlayerEntry, addJournal, photoInputRef, onQuickPhotoPicked, takeTafelPhoto }
 }

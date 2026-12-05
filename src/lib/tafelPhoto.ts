@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { appConfig } from '../config/appConfig'
+import { TAFEL_ID, findForms, pageTitles, type BoardFormData, type FormAnno } from './boardForm'
+import { isTemplatePage } from './boardTemplate'
+import { jsonEqual } from './jsonEqual'
+import { rowPhotos } from './verlauf'
+import type { BoardAnno, PlanDocument, TafelPhotoRef, TimelineEvent } from '../types'
+
+/**
+ * A PHOTO becomes a Tafel page (sweep 03.12.2026, finding 16, docs/board-templates.md ·
+ * «Foto-Seiten»): the escape plan in the stairwell, photographed and drawn on like the Skizze.
+ *
+ * ⚠️ No new board kind and no schema bump. The page is an ordinary `form` anno on `board['tafel']`
+ * (lib/boardForm) whose snapshot has ONE section of type `photo`, which names the picture by its
+ * Verlauf row (and its media id when known) and never carries a URL. An older build keeps such a
+ * page like any page with a section it does not know: listed by its title, synced, never dropped
+ * (lib/boardTemplate · isUsableSection). The ink lives on a sheet of its own,
+ * `board['tafel:foto:<pageId>']`, which an older build keeps without drawing it, so it never
+ * lands on that build's Skizze or Rapport.
+ *
+ * The section is parsed HERE only: the TemplateSection union and the station template schema stay
+ * as they are, so a station file can never contain a photo section.
+ */
+
+/** The built-in template a photo page comes from — the key of its print kind (lib/tafelPicks). */
+export const PHOTO_TPL = { id: 'kp-foto', version: 1 } as const
+const PHOTO_PAGE_ID = 'foto'
+const PHOTO_SECTION_ID = 'foto'
+/** The sheet a photo page's ink lives on. A Präsentationsmodus id must match
+ *  `^[A-Za-z0-9_:.\-]{1,120}$` (backend/app/api/presentation.py), which lib/ids · newId fits. */
+const SHEET_PREFIX = `${TAFEL_ID}:foto:`
+
+export const photoSheetId = (pageId: string): string => `${SHEET_PREFIX}${pageId}`
+export const isPhotoSheet = (planId: string): boolean => planId.startsWith(SHEET_PREFIX)
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** The picture a photo page names, or null when the page is not a photo page. */
+export function photoOf(form: BoardFormData): TafelPhotoRef | null {
+  const [s]: readonly unknown[] = form.page.sections
+  if (form.page.sections.length !== 1 || !isObj(s) || s.type !== 'photo' || typeof s.row !== 'string') return null
+  if (s.media !== undefined && typeof s.media !== 'string') return null
+  return { row: s.row, ...(typeof s.media === 'string' ? { media: s.media } : {}) }
+}
+
+export const isPhotoPage = (a: FormAnno): boolean => photoOf(a.form) !== null
+
+/**
+ * A fresh photo page. `photo.row` is the Verlauf row the picture is on; `photo.media` the media id,
+ * when known at the add («aus dem Verlauf») – a camera page has none yet, its row holds exactly one
+ * picture. `repeatable` gives «Foto», «Foto 2» … from lib/boardForm · pageTitles.
+ */
+export function newPhotoPage(photo: TafelPhotoRef, at: string): BoardFormData {
+  const page: unknown = {
+    id: PHOTO_PAGE_ID,
+    title: appConfig.copy.tafel.photoTitle,
+    repeatable: true,
+    sections: [{ id: PHOTO_SECTION_ID, type: 'photo', row: photo.row, ...(photo.media ? { media: photo.media } : {}) }],
+  }
+  // the structural gate every synced snapshot passes (lib/boardForm · isFormData) – a photo page
+  // passes it by construction, and this says so without a cast
+  if (!isTemplatePage(page)) throw new Error('a photo page must pass the page gate')
+  return { v: 1, tpl: { id: PHOTO_TPL.id, version: PHOTO_TPL.version, title: appConfig.copy.tafel.photoTitle }, page, at, values: {} }
+}
+
+/** The media id of one of this app's own media URLs («/api/media/<id>»), else null. */
+export function mediaIdOf(url: string): string | null {
+  return /^\/api\/media\/([0-9a-f-]+)$/i.exec(url)?.[1] ?? null
+}
+
+/** The rendition every device shows and caches, and the Rapport prints (backend · api/media ·
+ *  GET /media/{id}/page): upright, at most 2200 px, never the original. */
+export const photoPageUrl = (media: string): string => `/api/media/${media}/page`
+
+/** The media id a page shows: its own, else its row's ONE uploaded picture. Null while the picture
+ *  is not on the server (or the row is not here yet, or holds no single picture). */
+export function photoMedia(photo: TafelPhotoRef, rows: readonly TimelineEvent[]): string | null {
+  if (photo.media) return photo.media
+  const row = rows.find((r) => r.id === photo.row)
+  const pics = row ? rowPhotos(row) : []
+  return pics.length === 1 ? mediaIdOf(pics[0]) : null
+}
+
+/** What a photo page shows: the rendition, or why not – «wird hochgeladen» (the upload has not
+ *  landed, or the row has not reached this device yet), «konnte nicht hochgeladen werden» (the
+ *  media queue gave up, as the Verlauf row says), «fehlt» (the row holds no picture). */
+export type PhotoBackground = { src: string } | { state: 'pending' | 'failed' | 'missing' }
+
+export function photoPageSrc(
+  photo: TafelPhotoRef,
+  rows: readonly TimelineEvent[],
+  /** the media queue's state of a row (lib/useMediaQueue · statusOf) */
+  statusOf: (rowId: string) => 'pending' | 'failed' | undefined,
+): PhotoBackground {
+  const media = photoMedia(photo, rows)
+  if (media) return { src: photoPageUrl(media) }
+  if (statusOf(photo.row) === 'failed') return { state: 'failed' }
+  const row = rows.find((r) => r.id === photo.row)
+  return !row || rowPhotos(row).length ? { state: 'pending' } : { state: 'missing' }
+}
+
+/**
+ * One synthetic plan document per LIVE photo page of the Tafel (`tafel` = `board['tafel']`): the
+ * sheet its ink is drawn on. It joins the plan catalog so everything that looks a plan up by id
+ * (navigation, Verlauf rows, the board, the scale) works; the consumers that list plans skip it
+ * (`photo` set – the rail, the Rapport's «Pläne»). `code` names the page beside the Tafel
+ * («Tafel · Foto 2»), so a place target or a placed Trupp never reads as a second «Tafel».
+ * `code` is the Tafel's own (its catalog entry, data/demoIncident).
+ */
+export function photoPlanDocs(tafel: readonly BoardAnno[], code: string): PlanDocument[] {
+  const titles = pageTitles(tafel)
+  return findForms(tafel).flatMap((a) => {
+    const photo = photoOf(a.form)
+    if (!photo) return []
+    const title = titles.get(a.id) ?? appConfig.copy.tafel.photoTitle
+    return [{
+      id: photoSheetId(a.id), code: `${code} · ${title}`, title, subtitle: '',
+      // no imageUrl: that would send the picture into PdfViewport, the prewarm and the tile prefetch
+      imageUrl: '', orientation: 'portrait' as const, icon: 'easel', photo, tafelPage: a.id,
+    }]
+  })
+}
+
+/** `photoPlanDocs`, one identity while the docs stay the same: the catalog it joins feeds memos
+ *  and effects all over the workspace, and the Tafel's sheet changes with every Skizze stroke.
+ *  `code` absent: no Tafel pages here (an Einsatz-Link session), so no photo sheets either. */
+export function usePhotoPlanDocs(tafel: readonly BoardAnno[] | undefined, code: string | undefined): PlanDocument[] {
+  const next = useMemo(() => (code && tafel ? photoPlanDocs(tafel, code) : []), [code, tafel])
+  const [held, setHeld] = useState(next)
+  if (held === next || jsonEqual(held, next)) return held
+  setHeld(next)
+  return next
+}
+
+/**
+ * This device's Tafel page and the open sheet, kept together (Whiteboard). A photo page is drawn on
+ * its OWN sheet, so going to a page may switch sheets: the returned `goPage` puts this device on
+ * the page (`setPicked`, lib/tafelPages) and opens the page's sheet – a photo page's, every other
+ * one on the Tafel's. And two picks made where the sheet could not be known:
+ *  · a photo page picked while the Tafel's own sheet is open – ↶ bringing it back, the
+ *    Präsentationsmodus following a presenter onto it (lib/tafelPages · setTafelPage), the rail's
+ *    «Tafel» tile – opens its sheet; a layout effect, so the Skizze never paints in between;
+ *  · a photo sheet opened from elsewhere (a Verlauf row, the keyboard) becomes this device's page.
+ * `open` absent: no photo pages here (an Einsatz-Link session) – nothing switches.
+ */
+export function useTafelPhotoSheet({ activeId, photoPage, picked, setPicked, photoPageIds, open }: {
+  /** the open sheet */
+  activeId: string
+  /** the photo page whose sheet is open (PlanDocument.tafelPage), if one is */
+  photoPage: string | undefined
+  /** the page this device picked (lib/tafelPages · useTafelPage), and the way to pick another */
+  picked: string
+  setPicked: (page: string) => void
+  /** the Tafel's live photo pages */
+  photoPageIds: ReadonlySet<string>
+  open?: (planId: string) => void
+}): (page: string) => void {
+  const goPage = useCallback((page: string) => {
+    setPicked(page)
+    const sheet = photoPageIds.has(page) ? photoSheetId(page) : TAFEL_ID
+    if (open && sheet !== activeId) open(sheet)
+  }, [setPicked, photoPageIds, open, activeId])
+  useLayoutEffect(() => {
+    if (activeId === TAFEL_ID && open && photoPageIds.has(picked)) open(photoSheetId(picked))
+  }, [activeId, open, photoPageIds, picked])
+  useEffect(() => {
+    if (photoPage && picked !== photoPage) setPicked(photoPage)
+  }, [photoPage, picked, setPicked])
+  return goPage
+}
+
+/** The Verlauf's uploaded pictures, newest first – what «Foto aus dem Verlauf» offers. Only server
+ *  pictures: a page names a picture every device can fetch. */
+export function uploadedPhotos(rows: readonly TimelineEvent[]): { row: string; media: string; url: string }[] {
+  const out: { row: string; media: string; url: string; at: string }[] = []
+  for (const r of rows) {
+    for (const url of rowPhotos(r)) {
+      const media = mediaIdOf(url)
+      if (media) out.push({ row: r.id, media, url, at: r.at ?? '' })
+    }
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at)).map(({ at: _at, ...p }) => p)
+}

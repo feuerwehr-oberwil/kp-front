@@ -6,8 +6,11 @@
 // A page with a problem section is drawn and printed as its VIEW (lib/problemLink · problemView),
 // and an edit on it is split back to each problem's home – the page, another page, a checklist
 // tick – as ONE ↶ step (`editPage`). A deletion by the bin says what went, with «Rückgängig».
+// A PHOTO page (lib/tafelPhoto) is added and removed here too (`addPhotoPage`, `removePage`), and
+// both can happen while a photo page's own sheet is open: then the board's writers are bound to
+// THAT sheet, and the act goes through `tafelStep` onto `board['tafel']` instead.
 
-import { useEffect, useRef, useState } from 'react'
+import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import type { BoardAnno } from '../types'
 import { fillTemplate } from '../lib/format'
@@ -17,10 +20,12 @@ import { TAFEL_ID, formAnno, formDelta, newFormPage, type BoardFormData, type Fo
 import { labelText, type BoardTemplate, type TemplatePage } from '../lib/boardTemplate'
 import { SKIZZE, stepPage } from '../lib/tafelPages'
 import { hasProblems, problemView, splitProblemEdit } from '../lib/problemLink'
+import { isPhotoPage, newPhotoPage } from '../lib/tafelPhoto'
 import type { TafelAct } from './TafelFormPage'
 import { isTypingTarget } from '../lib/hotkeys'
-import type { useBoardDoc } from './useBoardDoc'
-import type { PlanLogExtra, TafelPagesProps } from './Whiteboard'
+import { newPlanStep, pushBoardPast, type BoardHistory, type useBoardDoc } from './useBoardDoc'
+import type { PlanLogExtra, TafelPagesProps, TafelPhotoPort } from './Whiteboard'
+import type { TafelPhotoRef } from '../types'
 
 /** printing a Tafel page found no server (or could not even load its print module): offline */
 class OfflineChunk extends Error {}
@@ -45,11 +50,36 @@ interface Args {
   emit: (op: string, payload?: Record<string, unknown>) => void
   log: (icon: string, text: string, extra?: PlanLogExtra) => void
   onStepLabel?: (label: string) => void
+  /** the open sheet is a photo page's (`board['tafel:foto:<id>']`), not the Tafel's own: a page
+   *  act then writes `board['tafel']` through `photos` (see `tafelStep`) */
+  photoSheet: boolean
+  photos?: TafelPhotoPort
+  /** the plan stacks and the one timeline, for that step (Whiteboard · setHist / onCheckpoint) */
+  setHist: Dispatch<SetStateAction<BoardHistory>>
+  onCheckpoint?: (planId: string, step: string) => void
+  onStepEnd?: () => void
 }
 
 /** The Tafel's page acts; see the file header. */
-export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, readOnly, tafel, incidentId, add, patchCommit, annos, commit, emit, log, onStepLabel }: Args) {
+export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, readOnly, tafel, incidentId, add, patchCommit, annos, commit, emit, log, onStepLabel, photoSheet, photos, setHist, onCheckpoint, onStepEnd }: Args) {
   const TP = () => appConfig.copy.tafel
+  /**
+   * ⚠️ ONE ↶ step on `board['tafel']` while a photo page's sheet is open – the board's own writers
+   * (`add`, `patchCommit`) are bound to that sheet. The step is checkpointed from the LIVE Tafel
+   * sheet (`photos.sheetNow`, the store's), never from a render's copy, or its ↶ would take back
+   * Skizze ink another device merged meanwhile; written functionally onto the live sheet; and laid
+   * on the one timeline (`onCheckpoint`), the only way ↶ reaches a sheet that is not open
+   * (workspace/usePlanStacks · planStepAt). The same three moves as useBoardDoc · commit.
+   */
+  const tafelStep = (fn: (sheet: BoardAnno[]) => BoardAnno[]) => {
+    if (!photos) return
+    const step = newPlanStep()
+    const live = photos.sheetNow()
+    setHist((m) => pushBoardPast(m, TAFEL_ID, live, step))
+    onCheckpoint?.(TAFEL_ID, step)
+    photos.write(fn)
+    onStepEnd?.()
+  }
   /** «+ Seite»: the page, pre-filled from what the Einsatz knows — or the page itself, when it is
    *  already on the Tafel (one of each; a second «Erste Führung» would only split the record) */
   const addPage = (tpl: BoardTemplate, p: TemplatePage) => {
@@ -63,6 +93,21 @@ export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, re
     const line = fillTemplate(TP().pageAdded, { page: title })
     onStepLabel?.(line)
     add(a)
+    log('doc', line, { subjectId: a.id })
+    setPageSel(a.id)
+  }
+  /** «+ Seite › Foto …»: a photo page naming `photo` (lib/tafelPhoto), numbered like a repeatable
+   *  page («Foto 2»), opened on its own sheet – from the Skizze, a form page or a photo sheet */
+  const addPhotoPage = (photo: TafelPhotoRef) => {
+    if (readOnly || !tafel) return
+    const a = formAnno(newPhotoPage(photo, serverNowIso()))
+    const n = pages.filter(isPhotoPage).length
+    const line = fillTemplate(TP().pageAdded, { page: n ? `${TP().photoTitle} ${n + 1}` : TP().photoTitle })
+    onStepLabel?.(line)
+    if (photoSheet) {
+      tafelStep((sheet) => [...sheet, a])
+      emit('board.add', { id: a.id, anno: a, planId: TAFEL_ID })
+    } else add(a)
     log('doc', line, { subjectId: a.id })
     setPageSel(a.id)
   }
@@ -132,8 +177,14 @@ export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, re
     onStepLabel?.(line)
     // a TOMBSTONE, not a deletion (re-review of #338): a device still writing on the page must be
     // able to tell whether its writing came after this (lib/mergeWorkspace · resolveTactical).
-    // One ↶ step like any edit; findForms no longer shows, prints or offers it.
-    patchCommit(a.id, { form: { ...a.form, removedAt: serverNow() } }, { form: { page: a.form.page.id, removed: true } })
+    // One ↶ step like any edit; findForms no longer shows, prints or offers it. A photo page's
+    // ink stays on its own sheet, untouched: ↶ brings the page back with all of it.
+    const gone = { form: { ...a.form, removedAt: serverNow() } }
+    const audit = { form: { page: a.form.page.id, removed: true } }
+    if (photoSheet) {
+      tafelStep((sheet) => sheet.map((x) => (x.id === a.id ? { ...x, ...gone } : x)))
+      emit('board.edit', { id: a.id, ...audit, planId: TAFEL_ID })
+    } else patchCommit(a.id, gone, audit)
     log('trash', line, { subjectId: a.id })
     removedPage.current = a.id
     setPageSel(SKIZZE)
@@ -158,7 +209,7 @@ export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, re
     return () => window.removeEventListener('keydown', onKey)
   }, [onTafel, pages, page, setPageSel])
 
-  return { addPage, editPage, viewOf, printPages, printing, removePage }
+  return { addPage, addPhotoPage, editPage, viewOf, printPages, printing, removePage }
 }
 
 /** a deleted entry's words as a toast names them: the first line, about forty characters */

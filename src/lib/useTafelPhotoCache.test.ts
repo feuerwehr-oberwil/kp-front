@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { TAFEL_PAGE_CACHE, useTafelPhotoCache } from './useTafelPhotoCache'
+
+const URL1 = '/api/media/m1/page'
+
+/** the worker's cache as the page sees it: `stored` is what `match` finds */
+function fakeCaches() {
+  const stored = new Set<string>()
+  const opened: string[] = []
+  vi.stubGlobal('caches', {
+    open: async (name: string) => {
+      opened.push(name)
+      return { match: async (url: string) => (stored.has(url) ? new Response('') : undefined) }
+    },
+  })
+  return { stored, opened }
+}
+const flush = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve() })
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
+
+describe('a photo page’s rendition is kept ready offline', () => {
+  it('a missing page is fetched through the worker, and the CACHE decides that it is ready', async () => {
+    const c = fakeCaches()
+    // the worker stores what it fetched
+    const fetch = vi.fn(async (url: string) => { c.stored.add(url); return new Response('') })
+    vi.stubGlobal('fetch', fetch)
+    renderHook(() => useTafelPhotoCache([URL1], true))
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(c.opened.every((n) => n === TAFEL_PAGE_CACHE)).toBe(true)
+    await act(async () => { vi.advanceTimersByTime(60_000) })
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(1) // ready: never asked again
+  })
+
+  it('answered but not stored (the worker’s handshake was open): asked again after a pause', async () => {
+    fakeCaches()
+    const fetch = vi.fn(async () => new Response(''))
+    vi.stubGlobal('fetch', fetch)
+    renderHook(() => useTafelPhotoCache([URL1], true))
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    await act(async () => { vi.advanceTimersByTime(30_000) })
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('a fetch that failed offline is asked again when the network is back', async () => {
+    const c = fakeCaches()
+    const fetch = vi.fn(async (url: string): Promise<Response> => { throw new TypeError(`offline ${url}`) })
+    vi.stubGlobal('fetch', fetch)
+    renderHook(() => useTafelPhotoCache([URL1], true))
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    fetch.mockImplementation(async (url: string) => { c.stored.add(url); return new Response('') })
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(c.stored.has(URL1)).toBe(true)
+  })
+
+  it('a viewer session keeps nothing: no fetch at all', async () => {
+    fakeCaches()
+    const fetch = vi.fn(async () => new Response(''))
+    vi.stubGlobal('fetch', fetch)
+    renderHook(() => useTafelPhotoCache([URL1], false))
+    await flush()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})

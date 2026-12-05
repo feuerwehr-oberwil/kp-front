@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { resetConnectivityForTests } from '../lib/connectivity'
+import { PhotoViewport } from './PhotoViewport'
+
+afterEach(() => { cleanup(); resetConnectivityForTests() })
+
+const SRC = '/api/media/m1/page'
+const state = () => screen.queryByTestId('tafel-photo-state')?.textContent ?? null
+
+describe('a Tafel photo page’s picture', () => {
+  it('reports the picture’s aspect, h/w, for the board to size the sheet', () => {
+    const onAspect = vi.fn()
+    const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={onAspect} />)
+    const img = container.querySelector('img')!
+    Object.defineProperties(img, { naturalWidth: { value: 1000 }, naturalHeight: { value: 1400 } })
+    fireEvent.load(img)
+    expect(onAspect).toHaveBeenCalledWith(1.4)
+  })
+
+  it('says why there is none: uploading, upload failed, missing', () => {
+    const { rerender } = render(<PhotoViewport bg={{ state: 'pending' }} onAspect={() => {}} />)
+    expect(state()).toBe('Foto wird hochgeladen …')
+    rerender(<PhotoViewport bg={{ state: 'failed' }} onAspect={() => {}} />)
+    expect(state()).toBe('Foto konnte nicht hochgeladen werden')
+    rerender(<PhotoViewport bg={{ state: 'missing' }} onAspect={() => {}} />)
+    expect(state()).toBe('Foto fehlt')
+  })
+
+  it('offline and never fetched: «nicht offline verfügbar», and tried again when the network is back', () => {
+    resetConnectivityForTests(false)
+    const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeNull()
+    expect(state()).toBe('Foto nicht offline verfügbar')
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(SRC)
+    expect(state()).toBeNull()
+  })
+
+  it('online and still failing: «konnte nicht geladen werden»', () => {
+    const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
+    fireEvent.error(container.querySelector('img')!)
+    expect(state()).toBe('Foto konnte nicht geladen werden')
+  })
+})

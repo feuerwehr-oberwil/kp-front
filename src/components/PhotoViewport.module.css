@@ -1,0 +1,4 @@
+/* A Tafel photo page's picture (PhotoViewport): a board child under the ink, panning and zooming
+   with the board like the PDF layers (PdfViewport.module.css · .wb-pdf-base). White under it –
+   the board is paper while the rendition loads. */
+.photo { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; background: #fff; pointer-events: none; user-select: none; -webkit-user-drag: none; }
