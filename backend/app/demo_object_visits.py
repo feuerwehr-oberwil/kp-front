@@ -141,7 +141,7 @@ async def _clear(db: AsyncSession) -> None:
     for key in (
         await db.execute(select(ObjectVisitAttachment.storage_key).where(ObjectVisitAttachment.visit_id == VISIT_ID))
     ).scalars():
-        for derived in ("", ".thumb.jpg"):
+        for derived in ("", ".thumb.jpg", ".page.jpg"):
             storage.delete_after_commit(db, key + derived)
     await db.execute(delete(ObjectVisit).where(ObjectVisit.id == VISIT_ID))
     await db.execute(delete(VisitList).where(VisitList.ref.startswith(f"{PROGRAMME_REF}-")))

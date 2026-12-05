@@ -202,17 +202,18 @@ async function kpHandleMedia(event) {
   }
 }
 
-// An Objektbesuch thumbnail renders behind the same gate as the media thumbnail (api/object_visits
-// · attachment_response) and gets the same retry. It stays out of this worker's caches; the
-// browser's own HTTP cache keeps it as before (its answer is immutable), so it is asked without
-// `no-store`.
+// An Objektbesuch thumbnail and the Foto sheet's view (`…/view`) render behind the same gate as
+// the media thumbnail (api/object_visits · attachment_response) and get the same retry. They stay
+// out of this worker's caches; the browser's own HTTP cache keeps them as before (their answer is
+// immutable), so they are asked without `no-store`. The original passes by untouched.
 const KP_VISIT_ATTACHMENT = /^\/api\/object-visits\/[^/]+\/attachments\/[^/]+$/
+const KP_VISIT_VIEW = /^\/api\/object-visits\/[^/]+\/attachments\/[^/]+\/view$/
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin) return
-  if (KP_VISIT_ATTACHMENT.test(url.pathname) && url.searchParams.get('thumb') === '1') {
+  if ((KP_VISIT_ATTACHMENT.test(url.pathname) && url.searchParams.get('thumb') === '1') || KP_VISIT_VIEW.test(url.pathname)) {
     event.stopImmediatePropagation()
     event.respondWith(kpFetchRendition(event.request))
     return

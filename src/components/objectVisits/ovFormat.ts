@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate, fmtWhen, formatTime, unitLabel, formatLocale } from '../../lib/format'
-import { attachmentUrl } from '../../objectVisits/api'
+import { attachmentUrl, OV_ROUTES } from '../../objectVisits/api'
 import { overDecodeLimit } from '../../lib/imagePrep'
 import { readAttachment } from '../../objectVisits/store'
 import type { DeliveryState, SyncState } from '../../objectVisits/status'
@@ -60,12 +60,14 @@ export interface PhotoUrl {
  * decode there too, so the tile keeps its empty placeholder (`url` null) until the photo is
  * `uploaded`, then shows the server's thumbnail. The sheet (`full`) never decodes a picture over
  * the limit either: it shows the server's thumbnail once `uploaded` – the server's original is the
- * same picture – else its placeholder (`tooLarge`). A photo whose full bytes were released after
- * the server acknowledged them (outbox · releaseSettled) shows the server's full picture when it
- * can be fetched and falls back to the thumbnail on this device (`fallback`, for the img's
- * onError). Object URLs are revoked when the tile goes. The device's store is read once per photo:
- * `uploaded` only picks the server's thumbnail for a photo that waits for it, so an upload landing
- * while the sheet is open never swaps the picture on screen.
+ * same picture – else its placeholder (`tooLarge`). From the server the sheet shows the photo's
+ * view (`OV_ROUTES.attachmentView`, ≤ 2200 px), never the original, which can be over the limit
+ * too. A photo whose full bytes were released after the server acknowledged them
+ * (outbox · releaseSettled) shows that view when it can be fetched and falls back to the
+ * thumbnail on this device (`fallback`, for the img's onError). Object URLs are revoked when the
+ * tile goes. The device's store is read once per photo: `uploaded` only picks the server's
+ * thumbnail for a photo that waits for it, so an upload landing while the sheet is open never
+ * swaps the picture on screen.
  */
 export function usePhotoUrl(visitId: string, attId: string, { full = false, remote = true, uploaded = false } = {}): PhotoUrl {
   // `awaitsServer`: the device holds a picture it cannot show (no thumbnail / over the limit)
@@ -82,10 +84,10 @@ export function usePhotoUrl(visitId: string, attId: string, { full = false, remo
       if (!alive) return
       if (tooLarge) show({ url: null, fallback: null, local: true, tooLarge }, true)
       else if (full && a?.blob) show({ url: mk(a.blob), fallback: null, local: true })
-      else if (full && a?.thumb) show({ url: remote ? attachmentUrl(visitId, attId) : mk(a.thumb), fallback: remote ? mk(a.thumb) : null, local: !remote })
+      else if (full && a?.thumb) show({ url: remote ? OV_ROUTES.attachmentView(visitId, attId) : mk(a.thumb), fallback: remote ? mk(a.thumb) : null, local: !remote })
       else if (!full && a?.thumb) show({ url: mk(a.thumb), fallback: null, local: true })
       else if (!full && a?.blob) show({ url: null, fallback: null, local: true }, true)
-      else if (remote) show({ url: attachmentUrl(visitId, attId, !full), fallback: null, local: false })
+      else if (remote) show({ url: full ? OV_ROUTES.attachmentView(visitId, attId) : attachmentUrl(visitId, attId, true), fallback: null, local: false })
     })()
     return () => {
       alive = false
