@@ -111,6 +111,18 @@ describe('a picture too large to decode on this device', () => {
     expect(createImageBitmap).not.toHaveBeenCalled()
   })
 
+  it('an over-limit JPEG goes up without its metadata, still without a decode', async () => {
+    const bytes = fixture('gps-only.jpg')
+    // the fixture with its frame header claiming 13 000 × 13 000 px
+    const sof = bytes.findIndex((v, i) => v === 0xff && bytes[i + 1] === 0xc0)
+    bytes.set([13_000 >> 8, 13_000 & 255, 13_000 >> 8, 13_000 & 255], sof + 5)
+    const huge = new Blob([bytes, new Uint8Array(2_000_000)], { type: 'image/jpeg' })
+    const up = await prepareUploadImage(huge)
+    expect(createImageBitmap).not.toHaveBeenCalled()
+    expect(parseExif(new Uint8Array(await up.arrayBuffer()))).toBeNull()
+    expect(await readExif(huge)).not.toBeNull()
+  })
+
   it('a normal photo decodes as before', async () => {
     encoded = [5_000]
     const photo = new Blob([fixture('no-exif.jpg')], { type: 'image/jpeg' })

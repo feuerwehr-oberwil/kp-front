@@ -127,6 +127,32 @@ describe('a Tafel photo page’s picture', () => {
     } finally { vi.useRealTimers(); vi.unstubAllGlobals() }
   })
 
+  it('a quiet re-ask that stalls is given up, and the next one still comes', async () => {
+    vi.useFakeTimers()
+    // the platform's timeout signal runs on a timer the fake clock does not drive
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const ctrl = new AbortController()
+      setTimeout(() => ctrl.abort(), ms)
+      return ctrl.signal
+    })
+    try {
+      const fetch = vi.fn((_: string, init?: RequestInit) => new Promise<Response>((_res, rej) => {
+        init?.signal?.addEventListener('abort', () => rej(new DOMException('timed out', 'TimeoutError')))
+      }))
+      vi.stubGlobal('fetch', fetch)
+      const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
+      for (const pause of [2_000, 5_000, 15_000]) {
+        fireEvent.error(container.querySelector('img')!)
+        act(() => { vi.advanceTimersByTime(pause) })
+      }
+      fireEvent.error(container.querySelector('img')!)
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(fetch).toHaveBeenCalledTimes(1) // asked, and it hangs
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000 + 60_000) })
+      expect(fetch).toHaveBeenCalledTimes(2)
+    } finally { timeout.mockRestore(); vi.useRealTimers(); vi.unstubAllGlobals() }
+  })
+
   it('online and failing on every try: «konnte nicht geladen werden»', () => {
     vi.useFakeTimers()
     try {

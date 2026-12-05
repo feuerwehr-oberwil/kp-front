@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { appConfig } from '../config/appConfig'
+import { timeoutSignal } from './api'
 import { TAFEL_ID, findForms, pageTitles, type BoardFormData, type FormAnno } from './boardForm'
 import { isTemplatePage } from './boardTemplate'
 import { isOnline, onReachable, subscribeOnline } from './connectivity'
@@ -188,6 +189,8 @@ export const PHOTO_RETRY_MS = [2_000, 5_000, 15_000] as const
 /** the pauses before each quiet re-ask of a rendition that failed for good online – the last one
  *  repeats for as long as the page stays open */
 export const PHOTO_PROBE_MS = [30_000, 60_000, 120_000] as const
+/** how long one quiet re-ask may take before it counts as failed */
+const PHOTO_PROBE_TIMEOUT_MS = 30_000
 
 /** a photo page's load: its src, the tries it has had, how it failed for good, and its recoveries */
 type PhotoLoad = { src: string | null; n: number; failed: 'offline' | 'online' | null; round: number }
@@ -232,7 +235,7 @@ export function usePhotoLoad(src: string | null, online: boolean) {
     let t: ReturnType<typeof setTimeout> | undefined
     const ask = (i: number) => {
       t = setTimeout(() => {
-        void fetch(src, { credentials: 'same-origin' }).then((r) => r.ok, () => false).then((ok) => {
+        void fetch(src, { credentials: 'same-origin', signal: timeoutSignal(PHOTO_PROBE_TIMEOUT_MS) }).then((r) => r.ok, () => false).then((ok) => {
           if (!live) return
           if (!ok) { ask(Math.min(i + 1, PHOTO_PROBE_MS.length - 1)); return }
           setState((s) => (s.src === src && s.failed === 'online' ? { ...s, n: 0, failed: null, round: s.round + 1 } : s))

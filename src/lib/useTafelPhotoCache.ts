@@ -58,19 +58,18 @@ export function useTafelPhotoCache(urls: readonly string[], on: boolean, again?:
       for (const url of list) {
         if (!live) return
         if (inFlight.current.has(url)) { missing = true; continue }
+        // claimed before the cache is asked: a round started during that lookup skips the page too
+        inFlight.current.add(url)
         try {
           if (await ready(url)) continue
-          inFlight.current.add(url)
-          try {
-            await fetch(url, { credentials: 'same-origin', signal: timeoutSignal(FETCH_TIMEOUT_MS) })
-          } finally {
-            inFlight.current.delete(url)
-          }
+          await fetch(url, { credentials: 'same-origin', signal: timeoutSignal(FETCH_TIMEOUT_MS) })
           fetched = true
         } catch {
           // offline: `online` / the server answering again / the next board change asks again –
           // but a fetch that failed while the device counts as online is asked again after a pause
           if (isOnline()) missing = true
+        } finally {
+          inFlight.current.delete(url)
         }
       }
       // answered is not stored: only the cache says a page is ready – and asked after ALL the

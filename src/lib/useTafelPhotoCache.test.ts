@@ -157,6 +157,28 @@ describe('a photo page’s rendition is kept ready offline', () => {
     expect(c.stored.has(URL1)).toBe(true)
   })
 
+  it('a board change while the cache is still being asked starts no second request', async () => {
+    const stored = new Set<string>()
+    const lookups: (() => void)[] = []
+    vi.stubGlobal('caches', {
+      open: async () => ({
+        // every lookup waits until the test answers it
+        match: (url: string) => new Promise<Response | undefined>((res) => {
+          lookups.push(() => res(stored.has(url) ? new Response('') : undefined))
+        }),
+      }),
+    })
+    const fetch = vi.fn(async (url: string) => { stored.add(url); return new Response('') })
+    vi.stubGlobal('fetch', fetch)
+    const { rerender } = renderHook(({ again }) => useTafelPhotoCache([URL1], true, again), { initialProps: { again: 0 } })
+    await flush()
+    rerender({ again: 1 })
+    await flush()
+    await act(async () => { for (const answer of lookups.splice(0)) answer() })
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('a page whose answer stalls holds up the later pages for a bounded time only', async () => {
     const c = fakeCaches()
     const URL2 = '/api/media/m2/page'

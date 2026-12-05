@@ -19,7 +19,8 @@
 // ⚠️ …and no picture over MAX_DECODE_PIXELS is decoded at all. A file's size says nothing about
 // its pixels: a highly compressed 13 000 × 13 000 PNG is a small file and ~645 MiB decoded. The
 // header says, and is read first (headerPixels); a picture over the limit is treated like one the
-// browser cannot decode – no thumbnail, the original goes up and the server judges it.
+// browser cannot decode – no thumbnail, and the upload is the original, losslessly without its
+// metadata where that needs no decode, for the server to judge.
 
 import { serialQueue } from './serialQueue'
 import { stripImageMetadata } from './stripMetadata'
@@ -53,17 +54,21 @@ const SERVER_OK = new Set(['image/jpeg', 'image/png', 'image/webp'])
  * Falls back to the ORIGINAL file whenever the browser can't decode it (an old browser meeting a
  * HEIC, a canvas that refuses) — the upload may then fail, but it fails the same way it did
  * before rather than dropping the picture here. A file that is already small and of an accepted
- * type is passed through untouched, so nothing is recompressed for no reason.
+ * type is passed through untouched, so nothing is recompressed for no reason. A picture too large
+ * to decode here (MAX_DECODE_PIXELS) goes up as it came, without its metadata where that can be
+ * taken off losslessly – a rotated JPEG keeps its EXIF, the server turns it upright by it.
  */
 export async function prepareUploadImage(file: Blob, maxEdge = MAX_EDGE): Promise<Blob> {
   const smallEnough = file.size <= 1_500_000
-  if (smallEnough && SERVER_OK.has(file.type)) {
+  const tooLarge = await overDecodeLimit(file)
+  if (tooLarge || (smallEnough && SERVER_OK.has(file.type))) {
     // …but never WITH its metadata (review of #304): the pass-through uploaded the camera's whole
     // EXIF — the GPS fix of wherever it was taken among it. Taken off losslessly; a rotated JPEG,
     // or anything that cannot be cleaned with confidence, goes through the canvas below instead.
     // What the app keeps of a picture's metadata was read off the original before (lib/photoGeo).
     const clean = await stripped(file)
     if (clean) return clean
+    if (tooLarge) return file
   }
   return decodeLane(async () => {
     try {
@@ -105,8 +110,7 @@ export function localThumb(file: Blob, edge = THUMB_EDGE): Promise<Blob> {
  *  preserving the aspect ratio. `null` when the browser gives us no 2d context; throws for a
  *  picture whose header claims more than MAX_DECODE_PIXELS, before anything is decoded. */
 async function decodeToCanvas(file: Blob, maxEdge: number): Promise<HTMLCanvasElement | null> {
-  const pixels = headerPixels(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()))
-  if (pixels !== null && pixels > MAX_DECODE_PIXELS) throw new Error(`${pixels} px is too many to decode`)
+  if (await overDecodeLimit(file)) throw new Error('too many pixels to decode')
   const bitmap = await loadBitmap(file)
   const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height))
   const w = Math.max(1, Math.round(bitmap.width * scale))
@@ -139,6 +143,12 @@ async function loadBitmap(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+/** Whether `file`'s header claims more than MAX_DECODE_PIXELS. */
+async function overDecodeLimit(file: Blob): Promise<boolean> {
+  const pixels = headerPixels(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()))
+  return pixels !== null && pixels > MAX_DECODE_PIXELS
 }
 
 const u16be = (b: Uint8Array, at: number) => (b[at] << 8) | b[at + 1]
