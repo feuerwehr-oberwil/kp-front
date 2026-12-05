@@ -1,6 +1,6 @@
 // The delete floor applies to the whole set, including renamed paths.
 import { expect, it } from 'vitest'
-import { backups, diff, recovery, type Plan } from './diff'
+import { backups, diff, pathKey, recovery, type Plan } from './diff'
 
 const plans: Plan[] = Array.from({ length: 10 }, (_, i) => ({
   dataset_id: String(i), path: 'House/' + i + '.pdf', version: 1, size_bytes: 5,
@@ -19,6 +19,12 @@ it('downloads moved and revised datasets, leaving a reused path in place', () =>
   expect(diff(plans, [...changed, ...plans.slice(3)])).toEqual({
     floor: false, downloads: changed, unchanged: plans.slice(3), deletes: [plans[0]],
   })
+})
+
+it('folds canonical and case variants but keeps dotless i distinct', () => {
+  expect(pathKey('Halle I')).toBe(pathKey('Halle i'))
+  expect(pathKey('Halle I')).not.toBe(pathKey('Halle ı'))
+  expect(pathKey('Hällé')).toBe(pathKey('HÄLLÉ'.normalize('NFD')))
 })
 
 it('counts unindexed PDFs towards the delete floor', () => {

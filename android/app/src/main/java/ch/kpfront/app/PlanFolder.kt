@@ -16,6 +16,8 @@ import android.webkit.CookieManager
 import java.net.URL
 import java.net.HttpURLConnection
 import java.security.MessageDigest
+import java.text.Normalizer
+import java.util.Locale
 
 @CapacitorPlugin(name = "PlanFolder")
 class PlanFolder : Plugin() {
@@ -58,7 +60,9 @@ class PlanFolder : Plugin() {
         }
     }
 
-    private fun child(parent: Uri, name: String) = entries(parent).filter { it.name.equals(name, true) }.let {
+    private fun pathKey(path: String) = Normalizer.normalize(path, Normalizer.Form.NFC).lowercase(Locale.ROOT)
+
+    private fun child(parent: Uri, name: String) = entries(parent).filter { pathKey(it.name) == pathKey(name) }.let {
         check(it.size <= 1)
         it.firstOrNull()?.uri
     }
@@ -115,7 +119,7 @@ class PlanFolder : Plugin() {
     @PluginMethod fun remove(call: PluginCall) {
         try {
             val (parent, name) = target(call, false)
-            if (call.getString("keepPath")?.equals(call.getString("path"), true) == true) { call.resolve(); return }
+            if (call.getString("keepPath")?.let(::pathKey) == pathKey(requireNotNull(call.getString("path")))) { call.resolve(); return }
             parent?.let { child(it, name) }?.let { check(Docs.deleteDocument(resolver, it)) }
             call.resolve()
         } catch (e: Exception) { call.reject("Remove failed", e) }

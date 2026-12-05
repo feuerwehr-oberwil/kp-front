@@ -26,6 +26,14 @@ def test_safe_path():
     assert plan_path(None, "Ort", "A", {"ort/a.pdf", "ort/a (2).pdf"}) == "Ort/A (3).pdf"
 
 
+def test_reserves_backup_suffix_after_sanitizing_and_truncating():
+    assert plan_path(None, "Ort", "A (aLt). ", set()) == "Ort/A (aLt)_.pdf"
+    title = "A" * 110 + " (alt)truncated"
+    filename = plan_path(None, "Ort", title, set()).split("/")[1]
+    assert filename.endswith("_.pdf")
+    assert len(filename) <= 120
+
+
 async def test_inventory_across_replacement(client, db_session, viewer, monkeypatch, tmp_path, caplog):
     assert (await client.get(URL)).status_code == 401
     monkeypatch.setattr(storage, "_ROOT", str(tmp_path))

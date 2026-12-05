@@ -63,7 +63,10 @@ def plan_path(address: str | None, name: str, title: str, used: set[str]) -> str
     number = 1
     while True:
         suffix = ".pdf" if number == 1 else f" ({number}).pdf"
-        path = f"{folder}/{_segment(title, suffix)}"
+        filename = _segment(title, suffix)
+        if filename.lower().endswith(" (alt).pdf"):
+            filename = _segment(title, "_.pdf")
+        path = f"{folder}/{filename}"
         if path.casefold() not in used:
             return path
         number += 1

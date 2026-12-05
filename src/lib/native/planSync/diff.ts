@@ -11,8 +11,8 @@ export interface Plan extends Installed {
   sha256: string | null
 }
 
-export function diff(local: Installed[], plans: Plan[], pdfCount = 0) {
-  const floor = !plans.length || plans.length < Math.max(pdfCount, new Set(local.map(p => p.dataset_id)).size) * 0.9
+export function diff(local: Installed[], plans: Plan[], planCount = 0) {
+  const floor = !plans.length || plans.length < Math.max(planCount, new Set(local.map(p => p.dataset_id)).size) * 0.9
   const byPath = new Map(local.map(p => [p.path, p]))
   const paths = new Set(plans.map(p => p.path))
   const unchanged: Plan[] = []
@@ -32,7 +32,7 @@ export function backups(installed: Installed[], paths: string[]) {
   return installed.flatMap(plan => {
     const backup = plan.path.replace(/\.pdf$/i, ' (alt).pdf')
     return present.has(pathKey(backup)) && !owned.has(pathKey(backup))
-      ? [{ path: plan.path, digest: plan.digest, backup, missing: !present.has(pathKey(plan.path)) }] : []
+      ? [{ dataset_id: plan.dataset_id, path: plan.path, digest: plan.digest, backup, missing: !present.has(pathKey(plan.path)) }] : []
   })
 }
 

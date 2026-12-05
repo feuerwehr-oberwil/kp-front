@@ -81,3 +81,45 @@ it('restores a matching backup before an offline manifest request', async () => 
   expect(io.folder.restore).toHaveBeenCalledWith({ path })
   expect(io.folder.restore.mock.invocationCallOrder[0]).toBeLessThan(io.api.mock.invocationCallOrder[0])
 })
+
+function setupInventory(installed: Plan[], plans: Plan[]) {
+  vi.stubGlobal('location', { origin: 'https://station.test' })
+  let journal = { installed, stamp: '', status: snapshot() }
+  io.read.mockImplementation(() => ({ ok: true, value: structuredClone(journal) }))
+  io.save.mockImplementation((_key, value) => { journal = structuredClone(value); return true })
+  io.folder.root.mockResolvedValue({ id: 'docs' })
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: installed.map(plan => plan.path) })
+  io.folder.size.mockResolvedValue({ bytes: 3 })
+  io.api.mockResolvedValue({ plans, count: plans.length, total_bytes: plans.length * 3 })
+  return () => journal.installed
+}
+
+it('resumes after two of ten plans were moved and journaled before cleanup', async () => {
+  const plans = Array.from({ length: 10 }, (_, i) => ({
+    dataset_id: String(i), version: 1, size_bytes: 3, path: 'H/' + i + '.pdf',
+    url: '/api/reference/' + i, sha256: null,
+  }))
+  const previous = plans.slice(0, 2).map(plan => ({ ...plan, path: 'Old/' + plan.dataset_id + '.pdf' }))
+  const installed = setupInventory([...previous, ...plans], plans)
+  await sync()
+  expect(snapshot().phase).toBe('complete')
+  expect(installed()).toEqual(plans)
+  expect(io.folder.remove.mock.calls.map(([file]) => file.path)).toEqual(previous.map(plan => plan.path))
+  expect(io.download).not.toHaveBeenCalled()
+  vi.unstubAllGlobals()
+})
+
+it('transfers a retired path to its new owner only after a successful publish', async () => {
+  const old = { dataset_id: 'old', version: 1, size_bytes: 3, path: 'H/A.pdf', url: '/api/reference/old', sha256: null, digest: 'old' }
+  const next = { ...old, dataset_id: 'new', url: '/api/reference/new' }
+  const installed = setupInventory([old], [next])
+  io.download.mockRejectedValueOnce(new Error('install')).mockResolvedValueOnce('verified')
+  await sync()
+  expect(snapshot().phase).toBe('failed')
+  expect(installed()).toEqual([old])
+  await sync()
+  expect(snapshot().phase).toBe('complete')
+  expect(installed()).toMatchObject([{ dataset_id: 'new', path: old.path, digest: 'verified' }])
+  expect(io.folder.remove).not.toHaveBeenCalled()
+  vi.unstubAllGlobals()
+})

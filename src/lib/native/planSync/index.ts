@@ -26,7 +26,7 @@ function valid(m: Manifest) {
   const safe = /^[^./\\:*?"<>|][^/\\:*?"<>|]*$/
   return Array.isArray(m.plans) && m.count === m.plans.length &&
     new Set(m.plans.map(p => p.dataset_id)).size === m.count &&
-    new Set(m.plans.map(p => p.path.normalize().toLowerCase())).size === m.count &&
+    new Set(m.plans.map(p => pathKey(p.path))).size === m.count &&
     m.plans.every(p => {
       const parts = p.path.split('/')
       const url = new URL(p.url, location.origin)
@@ -64,10 +64,10 @@ async function run() {
     publish({ ...journal.status, phase: 'running' })
     const inventory = await folder.inventory()
     const pending = new Set<string>()
-    let pdfCount = inventory.paths.length
+    const owners = new Map(journal.installed.map(p => [pathKey(p.path), p.dataset_id]))
     if (inventory.saf) {
       for (const item of backups(journal.installed, inventory.paths)) {
-        // A real plan may itself be called " (alt).pdf". Identify our displaced copy by content.
+        // Verify that this backup belongs to the interrupted replacement.
         if (!item.digest) continue
         const backup = await folder.digest({ path: item.backup })
         const main = item.missing ? null : (await folder.digest({ path: item.path })).hex
@@ -75,13 +75,20 @@ async function run() {
         if (action === 'restore') await folder.restore({ path: item.path })
         if (action === 'remove-backup') await folder.remove({ path: item.backup })
         if (action === 'verify-main') pending.add(pathKey(item.path))
-        if (action === 'remove-backup' || action === 'verify-main') pdfCount--
+        if (action !== 'unowned') owners.set(pathKey(item.backup), item.dataset_id)
       }
     }
     reason = 'manifest'
     const manifest = await apiGet<Manifest>('/api/reference/plans/manifest')
     if (!valid(manifest)) throw new Error('manifest')
-    const { floor, deletes, unchanged, downloads } = diff(journal.installed, manifest.plans, pdfCount)
+    const presentIds = new Set<string>()
+    let unindexedCount = 0
+    for (const path of inventory.paths) {
+      const owner = owners.get(pathKey(path))
+      if (owner === undefined) unindexedCount++
+      else presentIds.add(owner)
+    }
+    const { floor, deletes, unchanged, downloads } = diff(journal.installed, manifest.plans, presentIds.size + unindexedCount)
     publish({ total: manifest.count, count: 0, bytes: 0 })
     if (floor) { reason = 'short'; throw new Error('floor') }
     reason = 'file'
@@ -95,15 +102,18 @@ async function run() {
       }
     }
     if (downloads.length) await prepareTransfers()
+    const activeIds = new Set(manifest.plans.map(plan => plan.dataset_id))
     let failed = false
     for (const plan of downloads) {
-      const owner = journal.installed.find(old => pathKey(old.path) === pathKey(plan.path) && old.dataset_id !== plan.dataset_id)
-      if (owner) { failed = true; continue }
+      const occupied = journal.installed.some(old => pathKey(old.path) === pathKey(plan.path) &&
+        old.dataset_id !== plan.dataset_id && activeIds.has(old.dataset_id))
+      if (occupied) { failed = true; continue }
       const alt = pathKey(plan.path.replace(/\.pdf$/i, ' (alt).pdf'))
       const recoverBackup = pending.has(pathKey(plan.path)) && !manifest.plans.some(other => pathKey(other.path) === alt)
       const previous = journal.installed.find(old => pathKey(old.path) === pathKey(plan.path))
       if (inventory.saf && previous && !previous.digest && inventory.paths.some(path => pathKey(path) === pathKey(plan.path))) {
-        previous.digest = (await folder.digest({ path: previous.path })).hex
+        try { previous.digest = (await folder.digest({ path: previous.path })).hex }
+        catch { failed = true; continue }
         await save()
       }
       let digest: string
@@ -123,9 +133,9 @@ async function run() {
       }
     }
     if (failed) throw new Error('download')
-    const paths = new Map(manifest.plans.map(p => [p.path.normalize().toLowerCase(), p.path]))
+    const paths = new Map(manifest.plans.map(p => [pathKey(p.path), p.path]))
     for (const old of deletes.filter(old => journal?.installed.includes(old))) {
-      await folder.remove({ path: old.path, keepPath: paths.get(old.path.normalize().toLowerCase()) })
+      await folder.remove({ path: old.path, keepPath: paths.get(pathKey(old.path)) })
       journal.installed = journal.installed.filter(p => p.path !== old.path)
     }
     const now = new Date()
