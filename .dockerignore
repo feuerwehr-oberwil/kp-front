@@ -45,3 +45,7 @@ todo.md
 # (~2.7 MB) to every station's image (hunt 24.11.2026, ops-integrations F11).
 backend/tests/
 backend/tests_live/
+
+# Native tablet projects and local signing material do not enter the web image.
+ios/
+android/

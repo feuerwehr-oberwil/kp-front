@@ -739,3 +739,25 @@ branding-push slot file *args:
 [group('Tools')]
 tool script *args:
     cd tools && uv run python {{script}} {{args}}
+
+# Copy the web assets and register the pinned plugins on both tablet platforms.
+native-sync:
+    pnpm build
+    pnpm exec cap sync
+
+# Open the synced iPad project in Xcode (macOS).
+native-open-ios: native-sync
+    pnpm exec cap open ios
+
+# Build a locally installable Android debug APK.
+native-apk:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ ! -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" && ! -f android/local.properties ]]; then
+        echo 'Android SDK missing. Set ANDROID_HOME or sdk.dir in android/local.properties.' >&2
+        exit 1
+    fi
+    pnpm build
+    pnpm exec cap sync android
+    cd android
+    ./gradlew assembleDebug

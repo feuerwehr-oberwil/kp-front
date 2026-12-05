@@ -85,6 +85,7 @@ Alembic, one service that serves the frontend same-origin – **uv** ([`backend/
 Each line is a trigger. If your change touches the first part, read the page first. ⚠️ marks the
 rules that break silently.
 
+- **Native tablet shell** (`ios/`, `android/`, `src/lib/native/`) → [`docs/native-app.md`](docs/native-app.md).
 - **UI text or a word on a screen** → [`docs/copy-and-wording.md`](docs/copy-and-wording.md): every
   string lives in `appConfig.copy.*`. Add it to German `src/config/copy/de/<surface>.ts` first,
   then translate it in en/fr/it. The page also says which word a screen uses.
