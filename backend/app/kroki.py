@@ -1910,13 +1910,44 @@ def render_blank_page(
     return _overlay_board_annos(base, annos, pack, width, supersample, ref_width, legend_out)
 
 
+#: The box a Tafel photo page is fitted into, portrait (w, h) – A4's proportions at the plan
+#: pages' 1600 px width. A landscape picture gets the box turned. Bounded in BOTH dimensions, so a
+#: narrow tall picture cannot grow a huge canvas.
+PHOTO_PAGE_BOX = (1600, 2263)
+
+
+def render_photo_page(
+    rendition: bytes,
+    annos: list[dict],
+    pack: SymbolPack | None,
+    supersample: int = 2,
+    ref_width: int = 1050,
+    legend_out: list[str] | None = None,
+) -> Image.Image:
+    """A Tafel photo page: the picture's page rendition (api/media · ensure_page_rendition –
+    upright, ≤ 2200 px, the same bitmap every screen draws on) fitted into `PHOTO_PAGE_BOX`, with
+    the sheet's board annos (0..1 of the picture) on top, drawn like a plan page's. Glyphs, text
+    and strokes are sized to the BOX, not the picture, so they read the same on paper as on a plan
+    page of the same orientation, however narrow the picture is. Raises what Pillow raises for a
+    file it cannot read; the caller prints a placeholder."""
+    with Image.open(io.BytesIO(rendition), formats=["JPEG"]) as src:
+        pw, ph = src.size
+        box_w, box_h = PHOTO_PAGE_BOX if ph >= pw else PHOTO_PAGE_BOX[::-1]
+        scale = min(box_w / pw, box_h / ph)
+        width, height = max(1, round(pw * scale)), max(1, round(ph * scale))
+        ss = supersample
+        base = src.convert("RGBA").resize((width * ss, height * ss), Image.Resampling.LANCZOS)
+    # u = width / ref → box_w / ref_width, whatever share of the box the picture fills
+    return _overlay_board_annos(base, annos, pack, width, supersample, ref_width * width / box_w, legend_out)
+
+
 def _overlay_board_annos(
     base: Image.Image,
     annos: list[dict],
     pack: SymbolPack | None,
     width: int,
     supersample: int,
-    ref_width: int,
+    ref_width: float,
     legend_out: list[str] | None = None,
 ) -> Image.Image:
     ss = supersample
