@@ -222,7 +222,8 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   queue, and the page names that row (`useJournalWriters · takeTafelPhoto`). The row is stamped
   at the pick and leaves the composer alone: a Meldung opened while the picture is prepared keeps
   its time and stays open. A board that locked meanwhile (replay, another tab) gets no page.
-  Pages are numbered like a repeatable page: «Foto», «Foto 2».
+  Pages are numbered like a repeatable page: «Foto», «Foto 2» – apart from a station page of the
+  same name (`pageTitles`).
 - **The record.** A photo page is an ordinary `form` anno on `board['tafel']` whose snapshot has
   ONE section `{ id: 'foto', type: 'photo', row, media? }` (template `kp-foto` v1). It names the
   picture by its Verlauf row and, when known, its media id – never a URL. No new board kind, no
