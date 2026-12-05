@@ -47,21 +47,19 @@ export function openAlarmLines(rows: readonly TimelineEvent[]): Map<string, Open
  * deadline. A device that learns of the Notfall only after the contact deadline writes the plain
  * «Überfällig» row, another device the Notfall row (useAtemschutzAlarm · prevClock) — the record
  * keeps both, and a reader sees the Notfall one. The end rows fold the same way, once the Notfall
- * line has its own end. A plain alarm that ENDED before the Notfall line opened was an alarm of
- * its own (a longer interval ended it, a shorter one under the Notfall crossed again) and keeps
- * its rows. Display only: every row stays in the record.
+ * line has its own end. Matched by Trupp and turnus alone: a row's time is when a device wrote it,
+ * so the order of the two pairs proves nothing. Display only: every row stays in the record.
  */
 export function alarmTwinRows(rows: readonly TimelineEvent[]): Set<string> {
-  const byId = new Map(rows.map((r) => [r.id, r]))
+  const ids = new Set(rows.map((r) => r.id))
   const hide = new Set<string>()
   for (const nf of rows) {
     if (!nf.id.startsWith('azal-') || !nf.id.endsWith(NF)) continue
     const plainOpen = nf.id.slice(0, -NF.length)
-    if (!byId.has(plainOpen)) continue
-    const plainEnd = byId.get(`azcl-${plainOpen.slice('azal-'.length)}`)
-    if (plainEnd && Date.parse(plainEnd.at ?? '') <= Date.parse(nf.at ?? '')) continue
+    if (!ids.has(plainOpen)) continue
     hide.add(plainOpen)
-    if (plainEnd && byId.has(`azcl-${nf.id.slice('azal-'.length)}`)) hide.add(plainEnd.id)
+    const plainEnd = `azcl-${plainOpen.slice('azal-'.length)}`
+    if (ids.has(plainEnd) && ids.has(`azcl-${nf.id.slice('azal-'.length)}`)) hide.add(plainEnd)
   }
   return hide
 }

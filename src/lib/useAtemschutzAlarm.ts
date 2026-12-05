@@ -23,22 +23,24 @@ function sameSeverities(a: Record<string, number>, b: Record<string, number>): b
 const endedBySetting = (t: Trupp, turnus: string) => truppInField(t) && (t.lastContactTime ?? t.entryTime ?? '') === turnus
 
 /** How far before the deadline as it stands now an opening row must have been written to prove that
- *  a setting moved the deadline — not a device whose clock ran a second ahead of this one. Interval
- *  and Nachfrist move in minutes and tens of seconds. */
-const SETTING_MARGIN_MS = 30_000
+ *  a setting moved the deadline — not a device whose clock ran a second ahead of this one (both count
+ *  in the deployment's time, lib/serverClock). A smaller move is taken over once the new deadline
+ *  has passed here too, as the running alarm it is again. */
+const SETTING_MARGIN_MS = 10_000
 
-/** The Trupp as it stood when the clock of `turnus` was reset: its readings up to the first report
- *  after that turnus, and the reopen's restart only if it replaced that very turnus — so a line ended
- *  late (recovered after a reload) is credited to what ended it, not to the latest reading, and the
- *  writer's reopen rule (useTruppActions · logTruppAlarmCleared, N4) reads the right turnus. */
+/** The Trupp as it stood when the clock of `turnus` was reset, so a line ended late (recovered after
+ *  a reload) is credited to what ended it, not to the latest reading: the reopen's restart if it
+ *  replaced that very turnus (nothing came between them), else its readings up to the first report
+ *  after the turnus, without the restart markers (the writer's reopen rule reads the turnus it is
+ *  handed — useTruppActions · logTruppAlarmCleared, D5 / N4). */
 function endedAfter(t: Trupp, turnus: string): Trupp {
+  if (t.contactRestartedAt && t.contactBeforeRestart === turnus) return { ...t, lastContactTime: t.contactRestartedAt }
   const from = Date.parse(turnus || t.entryTime || '')
   const by = appConfig.copy.atemschutz.alarmClearedBy
   const readings = t.readings ?? []
   const i = readings.findIndex((r) => (r.kind in by || r.kind === 'alarm') && Date.parse(r.t) > from)
   const { contactRestartedAt: _at, contactBeforeRestart: _before, ...unrestarted } = t
-  const base = t.contactBeforeRestart === turnus ? t : unrestarted
-  return i < 0 ? base : { ...base, readings: readings.slice(0, i + 1) }
+  return i < 0 ? unrestarted : { ...unrestarted, readings: readings.slice(0, i + 1) }
 }
 
 const cfg = appConfig.atemschutz
@@ -240,14 +242,21 @@ export function useAtemschutzAlarm({
       const turnus = t.lastContactTime ?? t.entryTime ?? ''
       // what the clock counts from (a legacy `''` contact stamp: the entry)
       const from = (stamp: string) => Date.parse(stamp || t.entryTime || '')
-      // a line taken over here whose end another device has written meanwhile is over: let it go
+      // a line taken over here is over once another device wrote its end (let go, no row), or once
+      // a later report reset its clock (ended now, as an earlier line below — whichever arrived
+      // first, the record or the report)
       for (const notfall of [false, true]) {
         const mine = notfall ? nfOpen.current.get(t.id)?.turnus : alarmedFor.current.get(t.id)
         const id = mine === undefined ? '' : alarmRowId('open', t.id, mine, notfall)
-        if (mine === undefined || !adopted.current.has(id) || !record.ids.has(alarmRowId('end', t.id, mine, notfall))) continue
+        if (mine === undefined || !adopted.current.has(id)) continue
+        const endedElsewhere = record.ids.has(alarmRowId('end', t.id, mine, notfall))
+        if (!endedElsewhere && !(logAlarmCleared && from(mine) < from(turnus))) continue
         adopted.current.delete(id)
         endedLines.current.add(id)
         if (notfall) { nfOpen.current.delete(t.id); nfEndSeen.current.delete(t.id) } else { alarmedFor.current.delete(t.id); heldSetting.current.delete(t.id) }
+        if (endedElsewhere) continue
+        if (notfall) logAlarmCleared?.(t.id, mine, endedAfter(t, mine), true)
+        else logAlarmCleared?.(t.id, mine, endedAfter(t, mine))
       }
       for (const line of record.open.get(t.id) ?? []) {
         if (endedLines.current.has(line.id)) continue
@@ -272,6 +281,11 @@ export function useAtemschutzAlarm({
         }
       }
     }
+    /** An alarm line THIS session opened for `turnus` — what the opening guards ask. A line taken
+     *  over from the record is not one: it never stops a row the session would write (Sol r2 S2). */
+    const openedHere = (id: string, turnus: string, notfall: boolean) =>
+      (notfall ? nfOpen.current.get(id)?.turnus : alarmedFor.current.get(id)) === turnus
+        && !adopted.current.has(alarmRowId('open', id, turnus, notfall))
     for (const t of trupps) {
       recoverLines(t)
       const l = deriveTruppLive(t, now, intervalMin, graceSec)
@@ -325,7 +339,7 @@ export function useAtemschutzAlarm({
       // so only the contact crossing is recorded here — otherwise one reading writes two lines
       const turnus = t.lastContactTime ?? t.entryTime ?? ''
       const owed = sev >= 2 && owedFor.current.get(t.id) === turnus
-      if (!demo && (justCrossed || owed) && !lowPressure && !notfall && alarmedFor.current.get(t.id) !== turnus) {
+      if (!demo && (justCrossed || owed) && !lowPressure && !notfall && !openedHere(t.id, turnus, false)) {
         if (logAlarm || !logHeld) {
           owedFor.current.delete(t.id)
           alarmedFor.current.set(t.id, turnus)
@@ -335,10 +349,12 @@ export function useAtemschutzAlarm({
       // …and once it is no longer tier 2, the alarm this session opened is over. Placed AFTER
       // the crossing so a tier that goes 2 → 2 in one pass cannot open and close in the same
       // evaluation; `alarmedFor` is the guard either way (closeAlarm no-ops without an entry).
-      if (sev < 2) { closeAlarm(t); owedFor.current.delete(t.id) } else heldSetting.current.delete(t.id)
+      if (sev < 2) { closeAlarm(t); owedFor.current.delete(t.id) }
       // the Notfall line (see prevClock): the contact clock as it would stand without the Notfall —
       // an Alarmdruck still answers first and hides «Überfällig», with or without one (owner, 05.12.)
       const clock = notfall ? truppAlarm({ status: t.status }, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug }) : { sev, reason }
+      // a setting end held by a replay is void once the contact deadline is overdue again
+      if (clock.sev >= 2 && clock.reason === 'contact') heldSetting.current.delete(t.id)
       // it ends when the clock leaves tier 2, or the clock now counts from a LATER contact (an end
       // held through a replay while that turnus ran overdue again, or a Druckmeldung at the
       // Alarmdruck that keeps tier 2); an earlier one is a ↶, not an end
@@ -352,7 +368,7 @@ export function useAtemschutzAlarm({
       const clockCrossed = notfall && Date.parse(t.notfallAt ?? '') <= deadline
         && prevClock.current.has(t.id) && clock.sev >= 2 && (prevClock.current.get(t.id) ?? 0) < 2
       if (!demo && (clockCrossed || (clock.sev >= 2 && nfOwed.current.get(t.id) === turnus)) && clock.reason === 'contact'
-        && open?.turnus !== turnus && alarmedFor.current.get(t.id) !== turnus) {
+        && !openedHere(t.id, turnus, true) && !openedHere(t.id, turnus, false)) {
         // open only what is WRITTEN: a session without a writer never ends a line nobody wrote
         if (logAlarm) {
           nfOwed.current.delete(t.id)

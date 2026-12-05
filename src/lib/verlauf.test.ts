@@ -350,8 +350,11 @@ describe('repeatRuns', () => {
       expect(repeatRuns([plainOpen, nfOpen, end]).hidden).toEqual(new Set([plainOpen.id]))
     })
 
-    it('keeps a plain alarm that ended before the Notfall line opened – that was an alarm of its own', () => {
-      expect(repeatRuns([plainOpen, plainEnd('2026-12-05T10:06:00.500Z'), nfOpen, nfEnd]).hidden.size).toBe(0)
+    // the stamps are when each device wrote its row: a replay's owed Notfall row can land after the
+    // other device's end, and it is still the same deadline (Sol r2 S4)
+    it('folds by Trupp and turnus, whatever order the rows were written in', () => {
+      const end = plainEnd('2026-12-05T10:06:00.500Z')
+      expect(repeatRuns([plainOpen, end, nfOpen, nfEnd]).hidden).toEqual(new Set([plainOpen.id, end.id]))
     })
   })
 })

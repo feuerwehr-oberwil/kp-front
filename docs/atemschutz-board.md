@@ -597,8 +597,10 @@ from is the session's alarm again and ends by the same rules – taken over only
 has passed on this device too, the crew is out, or the row was written well before the deadline as
 it stands now (a longer interval moved it), so a device whose clock ran a second ahead never makes
 another end it as «Einstellung geändert»; a line of an EARLIER turnus is over (a later report reset
-the clock) and ends at once, named by the first report after its turnus; a line of a turnus the
-device has not heard of yet waits; a line another device ended meanwhile is let go. Only a session that writes the end does this, a replay after it
+the clock) and ends at once, named by the first report after its turnus (or the reopen that
+replaced it) – a line taken over earlier too, whichever arrived first; a line of a turnus the
+device has not heard of yet waits; a line another device ended meanwhile is let go. A line taken
+over never stops a row this device would write itself. Only a session that writes the end does this, a replay after it
 ends. The ids are derived, so every device that ends a line writes the same row. A Trupp taken off
 the board («Entfernen») leaves the engine's input and its line stays open: the «Trupp … entfernt»
 row beside it is its end on the record, and ↶ or «Entfernte Trupps» brings the Trupp back with
