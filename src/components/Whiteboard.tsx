@@ -3068,7 +3068,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             })}
             {renderAnnos.filter((a) => a.kind === 'draw' && (a.arrow || a.marker || a.label || a.showDistance || hasLineDecor(a)) && (a.pts?.length ?? 0) >= 2).map((a) => (
               <PlanLineDecor key={`am-${a.id}`} a={a} sW={sW} sH={sH} mapY={mapY} onSection={onSection} trupps={trupps} truppSeverities={truppSeverities}
-                planMetres={planMetres} tagAt={tagSpots.get(a.id)} tool={tool} labelDown={labelDown} labelMove={labelMove} labelUp={labelUp} />
+                planMetres={planMetres} tagAt={tagSpots.get(a.id)} tool={tool} labelDown={labelDown} labelMove={labelMove} labelUp={labelUp} photo={!!active.photo} />
             ))}
 
             {/* area (Sektor/Abschnitt) labels — a labelled area renders its free text at the polygon
@@ -3087,7 +3087,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
               const areaLines: string[] = []
               if (a.showDistance) {
                 const m2 = calibrated && activeScale ? polyAreaM2(a.pts!.map(([x, y]) => [x, y]), activeScale.mPerU, measureAR) : null
-                areaLines.push(m2 != null ? fmtArea(m2) : appConfig.copy.whiteboard.scale.needsCalibration)
+                areaLines.push(m2 != null ? fmtArea(m2) : active.photo ? appConfig.copy.whiteboard.scale.needsCalibrationPhoto : appConfig.copy.whiteboard.scale.needsCalibration)
               }
               if (a.label) areaLines.push(a.label)
               return (
@@ -3431,6 +3431,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
           measurable={calibrated}
           truppFinder={truppFinder}
           armed={armed}
+          photo={!!active.photo}
         />}
       </div>
 

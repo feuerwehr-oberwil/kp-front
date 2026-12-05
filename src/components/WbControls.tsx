@@ -637,6 +637,9 @@ interface DocksProps {
   truppFinder?: TruppFinderDoor
   /** the armed tool's readout – every dock but Messen's leads with it (ToolDock · armed) */
   armed?: ArmedReadout | null
+  /** the sheet is a Tafel photo page: calibrating's first step names a known length, a door, not
+   *  the scale bar */
+  photo?: boolean
 }
 
 /**
@@ -646,7 +649,7 @@ interface DocksProps {
  * Freihand↔Punkte input toggle, and the line style (Freihand/Messpfeil/Rettungsachse) is chosen in
  * the post-draw editor, not here.
  */
-export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickInput, draftActive, setTool, onFinish, measMode, setMeasMode, measCount, onMeasClear, onMeasClose, onCalibrate, measurable, truppFinder, armed = null }: DocksProps) {
+export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickInput, draftActive, setTool, onFinish, measMode, setMeasMode, measCount, onMeasClear, onMeasClose, onCalibrate, measurable, truppFinder, armed = null, photo = false }: DocksProps) {
   // Read copy per render: the deployment locale is resolved after modules are imported.
   // ✕ is a way out of the tool like any other: the tool change asks about an open drawing
   // (usePlanDraft · releaseDraft), so it only has to put the tool down
@@ -713,7 +716,7 @@ export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickIn
           // wrong point is undone by the length dialog's «Abbrechen», which goes back to step 1
           tool === 'scale' ? [] : [{ type: 'action', icon: 'trash', label: appConfig.copy.clear, disabled: !measCount, onClick: onMeasClear }],
           [tool === 'scale'
-            ? { type: 'info', open: true, text: [H.scaleStep1, H.scaleStep2, H.scaleStep3].map((t, i) => `${i < measCount ? '✓' : `${i + 1}.`} ${t}`).join('\n') }
+            ? { type: 'info', open: true, text: [photo ? H.scaleStep1Photo : H.scaleStep1, H.scaleStep2, H.scaleStep3].map((t, i) => `${i < measCount ? '✓' : `${i + 1}.`} ${t}`).join('\n') }
             : { type: 'info', text: H.measure }],
         ]} />
       )}

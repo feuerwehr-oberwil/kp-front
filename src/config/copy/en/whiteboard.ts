@@ -45,6 +45,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       scaleStep1: 'Tap one end of the scale bar',
       scaleStep2: 'Tap the other end',
       scaleStep3: 'Enter the real length',
+      scaleStep1Photo: 'Tap one end of a known distance, e.g. a door’s width',
     },
     scale: {
       tool: 'Scale',
@@ -74,6 +75,8 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Scale taken back',
       promptBodyPhoto: 'Real length of the captured distance, e.g. a door (≈ 0.9 m):',
+      promptWhyPhoto: 'This photo has no scale yet – first enter a known distance',
+      needsCalibrationPhoto: 'Set scale: tap the two ends of a known distance, e.g. a door’s width',
     },
     georef: {
       chipLinked: 'linked',
