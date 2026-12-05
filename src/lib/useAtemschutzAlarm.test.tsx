@@ -298,6 +298,23 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
     expect(logAlarmCleared).toHaveBeenCalledTimes(1)
   })
 
+  // a longer Funkkontakt-Intervall moves the deadline past the clock: nobody reached the crew, and
+  // the end row must not name a report (useTruppActions · logTruppAlarmCleared · `setting`)
+  it('an alarm a longer interval ends is ended by the setting, not by a report', () => {
+    const logAlarm = vi.fn()
+    const logAlarmCleared = vi.fn()
+    const el = (intervalMin: number) => (
+      <AtemschutzAlarmHost trupps={[trupp()]} muted active logAlarm={logAlarm} logAlarmCleared={logAlarmCleared}
+        intervalMin={intervalMin} graceSec={60} onState={() => {}} />
+    )
+    const { rerender } = render(el(5))
+    act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+    rerender(el(10))
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), trupp(), false, true]])
+  })
+
   it('closes nothing it never opened — a Trupp that simply comes out writes no alarm row', () => {
     const logAlarm = vi.fn()
     const logAlarmCleared = vi.fn()
@@ -494,6 +511,15 @@ describe('AtemschutzAlarmHost · the contact deadline under a Notfall writes its
     const low = trupp({ notfallAt, lastContactTime: p, lastPressureTime: p, lastPressureBar: 90 }) // tier 2 stays: pressure
     show(low)
     expect(logAlarmCleared.mock.calls).toEqual([['t1', '', low, true]])
+  })
+
+  it('a longer interval that ends it is named as the setting, not as a report', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt }))
+    wait(PAST)
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+    show(trupp({ notfallAt }), { intervalMin: 10 })
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), trupp({ notfallAt }), true, true]])
   })
 
   it('an Alarmdruck still hides «Überfällig» (owner, 05.12.2026)', () => {

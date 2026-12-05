@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
-import { anyTruppInField, type AlarmReason, type AtemschutzAlarmState, deriveTruppLive, peakAtemschutzAlarm, truppAlarm, truppInNotfall } from './atemschutz'
+import { anyTruppInField, type AlarmReason, type AtemschutzAlarmState, deriveTruppLive, peakAtemschutzAlarm, truppAlarm, truppInField, truppInNotfall } from './atemschutz'
 import { Alarm, chime, notify } from './alarm'
 import { fillTemplate, formatTime } from './format'
 import { atemschutzDoctrine, isDemoMode } from './deploymentConfig'
@@ -14,6 +14,12 @@ function sameSeverities(a: Record<string, number>, b: Record<string, number>): b
   const ka = Object.keys(a)
   return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k])
 }
+
+/** Whether a SETTING ended the alarm of `turnus`, not the crew: the Trupp is still inside and its
+ *  clock still runs from that same contact, so no report reset it — a longer Funkkontakt-Intervall
+ *  or Nachfrist moved the deadline past the clock. The end row then says «Einstellung geändert»
+ *  rather than name a Funkkontakt nobody made (useTruppActions · logTruppAlarmCleared · `setting`). */
+const endedBySetting = (t: Trupp, turnus: string) => truppInField(t) && (t.lastContactTime ?? t.entryTime ?? '') === turnus
 
 const cfg = appConfig.atemschutz
 // while a Trupp stays überfällig, re-post the OS notification on this cadence so a
@@ -54,8 +60,9 @@ export function useAtemschutzAlarm({
    *  row ids of its own (useTruppActions · logTruppAlarm), so it never meets the lines above. */
   logAlarm?: (id: string, status: Trupp['status'], turnus: string, notfall?: boolean) => void
   /** …and the line that says the alarm is over. Same turnus, same idempotency. */
-  /** `seen` is the Trupp exactly as THIS evaluation saw it — restart markers included (F1, 26.09.). */
-  logAlarmCleared?: (id: string, turnus: string, seen?: Trupp, notfall?: boolean) => void
+  /** `seen` is the Trupp exactly as THIS evaluation saw it — restart markers included (F1, 26.09.).
+   *  `setting`: a setting ended it, not the crew (endedBySetting). */
+  logAlarmCleared?: (id: string, turnus: string, seen?: Trupp, notfall?: boolean, setting?: boolean) => void
   /** the two writers are absent only FOR NOW — a replay of a running Einsatz on a device that
    *  writes the Trupps: the lines it would write are owed and written once they are back */
   logHeld?: boolean
@@ -160,7 +167,9 @@ export function useAtemschutzAlarm({
       // first evaluation once the writer is back, off the Trupp as it stands then
       if (turnus === undefined || (!demo && !logAlarmCleared && logHeld)) return
       alarmedFor.current.delete(t.id)
-      if (!demo) logAlarmCleared?.(t.id, turnus, t)
+      if (demo) return
+      if (endedBySetting(t, turnus)) logAlarmCleared?.(t.id, turnus, t, false, true)
+      else logAlarmCleared?.(t.id, turnus, t)
     }
     /** End the open Notfall line when `ended` — or keep it while the writer is held (see nfEndSeen) */
     const settleNotfallLine = (t: Trupp, ended: boolean) => {
@@ -171,7 +180,9 @@ export function useAtemschutzAlarm({
       const seen = nfEndSeen.current.get(t.id) ?? t
       nfOpen.current.delete(t.id)
       nfEndSeen.current.delete(t.id)
-      if (!demo) logAlarmCleared?.(t.id, turnus, seen, true)
+      if (demo) return
+      if (endedBySetting(seen, turnus)) logAlarmCleared?.(t.id, turnus, seen, true, true)
+      else logAlarmCleared?.(t.id, turnus, seen, true)
     }
     for (const t of trupps) {
       const l = deriveTruppLive(t, now, intervalMin, graceSec)

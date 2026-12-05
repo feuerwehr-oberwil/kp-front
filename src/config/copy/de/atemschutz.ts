@@ -1020,6 +1020,10 @@ export const atemschutzCopy = {
     // vor dem Titel der Alarmzeile während einer Wiedergabe: der Alarm gilt der Gegenwart, nicht der
     // wiedergegebenen Vergangenheit (AtemschutzAlarmMeldung · live)
     alarmRowNow: 'Jetzt',
+    // …und wenn eine Einstellung den Alarm beendet hat, nicht der Trupp: das Funkkontakt-Intervall
+    // wurde verlängert, die Kontaktuhr lief weiter, niemand hat den Trupp erreicht
+    // (useAtemschutzAlarm · endedBySetting)
+    alarmClearedBySetting: 'Einstellung geändert',
   },
   // FKS hose-line device-letter labels (line decoration editor + tooltips)
   lineDecor: {

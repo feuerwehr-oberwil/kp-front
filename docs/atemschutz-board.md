@@ -581,6 +581,15 @@ On a phone the row's instruction wraps to a second line instead of «…» (`sub
 held sideways the strip's cap is one short row, so the row goes compact: glyph, title and
 «Zum Trupp» on one line, no instruction (08-toasts · the compact alarm row).
 
+## The alarm lines in the record (full sweep 05.12.2026)
+
+Every alarm line is a pair of rows under derived ids, «Atemschutz-Alarm: Trupp … – Überfällig» and
+«… beendet – <reason>» (`atemschutzAlarmRows`; the Notfall line the same with `-nf`). The end names
+what ended it, read off the Trupp's own readings (`truppActions/clock · logTruppAlarmCleared`). A
+SETTING that ends it – a longer Funkkontakt-Intervall or Nachfrist, while the Trupp is still inside
+and its clock still runs from the alarm's own contact – is named as such, «Einstellung geändert»
+(`useAtemschutzAlarm · endedBySetting`), never as a Funkkontakt nobody made.
+
 ## Another Einsatz's alarm (FLOW.1, 13.11.2026)
 
 The incident list carries each running Einsatz's Trupps at the alarm tier (`IncidentMeta ·
