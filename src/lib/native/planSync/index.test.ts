@@ -36,15 +36,10 @@ it('continues past a failed file, resumes and only then stamps and deletes', asy
   expect(snapshot()).toMatchObject({ phase: 'complete', count: 2, bytes: 6 })
   expect(io.folder.remove).toHaveBeenCalledWith({ path: 'House/old.pdf' })
   expect(io.stamp).toHaveBeenCalledOnce()
-  io.api.mockResolvedValue({ plans: [], count: 0, total_bytes: 0 })
-  await sync()
-  expect(snapshot()).toMatchObject({ phase: 'failed', reason: 'short' })
-  expect(io.folder.remove).toHaveBeenCalledTimes(1)
-  expect(io.stamp).toHaveBeenCalledOnce()
   io.folder.root.mockResolvedValue({ id: null })
   await sync()
   expect(snapshot().phase).toBe('folder')
-  expect(io.api).toHaveBeenCalledTimes(3)
+  expect(io.api).toHaveBeenCalledTimes(2)
   vi.unstubAllGlobals()
 })
 
@@ -120,6 +115,53 @@ it('transfers a retired path to its new owner only after a successful publish', 
   await sync()
   expect(snapshot().phase).toBe('complete')
   expect(installed()).toMatchObject([{ dataset_id: 'new', path: old.path, digest: 'verified' }])
-  expect(io.folder.remove).not.toHaveBeenCalled()
+  expect(io.folder.remove.mock.calls).toEqual([[{ path: 'H/A (alt).pdf' }]])
   vi.unstubAllGlobals()
+})
+
+const plans = Array.from({ length: 20 }, (_, i): Plan => ({
+  dataset_id: String(i), version: 1, size_bytes: 3, path: 'H/' + i + '.pdf',
+  url: '/api/reference/' + i, sha256: null,
+}))
+
+it('retires one of eight indexed plans', async () => {
+  setupInventory(plans.slice(0, 8), plans.slice(0, 7))
+  await sync()
+  expect(io.folder.remove.mock.calls).toEqual([[{ path: plans[7].path, keepPath: undefined }]])
+})
+
+it('installs a revision but skips all removals when twenty indexed plans shrink to five', async () => {
+  const manifest = plans.slice(0, 5)
+  manifest[0] = { ...manifest[0], version: 2 }
+  const installed = setupInventory(plans, manifest)
+  await sync()
+  expect(snapshot()).toMatchObject({ phase: 'complete', skippedDeletes: true, count: 5 })
+  expect(installed()).toHaveLength(20)
+  expect(installed()).toContainEqual(expect.objectContaining({ path: manifest[0].path, version: 2 }))
+  expect(io.folder.remove).not.toHaveBeenCalled()
+})
+
+it('adopts a matching crash leftover, preserves a mismatched one and ignores unrelated PDFs', async () => {
+  const sha256 = 'a'.repeat(64)
+  const manifest = plans.slice(0, 2).map(plan => ({ ...plan, sha256 }))
+  const installed = setupInventory([], manifest)
+  io.folder.inventory.mockResolvedValue({ paths: plans.map(plan => plan.path) })
+  io.folder.digest.mockResolvedValueOnce({ hex: sha256 }).mockResolvedValueOnce({ hex: 'b'.repeat(64) })
+  await sync()
+  expect(io.download.mock.calls).toEqual([[manifest[1], true]])
+  expect(installed()).toHaveLength(2)
+  expect(io.folder.remove).not.toHaveBeenCalled()
+})
+
+it('continues restoring missing files after one failure and deletes nothing before the manifest', async () => {
+  setupInventory(plans.slice(0, 3), [])
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [
+    ...plans.slice(0, 3).map(plan => plan.path.replace('.pdf', ' (alt).pdf')), plans[2].path,
+  ] })
+  io.folder.restore.mockRejectedValueOnce(new Error('provider'))
+  io.api.mockRejectedValueOnce(new Error('offline'))
+  await sync()
+  expect(io.folder.restore.mock.calls).toEqual(plans.slice(0, 2).map(({ path }) => [{ path }]))
+  expect(io.api).toHaveBeenCalledOnce()
+  expect(io.folder.remove).not.toHaveBeenCalled()
 })

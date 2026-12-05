@@ -230,7 +230,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       sync: 'Sync now',
       show: 'Show in Files',
       manifest: 'Plan list unavailable',
-      short: 'Plan list too short',
+      short: 'Old plans were kept in the folder.',
       file: 'File unverified',
       storage: 'Storage unavailable',
       folderError: 'Could not open folder',

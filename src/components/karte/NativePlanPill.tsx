@@ -22,6 +22,7 @@ export default function NativePlanPill({ phone }: { phone: boolean }) {
   return <ReadinessPill phone={phone} offlineWord={complete ? c.ready : undefined}>
     <strong className={s.alarmEyebrow}>{c.heading}</strong>
     <ListCard><ListRow title={c.plans} sub={sub} lead={<span aria-hidden className={complete ? s.alarmDot : `${s.alarmDot} ${s.alarmWarn}`} />} /></ListCard>
+    {state.skippedDeletes && <p>{c.short}</p>}
     <div className={s.alarmSumEnd}>
       {needsFolder ? <Button onClick={() => void folder.pick().then(sync).catch(folderError)}>{c.pick}</Button> :
         <><Button disabled={state.phase === 'running'} onClick={() => void sync()}>{c.sync}</Button>

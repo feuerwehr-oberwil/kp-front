@@ -11,8 +11,7 @@ export interface Plan extends Installed {
   sha256: string | null
 }
 
-export function diff(local: Installed[], plans: Plan[], planCount = 0) {
-  const floor = !plans.length || plans.length < Math.max(planCount, new Set(local.map(p => p.dataset_id)).size) * 0.9
+export function diff(local: Installed[], plans: Plan[]) {
   const byPath = new Map(local.map(p => [p.path, p]))
   const paths = new Set(plans.map(p => p.path))
   const unchanged: Plan[] = []
@@ -22,7 +21,10 @@ export function diff(local: Installed[], plans: Plan[], planCount = 0) {
     if (old?.dataset_id === plan.dataset_id && old.version === plan.version && old.size_bytes === plan.size_bytes) unchanged.push(plan)
     else downloads.push(plan)
   }
-  return { floor, unchanged, downloads, deletes: floor ? [] : local.filter(p => !paths.has(p.path)) }
+  const deletes = local.filter(p => !paths.has(p.path))
+  const indexed = new Set(local.map(p => p.dataset_id)).size
+  const floor = deletes.length > Math.max(3, indexed * 0.1)
+  return { floor, unchanged, downloads, deletes: floor ? [] : deletes }
 }
 
 /** Android displaces an indexed PDF to a visible sibling during replacement. */
@@ -30,17 +32,12 @@ export function backups(installed: Installed[], paths: string[]) {
   const present = new Set(paths.map(pathKey))
   const owned = new Set(installed.map(p => pathKey(p.path)))
   return installed.flatMap(plan => {
-    const backup = plan.path.replace(/\.pdf$/i, ' (alt).pdf')
+    const backup = backupPath(plan.path)
     return present.has(pathKey(backup)) && !owned.has(pathKey(backup))
-      ? [{ dataset_id: plan.dataset_id, path: plan.path, digest: plan.digest, backup, missing: !present.has(pathKey(plan.path)) }] : []
+      ? [{ path: plan.path, backup, missing: !present.has(pathKey(plan.path)) }] : []
   })
 }
 
 export const pathKey = (path: string) => path.normalize().toLowerCase()
 
-/** Recover an indexed copy from an Android replacement interrupted between provider renames. */
-export function recovery(indexed: string, backup: string, main: string | null) {
-  if (backup !== indexed) return 'unowned'
-  if (main === null) return 'restore'
-  return main === indexed ? 'remove-backup' : 'verify-main'
-}
+export const backupPath = (path: string) => path.replace(/\.pdf$/i, ' (alt).pdf')

@@ -1,12 +1,12 @@
 // Single-flight native PDF copy. Commit the index after each file so an interrupted run can resume.
 import { apiGet } from '../../api'
 import { idbRead, idbSet } from '../../idb'
-import { backups, diff, pathKey, recovery, type Installed, type Plan } from './diff'
+import { backupPath, backups, diff, pathKey, type Installed, type Plan } from './diff'
 import { download, folder, prepareTransfers, writeStamp } from './files'
 
 type Phase = 'pending' | 'folder' | 'running' | 'complete' | 'failed'
 type Reason = 'manifest' | 'short' | 'file' | 'storage'
-interface Status { phase: Phase; reason: Reason; count: number; total: number; bytes: number; last: number }
+interface Status { skippedDeletes?: boolean; phase: Phase; reason: Reason; count: number; total: number; bytes: number; last: number }
 interface Journal { installed: Installed[]; stamp: string; pendingStamp?: string; status: Status }
 const initial: Status = { phase: 'pending', reason: 'manifest', count: 0, total: 0, bytes: 0, last: 0 }
 let status = initial
@@ -37,6 +37,13 @@ function valid(m: Manifest) {
     }) && m.total_bytes === m.plans.reduce((n, p) => n + p.size_bytes, 0)
 }
 
+/** Verify a visible file before adopting it or releasing its replacement backup. */
+async function matches(plan: Plan, digest?: string | null) {
+  const { bytes } = await folder.size({ path: plan.path })
+  if (bytes !== plan.size_bytes) return false
+  return !digest || (await folder.digest({ path: plan.path })).hex === digest.toLowerCase()
+}
+
 let busy: Promise<void> | undefined
 export function sync() {
   busy ??= run().finally(() => { busy = undefined })
@@ -61,42 +68,32 @@ async function run() {
     const read = await idbRead<Journal>(key)
     if (!read.ok) throw new Error('index')
     journal = read.value ?? { installed: [], stamp: '', status: initial }
-    publish({ ...journal.status, phase: 'running' })
+    publish({ ...journal.status, phase: 'running', skippedDeletes: false })
     const inventory = await folder.inventory()
-    const pending = new Set<string>()
-    const owners = new Map(journal.installed.map(p => [pathKey(p.path), p.dataset_id]))
-    if (inventory.saf) {
-      for (const item of backups(journal.installed, inventory.paths)) {
-        // Verify that this backup belongs to the interrupted replacement.
-        if (!item.digest) continue
-        const backup = await folder.digest({ path: item.backup })
-        const main = item.missing ? null : (await folder.digest({ path: item.path })).hex
-        const action = recovery(item.digest, backup.hex, main)
-        if (action === 'restore') await folder.restore({ path: item.path })
-        if (action === 'remove-backup') await folder.remove({ path: item.backup })
-        if (action === 'verify-main') pending.add(pathKey(item.path))
-        if (action !== 'unowned') owners.set(pathKey(item.backup), item.dataset_id)
-      }
+    const present = new Set(inventory.paths.map(pathKey))
+    const siblings = backups(journal.installed, inventory.paths)
+    for (const item of siblings) {
+      if (!inventory.saf || !item.missing) continue
+      try {
+        await folder.restore({ path: item.path })
+      } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
     }
     reason = 'manifest'
     const manifest = await apiGet<Manifest>('/api/reference/plans/manifest')
     if (!valid(manifest)) throw new Error('manifest')
-    const presentIds = new Set<string>()
-    let unindexedCount = 0
-    for (const path of inventory.paths) {
-      const owner = owners.get(pathKey(path))
-      if (owner === undefined) unindexedCount++
-      else presentIds.add(owner)
-    }
-    const { floor, deletes, unchanged, downloads } = diff(journal.installed, manifest.plans, presentIds.size + unindexedCount)
-    publish({ total: manifest.count, count: 0, bytes: 0 })
-    if (floor) { reason = 'short'; throw new Error('floor') }
+    const { floor, deletes, unchanged, downloads } = diff(journal.installed, manifest.plans)
+    publish({ total: manifest.count, count: 0, bytes: 0, skippedDeletes: floor })
     reason = 'file'
     const verified = new Map<string, string>()
+    const cleanup = new Set<string>()
+    const indexedPaths = new Set(journal.installed.map(p => pathKey(p.path)))
     for (const plan of unchanged) {
-      const size = await folder.size({ path: plan.path }).catch(() => ({ bytes: -1 }))
-      if (size.bytes !== plan.size_bytes || pending.has(pathKey(plan.path))) downloads.push(plan)
+      const alt = backupPath(plan.path)
+      const hasBackup = inventory.saf && present.has(pathKey(alt)) && !indexedPaths.has(pathKey(alt))
+      const expected = hasBackup ? plan.sha256 ?? journal.installed.find(old => old.path === plan.path)?.digest : null
+      if (!await matches(plan, expected).catch(() => false)) downloads.push(plan)
       else {
+        if (hasBackup) cleanup.add(alt)
         verified.set(plan.dataset_id, plan.path)
         publish({ count: status.count + 1, bytes: status.bytes + plan.size_bytes })
       }
@@ -105,38 +102,37 @@ async function run() {
     const activeIds = new Set(manifest.plans.map(plan => plan.dataset_id))
     let failed = false
     for (const plan of downloads) {
-      const occupied = journal.installed.some(old => pathKey(old.path) === pathKey(plan.path) &&
-        old.dataset_id !== plan.dataset_id && activeIds.has(old.dataset_id))
-      if (occupied) { failed = true; continue }
-      const alt = pathKey(plan.path.replace(/\.pdf$/i, ' (alt).pdf'))
-      const recoverBackup = pending.has(pathKey(plan.path)) && !manifest.plans.some(other => pathKey(other.path) === alt)
       const previous = journal.installed.find(old => pathKey(old.path) === pathKey(plan.path))
-      if (inventory.saf && previous && !previous.digest && inventory.paths.some(path => pathKey(path) === pathKey(plan.path))) {
-        try { previous.digest = (await folder.digest({ path: previous.path })).hex }
-        catch { failed = true; continue }
-        await save()
-      }
-      let digest: string
-      try { digest = await download(plan, recoverBackup) } catch { failed = true; continue }
+      if (previous && previous.dataset_id !== plan.dataset_id && activeIds.has(previous.dataset_id) &&
+        !verified.has(previous.dataset_id)) { failed = true; continue }
+      const alt = backupPath(plan.path)
+      let digest: string | undefined
+      try {
+        const unowned = !previous && present.has(pathKey(plan.path))
+        if (unowned && await matches(plan, plan.sha256)) {
+          digest = plan.sha256?.toLowerCase()
+        } else {
+          const preserve = !previous || indexedPaths.has(pathKey(alt))
+          digest = await download(plan, preserve)
+          if (inventory.saf && !preserve) cleanup.add(alt)
+        }
+      } catch { failed = true; continue }
       journal.installed = journal.installed.filter(old => old.path !== plan.path)
       journal.installed.push({ dataset_id: plan.dataset_id, path: plan.path, version: plan.version, size_bytes: plan.size_bytes, digest })
       publish({ count: status.count + 1, bytes: status.bytes + plan.size_bytes })
       await save()
       verified.set(plan.dataset_id, plan.path)
     }
-    for (const old of journal.installed) {
-      const keepPath = verified.get(old.dataset_id)
-      if (keepPath && keepPath !== old.path) {
-        await folder.remove({ path: old.path, keepPath })
-        journal.installed = journal.installed.filter(row => row !== old)
-        await save()
-      }
-    }
     if (failed) throw new Error('download')
     const paths = new Map(manifest.plans.map(p => [pathKey(p.path), p.path]))
-    for (const old of deletes.filter(old => journal?.installed.includes(old))) {
-      await folder.remove({ path: old.path, keepPath: paths.get(pathKey(old.path)) })
-      journal.installed = journal.installed.filter(p => p.path !== old.path)
+    for (const old of deletes) {
+      const keepPath = paths.get(pathKey(old.path)) ?? verified.get(old.dataset_id)
+      await folder.remove({ path: old.path, keepPath })
+      journal.installed = journal.installed.filter(row => row !== old)
+      await save()
+    }
+    if (!floor) {
+      for (const path of cleanup) await folder.remove({ path })
     }
     const now = new Date()
     const pad = (n: number) => String(n).padStart(2, '0')

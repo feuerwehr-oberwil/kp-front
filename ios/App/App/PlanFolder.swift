@@ -14,7 +14,7 @@ class PlanBridgeController: CAPBridgeViewController {
 class PlanFolder: CAPPlugin, CAPBridgedPlugin {
     let identifier = "PlanFolder"
     let jsName = "PlanFolder"
-    let pluginMethods: [CAPPluginMethod] = ["root", "prepare", "show", "size", "inventory", "transfer", "install", "remove"].map {
+    let pluginMethods: [CAPPluginMethod] = ["root", "prepare", "show", "size", "inventory", "digest", "transfer", "install", "remove"].map {
         CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
     }
     private let files = FileManager.default
@@ -104,6 +104,19 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    private func fileDigest(_ file: URL) throws -> String {
+        let input = try FileHandle(forReadingFrom: file)
+        defer { try? input.close() }
+        var hash = SHA256()
+        while let bytes = try input.read(upToCount: 65536), !bytes.isEmpty { hash.update(data: bytes) }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    @objc func digest(_ call: CAPPluginCall) {
+        do { call.resolve(["hex": try fileDigest(target(call))]) }
+        catch { call.reject("Digest failed") }
+    }
+
     @objc func transfer(_ call: CAPPluginCall) {
         guard let resource = call.getString("resource"), resource.hasPrefix("/api/reference/"),
               let base = bridge?.config.serverURL, let url = URL(string: resource, relativeTo: base)?.absoluteURL else {
@@ -116,11 +129,7 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
                 let (file, response) = try await URLSession.shared.download(for: request, delegate: NoRedirect())
                 defer { try? files.removeItem(at: file) }
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
-                let input = try FileHandle(forReadingFrom: file)
-                defer { try? input.close() }
-                var hash = SHA256()
-                while let bytes = try input.read(upToCount: 65536), !bytes.isEmpty { hash.update(data: bytes) }
-                let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
+                let digest = try fileDigest(file)
                 try files.moveItem(at: file, to: slot(call))
                 call.resolve(["version": http.value(forHTTPHeaderField: "X-Plan-Version") ?? "", "digest": digest])
             } catch { call.reject("Download failed") }
@@ -132,6 +141,13 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
             let url = try target(call)
             let slot = try self.slot(call)
             try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if call.getBool("preserveExisting") == true && files.fileExists(atPath: url.path) {
+                let parent = url.deletingLastPathComponent()
+                let preferred = url.deletingPathExtension().lastPathComponent + " (alt) (alt).pdf"
+                let saved = preferred.utf8.count <= 255 && !files.fileExists(atPath: parent.appendingPathComponent(preferred).path)
+                    ? preferred : slot.deletingPathExtension().lastPathComponent + " (alt) (alt).pdf"
+                try files.moveItem(at: url, to: parent.appendingPathComponent(saved))
+            }
             guard rename(slot.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
             call.resolve()
         } catch { call.reject("Install failed") }

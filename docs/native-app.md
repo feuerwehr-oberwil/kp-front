@@ -45,11 +45,14 @@ the app checks the response's plan version, byte count and any manifest SHA-256 
 Both platforms hash on disk in chunks, including files over 4 MiB.
 
 Android keeps the displaced PDF visible as `<name> (alt).pdf` during replacement. Before the
-next manifest request the app restores a missing main file from its indexed, digest-matched
-backup. If both copies exist, it checks the main file before cleaning up the backup.
+next manifest request the app tries to restore each missing indexed file from its backup. It
+cleans up replacement backups after verifying the main files. An unindexed file at a manifest
+path is adopted if its size and any supplied SHA-256 match. Otherwise the app keeps a separate
+visible copy before installing the plan.
 
-The copy stops if the manifest is empty or lists fewer than 90% of the larger of the indexed
-set and the PDF count on disk. A move releases the old path after the new file is verified.
+Only indexed paths qualify for retirement. If the number of obsolete paths exceeds the greater
+of three and 10% of indexed datasets, all old paths stay in place and the popover says so.
+Downloads continue. A move releases the old path after the new file is verified.
 A plan whose destination still belongs to another plan waits for a later run. A complete run writes
 `_STAND YYYY-MM-DD HHMM.txt` with the plan count, bytes and server. The PDFs open in the system
 file manager with the app closed and the tablet offline.

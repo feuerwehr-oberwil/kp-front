@@ -203,22 +203,21 @@ class PlanFolder : Plugin() {
                 slot.inputStream().use { input -> requireNotNull(resolver.openOutputStream(staged)).use { input.copyTo(it) } }
                 check(length(staged) == slot.length())
                 val old = child(parent, name)
-                val backup = if (old != null && name.endsWith(".pdf", true)) {
-                    val alt = backupName(name)
-                    val leftover = child(parent, alt)
-                    if (leftover == null) checked(Docs.renameDocument(resolver, old, alt), alt)
-                    else {
-                        check(call.getBoolean("recoverBackup") == true)
-                        check(Docs.deleteDocument(resolver, old))
-                        leftover
+                if (old != null && name.endsWith(".pdf", true)) {
+                    if (call.getBoolean("preserveExisting") == true) {
+                        // A private copy is outside automatic backup cleanup.
+                        val preferred = backupName(backupName(name))
+                        val saved = if (preferred.toByteArray().size <= 255 && child(parent, preferred) == null) preferred
+                            else slot.name.removeSuffix(".tmp") + " (alt) (alt).pdf"
+                        checked(Docs.renameDocument(resolver, old, saved), saved)
+                    } else {
+                        val alt = backupName(name)
+                        if (child(parent, alt) == null) checked(Docs.renameDocument(resolver, old, alt), alt)
+                        else check(Docs.deleteDocument(resolver, old))
                     }
-                } else {
-                    old?.let { check(Docs.deleteDocument(resolver, it)) }
-                    null
-                }
+                } else old?.let { check(Docs.deleteDocument(resolver, it)) }
                 checked(Docs.renameDocument(resolver, staged, name), name)
                 published = true
-                backup?.let { check(Docs.deleteDocument(resolver, it)) }
             } finally { if (!published) runCatching { Docs.deleteDocument(resolver, staged) } }
             call.resolve()
         } catch (e: Exception) { call.reject("Install failed", e) }

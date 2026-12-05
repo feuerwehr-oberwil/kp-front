@@ -273,7 +273,7 @@ export const karteCopy = {
       sync: 'Jetzt abgleichen',
       show: 'In Dateien zeigen',
       manifest: 'Planliste nicht verfügbar',
-      short: 'Planliste zu kurz',
+      short: 'Alte Pläne bleiben im Ordner.',
       file: 'Datei nicht bestätigt',
       storage: 'Speicher nicht verfügbar',
       folderError: 'Ordner konnte nicht geöffnet werden',

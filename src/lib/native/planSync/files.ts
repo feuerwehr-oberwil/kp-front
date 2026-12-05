@@ -15,7 +15,7 @@ interface PlanFolder {
   digest(options: { path: string }): Promise<{ hex: string }>
   restore(options: { path: string }): Promise<void>
   transfer(options: { slot: string; resource: string; linkMode?: string }): Promise<{ version: string; digest: string }>
-  install(options: { path: string; slot: string; recoverBackup?: boolean }): Promise<void>
+  install(options: { path: string; slot: string; preserveExisting?: boolean }): Promise<void>
   remove(options: { path: string; keepPath?: string }): Promise<void>
 }
 export const folder = registerPlugin<PlanFolder>('PlanFolder')
@@ -26,7 +26,7 @@ export async function prepareTransfers() {
   if (Capacitor.getPlatform() === 'ios') await folder.prepare()
 }
 
-export async function download(plan: Plan, recoverBackup = false) {
+export async function download(plan: Plan, preserveExisting = false) {
   const slot = cacheSlot()
   try {
     const url = new URL(plan.url, location.origin)
@@ -37,7 +37,7 @@ export async function download(plan: Plan, recoverBackup = false) {
     if (result.version !== String(plan.version)) throw new Error('version')
     if ((await Filesystem.stat(slot)).size !== plan.size_bytes) throw new Error('size')
     if (plan.sha256 && result.digest !== plan.sha256.toLowerCase()) throw new Error('digest')
-    await folder.install({ path: plan.path, slot: slot.path, recoverBackup })
+    await folder.install({ path: plan.path, slot: slot.path, preserveExisting })
     return result.digest
   } finally {
     await Filesystem.deleteFile(slot).catch(() => {})
