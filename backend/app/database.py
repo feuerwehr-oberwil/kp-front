@@ -63,6 +63,11 @@ async def execute_dml(db: AsyncSession, stmt: Delete | Update) -> CursorResult[A
     return cast("CursorResult[Any]", await db.execute(stmt))
 
 
+#: How long a failed or cancelled request waits for its shielded rollback (`_committing_session`)
+#: before it gives up on a database that does not answer.
+ROLLBACK_LIMIT_S = 10.0
+
+
 async def _committing_session() -> AsyncGenerator[AsyncSession, None]:
     """One session, one transaction, for the whole request — committed when the endpoint returns.
 
@@ -86,13 +91,16 @@ async def _committing_session() -> AsyncGenerator[AsyncSession, None]:
 
     An endpoint that is cancelled rolls back too, and its rollback hooks run (app/transaction_hooks):
     a blob an upload stored for its row is removed, not left behind. That rollback is shielded,
-    because a cancel scope cancels every later await in it again; the cancel goes on unchanged.
+    because a cancel scope cancels every later await in it again, and bounded by
+    `ROLLBACK_LIMIT_S`; the cancel goes on unchanged.
     """
     async with async_session_maker() as session:
         try:
             yield session
         except BaseException:
-            with anyio.CancelScope(shield=True):
+            # shielded, so a cancel scope's next cancel does not stop it – and bounded, so a
+            # database that does not answer cannot hold a cancelled request and its connection
+            with anyio.move_on_after(ROLLBACK_LIMIT_S, shield=True):
                 await session.rollback()
             raise
         try:

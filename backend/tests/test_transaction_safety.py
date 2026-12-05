@@ -220,3 +220,33 @@ async def test_a_cancel_during_the_commit_keeps_the_blob(session_factory, isolat
     with pytest.raises(asyncio.CancelledError):
         await task
     assert storage.exists("media/committing.jpg")
+
+
+async def test_a_stalled_rollback_does_not_hold_a_cancelled_request(session_factory, isolated_storage, monkeypatch):
+    """The rollback is shielded from the cancel, but a database that never answers it must not
+    keep the cancelled request (and its connection) forever."""
+    monkeypatch.setattr(database, "async_session_maker", session_factory)
+    monkeypatch.setattr(database, "ROLLBACK_LIMIT_S", 0.2)
+    real_rollback = AsyncSession.rollback
+    stalled = 0
+
+    async def rollback_never_answered(session) -> None:
+        nonlocal stalled
+        stalled += 1
+        if stalled == 1:  # the shielded one; the session's close may roll back for real
+            await anyio.sleep_forever()
+        await real_rollback(session)
+
+    monkeypatch.setattr(AsyncSession, "rollback", rollback_never_answered)
+    stored = asyncio.Event()
+    scope = anyio.CancelScope()
+
+    async def request() -> None:
+        with scope:
+            await _request_until_cancelled(stored.set)
+
+    task = asyncio.create_task(request())
+    await stored.wait()
+    scope.cancel()
+    await asyncio.wait_for(task, 5)
+    assert scope.cancelled_caught
