@@ -59,5 +59,7 @@ export function useReplay(): Replay {
   const board = useMemo(() => (active ? normalizeBoard(ws?.board) : null), [active, ws])
   const building = active ? (ws?.building ?? null) : null
 
-  return { active, setActive, ws, at, vehicles, onState, onVehicles, exit, entities, board, building }
+  // ⚠️ `at` only while replaying: a fold that lands after `exit` (its answer was already on the
+  // way) sets it again, and the live board would then stand at that instant
+  return { active, setActive, ws, at: active ? at : undefined, vehicles, onState, onVehicles, exit, entities, board, building }
 }
