@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useJournalWriters, type UseJournalWritersInputs } from './useJournalWriters'
 import { createUndoTimeline } from '../lib/undoTimeline'
@@ -50,5 +50,45 @@ describe('«+ Seite › Foto aufnehmen / aus der Mediathek» (takeTafelPhoto)', 
     given.replayActive = true
     rerender()
     expect(await taking).toBeNull()
+  })
+})
+
+// sweep 03.12.2026: the quick photo stamped its gesture INTO the composer's open time, and its
+// row closed the composer – a Meldung being typed lost its time and its text. Its stamp is its own.
+describe('«Eintrag» hold › Foto (the quick photo)', () => {
+  /** gesture at 10:01:00, the shot picked half a minute later; a composer open since
+   *  `composerOpenedAt` – or, `openedMeanwhile`, opened at 10:01:10 while the camera was up.
+   *  Resolves with the row written. */
+  async function quickPhoto(composerOpenedAt: string | null, openedMeanwhile = false) {
+    URL.createObjectURL = vi.fn(() => 'blob:quick-1')
+    const { given, hook: { result } } = writers()
+    if (!openedMeanwhile) given.composerOpenedAtRef.current = composerOpenedAt
+    vi.setSystemTime(Date.parse('2026-12-05T10:01:00.000Z'))
+    result.current.startQuickPhoto()
+    if (openedMeanwhile) given.composerOpenedAtRef.current = composerOpenedAt
+    vi.setSystemTime(Date.parse('2026-12-05T10:01:30.000Z'))
+    const input = document.createElement('input')
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'shot.jpg', { type: 'image/jpeg' })] })
+    result.current.onQuickPhotoPicked({ target: input })
+    await vi.waitFor(() => expect(given.pushEvent).toHaveBeenCalledOnce())
+    return { given, row: given.pushEvent.mock.lastCall?.[0] }
+  }
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('with no composer open: one photo row at the gesture’s time, as before', async () => {
+    const { row } = await quickPhoto(null)
+    expect(row).toEqual(expect.objectContaining({ photoUrls: ['blob:quick-1'], at: '2026-12-05T10:01:00.000Z' }))
+  })
+
+  it.each([
+    ['open before the gesture', '2026-12-05T10:00:00.000Z', false],
+    ['opened while the camera was up', '2026-12-05T10:01:10.000Z', true],
+  ])('with a Meldung being typed, %s: the row keeps the gesture’s time, the Meldung its composer and time', async (_case, openedAt, meanwhile) => {
+    const { given, row } = await quickPhoto(openedAt, meanwhile)
+    expect(row).toEqual(expect.objectContaining({ photoUrls: ['blob:quick-1'], at: '2026-12-05T10:01:00.000Z' }))
+    expect(given.composerOpenedAtRef.current).toBe(openedAt)
+    expect(given.setComposerOpen).not.toHaveBeenCalled()
+    expect(given.setNoteOn).not.toHaveBeenCalled()
   })
 })

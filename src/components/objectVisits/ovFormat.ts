@@ -43,11 +43,13 @@ export function plural(n: number, one: string, many: string): string {
 }
 
 /**
- * The picture for a photo: the device's own thumbnail (or full blob) when it has one — offline
- * included — else the server's. A photo whose full bytes were released after the server
- * acknowledged them (outbox · releaseSettled) shows the server's full picture when it
- * can be fetched and falls back to the thumbnail on this device (`fallback`, for the img's
- * onError). Object URLs are revoked when the tile goes.
+ * The picture for a photo: the device's own thumbnail (`full`: its full blob) when it has one —
+ * offline included — else the server's. A tile never shows the full blob in place of a missing
+ * thumbnail: a picture too large to thumbnail (lib/imagePrep · overDecodeLimit) is too large to
+ * decode there too, so the tile keeps its empty placeholder (`url` null). A photo whose full bytes
+ * were released after the server acknowledged them (outbox · releaseSettled) shows the server's
+ * full picture when it can be fetched and falls back to the thumbnail on this device
+ * (`fallback`, for the img's onError). Object URLs are revoked when the tile goes.
  */
 export function usePhotoUrl(visitId: string, attId: string, { full = false, remote = true } = {}): { url: string | null; fallback: string | null; local: boolean } {
   const [state, setState] = useState<{ url: string | null; fallback: string | null; local: boolean }>({ url: null, fallback: null, local: false })
@@ -60,7 +62,8 @@ export function usePhotoUrl(visitId: string, attId: string, { full = false, remo
       const a = r.ok ? r.value : null
       if (full && a?.blob) setState({ url: mk(a.blob), fallback: null, local: true })
       else if (full && a?.thumb) setState({ url: remote ? attachmentUrl(visitId, attId) : mk(a.thumb), fallback: remote ? mk(a.thumb) : null, local: !remote })
-      else if (!full && (a?.thumb ?? a?.blob)) setState({ url: mk((a.thumb ?? a.blob)!), fallback: null, local: true })
+      else if (!full && a?.thumb) setState({ url: mk(a.thumb), fallback: null, local: true })
+      else if (!full && a?.blob) setState({ url: null, fallback: null, local: true })
       else if (remote) setState({ url: attachmentUrl(visitId, attId, !full), fallback: null, local: false })
     })
     return () => {

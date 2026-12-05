@@ -17,10 +17,13 @@ import type { TruppColorActions } from './colors'
 // deployment's time (lib/serverClock), like the clock family's stamps.
 
 type PlacementDeps = Pick<TruppActionDeps, 'trupps' | 'drawings' | 'objects' | 'board' | 'setBoard' | 'setDocRaw'
-  | 'building' | 'log' | 'logPlan' | 'emit' | 'setMode' | 'setActivePlanId' | 'setPanel' | 'setPlanFocus' | 'mapCenter' | 'focusMapEntity' | 'liveTrupps'>
+  | 'building' | 'log' | 'emit' | 'setMode' | 'setActivePlanId' | 'setPanel' | 'setPlanFocus' | 'mapCenter' | 'focusMapEntity' | 'liveTrupps'>
   & Pick<TruppActionCore, 'updateTrupp'>
   & Pick<TruppColorActions, 'teamColor'>
   & {
+    /** a plan row; `planId` names the plan it is about – without it the row lands on the plan
+     *  that is OPEN (IncidentWorkspace · logPlan), which a placement onto another plan is not */
+    logPlan: (icon: string, text: string, extra?: NonNullable<Parameters<TruppActionDeps['logPlan']>[2]> & { planId?: string }) => void
     /** the clock's own transition — the «einrücken?» ask after a placement runs it (askTruppEntry) */
     setTruppStatus: (id: string, status: Trupp['status']) => void
     /** the lines family: a marker and the hose coupled to it are one fact, so adopting a marker
@@ -98,10 +101,11 @@ export function truppPlacementActions(deps: PlacementDeps) {
     // on a Gebäude floor-stack that place is a tile — «Trupp 3 auf Plan platziert» said nothing
     // about the 2. OG the Trupp was actually sent to. Appended rather than templated: the row is
     // the one string the Verlauf, the Rapport and the hash chain all read, and `floorLabel` is
-    // already the localised word for it. Off a stack there is no storey to name.
+    // already the localised word for it. Off a stack there is no storey to name. The row names
+    // the plan the chip went onto, which need not be the open one (the placement picker).
     const onStack = planId === gebaeudeDoc.id
     logPlan('flag', fillTemplate(appConfig.copy.atemschutz.logPlaced, { name: truppLogName(tr, 'leader') })
-      + (onStack ? ` · ${floorLabel(spot.floor)}` : ''), { kind: 'team', annoId, ...spot })
+      + (onStack ? ` · ${floorLabel(spot.floor)}` : ''), { kind: 'team', annoId, ...spot, planId })
     emit('atemschutz.place', { id, annoId, planId })
     void askTruppEntry(id)
     return annoId

@@ -143,9 +143,9 @@ export function useJournalWriters({
   // quick-add a journal entry (text and/or voice memo), optionally pinned to the
   // current view so the row becomes a clickable, located marker. Hands back the row's id – the
   // id it WILL have when the save waits for a picture's position (a Tafel photo page names it).
-  // `photoAt`: a picture's row stamped at its OWN pick (the Tafel's photo page), not a composer
-  // save – it neither reads the composer's open time nor closes the composer the user may have
-  // opened while the picture was being prepared.
+  // `photoAt`: a picture's row stamped at its OWN pick (the quick photo, the Tafel's photo page),
+  // not a composer save – it neither reads the composer's open time nor closes the composer the
+  // user may have opened while the picture was being prepared.
   const addJournal = (d: JournalDraft, geoSettled = false, { rowId = newRowId('j'), photoAt }: { rowId?: string; photoAt?: string } = {}): string => {
     // a save pressed the instant a picture was picked waits (a few ms, at most
     // PHOTO_GEO_WAIT_MS) for its position to be read — it used to go out without it
@@ -377,26 +377,28 @@ export function useJournalWriters({
   // composer in between — the picture IS the entry. The row is stamped at the moment of the
   // GESTURE, not of the shot: framing and confirming a photo takes half a minute, and the
   // Verlauf should say when you reached for the camera. The composer's own timestamp works the
-  // same way (composerOpenedAt).
+  // same way (composerOpenedAt) – but this stamp is the photo's OWN, like the Tafel photo's: a
+  // Meldung being typed keeps its composer and its time.
   const photoInputRef = useRef<HTMLInputElement>(null)
-  const startQuickPhoto = () => { composerOpenedAtRef.current = new Date().toISOString(); photoInputRef.current?.click() }
+  const quickPhotoAt = useRef<string | null>(null)
+  const startQuickPhoto = () => { quickPhotoAt.current = new Date().toISOString(); photoInputRef.current?.click() }
   /** `files` as ONE photo row, the way a picked photo always goes: thumbnails FIRST, then the
    *  row – its chips read the session thumbnail the moment they render (lib/mediaUrl · thumbUrl),
    *  and a chip pointed at the camera file is the decode that killed the tab. …and where each was
    *  taken, off the ORIGINAL file before the upload re-encodes it (lib/photoGeo) — the row is
    *  written with it, so it waits for both. Resolves with the row's id. `photoAt`: see addJournal. */
-  const addPhotoRow = (files: readonly File[], photoAt?: string): Promise<string> => {
+  const addPhotoRow = (files: readonly File[], photoAt: string): Promise<string> => {
     const urls = files.map((f) => URL.createObjectURL(f))
     return Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
       .then(() => addJournal({ text: '', photoUrls: urls }, false, { photoAt }))
   }
-  const onQuickPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onQuickPhotoPicked = (e: Pick<React.ChangeEvent<HTMLInputElement>, 'target'>) => {
     const files = [...(e.target.files ?? [])]
     e.target.value = '' // the same file twice in a row must still fire
     if (!files.length) return
-    // The row is stamped at the gesture (composerOpenedAt), so the moment it appears does not
-    // move its time.
-    void addPhotoRow(files)
+    // The row is stamped at the gesture (quickPhotoAt), so the moment it appears does not move
+    // its time.
+    void addPhotoRow(files, quickPhotoAt.current ?? new Date().toISOString())
   }
   /** «+ Seite › Foto aufnehmen / aus der Mediathek» (lib/tafelPhoto): the picture is a Verlauf
    *  photo first, exactly like the quick photo's – a ONE-photo row, uploaded by the media queue

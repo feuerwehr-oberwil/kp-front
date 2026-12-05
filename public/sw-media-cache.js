@@ -141,20 +141,28 @@ async function kpStoreMedia(cache, request, response, maxEntries) {
   await Promise.all(keys.slice(0, Math.max(0, keys.length - maxEntries)).map((key) => cache.delete(key)))
 }
 
-// A thumbnail answers 503 while its render waits behind others (api/media · ensure_thumbnail).
-// It is asked again after each of these pauses – never more often, never for another status –
-// so the chip fills in instead of staying empty until the next view asks.
-const KP_THUMB_RETRY_MS = [1000, 2000, 4000]
+// A rendition – the media thumbnail, the Tafel page (api/media · ensure_thumbnail,
+// ensure_page_rendition) and the Objektbesuch thumbnail (api/object_visits · attachment_response) –
+// answers 503 while its render waits behind others. `kpFetchRendition` asks again after each of
+// these pauses – never more often, never for another status – so the picture fills in instead of
+// staying empty until the next view asks. `init` is passed to every try.
+const KP_RENDITION_RETRY_MS = [1000, 2000, 4000]
 
-async function kpFetchMedia(request) {
-  let response = await fetch(request, { cache: 'no-store' })
-  if (!new URL(request.url).pathname.endsWith('/thumb')) return response
-  for (const pause of KP_THUMB_RETRY_MS) {
+async function kpFetchRendition(request, init) {
+  let response = await fetch(request, init)
+  for (const pause of KP_RENDITION_RETRY_MS) {
     if (response.status !== 503) break
     await new Promise((resolve) => setTimeout(resolve, pause))
-    response = await fetch(request, { cache: 'no-store' })
+    response = await fetch(request, init)
   }
   return response
+}
+
+// An original is asked once; a thumbnail or a Tafel page is a rendition (above).
+async function kpFetchMedia(request) {
+  const { pathname } = new URL(request.url)
+  const rendition = pathname.endsWith('/thumb') || pathname.endsWith('/page')
+  return rendition ? kpFetchRendition(request, { cache: 'no-store' }) : fetch(request, { cache: 'no-store' })
 }
 
 async function kpNetworkMedia(request, cache, maxEntries) {
@@ -196,18 +204,9 @@ async function kpHandleMedia(event) {
 
 // An Objektbesuch thumbnail renders behind the same gate as the media thumbnail (api/object_visits
 // · attachment_response) and gets the same retry. It stays out of this worker's caches; the
-// browser's own HTTP cache keeps it as before (its answer is immutable).
+// browser's own HTTP cache keeps it as before (its answer is immutable), so it is asked without
+// `no-store`.
 const KP_VISIT_ATTACHMENT = /^\/api\/object-visits\/[^/]+\/attachments\/[^/]+$/
-
-async function kpFetchVisitThumb(request) {
-  let response = await fetch(request)
-  for (const pause of KP_THUMB_RETRY_MS) {
-    if (response.status !== 503) break
-    await new Promise((resolve) => setTimeout(resolve, pause))
-    response = await fetch(request)
-  }
-  return response
-}
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return
@@ -215,7 +214,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
   if (KP_VISIT_ATTACHMENT.test(url.pathname) && url.searchParams.get('thumb') === '1') {
     event.stopImmediatePropagation()
-    event.respondWith(kpFetchVisitThumb(event.request))
+    event.respondWith(kpFetchRendition(event.request))
     return
   }
 
