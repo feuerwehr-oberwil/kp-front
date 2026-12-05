@@ -834,7 +834,37 @@ def _fit_image(data: bytes | None, max_w: float, max_h: float) -> Image | None:
     if iw <= 0 or ih <= 0:
         return None
     scale = min(max_w / iw, max_h / ih)
-    return Image(io.BytesIO(data), width=iw * scale, height=ih * scale)
+    return _Picture(data, width=iw * scale, height=ih * scale)
+
+
+class _Picture(Image):
+    """A placed picture that holds a decoder only while it is drawn.
+
+    `canvas.drawImage` decodes every placed picture in full to name it in the PDF (it hashes the
+    RGB data, also for a JPEG it then embeds as it is), and the reader keeps that raster until the
+    whole document is built: six Beilagen of a 50 MP photo held 2.2 GB. A WebP's reader holds its
+    decoder's full canvases from the moment it opens. So the reader `Image` opens to measure is
+    released at once, `Image` opens a new one from the bytes for the draw, and that one is
+    released after it – the PDF stays the same, and the peak is one picture instead of the sum."""
+
+    def __init__(self, data: bytes, width: float, height: float) -> None:
+        super().__init__(io.BytesIO(data), width=width, height=height)
+        self._source = data
+        self._release()
+
+    def draw(self) -> None:
+        super().draw()
+        self._release()
+
+    def _release(self) -> None:
+        """Empty the open reader and hand `Image` the bytes to open the next one from (its own
+        fields `_img` and `_file`, which only `Image` reads – hence through `__dict__`)."""
+        reader = self.__dict__.pop("_img", None)
+        # ⚠️ Emptied, not only dropped: a reader refers to itself (`jpeg_fh`), so a dropped one
+        # waits for the cyclic GC – with its raster – and that rarely runs during a build.
+        if reader is not None:
+            reader.__dict__.clear()
+        self.__dict__["_file"] = io.BytesIO(self._source)
 
 
 # --- the numbered legend under a picture ---------------------------------------------------
