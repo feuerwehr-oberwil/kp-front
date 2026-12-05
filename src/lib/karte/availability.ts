@@ -194,6 +194,7 @@ export function shareLamp(held: number, total: number): Lamp {
 export interface DeviceFacts {
   offline: boolean
   /** the catalogue as stored on the device; null = none stored */
+  areaBuildings?: { count: number; generatedAt: string } | null
   addresses?: { count: number; generatedAt: string } | null
   catalogue: { count: number; generatedAt: string | null } | null
   /** the base tiles of this view: held / total; 'far' = too many to ask; null = cannot tell */
@@ -213,7 +214,7 @@ export interface DeviceCopy {
   catalogue: string; catalogueSub: string; catalogueSubOne: string; catalogueNone: string; catalogueStand: string
   map: string; mapAll: string; mapPart: string; mapPartOffline: string; mapNone: string; mapFar: string; mapUnknown: string
   plans: string; plansAll: string; plansPart: string; plansNone: string; plansEmpty: string; plansUnknown: string
-  buildings: string; buildingsSome: string; buildingsOne: string; buildingsNone: string
+  buildingCount: string; buildings: string; buildingsSome: string; buildingsOne: string; buildingsNone: string
   hazmat: string; hazmatSub: string
   addressCount: string; address: string; weather: string; onlineOnly: string
   storage: string; storageFree: string; storageLow: string
@@ -226,8 +227,7 @@ const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w
 
 /**
  * The rows of the «Auf diesem Gerät» sheet, in the mockup's order. Pure: the sheet probes, this
- * decides. Gebäuderegister is never «●» — only buildings already looked at are stored — and the
- * addresses are available when the station register is held. Weather needs a connection.
+ * decides. The building and address registers are ready when their area slices are held. Weather needs a connection.
  */
 export function deviceRows(f: DeviceFacts, C: DeviceCopy, fmt: { day: (iso: string) => string; size: (bytes: number) => string }): DeviceRow[] {
   const rows: DeviceRow[] = []
@@ -247,7 +247,9 @@ export function deviceRows(f: DeviceFacts, C: DeviceCopy, fmt: { day: (iso: stri
     const v = { n: f.plans.held, total: f.plans.total }
     rows.push({ key: 'plans', lamp, title: C.plans, sub: fill(lamp === 'device' ? C.plansAll : lamp === 'part' ? C.plansPart : C.plansNone, v) })
   }
-  rows.push(f.buildings > 0
+  rows.push(f.areaBuildings?.count
+    ? { key: 'buildings', lamp: 'device', title: C.buildings, sub: [fill(C.buildingCount, { n: f.areaBuildings.count }), fill(C.catalogueStand, { d: fmt.day(f.areaBuildings.generatedAt) })].join(' · ') }
+    : f.buildings > 0
     ? { key: 'buildings', lamp: 'part', title: C.buildings, sub: fill(f.buildings === 1 ? C.buildingsOne : C.buildingsSome, { n: f.buildings }) }
     : { key: 'buildings', lamp: 'online', title: C.buildings, sub: C.buildingsNone })
   // bundled with the app (precached), like the Offline-Bereitschaft's own Gefahrgut row

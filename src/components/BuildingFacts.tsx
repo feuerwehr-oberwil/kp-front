@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { appConfig } from '../config/appConfig'
 import { Icon } from '../lib/icons'
 import { cx } from '../lib/cx'
-import type { BuildingChip } from '../lib/buildingCard'
+import { fillTemplate } from '../lib/format'
+import { fmtDay, type BuildingChip } from '../lib/buildingCard'
 import s from './BuildingFacts.module.css'
 
 // What a building says, drawn ONE way wherever it is shown: the Karte's panel (karte/KartePanel ·
@@ -94,11 +95,11 @@ function Head({ children, end }: { children: ReactNode; end?: ReactNode }) {
  *  it opens are two pieces, because the label sits in a head row and the body stands under it.
  *  Each surface hands in its own classes and keeps its own rhythm; the markup, the copy and the
  *  aria contract are ONE. */
-export function RegisterHintButton({ open, onToggle, className }: { open: boolean; onToggle: () => void; className?: string }) {
+export function RegisterHintButton({ open, onToggle, className, stand }: { stand?: string | null; open: boolean; onToggle: () => void; className?: string }) {
   const C = appConfig.copy.building
   return (
     <button type="button" className={className} aria-expanded={open} onClick={onToggle}>
-      <Icon id="info" />{C.hint}<Icon id="chevron-down" className="chev" />
+      <Icon id="info" />{C.hint}{stand && ` · ${fillTemplate(appConfig.copy.karte.device.catalogueStand, { d: fmtDay(stand) })}`}<Icon id="chevron-down" className="chev" />
     </button>
   )
 }

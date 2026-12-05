@@ -259,6 +259,7 @@ export const karteCopy = {
       foot: 'Die ganze Station wird nicht heruntergeladen (mehrere GB). Gezielt Objekte oder Gebiete für offline speichern: später.',
       footNative: 'Die App hält alle Pläne im Planordner und die Karte des Einsatzgebiets auf diesem Gerät und gleicht sie mit Netz ab.',
       lampWord: { device: 'auf diesem Gerät', part: 'teilweise auf diesem Gerät', online: 'nur mit Netz' },
+      buildingCount: '{n} Gebäude · ohne Netz',
     },
     // the running chip while it says a live Einsatz's Atemschutz alarm (round 2b, 13.11.2026): its
     // accessible name; the chip shows «⚠ <title> · 2 Alarme» (atemschutz.overdueBadge)

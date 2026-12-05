@@ -74,9 +74,10 @@ async def area(db: AsyncSession) -> tuple[set[str], Box | None]:
     return set(), bbox_of([(w, s), (e, n)], 350) if math.isfinite(w) else None
 
 
-def read_register(path: Path, municipalities: set[str], box: Box | None) -> list[tuple]:
+def read_register(path: Path, municipalities: set[str], box: Box | None) -> tuple[list[tuple], set[str]]:
     """Stream national CSV rows and retain existing addresses inside the selected area."""
     rows = []
+    cantons: set[str] = set()
     with zipfile.ZipFile(path) as archive:
         (name,) = [n for n in archive.namelist() if n.lower().endswith(".csv")]
         with archive.open(name) as file:
@@ -92,23 +93,31 @@ def read_register(path: Path, municipalities: set[str], box: Box | None) -> list
                 lat, lng = address_coordinates(east, north)
                 if not municipalities and not (box and box[0] <= lat <= box[2] and box[1] <= lng <= box[3]):
                     continue
+                cantons.add(row["COM_CANTON"].lower())
                 postal, _, place = row["ZIP_LABEL"].partition(" ")
                 rows.append((row["STN_LABEL"], row["ADR_NUMBER"], postal, place, round(lat, 7), round(lng, 7)))
-    return sorted(rows)
+    return sorted(rows), cantons
 
 
-def _download(path: Path) -> None:
-    with httpx.stream("GET", URL, timeout=120, follow_redirects=True) as response, path.open("wb") as out:
+def download(path: Path, url: str = URL) -> None:
+    partial = path.with_suffix(".part")
+    with httpx.stream("GET", url, timeout=120, follow_redirects=True) as response, partial.open("wb") as out:
         response.raise_for_status()
         for chunk in response.iter_bytes():
             out.write(chunk)
+    partial.replace(path)
 
 
 async def refresh(db: AsyncSession, path: Path | None = None, *, force: bool = False) -> None:
     """Atomically replace the reference blob after a complete register import."""
     row = await db.get(ReferenceDataset, ID, with_for_update=True)
     now = datetime.now(UTC)
-    if row and not force and now - row.updated_at.replace(tzinfo=UTC) < timedelta(days=7):
+    if (
+        row
+        and row.source_note is not None
+        and not force
+        and now - row.updated_at.replace(tzinfo=UTC) < timedelta(days=7)
+    ):
         return
     municipalities, box = await area(db)
     if not municipalities and not box:
@@ -116,21 +125,37 @@ async def refresh(db: AsyncSession, path: Path | None = None, *, force: bool = F
     with tempfile.TemporaryDirectory() as folder:
         if path is None:
             path = Path(folder) / "register.zip"
-            await asyncio.to_thread(_download, path)
-        rows = await asyncio.to_thread(read_register, path, municipalities, box)
-    body = json.dumps(
-        {"generatedAt": now.isoformat(), "rows": rows}, ensure_ascii=False, separators=(",", ":")
+            await asyncio.to_thread(download, path)
+        rows, cantons = await asyncio.to_thread(read_register, path, municipalities, box)
+    await publish(
+        db, ID, row, {"generatedAt": now.isoformat(), "rows": rows}, len(rows), now, ",".join(sorted(cantons))
+    )
+
+
+async def publish(
+    db: AsyncSession,
+    dataset_id: str,
+    row: ReferenceDataset | None,
+    payload: dict,
+    count: int,
+    now: datetime,
+    note: str | None = None,
+) -> None:
+    """Replace one complete station register using the reference store's transaction hooks."""
+    body = (
+        await asyncio.to_thread(json.dumps, payload, ensure_ascii=False, separators=(",", ":"), default=str)
     ).encode()
     if row is None:
-        row = ReferenceDataset(id=ID, kind="addresses", source_type="register", current_version=0)
+        row = ReferenceDataset(id=dataset_id, kind=dataset_id, source_type="register", current_version=0)
         db.add(row)
     key = storage.new_key("reference", ".json")
     await storage.aput_bytes(key, body)
     storage.replaced_in_transaction(db, new_key=key, old_key=row.storage_key)
+    row.source_note = note
     row.storage_key = key
     row.content_type = "application/json"
     row.source_digest = hashlib.sha256(body).hexdigest()
-    row.feature_count = len(rows)
+    row.feature_count = count
     row.size_bytes = len(body)
     row.current_version += 1
     row.updated_at = now

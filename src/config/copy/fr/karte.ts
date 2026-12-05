@@ -218,6 +218,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       foot: 'Le corps entier n’est pas téléchargé (plusieurs Go). Enregistrer des objets ou zones choisis pour le hors-ligne : plus tard.',
       footNative: 'L’app garde tous les plans dans le dossier des plans et la carte du secteur d’intervention sur cet appareil, et les met à jour avec le réseau.',
       lampWord: { device: 'sur cet appareil', part: 'en partie sur cet appareil', online: 'avec réseau seulement' },
+      buildingCount: '{n} bâtiments · hors ligne',
     },
     alarmChipOpen: 'Alarme ARI dans {t} : {names} – vers l\'équipe',
     planCopy: {
