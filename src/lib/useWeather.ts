@@ -17,7 +17,8 @@ export interface WeatherApi {
  * Polls the backend `/api/weather` for current conditions near `center`. The backend
  * picks the nearest MeteoSwiss station (Open-Meteo fallback) and TTL-caches, so polling
  * every ~10 min is cheap. Re-fetches when the incident center moves enough to round to a
- * different ~1 km cell. Returns `{ data, error }`; `data` is null while loading / on error.
+ * different ~1 km cell. The home map can retain its last dated observation for that cell.
+ * A failed refresh sets `error` alongside the reading so the chip can show its age.
  * `enabled` false asks nothing and stays `{ null, null }` (a session the route refuses).
  */
 export function useWeather(center: LngLat, enabled = true, keepHomeReading = false): WeatherApi {
@@ -44,7 +45,7 @@ export function useWeather(center: LngLat, enabled = true, keepHomeReading = fal
             ? await idbGet<{ path: string; data: WeatherData }>('kp-front-home-weather')
             : null
           if (!alive) return
-          setData(stored?.path === path && stored.data.observed_at ? stored.data : null)
+          setData(stored?.path === path && stored.data?.observed_at ? stored.data : null)
         }
         if (!alive) return
         // one friendly localized string for EVERY failure mode (backend down, unconfigured,
