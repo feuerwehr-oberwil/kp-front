@@ -76,13 +76,15 @@ function WithField({ value, label, placeholder, onCommit }: { value: string; lab
 
 // ─── the checklist ─────────────────────────────────────────────────────────────────────────
 
-export function ChecklistSection({ doc, readOnly, pending, onEdit, onTakePhoto, onOpenPhoto, title }: {
+export function ChecklistSection({ doc, readOnly, pending, uploaded, onEdit, onTakePhoto, onOpenPhoto, title }: {
   doc: VisitDoc
   /** the section's eyebrow; the checklist's own title by default */
   title?: string
   readOnly: boolean
   /** photo ids not yet on the server (their tile wears the upload badge) */
   pending: Set<string>
+  /** photo ids the server confirmed it holds (their tile may show the server's thumbnail) */
+  uploaded: Set<string>
   onEdit: Edit
   onTakePhoto: (itemId: string | null) => void
   onOpenPhoto: (attId: string) => void
@@ -98,7 +100,7 @@ export function ChecklistSection({ doc, readOnly, pending, onEdit, onTakePhoto, 
           <div key={p.id}>
             {phases.length > 1 && <div className={s.phase}>{p.title}</div>}
             {(p.items ?? []).map((it) => (
-              <ItemRow key={it.id} item={it} doc={doc} readOnly={readOnly} pending={pending}
+              <ItemRow key={it.id} item={it} doc={doc} readOnly={readOnly} pending={pending} uploaded={uploaded}
                 onEdit={onEdit} onTakePhoto={onTakePhoto} onOpenPhoto={onOpenPhoto} />
             ))}
           </div>
@@ -115,11 +117,12 @@ function setAnswer(d: VisitDoc, id: string, a: Answer | undefined): VisitDoc {
   return { ...d, answers }
 }
 
-function ItemRow({ item, doc, readOnly, pending, onEdit, onTakePhoto, onOpenPhoto }: {
+function ItemRow({ item, doc, readOnly, pending, uploaded, onEdit, onTakePhoto, onOpenPhoto }: {
   item: Item
   doc: VisitDoc
   readOnly: boolean
   pending: Set<string>
+  uploaded: Set<string>
   onEdit: Edit
   onTakePhoto: (itemId: string | null) => void
   onOpenPhoto: (attId: string) => void
@@ -134,7 +137,7 @@ function ItemRow({ item, doc, readOnly, pending, onEdit, onTakePhoto, onOpenPhot
     <div className={s.linked}>
       {linked.map((p) => (
         <button key={p.id} type="button" className={s.tile} aria-label={fillTemplate(C.photoOpen, { caption: p.caption || C.photoTitle })} onClick={() => onOpenPhoto(p.id)}>
-          <Thumb visitId={doc.id} attId={p.id} alt={p.caption} pending={pending.has(p.id)} />
+          <Thumb visitId={doc.id} attId={p.id} alt={p.caption} pending={pending.has(p.id)} uploaded={uploaded.has(p.id)} />
         </button>
       ))}
     </div>
@@ -269,10 +272,11 @@ export function NotesSection({ doc, readOnly, onEdit }: { doc: VisitDoc; readOnl
 
 // ─── Fotos ─────────────────────────────────────────────────────────────────────────────────
 
-export function PhotosSection({ doc, readOnly, pending, onTakePhoto, onOpenPhoto }: {
+export function PhotosSection({ doc, readOnly, pending, uploaded, onTakePhoto, onOpenPhoto }: {
   doc: VisitDoc
   readOnly: boolean
   pending: Set<string>
+  uploaded: Set<string>
   onTakePhoto: (itemId: string | null) => void
   onOpenPhoto: (attId: string) => void
 }) {
@@ -285,7 +289,7 @@ export function PhotosSection({ doc, readOnly, pending, onTakePhoto, onOpenPhoto
           {doc.photos.map((p: VisitPhoto) => (
             <button key={p.id} type="button" className={s.tile} onClick={() => onOpenPhoto(p.id)}
               aria-label={fillTemplate(C.photoOpen, { caption: p.caption || C.photoTitle })}>
-              <Thumb visitId={doc.id} attId={p.id} alt={p.caption} pending={pending.has(p.id)} />
+              <Thumb visitId={doc.id} attId={p.id} alt={p.caption} pending={pending.has(p.id)} uploaded={uploaded.has(p.id)} />
               {p.caption && <span className={s.cap}>{p.caption}</span>}
             </button>
           ))}

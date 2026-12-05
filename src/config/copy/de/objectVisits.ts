@@ -213,5 +213,7 @@ export const objectVisitsCopy = {
     listClosed: 'Abgelaufen – keine neuen Besuche',
     // a filing's state, on the visit's status sheet and in /admin › Objektbesuche
     deliveryStates: { pending: 'wartet', delivered: 'abgelegt', failed: 'Fehler', paused: 'pausiert' },
+    // the Foto sheet of a picture too large to decode on this device (Sheets · PhotoPreview)
+    photoTooLarge: 'Foto zu gross für die Vorschau auf diesem Gerät',
   },
 } as const

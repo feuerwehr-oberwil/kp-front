@@ -210,5 +210,6 @@ export const objectVisitsCopy: Localizable<Pick<Copy, 'objectVisits'>> = {
     sendOffline: 'Hors ligne – sera synchronisé dès qu’il y a du réseau',
     listClosed: 'Clôturée – plus de nouvelles visites',
     deliveryStates: { pending: 'en attente', delivered: 'classé', failed: 'erreur', paused: 'en pause' },
+    photoTooLarge: 'Photo trop grande pour l’aperçu sur cet appareil',
   },
 }

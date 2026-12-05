@@ -148,9 +148,10 @@ async function loadBitmap(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
   }
 }
 
-/** Whether `file`'s header claims more than MAX_DECODE_PIXELS. Never throws: a header that
- *  cannot be read says nothing, and the file takes the path it took before. */
-async function overDecodeLimit(file: Blob): Promise<boolean> {
+/** Whether `file`'s header claims more than MAX_DECODE_PIXELS – a picture nothing on this device
+ *  may decode (also the Objektbesuch photo sheet, objectVisits/ovFormat · usePhotoUrl). Never
+ *  throws: a header that cannot be read says nothing, and the file takes the path it took before. */
+export async function overDecodeLimit(file: Blob): Promise<boolean> {
   try {
     const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer())
     const pixels = head[0] === 0xff && head[1] === 0xd8 ? await jpegPixels(file) : headerPixels(head)
