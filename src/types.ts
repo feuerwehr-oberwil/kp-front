@@ -714,10 +714,8 @@ export interface TimelineEvent {
    *  never the camera, the owner or anything else the file carried. Read through
    *  `rowPhotoGeo`, which trusts the alignment only while the photo count matches. */
   photoGeo?: (PhotoGeo | null)[]
-  /** Beilagen that are neither picture nor recording (PDF, Dokument, Tabelle): the row shows a
-   *  named chip that downloads the file. The URL is ALWAYS a server url — a generic file is
-   *  uploaded during save and never enters the offline queue (same rule as an imported memo,
-   *  see lib/audioImport), so there is no blob: URL to swap here. */
+  /** Named journal downloads (PDF, document, spreadsheet). A local display overlay can carry
+   *  blob: URLs while queued. Only server URLs enter the append-only record. */
   files?: { url: string; name: string }[]
   /** which screen the event happened on — shown as a chip, drives the jump target */
   surface?: Surface

@@ -131,12 +131,14 @@ const isBlob = (u: string) => u.startsWith('blob:')
  *  must persist the uploaded one and leave the pending one to the overlay. Dropping the key
  *  when nothing survives keeps a not-yet-uploaded row out of the append-only record. */
 function stripSessionUrls(row: TimelineEvent): TimelineEvent {
-  const { audioUrl, photoUrl, photoUrls, ...rest } = row
+  const { audioUrl, photoUrl, photoUrls, files, ...rest } = row
+  const keptFiles = files?.filter(f => !isBlob(f.url))
   const keptPhotos = (photoUrls ?? []).filter((u) => !isBlob(u))
   return {
     ...rest,
     ...(audioUrl && !isBlob(audioUrl) ? { audioUrl } : {}),
     ...(photoUrl && !isBlob(photoUrl) ? { photoUrl } : {}),
+    ...(keptFiles?.length ? { files: keptFiles } : {}),
     ...(keptPhotos.length ? { photoUrls: keptPhotos } : {}),
   }
 }
@@ -410,6 +412,7 @@ export class JournalStore {
     if (row.photoUrl?.startsWith('blob:')) this.overlaySession(row.id, { photoUrl: row.photoUrl })
     // the overlay holds the FULL list (uploaded + pending) — it replaces the field wholesale
     // in display(), so a partial list here would hide the row's already-uploaded pictures
+    if (row.files?.some(f => isBlob(f.url))) this.overlaySession(row.id, { files: row.files })
     if (row.photoUrls?.some(isBlob)) this.overlaySession(row.id, { photoUrls: row.photoUrls })
     // every row THIS device writes says which device it was (lib/deviceName, B3·47) – never a
     // patch: its fields fold onto the target, and a correction made on another tablet must not
@@ -429,7 +432,7 @@ export class JournalStore {
   /** Later-arriving enrichment (transcript, uploaded media URL) — a NEW row, never an edit.
    *  Clearing a field sends '' (never undefined: JSON.stringify drops undefined keys, and
    *  the clear would un-apply once the outbox copy is replaced by the server row). */
-  appendPatch(targetId: string, fields: Partial<Pick<TimelineEvent, 'transcript' | 'transcriptSection' | 'transcriptSectionEdit' | 'audioUrl' | 'photoUrl' | 'photoUrls' | 'photoGeo' | 'textEdit' | 'atEdit' | 'retracted'>>) {
+  appendPatch(targetId: string, fields: Partial<Pick<TimelineEvent, 'transcript' | 'transcriptSection' | 'transcriptSectionEdit' | 'audioUrl' | 'photoUrl' | 'photoUrls' | 'photoGeo' | 'textEdit' | 'atEdit' | 'retracted' | 'files'>>) {
     const at = new Date().toISOString()
     // a server URL supersedes the session one: the overlay would keep winning in display() and
     // point the player at a blob: the media queue revokes once the link is acknowledged
@@ -470,11 +473,26 @@ export class JournalStore {
     else this.emit()
   }
 
+  /** Replace one document at its captured slot. Only server links enter the journal. */
+  swapFile(id: string, from: string, to: string, name: string, place?: PhotoSlot) {
+    if (this.initializing && !this.initDone) {
+      void this.initializing.then(() => { if (!this.disposed) this.swapFile(id, from, to, name, place) })
+      return
+    }
+    const files = this.display().find(row => row.id === id)?.files ?? this.overlay.get(id)?.files ?? []
+    const names = new Map(files.map(file => [file.url, file.name]))
+    names.set(to, name)
+    const next = swapUrl(files.map(f => f.url), from, to, place).map(url => ({ url, name: names.get(url) ?? name }))
+    if (next.some(file => isBlob(file.url))) this.overlaySession(id, { files: next })
+    else this.dropOverlayField(id, 'files')
+    if (!isBlob(to)) this.appendPatch(id, { files: next.filter(file => !isBlob(file.url)) })
+  }
+
   private dropOverlayPhotos(id: string) {
     this.dropOverlayField(id, 'photoUrls')
   }
 
-  private dropOverlayField(id: string, field: 'photoUrls' | 'audioUrl') {
+  private dropOverlayField(id: string, field: 'photoUrls' | 'audioUrl' | 'files') {
     const cur = this.overlay.get(id)
     if (!cur || !(field in cur)) return
     const { [field]: _dropped, ...rest } = cur

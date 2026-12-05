@@ -59,6 +59,28 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('ReportPreflight · the PDF with missing Mindestangaben', () => {
+  it('marks a refused photo separately from photos still waiting for upload', async () => {
+    render(<ReportPreflight incident={incident} reportMeta={{}} events={[]}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}}
+      attachments={[{ id: 'photo', url: 'blob:photo', at: incident.created_at }]} attachmentStatus={() => 'failed'} />)
+    await act(async () => {})
+    expect(document.querySelector('.report-att .jr-media-state.failed')?.textContent).toBe(appConfig.copy.journal.mediaFailed)
+  })
+
+  it('explains the PDF needs a connection and enables it on reconnect', async () => {
+    render(<ReportPreflight incident={incident} reportMeta={{}} events={[]}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} />)
+    try {
+      await act(async () => { window.dispatchEvent(new Event('offline')) })
+      const button = screen.getByRole<HTMLButtonElement>('button', { name: P.pdfOffline })
+      expect(button.disabled).toBe(true)
+      expect(button.textContent).toContain(P.pdfOfflineShort)
+    } finally {
+      await act(async () => { window.dispatchEvent(new Event('online')) })
+    }
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: P.pdfFull }).disabled).toBe(false)
+  })
+
   it('lists the open points as rows; tapping one closes the ask and jumps to the step without a PDF', async () => {
     render(
       <>

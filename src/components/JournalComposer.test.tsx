@@ -933,9 +933,7 @@ describe('JournalComposer · under StrictMode', () => {
   })
 })
 
-// Sweep 09.11.2026, UX.12: offline, a picked Beilage held the typed Eintrag back with it, and the
-// toast only said the upload needs a connection. Toast diet 17.11.2026 (call 3): the refusal is
-// ONE line at the attach row, not a toast over the open sheet.
+// Validated documents travel with the row offline. Invalid and abandoned picks stay visible.
 describe('JournalComposer · what did not attach is said at the attach row', () => {
   const pick = (...files: File[]) => {
     const input = document.querySelectorAll('input[type=file]')[1] as HTMLInputElement
@@ -945,29 +943,21 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
   // the toast store is module-wide: earlier tests' closes leave their own pills standing
   const toastsSaying = (t: string) => [...document.querySelectorAll('.toast')].filter((el) => el.textContent?.includes(t))
 
-  it('offline: offers «Ohne Beilage erfassen» beside the line, which files what was written', async () => {
+  it('files the text and document bytes together offline', async () => {
     vi.stubGlobal('navigator', { ...navigator, onLine: false })
-    const { Overlays } = await import('../lib/ui')
-    const uploadFile = vi.fn()
-    const { onSubmit } = setup({ uploadFile })
-    render(<Overlays />)
-    pick(new File(['x'], 'Plan.pdf', { type: 'application/pdf' }))
+    const { onSubmit } = setup()
+    const pdf = new File(['x'], 'Plan.pdf', { type: 'application/pdf' })
+    pick(pdf)
     await screen.findByText(/Plan\.pdf/)
     type('Lüfter gestellt')
     send()
-    expect(onSubmit).not.toHaveBeenCalled()
-    expect(warn()?.textContent).toContain(appConfig.copy.journal.attachOffline)
-    expect(toastsSaying(appConfig.copy.journal.attachOffline)).toHaveLength(0)
-
-    fireEvent.click(within(warn() as HTMLElement).getByRole('button', { name: appConfig.copy.journal.attachOfflineSkip }))
     expect(onSubmit).toHaveBeenCalledOnce()
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Lüfter gestellt', files: undefined })
-    expect(uploadFile).not.toHaveBeenCalled()
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Lüfter gestellt', files: [pdf] })
   })
 
   it('a refused pick is said inline, and the next pick clears it', async () => {
     const { Overlays } = await import('../lib/ui')
-    setup({ uploadFile: vi.fn() })
+    setup()
     render(<Overlays />)
     pick(new File(['x'], 'virus.exe', { type: 'application/x-msdownload' }))
     expect(warn()?.textContent).toContain(appConfig.copy.journal.attachUnsupported)
@@ -980,7 +970,7 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
   it('closing with several staged files says it ONCE, naming them all', async () => {
     const { Overlays } = await import('../lib/ui')
     render(<Overlays />)
-    const { unmount } = render(<JournalComposer onSubmit={vi.fn()} onClose={vi.fn()} uploadFile={vi.fn()} />)
+    const { unmount } = render(<JournalComposer onSubmit={vi.fn()} onClose={vi.fn()} />)
     pick(new File(['x'], 'A.pdf', { type: 'application/pdf' }), new File(['y'], 'B.pdf', { type: 'application/pdf' }))
     await screen.findByText(/B\.pdf/)
     unmount()

@@ -355,6 +355,10 @@ beendet». The rules: [`presentation.md`](presentation.md).
 - Every attempt of one capture sends the same `upload_id` (the queue entry's `rev`, minted by
   the direct upload); the server returns the file it already stored for that id, so a retry
   after a lost response does not store a second copy.
+- Journal documents use the same IndexedDB media queue as photos. The local device can
+  download the queued file while offline. The journal records its server URL once upload succeeds.
+  New captures carry the journal account key. After a session refusal they wait for that
+  account to sign in again. A regular login can recover older captures without an owner.
 - An upload that landed leaves a stored **receipt** in the media queue (server URL, bytes
   dropped) until the Verlauf link it enriches is acknowledged; a reload replays it, and a row
   already carrying the URL is not patched twice (`mediaQueue` / `useMediaQueue` headers, audit

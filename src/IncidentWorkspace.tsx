@@ -901,8 +901,12 @@ function IncidentWorkspaceView({
   // follows once a minute (staging r3) — enough to notice the reopen, not a 403 every few seconds
   const slowFollow = asLink && (!running || linkRefused)
   // the outbox is per IDENTITY (RBAC S5): a link opened on the FU's own phone keeps its own
+  const userId = user?.id, linkKind = user?.link_kind
+  const outboxOwner = useMemo(() => userId ? {
+    key: `${userId}:${linkKind ?? 'login'}`, adoptsLegacy: !linkKind,
+  } : null, [userId, linkKind])
   const journal = useJournal({ incidentId: incidentMeta.id, readOnly: outboxReadOnly, legacy: init.timeline, slowFollow,
-    owner: user ? { key: `${user.id}:${user.link_kind ?? 'login'}`, adoptsLegacy: !user.link_kind } : null })
+    owner: outboxOwner })
   // pulled out by name: `journal` itself is a fresh object every render, so a callback that
   // depends on it either churns or (the bug this replaced) silently keeps a stale `rows`
   const { swapPhoto, overlaySession: overlayRow, appendPatch: patchRow } = journal
@@ -1716,7 +1720,7 @@ function IncidentWorkspaceView({
   const {
     media, flushRecordOutboxes, syncNow,
   } = useMediaOutbox({
-    swapPhoto, swapAttachmentMedia: applyAttachmentMedia, overlayRow, patchRow, incidentMeta, canWriteRecord, closedRefusedTotal,
+    owner: outboxOwner, swapPhoto, swapAttachmentMedia: applyAttachmentMedia, overlayRow, patchRow, incidentMeta, canWriteRecord, closedRefusedTotal,
     exportedClosedRefused, saveStatus, syncWorkspaceNow, journal, auditDelivery, sync, flushEvents,
   })
 
@@ -2425,6 +2429,10 @@ function IncidentWorkspaceView({
     building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
     focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef: stepLabel, commit, emit,
     log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef: composerOpenedAt, activePlanId,
+    queueFile: async (rowId, file, url, slot) => {
+      await media.enqueue(rowId, 'file', file, file.name, serverNowIso(), url, undefined, undefined, slot)
+      void media.flush()
+    },
     uploadPhotoForRow, uploadAudioForRow, setComposerOpen, setNoteOn, player, timeline, running, undoHist, journal,
   })
   // …and the Tafel's «Aufträge / Pendenzen» page, a view on those same Wiedervorlagen

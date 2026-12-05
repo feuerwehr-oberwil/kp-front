@@ -136,6 +136,7 @@ export function RapportSurface({
           building={effBuilding}
           captureUsage={captureUsage}
           attachments={attachments}
+          attachmentStatus={media.statusOf}
           onAddAttachments={canEditRapport ? addAttachments : undefined}
           onCaptionAttachment={canEditRapport ? captionAttachment : undefined}
           onRemoveAttachment={canEditRapport ? removeAttachment : undefined}

@@ -210,9 +210,6 @@ export function JournalLayer({
           quietTerms={notfallNames}
           incidentStartAt={incidentMeta.started_at}
           uploadAudio={(blob, filename) => uploadMedia(incidentMeta.id, blob, 'audio', filename)}
-          // generic Beilagen (PDF & Co.) ride the same endpoint under kind 'file' — the server
-          // hands those back as a download, never inline (backend/app/api/media.py)
-          uploadFile={(blob, filename) => uploadMedia(incidentMeta.id, blob, 'file', filename)}
         />
       )}
     </>
