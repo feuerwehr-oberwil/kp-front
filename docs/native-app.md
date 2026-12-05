@@ -25,6 +25,9 @@ sync before preparing a release.
   download the artifact. Each hosted runner uses its own temporary debug signing key.
   Use a stable signing key for in-place tablet updates.
 
+The tablet app uses PIN sign-in. Microsoft sign-in needs a native browser handoff
+and is planned for a later release.
+
 ## Offline and shared files
 
 Open the app online first and allow the deployment's service worker to finish caching.
@@ -52,6 +55,11 @@ no all-files permission. [Android shared documents](https://developer.android.co
   online, restart and confirm the session survives. Close the app, enable airplane mode,
   cold-launch it and open previously cached data. After plan sync ships, open a copied PDF
   from Files or Eigene Dateien while the app is closed and the tablet is offline.
+- [ ] **App Review** – wait until the app copies plan PDFs before the first submission.
+  A WebView alone risks rejection under guideline 4.2 (Minimum Functionality). Provide
+  a working demo account and PIN in App Review Notes. Tell the reviewer how to sign in,
+  cache a demo incident and copy a sample plan, then enable airplane mode, restart,
+  reopen the incident and read the copied PDF in Files → On My iPad → KP Front → Einsatzpläne.
 - [ ] **Owner, iPad** – enrol in the Apple Developer Program, register `ch.kpfront.app`,
   configure signing in Xcode and create the App Store Connect record. Increment the build
   number, archive for a physical device and upload. Complete the privacy disclosures and

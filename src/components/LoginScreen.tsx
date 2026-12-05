@@ -9,6 +9,7 @@ import { fillTemplate, initials, roleLabel } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import { isValidPin, PinPad } from './PinPad'
 import { Button } from './Button'
+import { isNativeApp } from '../lib/native/platform'
 import { cx } from '../lib/cx'
 import { cacheRoster, readCachedRoster, unsentAccounts, unsentLines, type UnsentAccount } from '../lib/unsentAccounts'
 import s from './LoginScreen.module.css'
@@ -99,10 +100,10 @@ function takeMicrosoftError(): MicrosoftError | null {
 }
 
 /** «Mit Microsoft anmelden» — a second door onto the same named accounts, drawn ONLY when the
- *  station set it up (`integrations.microsoftLoginConfigured`) and the device is online: it is a
+ *  browser is in use, the station set it up (`integrations.microsoftLoginConfigured`) and the device is online: it is a
  *  round trip to Microsoft, and offline it could only fail. The PIN tiles stay the way in. */
 function MicrosoftLogin({ error }: { error: MicrosoftError | null }) {
-  if (!getDeploymentConfig().integrations?.microsoftLoginConfigured || !navigator.onLine) return null
+  if (isNativeApp() || !getDeploymentConfig().integrations?.microsoftLoginConfigured || !navigator.onLine) return null
   const C = appConfig.copy.login
   return (
     <div className="login-ms">

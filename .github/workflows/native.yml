@@ -27,7 +27,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
-      - run: pnpm build
+        with:
+          packages: platform-tools platforms;android-36 build-tools;35.0.0
+      - run: pnpm exec vite build
       - run: npx cap sync android
       - run: ./gradlew assembleDebug
         working-directory: android
@@ -42,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/node-deps
-      - run: pnpm build
+      - run: pnpm exec vite build
       - run: npx cap sync ios
       - run: >-
           xcodebuild -project ios/App/App.xcodeproj -scheme App

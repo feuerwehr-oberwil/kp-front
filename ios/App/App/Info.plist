@@ -22,6 +22,12 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Mit der Kamera scannst du QR-Codes und machst Fotos.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Mit dem Mikrofon nimmst du Sprachnotizen auf.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Dein Standort wird auf der Karte angezeigt.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
