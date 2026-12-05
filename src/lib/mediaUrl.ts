@@ -15,6 +15,10 @@
 
 import { localThumb } from './imagePrep'
 
+/** Only file URLs minted by this device's mounted media queue may be downloaded offline.
+ * Synced rows always go through safeHref. The queue removes these on receipt or unmount. */
+export const localFileDownloads = new Set<string>()
+
 /** Media URLs this app serves itself — the only ones with a thumbnail to ask for. */
 const STORED = /^\/api\/media\/[0-9a-f-]+$/i
 

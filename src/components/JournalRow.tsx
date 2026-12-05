@@ -13,7 +13,7 @@ import { Button } from './Button'
 import { caretToEnd, openPhoto } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import { dueClock, fillTemplate, fmtDuration, formatTime } from '../lib/format'
-import { safeHref, thumbUrl } from '../lib/mediaUrl'
+import { localFileDownloads, safeHref, thumbUrl } from '../lib/mediaUrl'
 import { isHandWritten, isNachtrag, rowGlyph, rowPhotos, rowTarget, rowText, type ArtTone } from '../lib/verlauf'
 import { journalDisc } from '../lib/report'
 import type { OpenReminder } from '../lib/reminders'
@@ -394,11 +394,13 @@ export const JournalRow = memo(function JournalRow({
           // synced data another device wrote, so a poisoned record must not put
           // javascript:/data: behind a chip (lib/mediaUrl). Rejected → the chip stays,
           // link-less: the NAME is information, the dead link is not.
-          const href = safeHref(f.url)
+          const serverUrl = safeHref(f.url)
+          const href = localFileDownloads.has(f.url) ? f.url : serverUrl
+            ? `${serverUrl}${serverUrl.includes('?') ? '&' : '?'}name=${encodeURIComponent(f.name)}` : undefined
           return (
             <a
               key={f.url} className="jr-file" download={href ? f.name : undefined}
-              href={href ? `${href}${href.includes('?') ? '&' : '?'}name=${encodeURIComponent(f.name)}` : undefined}
+              href={href}
               title={C.attachOpen} aria-label={`${C.attachOpen}: ${f.name}`}
               onClick={(ev) => ev.stopPropagation()}
             >

@@ -361,6 +361,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     attachmentsJournalAt: 'Log {t}',
     geojsonExport: 'Download map (GeoJSON)',
     geojsonStand: 'State of this device – including changes not yet sent',
+    pdfOfflineShort: 'PDF needs internet',
+    pdfOffline: 'The report PDF needs an internet connection. You can edit the report offline.',
   },
   printRelay: {
     send: 'Print',

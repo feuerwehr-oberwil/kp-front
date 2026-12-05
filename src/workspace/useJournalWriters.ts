@@ -63,6 +63,7 @@ export interface UseJournalWritersInputs {
   activePlanId: string
   /** queue picture `slot` of a row's list for upload (useRowMediaUpload) */
   uploadPhotoForRow: (rowId: string, localUrl: string, slot: number) => Promise<void>
+  queueFile: (rowId: string, file: File, url: string, slot: number) => Promise<void>
   uploadAudioForRow: (rowId: string, localUrl: string) => Promise<void>
   setComposerOpen: Dispatch<SetStateAction<boolean>>
   setNoteOn: Dispatch<SetStateAction<{ id: string; text: string } | null>>
@@ -77,7 +78,7 @@ export function useJournalWriters({
   building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
   focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef, commit, emit,
   log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef, activePlanId,
-  uploadPhotoForRow, uploadAudioForRow, setComposerOpen, setNoteOn, player, timeline, running,
+  uploadPhotoForRow, uploadAudioForRow, queueFile, setComposerOpen, setNoteOn, player, timeline, running,
   undoHist, journal,
 }: UseJournalWritersInputs) {
   // navigate from a Verlauf row back to wherever the event happened, then close
@@ -203,6 +204,7 @@ export function useJournalWriters({
           dueAt: d.dueAt,
         }
         : undefined
+    const files = d.files?.map(file => ({ file, url: URL.createObjectURL(file) }))
     pushEvent({
       // «Wer» and «Art» are composed INTO the text (lib/journalEntry): `text` is the record —
       // Verlauf, Rapport and the hash chain all read this one string, and a row whose meaning
@@ -212,9 +214,7 @@ export function useJournalWriters({
       audioUrl: d.audioUrl, photoUrls: photoUrls.length ? photoUrls : undefined, audioMeta: d.audioMeta,
       // where each picture was taken (EXIF, read at the pick — lib/photoGeo); absent when none knows
       photoGeo: photoGeo,
-      // …already SERVER urls (a generic Beilage is uploaded during save, never queued), so
-      // nothing here has to be swapped later the way a photo's blob: URL is
-      files: d.files,
+      files: files?.map(({ file, url }) => ({ name: file.name, url })),
       // an imported memo lands at its confirmed recording start; everything else at composer-open
       at: (imported ? d.audioMeta?.startedAt : undefined) ?? photoAt ?? composerOpenedAtRef.current ?? undefined,
       surface: onPlan ? 'plan' : 'map', planId: onPlan ? activePlanId : undefined,
@@ -240,6 +240,7 @@ export function useJournalWriters({
     }
     // one queued upload per picture, with its place in the row; each swaps ITS OWN blob: URL for
     // the server URL when it lands
+    files?.forEach(({ file, url }, slot) => { void queueFile(rowId, file, url, slot) })
     photoUrls.forEach((url, slot) => { void uploadPhotoForRow(rowId, url, slot) })
     // an imported memo's audioUrl is already the server URL (uploaded during save) — only a
     // session blob: URL (in-app recording) still needs the upload/queue path

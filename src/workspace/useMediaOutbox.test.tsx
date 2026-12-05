@@ -53,7 +53,7 @@ vi.mock('../lib/api', async (importOriginal) => {
   }
 })
 vi.mock('../lib/incidents', () => ({ uploadMedia: upload }))
-vi.mock('../lib/mediaUrl', () => ({ forgetLocalThumb: vi.fn(), mintLocalThumb: async () => {} }))
+vi.mock('../lib/mediaUrl', async (load) => ({ ...await load<typeof import('../lib/mediaUrl')>(), forgetLocalThumb: vi.fn(), mintLocalThumb: async () => {} }))
 
 import { JournalStore } from '../lib/journalStore'
 import { createSaveStatus } from '../lib/saveStatus'
@@ -101,7 +101,7 @@ function useWorkspace(store: JournalStore, watched: ReturnType<typeof watch>, wo
     patchRow: (id, fields) => store.appendPatch(id, fields),
     incidentMeta: { id: INC }, canWriteRecord: true, closedRefusedTotal: 0, exportedClosedRefused: 0,
     saveStatus, syncWorkspaceNow: async () => {},
-    journal: { rows, getStatus: () => store.syncStatus, rowShown: (id) => store.rowShown(id), retry: () => store.retry(), flush: () => store.flush() },
+    journal: { swapFile: store.swapFile.bind(store), rows, getStatus: () => store.syncStatus, rowShown: (id) => store.rowShown(id), retry: () => store.retry(), flush: () => store.flush() },
     auditDelivery: { retry: async () => {}, getStatus: () => 'synced' },
     sync: workspace, flushEvents: async () => {},
   })

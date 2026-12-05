@@ -149,15 +149,27 @@ describe('mediaQueue', () => {
     expect(await listMediaQueue(INC)).toEqual([])
   })
 
-  it('keeps an item pending on a network failure without burning an attempt', async () => {
+  it.each([0, 401])('keeps an item pending on status %i without burning an attempt', async (status) => {
     await enqueueMedia(INC, 'e1', 'photo', blob(), 'p', '2026-07-01T10:00:00Z')
-    const upload: MediaUploader = vi.fn(async () => { throw new ApiError(0, 'Netzwerkfehler') })
+    const upload: MediaUploader = vi.fn(async () => { throw new ApiError(status, 'Unavailable') })
 
     const out = await flushMediaQueue(INC, upload)
 
     expect(out.uploaded).toHaveLength(0)
     const q = await listMediaQueue(INC)
     expect(q[0]).toMatchObject({ status: 'pending', attempts: 0 })
+  })
+
+  it('keeps documents queued for the account that filed them after a session refusal', async () => {
+    const owner = { key: 'first:login', adoptsLegacy: true }
+    const other = { key: 'second:login', adoptsLegacy: true }
+    await enqueueMedia(INC, 'row', 'file', blob(), 'plan.pdf', '', 'blob:plan', undefined, undefined, 0, owner.key)
+    const upload = vi.fn(async () => ({ url: '/api/media/plan' }))
+    expect(await listMediaQueue(INC, other)).toEqual([])
+    await flushMediaQueue(INC, upload, { owner: other })
+    expect(upload).not.toHaveBeenCalled()
+    await flushMediaQueue(INC, upload, { owner })
+    expect(upload).toHaveBeenCalledOnce()
   })
 
   it('offline navigator keeps items pending even if the uploader throws a non-network error', async () => {
