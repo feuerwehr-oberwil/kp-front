@@ -133,7 +133,7 @@ interface Props {
  * overlays (zones / circles). Pure MapLibre source/layer config driven by `layers`.
  */
 export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Props) {
-  const online = useOnline()
+  const online = useOnline() && navigator.onLine !== false
   const baseLayers = layers.filter((l) => l.base)
   const fallback = !online && baseLayers.some(b => isVisible(b.id) && b.tiles?.some(t => !bulkFetchAllowed(t)))
   const night = useNightTheme()
@@ -158,7 +158,6 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
       {baseLayers.map((b) => {
         const hasNight = !!b.nightTiles // a purpose-built dark raster beats dimming
         const visible = fallback ? b.id === 'base-carto' : isVisible(b.id)
-        const maxzoom = online ? b.maxzoom : Math.min(b.maxzoom ?? OFFLINE_RASTER_MAX_ZOOM, OFFLINE_RASTER_MAX_ZOOM)
         // a base WITH a dark variant renders BOTH rasters as STABLE sources and just toggles
         // their visibility on theme change — NEVER remounting the base source. Re-keying it
         // (the old approach) made react-map-gl re-add the base layer ON TOP of the drawings,
@@ -168,15 +167,24 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
         // pinned below the drawings via a styledata re-order (keepBaseBelowDrawings).
         const dim = night && !b.dark && !hasNight && b.icon !== 'sat' // dim only when there's no dark swap
         return (
-          <Fragment key={`${b.id}-${maxzoom}`}>
-            <Source id={`s-${b.id}`} type="raster" tiles={b.tiles} tileSize={256} maxzoom={maxzoom} attribution={b.attribution}>
-              <Layer id={`l-${b.id}`} type="raster" layout={vis(visible && !(night && hasNight))} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...(dim ? NIGHT_BASE_PAINT : {}), ...(b.dark ? DARK_BASE_PAINT : {}) }} />
-            </Source>
-            {hasNight && (
-              <Source id={`s-${b.id}-night`} type="raster" tiles={b.nightTiles} tileSize={256} maxzoom={maxzoom} attribution={b.attribution}>
-                <Layer id={`l-${b.id}-night`} type="raster" layout={vis(visible && night)} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...DARK_BASE_PAINT }} />
-              </Source>
-            )}
+          <Fragment key={b.id}>
+            {/* MapLibre fixes maxzoom at source creation. Keep both sources stable so a
+                disconnect during a tile load cannot retain the online zoom ceiling. */}
+            {[false, true].map(offline => {
+              const id = b.id + (offline ? '-offline' : '')
+              const selected = visible && offline === !online
+              const maxzoom = offline ? Math.min(b.maxzoom ?? OFFLINE_RASTER_MAX_ZOOM, OFFLINE_RASTER_MAX_ZOOM) : b.maxzoom
+              return <Fragment key={id}>
+                <Source id={`s-${id}`} type="raster" tiles={b.tiles} tileSize={256} maxzoom={maxzoom} attribution={b.attribution}>
+                  <Layer id={`l-${id}`} type="raster" layout={vis(selected && !(night && hasNight))} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...(dim ? NIGHT_BASE_PAINT : {}), ...(b.dark ? DARK_BASE_PAINT : {}) }} />
+                </Source>
+                {hasNight && (
+                  <Source id={`s-${id}-night`} type="raster" tiles={b.nightTiles} tileSize={256} maxzoom={maxzoom} attribution={b.attribution}>
+                    <Layer id={`l-${id}-night`} type="raster" layout={vis(selected && night)} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...DARK_BASE_PAINT }} />
+                  </Source>
+                )}
+              </Fragment>
+            })}
             {/* the names over an unlabelled raster, day and night alike (lib/basemapLabels). Same
                 stable-source rule as above; the `l-base…` ids keep them in keepBaseBelowDrawings. */}
             {b.labels && (
