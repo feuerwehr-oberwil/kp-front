@@ -560,14 +560,14 @@ describe('AtemschutzAlarmHost · the contact deadline under a Notfall writes its
 describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf', () => {
   const iso = (ms: number) => new Date(ms).toISOString()
   const row = (id: string): TimelineEvent => ({ id, t: '', at: iso(T0), icon: 'warn', text: '', kind: 'team', subjectId: 't1' })
-  type Show = { log?: 'write' | 'held' }
+  type Show = { log?: 'write' | 'held'; intervalMin?: number }
   const setup = (first: Trupp, journal: TimelineEvent[], opts: Show = {}) => {
     const logAlarm = vi.fn()
     const logAlarmCleared = vi.fn()
-    const el = (t: Trupp, rows: TimelineEvent[], { log = 'write' }: Show) => (
+    const el = (t: Trupp, rows: TimelineEvent[], { log = 'write', intervalMin = 5 }: Show) => (
       <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={log === 'write' ? logAlarm : undefined}
         logAlarmCleared={log === 'write' ? logAlarmCleared : undefined} logHeld={log === 'held'} journal={rows}
-        intervalMin={5} graceSec={60} onState={() => {}} />
+        intervalMin={intervalMin} graceSec={60} onState={() => {}} />
     )
     const r = render(el(first, journal, opts))
     act(() => { vi.advanceTimersByTime(1000) })
@@ -676,6 +676,21 @@ describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf',
     show(trupp({ notfallAt }), [row(`azal-t1-${iso(T0)}`)], { log: 'held' }) // another device's plain row
     show(trupp({ notfallAt }), [row(`azal-t1-${iso(T0)}`)])
     expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0), true]])
+  })
+
+  // Sol r3 S2: another device's opening row arrives on the tick this device crosses itself — the
+  // line is this session's own then, and it still stops a Notfall line of the same turnus
+  it('a line this device opens on the tick it takes it over is its own', () => {
+    const open = { ...row(`azal-t1-${iso(T0)}`), at: iso(T0 + 6 * 60_000) }
+    const { logAlarm, show } = setup(trupp(), [])
+    act(() => { vi.advanceTimersByTime(6 * 60_000 - 2000) }) // a second before the deadline
+    show(trupp(), [open]) // the row arrives, and the next tick reaches the deadline here too
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0)]])
+    const notfallAt = iso(Date.now())
+    show(trupp({ notfallAt }), [open], { intervalMin: 10 }) // a longer interval under the Notfall…
+    act(() => { vi.advanceTimersByTime(5 * 60_000) }) // …and its later deadline passes, same turnus
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0)]])
   })
 })
 

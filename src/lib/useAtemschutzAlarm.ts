@@ -155,7 +155,8 @@ export function useAtemschutzAlarm({
    *  is still on its way into `journal` */
   const endedLines = useRef<Set<string>>(new Set())
   /** the lines (by opening row id) this session took over from the record — let go without a row
-   *  once another device's end row for them arrives */
+   *  once another device's end row for them arrives. A line the session then writes itself is its
+   *  own again (`openedHere`). */
   const adopted = useRef<Set<string>>(new Set())
   /** the turnus of an alarm a setting ended while the writer was held — the deferred end still names
    *  the setting, whatever report came after it */
@@ -338,6 +339,8 @@ export function useAtemschutzAlarm({
         if (logAlarm || !logHeld) {
           owedFor.current.delete(t.id)
           alarmedFor.current.set(t.id, turnus)
+          // …this session opens it, even when the record brought the same row this tick (Sol r3 S2)
+          adopted.current.delete(alarmRowId('open', t.id, turnus, false))
           logAlarm?.(t.id, 'ueberfaellig', turnus) // crossed into overdue → record once PER TURNUS
         } else owedFor.current.set(t.id, turnus)
       }
@@ -368,6 +371,7 @@ export function useAtemschutzAlarm({
         if (logAlarm) {
           nfOwed.current.delete(t.id)
           nfOpen.current.set(t.id, { turnus, since })
+          adopted.current.delete(alarmRowId('open', t.id, turnus, true))
           logAlarm(t.id, 'ueberfaellig', turnus, true)
         } else if (logHeld) nfOwed.current.set(t.id, turnus)
       }
