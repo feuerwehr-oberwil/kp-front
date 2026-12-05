@@ -8,7 +8,7 @@ import { useNativeMapWarmup } from './lib/nativeMapWarmup'
 import { isOvPath, leaveAppEntries, navigateTo, OV_BASE, ovHref, showsObjectVisits, useOvRoute } from './objectVisits/route'
 import { isKartePath, KARTE_BASE, useKarteRoute } from './lib/karte/route'
 import { appScreen, bootPlan } from './lib/karte/home'
-import { flushCreates, localIncident } from './lib/api/localIncidents'
+import { localIncident } from './lib/api/localIncidents'
 import { startOutboxRunner } from './objectVisits/outbox'
 import { fillTemplate } from './lib/format'
 import { Overlays, toast, confirmDialog } from './lib/ui'
@@ -142,11 +142,6 @@ function IncidentApp() {
   // own — at every start and every reconnect, whether or not anybody opens that visit again.
   // Never for a link session (the routes 403 for it); a device with no visits costs one IDB read.
   // Only THIS account's pending sends: on a shared tablet a colleague's draft waits for them.
-  useEffect(() => {
-    const sync = () => { void flushCreates() }
-    window.addEventListener('online', sync)
-    return () => window.removeEventListener('online', sync)
-  }, [])
   const runnerUser = user?.id ?? null
   useEffect(() => (linkScoped || !runnerUser ? undefined : startOutboxRunner(undefined, { user: runnerUser })), [linkScoped, runnerUser])
 

@@ -23,7 +23,9 @@ export function subscribeCreates(cb: () => void) {
 /** Restore only the signed-in editor's outstanding creates. */
 export function setCreateOwner(next: string | null) {
   if (next === owner) return
+  if (owner) window.removeEventListener('online', flushCreates)
   owner = next
+  if (next) window.addEventListener('online', flushCreates)
   receipts = []
   errors.clear()
   changed()
