@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isOnline, onReachable } from './connectivity'
 
 /** The service worker's cache of photo-page renditions (public/sw-media-cache.js): owner-scoped
  *  like `incident-media`, bounded, purged on the same explicit denial – and apart from it, so the
@@ -26,9 +27,10 @@ const ready = async (url: string): Promise<boolean> => {
  * 200 without storing while its auth handshake is open or when a cache write fails. So each URL
  * is matched; a missing one is fetched through the worker, then the whole set is matched again
  * (a write may push out a page found there earlier), and one still missing after that gets
- * another round after a pause. A round also runs when the pages change,
- * on every `again` change (the caller's board: «the next board change»), on `online` and on
- * `controllerchange` (a worker that took over late). Only the newest `TAFEL_PAGE_MAX` distinct
+ * another round after a pause – so does a fetch that failed while the device counts as online.
+ * A round also runs when the pages change, on every `again` change (the caller's board: «the next
+ * board change»), on `online`, on the server answering again (lib/connectivity · onReachable) and
+ * on `controllerchange` (a worker that took over late). Only the newest `TAFEL_PAGE_MAX` distinct
  * renditions (`urls` oldest first; a picture on two pages counts where it was used last) – the
  * cache holds no more.
  *
@@ -45,6 +47,7 @@ export function useTafelPhotoCache(urls: readonly string[], on: boolean, again?:
     void (async () => {
       const list = key.split('\n')
       let fetched = false
+      let missing = false
       for (const url of list) {
         if (!live) return
         try {
@@ -52,12 +55,13 @@ export function useTafelPhotoCache(urls: readonly string[], on: boolean, again?:
           await fetch(url, { credentials: 'same-origin' })
           fetched = true
         } catch {
-          // offline, or no cache here: `online` / the next board change asks again
+          // offline: `online` / the server answering again / the next board change asks again –
+          // but a fetch that failed while the device counts as online is asked again after a pause
+          if (isOnline()) missing = true
         }
       }
       // answered is not stored: only the cache says a page is ready – and asked after ALL the
       // writes, since a write may have pushed out a page this round found there earlier
-      let missing = false
       try {
         for (const url of list) if (fetched && live && !(await ready(url))) missing = true
       } catch {
@@ -73,8 +77,11 @@ export function useTafelPhotoCache(urls: readonly string[], on: boolean, again?:
     if (!on) return
     const next = () => setRound((r) => r + 1)
     window.addEventListener('online', next)
+    // the server answering again after this device failed to reach it, with no `online` event
+    const offReach = onReachable(next)
     navigator.serviceWorker?.addEventListener('controllerchange', next)
     return () => {
+      offReach()
       window.removeEventListener('online', next)
       navigator.serviceWorker?.removeEventListener('controllerchange', next)
     }

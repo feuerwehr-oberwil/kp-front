@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { TAFEL_PAGE_CACHE, TAFEL_PAGE_MAX, useTafelPhotoCache } from './useTafelPhotoCache'
+import { noteAnswered, noteUnreached, resetConnectivityForTests } from './connectivity'
 
 const URL1 = '/api/media/m1/page'
 
@@ -20,7 +21,7 @@ function fakeCaches() {
 const flush = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve() })
 
 beforeEach(() => { vi.useFakeTimers() })
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); resetConnectivityForTests() })
 
 describe('a photo page’s rendition is kept ready offline', () => {
   it('a missing page is fetched through the worker, and the CACHE decides that it is ready', async () => {
@@ -110,6 +111,32 @@ describe('a photo page’s rendition is kept ready offline', () => {
     await act(async () => { window.dispatchEvent(new Event('online')) })
     await flush()
     expect(fetch).toHaveBeenCalledTimes(2)
+    expect(c.stored.has(URL1)).toBe(true)
+  })
+
+  it('a fetch that failed while the device counts as online is asked again after a pause', async () => {
+    const c = fakeCaches()
+    const fetch = vi.fn(async (url: string): Promise<Response> => { throw new TypeError(`unreachable ${url}`) })
+    vi.stubGlobal('fetch', fetch)
+    renderHook(() => useTafelPhotoCache([URL1], true))
+    await flush()
+    fetch.mockImplementation(async (url: string) => { c.stored.add(url); return new Response('') })
+    await act(async () => { vi.advanceTimersByTime(30_000) })
+    await flush()
+    expect(c.stored.has(URL1)).toBe(true)
+  })
+
+  it('the server answering again – no `online` event – asks again at once', async () => {
+    resetConnectivityForTests(false)
+    const c = fakeCaches()
+    const fetch = vi.fn(async (url: string): Promise<Response> => { throw new TypeError(`offline ${url}`) })
+    vi.stubGlobal('fetch', fetch)
+    renderHook(() => useTafelPhotoCache([URL1], true))
+    await flush()
+    fetch.mockImplementation(async (url: string) => { c.stored.add(url); return new Response('') })
+    noteUnreached()
+    await act(async () => { noteAnswered() }) // another request got through (api · rawFetch)
+    await flush()
     expect(c.stored.has(URL1)).toBe(true)
   })
 

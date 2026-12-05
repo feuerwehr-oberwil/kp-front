@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'reac
 import { appConfig } from '../config/appConfig'
 import { TAFEL_ID, findForms, pageTitles, type BoardFormData, type FormAnno } from './boardForm'
 import { isTemplatePage } from './boardTemplate'
+import { isOnline, onReachable, subscribeOnline } from './connectivity'
 import { jsonEqual } from './jsonEqual'
 import { rowPhotos } from './verlauf'
 import type { BoardAnno, BoardDoc, PlanDocument, TafelPhotoRef, TimelineEvent } from '../types'
@@ -185,35 +186,47 @@ export function uploadedPhotos(rows: readonly TimelineEvent[]): { row: string; m
 /** the pauses before each new try of a rendition load that failed online */
 export const PHOTO_RETRY_MS = [2_000, 5_000, 15_000] as const
 
+/** a photo page's load: its src, the tries it has had, how it failed for good, and its recoveries */
+type PhotoLoad = { src: string | null; n: number; failed: 'offline' | 'online' | null; round: number }
+
 /**
  * A photo page's rendition load and its retries (PhotoViewport). Online, a failed load is tried
  * again after a pause (`PHOTO_RETRY_MS`) – the rendition answers 503 while the server still renders
  * it – and only after the last try is it `broken`. Offline it is broken at once, until the network
- * comes back (the <img> was gone meanwhile, so that is a fresh load). `key` remounts the <img> for
- * each try, and for nothing else – a picture on screen stays when the network comes and goes; a
- * new src starts afresh. `onLoad`: the picture is there – an earlier failure is over.
+ * comes back (the <img> was gone meanwhile, so that is a fresh load). A picture broken ONLINE gets
+ * a fresh set of tries when the network or the server comes back (lib/connectivity · `online`,
+ * `onReachable`) – the page is never stuck on it. `key` remounts the <img> for each try and
+ * recovery, and for nothing else: a picture on screen stays when the network comes and goes; a new
+ * src starts afresh. `onLoad`: the picture is there – an earlier failure is over.
  */
 export function usePhotoLoad(src: string | null, online: boolean) {
-  // the src whose load failed for good, and whether that was offline
-  const [failed, setFailed] = useState<{ src: string; offline: boolean } | null>(null)
-  // the tries a src has had online, and the pause before the next one
-  const [tries, setTries] = useState<{ src: string; n: number } | null>(null)
+  const [state, setState] = useState<PhotoLoad>({ src, n: 0, failed: null, round: 0 })
+  const cur: PhotoLoad = state.src === src ? state : { src, n: 0, failed: null, round: state.round }
+  // the pause before the next try of a src
   const [waiting, setWaiting] = useState<{ src: string; n: number; pause: number } | null>(null)
-  const n = tries?.src === src ? tries.n : 0
   useEffect(() => {
     if (!waiting) return
-    const t = setTimeout(() => setTries({ src: waiting.src, n: waiting.n + 1 }), waiting.pause)
+    const t = setTimeout(() => setState((s) => (s.src === waiting.src && s.n === waiting.n ? { ...s, n: s.n + 1 } : s)), waiting.pause)
     return () => clearTimeout(t)
   }, [waiting])
-  const onError = useCallback(() => {
+  useEffect(() => {
+    const recover = () => {
+      if (isOnline()) setState((s) => (s.failed === 'online' ? { ...s, n: 0, failed: null, round: s.round + 1 } : s))
+    }
+    const offReach = onReachable(recover)
+    const offOnline = subscribeOnline(recover)
+    return () => { offReach(); offOnline() }
+  }, [])
+  const onError = () => {
     if (!src) return
-    const pause = online && n < PHOTO_RETRY_MS.length ? PHOTO_RETRY_MS[n] : null
-    if (pause === null) setFailed({ src, offline: !online })
-    else setWaiting({ src, n, pause })
-  }, [src, online, n])
-  const onLoad = useCallback(() => setFailed(null), [])
-  const broken = !!src && failed?.src === src && !(failed.offline && online)
-  return { key: `${src}|${n}`, broken, offline: broken && failed?.offline === true, onError, onLoad }
+    const pause = online && cur.n < PHOTO_RETRY_MS.length ? PHOTO_RETRY_MS[cur.n] : null
+    if (pause === null) { setState({ ...cur, failed: online ? 'online' : 'offline' }); return }
+    setState(cur)
+    setWaiting({ src, n: cur.n, pause })
+  }
+  const onLoad = () => setState((s) => (s.src === src && s.failed ? { ...s, failed: null } : s))
+  const broken = !!src && (cur.failed === 'online' || (cur.failed === 'offline' && !online))
+  return { key: `${src}|${cur.n}|${cur.round}`, broken, offline: broken && cur.failed === 'offline', onError, onLoad }
 }
 
 /** `board` without the sheets of REMOVED photo pages (`live`: the live pages' sheets,

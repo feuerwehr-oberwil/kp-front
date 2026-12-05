@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { resetConnectivityForTests } from '../lib/connectivity'
+import { noteAnswered, noteUnreached, resetConnectivityForTests } from '../lib/connectivity'
 import { PhotoViewport } from './PhotoViewport'
 
 afterEach(() => { cleanup(); resetConnectivityForTests() })
@@ -74,6 +74,33 @@ describe('a Tafel photo page’s picture', () => {
       fireEvent.load(again)
       expect(onAspect).toHaveBeenCalledWith(0.5)
       expect(state()).toBeNull()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('failed for good online, it gets fresh tries when the network or the server comes back', () => {
+    vi.useFakeTimers()
+    try {
+      const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
+      for (const pause of [2_000, 5_000, 15_000]) {
+        fireEvent.error(container.querySelector('img')!)
+        act(() => { vi.advanceTimersByTime(pause) })
+      }
+      fireEvent.error(container.querySelector('img')!)
+      expect(state()).toBe('Foto konnte nicht geladen werden')
+      act(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')) })
+      expect(container.querySelector('img')?.getAttribute('src')).toBe(SRC)
+      fireEvent.error(container.querySelector('img')!)
+      act(() => { vi.advanceTimersByTime(2_000) })
+      expect(container.querySelector('img')).toBeTruthy() // a fresh set of tries, not the last one
+      for (const pause of [5_000, 15_000]) {
+        fireEvent.error(container.querySelector('img')!)
+        act(() => { vi.advanceTimersByTime(pause) })
+      }
+      fireEvent.error(container.querySelector('img')!)
+      expect(container.querySelector('img')).toBeNull()
+      noteUnreached()
+      act(() => { noteAnswered() }) // the server answers another request again
+      expect(container.querySelector('img')?.getAttribute('src')).toBe(SRC)
     } finally { vi.useRealTimers() }
   })
 

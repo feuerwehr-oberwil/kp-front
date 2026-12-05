@@ -239,7 +239,8 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
 - **Offline.** Editor and EL devices fetch every live page's rendition into the worker's
   `tafel-pages` cache as soon as the page arrives (`useTafelPhotoCache`); readiness is what the
   cache's `match` says, never a fetch's answer. The cache keeps 40: past that, only the newest 40
-  pages are warmed, so no round evicts a page the last one warmed. A viewer's media is network-only: offline, a
+  pages are warmed, so no round evicts a page the last one warmed. A page still missing is asked
+  again after a pause, on `online` and when the server answers again (`lib/connectivity`). A viewer's media is network-only: offline, a
   picture it never fetched says «Foto nicht offline verfügbar» and loads again when the network
   returns.
 - **On the board** a photo page has the full tool rail and Messen, but no Kartenverknüpfung, no
@@ -247,8 +248,8 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   until the picture shows – again after each return to the page, and a tool armed by key too: ink
   drawn on the placeholder sheet would land elsewhere on the photo. The strip (going to a page,
   «+ Seite», «Seite entfernen») works meanwhile. An online load that fails is tried again three
-  times (the server may still be rendering it); a picture on screen stays when the network comes
-  and goes. A photo page is never a template page: a station page with the same ids («kp-foto» /
+  times (the server may still be rendering it), and once more when the network or the server
+  comes back; a picture on screen stays when the network comes and goes. A photo page is never a template page: a station page with the same ids («kp-foto» /
   «foto») is still offered and added as its own.
 - **Removing.** «Seite entfernen» stands at the end of the strip while a photo page is open (it
   has no header). It is a tombstone like any page; the ink stays on its sheet, so ↶ brings the
