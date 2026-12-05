@@ -30,10 +30,10 @@ from ..incident_archive import keep_report_safely
 from ..incident_service import get_incident_or_404
 from ..models import DiveraEmergency, Media, PlanRevision, ReferenceDataset
 from ..report import ReportPayload, TafelPrintPayload, compose_report_pdf, compose_tafel_pdf
-from ..report.schema import MAX_PHOTO_PAGES, PlanPageIn
+from ..report.schema import MAX_PHOTO_PAGES, PlanPhotoIn
 from ..schichtplan_pdf import compose_schichtplan_pdf
 from ..zeitplan_pdf import ZeitplanPayload, compose_zeitplan_pdf
-from .media import ensure_page_rendition
+from .media import ensure_page_rendition, page_key
 
 router = APIRouter(tags=["report"])
 
@@ -143,10 +143,10 @@ def _out_of_scope() -> HTTPException:
     return HTTPException(status_code=403, detail=OUT_OF_SCOPE_DETAIL)
 
 
-def _photo_page_url(pp: PlanPageIn) -> str | None:
+def _photo_page_url(photo: PlanPhotoIn | None) -> str | None:
     """The media URL a Tafel photo page names, in the form `_MEDIA_URL` parses – so its id goes
     through the same one parser as every other picture. None for a plan page or a pending picture."""
-    return f"/api/media/{pp.photo.media}" if pp.photo and pp.photo.media else None
+    return f"/api/media/{photo.media}" if photo and photo.media else None
 
 
 def _media_urls(data: ReportPayload) -> list[str]:
@@ -157,7 +157,7 @@ def _media_urls(data: ReportPayload) -> list[str]:
     for row in data.journal:
         urls.extend(row.photoUrls or ([row.photoUrl] if row.photoUrl else []))
     urls.extend(att.url for att in data.attachments if att.url)
-    urls.extend(url for pp in data.planPages if (url := _photo_page_url(pp)))
+    urls.extend(url for pp in data.planPages if (url := _photo_page_url(pp.photo)))
     return urls
 
 
@@ -310,26 +310,45 @@ async def resolve_report_assets(
     return plan_pdfs
 
 
+async def _page_rendition(db: AsyncSession, media_id: uuid.UUID, existing_only: bool) -> bytes | None:
+    """One photo's page rendition, or None when it is gone, not a photo, or – with
+    `existing_only` – not rendered yet. Raises `ensure_page_rendition`'s HTTPException (404 / 503)."""
+    media = (await db.execute(select(Media).where(Media.id == media_id))).scalar_one_or_none()
+    if media is None or media.kind != "photo" or not storage.exists(media.storage_key):
+        return None
+    if existing_only and not storage.exists(page_key(media.storage_key)):
+        return None
+    try:
+        return await storage.aget_bytes(await ensure_page_rendition(db, media))
+    except OSError:
+        return None
+
+
 async def resolve_photo_pages(db: AsyncSession, data: ReportPayload) -> dict[str, bytes]:
     """The page renditions of the Tafel photo pages the Rapport prints (the first
     `MAX_PHOTO_PAGES`), keyed by the payload's `photo.media`. Rendered on first use like the
     thumbnail, never the original (api/media · ensure_page_rendition). A picture that is gone, not
     a photo or cannot be rendered is left out – its page prints the «Seite fehlt» line. Call it
-    after `resolve_report_assets`, whose scope check covers these ids too (`_media_urls`)."""
+    after `resolve_report_assets`, whose scope check covers these ids too (`_media_urls`).
+
+    ⚠️ A page whose picture is left out loses its `photo.media` in `data`, so the payload says
+    what was printed: the Einsatz-Ablage fingerprints it (incident_archive · fingerprint), and a
+    reprint that DOES get the picture must not be taken for the placeholder copy it keeps.
+    After the first render that does not finish in time, only renditions that already exist are
+    taken – a stalled gate costs one wait, not one per page."""
     pages: dict[str, bytes] = {}
-    for pp in [pp for pp in data.planPages if pp.photo is not None][:MAX_PHOTO_PAGES]:
-        m = _MEDIA_URL.match(_photo_page_url(pp) or "")
+    stalled = False
+    for photo in [pp.photo for pp in data.planPages if pp.photo is not None][:MAX_PHOTO_PAGES]:
+        m = _MEDIA_URL.match(_photo_page_url(photo) or "")
         # the group IS `photo.media` (the pattern is anchored), so the composer looks it up by that
-        if m is None or m.group(1) in pages:
-            continue
-        media = (await db.execute(select(Media).where(Media.id == uuid.UUID(m.group(1))))).scalar_one_or_none()
-        if media is None or media.kind != "photo" or not storage.exists(media.storage_key):
-            continue
-        try:
-            key = await ensure_page_rendition(db, media)
-            pages[m.group(1)] = await storage.aget_bytes(key)
-        except (HTTPException, OSError):
-            continue
+        if m is not None and m.group(1) not in pages:
+            try:
+                if (rendition := await _page_rendition(db, uuid.UUID(m.group(1)), stalled)) is not None:
+                    pages[m.group(1)] = rendition
+            except HTTPException as e:
+                stalled = stalled or e.status_code == 503
+        if m is None or m.group(1) not in pages:
+            photo.media = None
     return pages
 
 

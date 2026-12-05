@@ -5,8 +5,11 @@ the sheet's ink on top – bounded, at most MAX_PHOTO_PAGES of them, and never i
 or missing picture prints the «Seite fehlt» line. A payload without one prints as before (the
 byte-equality proof is in the PR, out/photo-a)."""
 
+import asyncio
 import io
 import json
+import threading
+import uuid
 
 import pypdfium2 as pdfium
 import pytest
@@ -14,6 +17,9 @@ from PIL import Image
 
 import app.storage as storage_mod
 from app import kroki
+from app.api import media as media_mod
+from app.api.report import resolve_photo_pages
+from app.models import Incident, Media
 from app.report import ReportPayload, compose_report_pdf
 from app.report.schema import MAX_PHOTO_PAGES
 
@@ -97,7 +103,7 @@ def test_more_than_the_maximum_prints_the_maximum_and_one_line(monkeypatch):
     text = _text(pdf)
     assert f"Tafel · Foto {MAX_PHOTO_PAGES}" in text
     assert "5 weitere Foto-Seiten nicht gedruckt (max. 20)." in text
-    assert f"Tafel · Foto {MAX_PHOTO_PAGES + 2}" not in text
+    assert f"Tafel · Foto {MAX_PHOTO_PAGES + 1}" not in text  # the line is no page of its own
 
 
 def test_a_pending_or_missing_picture_prints_the_placeholder():
@@ -128,3 +134,67 @@ async def test_another_einsatz_picture_is_refused_under_a_scope(client, editor, 
     await _login(client, viewer)
     r = await client.post(f"/api/incidents/{inc}/report/pdf", data={"payload": json.dumps(payload)})
     assert r.status_code == 403, r.text
+
+
+def test_a_long_caption_keeps_the_picture_on_its_sheet():
+    def pages(caption: str, w: int, h: int) -> int:
+        page = {"label": "Tafel · Foto", "caption": caption, "photo": {"media": "m"}, "annos": [RED_LINE]}
+        return len(pdfium.PdfDocument(compose_report_pdf(_payload(page), {}, {}, {"m": _jpeg(w, h)})))
+
+    long = "Brand Mehrfamilienhaus Hauptstrasse 4, Treppenhaus Ost, Fluchtplan 2. OG · Erstellt 03:14 " * 4
+    for w, h in ((600, 900), (900, 600)):
+        assert pages(long, w, h) == pages("Erstellt 03:14", w, h)
+
+
+def test_a_payload_without_a_photo_page_keeps_its_archive_fingerprint():
+    """The Einsatz-Ablage fingerprints the payload's JSON (incident_archive · fingerprint): a plan
+    page must dump as it did on main, without a `photo` key."""
+    assert '"photo"' not in _payload({"label": "Tafel · Skizze", "blankAspect": 0.7}).model_dump_json()
+
+
+async def _photo_on(db, incident_id: uuid.UUID, data: bytes) -> Media:
+    key = storage_mod.new_key(f"media/{incident_id}", ".jpg")
+    storage_mod.put_bytes(key, data)
+    media = Media(incident_id=incident_id, kind="photo", storage_key=key, content_type="image/jpeg")
+    db.add(media)
+    await db.commit()
+    return media
+
+
+async def test_a_picture_left_out_is_left_out_of_the_payload_too(db_session):
+    """A reprint that gets the picture must not look like the placeholder copy the Ablage kept."""
+    inc = Incident(title="Brand", source="manual", status="offen")
+    db_session.add(inc)
+    await db_session.commit()
+    ok = await _photo_on(db_session, inc.id, _jpeg(80, 60))
+    data = _payload(
+        {"label": "Tafel · Foto", "photo": {"media": str(ok.id)}},
+        {"label": "Tafel · Foto 2", "photo": {"media": str(uuid.uuid4())}},  # gone
+    )
+    pages = await resolve_photo_pages(db_session, data)
+    assert list(pages) == [str(ok.id)]
+    assert [pp.photo.media for pp in data.planPages if pp.photo] == [str(ok.id), None]
+
+
+async def test_a_stalled_render_costs_one_wait_not_one_per_page(db_session, monkeypatch):
+    inc = Incident(title="Brand", source="manual", status="offen")
+    db_session.add(inc)
+    await db_session.commit()
+    photos = [await _photo_on(db_session, inc.id, _jpeg(80, 60)) for _ in range(3)]
+    release = threading.Event()
+    renders = 0
+
+    def stalled(source: str, dest: str) -> None:
+        nonlocal renders
+        renders += 1
+        release.wait(5)
+
+    monkeypatch.setattr(media_mod, "_render_page", stalled)
+    monkeypatch.setattr(media_mod, "_THUMB_WAIT_S", 0.2)
+    data = _payload(*({"label": f"Tafel · Foto {i}", "photo": {"media": str(p.id)}} for i, p in enumerate(photos)))
+    try:
+        assert await resolve_photo_pages(db_session, data) == {}
+        assert renders == 1
+    finally:
+        release.set()
+        await asyncio.gather(*media_mod._thumb_jobs.values())

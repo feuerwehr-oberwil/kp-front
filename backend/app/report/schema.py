@@ -9,7 +9,7 @@ import re
 import unicodedata
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..report_board import BoardPageIn
 from .labels import L
@@ -385,7 +385,10 @@ class PlanPageIn(BaseModel):
     # Gebäude floor-stack pages have no PDF: a white base of this aspect (h/w) instead,
     # with outline/labels/dial travelling as regular annos (composed client-side)
     blankAspect: float | None = None
-    photo: PlanPhotoIn | None = None
+    # ⚠️ Left out of the dump while unset: the Einsatz-Ablage fingerprints the payload's JSON
+    # (incident_archive · fingerprint), and a `"photo": null` on every plan page would make each
+    # Rapport printed before this field existed look new – a duplicate version on reprint.
+    photo: PlanPhotoIn | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ReadingIn(BaseModel):
