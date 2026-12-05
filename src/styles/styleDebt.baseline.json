@@ -1,39 +1,34 @@
 {
   "src/admin/admin.css": {
-    "fontSize": 87,
-    "weight": 41,
-    "spacing": 235
+    "fontSize": 38,
+    "spacing": 220
   },
   "src/admin/credentials.css": {
     "fontSize": 4,
     "spacing": 4
   },
   "src/admin/links.css": {
-    "fontSize": 4,
-    "weight": 2,
+    "fontSize": 2,
     "spacing": 7
   },
   "src/admin/objectPlans.css": {
-    "fontSize": 3,
+    "fontSize": 2,
     "spacing": 6
   },
   "src/admin/objectVisits.css": {
     "fontSize": 1,
-    "weight": 1,
     "spacing": 3
   },
   "src/admin/planAlignment.css": {
-    "fontSize": 13,
-    "weight": 6,
-    "spacing": 86
+    "fontSize": 7,
+    "spacing": 81
   },
   "src/admin/stationData.css": {
     "fontSize": 5,
     "spacing": 13
   },
   "src/admin/system.css": {
-    "fontSize": 2,
-    "weight": 1,
+    "fontSize": 1,
     "spacing": 9
   },
   "src/components/Atemschutz.module.css": {
@@ -56,7 +51,7 @@
     "spacing": 2
   },
   "src/components/SharePosition.module.css": {
-    "fontSize": 4,
+    "fontSize": 1,
     "weight": 1,
     "spacing": 6
   },
@@ -70,14 +65,14 @@
     "weight": 4
   },
   "src/styles/06-contextpanel.css": {
-    "spacing": 12
+    "spacing": 7
   },
   "src/styles/08-toasts.css": {
     "fontSize": 1,
     "spacing": 5
   },
   "src/styles/12-login.css": {
-    "spacing": 4
+    "spacing": 3
   },
   "src/styles/13-incident.css": {
     "fontSize": 1,

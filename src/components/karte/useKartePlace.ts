@@ -6,11 +6,12 @@ import { useEffect, useMemo, useState, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { geocodeReverse, type GeoHit } from '../../lib/incidents'
 import { loadStationBuilding, type StationObject } from '../../lib/api/stationReference'
-import { nearbyPlaces, objectAtAddress, pinNear, pointsFromGeoJson, splitAddress, type NamedPoint } from '../../lib/karte/places'
+import { isHydrantLayer, nearbyPlaces, objectAtAddress, pinNear, pointsFromGeoJson, splitAddress, type NamedPoint } from '../../lib/karte/places'
 import type { Sel } from '../../lib/karte/selection'
 import { listVisits } from '../../objectVisits/api'
 import type { LayerDef, LngLat } from '../../types'
 import type { HydrantCue, RegisterState, VisitsState } from './KartePanel'
+import { CAMERA_MS } from './useKarteCamera'
 
 /** The building register at the selected building or object (`point`), asked again by
  *  `retryRegister`. A building whose register address IS a catalogue object's opens that object
@@ -103,7 +104,7 @@ export function useObjectVisits(objectId: string | null, enabled: boolean): Visi
 /** The deployment's hydrant layer and its points, fetched once when first needed: for «In der
  *  Nähe» (`selected`), and for the mouse over the map's hydrants while their layer is on. */
 export function useHydrants(layers: readonly LayerDef[], selected: boolean) {
-  const hydrantLayer = useMemo(() => layers.find((l) => l.geojson && l.vectorKind === 'point' && /hydrant/i.test(`${l.id} ${l.label} ${l.symbol ?? ''}`)), [layers])
+  const hydrantLayer = useMemo(() => layers.find(isHydrantLayer), [layers])
   const [hydrants, setHydrants] = useState<NamedPoint[]>([])
   const wantHydrants = !!hydrantLayer?.geojson && (selected || hydrantLayer.visible)
   useEffect(() => {
@@ -173,7 +174,7 @@ export function useFrameHydrant(mapRef: RefObject<MapRef | null>, rootRef: RefOb
       zoom: map.getZoom() + Math.log2(scale),
       padding: { top: 0, bottom: 0, left: 0, right: 0 },
       offset: [(free.left + free.right) / 2 - box.width / 2, (free.top + free.bottom) / 2 - box.height / 2],
-      duration: 500,
+      duration: CAMERA_MS,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per hydrant shown
   }, [hydId])

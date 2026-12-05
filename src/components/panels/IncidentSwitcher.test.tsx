@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, act } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, act, within } from '@testing-library/react'
 import { IncidentSwitcher } from './IncidentSwitcher'
 import { appConfig } from '../../config/appConfig'
-import type { IncidentMeta } from '../../lib/incidents'
+import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
+import { einsatzHeadName } from '../../lib/format'
 
 afterEach(cleanup)
 
@@ -42,8 +43,9 @@ function renderActive(extra: Partial<Parameters<typeof IncidentSwitcher>[0]> & {
       {...extra}
     />,
   )
-  // a closed one's pill also says so («…, Einsatz abgeschlossen»)
-  fireEvent.click(screen.getByRole('button', { name: (n) => n.startsWith(extra.active.title) }))
+  // the pill's name says what it shows, then the Einsatz («street, title, …»); a closed one's also
+  // says so («…, Einsatz abgeschlossen»)
+  fireEvent.click(screen.getByRole('button', { name: (n) => n.startsWith(einsatzHeadName(extra.active.title, extra.active.address)) }))
 }
 
 // Staging 03.10.2026: a device that always opens its running Einsatz never sees the launcher,
@@ -161,11 +163,77 @@ describe('IncidentSwitcher · closed Einsatz', () => {
     expect(reopen).toHaveBeenCalledTimes(1)
   })
 
+  // button sweep SHEETS.11 (17.11.2026): the card's acts are glyph + word, the fold's exits too
+  it('gives «Wieder öffnen» and «Zurück» their glyphs', () => {
+    renderActive({ active: closed, onReactivate: vi.fn(async () => 'ok' as const), onBackFromArchive: vi.fn() })
+    fireEvent.click(pill())
+    const glyph = (name: string) => screen.getByRole('button', { name }).querySelector('use')?.getAttribute('href')
+    expect(glyph(C.reactivate)).toBe('#pen')
+    expect(glyph(C.back)).toBe('#chevron-left')
+  })
+
   it('is the sentence alone in a link session', () => {
     renderActive({ active: closed, user: { display_name: 'Link', color: null, role: 'viewer' } })
     fireEvent.click(pill())
     expect(screen.getByText(C.hintViewOnly)).toBeTruthy()
     expect(screen.queryByRole('button', { name: C.back })).toBeNull()
+  })
+
+  // the bar is memo'd (perf sweep, 28.11.2026): no workspace render refreshes the lock's time
+  it('gives the close time its date at midnight, with the menu shut and nothing else rendering', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(2026, 10, 27, 23, 58))
+      const at = new Date(2026, 10, 27, 23, 55).toISOString()
+      render(
+        <IncidentSwitcher active={{ ...closed, closed_at: at, last_closed_at: at } as IncidentMeta} incidents={[]} isEditor
+          syncStatus="synced" lastSyncedAt={null} user={{ display_name: 'Muster Anna', color: null, role: 'editor' }}
+          onSwitch={() => {}} onDivera={() => {}} onHelp={() => {}} onSyncNow={() => {}} />,
+      )
+      const word = (t: string) => C.closedAt.replace('{t}', t)
+      expect(screen.getByLabelText(word('23:55'))).toBeTruthy()
+      act(() => { vi.advanceTimersByTime(3 * 60_000) })
+      expect(screen.queryByLabelText(word('23:55'))).toBeNull()
+      expect(screen.getByLabelText(word('27.11. 23:55'))).toBeTruthy()
+    } finally { vi.useRealTimers() }
+  })
+})
+
+// round 18.11.2026 #7 (owner: «Clean up header main title to just address»): the pill shows the
+// street, else the title; the Einsatz's name stays in the card and in the button's name
+describe('IncidentSwitcher · the pill says the address', () => {
+  const active = {
+    id: 'inc-1', title: 'Gymnasium', address: 'Allschwilerstrasse 100, 4104 Oberwil', started_at: new Date(Date.now() - 600_000).toISOString(),
+    status: 'offen', is_archived: false, is_exercise: true,
+  } as unknown as IncidentMeta
+  const title = () => document.querySelector('.ip-switch-btn .ip-switch-title')?.textContent
+  it('shows the street alone, and names the Einsatz in the button and the card', () => {
+    renderActive({ active })
+    expect(title()).toBe('Allschwilerstrasse 100')
+    expect(document.querySelector('.ip-switch-btn')?.getAttribute('aria-label')).toMatch(/^Allschwilerstrasse 100, Gymnasium, /)
+    expect(document.querySelector('.ip-card-name')?.textContent).toBe('Gymnasium')
+  })
+  it('shows the title where there is no address', () => {
+    renderActive({ active: { ...active, address: null } })
+    expect(title()).toBe('Gymnasium')
+    expect(document.querySelector('.ip-switch-btn')?.getAttribute('aria-label')).toMatch(/^Gymnasium, Übung/)
+  })
+})
+
+// button sweep SHEETS.11 (17.11.2026): every act of the Einsatz card leads with its glyph, and
+// «Teilen» wears the app's share glyph
+describe('IncidentSwitcher · card acts', () => {
+  const cp = appConfig.copy.incidentSwitcher
+  const active = {
+    id: 'inc-1', title: 'Zimmerbrand', address: 'Schlossgasse 10', started_at: new Date(Date.now() - 600_000).toISOString(),
+    status: 'offen', is_archived: false, is_exercise: false,
+  } as unknown as IncidentMeta
+  it('Ändern · Teilen · Abschliessen, each with its glyph', () => {
+    renderActive({ active, onEditMeta: vi.fn(), onShare: vi.fn(), onArchive: vi.fn() })
+    const glyph = (name: string) => screen.getByRole('button', { name }).querySelector('use')?.getAttribute('href')
+    expect(glyph(cp.editMeta)).toBe('#pen')
+    expect(glyph(cp.share)).toBe('#share-ios')
+    expect(glyph(cp.archive)).toBe('#archive')
   })
 })
 
@@ -177,7 +245,7 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
     id: 'inc-1', title: 'Zimmerbrand', address: 'Schlossgasse 10', started_at: new Date(Date.now() - 600_000).toISOString(),
     status: 'offen', is_archived: false, is_exercise: false,
   } as unknown as IncidentMeta
-  const pill = () => screen.getByRole('button', { name: (n) => n.startsWith(active.title) })
+  const pill = () => screen.getByRole('button', { name: (n) => n.startsWith(einsatzHeadName(active.title, active.address)) })
   const renderShut = (extra: Partial<Parameters<typeof IncidentSwitcher>[0]>) => render(
     <IncidentSwitcher active={active} incidents={[active]} isEditor={false} syncStatus="synced" lastSyncedAt={null}
       user={{ display_name: 'Betrachter', color: null, role: 'viewer' }} onSwitch={() => {}} onDivera={() => {}}
@@ -220,15 +288,129 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
     } finally { vi.useRealTimers() }
   })
 
+  // sweep 03.12.2026 (block 2): offline with nothing to send is «Offline», not «✓ Gespeichert» –
+  // the engine says `offline` only when a save fails, so the network state says it too
+  it('says «Offline» in the head and the card while the device is offline and all is saved', () => {
+    const editor = { user: { display_name: 'Muster Anna', color: null, role: 'editor' as const } }
+    const cardPill = () => document.querySelector('.ip-card-pill[class*="ip-status-"]')
+    try {
+      renderShut(editor)
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      expect(pill().querySelector('.ip-sync-word')?.textContent).toBe(cp.offlineShort)
+      expect(pill().dataset.sync).toBe('synced')
+      fireEvent.click(pill())
+      expect(cardPill()?.className).toContain('ip-status-offline')
+      expect(cardPill()?.textContent).toBe(cp.offlineShort)
+      act(() => { window.dispatchEvent(new Event('online')) })
+      expect(pill().querySelector('.ip-sync-word')).toBeNull()
+      expect(cardPill()?.textContent).toBe(cp.saved)
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
+  // the pill's own aria-label replaces its children's names, so the «Offline» chip is silent to a
+  // screen reader unless the label says it too (sweep follow-up 05.12.2026, item 6)
+  it('says «Offline» in the pill\'s name whenever the chip shows it', () => {
+    const name = () => pill().getAttribute('aria-label') ?? ''
+    try {
+      renderShut({ syncStatus: 'offline' })
+      expect(name()).toContain(cp.offlineShort)
+      cleanup()
+      renderShut({})
+      expect(name()).not.toContain(cp.offlineShort)
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      expect(name()).toContain(cp.offlineShort)
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
+  // the same for the two other chips: each word in the name exactly while its chip shows
+  it('says «Speicher voll» and the sync-error word in the pill\'s name whenever their chip shows', () => {
+    const name = () => pill().getAttribute('aria-label') ?? ''
+    renderShut({ syncStatus: 'storage' })
+    expect(name()).toContain(cp.storageShort)
+    expect(name()).not.toContain(cp.errorShort)
+    cleanup()
+    renderShut({ syncStatus: 'error' })
+    expect(name()).toContain(cp.errorShort)
+    expect(name()).not.toContain(cp.storageShort)
+    cleanup()
+    renderShut({ syncStatus: 'pending' })
+    expect(name()).not.toContain(cp.storageShort)
+    expect(name()).not.toContain(cp.errorShort)
+  })
+
   it('dots the shut pill while another running Einsatz has a Trupp at the alarm tier', () => {
     const other = { ...active, id: 'inc-2', title: 'BMA Gewerbestrasse', atemschutz_due: [{ id: 't1', name: 'Trupp 1', reason: 'contact' }] } as unknown as IncidentMeta
     renderShut({ incidents: [active, other] })
     expect(pill().querySelector('.ip-foreign-dot')).not.toBeNull()
     expect(pill().getAttribute('aria-label')).toContain(cp.foreignAlarmDot)
     cleanup()
-    // its own Trupps are the workspace's alarm, not a dot; and the dot goes once the list is quiet
+    // its own Trupps are the workspace's alarm, not that dot; once the list is quiet the other
+    // real Einsatz still lights it, as a running Einsatz (C10)
     renderShut({ incidents: [{ ...active, atemschutz_due: [{ id: 't1', name: 'Trupp 1', reason: 'contact' }] } as unknown as IncidentMeta, { ...other, atemschutz_due: [] }] })
+    expect(pill().querySelector('.ip-foreign-dot')).not.toBeNull()
+    expect(pill().getAttribute('aria-label')).toContain(cp.otherEinsatzDot)
+  })
+
+  // C10 (17.11.2026): another REAL Einsatz lights the dot too, a parallel Übung alone never
+  it('dots the shut pill for another real Einsatz, not for an Übung', () => {
+    const other = { ...active, id: 'inc-2', title: 'BMA Gewerbestrasse' } as IncidentMeta
+    renderShut({ incidents: [active, { ...other, is_exercise: true }] })
     expect(pill().querySelector('.ip-foreign-dot')).toBeNull()
+    expect(pill().getAttribute('aria-label')).not.toContain(cp.otherEinsatzDot)
+    cleanup()
+    renderShut({ incidents: [active, other] })
+    expect(pill().querySelector('.ip-foreign-dot')).not.toBeNull()
+    expect(pill().getAttribute('aria-label')).toContain(cp.otherEinsatzDot)
+  })
+})
+
+// C8 / F15 (17.11.2026): a link guest's way in, and «Präsentieren» as the card's fourth act
+describe('IncidentSwitcher · who is here', () => {
+  const cp = appConfig.copy.incidentSwitcher
+  const active = {
+    id: 'inc-1', title: 'Zimmerbrand', address: null, started_at: new Date(Date.now() - 600_000).toISOString(),
+    status: 'offen', is_archived: false, is_exercise: false,
+  } as unknown as IncidentMeta
+
+  it('offers a link guest «Anmelden» in place of «Abmelden»', () => {
+    const onLogin = vi.fn()
+    renderActive({ active, viewOnly: 'link', onLogin, user: { display_name: 'Einsatz-Link', color: null, role: 'viewer' } })
+    expect(screen.queryByRole('button', { name: new RegExp(cp.logout) })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: cp.login }))
+    expect(onLogin).toHaveBeenCalled()
+  })
+
+  it('puts «Präsentieren» between «Teilen» and «Abschliessen» when the door is handed in', () => {
+    const onPresent = vi.fn()
+    renderActive({ active, onPresent, onEditMeta: () => {}, onShare: () => {}, onArchive: () => {} })
+    const acts = [...document.querySelectorAll('.ip-card-acts > .ip-card-act')].map((b) => b.textContent)
+    expect(acts).toEqual([cp.editMetaShort, cp.shareShort, appConfig.copy.presentation.title, cp.archiveShort])
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.presentation.title }))
+    expect(onPresent).toHaveBeenCalledTimes(1)
+    // it STARTS the presentation (owner pick 29), so the menu steps out of its way
+    expect(document.querySelector('.ip-card-acts')).toBeNull()
+    cleanup()
+    renderActive({ active })
+    expect(screen.queryByRole('button', { name: appConfig.copy.presentation.title })).toBeNull()
+  })
+
+  // 17.11.2026 («Just list it»): an alarm nobody opened is listed in the Einsatz menu as on home
+  it('lists an alarm waiting to be opened, and its row takes it', () => {
+    const onTake = vi.fn()
+    const alarm = { id: 'al-7', divera_id: 7, title: 'B2 Brand Wohnhaus', address: 'Testgasse 3', received_at: new Date().toISOString() } as DiveraAlarm
+    renderActive({ active, alarms: { list: [alarm], taking: null, onTake } })
+    fireEvent.click(screen.getByRole('button', { name: /B2 Brand Wohnhaus/ }))
+    expect(onTake).toHaveBeenCalledWith(alarm)
+  })
+
+  // F7 (17.11.2026): a hidden «Alarm aktualisiert» comes back from the Einsatz menu, not from a strip
+  it('lists a hidden «Alarm aktualisiert» as a quiet row whose «Zeigen» brings it back', () => {
+    const onShow = vi.fn()
+    renderActive({ active, folded: [{ key: 'alarm-update:inc-1', title: appConfig.copy.intake.alarmUpdate.title, onShow }] })
+    const row = document.querySelector('.ip-alarm-folded') as HTMLElement
+    expect(row.textContent).toContain(appConfig.copy.intake.alarmUpdate.title)
+    fireEvent.click(within(row).getByRole('button'))
+    expect(onShow).toHaveBeenCalled()
   })
 })
 

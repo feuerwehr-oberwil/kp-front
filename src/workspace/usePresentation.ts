@@ -20,10 +20,10 @@
 //   nothing is queued – a pointer from a minute ago means nothing.
 //
 // `IncidentWorkspace` calls this once and hands the result to the pill (PresentationPill), the
-// map's marks (MapRings), the Plan (`board`, via PlansSurface → Whiteboard) and the «Einsatz
-// teilen» sheet (PresentationContext → ShareIncident's «Präsentieren» card).
+// map's marks (MapRings) and the Plan (`board`, via PlansSurface → Whiteboard). The Einsatz card's
+// «Präsentieren» act (WorkspaceTopBar) starts it.
 
-import { createContext, useCallback, useEffect, useMemo, useReducer, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { appConfig } from '../config/appConfig'
 import { ApiError } from '../lib/api'
@@ -208,7 +208,7 @@ export function usePresentation({
       // sends the device back to «Folgen» with a line saying why; everything else – ended or
       // taken over (409), the link down, a join throttled – the next poll settles.
       if (s.kind === 'join' && e instanceof ApiError && e.code === 'presentation_full') {
-        toast(appConfig.copy.presentation.full, { tone: 'warn' })
+        toast(appConfig.copy.presentation.full, { icon: 'warn' })
         dispatch({ type: 'leave' })
       }
     })
@@ -424,15 +424,22 @@ export function usePresentation({
   }, [strokes])
 
   // --- presenting: send what is on screen --------------------------------------------------
-  const sender = useRef<ReturnType<typeof throttle<PresentedView>> | null>(null)
+  // ⚠️ The throttle carries the BUILDER, not the view: building reads the layout (the map's free
+  // area, a scroller's top row), and a map move fires every frame while the throttle sends one in
+  // VIEW_MS – it built and dropped ~8 views of 10, each with two forced layout reads (KP phone,
+  // 29.11.2026). Now a view is built only when it goes, from the refs as they stand then.
+  const sender = useRef<ReturnType<typeof throttle<() => PresentedView | null>> | null>(null)
   useEffect(() => {
-    const t = throttle<PresentedView>(VIEW_MS, (view) => void signal({ kind: 'view', view }))
+    const t = throttle<() => PresentedView | null>(VIEW_MS, (build) => {
+      const view = build()
+      if (view) void signal({ kind: 'view', view })
+    })
     sender.current = t
     return () => t.cancel()
   }, [signal])
   const presenting = follow.kind === 'presenting'
-  const pushView = useCallback(() => {
-    if (followRef.current.kind !== 'presenting') return
+  const buildView = useCallback((): PresentedView | null => {
+    if (followRef.current.kind !== 'presenting') return null
     const md = modeRef.current
     const sel = selRef.current
     const journalScroller = sel.journal ? surfaceScroller('journal', 'journal') : null
@@ -442,7 +449,7 @@ export function usePresentation({
     }
     if (md === 'map') {
       const m = mapRef.current?.getMap()
-      if (!m) return
+      if (!m) return null
       const free = freeArea(m.getContainer().getBoundingClientRect())
       const c = m.unproject([free.x, free.y])
       const sized = free.w >= 1 && free.h >= 1
@@ -461,8 +468,11 @@ export function usePresentation({
       if (scroller) view.scroll = topAnchor(scroller)
       if (md === 'checklists') view.checklist = checklistPick(incidentId)
     }
-    sender.current?.push(view)
+    return view
   }, [incidentId, mapRef])
+  const pushView = useCallback(() => {
+    if (followRef.current.kind === 'presenting') sender.current?.push(buildView)
+  }, [buildView])
   useEffect(() => { if (presenting) pushView() }, [presenting, mode, activePlanId, tafelPage, pickKey, selectedId, boardSel, journalOpen, pushView])
   useEffect(() => {
     const m = mapRef.current?.getMap()
@@ -494,7 +504,7 @@ export function usePresentation({
       dispatch({ type: 'server', id: s.id, mine: true })
       restart(0)
     } catch {
-      toast(C.startFailed, { tone: 'warn' })
+      toast(C.startFailed, { icon: 'warn', tone: 'fail' })
     }
   }, [incidentId, restart, C])
   const end = useCallback(async () => {
@@ -509,7 +519,7 @@ export function usePresentation({
       dispatch({ type: 'server', id: null, mine: false })
       restart(0)
     } catch {
-      toast(C.endFailed, { tone: 'warn' })
+      toast(C.endFailed, { icon: 'warn', tone: 'fail' })
     }
   }, [incidentId, restart, C])
   const followNow = useCallback((name?: string) => {
@@ -665,6 +675,3 @@ export function usePresentation({
 }
 
 export type Presentation = ReturnType<typeof usePresentation>
-
-/** For the «Einsatz teilen» sheet's «Präsentieren» card (ShareIncident). Null outside an Einsatz. */
-export const PresentationContext = createContext<Presentation | null>(null)

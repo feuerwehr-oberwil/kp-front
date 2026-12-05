@@ -10,7 +10,7 @@ export const incidentCopy = {
     // the card's clock pill (27.09.2026, slim sweep · mockup 10): the glyph is the label, the
     // full sentence is its title (startedFull)
     startedRow: '{t} · {d}',
-    startedFull: 'Einsatzbeginn {t} · {d}',
+    startedFull: 'Zeit Alarmierung {t} · {d}',
     saved: 'Synchronisiert',
     badgePending: 'Wird gespeichert und synchronisiert',
     badgeOffline: 'Offline – auf diesem Gerät gespeichert',
@@ -33,12 +33,14 @@ export const incidentCopy = {
     clockSkewToast: 'Die Uhr dieses Geräts weicht um {n} Minuten ab – erfasste Zeiten prüfen.',
     // Boot: the incident list came out of the offline cache
     bootOffline: 'Offline – gespeicherte Daten werden angezeigt.',
+    // …with the time of the stored copy on screen (lib/bootWait · offlineLine): «14:05», «26.11. 23:50» on another day
+    bootOfflineAt: 'Offline – gespeicherte Daten von {time} werden angezeigt.',
     // Boot: the server REFUSED the list (not silence — that takes the cached list above); the
     // launcher then shows no Einsätze and this says why
     bootListFailed: 'Einsatzliste nicht geladen',
     // A human's open (launch card / switcher / banner / Verlauf) failed and the server gave no
     // usable reason of its own (App · openIncident)
-    openFailed: 'Einsatz nicht geöffnet – erneut versuchen',
+    openFailed: 'Einsatz nicht geöffnet – nichts verloren, erneut antippen',
     // …because the server could not be asked and no workspace is cached on this device
     openFailedNoCache: 'Dieser Einsatz ist auf diesem Gerät nicht gespeichert – braucht Netz',
     syncNow: 'Jetzt synchronisieren',
@@ -46,7 +48,6 @@ export const incidentCopy = {
     // looked exactly like no tap at all. Now the icon spins while it runs and a message says
     // what came of it.
     syncDone: 'Alles synchronisiert',
-    syncFailedToast: 'Nicht synchronisiert – Änderungen bleiben auf diesem Gerät gespeichert.',
     // group titles in the menu: this Einsatz first (its card), then WHICH Einsatz, then the app.
     incidents: 'Einsätze',
     app: 'App',
@@ -61,10 +62,10 @@ export const incidentCopy = {
     // Kurzformen für die Aktionen IN der Karte des aktiven Einsatzes: die Karte nennt den
     // Einsatz schon in der Titelzeile, das Wort davor wäre dreimal dasselbe. Die vollen
     // Beschriftungen bleiben als title/aria-label an den Knöpfen.
-    editMetaShort: 'Bearbeiten',
+    editMetaShort: 'Ändern',
     archiveShort: 'Abschliessen',
     // der Zähler schon im Menü, damit die Prüfung sichtbar ist, bevor jemand drückt
-    archiveOpen: '{n} offen',
+    archiveOpen: 'Rapport: {n} offen',
     // «Teilen» in der Karte des aktiven Einsatzes — die zweite Tür zum Einsatz-Link, der bis
     // 01.09. nur im Rapport stand. Mitten im Einsatz will ihn jemand einer Nachbarwehr
     // hinhalten und nicht dafür die Abschluss-Fläche öffnen. Gleiche Fläche wie dort.
@@ -88,6 +89,11 @@ export const incidentCopy = {
     viewOnlyWhy: { viewer: 'Betrachter', el: 'Einsatzleitung', link: 'Einsatz-Link' },
     // the closed pill's red dot (M11 B): another Einsatz has a Trupp at the alarm tier
     foreignAlarmDot: 'Atemschutz-Alarm in einem anderen Einsatz',
+    // C8 (17.11.2026): a view-link guest whose browser holds no login – the identity row says
+    // «Einsatz-Link · Betrachter» and offers the way to the bare site’s sign-in
+    login: 'Anmelden',
+    // …or (C10, 17.11.2026) simply another REAL Einsatz running – an Übung alone never lights it
+    otherEinsatzDot: 'Weiterer Einsatz läuft',
   },
   // Persistentes Band, solange ein abgeschlossener Einsatz nur-lesend offen ist (ArchivedBanner).
   // ⚠️ EIN WORTPAAR für den ganzen Lebenslauf: abschliessen / wieder öffnen. «Archiviert» und
@@ -112,7 +118,7 @@ export const incidentCopy = {
     reactivateNeedsServer: 'Wieder öffnen nicht bestätigt – Netz und Einsatzstatus prüfen.',
     // N3 (25.09.2026): das Einsatz wurde auf einem ANDEREN Gerät abgeschlossen, während es hier
     // offen war — die Meldeleiste sagt, warum der Bildschirm eben nur-lesend geworden ist.
-    closedElsewhere: 'Einsatz wurde auf einem anderen Gerät abgeschlossen ({t})',
+    closedElsewhere: 'Einsatz wurde auf einem anderen Gerät abgeschlossen ({t} Uhr)',
     closedElsewhereSub: 'Zum Bearbeiten wieder öffnen.',
     // …und was dieses Gerät danach noch schicken wollte (ein Kontakt, eine Tafel-Änderung von
     // offline): nicht übernommen, aber nicht verloren.
@@ -121,7 +127,7 @@ export const incidentCopy = {
     closedExport: 'Einträge herunterladen',
     closedDismiss: 'Ausblenden',
     // …und der Weg zurück: auf einem anderen Gerät «Wieder öffnen» — der Bildschirm ist wieder live
-    reopenedElsewhere: 'Einsatz wurde auf einem anderen Gerät wieder geöffnet ({t})',
+    reopenedElsewhere: 'Einsatz wurde auf einem anderen Gerät wieder geöffnet ({t} Uhr)',
     // …und der Rapport eines abgeschlossenen Einsatzes sagt es, mit «Wieder öffnen» daneben
     rapportClosedHint: 'Einsatz abgeschlossen – zum Bearbeiten wieder öffnen.',
     rapportClosedViewOnly: 'Einsatz abgeschlossen – nur ansehen.',
@@ -167,7 +173,6 @@ export const incidentCopy = {
     deleteConfirmTitle: 'Übung löschen',
     deleteConfirmMsg: 'Die Übung wird mit allen Daten (Verlauf, Fotos, Rapport) endgültig gelöscht. Das kann nicht rückgängig gemacht werden.',
     deleteConfirmBtn: 'Endgültig löschen',
-    deleted: 'Übung gelöscht',
     // quick filters over the list (27.10.2026): Ernstfall | Übung, one Einsatzart, Rapport offen
     filterAria: 'Einsätze filtern',
     filterKindHead: 'Ernstfall / Übung',
@@ -176,8 +181,21 @@ export const incidentCopy = {
     filterExercise: 'Übung',
     filterType: 'Einsatzart',
     filterRapportOpen: 'Rapport offen',
-    filterNoHits: 'Kein Einsatz passt zu diesen Filtern.',
     deleteFailed: 'Nicht gelöscht – bleibt in der Liste',
+    // the list's own states, never folded into «Noch keine Einsätze» (LISTS.1, 17.11.2026)
+    loading: 'Einsätze werden geladen …',
+    loadFailed: 'Die Einsätze konnten nicht geladen werden.',
+    offlineCached: 'Ohne Netz – hier stehen die laufenden Einsätze dieses Geräts. Abgeschlossene braucht den Server.',
+    offlineNothing: 'Ohne Netz – die Liste braucht den Server. Auf diesem Gerät ist keine gespeichert.',
+    retry: 'Erneut versuchen',
+    // the line that names the Einsatz above a lifecycle confirm's buttons (lib/einsatzSubject)
+    confirmSubject: 'Zeit Alarmierung {t}',
+    confirmSubjectExercise: '{name} · Übung',
+    // the filter tile's WORD, its facet (button sweep HEADS.2/.6, 17.11.2026 – it was a bare funnel):
+    // «Ernstfall / Übung» and «Einsatzart» are both what KIND of Einsatz
+    filterWord: 'Art',
+    // the Einsatz closed (or closed again) last, on top (owner pick UX journeys B3·26, 25.11.2026)
+    groupLastClosed: 'Zuletzt abgeschlossen',
   },
   // Abschluss-Assistent — the guided closing ritual over the EXISTING views. Every small
   // incident is a training run on the big-incident tool (practice rationale, 2026-07-08).
@@ -221,24 +239,26 @@ export const incidentCopy = {
     registeredSafety: '{name}, Sicherungstrupp',
     registeredToBoard: 'Zu den Trupps',
     registeredTitle: 'Noch angemeldet',
-    registeredStandDown: 'Als «nicht eingesetzt» schliessen',
+    // the button names the Trupp and says the close comes after (owner pick UX journeys B2·15,
+    // 25.11.2026 – «Als «nicht eingesetzt» schliessen» read as closing the Einsatz)
+    registeredStandDown: '{who} nicht eingesetzt – weiter',
     // Trupps, die beim Abschluss noch DRIN sind: eine eigene, erste Frage
     insideOne: '1 Trupp ist noch drin:',
     insideMany: '{n} Trupps sind noch drin:',
     insideTrupp: 'Trupp {no}',
     insideClose: 'Trotzdem abschliessen',
+    crewStatusUnknown: 'Truppstatus unbekannt',
+    crewStatusUnknownBody: 'Die Atemschutztafel konnte nicht gelesen werden. Es können noch Trupps drin sein. Mit dem Abschluss endet ihre Überwachung auf allen Geräten.',
+    checkCrewsAgain: 'Truppstatus erneut prüfen',
     insideTitle: 'Trupps noch drin',
     // …für wen die Trupps nicht schreibbar sind (Rolle el): kein «Zu den Trupps», dafür wer raus meldet
     boardNotYours: 'Raus melden kann nur, wer die Trupps führt.',
     watchEnds: 'Mit dem Abschluss endet die Überwachung dieser Trupps auf allen Geräten.',
     // die sichere, fokussierte Antwort auf der Liste der offenen Punkte
     confirmBack: 'Zurück',
-    // the pre-filled Einsatzende row: «Einsatzende · jetzt 23:41», written with the close
-    endeNow: 'jetzt {t}',
-    done: 'Einsatz abgeschlossen',
-    // «Wieder öffnen» on the success toast, 10 s (3am sweep, 23.10.2026): the same reopen as
-    // «Alle Einsätze», without its confirm – the toast IS the confirm-with-undo
-    reopen: 'Wieder öffnen',
+    // the pre-filled Einsatzende row: «Einsatzende · jetzt 23:41 Uhr», written with the close (a
+    // time of day says «Uhr», owner pick UX journeys B2·43, 25.11.2026)
+    endeNow: 'jetzt {t} Uhr',
     // what an Abschluss left in the media queue stands in the Meldeleiste while it is there — it
     // was the closing toast's second half (S3, 20.10.2026; components/MediaPendingMeldung)
     mediaPendingTitle: '{n} Foto/Audio von «{title}» noch nicht synchronisiert',
@@ -247,6 +267,29 @@ export const incidentCopy = {
     failed: 'Abschluss nicht bestätigt – Status prüfen',
     corrected: 'Stunden korrigiert: {name}',
     attendanceRemoved: '{name} Anwesenheit entfernt',
+    // the close sheet's first open point while neither a PDF nor a finished print exists (M5 · A,
+    // 17.11.2026); an edit after the paper makes it «noch nicht erstellt» again
+    reportMissing: 'Rapport noch nicht erstellt',
+    // open Pendenzen in the close's «Noch offen» (owner pick UX journeys B2·9, 25.11.2026)
+    pendenzOpenOne: '1 Pendenz offen',
+    pendenzOpenMany: '{n} Pendenzen offen',
+    // …and a paper made before the Nachtrag of a reopened Einsatz (owner pick UX journeys B3·18,
+    // 25.11.2026, lib/reportNachtrag)
+    reportBeforeNachtrag: 'Rapport von {t} – vor dem Nachtrag',
+    // the close over an Einsatzende the Rapport already holds: it stays (owner pick UX journeys B3·20,
+    // 25.11.2026) – «wieder» on a re-close
+    confirmMsgKeep: 'Der Einsatz wird abgeschlossen. Das Einsatzende bleibt {t} – wie im Rapport. Danach nur noch lesen und unterschreiben – für Korrekturen wieder öffnen.',
+    confirmMsgKeepAgain: 'Der Einsatz wird wieder abgeschlossen. Das Einsatzende bleibt {t} – wie im Rapport. Danach nur noch lesen und unterschreiben – für Korrekturen wieder öffnen.',
+    // the receipt of a close on the launcher, until «Ausblenden» (owner pick UX journeys B2·13,
+    // 25.11.2026; components/ClosedReceiptMeldung)
+    closedTitle: 'Einsatz abgeschlossen',
+    closedEnde: 'Einsatzende {t}',
+    closedReport: 'Einsatzrapport erstellt {t}',
+    closedOpenRapport: 'Rapport öffnen',
+    // «Noch angemeldet» with several Trupps: the button counts them (B2·15)
+    registeredStandDownMany: '{n} Trupps nicht eingesetzt – weiter',
+    // …and the line over the buttons that says where the Einsatz really closes (B2·15)
+    registeredNext: 'Danach folgt «Einsatz abschliessen» – erst dort schliesst der Einsatz.',
   },
   // sync the roster with the configured personnel source
   personnelSync: {

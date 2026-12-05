@@ -37,9 +37,9 @@ from . import storage
 from .admin_cli import fail
 from .admin_objects import _plan_counts, objects_without_coordinates
 from .database import async_session_maker, execute_dml
+from .deployment_config import config_row
 from .geocode import locate_coordinates
 from .models import (
-    DeploymentConfig,
     Incident,
     IncidentEvent,
     JournalEntry,
@@ -53,6 +53,7 @@ from .models import (
     PlanRevision,
     ReferenceDataset,
 )
+from .plans import lock_object_plans, lock_object_rows, lock_plan_maintenance
 
 # --- maintenance: what a merge or re-key touches -----------------------------------------
 #
@@ -347,7 +348,6 @@ class Rekey:
     name: str  # the NFC-composed spelling the re-keyed row carries
     address: str | None = None  # the address the re-keyed row carries
     datasets: list[tuple[str, str]] = field(default_factory=list)  # (old key, new key)
-    incidents: list[uuid.UUID] = field(default_factory=list)
     blocked: str | None = None  # set when something already sits on the target id
 
 
@@ -395,7 +395,6 @@ async def _plan_rekey(
     if kept:
         plan.blocked = f"{len(kept)} calibration key(s) already exist under {target}"
         return plan
-    plan.incidents = await _incidents_naming(db, row.id)
     return plan
 
 
@@ -429,7 +428,8 @@ async def _drop_plan_rows(db: AsyncSession, dataset_id: str) -> None:
 
 
 async def _rekey_dataset(db: AsyncSession, old_id: str, new_id: str, object_id: uuid.UUID) -> None:
-    """Move a plan dataset — row, revisions, alignments, floors — onto a new dataset id.
+    """Move a plan dataset — row, revisions, alignments, floors — onto a new dataset id. A job the
+    alignment worker is running on it goes back to the queue, its attempt uncounted.
 
     ⚠️ Copied and dropped, never updated in place. `plan_revisions` is a CHILD of
     ``reference_datasets`` and the PARENT of ``plan_alignments`` / ``plan_page_floors``, and
@@ -449,6 +449,19 @@ async def _rekey_dataset(db: AsyncSession, old_id: str, new_id: str, object_id: 
             .values(dataset_id=new_id)
             .execution_options(synchronize_session=False)
         )
+    # A job the worker is running now can never be finished: its claim names the old dataset id
+    # (plan_alignment_worker · finish_job). Back to the queue, and the attempt is not its fault.
+    await db.execute(
+        update(PlanAlignment)
+        .where(PlanAlignment.dataset_id == new_id, PlanAlignment.status == "processing")
+        .values(
+            status="pending",
+            claimed_at=None,
+            attempts=PlanAlignment.attempts - 1,
+            edit_version=PlanAlignment.edit_version + 1,
+        )
+        .execution_options(synchronize_session=False)
+    )
     await db.execute(
         delete(PlanRevision).where(PlanRevision.dataset_id == old_id).execution_options(synchronize_session=False)
     )
@@ -552,6 +565,11 @@ async def _apply_rekey(db: AsyncSession, plan: Rekey) -> None:
     The row is re-created rather than updated in place: the plans reference ``objects.id`` and the
     FK has no ON UPDATE CASCADE, so a parent key cannot change while children point at it. Same
     order as a loser fold — new row, everything moved onto it, old row last.
+
+    The Einsätze that name the old id are NOT re-pointed here: that is the caller's, as the last
+    write before its commit (:func:`_retarget_incident`), so their rows are not held while the
+    caller goes on – the SharePoint run re-points them at its end (sharepoint_sync ·
+    _repoint_einsaetze). The merge (:func:`_apply_pair`) re-points its own in its short transaction.
     """
     old = plan.row
     source_key = old.source_key
@@ -579,8 +597,6 @@ async def _apply_rekey(db: AsyncSession, plan: Rekey) -> None:
     await _move_object_links(db, old.id, plan.target)
     for old_id, new_id in plan.datasets:
         await _rekey_dataset(db, old_id, new_id, plan.target)
-    for incident_id in plan.incidents:
-        await _retarget_incident(db, incident_id, old.id, plan.target)
     if source_key is not None:
         old.source_key = None  # UNIQUE — free it before the re-keyed row takes it
         await db.flush()
@@ -647,14 +663,24 @@ async def _merge_into(loser_id: uuid.UUID, survivor_id: uuid.UUID, *, apply: boo
     if loser_id == survivor_id:
         fail("merge: the two ids are the same object")
     async with async_session_maker() as db:
+        if apply:
+            # lock 1 of `plans` › the lock order: a SharePoint run holds plan rows and waits for the
+            # config row, this holds the config row and needs plan rows – one waits for the other
+            await lock_plan_maintenance(db)
+            # locks 3 and 3b before the rows are read, so the fold copies what is there now; the
+            # loser's row FOR UPDATE because the fold deletes it
+            await lock_object_plans(db, loser_id, survivor_id)
+            await lock_object_rows(db, loser_id)
         loser = await db.get(ObjectSite, loser_id)
         survivor = await db.get(ObjectSite, survivor_id)
         if loser is None or survivor is None:
             fail(f"merge: no object {loser_id if loser is None else survivor_id}")
             return 1
         counts = await _plan_counts(db)
-        station = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
-        scales: dict[str, object] = dict(station.plan_scales_json) if station and station.plan_scales_json else {}
+        # `--apply` read-modify-writes `plan_scales_json`, so it holds the row FOR UPDATE from here
+        # to its commit. A dry run writes nothing and takes no lock.
+        station = await config_row(db, lock=apply)
+        scales: dict[str, object] = dict(station.plan_scales_json or {})
         slots: dict[str, ReferenceDataset] = {
             ds.module: ds
             for ds in (
@@ -718,7 +744,7 @@ async def _merge_into(loser_id: uuid.UUID, survivor_id: uuid.UUID, *, apply: boo
             elif taken.object_id != survivor.id:
                 taken.object_id = survivor.id
         scales, _, _ = _retarget_scales(scales, loser.id, survivor.id)
-        if station is not None and scales != (station.plan_scales_json or {}):
+        if scales != (station.plan_scales_json or {}):
             station.plan_scales_json = scales
         await db.commit()
         print(f"\nOK: {loser.id} merged into {survivor.id} and deleted.")

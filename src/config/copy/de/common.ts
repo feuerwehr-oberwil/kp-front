@@ -8,7 +8,7 @@ export const commonCopy = {
   baseMap: 'Basiskarte',
   // floor (Geschoss) short labels — shared by the Plan floor-stack and the report plan labels.
   // ground floor is a literal; upper/basement carry the number via {n}.
-  floor: { eg: 'EG', og: '{n}. OG', ug: '{n}. UG' },
+  floor: { eg: 'EG', og: '{n}. OG', ug: '{n}. UG', ogShort: 'OG', ugShort: 'UG' },
   // hose-count hint for the Messpfeil label (lib/geo · hoseLengthHint), e.g. "~5 Schläuche"
   hoseHint: '~{n} Schläuche',
   symbolSearchPlaceholder: 'Suchen …',
@@ -45,9 +45,10 @@ export const commonCopy = {
   // Der Schritt zeigte auf etwas, das es nicht mehr gibt (Fremdgerät hat es gelöscht, Merge hat
   // die Fläche ersetzt). Kein Fehler des Bedieners – darum ohne Knopf und ohne «fehlgeschlagen».
   undoLost: 'Nicht mehr rückgängig machbar',
-  /** Die eine Lösch-Regel (13.11.2026, lib/removalToast): was ↶ zurückholt, geht sofort und sagt
-   *  es – «TLF entfernt · Rückgängig». Der Satz ist die Verlauf-Zeile der Entfernung; eine Notiz
-   *  heisst «Notiz» (ihr Text wäre der Satz), und die Leitungen, die an ihr hingen, werden gezählt. */
+  /** Die eine Lösch-Regel (13.11.2026, lib/removal): was ↶ zurückholt, geht sofort – ohne Toast
+   *  (Owner-Wahl 28, 17.11.2026); der ↶ nennt den Schritt, «TLF entfernt». Der Satz ist die
+   *  Verlauf-Zeile der Entfernung; eine Notiz heisst «Notiz» (ihr Text wäre der Satz), und die
+   *  Leitungen, die an ihr hingen, werden gezählt. */
   removedToast: {
     note: 'Notiz entfernt',
     freed: '{what}, {n} Leitungen gelöst',
@@ -135,4 +136,33 @@ export const commonCopy = {
   /** «Mehrere platzieren» as a dock tile's word (ToolDock · short, round 15.11.2026 r2): the long
    *  form does not fit a tile and stays its title / aria-label */
   keepPlacingShort: 'Mehrere',
+  // …and THE line while only a FILTER narrows a list and nothing is typed (duck sweep LISTS.4,
+  // 17.11.2026 – «Keine Treffer für «».» read as a broken app). The list adds its way out.
+  filterNoHits: 'Keine Einträge in dieser Auswahl.',
+  // THE strip under a narrowed or re-sorted list (components/FilterStrip, button sweep HEADS.3,
+  // 17.11.2026): «Gefiltert: Of · 6 von 22 · Alle zeigen» – the Verlauf's, on every list
+  filterStrip: {
+    filtered: 'Gefiltert:',
+    sorted: 'Sortiert:',
+    count: '{n} von {m}',
+    showAll: 'Alle zeigen',
+  },
+  /** Was ein Karten-Schritt mit EINEM Objekt tat – die Worte, die ↶ nennt, wo der Schreiber keine
+   *  eigenen setzt (lib/undoStepWords; Owner-Pick UX-Journeys M·11, 25.11.2026: «Rückgängig:
+   *  Änderung auf der Karte» nannte nichts). `saved` steht in der ↶-Blase, sobald der Server den
+   *  Schritt hat (lib/undoFlash). */
+  undoStep: {
+    placed: '{name} gesetzt',
+    removed: '{name} entfernt',
+    moved: '{name} verschoben',
+    changed: '{name} geändert',
+    saved: 'gespeichert',
+  },
+  // THE time of day as a value (lib/format · timeOfDay): «22:10 Uhr». A time of day ends on «Uhr»,
+  // a duration never – «00:15» was read as the Einsatz clock's «5:00» (owner pick UX journeys
+  // B2·43, 25.11.2026; docs/copy-and-wording.md). A template that frames the time itself says
+  // «{t} Uhr» in its own words instead.
+  timeOfDay: '{time} Uhr',
+  // a backend role's display name (lib/format · roleLabel): the login tiles, the menus, /admin › Mitglieder
+  roles: { viewer: 'Betrachter', editor: 'Bearbeiter', el: 'Einsatzleiter' },
 } as const

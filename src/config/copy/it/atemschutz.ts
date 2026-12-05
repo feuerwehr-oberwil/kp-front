@@ -21,9 +21,9 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     empty: 'Ancora nessuna squadra in sorveglianza.',
     emptyHint: '«Annuncia squadra» avvia la sorveglianza.',
     newTrupp: 'Annuncia squadra',
-    shareLink: 'Cedi la sorveglianza',
-    shareLinkShort: 'Cedi',
-    shareLinkOn: 'Cedi la sorveglianza – un link è attivo',
+    shareLink: 'Condividi squadre',
+    shareLinkShort: 'Condividi',
+    shareLinkOn: 'Condividi squadre – un link è attivo',
     linkReentryHint: 'Il link riporta qui – se la pagina viene chiusa per errore, basta aprire di nuovo il codice QR.',
     /** the «+ Trupp» tab on the handed-over phone board (AtemschutzView · focusMode) */
     /** the three-section stack on ANY phone (TruppForm · stack, 04.09.) – replaces the two-step
@@ -58,11 +58,6 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       multiwarn: 'Multiwarn',
     },
     equipmentLabel: 'Equipaggiamento',
-    equipmentShort: {
-      retthaube: 'RH',
-      wbk: 'WBK',
-      multiwarn: 'MW',
-    },
     zielLabel: 'Obiettivo',
     // UN solo segnaposto per entrambi i tipi di squadra e per ogni incarico (vedi de/atemschutz.ts).
     zielPlaceholder: 'Dove / cosa …',
@@ -71,6 +66,30 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     teamSearchPlaceholder: 'Cerca persona …',
     // the phone chip row (05.09.) — see de/atemschutz.ts for why the roster list is gone there
     teamSearchMore: 'Cerca un\'altra persona …',
+    scanButton: 'Scan',
+    scanTitle: 'Scansiona badge',
+    scanBack: 'Torna al modulo',
+    scanHint: 'Affiancare i badge, tenere il telefono a ~25 cm',
+    scanStarting: 'Avvio fotocamera …',
+    scanDenied: 'Nessun accesso alla fotocamera. Consentirlo nelle impostazioni – o digitare i nomi.',
+    scanNoCamera: 'Fotocamera non disponibile – digitare i nomi.',
+    scanTorch: 'Luce',
+    scanTake: 'Riprendi · {n}',
+    scanTakeNone: 'Nessun badge letto',
+    scanTakeNobody: 'Nessuno da riprendere',
+    scanDrop: 'Non riprendere {name}',
+    scanTaken: 'già in una squadra',
+    scanAskTitle: 'Già in una squadra',
+    scanAskMessage: 'Queste persone sono già in un\'altra squadra attiva:',
+    scanAskMove: '{name} – tolto/a dall\'altra squadra',
+    scanAskDeployed: '{name} – la sua squadra è impiegata, correggere lì',
+    scanAskStays: '{name} – resta anche nell\'altra squadra, correggere lì',
+    scanAskConfirmMove: 'Sposta e riprendi',
+    scanAskConfirmAnyway: 'Riprendi comunque',
+    scanAskFreeOnly: 'Solo i liberi ({n})',
+    scanAskBack: 'Torna alla scansione',
+    scanUnknown: 'Badge sconosciuto',
+    scanFound: '{n} letti',
     teamHintChips: 'Tocca un nome = capogruppo',
     leaderBadge: 'CS',
     makeLeader: 'Designa {name} capogruppo',
@@ -114,7 +133,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     assignedConflict: '{name} è già in un’altra squadra.',
     // l’unica mossa che scioglie il nodo — toglierla dall’altra squadra e proseguire qui
     assignedTransfer: 'Sposta in questa squadra',
-    // …e quando non viene offerta: l’altra squadra è in intervento, il suo orologio di contatto corre
+    // …e quando non viene offerta: l’altra squadra è in intervento, il suo tempo dall’ultimo contatto corre
     assignedConflictDeployed: '{name} è in una squadra che è in intervento.',
     saveBlockedTeam: 'Indicare prima un caposquadra.',
     auftragMissingHint: 'Manca il compito – la squadra viene registrata con «Incarico aperto».',
@@ -130,14 +149,12 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     elapsed: 'Tempo d’intervento',
     outFor: 'Fuori da',
     outForPlain: 'Senza compito da', // ⚠️ app only — see de/atemschutz.ts · outForPlain
-    // the foot words of an OUT card (de/atemschutz.ts · footInside)
+    // the Trupp card foot's one word (de/atemschutz.ts · footInside)
     footInside: 'dentro',
-    footOutAt: 'uscito con',
-    currentPressure: 'Pressione',
     lowestPressure: 'Più bassa',
     edit: 'Modifica',
     verlauf: 'Diario',
-    cardMenu: 'Altre azioni',
+    cardMenu: 'Altro – azioni',
     bandRegisteredAt: 'annunciata alle',
     lastContactAt: 'Ultimo contatto',
     nextContactDue: 'Prossimo contatto',
@@ -228,7 +245,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     logContact: 'Squadra {name}: contatto confermato',
     logPressure: 'Squadra {name}: pressione {bar} bar',
     // ⚠️ dice che cosa SUCCEDE invece di affermare un contatto che nessuno ha confermato
-    logRueckzug: 'Squadra {name} annuncia il ripiegamento – orologio di contatto azzerato',
+    logRueckzug: 'Squadra {name} annuncia il ripiegamento – tempo dall’ultimo contatto azzerato',
     // ⚠️ UNA riga che annulla il ripiegamento e dice che cosa vale invece — vedi la base tedesca
     logContinue: 'Squadra {name}: ripiegamento annullato – intervento ripreso',
     logExit: 'Squadra {name}: uscita',
@@ -261,8 +278,6 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     logFirstPressureSame: 'Squadra {name}: contatto – prima pressione {bar} bar (come la pressione d’entrata)',
     pressureSheetFirst: 'Prima pressione – sostituisce la pressione d’entrata {bar} bar, conta come contatto',
     newTruppShort: 'Squadra',
-    removedToast: 'Squadra {name} rimossa',
-    notDeployedToast: 'Squadra {name}: non impiegata',
     // Atemschutznotfall (F1, 08.10.2026) — formulazione breve e neutra; vedi la base tedesca
     notfall: {
       act: 'Emergenza',
@@ -308,7 +323,6 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       logSafetyDesignated: 'Squadra {name}: designata squadra di sicurezza – emergenza squadra {target}',
       logSafetyWas: 'prima {auftrag}',
       logAtClose: 'Squadra {name}: emergenza non conclusa alla chiusura',
-      toast: 'Emergenza attivata per la squadra {name}',
       notifyTitle: 'Emergenza ARA – {name}',
       notifyBody: 'Emergenza da {time} – impiegare la squadra di sicurezza.',
       noSafetyHint: 'Nessuna squadra di sicurezza pronta',
@@ -317,6 +331,11 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       abschlussClose: 'Chiudere comunque',
       // «Entfernen» on a Trupp in a Notfall is refused until it is ended (review of #300)
       removeBlocked: 'Tenere prima «Emergenza conclusa» – una squadra in emergenza resta sorvegliata',
+      noSafetySub: '{n} squadre dentro',
+      noSafetyGo: 'Alle squadre',
+      noSafetySubOne: '1 squadra dentro',
+      logAlarm: 'Allarme autoprotezione (emergenza): squadra {name} – {status}',
+      logAlarmCleared: 'Allarme autoprotezione (emergenza) terminato: squadra {name} – {reason}',
     },
     removeInsideTitle: 'La squadra {name} è dentro – annunciarla fuori prima?',
     removeInsideMsg: 'Rimuovere toglie la squadra dalla sorveglianza e da ogni allarme. Di solito si intende: la squadra è uscita.',
@@ -353,7 +372,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       resume: 'impiego ripreso',
     } as Record<string, string>,
     alarmClearedOther: 'contatto ristabilito',
-    alarmClearedByReopen: 'orologio di contatto riavviato (riaperto)',
+    alarmClearedByReopen: 'tempo dall’ultimo contatto riavviato (riaperto)',
 
     orderLabel: 'Ordine',
     orderUrgency: 'Urgenza',
@@ -433,7 +452,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     changeKindPa: 'ora sotto ARA',
     changeKindPlain: 'non più sotto ARA',
     kindOffTitle: '{name}: terminare la sorveglianza ARA?',
-    kindOffMsg: 'La squadra è in servizio. Senza ARA l’orologio di contatto e la pressione non '
+    kindOffMsg: 'La squadra è in servizio. Senza ARA il tempo dall’ultimo contatto e la pressione non '
       + 'proseguono e non c’è più alcun allarme per lei. Tutto quanto registrato finora resta '
       + 'nel registro e nel rapporto.',
     kindOffConfirm: 'Terminare la sorveglianza',
@@ -442,7 +461,27 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     logRestored: 'Squadra {name} ripristinata',
     logInsideAtClose: 'Squadra {name} ancora dentro alla chiusura',
     cycleEndAtClose: '{t} (ancora dentro alla chiusura)',
-    logClockRestart: 'Squadra {name}: orologio di contatto riavviato – intervento riaperto',
+    // un impiego chiuso da un nuovo annuncio o ingresso senza uscita registrata
+    cycleNoExit: 'uscita non registrata',
+    logClockRestart: 'Squadra {name}: tempo dall’ultimo contatto riavviato – intervento riaperto',
+    cardMenuWord: 'Altro',
+    // the Trupps head's «⋯ Mehr», where its rare tiles go on a crowded head (lib/pageHeadFit)
+    headMoreWord: 'Altro',
+    lineOnPlan: 'Piano',
+    zielPickMap: 'Carta',
+    zielPickPlan: 'Piano',
+    zielPickMapTitle: 'Scegliere l’obiettivo sulla carta',
+    zielPickPlanTitle: 'Scegliere l’obiettivo sul piano',
+    zielPickBarTitle: 'Obiettivo della squadra',
+    zielPickBarHint: 'Toccare un simbolo',
+    earlyLowTitle: 'Pressione d’entrata {bar} bar?',
+    earlyLowMsg: 'Di solito da {min} bar – annunciata con {entry} bar.',
+    earlyLowAsReading: 'Come lettura di pressione',
+    earlyLowAsEntry: 'Pressione d’entrata {bar} bar',
+    earlyLowTooLate: 'La pressione d’entrata non può più essere sostituita – {bar} bar registrati come lettura di pressione. Modificare in «{edit}».',
+    contactViaLink: '{time} · via link',
+    contactViaLinkLong: 'ultimo contatto {time} via link',
+    alarmRowNow: 'Adesso',
   },
   lineDecor: {
     W: 'Acqua',

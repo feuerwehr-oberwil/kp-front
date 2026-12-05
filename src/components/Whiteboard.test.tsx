@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { BoardAnno, BuildingDoc, PlanDocument, Trupp } from '../types'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import type { SymbolsApi } from '../lib/useSymbols'
+import type { BuildingInfo } from '../lib/api/building'
 import { NODE_HOLD_ARM_MS, NODE_HOLD_FIRE_MS, NODE_HOLD_MOVE_PX } from '../lib/nodeHold'
+import { HOLD_DRAG_MS } from '../lib/holdTimings'
 
 // The OSM sheet fetches live footprints from the backend; the surface's CONTRACT is what is
 // under test, so the outline component is stubbed down to the one thing it does — report how it
@@ -47,9 +49,30 @@ vi.mock('../lib/ui', async (importOriginal) => {
   }
 })
 
+// the plan renderer is pdf.js / tiles, neither of which jsdom has: stubbed down to what the
+// board hears from it – the pages of a successful load (PdfViewport · onPages), one A3 page
+vi.mock('./PdfViewport', () => ({
+  PdfViewport: ({ onPages }: { onPages?: (pages: { page: number; widthPt: number; heightPt: number }[]) => void }) => {
+    const told = useRef(false)
+    useEffect(() => { if (!told.current) { told.current = true; onPages?.([{ page: 0, widthPt: 1191, heightPt: 842 }]) } })
+    return null
+  },
+}))
+
 import { Whiteboard } from './Whiteboard'
+
+/** A press with the mouse unless the test names its pointer: a mouse press selects and drags at
+ *  once, so these tests read the panels the old way. The touch press – pan unless selected or
+ *  held still (GESTURES.1) – has its own block, «a finger on a plan object». */
+const mouseDown = (el: Element | Window | Document, init: Parameters<typeof fireEvent.pointerDown>[1] = {}) =>
+  fireEvent.pointerDown(el, { pointerType: 'mouse', isPrimary: true, ...init })
+/** …and a whole tap: what selects an object that never drags (a Form, anything on a read-only
+ *  board) – on release, as on the Lage */
+const tapOn = (el: Element) => { mouseDown(el); fireEvent.pointerUp(el, { pointerType: 'mouse' }) }
 import { replayEmits } from '../lib/replay.test-utils'
 import { endingOf } from '../lib/drawingEdit'
+import { beginZielPick, endZielPick } from '../lib/zielPick'
+import { clearDraft, readDraft } from '../lib/draftKeep'
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 
@@ -256,7 +279,10 @@ const renderPlan = (annos: BoardAnno[], extra: Partial<React.ComponentProps<type
   return { ...utils, onChange, remoteWrite }
 }
 
-const chip: BoardAnno = { id: 'c1', kind: 'resource', x: 0.5, y: 0.5, floor: 0, text: 'Trupp 1', t: '03:12' }
+/** A stamp no clock can show: a test that expects a move to re-stamp the chip compares against it,
+ *  and a real time of day would equal the app's fresh stamp for one minute every day. */
+const STAMP = '99:99'
+const chip: BoardAnno = { id: 'c1', kind: 'resource', x: 0.5, y: 0.5, floor: 0, text: 'Trupp 1', t: STAMP }
 const line: BoardAnno = { id: 'l1', kind: 'draw', pts: [[0.2, 0.2, 0], [0.8, 0.8, 0]], floor: 0 }
 // the fat transparent hit surface WbInkLayer lays over each stroke — the only way to tap ink
 const hitShape = (c: HTMLElement) => c.querySelector('.wb-ink-svg polyline[style], .wb-ink-svg polygon[style]')!
@@ -273,8 +299,9 @@ describe('the plan chip’s trash', () => {
     trail: [{ x: 0.1, y: 0.1, floor: 0, t: '03:10' }, { x: 0.2, y: 0.2, floor: 0, t: '03:11' }],
   }
   const openTrash = () => {
-    fireEvent.pointerDown(screen.getByText('Trupp 1'))
-    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.remove }))
+    mouseDown(screen.getByText('Trupp 1'))
+    // the delete rows are the last rows of the bar's «Mehr» (rare-user round 2, M12)
+    fireEvent.click(screen.getByRole('button', { name: W.barMore }))
   }
 
   it('takes the chip off the sheet without asking — its Spur stays behind as a ghost', () => {
@@ -287,9 +314,9 @@ describe('the plan chip’s trash', () => {
     expect(onTrailDrop).not.toHaveBeenCalled() // …so the ghosting is left to do its work
   })
 
-  // the delete rule (13.11.2026, lib/removalToast): no ask — the chip's ONE removal step brings
-  // it back with its trail, and the line says both went
-  it('«Marker und Spur entfernen» arms the ghosting, removes the chip and says both went', () => {
+  // the delete rule (13.11.2026, lib/removal): no ask, no toast (owner pick 28) — the chip's ONE
+  // removal step brings it back with its trail
+  it('«Marker und Spur entfernen» arms the ghosting and removes the chip, without a toast', () => {
     const onTrailDrop = vi.fn()
     const { onChange } = renderPlan([walked], { onTrailDrop })
     openTrash()
@@ -297,7 +324,7 @@ describe('the plan chip’s trash', () => {
     expect(ui.confirms).toEqual([])
     expect(onTrailDrop).toHaveBeenCalledWith('c1', true)
     expect(onChange).toHaveBeenCalledWith([])
-    expect(ui.toasts.map((t) => t.text)).toContain(fillTemplate(W.markerTrailRemoved, { name: 'Trupp 1' }))
+    expect(ui.toasts).toEqual([])
   })
 
   it('«Spur entfernen» empties the trail at once and leaves the chip standing', () => {
@@ -315,7 +342,7 @@ describe('the plan chip’s «Atemschutz-Trupp» menu (the map marker’s twin)'
   it('joins a chip to a Trupp from the picture, not only from the AT card', () => {
     const onTeamTrupp = vi.fn()
     renderPlan([chip], { trupps: TRUPPS, onTeamTrupp })
-    fireEvent.pointerDown(screen.getByText('Trupp 1'))
+    mouseDown(screen.getByText('Trupp 1'))
     fireEvent.click(screen.getByRole('button', { name: A.markerLabel }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Trupp 1' }))
     expect(onTeamTrupp).toHaveBeenCalledWith('c1', 't1')
@@ -325,7 +352,7 @@ describe('the plan chip’s «Atemschutz-Trupp» menu (the map marker’s twin)'
   // or creates its crew here, and leaves the picture through the trash can
   it('offers no «Kein Trupp» on a chip that hangs on no hose', () => {
     renderPlan([{ ...chip, truppId: 't1' }], { trupps: TRUPPS, onTeamTrupp: vi.fn() })
-    fireEvent.pointerDown(screen.getByText('Trupp 1'))
+    mouseDown(screen.getByText('Trupp 1'))
     fireEvent.click(screen.getByRole('button', { name: A.markerLabel }))
     expect(screen.queryByRole('menuitem', { name: A.markerNone })).toBeNull()
   })
@@ -334,14 +361,14 @@ describe('the plan chip’s «Atemschutz-Trupp» menu (the map marker’s twin)'
   // standing here. Same filter as the map marker's menu.
   it('does not offer a Trupp that is already out', () => {
     renderPlan([chip], { trupps: TRUPPS, onTeamTrupp: vi.fn() })
-    fireEvent.pointerDown(screen.getByText('Trupp 1'))
+    mouseDown(screen.getByText('Trupp 1'))
     fireEvent.click(screen.getByRole('button', { name: A.markerLabel }))
     expect(screen.queryByRole('menuitem', { name: 'Trupp 2' })).toBeNull()
   })
 
   it('has no menu at all where the join is not on offer (locked / no Atemschutz board)', () => {
     renderPlan([chip], { trupps: TRUPPS })
-    fireEvent.pointerDown(screen.getByText('Trupp 1'))
+    mouseDown(screen.getByText('Trupp 1'))
     expect(screen.queryByRole('button', { name: A.markerLabel })).toBeNull()
   })
 
@@ -349,7 +376,7 @@ describe('the plan chip’s «Atemschutz-Trupp» menu (the map marker’s twin)'
   // fork the two apart, which is exactly why the map marker drops its pen too
   it('drops the rename pen once the chip belongs to a Trupp', () => {
     renderPlan([{ ...chip, truppId: 't1' }], { trupps: TRUPPS, onTeamTrupp: vi.fn() })
-    fireEvent.pointerDown(screen.getByText('Trupp 1'))
+    mouseDown(screen.getByText('Trupp 1'))
     expect(screen.queryByRole('button', { name: appConfig.copy.edit })).toBeNull()
   })
 })
@@ -359,7 +386,7 @@ describe('a locked line on the plan (BoardAnno.locked — the twin of Drawing.lo
 
   it('opens its editor when it is NOT locked', () => {
     const { container } = renderPlan([line])
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     // …twice: the editor pins its action row at the sheet bottom AND inside the scrolling body
     // for phones, and CSS shows exactly one of them (DrawEditor · actions)
     expect(screen.getAllByRole('button', { name: new RegExp(D.lock) }).length).toBeGreaterThan(0)
@@ -367,14 +394,9 @@ describe('a locked line on the plan (BoardAnno.locked — the twin of Drawing.lo
 
   // (the «beside Ebenen» case is gone with the Plan's Ebenen button, 15.09.2026 — the detail
   //  slot is the plan's alone now; see Whiteboard · editorSlotFree)
-  it('has no Ebenen button in its view controls – the panel it opened listed nothing', () => {
-    renderPlan([line])
-    expect(screen.queryAllByRole('button', { name: appConfig.copy.panels.layers })).toHaveLength(0)
-  })
-
   it('is tap-through once locked — no selection, no editor, no drag', () => {
     const { container, onChange } = renderPlan([{ ...line, locked: true }])
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     fireEvent.pointerMove(hitShape(container), { clientX: 400, clientY: 400 })
     expect(screen.queryAllByRole('button', { name: new RegExp(D.lock) })).toHaveLength(0)
     expect(onChange).not.toHaveBeenCalled()
@@ -395,11 +417,11 @@ describe('a locked line on the plan (BoardAnno.locked — the twin of Drawing.lo
     vi.useFakeTimers()
     const { onChange } = renderPlan([{ ...line, locked: true }])
     const held = screen.getByRole('button', { name: D.unlockHold })
-    fireEvent.pointerDown(held)
+    mouseDown(held)
     fireEvent.pointerUp(held) // a tap: the hold is cancelled, nothing changes
     vi.advanceTimersByTime(NODE_HOLD_FIRE_MS * 2)
     expect(onChange).not.toHaveBeenCalled()
-    fireEvent.pointerDown(held)
+    mouseDown(held)
     // still short of the fire time: the ring is filling, but nothing has happened yet
     vi.advanceTimersByTime(NODE_HOLD_FIRE_MS - 50)
     expect(onChange).not.toHaveBeenCalled()
@@ -416,7 +438,7 @@ describe('a locked line on the plan (BoardAnno.locked — the twin of Drawing.lo
     vi.useFakeTimers()
     const { container, onChange } = renderPlan([{ ...line, locked: true }])
     const held = screen.getByRole('button', { name: D.unlockHold })
-    fireEvent.pointerDown(held, { clientX: 0, clientY: 0 })
+    mouseDown(held, { clientX: 0, clientY: 0 })
     act(() => { vi.advanceTimersByTime(NODE_HOLD_ARM_MS + 50) })
     expect(container.querySelector('.node-del.tone-unlock')).toBeTruthy()
     act(() => { fireEvent.pointerMove(window, { clientX: 0, clientY: NODE_HOLD_MOVE_PX + 6 }) })
@@ -435,8 +457,8 @@ describe('«Art: Linie | Wand» on a flat plan', () => {
 
   it('switches a drawn line to a Wand and back – one save each, the Wand look on it', () => {
     const { container, onChange, remoteWrite } = renderPlan([line])
-    fireEvent.pointerDown(hitShape(container))
-    fireEvent.click(art().getByRole('button', { name: D.kindWand }))
+    mouseDown(hitShape(container))
+    fireEvent.click(art().getByRole('button', { name: new RegExp(`^${D.kindWand}`) }))
     expect(onChange).toHaveBeenCalledTimes(1)
     const wand = onChange.mock.calls[0][0][0] as BoardAnno
     expect(wand).toMatchObject({ role: 'wand', color: appConfig.drawing.colors[4], width: 2, pts: line.pts })
@@ -448,8 +470,8 @@ describe('«Art: Linie | Wand» on a flat plan', () => {
   it('offers «Wand» disabled, with the reason, while a Trupp is on the line', () => {
     const trupp = { id: 't1', name: 'Trupp 1', status: 'aktiv', entryPressureBar: 300, entryTime: '', lastContactTime: '', lineId: 'l1' } satisfies Trupp
     const { container } = renderPlan([line], { trupps: [trupp] })
-    fireEvent.pointerDown(hitShape(container))
-    expect((art().getByRole('button', { name: D.kindWand }) as HTMLButtonElement).disabled).toBe(true)
+    mouseDown(hitShape(container))
+    expect((art().getByRole('button', { name: new RegExp(`^${D.kindWand}`) }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getAllByText(D.kindWandBlocked).length).toBeGreaterThan(0)
   })
 })
@@ -477,7 +499,7 @@ describe('the Plan rail and its drafts', () => {
 
   const ink = (c: HTMLElement) => c.querySelector('.wb-ink')!
   const tapAt = (el: Element, x: number, y: number) => {
-    fireEvent.pointerDown(el, { clientX: x, clientY: y, pointerId: 1 })
+    mouseDown(el, { clientX: x, clientY: y, pointerId: 1 })
     fireEvent.pointerUp(el, { clientX: x, clientY: y, pointerId: 1 })
   }
   // three area taps, far enough apart that none reads as the double-tap finish
@@ -519,7 +541,7 @@ describe('the Plan rail and its drafts', () => {
     const inserts = screen.getAllByRole('button', { name: W.insertVertex })
     expect(inserts).toHaveLength(3)
     // pressing a «+» splices a node right there (and hands the same press its drag)
-    fireEvent.pointerDown(inserts[0], { clientX: 200, clientY: 100, pointerId: 2 })
+    mouseDown(inserts[0], { clientX: 200, clientY: 100, pointerId: 2 })
     expect(screen.getAllByRole('button', { name: W.dragVertex })).toHaveLength(4)
   })
 
@@ -599,6 +621,74 @@ describe('the Plan rail and its drafts', () => {
     expect(onOld.mock.calls[onOld.mock.calls.length - 1]?.[0].map((a: BoardAnno) => a.kind)).toEqual(['area'])
   })
 
+  // Sol review r2 (base had it too): on the selection-only Umrisse the tool reads `pan` in the very
+  // render of the switch, so the tool-change release ran on the draft the document cleanup had just
+  // saved – and asked, offering to save it a second time, onto Umrisse
+  it('a switch to the Umrisse saves the open drawing once, on its own sheet, and asks nothing', async () => {
+    const onOld = vi.fn(), onNew = vi.fn()
+    const board = (activeId: string, onChange: typeof onOld) => <Whiteboard
+      plans={[tafel, umrisse]} activeId={activeId} annos={[]} onChange={onChange}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('tafel', onOld))
+    drawAreaDraft(container)
+    rerender(board('osm', onNew))
+    await act(async () => {})
+    expect(ui.confirms).toHaveLength(0)
+    expect(onNew).not.toHaveBeenCalled()
+    expect(onOld.mock.calls[onOld.mock.calls.length - 1]?.[0].map((a: BoardAnno) => a.kind)).toEqual(['area'])
+  })
+
+  // UX sweep 29.11.2026 #14: Modul 1 → Modul 2 kept a Notiz / Linie / Trupp armed, so the next tap
+  // to look placed one on the other sheet; a sheet switch now puts every tool down, as a surface
+  // switch always did – after the open drawing settled on its own sheet (the case above)
+  it('a sheet switch puts the armed tool down', () => {
+    const other: PlanDocument = { ...tafel, id: 'tafel2', title: 'Zweites Blatt' }
+    const board = (activeId: string) => <Whiteboard
+      plans={[tafel, other]} activeId={activeId} annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    for (const tool of ['Notiz', 'Linie', 'Trupp']) {
+      const { container, rerender, unmount } = render(board('tafel'))
+      fireEvent.click(screen.getByRole('button', { name: tool }))
+      expect(container.querySelector('.wb-ink'), `${tool} armed`).not.toBeNull()
+      rerender(board('tafel2'))
+      expect(container.querySelector('.wb-ink'), `${tool} put down`).toBeNull()
+      unmount()
+    }
+  })
+
+  // lead's Sol check of #891: another Einsatzobjekt's Modul 1 keeps the slot id – the tool stayed
+  // armed over the new drawing
+  it('a switch to another object\'s sheet in the same slot puts the armed tool down too', () => {
+    const board = (georefKey: string, imageUrl = tafel.imageUrl) => <Whiteboard
+      plans={[{ ...tafel, georefKey, imageUrl }]} activeId="tafel" annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('object:A:plan:tafel'))
+    fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    // …but the incident's binding arriving for the SAME sheet is no switch (Sol re-check)
+    rerender(board('incident:e1:object:A:plan:tafel'))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    rerender(board('object:B:plan:tafel'))
+    expect(container.querySelector('.wb-ink')).toBeNull()
+  })
+
+  // lead's check of #891: the binding arriving can pin ANOTHER PDF revision than the one on
+  // screen – same sheet key, another drawing: the armed tool must not carry over
+  it('a binding that pins another PDF revision of the same sheet puts the armed tool down', () => {
+    const board = (georefKey: string, imageUrl: string) => <Whiteboard
+      plans={[{ ...tafel, georefKey, imageUrl }]} activeId="tafel" annos={[]} onChange={() => {}}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} />
+    const { container, rerender } = render(board('object:A:plan:tafel', '/plans/a-v1.pdf'))
+    fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    rerender(board('incident:e1:object:A:plan:tafel', '/plans/a-v2.pdf'))
+    expect(container.querySelector('.wb-ink')).toBeNull()
+  })
+
   it('Escape is a leave like any other — it asks too', async () => {
     const { container, onChange } = renderPlan([])
     drawAreaDraft(container)
@@ -610,17 +700,55 @@ describe('the Plan rail and its drafts', () => {
 
   it('shows no floating ✕ on a selected symbol — Löschen lives in its panel', () => {
     const { container } = renderPlan([{ id: 's1', kind: 'symbol', x: 0.5, y: 0.5, floor: 0, symbol: 'brand', label: 'Brand' }])
-    fireEvent.pointerDown(container.querySelector('.wb-symbol')!)
+    mouseDown(container.querySelector('.wb-symbol')!)
     expect(container.querySelector('.wb-del')).toBeNull()
     // the ContextPanel opened by the same tap carries the delete — «Entfernen» on a symbol since
     // it also offers «Gelöscht / erledigt» (review item 21b)
     expect(screen.getAllByRole('button', { name: appConfig.copy.remove }).length).toBeGreaterThan(0)
   })
 
+  // owner pick M5a A, 18.11.2026: the Trupp form's Ziel picked on the Plan (lib/zielPick)
+  it('while the Trupp form\'s Ziel is picked, a symbol tap hands over its name instead of selecting', () => {
+    const key = 'atemschutz:trupp:create:new:ziel'
+    beginZielPick({ kind: 'form', form: { mode: 'create' }, field: key })
+    try {
+      const { container } = renderPlan([{ id: 's1', kind: 'symbol', x: 0.5, y: 0.5, floor: 0, symbol: 'brand', label: 'Vollbrand 2. OG' }])
+      mouseDown(container.querySelector('.wb-symbol')!)
+      expect(readDraft(key, '')).toBe('Vollbrand 2. OG')
+      expect(screen.queryByRole('button', { name: appConfig.copy.remove })).toBeNull()
+    } finally { endZielPick(); clearDraft(key) }
+  })
+
+  // UX sweep 29.11.2026 (add.34): a fresh Notiz typed in its side panel follows its text, as one
+  // typed on the sheet does – it kept the empty box's width and wrapped a letter per line
+  it('a fresh note typed in its panel widens with its text', () => {
+    // a measured viewport, or the sheet has no width to measure the note against
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(800)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null) // lib/notes measures by estimate
+    const emit = vi.fn()
+    const { container, onChange, remoteWrite } = renderPlan([], { emit })
+    fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
+    tapAt(ink(container), 200, 200)
+    const placed = (onChange.mock.lastCall![0] as BoardAnno[])[0]
+    expect(placed.noteAutoW).toBe(true)
+    remoteWrite([placed]) // the saved board comes back as its props
+    // the panel's own text field (PlanAnno's inline editor is the desktop double-tap)
+    const field = document.querySelector('.ctx-note-input')!
+    fireEvent.change(field, { target: { value: 'Sammelplatz Atemschutz beim Haupteingang' } })
+    const typed = (onChange.mock.lastCall![0] as BoardAnno[]).find((a) => a.id === placed.id)!
+    expect(typed.text).toBe('Sammelplatz Atemschutz beim Haupteingang')
+    expect(typed.wN).toBeGreaterThan(placed.wN!)
+    // …and the record (the Wiedergabe) gets the width with the text
+    remoteWrite([typed])
+    fireEvent.blur(document.querySelector('.ctx-note-input')!)
+    expect(emit).toHaveBeenCalledWith('board.edit', expect.objectContaining({ id: placed.id, patch: { text: typed.text, wN: typed.wN } }))
+  })
+
   it('opens a note’s panel on a plain TAP — the symbol grammar, no grips row', () => {
     const { container } = renderPlan([{ id: 'n1', kind: 'text', x: 0.5, y: 0.5, floor: 0, text: 'Hallo' }])
     expect(screen.queryByRole('button', { name: appConfig.copy.remove })).toBeNull()
-    fireEvent.pointerDown(screen.getByText('Hallo'))
+    mouseDown(screen.getByText('Hallo'))
     expect(container.querySelector('.note-grips')).toBeNull()
     expect(screen.getAllByRole('button', { name: appConfig.copy.remove }).length).toBeGreaterThan(0)
   })
@@ -644,7 +772,7 @@ describe('the Grundriss preset', () => {
 
   const ink = () => document.querySelector('.wb-ink')!
   const tapAt = (x: number, y: number) => {
-    fireEvent.pointerDown(ink(), { clientX: x, clientY: y, pointerId: 1 })
+    mouseDown(ink(), { clientX: x, clientY: y, pointerId: 1 })
     fireEvent.pointerUp(ink(), { clientX: x, clientY: y, pointerId: 1 })
   }
   const armWand = () => {
@@ -677,7 +805,7 @@ describe('the Grundriss preset', () => {
     armWand()
     tapAt(100, 200); tapAt(180, 200)
     const grip = document.querySelectorAll('.wb-vertex')[1]
-    fireEvent.pointerDown(grip, { clientX: 180, clientY: 200, pointerId: 2 })
+    mouseDown(grip, { clientX: 180, clientY: 200, pointerId: 2 })
     fireEvent.pointerMove(grip, { clientX: 210, clientY: 203, pointerId: 2 })
     fireEvent.pointerMove(grip, { clientX: 236, clientY: 204, pointerId: 2 })
     expect(document.querySelector('.wb-snap-ring')).not.toBeNull()
@@ -753,7 +881,7 @@ describe('a locked plan surface hands out no reshape grips', () => {
     const grip = container.querySelector('.wb-vertex')!
     cleanup()
     const locked = renderPlan([line], { focus: focused('l1'), readOnly: true })
-    fireEvent.pointerDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+    mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
     fireEvent.pointerMove(grip, { clientX: 300, clientY: 300, pointerId: 1 })
     expect(onChange).not.toHaveBeenCalled()
     expect(locked.onChange).not.toHaveBeenCalled()
@@ -792,7 +920,7 @@ describe('the Absperrkreis on a plan', () => {
     const { container, onChange } = renderPlan([])
     fireEvent.click(screen.getByRole('button', { name: 'Absperrkreis' }))
     const el = ink(container)
-    fireEvent.pointerDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
+    mouseDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
     fireEvent.pointerMove(el, { clientX: 300, clientY: 200, pointerId: 1 })
     fireEvent.pointerUp(el, { clientX: 300, clientY: 200, pointerId: 1 })
     const [a] = placed(onChange)
@@ -804,7 +932,7 @@ describe('the Absperrkreis on a plan', () => {
     const { container, onChange } = renderPlan([])
     fireEvent.click(screen.getByRole('button', { name: 'Absperrkreis' }))
     const el = ink(container)
-    fireEvent.pointerDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
+    mouseDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
     fireEvent.pointerUp(el, { clientX: 200, clientY: 200, pointerId: 1 })
     expect(placed(onChange)[0].radiusN).toBe(C.circleInitialRadiusN)
   })
@@ -813,7 +941,7 @@ describe('the Absperrkreis on a plan', () => {
     const { container } = renderPlan([cordon])
     expect(container.querySelectorAll('.wb-ink-svg circle').length).toBeGreaterThan(0)
     expect(screen.queryByRole('button', { name: W.dragRadius })).toBeNull()
-    fireEvent.pointerDown(ring(container), { clientX: 200, clientY: 200, pointerId: 1 })
+    mouseDown(ring(container), { clientX: 200, clientY: 200, pointerId: 1 })
     expect(screen.getByRole('button', { name: W.dragRadius })).toBeTruthy()
   })
 
@@ -821,8 +949,9 @@ describe('the Absperrkreis on a plan', () => {
   // grab point would shift the ring out from under the hand
   it('moves by the pointer’s travel, not to the pointer', () => {
     const { container, onChange } = renderPlan([cordon])
-    fireEvent.pointerDown(ring(container), { clientX: 280, clientY: 200, pointerId: 1 })
+    mouseDown(ring(container), { clientX: 280, clientY: 200, pointerId: 1 })
     fireEvent.pointerMove(ring(container), { clientX: 320, clientY: 200, pointerId: 1 })
+    fireEvent.pointerUp(ring(container), { clientX: 320, clientY: 200, pointerId: 1 })
     const [a] = placed(onChange)
     expect(a.x).toBeCloseTo(0.6, 6) // 0.5 + 40/400
     expect(a.y).toBeCloseTo(0.5, 6)
@@ -855,7 +984,7 @@ describe('the Absperrkreis on a plan', () => {
 
   it('never wears vertex grips — it is centre + radius, not a polyline', () => {
     const { container } = renderPlan([cordon])
-    fireEvent.pointerDown(ring(container), { clientX: 200, clientY: 200, pointerId: 1 })
+    mouseDown(ring(container), { clientX: 200, clientY: 200, pointerId: 1 })
     expect(container.querySelectorAll('.wb-vertex')).toHaveLength(1) // the radius grip, nothing else
     expect(container.querySelector('.wb-vins')).toBeNull()
   })
@@ -897,11 +1026,11 @@ describe('the Rotation’s placement magnet pauses the board pan', () => {
     armRotation()
     const el = container.querySelector('.wb-ink')!
     // dead on the symbol (0.5/0.5 of a 400 px sheet), then the wobble the ring is meant to absorb
-    fireEvent.pointerDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
+    mouseDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
     fireEvent.pointerMove(el, { clientX: 209, clientY: 200, pointerId: 1 })
     fireEvent.pointerUp(el, { clientX: 209, clientY: 200, pointerId: 1 })
     // the second point finishes the run — it only exists if the first tap survived the wobble
-    fireEvent.pointerDown(el, { clientX: 340, clientY: 340, pointerId: 1 })
+    mouseDown(el, { clientX: 340, clientY: 340, pointerId: 1 })
     fireEvent.pointerUp(el, { clientX: 340, clientY: 340, pointerId: 1 })
     expect(shapes(onChange)).toHaveLength(1)
   })
@@ -910,10 +1039,10 @@ describe('the Rotation’s placement magnet pauses the board pan', () => {
     const { container, onChange } = renderPlan([target], { sym: symApi })
     armRotation()
     const el = container.querySelector('.wb-ink')!
-    fireEvent.pointerDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
+    mouseDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
     fireEvent.pointerMove(el, { clientX: 380, clientY: 200, pointerId: 1 }) // well out of the ring
     fireEvent.pointerUp(el, { clientX: 380, clientY: 200, pointerId: 1 })
-    fireEvent.pointerDown(el, { clientX: 340, clientY: 340, pointerId: 1 })
+    mouseDown(el, { clientX: 340, clientY: 340, pointerId: 1 })
     fireEvent.pointerUp(el, { clientX: 340, clientY: 340, pointerId: 1 })
     expect(shapes(onChange)).toHaveLength(0) // that second tap is only the FIRST point now
   })
@@ -925,10 +1054,10 @@ describe('the Rotation’s placement magnet pauses the board pan', () => {
     const { container, onChange } = renderPlan([], { sym: symApi })
     armRotation()
     const el = container.querySelector('.wb-ink')!
-    fireEvent.pointerDown(el, { clientX: 60, clientY: 60, pointerId: 1 })
+    mouseDown(el, { clientX: 60, clientY: 60, pointerId: 1 })
     fireEvent.pointerUp(el, { clientX: 60, clientY: 60, pointerId: 1 })
     fireEvent.keyDown(window, { key: 'Escape' })
-    fireEvent.pointerDown(el, { clientX: 340, clientY: 340, pointerId: 1 })
+    mouseDown(el, { clientX: 340, clientY: 340, pointerId: 1 })
     fireEvent.pointerUp(el, { clientX: 340, clientY: 340, pointerId: 1 })
     expect(shapes(onChange)).toHaveLength(0)
   })
@@ -966,7 +1095,7 @@ describe('a Rotation on the plan sheet', () => {
   // rotate knob, no stem and no size grip; moving and turning the whole loop is the fixed bar's.
   it('wears its two end grips and nothing else — no knob, no stem, no size grip', () => {
     const { container } = renderPlan([loop])
-    fireEvent.pointerDown(container.querySelector('.wb-shape')!)
+    tapOn(container.querySelector('.wb-shape')!)
     const ends = container.querySelectorAll('.handle.shape-end')
     expect(ends).toHaveLength(2)
     for (const g of ends) {
@@ -1004,7 +1133,7 @@ describe('the plan’s selection bar', () => {
   it('is absent until something is selected, then carries ✥ · ⟳ · Löschen', () => {
     const { container } = renderPlan([line])
     expect(bar()).toBeNull()
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     expect(bar()).toBeTruthy()
     expect(within(bar()!).getByRole('button', { name: D.move })).toBeTruthy()
     expect(within(bar()!).getByRole('button', { name: R })).toBeTruthy()
@@ -1012,9 +1141,9 @@ describe('the plan’s selection bar', () => {
 
   it('moves the whole selection by the ✥ drag, in one undo step', () => {
     const { container, onChange } = renderPlan([line])
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     const grip = within(bar()!).getByRole('button', { name: D.move })
-    fireEvent.pointerDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+    mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
     fireEvent.pointerMove(grip, { clientX: 180, clientY: 100, pointerId: 1 }) // +80px of a 400px board
     fireEvent.pointerUp(grip, { clientX: 180, clientY: 100, pointerId: 1 })
     const moved = onChange.mock.calls[onChange.mock.calls.length - 1][0].find((a: BoardAnno) => a.id === 'l1')
@@ -1028,9 +1157,9 @@ describe('the plan’s selection bar', () => {
   it('reports a stroke’s release with its POINTS — the frame it ended on — for ✥ and ⟳ alike', () => {
     const emit = vi.fn()
     const { container, onChange } = renderPlan([line], { emit })
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     const grip = within(bar()!).getByRole('button', { name: D.move })
-    fireEvent.pointerDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+    mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
     fireEvent.pointerMove(grip, { clientX: 140, clientY: 100, pointerId: 1 })
     fireEvent.pointerUp(grip, { clientX: 180, clientY: 120, pointerId: 1 }) // the release moves on
     const written = onChange.mock.calls[onChange.mock.calls.length - 1][0].find((a: BoardAnno) => a.id === 'l1')
@@ -1039,7 +1168,7 @@ describe('the plan’s selection bar', () => {
     expect(moves[0][1]).toEqual({ id: 'l1', pts: written.pts, planId: 'tafel' })
     expect(written.pts[0][0]).toBeCloseTo(0.4) // …the RELEASE frame, not the sample before it
     const dial = within(bar()!).getByRole('button', { name: R })
-    fireEvent.pointerDown(dial, { clientX: 200, clientY: 200, pointerId: 1 })
+    mouseDown(dial, { clientX: 200, clientY: 200, pointerId: 1 })
     fireEvent.pointerMove(dial, { clientX: 260, clientY: 200, pointerId: 1 })
     fireEvent.pointerUp(dial, { clientX: 260, clientY: 200, pointerId: 1 })
     const turned = onChange.mock.calls[onChange.mock.calls.length - 1][0].find((a: BoardAnno) => a.id === 'l1')
@@ -1051,9 +1180,9 @@ describe('the plan’s selection bar', () => {
   it('writes a vertex back with the storey it was stored with — `[x, y]` stays `[x, y]`', () => {
     const bare: BoardAnno = { id: 'l1', kind: 'draw', pts: [[0.2, 0.2], [0.8, 0.8]] }
     const { container, onChange } = renderPlan([bare])
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     const grip = within(bar()!).getByRole('button', { name: D.move })
-    fireEvent.pointerDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+    mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
     fireEvent.pointerMove(grip, { clientX: 140, clientY: 100, pointerId: 1 })
     fireEvent.pointerUp(grip, { clientX: 140, clientY: 100, pointerId: 1 })
     const moved = onChange.mock.calls[onChange.mock.calls.length - 1][0].find((a: BoardAnno) => a.id === 'l1')
@@ -1062,10 +1191,10 @@ describe('the plan’s selection bar', () => {
 
   it('turns a Form about the selection centre and its own bearing with it', () => {
     const { container, onChange } = renderPlan([box])
-    fireEvent.pointerDown(container.querySelector('.wb-shape')!)
+    tapOn(container.querySelector('.wb-shape')!)
     // the Form keeps its own knob on the glyph; the bar's is the one in the toolbar
     const dialBtn = within(bar()!).getByRole('button', { name: R })
-    fireEvent.pointerDown(dialBtn, { clientX: 200, clientY: 200, pointerId: 1 })
+    mouseDown(dialBtn, { clientX: 200, clientY: 200, pointerId: 1 })
     fireEvent.pointerMove(dialBtn, { clientX: 380, clientY: 200, pointerId: 1 }) // 180px = +90°
     fireEvent.pointerUp(dialBtn, { clientX: 380, clientY: 200, pointerId: 1 })
     const turned = onChange.mock.calls[onChange.mock.calls.length - 1][0].find((a: BoardAnno) => a.id === 'f1')
@@ -1084,7 +1213,7 @@ describe('the plan’s selection bar', () => {
   it('gives a selected Form no halo, and no body drag either', () => {
     const { container, onChange } = renderPlan([box])
     const glyph = container.querySelector('.wb-shape')!
-    fireEvent.pointerDown(glyph, { pointerId: 1, clientX: 100, clientY: 100 })
+    mouseDown(glyph, { pointerId: 1, clientX: 100, clientY: 100 })
     expect(container.querySelector('.sel-halo')).toBeNull()
     fireEvent.pointerMove(glyph, { pointerId: 1, clientX: 200, clientY: 180 })
     fireEvent.pointerUp(glyph, { pointerId: 1, clientX: 200, clientY: 180 })
@@ -1096,7 +1225,7 @@ describe('the plan’s selection bar', () => {
     const sym: BoardAnno = { id: 'y1', kind: 'symbol', symbol: 'Feuer', x: 0.3, y: 0.3, floor: 0 }
     const { container, onChange } = renderPlan([sym])
     const chip = container.querySelector('.wb-anno')!
-    fireEvent.pointerDown(chip, { pointerId: 1, clientX: 100, clientY: 100 })
+    mouseDown(chip, { pointerId: 1, clientX: 100, clientY: 100 })
     expect(container.querySelector('.sel-halo')).toBeTruthy()
     fireEvent.pointerMove(chip, { pointerId: 1, clientX: 200, clientY: 100 })
     fireEvent.pointerUp(chip, { pointerId: 1, clientX: 200, clientY: 100 })
@@ -1106,7 +1235,7 @@ describe('the plan’s selection bar', () => {
 
   it('offers no ⟳ for an Absperrkreis — a centre and a radius have no angle', () => {
     const { container } = renderPlan([circle])
-    fireEvent.pointerDown(container.querySelector('.wb-ink-svg circle[style]')!)
+    mouseDown(container.querySelector('.wb-ink-svg circle[style]')!)
     expect(bar()).toBeTruthy()
     expect(within(bar()!).queryByRole('button', { name: R })).toBeNull()
   })
@@ -1116,14 +1245,14 @@ describe('the plan’s selection bar', () => {
   // arms the same writers for the whole sheet instead (lib/useArmedTransform).
   it('arms ✥ on a tap, then moves the selection from a drag on the paper itself', () => {
     const { container, onChange } = renderPlan([line])
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     const grip = within(bar()!).getByRole('button', { name: D.move })
-    fireEvent.pointerDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+    mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
     fireEvent.pointerUp(grip, { clientX: 100, clientY: 100, pointerId: 1 })
     expect(within(bar()!).getByRole('button', { name: D.moveArmed }).getAttribute('aria-pressed')).toBe('true')
     // …now a drag anywhere, including straight DOWN, which the grip had no room for
     const canvas = container.querySelector('.wb-canvas')!
-    fireEvent.pointerDown(canvas, { clientX: 40, clientY: 40, pointerId: 2, isPrimary: true })
+    mouseDown(canvas, { clientX: 40, clientY: 40, pointerId: 2, isPrimary: true })
     fireEvent.pointerMove(window, { clientX: 40, clientY: 160, pointerId: 2 })
     fireEvent.pointerUp(window, { clientX: 40, clientY: 160, pointerId: 2 })
     const moved = onChange.mock.calls[onChange.mock.calls.length - 1][0].find((a: BoardAnno) => a.id === 'l1')
@@ -1133,13 +1262,13 @@ describe('the plan’s selection bar', () => {
 
   it('turns the selection about its centre while ⟳ is armed, following the pointer', () => {
     const { container, onChange } = renderPlan([box])
-    fireEvent.pointerDown(container.querySelector('.wb-shape')!)
+    tapOn(container.querySelector('.wb-shape')!)
     const dialBtn = within(bar()!).getByRole('button', { name: R })
-    fireEvent.pointerDown(dialBtn, { clientX: 100, clientY: 100, pointerId: 1 })
+    mouseDown(dialBtn, { clientX: 100, clientY: 100, pointerId: 1 })
     fireEvent.pointerUp(dialBtn, { clientX: 100, clientY: 100, pointerId: 1 })
     // the Form sits at (0.3, 0.3) of a 400px board → its centre is client (120, 120)
     const canvas = container.querySelector('.wb-canvas')!
-    fireEvent.pointerDown(canvas, { clientX: 220, clientY: 120, pointerId: 2, isPrimary: true }) // due east
+    mouseDown(canvas, { clientX: 220, clientY: 120, pointerId: 2, isPrimary: true }) // due east
     fireEvent.pointerMove(window, { clientX: 120, clientY: 220, pointerId: 2 })                  // due south
     fireEvent.pointerUp(window, { clientX: 120, clientY: 220, pointerId: 2 })
     const turned = onChange.mock.calls[onChange.mock.calls.length - 1][0].find((a: BoardAnno) => a.id === 'f1')
@@ -1148,12 +1277,12 @@ describe('the plan’s selection bar', () => {
 
   it('keeps the selection under a tap that never travels while armed', () => {
     const { container } = renderPlan([line])
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     const grip = within(bar()!).getByRole('button', { name: D.move })
-    fireEvent.pointerDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+    mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
     fireEvent.pointerUp(grip, { clientX: 100, clientY: 100, pointerId: 1 })
     const canvas = container.querySelector('.wb-canvas')!
-    fireEvent.pointerDown(canvas, { clientX: 40, clientY: 40, pointerId: 2, isPrimary: true })
+    mouseDown(canvas, { clientX: 40, clientY: 40, pointerId: 2, isPrimary: true })
     fireEvent.pointerUp(window, { clientX: 40, clientY: 40, pointerId: 2 })
     fireEvent.click(canvas)
     // an empty-paper press normally clears the selection; while armed it is simply nothing
@@ -1167,7 +1296,7 @@ describe('the plan’s selection bar', () => {
   const boxGroup = (container: HTMLElement) => {
     armMehrfach()
     const stage = container.querySelector('.wb-stage > div')!
-    fireEvent.pointerDown(stage, { clientX: 0, clientY: 0, pointerId: 1 })
+    mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 1 })
     fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 1 })
     fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 1 })
   }
@@ -1175,7 +1304,7 @@ describe('the plan’s selection bar', () => {
 
   it('gives a single Linie no second exit beside its card, and no trash', () => {
     const { container } = renderPlan([line])
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     expect(within(bar()!).queryByRole('button', { name: appConfig.copy.remove })).toBeNull()
     expect(within(bar()!).queryByRole('button', { name: appConfig.copy.done })).toBeNull()
     expect(closeX()).toBeNull()
@@ -1185,7 +1314,7 @@ describe('the plan’s selection bar', () => {
     const { container, onChange } = renderPlan([line, box])
     boxGroup(container)
     const grip = within(bar()!).getByRole('button', { name: D.move })
-    fireEvent.pointerDown(grip, { clientX: 100, clientY: 100, pointerId: 2 })
+    mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 2 })
     fireEvent.pointerUp(grip, { clientX: 100, clientY: 100, pointerId: 2 })
     expect(within(bar()!).getByRole('button', { name: D.moveArmed })).toBeTruthy()
     fireEvent.click(closeX()!)
@@ -1194,7 +1323,7 @@ describe('the plan’s selection bar', () => {
     expect(!out || (out.some((a) => a.id === 'l1') && out.some((a) => a.id === 'f1'))).toBe(true)
     // …and a drag on the sheet is a plain board gesture again, not a move of what was selected
     const canvas = container.querySelector('.wb-canvas')!
-    fireEvent.pointerDown(canvas, { clientX: 40, clientY: 40, pointerId: 3, isPrimary: true })
+    mouseDown(canvas, { clientX: 40, clientY: 40, pointerId: 3, isPrimary: true })
     fireEvent.pointerMove(window, { clientX: 40, clientY: 160, pointerId: 3 })
     fireEvent.pointerUp(window, { clientX: 40, clientY: 160, pointerId: 3 })
     const after = onChange.mock.calls[onChange.mock.calls.length - 1]?.[0] as BoardAnno[] | undefined
@@ -1205,12 +1334,12 @@ describe('the plan’s selection bar', () => {
     const { container, onChange } = renderPlan([line, box])
     armMehrfach()
     const stage = container.querySelector('.wb-stage > div')!
-    fireEvent.pointerDown(stage, { clientX: 0, clientY: 0, pointerId: 1 })
+    mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 1 })
     fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 1 })
     fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 1 })
     expect(bar()).toBeTruthy()
     const grip = within(bar()!).getByRole('button', { name: D.move })
-    fireEvent.pointerDown(grip, { clientX: 100, clientY: 100, pointerId: 2 })
+    mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 2 })
     fireEvent.pointerMove(grip, { clientX: 100, clientY: 140, pointerId: 2 }) // +40px down of 400
     fireEvent.pointerUp(grip, { clientX: 100, clientY: 140, pointerId: 2 })
     const out = onChange.mock.calls[onChange.mock.calls.length - 1][0] as BoardAnno[]
@@ -1233,7 +1362,7 @@ describe('the plan’s selection bar', () => {
   it('deletes the selection by Delete, and by Backspace', () => {
     for (const key of ['Delete', 'Backspace'] as const) {
       const { container, onChange } = renderPlan([line])
-      fireEvent.pointerDown(hitShape(container))
+      mouseDown(hitShape(container))
       press(key)
       expect(survives(onChange, 'l1')).toBe(false)
       cleanup()
@@ -1244,7 +1373,7 @@ describe('the plan’s selection bar', () => {
     const { container, onChange } = renderPlan([line, box])
     armMehrfach()
     const stage = container.querySelector('.wb-stage > div')!
-    fireEvent.pointerDown(stage, { clientX: 0, clientY: 0, pointerId: 1 })
+    mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 1 })
     fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 1 })
     fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 1 })
     press('Delete')
@@ -1256,7 +1385,7 @@ describe('the plan’s selection bar', () => {
   // field is a character, never a delete.
   it('stays out of the way while a field owns the press', () => {
     const { container, onChange } = renderPlan([line])
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     const field = document.createElement('input')
     container.appendChild(field)
     press('Backspace', field)
@@ -1282,7 +1411,7 @@ describe('the plan’s selection bar', () => {
 
   it('duplicates the one selected object a visible nudge away, and selects the copy', () => {
     const { container, onChange, keysRef, log } = withKeys([line])
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     act(() => { keysRef.current!.duplicate() })
     const annos = out(onChange)
     expect(annos).toHaveLength(2)
@@ -1300,7 +1429,7 @@ describe('the plan’s selection bar', () => {
   it('never copies «Gelöscht / erledigt» — a duplicated Feuer is a new, burning one', () => {
     const f: BoardAnno = { id: 'f1', kind: 'symbol', x: 0.5, y: 0.5, floor: 0, symbol: 'VKF Feuer', label: 'Feuer', done: { at: '2026-09-23T18:40:00.000Z' } }
     const { container, onChange, keysRef } = withKeys([f])
-    fireEvent.pointerDown(container.querySelector('.wb-symbol')!)
+    mouseDown(container.querySelector('.wb-symbol')!)
     act(() => { keysRef.current!.duplicate() })
     const copy = out(onChange).find((a) => a.id !== 'f1')!
     expect(copy.symbol).toBe('VKF Feuer')
@@ -1312,17 +1441,55 @@ describe('the plan’s selection bar', () => {
   it('never copies a Trupp’s recorded trail', () => {
     const trupp: BoardAnno = { id: 'r1', kind: 'resource', x: 0.5, y: 0.5, floor: 0, text: 'A1', trail: [{ x: 0.1, y: 0.1, floor: 0, t: '2026-09-02T08:00:00Z' }] }
     const { container, onChange, keysRef } = withKeys([trupp])
-    fireEvent.pointerDown(container.querySelector('.wb-anno')!)
+    mouseDown(container.querySelector('.wb-anno')!)
     act(() => { keysRef.current!.duplicate() })
     const copy = out(onChange).find((a) => a.id !== 'r1')!
     expect(copy.trail).toBeUndefined()
+  })
+
+  // Sol review round 2, S4: the nudge carried the copy into the next storey drawing with the
+  // source drawing's storey
+  it('a copy nudged across a storey drawing\'s edge takes that drawing\'s storey', () => {
+    const modul6: PlanDocument = { id: 'modul6', code: 'M6', title: 'Modul 6', subtitle: '', imageUrl: '/plans/modul6.pdf', orientation: 'landscape' }
+    const sheetFloors = [
+      { page: 0, index: 0, name: 'EG', clip: [0, 0, 0.5, 1] as [number, number, number, number] },
+      { page: 0, index: 1, name: '1OG', clip: [0.5, 0, 1, 1] as [number, number, number, number] },
+    ]
+    const f: BoardAnno = { id: 'f1', kind: 'symbol', x: 0.49, y: 0.5, symbol: 'VKF Feuer', label: 'Feuer', storey: 0 }
+    const { container, onChange, keysRef } = withKeys([f], { plans: [modul6], activeId: 'modul6', sheetFloors })
+    mouseDown(container.querySelector('.wb-symbol')!)
+    act(() => { keysRef.current!.duplicate() })
+    expect(out(onChange).find((a) => a.id !== 'f1')).toMatchObject({ x: 0.51, storey: 1 })
+  })
+
+  // Sol review round 3, S1: the plan loaded (and told its pages once) before the sheet's floor
+  // binding came; the binding then arrives with the same PDF URL
+  it('a sheet whose floors arrive after its pages were told still knows its storey drawings', () => {
+    const modul6: PlanDocument = { id: 'modul6', code: 'M6', title: 'Modul 6', subtitle: '', imageUrl: '/plans/modul6.pdf', orientation: 'landscape' }
+    const sheetFloors = [
+      { page: 0, index: 0, name: 'EG', clip: [0, 0, 0.5, 1] as [number, number, number, number] },
+      { page: 0, index: 1, name: '1OG', clip: [0.5, 0, 1, 1] as [number, number, number, number] },
+    ]
+    const f: BoardAnno = { id: 'f1', kind: 'symbol', x: 0.49, y: 0.5, symbol: 'VKF Feuer', label: 'Feuer', storey: 0 }
+    const keysRef: Keys = { current: null }
+    const onChange = vi.fn()
+    const board = (floors?: typeof sheetFloors) => <Whiteboard
+      plans={[modul6]} activeId="modul6" annos={[f]} onChange={onChange} sheetFloors={floors}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null} keysRef={keysRef}
+    />
+    const { container, rerender } = render(board())
+    rerender(board(sheetFloors))
+    mouseDown(container.querySelector('.wb-symbol')!)
+    act(() => { keysRef.current!.duplicate() })
+    expect(out(onChange).find((a) => a.id !== 'f1')).toMatchObject({ x: 0.51, storey: 1 })
   })
 
   it('stays out of a Mehrfach group and off a read-only sheet — as on the Karte', () => {
     const { container, onChange, keysRef } = withKeys([line, box])
     armMehrfach()
     const stage = container.querySelector('.wb-stage > div')!
-    fireEvent.pointerDown(stage, { clientX: 0, clientY: 0, pointerId: 1 })
+    mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 1 })
     fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 1 })
     fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 1 })
     act(() => { keysRef.current!.duplicate() })
@@ -1379,7 +1546,8 @@ describe('the nearby-object warning', () => {
     const { unmount } = renderNearby()
     fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Schliessen' }))
     expect(screen.queryByRole('status')).toBeNull()
-    expect(screen.getByRole('button', { name: /Nächstes Objekt in 80 m/ })).toBeTruthy()
+    // with no sheet and no picker behind it the chip is a read-out (ELEM.3), and it stays
+    expect(screen.getByLabelText(/Nächstes Objekt in 80 m/).tagName).toBe('SPAN')
     unmount()
     renderNearby()
     expect(screen.queryByRole('status')).toBeNull()
@@ -1468,8 +1636,10 @@ describe('the Gebäude north dial answers one tap, every time', () => {
     expect(within(canvas as HTMLElement).queryByRole('img', { name: appConfig.copy.whiteboard.northTitle })).toBeNull()
   })
 
-  // …and a plan with no rail at all (a replay) has nowhere else to show north
-  it('without a rail (a replay) it stays a read-out in the viewport corner', () => {
+  // …and a plan with no rail at all (a replay) keeps the SAME view bar in the same corner, the dial
+  // a read-out in it beside «Einpassen» (owner, Üben feedback 27.11.2026: «every UI has the core
+  // elements at the same place» – they floated top right, the dial a chip under them)
+  it('without a rail (a replay) it stays a read-out, in the same view bar', () => {
     const { container } = render(<Whiteboard
       plans={[umrisse, gebaeudeDoc, tafel]} activeId="gebaeude" annos={[]} onChange={() => {}}
       building={footprint} onSelectBuilding={() => {}} onBuildingFace={() => {}} onReorient={() => {}}
@@ -1477,7 +1647,17 @@ describe('the Gebäude north dial answers one tap, every time', () => {
       hist={{}} setHist={() => {}} focus={null}
     />)
     expect(container.querySelector('.wb-tools')).toBeNull()
-    expect(screen.getByRole('img', { name: appConfig.copy.whiteboard.northTitle })).toBeTruthy()
+    const bar = within(container.querySelector('.view-bar') as HTMLElement)
+    expect(bar.getByRole('img', { name: appConfig.copy.whiteboard.northTitle })).toBeTruthy()
+    expect(bar.getByRole('button', { name: appConfig.copy.nav.fit })).toBeTruthy()
+    // + − stay on touch here (no .vrail-zoom, which hides them on a coarse pointer): the Karte &
+    // Objekte plan reader keeps «Einpassen + −» (owner pick 25.11.2026)
+    for (const name of [appConfig.copy.nav.zoomIn, appConfig.copy.nav.zoomOut]) {
+      expect(bar.getByRole('button', { name }).classList.contains('vrail-zoom')).toBe(false)
+    }
+    // …beside the rail's, never in the canvas: a press there bubbles into the board's pan, which
+    // captures the pointer and takes the click from «Einpassen»
+    expect(container.querySelector('.wb-canvas .view-bar')).toBeNull()
     expect(screen.queryByRole('button', { name: TURN })).toBeNull()
   })
 
@@ -1493,7 +1673,7 @@ describe('the Gebäude north dial answers one tap, every time', () => {
     const spy = vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation(function (this: Element) { cap.el = this })
     try {
       const at = { pointerId: 7, pointerType, isPrimary: true, button: 0, clientY: 100 }
-      fireEvent.pointerDown(down, { ...at, clientX: 100 })
+      mouseDown(down, { ...at, clientX: 100 })
       if (travel) fireEvent.pointerMove(cap.el ?? down, { ...at, clientX: 100 + travel })
       // a touch is implicitly captured by what it went down on; a mouse lands where it is released
       const up = cap.el ?? (pointerType === 'touch' ? down : upOn)
@@ -1541,6 +1721,24 @@ describe('the Gebäude north dial answers one tap, every time', () => {
     expect(onReorient.mock.calls[0][0]).toMatchObject({ viewDeg: 0, northUp: true })
   })
 
+  // hunt 24.11.2026, frontend-state F3: the re-glued marks and the turned footprint were two ↶
+  // steps, so one ↶ put the footprint back under marks still turned for the new view
+  it('a turn writes its re-glued marks and the footprint inside ONE history group', () => {
+    const order: string[] = []
+    const mark: BoardAnno = { id: 'n1', kind: 'text', x: 0.2, y: 0.1, floor: 0, text: 'Hier' }
+    render(<Whiteboard
+      plans={[umrisse, gebaeudeDoc, tafel]} activeId="gebaeude" annos={[mark]} onChange={() => { order.push('marks') }}
+      building={footprint} onSelectBuilding={() => {}} onBuildingFace={() => {}} onReorient={() => { order.push('footprint') }}
+      historyGroup={() => { order.push('open'); return () => { order.push('close') } }}
+      onAddFloor={() => {}} onRemoveFloor={() => {}} slimTools sym={sym} onRecent={() => {}} log={() => {}}
+      hist={{}} setHist={() => {}} focus={null}
+    />)
+    const dial = within(document.querySelector('.view-bar') as HTMLElement).getByRole('button', { name: TURN })
+    press(glyph(dial), 'mouse')
+    press(screen.getByRole('button', { name: 'Norden oben' }), 'mouse')
+    expect(order).toEqual(['open', 'marks', 'footprint', 'close'])
+  })
+
   it('a drag that starts on the dial is no tap: it neither opens nor closes the popover', () => {
     const { dial, canvas } = renderStack()
     press(glyph(dial()), 'touch', { travel: 40 })
@@ -1566,14 +1764,14 @@ describe('das Geschoss einer Leitung ändern', () => {
     const step = screen.getByRole('group', { name: appConfig.copy.drawingEditor.floorTag })
     // ⚠️ the stepper repeats on HOLD, so its ± are pointer buttons, not click handlers
     const more = within(step).getByRole('button', { name: appConfig.copy.stepper.more })
-    fireEvent.pointerDown(more, { pointerId: 1 })
+    mouseDown(more, { pointerId: 1 })
     fireEvent.pointerUp(more, { pointerId: 1 })
   }
   // ⚠️ a line whose vertices sit on different storeys is drawn as one run PER storey, and a run
   // of a single vertex is a dot — so the tappable ink is a circle there, not a polyline
   const select = () => {
     const hit = document.querySelector('.wb-ink-svg polyline[style], .wb-ink-svg circle[style]')!
-    fireEvent.pointerDown(hit, { pointerId: 1, clientX: 10, clientY: 10 })
+    mouseDown(hit, { pointerId: 1, clientX: 10, clientY: 10 })
   }
 
   it('moves every vertex, so the hose actually changes storey', () => {
@@ -1698,7 +1896,7 @@ describe('prepared Gebäude floors and shared symbol instances', () => {
     expect(instances).toHaveLength(2)
     for (const instance of instances) {
       expect(instance.getAttribute('aria-hidden')).not.toBe('true')
-      fireEvent.pointerDown(instance, { pointerId: 1, clientX: 100, clientY: 100 })
+      mouseDown(instance, { pointerId: 1, clientX: 100, clientY: 100 })
       expect(instance.classList.contains('sel')).toBe(true)
     }
     expect(document.querySelector('.wb-span-copy')).toBeNull()
@@ -1750,7 +1948,7 @@ describe('gesture contracts of the plan surface', () => {
   const find = (id: string) => latest.annos.find((a) => a.id === id)!
   const drag = (el: Element, path: [number, number][]) => {
     const [first, ...rest] = path
-    fireEvent.pointerDown(el, { clientX: first[0], clientY: first[1], pointerId: 1 })
+    mouseDown(el, { clientX: first[0], clientY: first[1], pointerId: 1 })
     for (const [x, y] of rest) fireEvent.pointerMove(el, { clientX: x, clientY: y, pointerId: 1 })
     const last = path[path.length - 1]
     fireEvent.pointerUp(el, { clientX: last[0], clientY: last[1], pointerId: 1 })
@@ -1813,7 +2011,7 @@ describe('gesture contracts of the plan surface', () => {
     vi.useFakeTimers()
     const { container, onCheckpoint } = mount([three], { focus: focused('l1') })
     const grip = container.querySelectorAll('.wb-vertex')[1]
-    fireEvent.pointerDown(grip, { clientX: 200, clientY: 200, pointerId: 1 })
+    mouseDown(grip, { clientX: 200, clientY: 200, pointerId: 1 })
     act(() => { vi.advanceTimersByTime(NODE_HOLD_FIRE_MS + 50) })
     fireEvent.pointerUp(grip, { clientX: 200, clientY: 200, pointerId: 1 })
     expect(find('l1').pts).toEqual([[0.2, 0.2, 0], [0.8, 0.8, 0]])
@@ -1846,6 +2044,24 @@ describe('gesture contracts of the plan surface', () => {
       expect(find('d1')).toEqual(tuer)
     })
 
+    // third review of #904 (29.11.2026): the moves add up (Whiteboard · showDrag), and each one
+    // compared its storey with the last RENDER – a Wand dragged upstairs and back before React drew
+    // the crossing kept the 1. OG: its points back on the EG, its floor and its board.move upstairs
+    it('a Wand dragged onto the storey above and back before a render lands on its own storey', () => {
+      const { container, emit } = mount([wand], twoStoreys)
+      const hit = container.querySelector('polyline[stroke="transparent"]')!
+      mouseDown(hit, { clientX: 200, clientY: 300, pointerId: 1 })
+      fireEvent.pointerMove(hit, { clientX: 200, clientY: 250, pointerId: 1 })
+      act(() => {
+        fireEvent.pointerMove(hit, { clientX: 280, clientY: 100, pointerId: 1 }) // the 1. OG's tile
+        fireEvent.pointerMove(hit, { clientX: 280, clientY: 300, pointerId: 1 }) // back on the EG's
+        fireEvent.pointerUp(hit, { clientX: 280, clientY: 300, pointerId: 1 })
+      })
+      expect(find('w1').floor).toBe(0)
+      expect(find('w1').pts![0][1]).toBeCloseTo(0.5, 6)
+      expect(emit.mock.calls.find(([op]) => op === 'board.move')?.[1]).toMatchObject({ id: 'w1', floor: 0 })
+    })
+
     it('reshaping a Wand re-seats its Durchgang and logs the seat for the replay', () => {
       const { container, onCheckpoint, emit } = mount([wand, tuer], { ...twoStoreys, focus: focused('w1') })
       drag(container.querySelectorAll('.wb-vertex')[0], [[80, 300], [80, 320], [80, 340]])
@@ -1861,7 +2077,7 @@ describe('gesture contracts of the plan surface', () => {
       const cross: BoardAnno = { id: 'w3', kind: 'draw', role: 'wand', floor: 0, pts: [[0.6, 0.2, 0], [0.6, 0.8, 0]] }
       const { container } = mount([short, cross], twoStoreys)
       const hit = container.querySelector('polyline[stroke="transparent"]')!
-      fireEvent.pointerDown(hit, { clientX: 120, clientY: 300, pointerId: 1 })
+      mouseDown(hit, { clientX: 120, clientY: 300, pointerId: 1 })
       fireEvent.pointerMove(hit, { clientX: 160, clientY: 302, pointerId: 1 })
       fireEvent.pointerMove(hit, { clientX: 194, clientY: 303, pointerId: 1 }) // right end 6 px short of w3
       expect(container.querySelector('.wb-snap-ring')).not.toBeNull()
@@ -1878,7 +2094,7 @@ describe('gesture contracts of the plan surface', () => {
       const cross: BoardAnno = { id: 'w3', kind: 'draw', role: 'wand', floor: 0, pts: [[0.6, 0.2, 0], [0.6, 0.8, 0]] }
       const { container } = mount([short, cross], { ...twoStoreys, focus: focused('w1') })
       const grip = container.querySelectorAll('.wb-vertex')[1]
-      fireEvent.pointerDown(grip, { clientX: 160, clientY: 300, pointerId: 1 })
+      mouseDown(grip, { clientX: 160, clientY: 300, pointerId: 1 })
       fireEvent.pointerMove(grip, { clientX: 200, clientY: 302, pointerId: 1 })
       fireEvent.pointerMove(grip, { clientX: 236, clientY: 303, pointerId: 1 })
       expect(container.querySelector('.wb-snap-ring')).not.toBeNull()
@@ -1917,7 +2133,7 @@ describe('gesture contracts of the plan surface', () => {
     })
 
     // round 2 (27.10.2026): «Mehrere platzieren» is the Durchgang's default here, so it stays armed
-    // after every tap – Escape and the pill's ✕ must put it down (the Plan's Escape never did)
+    // after every tap – Escape and its dock's ✕ must put it down (the Plan's Escape never did)
     it.each(['Escape', '✕'])('%s stops placing Durchgänge', (how) => {
       const gb = { ...sym, ready: true, order: ['Gebäude'], byName: { 'GB Ture Durchgang': '<svg/>' }, symbols: [{ name: 'GB Ture Durchgang', cat: 'Gebäude', svg: '<svg/>' }] }
       const { container } = mount([], { ...twoStoreys, sym: gb })
@@ -1925,8 +2141,8 @@ describe('gesture contracts of the plan surface', () => {
       fireEvent.click(screen.getAllByRole('button', { name: /Durchgang/ })[0])
       expect(screen.getByRole('button', { name: appConfig.copy.keepPlacing }).getAttribute('aria-pressed')).toBe('true')
       if (how === 'Escape') fireEvent.keyDown(window, { key: 'Escape' })
-      else fireEvent.click(within(container.querySelector('.armed-pill-row')!).getByRole('button', { name: appConfig.copy.cancel }))
-      expect(container.querySelector('.armed-pill-row')).toBeNull()
+      else fireEvent.click(within(container.querySelector('.wb-dock')!).getByRole('button', { name: appConfig.copy.cancel }))
+      expect(container.querySelector('.wb-dock')).toBeNull()
       expect(container.querySelector('.wb-ink')).toBeNull()
     })
 
@@ -1937,7 +2153,7 @@ describe('gesture contracts of the plan surface', () => {
       expect(find('d1').onWall).toBeUndefined()
     })
 
-    it('«Kopieren nach …» copies the storey\'s Grundriss in one step and says where it went', async () => {
+    it('«Kopieren nach …» copies the storey\'s Grundriss in one step, which ↶ takes back – no toast', async () => {
       const leitung: BoardAnno = { id: 'l9', kind: 'draw', floor: 0, pts: [[0.1, 0.1], [0.9, 0.9]] }
       const gb = { ...sym, symbols: [{ name: 'GB Ture Durchgang', cat: 'Gebäude', svg: '' }] }
       const { container, onCheckpoint } = mount([wand, tuer, leitung], { ...twoStoreys, sym: gb })
@@ -1950,7 +2166,9 @@ describe('gesture contracts of the plan surface', () => {
       const copies = latest.annos.filter((a) => a.floor === 1)
       expect(copies.map((a) => a.role ?? a.symbol).sort()).toEqual(['GB Ture Durchgang', 'wand'])
       expect(copies.find((a) => a.symbol)!.onWall).toBe(copies.find((a) => a.role)!.id)
-      expect(ui.toasts[ui.toasts.length - 1]?.text).toContain('1. OG')
+      expect(ui.toasts).toEqual([])
+      act(() => history.current!.undo())
+      expect(latest.annos.filter((a) => a.floor === 1)).toEqual([])
     })
 
     // round 3: «Art: Linie | Wand» in the line editor
@@ -1973,7 +2191,7 @@ describe('gesture contracts of the plan surface', () => {
     it('«Wand» is off for a Linie a Trupp is on', () => {
       const leitung: BoardAnno = { id: 'l9', kind: 'draw', floor: 0, pts: [[0.1, 0.2], [0.9, 0.2]], truppId: 't1' }
       const { onChange } = mount([leitung], { ...twoStoreys, focus: focused('l9'), trupps: TRUPPS })
-      const toWand = art().getByRole('button', { name: appConfig.copy.drawingEditor.kindWand }) as HTMLButtonElement
+      const toWand = art().getByRole('button', { name: new RegExp(`^${appConfig.copy.drawingEditor.kindWand}`) }) as HTMLButtonElement
       expect(toWand.disabled).toBe(true)
       expect(screen.getByText(appConfig.copy.drawingEditor.kindWandBlocked)).toBeTruthy()
       fireEvent.click(toWand)
@@ -1990,7 +2208,7 @@ describe('gesture contracts of the plan surface', () => {
       vi.useFakeTimers()
       const { container, onCheckpoint, emit } = mount([short, truck], { focus: focused('l1') })
       const g = growEnd(container)
-      fireEvent.pointerDown(g, { clientX: 230, clientY: 80, pointerId: 1 })
+      mouseDown(g, { clientX: 230, clientY: 80, pointerId: 1 })
       fireEvent.pointerMove(g, { clientX: 318, clientY: 80, pointerId: 1 })
       act(() => { vi.advanceTimersByTime(100) })
       fireEvent.pointerUp(g, { clientX: 318, clientY: 80, pointerId: 1 })
@@ -2006,7 +2224,7 @@ describe('gesture contracts of the plan surface', () => {
       vi.useFakeTimers()
       const { container, onCheckpoint, emit } = mount([short, truck], { focus: focused('l1') })
       const g = growEnd(container)
-      fireEvent.pointerDown(g, { clientX: 230, clientY: 80, pointerId: 1 })
+      mouseDown(g, { clientX: 230, clientY: 80, pointerId: 1 })
       fireEvent.pointerMove(g, { clientX: 318, clientY: 80, pointerId: 1 })
       act(() => { vi.advanceTimersByTime(1000) })
       fireEvent.pointerUp(g, { clientX: 318, clientY: 80, pointerId: 1 })
@@ -2043,12 +2261,281 @@ describe('gesture contracts of the plan surface', () => {
     })
   })
 
+  // perf sweep 26.11.2026: an Absperrkreis and a label move their own nodes while the finger is
+  // down; the board (and with it the whole workspace) is written once, on release
+  describe('a body drag writes the board once', () => {
+    const cordon: BoardAnno = { id: 'k1', kind: 'circle', x: 0.5, y: 0.5, floor: 0, radiusN: 0.2 }
+    const ring = (c: HTMLElement) => c.querySelector('.wb-ink-svg circle[style]')!
+    const board = () => document.querySelector('.wb-canvas')!
+    /** 40 pointer moves from (200, 200) to (280, 240) on the 400 px board */
+    const forty = (el: Element, target: Element) => {
+      mouseDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
+      for (let i = 1; i <= 40; i++) fireEvent.pointerMove(target, { pointerType: 'mouse', clientX: 200 + 2 * i, clientY: 200 + i, pointerId: 1 })
+    }
+
+    it('drags an Absperrkreis through 40 moves with ONE store write and ONE step, on release', () => {
+      const { container, onChange, onCheckpoint, emit } = mount([cordon])
+      forty(ring(container), board())
+      expect(onChange).toHaveBeenCalledTimes(0)
+      const node = container.querySelector('[data-circle-id="k1"]')!
+      expect(node.getAttribute('transform')).toMatch(/^translate\(/)
+      // the radius grip the press's selection mounted rides along
+      const grip = screen.getByRole('button', { name: appConfig.copy.whiteboard.dragRadius })
+      expect(grip.style.translate).toMatch(/px/)
+      fireEvent.pointerUp(board(), { pointerType: 'mouse', clientX: 280, clientY: 240, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onCheckpoint).toHaveBeenCalledTimes(1)
+      expect(find('k1').x).toBeCloseTo(0.7, 6)
+      expect(find('k1').y).toBeCloseTo(0.6, 6)
+      expect(node.getAttribute('transform')).toBeNull()
+      expect(grip.style.translate).toBe('')
+      // the audit row names the point the drag ended on
+      expect(emit.mock.calls.filter((c) => c[0] === 'board.move')).toEqual([['board.move', { id: 'k1', x: find('k1').x, y: find('k1').y, floor: 0, planId: 'tafel' }]])
+      act(() => { history.current!.undo() })
+      expect(find('k1')).toMatchObject({ x: 0.5, y: 0.5 })
+    })
+
+    it('a press that stays inside the dead zone writes nothing and lays no step', () => {
+      const { container, onChange, onCheckpoint, emit } = mount([cordon])
+      mouseDown(ring(container), { clientX: 200, clientY: 200, pointerId: 1 })
+      fireEvent.pointerMove(board(), { pointerType: 'mouse', clientX: 202, clientY: 201, pointerId: 1 })
+      fireEvent.pointerUp(board(), { pointerType: 'mouse', clientX: 202, clientY: 201, pointerId: 1 })
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onCheckpoint).not.toHaveBeenCalled()
+      expect(emit.mock.calls.filter((c) => c[0] === 'board.move')).toEqual([])
+    })
+
+    it('a cancelled drag ends where the circle lies, as a release does', () => {
+      const { container, onChange } = mount([cordon])
+      forty(ring(container), board())
+      fireEvent.pointerCancel(board(), { pointerType: 'mouse', pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(find('k1').x).toBeCloseTo(0.7, 6)
+      expect(container.querySelector('[data-circle-id="k1"]')!.getAttribute('transform')).toBeNull()
+    })
+
+    it('names the floor as stored: a cordon on a flat sheet without one stays without one', () => {
+      const { id, kind, x, y, radiusN } = cordon
+      const { container, emit } = mount([{ id, kind, x, y, radiusN }])
+      forty(ring(container), board())
+      fireEvent.pointerUp(board(), { pointerType: 'mouse', clientX: 280, clientY: 240, pointerId: 1 })
+      expect(find('k1').floor).toBeUndefined()
+      expect(emit.mock.calls.find((c) => c[0] === 'board.move')?.[1]).toMatchObject({ id: 'k1', floor: undefined })
+    })
+
+    // on the Gebäude stack the ring is clipped to its storey, so it cannot be translated: the board
+    // DRAWS it per move from its live layer (Whiteboard · showDrag, KP phone 29.11.2026) and still
+    // writes once – and a drag across the tiles leaves it on the sheet it was drawn on
+    it('on the Gebäude stack: drawn per move, written once, and the cordon stays on its storey', () => {
+      const building: BuildingDoc = { ...aBuilding, floors: [0, 1], pack: { aspect: 1 } }
+      const upstairs: BoardAnno = { ...cordon, floor: 1 }
+      const { container, onChange, onCheckpoint, emit } = mount([upstairs], { activeId: 'gebaeude', building })
+      mouseDown(ring(container), { clientX: 100, clientY: 100, pointerId: 1 })
+      const before = ring(container).getAttribute('cy')
+      for (let i = 1; i <= 10; i++) fireEvent.pointerMove(board(), { pointerType: 'mouse', clientX: 100, clientY: 100 + 25 * i, pointerId: 1 })
+      expect(onChange).not.toHaveBeenCalled()
+      expect(ring(container).getAttribute('cy')).not.toBe(before)
+      fireEvent.pointerUp(board(), { pointerType: 'mouse', clientX: 100, clientY: 350, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(find('k1').floor).toBe(1)
+      expect(onCheckpoint).toHaveBeenCalledTimes(1)
+      expect(emit.mock.calls.filter((c) => c[0] === 'board.move')).toEqual([['board.move', { id: 'k1', x: find('k1').x, y: find('k1').y, floor: 1, planId: 'gebaeude' }]])
+    })
+
+    // third review of #904 (29.11.2026): the stacked release logged its board.move whatever
+    // `land` wrote – here nothing, the cordon was removed by another device before that rendered
+    it('on the Gebäude stack: a cordon another device removed before the release rendered is logged nowhere', () => {
+      const building: BuildingDoc = { ...aBuilding, floors: [0, 1], pack: { aspect: 1 } }
+      const upstairs: BoardAnno = { ...cordon, floor: 1 }
+      let now = [upstairs]
+      const { container, onChange, emit } = mount([upstairs], { activeId: 'gebaeude', building, sheetNow: () => now })
+      mouseDown(ring(container), { clientX: 100, clientY: 100, pointerId: 1 })
+      for (let i = 1; i <= 10; i++) fireEvent.pointerMove(board(), { pointerType: 'mouse', clientX: 100, clientY: 100 + 5 * i, pointerId: 1 })
+      now = [] // the store has the removal; this render does not
+      fireEvent.pointerUp(board(), { pointerType: 'mouse', clientX: 100, clientY: 150, pointerId: 1 })
+      expect(onChange.mock.calls.flatMap(([n]) => n as BoardAnno[]).filter((a) => a.id === 'k1')).toEqual([])
+      expect(emit.mock.calls.filter((c) => c[0] === 'board.move')).toEqual([])
+    })
+
+    it('drags a Fläche’s label through 40 moves with ONE store write, carrying its offset', () => {
+      const area: BoardAnno = { id: 'a1', kind: 'area', pts: [[0.3, 0.3, 0], [0.7, 0.3, 0], [0.7, 0.7, 0], [0.3, 0.7, 0]], floor: 0, label: 'Sektor' }
+      const { onChange, onCheckpoint, emit } = mount([area])
+      const label = screen.getByText('Sektor').closest('.wb-line-label')! as HTMLElement
+      forty(label, label)
+      expect(onChange).toHaveBeenCalledTimes(0)
+      expect(label.style.translate).toMatch(/px/)
+      fireEvent.pointerUp(label, { pointerType: 'mouse', clientX: 280, clientY: 240, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onCheckpoint).toHaveBeenCalledTimes(1)
+      expect(find('a1').labelDx).toBeCloseTo(0.2, 6)
+      expect(find('a1').labelDy).toBeCloseTo(0.1, 6)
+      expect(label.style.translate).toBe('')
+      expect(edits(emit)).toEqual([['board.edit', { id: 'a1', planId: 'tafel', patch: { labelDx: find('a1').labelDx, labelDy: find('a1').labelDy } }]])
+    })
+
+    it('a second finger on the label ends its drag where it lies – it is the pinch’s, not a new drag', () => {
+      vi.useFakeTimers()
+      const area: BoardAnno = { id: 'a1', kind: 'area', pts: [[0.3, 0.3, 0], [0.7, 0.3, 0], [0.7, 0.7, 0], [0.3, 0.7, 0]], floor: 0, label: 'Sektor' }
+      const { onChange, onCheckpoint } = mount([area])
+      const label = screen.getByText('Sektor').closest('.wb-line-label')! as HTMLElement
+      const touch = { pointerType: 'touch', pointerId: 1, isPrimary: true }
+      fireEvent.pointerDown(label, { ...touch, clientX: 200, clientY: 200 })
+      act(() => { vi.advanceTimersByTime(HOLD_DRAG_MS + 20) })
+      fireEvent.pointerMove(label, { ...touch, clientX: 240, clientY: 220 })
+      fireEvent.pointerDown(label, { pointerType: 'touch', pointerId: 2, isPrimary: false, clientX: 300, clientY: 300 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onCheckpoint).toHaveBeenCalledTimes(1)
+      expect(find('a1').labelDx).toBeCloseTo(0.1, 6)
+      expect(label.style.translate).toBe('')
+      // …and the second finger's moves drag nothing
+      fireEvent.pointerMove(label, { pointerType: 'touch', pointerId: 2, isPrimary: false, clientX: 340, clientY: 300 })
+      expect(label.style.translate).toBe('')
+      expect(onChange).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  // GESTURES.1 (owner, 17.11.2026): the Lage's rule on the Plan – a finger on an object that is
+  // not selected pans; a tap selects on release; only a still hold (HOLD_DRAG_MS) or a selection
+  // lets it move. The FU who pans the Gebäude with the finger on a Trupp no longer moves the Trupp
+  // nor stamps it a new time.
+  describe('a finger on a plan object', () => {
+    const touch = { pointerType: 'touch', isPrimary: true, pointerId: 1 }
+    // the press lands on the object; its moves and release go to the board, which took the pointer
+    // (useBoardGestures · panFrom) – jsdom has no pointer capture, so the test sends them there
+    const finger = (el: Element, path: [number, number][], holdMs = 0) => {
+      const [first, ...rest] = path
+      const board = document.querySelector('.wb-canvas')!
+      fireEvent.pointerDown(el, { ...touch, clientX: first[0], clientY: first[1] })
+      if (holdMs) act(() => { vi.advanceTimersByTime(holdMs) })
+      for (const [x, y] of rest) fireEvent.pointerMove(board, { ...touch, clientX: x, clientY: y })
+      const last = path[path.length - 1]
+      fireEvent.pointerUp(board, { ...touch, clientX: last[0], clientY: last[1] })
+    }
+    const moves = (emit: Mock<Fn>) => emit.mock.calls.filter((c) => c[0] === 'board.move')
+
+    it('pans from an unselected Trupp chip: the chip stays, its time stays, nothing is selected', () => {
+      vi.useFakeTimers()
+      const { emit } = mount([chip])
+      finger(screen.getByText('Trupp 1'), [[200, 200], [240, 230], [300, 280]])
+      expect(find('c1')).toMatchObject({ x: 0.5, y: 0.5, t: STAMP })
+      expect(moves(emit)).toEqual([])
+      expect(screen.queryByRole('button', { name: appConfig.copy.whiteboard.markPosition })).toBeNull()
+    })
+
+    it('lifts the chip after a still hold, and moves it with one board.move', () => {
+      vi.useFakeTimers()
+      const { emit } = mount([chip])
+      finger(screen.getByText('Trupp 1'), [[200, 200], [240, 230], [300, 280]], HOLD_DRAG_MS + 20)
+      expect(find('c1').x).not.toBe(0.5)
+      expect(moves(emit)).toHaveLength(1)
+    })
+
+    // design pass 18.11.2026 B7: the chip's own node follows the finger; the board (and with it the
+    // whole surface and the workspace) is written once, on release – one undo step, time included
+    it('moves the chip\'s node while it drags and writes the board once, on release', () => {
+      vi.useFakeTimers()
+      const { container, onChange, onCheckpoint } = mount([chip])
+      const node = container.querySelector('[data-chip-id="c1"]') as HTMLElement
+      const board = document.querySelector('.wb-canvas')!
+      fireEvent.pointerDown(screen.getByText('Trupp 1'), { ...touch, clientX: 200, clientY: 200 })
+      act(() => { vi.advanceTimersByTime(HOLD_DRAG_MS + 20) })
+      fireEvent.pointerMove(board, { ...touch, clientX: 240, clientY: 230 })
+      fireEvent.pointerMove(board, { ...touch, clientX: 300, clientY: 280 })
+      expect(onChange).not.toHaveBeenCalled()
+      expect(node.style.translate).toMatch(/^[\d.]+px [\d.]+px$/) // (the mocked rect is not the sheet's size)
+      fireEvent.pointerUp(board, { ...touch, clientX: 300, clientY: 280 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onCheckpoint).toHaveBeenCalledTimes(1)
+      expect(find('c1')).toMatchObject({ x: 0.75, y: 0.7 })
+      expect(find('c1').t).not.toBe(STAMP)
+      expect(node.style.translate).toBe('')
+      act(() => history.current!.undo())
+      expect(find('c1')).toMatchObject({ x: 0.5, y: 0.5, t: STAMP })
+    })
+
+    // GESTURES.13: a right press on an object is never a left one – no select, no drag
+    it('ignores a right press on a chip', () => {
+      const { container, emit } = mount([chip])
+      const el = screen.getByText('Trupp 1')
+      mouseDown(el, { button: 2, clientX: 200, clientY: 200, pointerId: 1 })
+      fireEvent.pointerMove(document.querySelector('.wb-canvas')!, { pointerType: 'mouse', clientX: 260, clientY: 260, pointerId: 1 })
+      fireEvent.pointerUp(document.querySelector('.wb-canvas')!, { pointerType: 'mouse', clientX: 260, clientY: 260, pointerId: 1 })
+      expect(find('c1')).toMatchObject({ x: 0.5, y: 0.5 })
+      expect(moves(emit)).toEqual([])
+      expect(container.querySelector('[data-chip-id="c1"]')!.className).not.toContain('sel')
+    })
+
+    // GESTURES.9: a pile under the finger fans out like the Lage's, and the next tap is the answer
+    it('fans out a pile of Trupp chips, and the tap on one selects exactly that one', () => {
+      const two: BoardAnno = { ...chip, id: 'c2', x: 0.52, text: 'Trupp 2' }
+      const { container } = mount([chip, two])
+      finger(screen.getByText('Trupp 2'), [[208, 200], [208, 200]])
+      expect(container.querySelectorAll('.wb-anno.fanned')).toHaveLength(2)
+      expect(container.querySelector('.wb-anno.sel')).toBeNull() // asked, not guessed
+      finger(screen.getByText('Trupp 1'), [[180, 170], [180, 170]])
+      expect(container.querySelectorAll('.wb-anno.fanned')).toHaveLength(0)
+      expect(container.querySelector('[data-chip-id="c1"]')!.className).toContain('sel')
+    })
+
+    it('folds a fanned pile on Escape, and the one press does nothing else', () => {
+      const two: BoardAnno = { ...chip, id: 'c2', x: 0.52, text: 'Trupp 2' }
+      const onKey = vi.fn()
+      window.addEventListener('keydown', onKey)
+      const { container } = mount([chip, two])
+      finger(screen.getByText('Trupp 2'), [[208, 200], [208, 200]])
+      expect(container.querySelectorAll('.wb-anno.fanned')).toHaveLength(2)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(container.querySelectorAll('.wb-anno.fanned')).toHaveLength(0)
+      expect(onKey).not.toHaveBeenCalled() // taken alone: no ladder under it peels too
+      window.removeEventListener('keydown', onKey)
+    })
+
+    it('pans from an unselected Linie too – its body moves only once it is selected', () => {
+      vi.useFakeTimers()
+      const { container, emit } = mount([line])
+      finger(hitShape(container), [[200, 200], [260, 260]])
+      expect(find('l1').pts).toEqual(line.pts)
+      finger(hitShape(container), [[200, 200], [200, 200]]) // a tap selects it
+      // …and now the same finger drags it (pressed a way off the tap, or it is a double tap's zoom)
+      finger(hitShape(container), [[300, 300], [340, 340]])
+      expect(find('l1').pts).not.toEqual(line.pts)
+      expect(moves(emit)).toHaveLength(1)
+    })
+  })
+
+  // ENT.6 (17.11.2026): the Plan's symbol sheet has the Karte's rows – «Zentrieren», the
+  // connected lines named by what tells them apart, and a live vehicle answers a tap
+  describe('the Plan’s symbol sheet, the Karte’s rows', () => {
+    const P = appConfig.copy.contextPanel
+    const tlf: BoardAnno = { id: 's1', kind: 'symbol', symbol: 'VKF Fahrzeug', label: 'TLF', x: 0.3, y: 0.3, floor: 0 }
+    const hyd: BoardAnno = { id: 's2', kind: 'symbol', symbol: 'FW Hydrant', label: 'H-142', x: 0.7, y: 0.7, floor: 0 }
+    const hose: BoardAnno = { id: 'l9', kind: 'draw', pts: [[0.3, 0.3, 0], [0.7, 0.7, 0]], floor: 0,
+      startAttachment: { target: { kind: 'object', id: 's1' } }, endAttachment: { target: { kind: 'object', id: 's2' } } } as BoardAnno
+
+    it('offers «Zentrieren» and names a hose by its far end, not a bare «Linie»', () => {
+      const { container } = mount([tlf, hyd, hose])
+      mouseDown(container.querySelectorAll('.wb-symbol')[0])
+      expect(screen.getAllByRole('button', { name: new RegExp(P.center) }).length).toBeGreaterThan(0)
+      expect(screen.getAllByText(/→ H-142/).length).toBeGreaterThan(0)
+    })
+
+    it('opens a live vehicle’s read-only sheet on a tap', () => {
+      vi.useFakeTimers()
+      const car = { id: 'v-1', kind: 'symbol', layer: 'lage', coord: [7.6, 47.5], label: 'TLF 21', symbol: appConfig.symbols.vehicleName, live: true }
+      mount([], { live: [{ id: 'v-1', pt: { x: 0.5, y: 0.5 }, entity: car as never, rotationDeg: 0 }], liveFacts: () => ({ driver: 'Muster Anna' }) })
+      const mark = screen.getByLabelText(new RegExp('TLF 21'))
+      fireEvent.pointerDown(mark, { pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: 200, clientY: 200 })
+      fireEvent.pointerUp(document.querySelector('.wb-canvas')!, { pointerType: 'touch', pointerId: 1, clientX: 200, clientY: 200 })
+      expect(screen.getAllByText('Muster Anna').length).toBeGreaterThan(0)
+    })
+  })
+
   describe('rotor · cage · Rotation end — golden numbers for a fixed pointer path', () => {
     // every glyph rect is the mocked 400×400 board, so each gesture pivots on (200, 200)
     it('a directional symbol turns to the pointer bearing + 90°, one step, one board.edit', () => {
       const sperre: BoardAnno = { id: 's1', kind: 'symbol', symbol: 'FW Absperrung', x: 0.5, y: 0.5, floor: 0 }
       const { container, onCheckpoint, emit } = mount([sperre])
-      fireEvent.pointerDown(container.querySelector('.wb-symbol')!)
+      tapOn(container.querySelector('.wb-symbol')!)
       const knob = container.querySelector('.shape-rotate')!
       drag(knob, [[200, 100], [300, 200], [200, 300]])
       expect(find('s1').rotation).toBe(180)
@@ -2059,7 +2546,7 @@ describe('gesture contracts of the plan surface', () => {
     it('a Hubretter cage sets the boom bearing and reach from one handle', () => {
       const hub: BoardAnno = { id: 'h1', kind: 'symbol', symbol: 'VKF Hubretter', x: 0.5, y: 0.5, floor: 0 }
       const { container, onCheckpoint, emit } = mount([hub])
-      fireEvent.pointerDown(container.querySelector('.wb-symbol')!)
+      tapOn(container.querySelector('.wb-symbol')!)
       const cage = container.querySelector('.shape-cage')!
       drag(cage, [[250, 200], [260, 280]])
       const h = find('h1')
@@ -2073,7 +2560,7 @@ describe('gesture contracts of the plan surface', () => {
     it('a Rotation end pins the other end and sets position, run, bearing and width at once', () => {
       const loop: BoardAnno = { id: 'r1', kind: 'shape', shape: 'rotation', x: 0.5, y: 0.5, sizeN: 0.42, aspect: 0.13, rotation: 25, floor: 0 }
       const { container, onCheckpoint, emit } = mount([loop])
-      fireEvent.pointerDown(container.querySelector('.wb-shape')!)
+      tapOn(container.querySelector('.wb-shape')!)
       const [, endB] = container.querySelectorAll('.handle.shape-end')
       drag(endB, [[300, 250], [340, 300]])
       const r = find('r1')
@@ -2099,13 +2586,13 @@ describe('«Gelöscht / erledigt» on the plan', () => {
     const log = vi.fn()
     const emit = vi.fn()
     const utils = renderPlan(annos, { log, emit, authorName: 'Muster Anna', ...extra })
-    fireEvent.pointerDown(utils.container.querySelector('.wb-symbol')!)
+    tapOn(utils.container.querySelector('.wb-symbol')!)
     return { ...utils, log, emit }
   }
 
   it('offers the row at the top of the symbol’s panel and keeps the symbol — greyed, with the time', () => {
     const { onChange, log, emit } = open([feuer])
-    fireEvent.click(screen.getAllByRole('button', { name: new RegExp(O.action) })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: fillTemplate(O.stateDoneHint, { word: O.word.fire.title }) })[0])
     const saved = lastSaved(onChange)
     expect(saved).toHaveLength(1) // still there
     expect(saved[0].done?.at).toBeTruthy()
@@ -2119,13 +2606,13 @@ describe('«Gelöscht / erledigt» on the plan', () => {
     expect(emit).toHaveBeenCalledWith('entity.edit', { id: 'f1', patch: { done: saved[0].done } })
   })
 
-  it('states a set one and the pressed «Erledigt» takes it back – a row, and `done: null` for the replay', () => {
+  it('states a set one and «Brennt» in its Zustand row takes it back – a row, and `done: null` for the replay', () => {
     const done = { at: '2026-09-23T18:40:00.000Z' }
     const { onChange, log, emit, container } = open([{ ...feuer, done }])
     // greyed on the board, the time in its corner
     expect(container.querySelector('.ts.ts-done .sym-done')?.textContent).toMatch(/^\d\d:\d\d$/)
     expect(screen.getAllByText(new RegExp(`^${O.word.fire.inline} \\d\\d:\\d\\d$`)).length).toBeGreaterThan(0)
-    fireEvent.click(screen.getAllByRole('button', { name: O.action, pressed: true })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: O.stateActive.fire, pressed: false })[0])
     expect(lastSaved(onChange)[0].done).toBeUndefined()
     expect(log.mock.calls[0][1]).toBe('Feuer EG wieder aktiv')
     expect(emit).toHaveBeenCalledWith('board.edit', expect.objectContaining({ id: 'f1', patch: { done: null } }))
@@ -2134,7 +2621,8 @@ describe('«Gelöscht / erledigt» on the plan', () => {
 
   it('«Entfernen» writes the same removal row the Karte writes — once, about the object', async () => {
     const { onChange, log } = open([feuer])
-    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: appConfig.copy.remove })[0]) })
+    // beside «Erledigt» its name carries its hold sentence (audit A1): «Entfernen – nur bei …»
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: new RegExp(`^${appConfig.copy.remove}`) })[0]) })
     expect(lastSaved(onChange)).toEqual([])
     expect(log).toHaveBeenCalledTimes(1)
     expect(log.mock.calls[0][1]).toBe(fillTemplate(appConfig.copy.log.objectDeleted, { name: 'Feuer' }))
@@ -2155,20 +2643,20 @@ describe('«Gelöscht / erledigt» on the plan', () => {
   it('offers no row on a Fahrzeug — its editor has only «Entfernen»', () => {
     const car: BoardAnno = { id: 'v1', kind: 'symbol', x: 0.5, y: 0.5, floor: 0, symbol: 'VKF Fahrzeug', label: 'TLF' }
     open([car])
-    expect(screen.queryByRole('button', { name: new RegExp(O.action) })).toBeNull()
+    expect(screen.queryByRole('group', { name: O.stateLabel })).toBeNull()
     expect(screen.getAllByRole('button', { name: appConfig.copy.remove }).length).toBeGreaterThan(0)
   })
 
   it('…but a Fahrzeug that already carries `done` (an older record) can still be reopened', () => {
     const car: BoardAnno = { id: 'v1', kind: 'symbol', x: 0.5, y: 0.5, floor: 0, symbol: 'VKF Fahrzeug', label: 'TLF', done: { at: '2026-09-23T18:40:00.000Z' } }
     const { onChange } = open([car])
-    fireEvent.click(screen.getAllByRole('button', { name: O.action, pressed: true })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: O.stateActive.other, pressed: false })[0])
     expect(lastSaved(onChange)[0].done).toBeUndefined()
   })
 
   it('offers nothing on a read-only board — but still states that it is done', () => {
     open([{ ...feuer, done: { at: '2026-09-23T18:40:00.000Z' } }], { readOnly: true })
-    expect(screen.queryByRole('button', { name: new RegExp(O.action) })).toBeNull()
+    expect(screen.queryByRole('group', { name: O.stateLabel })).toBeNull()
     expect(screen.getAllByText(new RegExp(`^${O.word.fire.inline} \\d\\d:\\d\\d$`)).length).toBeGreaterThan(0)
   })
 })
@@ -2204,7 +2692,7 @@ describe('a double tap on a Punkte draft finishes nothing', () => {
   afterEach(() => { vi.restoreAllMocks() })
   const W = appConfig.copy.whiteboard
   const tapAt = (el: Element, x: number, y: number) => {
-    fireEvent.pointerDown(el, { clientX: x, clientY: y, pointerId: 1, pointerType: 'touch' })
+    mouseDown(el, { clientX: x, clientY: y, pointerId: 1, pointerType: 'touch' })
     fireEvent.pointerUp(el, { clientX: x, clientY: y, pointerId: 1, pointerType: 'touch' })
   }
   const corners = (c: HTMLElement) => {
@@ -2230,6 +2718,15 @@ describe('a double tap on a Punkte draft finishes nothing', () => {
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.done }))
     expect(onChange.mock.calls[0][0][0].kind).toBe('area')
   })
+
+  // ENT.8: the Plan's row is the Karte's row for the same act, plus where it happened
+  it('writes the Karte’s «Fläche gezeichnet», on the Plan', () => {
+    const log = vi.fn()
+    const { container } = renderPlan([], { log })
+    corners(container)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.done }))
+    expect(log.mock.calls.map((c) => c[1])).toContain(fillTemplate(W.drawnOnPlan, { name: appConfig.copy.log.drawKinds.area }))
+  })
 })
 
 // Taking the «E» off a Teilstück lets go of every line end hanging on it, where the E stood. A line
@@ -2243,7 +2740,7 @@ describe('the Abschluss «Keiner» on a Teilstück (changePlanEnding)', () => {
     const emit = vi.fn()
     ui.answer = true
     const { container } = renderPlan([teil, loop], { emit })
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: appConfig.copy.drawingEditor.endingNoneWhat })[0]) })
     const edits = emit.mock.calls.filter(([op, p]) => op === 'board.edit' && p?.id === 'h1')
     expect(edits).toHaveLength(1)
@@ -2262,11 +2759,24 @@ describe('Plan line ends in replay', () => {
     const coupled: BoardAnno = { ...line, endAttachment: onChip }
     const emit = vi.fn()
     const { container } = renderPlan([coupled], { emit })
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     fireEvent.click(screen.getAllByRole('button', { name: new RegExp(appConfig.copy.drawingEditor.reverse) })[0])
     const { board } = await replayEmits({ board: { tafel: [coupled] } }, emit.mock.calls)
     expect(board.tafel[0].startAttachment?.target).toEqual(onChip.target)
     expect(board.tafel[0]).not.toHaveProperty('endAttachment')
+  })
+
+  // hunt 24.11.2026, frontend-state F8: the detach went out as the live `undefined` patch, which
+  // JSON drops — replay kept the old coupling (the Lage's `draw.detach` always cleared it)
+  it('«Verbindung lösen»: a detached end is free in replay', async () => {
+    const coupled: BoardAnno = { ...line, endAttachment: onChip }
+    const emit = vi.fn()
+    const { container } = renderPlan([chip, coupled], { emit })
+    mouseDown(hitShape(container))
+    fireEvent.click(screen.getAllByRole('button', { name: appConfig.copy.drawingEditor.detachConnection })[0])
+    const wire = JSON.parse(JSON.stringify(emit.mock.calls)) as typeof emit.mock.calls
+    const { board } = await replayEmits({ board: { tafel: [chip, coupled] } }, wire)
+    expect(board.tafel.find((a) => a.id === 'l1')).not.toHaveProperty('endAttachment')
   })
 
   it('deleting what a line hangs on leaves the line free in replay', async () => {
@@ -2275,7 +2785,7 @@ describe('Plan line ends in replay', () => {
     const emit = vi.fn()
     ui.answer = true
     const { container } = renderPlan([target, hanging], { emit })
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: new RegExp(appConfig.copy.remove) })[0]) })
     expect(emit.mock.calls.some(([op]) => op === 'board.delete')).toBe(true)
     const { board } = await replayEmits({ board: { tafel: [target, hanging] } }, emit.mock.calls)
@@ -2290,9 +2800,470 @@ describe('the Plan\'s Abschluss in replay', () => {
     const arrowLine: BoardAnno = { ...line, arrow: true, arrowStop: true }
     const emit = vi.fn()
     const { container } = renderPlan([arrowLine], { emit })
-    fireEvent.pointerDown(hitShape(container))
+    mouseDown(hitShape(container))
     await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: appConfig.copy.drawingEditor.endingNoneWhat })[0]) })
     const { board } = await replayEmits({ board: { tafel: [arrowLine] } }, emit.mock.calls)
     expect(endingOf(board.tafel[0])).toBe('none')
+  })
+})
+
+// owner pick 18 (button round, 17.11.2026): every phone plan shows the same floating row – the
+// Gebäude-Info tile beside the Objekt tile, not only on the Gebäude stack (the 09.10. rule fell)
+describe('a single Objekt plan on a phone', () => {
+  const eg: PlanDocument = { id: 'eg', code: 'EG', title: 'Erdgeschoss', subtitle: '', imageUrl: '/eg.png', orientation: 'landscape' }
+  const info: BuildingInfo = {
+    registers: 'on', egid: '1', address: 'Schlossgasse 9, 4104 Oberwil', gwr: null, gwr_status: 'ok', plants: [], pv_status: 'ok',
+    registers_fetched_at: null, visit: null,
+    object: { id: 'o', name: 'Gewerbehaus', address_match: true, distance_m: 0, measures: 'Gashaupthahn schliessen', remarks: null, measures_source: null, updated_at: null },
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('shows the Gebäude-Info tile beside the Objekt tile', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }))
+    const { container } = render(<Whiteboard plans={[eg]} activeId="eg" annos={[]} onChange={() => {}} building={null}
+      onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}} sym={sym} onRecent={() => {}} log={() => {}}
+      hist={{}} setHist={() => {}} focus={null} objectAddress="Schlossgasse 9" buildingInfo={info} />)
+    const row = container.querySelector('.wb-botleft')!
+    expect(within(row as HTMLElement).getByRole('button', { name: /^Gebäude/ })).toBeTruthy()
+  })
+})
+
+// sweep 25.11.2026 #12: the Lage's seed rule (MapView · relationship, 15.09.) – a selected Trupp
+// chip lit the water source at the far end of its hose, which read as «that is selected too»
+describe('the relationship halo on the Plan', () => {
+  const hyd: BoardAnno = { id: 's2', kind: 'symbol', symbol: 'FW Hydrant', label: 'H-142', x: 0.8, y: 0.8, floor: 0 }
+  const hose = { id: 'l9', kind: 'draw', pts: [[0.5, 0.5, 0], [0.8, 0.8, 0]], floor: 0,
+    startAttachment: { target: { kind: 'object', id: 'c1' } }, endAttachment: { target: { kind: 'object', id: 's2' } } } as BoardAnno
+
+  it('is not seeded from a selected Trupp chip', () => {
+    const { container } = renderPlan([chip, hyd, hose])
+    mouseDown(screen.getByText('Trupp 1'))
+    expect(container.querySelectorAll('.network-halo')).toHaveLength(0)
+    expect(container.querySelectorAll('.wb-anno.network')).toHaveLength(0)
+  })
+
+  it('…while a selected symbol still lights its hose and what hangs on it', () => {
+    const { container } = renderPlan([chip, hyd, hose])
+    mouseDown(container.querySelector('.wb-symbol')!)
+    // the halo sits on a networked object that is NOT the selected one: the chip at the far end
+    expect(container.querySelectorAll('.wb-resource.network .network-halo')).toHaveLength(1)
+  })
+})
+
+// A drag on the sheet writes it ONCE, on release (Whiteboard · showDrag / landDrag, KP phone
+// 29.11.2026): a write per move rendered the whole workspace and fed the sync a sample per frame.
+// The moves are drawn from the board's own live layer, so the ink still follows the finger.
+describe('a drag on the plan writes the sheet once', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+  const MOVES = 40
+  const lastWrite = (onChange: ReturnType<typeof vi.fn>, id: string) =>
+    (onChange.mock.calls[onChange.mock.calls.length - 1][0] as BoardAnno[]).find((a) => a.id === id)
+  /** `MOVES` pointer moves on `el`, +1px each from (x, y), then the release one px further */
+  const drag = (el: Element, x: number, y: number) => {
+    mouseDown(el, { clientX: x, clientY: y, pointerId: 1 })
+    for (let k = 1; k <= MOVES; k++) fireEvent.pointerMove(el, { clientX: x + k, clientY: y, pointerId: 1 })
+  }
+  const release = (el: Element, x: number, y: number) => fireEvent.pointerUp(el, { clientX: x + MOVES + 1, clientY: y, pointerId: 1 })
+
+  it('a Linie vertex: 40 moves are drawn, ONE write and ONE board.edit on release', () => {
+    const bent: BoardAnno = { id: 'l1', kind: 'draw', pts: [[0.2, 0.2, 0], [0.5, 0.5, 0], [0.8, 0.8, 0]], floor: 0 }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([bent], { emit, focus: { x: 0.5, y: 0.5, floor: 0, annoId: 'l1', nonce: 1 } })
+    const grip = container.querySelectorAll('.wb-vertex')[1]
+    const drawn = () => container.querySelector('.wb-ink-svg polyline')?.getAttribute('points')
+    const before = drawn()
+    onChange.mockClear()
+    drag(grip, 200, 200)
+    expect(onChange).not.toHaveBeenCalled()
+    // …and the node is drawn where the finger is
+    expect(drawn()).not.toBe(before)
+    release(grip, 200, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const pts = lastWrite(onChange, 'l1')?.pts
+    expect(pts?.[1][0]).toBeCloseTo(0.5 + (MOVES + 1) / 400)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.edit')).toEqual([['board.edit', { id: 'l1', planId: 'tafel', patch: { pts } }]])
+  })
+
+  it('an Absperrkreis radius grip: 40 moves are drawn, ONE write and ONE board.edit on release', () => {
+    const cordon: BoardAnno = { id: 'k1', kind: 'circle', x: 0.5, y: 0.5, floor: 0, radiusN: 0.2 }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([cordon], { emit })
+    mouseDown(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    fireEvent.pointerUp(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    const grip = screen.getByRole('button', { name: appConfig.copy.whiteboard.dragRadius })
+    const ringR = () => container.querySelector('.wb-ink-svg circle')?.getAttribute('r')
+    const before = ringR()
+    onChange.mockClear()
+    drag(grip, 300, 200)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(ringR()).not.toBe(before)
+    release(grip, 300, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    // the radius is the pointer’s distance from the centre at x 200: 141 px of a 400 px sheet
+    const radiusN = lastWrite(onChange, 'k1')?.radiusN
+    expect(radiusN).toBeCloseTo((100 + MOVES + 1) / 400)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.edit')).toEqual([['board.edit', { id: 'k1', planId: 'tafel', patch: { radiusN } }]])
+  })
+
+  it('a stroke body drag: 40 moves are drawn, ONE write and ONE board.move on release', () => {
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([line], { emit })
+    const hit = hitShape(container)
+    const drawn = () => container.querySelector('.wb-ink-svg polyline')?.getAttribute('points')
+    const before = drawn()
+    onChange.mockClear()
+    drag(hit, 100, 100)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(drawn()).not.toBe(before)
+    release(hit, 100, 100)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const pts = lastWrite(onChange, 'l1')?.pts
+    expect(pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 1) / 400)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([['board.move', { id: 'l1', pts, planId: 'tafel' }]])
+  })
+
+  it('the selection bar ✥: 40 moves are drawn, ONE write and ONE board.move per member on release', () => {
+    const box: BoardAnno = { id: 'f1', kind: 'shape', shape: 'square', x: 0.3, y: 0.3, sizeN: 0.1, floor: 0 }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([line, box], { emit })
+    mouseDown(hitShape(container))
+    fireEvent.pointerUp(hitShape(container), { pointerType: 'mouse' })
+    const grip = within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.drawingEditor.move })
+    const drawn = () => container.querySelector('.wb-ink-svg polyline')?.getAttribute('points')
+    const before = drawn()
+    onChange.mockClear()
+    drag(grip, 100, 100)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(drawn()).not.toBe(before)
+    release(grip, 100, 100)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const pts = lastWrite(onChange, 'l1')?.pts
+    expect(pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 1) / 400)
+    // the Form beside it was not in the selection
+    expect(lastWrite(onChange, 'f1')).toBe(box)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([['board.move', { id: 'l1', pts, planId: 'tafel' }]])
+  })
+
+  /** select `id` by a tap on its ink and hand back the selection bar's ✥ */
+  const barMoveOf = (container: HTMLElement) => {
+    mouseDown(hitShape(container))
+    fireEvent.pointerUp(hitShape(container), { pointerType: 'mouse' })
+    return within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.drawingEditor.move })
+  }
+
+  // review of #904 (29.11.2026): the drag held a whole copy of each member, so the release put the
+  // old name back over the one another device had given it meanwhile
+  it('the selection bar ✥: a field another device changed during the drag survives the release', () => {
+    const named: BoardAnno = { ...line, label: 'Leitung 1' }
+    const { container, onChange, remoteWrite } = renderPlan([named])
+    const grip = barMoveOf(container)
+    onChange.mockClear()
+    drag(grip, 100, 100)
+    remoteWrite([{ ...named, label: 'Leitung 2' }])
+    for (let k = 1; k <= 5; k++) fireEvent.pointerMove(grip, { clientX: 100 + MOVES + k, clientY: 100, pointerId: 1 })
+    release(grip, 100 + 5, 100)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const written = lastWrite(onChange, 'l1')
+    expect(written?.label).toBe('Leitung 2')
+    expect(written?.pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 6) / 400)
+  })
+
+  // third review of #904 (29.11.2026): the release laid the drag on this RENDER's sheet, so a
+  // member another device removed – in the store, not yet rendered – was written back, with a row
+  it('the selection bar ✥ on a group: a member another device removed before the release rendered stays removed, no row', () => {
+    const box: BoardAnno = { id: 'f1', kind: 'shape', shape: 'square', x: 0.3, y: 0.3, sizeN: 0.1, floor: 0 }
+    const emit = vi.fn()
+    let now = [line, box]
+    const { container, onChange } = renderPlan([line, box], { emit, sheetNow: () => now })
+    armMehrfach()
+    const stage = container.querySelector('.wb-stage > div')!
+    mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 9 })
+    fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 9 })
+    fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 9 })
+    const grip = within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.drawingEditor.move })
+    onChange.mockClear()
+    drag(grip, 100, 100)
+    now = [line] // the store has the removal; this render does not
+    release(grip, 100, 100)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(lastWrite(onChange, 'f1')).toBeUndefined()
+    expect(lastWrite(onChange, 'l1')?.pts?.[0][0]).toBeCloseTo(0.2 + (MOVES + 1) / 400)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move').map(([, p]) => (p as { id: string }).id)).toEqual(['l1'])
+  })
+
+  it('a stroke body drag: a stroke another device removed before the release rendered stays removed, no row', () => {
+    const emit = vi.fn()
+    let now = [line]
+    const { container, onChange } = renderPlan([line], { emit, sheetNow: () => now })
+    onChange.mockClear()
+    drag(hitShape(container), 100, 100)
+    now = []
+    release(hitShape(container), 100, 100)
+    expect(onChange.mock.calls.flatMap(([n]) => n as BoardAnno[]).filter((a) => a.id === 'l1')).toEqual([])
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([])
+  })
+
+  // …and the Durchgang on a moved Wand is logged where the release seated it: the release frame is
+  // shown and landed in one go, before any render, so the last rendered frame is one move behind
+  it('the selection bar ✥ on a Wand: the Durchgang’s board.edit names the seat the sheet stores', () => {
+    const wand: BoardAnno = { id: 'l1', kind: 'draw', role: 'wand', floor: 0, pts: [[0.2, 0.5, 0], [0.8, 0.5, 0]] }
+    const tuer: BoardAnno = { id: 'd1', kind: 'symbol', symbol: 'GB Ture Durchgang', x: 0.4, y: 0.5, floor: 0, rotation: 0, onWall: 'l1' }
+    const emit = vi.fn()
+    const { container, onChange } = renderPlan([wand, tuer], { emit })
+    const grip = barMoveOf(container)
+    onChange.mockClear()
+    drag(grip, 100, 100)
+    release(grip, 100 + 20, 100)
+    const seated = lastWrite(onChange, 'd1')
+    expect(seated?.x).toBeCloseTo(0.4 + (MOVES + 21) / 400)
+    expect(emit.mock.calls.filter(([op, p]) => op === 'board.edit' && (p as { id: string }).id === 'd1'))
+      .toEqual([['board.edit', { id: 'd1', patch: { x: seated?.x, y: seated?.y, floor: seated?.floor, rotation: seated?.rotation }, planId: 'tafel' }]])
+  })
+
+  // review of #904: an Absperrkreis or Form resize closed the plan step BEFORE it wrote, so a Karte
+  // twin's write – taken by the store's own stack – left the plan's step behind (two ↶)
+  it('a turn / size grip writes before its step closes', () => {
+    const cordon: BoardAnno = { id: 'k1', kind: 'circle', x: 0.5, y: 0.5, floor: 0, radiusN: 0.2 }
+    const onStepEnd = vi.fn()
+    const { container, onChange } = renderPlan([cordon], { onStepEnd })
+    mouseDown(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    fireEvent.pointerUp(container.querySelector('.wb-ink-svg circle[style]')!, { clientX: 200, clientY: 200, pointerId: 1 })
+    const grip = screen.getByRole('button', { name: appConfig.copy.whiteboard.dragRadius })
+    onChange.mockClear()
+    onStepEnd.mockClear()
+    drag(grip, 300, 200)
+    release(grip, 300, 200)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onStepEnd).toHaveBeenCalled()
+    expect(onChange.mock.invocationCallOrder[0]).toBeLessThan(onStepEnd.mock.invocationCallOrder[0])
+  })
+
+  // review of #904: the sheet unmounting mid-drag (the Karte/Plan switch) dropped the move the user
+  // saw and left its undo step empty – it is written as shown
+  it('a drag the sheet unmounts under is written as it was shown', () => {
+    const { container, onChange, unmount } = renderPlan([line])
+    onChange.mockClear()
+    drag(hitShape(container), 100, 100)
+    expect(onChange).not.toHaveBeenCalled()
+    unmount()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(lastWrite(onChange, 'l1')?.pts?.[0][0]).toBeCloseTo(0.2 + MOVES / 400)
+  })
+
+  // second review of #904 (29.11.2026): the armed ⟳'s gesture closes in a PASSIVE cleanup, after
+  // the sheet's layout cleanup wrote the drag – it wrote it again, with its audit rows
+  it('an armed turn the sheet unmounts under is written once, and logs nothing', () => {
+    const emit = vi.fn()
+    const onStepEnd = vi.fn()
+    const { container, onChange, unmount } = renderPlan([line], { emit, onStepEnd })
+    tapOn(hitShape(container))
+    tapOn(within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.shapes.rotate }))
+    const canvas = container.querySelector('.wb-canvas')!
+    onChange.mockClear()
+    emit.mockClear()
+    onStepEnd.mockClear()
+    mouseDown(canvas, { clientX: 300, clientY: 100, pointerId: 3 })
+    for (let k = 1; k <= MOVES; k++) fireEvent.pointerMove(window, { clientX: 300, clientY: 100 + k * 3, pointerId: 3 })
+    expect(onChange).not.toHaveBeenCalled()
+    unmount()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(emit.mock.calls.filter(([op]) => op === 'board.move')).toEqual([])
+    expect(onStepEnd).not.toHaveBeenCalled()
+  })
+
+  describe('a group moved on a sheet with storey drawings (Modul 6)', () => {
+    const modul6: PlanDocument = { id: 'modul6', code: 'M6', title: 'Modul 6', subtitle: '', imageUrl: '/plans/modul6.pdf', orientation: 'landscape' }
+    const sheetFloors = [
+      { page: 0, index: 0, name: 'EG', clip: [0, 0, 0.5, 1] as [number, number, number, number] },
+      { page: 0, index: 1, name: '1OG', clip: [0.5, 0, 1, 1] as [number, number, number, number] },
+    ]
+    /** a Treppe on the EG drawing over EG–1. OG, and a Linie beside it, both selected (Mehrfach) */
+    const treppe: BoardAnno = { id: 's1', kind: 'symbol', symbol: 'VKF Feuer', label: 'Treppe', x: 0.3, y: 0.5, floorFrom: 0, floorTo: 1 }
+    const groupGrip = (annos: BoardAnno[]) => {
+      const emit = vi.fn()
+      const r = renderPlan(annos, { emit, plans: [modul6], activeId: 'modul6', sheetFloors })
+      armMehrfach()
+      const stage = r.container.querySelector('.wb-stage > div')!
+      mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 9 })
+      fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 9 })
+      fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 9 })
+      const grip = within(screen.getByRole('toolbar', { name: appConfig.copy.drawingEditor.selectionBar })).getByRole('button', { name: appConfig.copy.drawingEditor.move })
+      r.onChange.mockClear()
+      return { ...r, emit, grip }
+    }
+
+    // the move compared each frame with the last render, so it put the press's Von/Bis back over
+    // the ones another device set during the drag
+    it('a move inside its own drawing keeps the Von/Bis another device set during the drag', () => {
+      const { grip, onChange, remoteWrite, emit } = groupGrip([treppe, line])
+      mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 110, clientY: 100, pointerId: 1 })
+      remoteWrite([{ ...treppe, floorTo: 2 }, line])
+      fireEvent.pointerMove(grip, { clientX: 120, clientY: 100, pointerId: 1 })
+      fireEvent.pointerUp(grip, { clientX: 120, clientY: 100, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      const written = lastWrite(onChange, 's1')
+      expect(written).toMatchObject({ x: 0.35, floorFrom: 0, floorTo: 2 })
+      expect(written?.storey).toBeUndefined()
+      // …and the Verlauf replays what the sheet stores
+      expect(emit.mock.calls.find(([op, q]) => op === 'board.move' && (q as { id: string }).id === 's1')?.[1])
+        .toMatchObject({ floorFrom: 0, floorTo: 2, storey: null })
+    })
+
+    // dragged into the 1. OG's drawing and released back in its own before React rendered the
+    // crossing: the release frame was compared with the OLD render, so the crossing's storey (and
+    // its removal of Von/Bis) rode along to the write
+    it('a symbol dragged into the next drawing and back before a render lands on its own storey, Von/Bis kept', () => {
+      const { grip, onChange } = groupGrip([treppe, line])
+      mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 110, clientY: 100, pointerId: 1 })
+      act(() => {
+        fireEvent.pointerMove(grip, { clientX: 200, clientY: 100, pointerId: 1 }) // x 0.55: the 1. OG drawing
+        fireEvent.pointerUp(grip, { clientX: 120, clientY: 100, pointerId: 1 }) // x 0.35: back in the EG's
+      })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      const written = lastWrite(onChange, 's1')
+      expect(written).toMatchObject({ x: 0.35, floorFrom: 0, floorTo: 1 })
+      expect(written?.storey).toBeUndefined()
+    })
+
+    // …and a release in the next drawing still takes its storey: the span steps with it
+    it('a release in the next drawing steps the span to its storey', () => {
+      const { grip, onChange } = groupGrip([treppe, line])
+      mouseDown(grip, { clientX: 100, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 110, clientY: 100, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: 200, clientY: 100, pointerId: 1 })
+      fireEvent.pointerUp(grip, { clientX: 200, clientY: 100, pointerId: 1 })
+      expect(lastWrite(onChange, 's1')).toMatchObject({ x: 0.55, floorFrom: 1, floorTo: 2 })
+    })
+  })
+})
+
+// UX sweep 29.11.2026 – one selection rule with the Lage (blocks 2, 11, 17): a doc change keeps
+// the selection while its object exists (lib/pruneSelection), arming a tool ends it, and
+// «Leitung zeigen»'s flash ends an earlier one
+describe('the Plan selection, by the Lage rule', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  const brand: BoardAnno = { id: 's1', kind: 'symbol', x: 0.5, y: 0.5, floor: 0, symbol: 'brand', label: 'Brand' }
+  const selected = () => screen.queryAllByRole('button', { name: appConfig.copy.remove }).length > 0
+  const pickBrand = (c: HTMLElement) => mouseDown(c.querySelector('.wb-symbol')!)
+  type Focus = React.ComponentProps<typeof Whiteboard>['focus']
+  const history = { current: null as { undo: (expect?: string) => boolean; redo: (expect?: string) => boolean } | null }
+  function Controlled({ initial, focus }: { initial: BoardAnno[]; focus: Focus }) {
+    const [annos, setAnnos] = useState(initial)
+    const [hist, setHist] = useState({})
+    return <Whiteboard
+      plans={[tafel]} activeId="tafel" annos={annos} onChange={setAnnos}
+      building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={hist} setHist={setHist} focus={focus} historyRef={history}
+    />
+  }
+
+  it('↶ and ↷ keep the selection while its object stays on the sheet', () => {
+    const { container } = render(<Controlled initial={[brand]} focus={null} />)
+    const el = container.querySelector('.wb-symbol')!
+    mouseDown(el, { clientX: 200, clientY: 200, pointerId: 1 })
+    fireEvent.pointerMove(el, { clientX: 260, clientY: 240, pointerId: 1 })
+    fireEvent.pointerUp(el, { clientX: 260, clientY: 240, pointerId: 1 })
+    expect(selected()).toBe(true)
+    act(() => { history.current!.undo() })
+    expect(selected()).toBe(true)
+    act(() => { history.current!.redo() })
+    expect(selected()).toBe(true)
+  })
+
+  it('a merge that takes the object drops the selection – it does not come back with the object', () => {
+    const { container, remoteWrite } = renderPlan([brand])
+    pickBrand(container)
+    remoteWrite([])
+    remoteWrite([brand])
+    expect(selected()).toBe(false)
+  })
+
+  it('a Mehrfach group a merge leaves with one member becomes that member\'s selection', () => {
+    const { container, remoteWrite } = renderPlan([brand, { ...brand, id: 's2', x: 0.6, y: 0.6, label: 'Rauch' }])
+    armMehrfach()
+    const stage = container.querySelector('.wb-stage > div')!
+    mouseDown(stage, { clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(stage, { clientX: 400, clientY: 400, pointerId: 1 })
+    fireEvent.pointerUp(stage, { clientX: 400, clientY: 400, pointerId: 1 })
+    expect(selected()).toBe(false) // a group has the bar, not a panel
+    remoteWrite([brand])
+    expect(selected()).toBe(true)
+  })
+
+  it('arming a tool ends the selection: no panel after ✕, and Delete removes nothing', () => {
+    const { container, onChange } = renderPlan([brand])
+    pickBrand(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    fireEvent.keyDown(window, { key: 'Delete' })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    expect(selected()).toBe(false)
+  })
+
+  // lead's Sol check of #888: a finger resting on a chip while a tool is armed (by a key) – its
+  // release must not select under the tool, and Delete must not reach what it would have selected
+  it('a tool armed under a resting finger drops the press: nothing selected, Delete removes nothing', () => {
+    const { container, onChange } = renderPlan([brand])
+    fireEvent.pointerDown(container.querySelector('.wb-symbol')!, { pointerType: 'touch', isPrimary: true, pointerId: 5, clientX: 200, clientY: 200 })
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    act(() => { window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 5, clientX: 200, clientY: 200 })) })
+    fireEvent.keyDown(window, { key: 'Delete' })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Fläche' }))
+    expect(selected()).toBe(false)
+  })
+
+  it('the Mehrfach toggle ends it too', () => {
+    const { container } = renderPlan([brand])
+    pickBrand(container)
+    armMehrfach()
+    fireEvent.click(screen.getByRole('button', { name: 'Mehrfach' }))
+    expect(selected()).toBe(false)
+  })
+
+  it('«Leitung zeigen» flashes the line and ends an earlier selection', () => {
+    const { container, rerender } = render(<Controlled initial={[brand, line]} focus={null} />)
+    pickBrand(container)
+    expect(selected()).toBe(true)
+    rerender(<Controlled initial={[brand, line]} focus={{ x: 0.5, y: 0.5, floor: 0, annoId: 'l1', flash: true, nonce: 2 }} />)
+    expect(selected()).toBe(false)
+    // shown, not opened: the line wears the flash outline (WbInkLayer · flashId) and no grips
+    expect(container.querySelector('.wb-ink-svg polyline[stroke-opacity="0.3"]')).not.toBeNull()
+    expect(container.querySelectorAll('.wb-vertex')).toHaveLength(0)
+  })
+})
+
+// lead's Sol check of #888: a Messpunkt picked from the Gebäude's readings list selects it and
+// leaves an armed tool (and its draft) as it is – main's behaviour; the Delete gate keeps the
+// hidden selection harmless
+describe('the Gebäude readings list', () => {
+  it('a pick keeps the armed tool', () => {
+    const mp: BoardAnno = { id: 'm1', kind: 'symbol', symbol: 'FW Messpunkt', x: 0.5, y: 0.5, floor: 0, fields: { Raum: 'Gang', CO: '40' } }
+    const { container } = render(<Whiteboard
+      plans={[gebaeudeDoc]} activeId="gebaeude" annos={[mp]} onChange={() => {}}
+      building={aBuilding} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+      sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+    />)
+    fireEvent.click(screen.getByRole('button', { name: 'Linie' }))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
+    fireEvent.click(within(container.querySelector('.wb-readings')!).getByText('Gang'))
+    expect(container.querySelector('.wb-ink')).not.toBeNull()
   })
 })

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { deleteIncident, listIncidents, type IncidentMeta } from '../lib/incidents'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { ConfirmCard } from '../lib/overlays/ConfirmCard'
 import { Card, CopyChip, EmptyState, StatusBadge, Table, fmtDateTime } from './ui'
 import { fillTemplate } from '../lib/format'
 import { apiGet, apiPost } from '../lib/api'
 import type { Out } from '../lib/api/wire'
+import { apiErrorText } from './apiErrors'
 
 /** Herkunft in words – the backend stores a slug (`Incident.source`: 'manual', 'divera', an intake
  *  slug …) and printed it raw («MANUAL»). An unknown slug still shows as itself. */
@@ -21,7 +22,8 @@ const archiveTone = (state: ArchiveRow['state']) =>
 
 /** «Ablage» (docs/incident-archive.md): where the Einsatz-Ablage stands for one Einsatz – per
  *  destination the state, the folder (copyable), the error while it fails and «Erneut
- *  versuchen»; «Ablegen» for a closed Einsatz the Ablage has not seen (closed before it was on). */
+ *  versuchen»; «Ablegen» for a closed Einsatz the Ablage has not seen (closed before it was on).
+ *  A completed pass with zero filed files is neutral, never «abgelegt». */
 function ArchiveCell({ incident, rows, onRetry }: { incident: IncidentMeta; rows: ArchiveRow[]; onRetry: () => void }) {
   const A = appConfig.copy.admin.incidentHistory.archive
   if (incident.is_exercise) return <span className="adm-ref-note">{A.exercise}</span>
@@ -36,15 +38,18 @@ function ArchiveCell({ incident, rows, onRetry }: { incident: IncidentMeta; rows
   }
   return (
     <span className="adm-archive">
-      {rows.map((r) => (
-        <span key={r.destination} className="adm-archive-row">
-          <StatusBadge label="" state={A.states[r.state]} tone={archiveTone(r.state)} />
-          {r.folders.map((f) => <CopyChip key={f} value={f} display={f.split('/').pop() ?? f} />)}
-          {r.state === 'delivered' && r.reportVersions === 0 && <span className="adm-ref-note">{A.noReport}</span>}
-          {r.state !== 'delivered' && r.lastError && <span className="adm-archive-err">{r.lastError}</span>}
-          {r.state === 'failed' && <button type="button" className="btn adm-int-btn" onClick={onRetry}>{A.retry}</button>}
-        </span>
-      ))}
+      {rows.map((r) => {
+        const empty = r.state === 'delivered' && r.reportVersions === 0 && r.filedMedia === 0
+        return (
+          <span key={r.destination} className="adm-archive-row">
+            <StatusBadge label="" state={empty ? A.empty : A.states[r.state]} tone={empty ? 'off' : archiveTone(r.state)} />
+            {r.folders.map((f) => <CopyChip key={f} value={f} display={f.split('/').pop() ?? f} />)}
+            {r.state === 'delivered' && !empty && r.reportVersions === 0 && <span className="adm-ref-note">{A.noReport}</span>}
+            {r.state !== 'delivered' && r.lastError && <span className="adm-archive-err">{r.lastError}</span>}
+            {r.state === 'failed' && <button type="button" className="btn adm-int-btn" onClick={onRetry}>{A.retry}</button>}
+          </span>
+        )
+      })}
     </span>
   )
 }
@@ -70,8 +75,8 @@ export function IncidentHistoryView() {
   const retryArchive = async (incidentId: string) => {
     try {
       await apiPost('/api/admin/incident-archive/retry', { incidentId })
-    } catch {
-      setErr(C.archive.retryFailed)
+    } catch (e) {
+      setErr(apiErrorText(e, C.archive.retryFailed))
     }
     loadArchive()
   }
@@ -90,8 +95,8 @@ export function IncidentHistoryView() {
     try {
       await deleteIncident(id)
       setState((cur) => (cur.kind === 'ok' ? { kind: 'ok', data: cur.data.filter((i) => i.id !== id) } : cur))
-    } catch {
-      setErr(C.deleteFailed)
+    } catch (e) {
+      setErr(apiErrorText(e, C.deleteFailed))
     }
   }
 
@@ -122,14 +127,18 @@ export function IncidentHistoryView() {
               { key: 'actions', label: C.actions },
             ]} className="adm-history-table">
               {rows.map((incident) => {
-                const closed = incident.is_archived || !!incident.closed_at
+                // ⚠️ «abgeschlossen» = `is_archived`, as everywhere (ENT.9, 17.11.2026): a reopen keeps
+                // `closed_at`, so `|| closed_at` called a running reopened Einsatz closed and offered a
+                // «Löschen» the server answers with 409
+                const closed = incident.is_archived
                 return <tr key={incident.id}>
                   {/* `adm-time`, not `adm-mono`: a date is read as one token, so it stays on one
                       line, and tabular numerals line the columns up without the code face. */}
                   <td className="adm-time">{fmtDateTime(incident.started_at)}</td>
-                  {/* an Übung says so in its row – it is the one kind that deletes while still open */}
+                  {/* an Übung says so in its row – it is the one kind that deletes while still open; the
+                      app's one Übung tag (hatched + word, 13-incident `.ip-badge-exercise`), not an amber */}
                   <td className="adm-c-main"><span className="adm-ref-title">{incident.title}</span>
-                    {incident.is_exercise && <span className="adm-view-badge adm-view-badge-warn adm-history-exercise">{appConfig.copy.exerciseBadge}</span>}
+                    {incident.is_exercise && <span className="ip-badge ip-badge-exercise adm-history-exercise">{appConfig.copy.exerciseBadge}</span>}
                     {incident.address && <span className="adm-ref-note">{incident.address}</span>}</td>
                   {/* The badge carries no label of its own — the STATUS column already names it. */}
                   <td className="adm-c-side"><StatusBadge tone={closed ? 'off' : 'on'} label="" state={closed ? C.closed : C.open} /></td>

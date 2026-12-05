@@ -8,13 +8,15 @@ type Keys =
   | 'sheetGrip' | 'edit' | 'primarySymbol' | 'done' | 'cancel' | 'exerciseBadge'
   | 'exerciseInitial' | 'keepPlacing' | 'delete' | 'remove' | 'undo' | 'redo' | 'undoNamed'
   | 'redoNamed' | 'undoLost' | 'removedToast' | 'undoDomains' | 'undoSurfaces' | 'undoTopDropped'
-  | 'undoDroppedWhat' | 'play' | 'clear' | 'clearSearch' | 'noHits' | 'keepPlacingShort'
+  | 'undoDroppedWhat' | 'play' | 'clear' | 'clearSearch' | 'noHits' | 'keepPlacingShort' | 'filterNoHits'
+  | 'filterStrip' | 'undoStep'
+  | 'filterStrip' | 'timeOfDay' | 'roles'
 
 export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   baseMap: 'Carte de base',
-  floor: { eg: 'RDC', og: '+{n}', ug: '-{n}' },
+  floor: { eg: 'RDC', og: '+{n}', ug: '-{n}', ogShort: 'Haut', ugShort: 'Bas' },
   hoseHint: '~{n} tuyaux',
-  symbolSearchPlaceholder: 'Rechercher un symbole tactique …',
+  symbolSearchPlaceholder: 'Rechercher un signe conventionnel …',
   closeDialog: 'Fermer',
   edit: 'Modifier',
   primarySymbol: { label: 'Symbole' },
@@ -28,7 +30,8 @@ export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   undoNamed: 'Annuler : {action}',
   redoNamed: 'Rétablir : {action}',
   undoLost: 'Plus annulable',
-  removedToast: { note: 'Note retirée', freed: '{what}, {n} lignes détachées', freedOne: '{what}, 1 ligne détachée', joinedTitle: '{what} a {n} lignes', joinedTitleOne: '{what} a 1 ligne', joinedOnly: 'Symbole seul', joinedOnlyGroup: 'Sélection seule', joinedWith: 'Avec les lignes', withLines: '{what} et {n} lignes retirés', withLine: '{what} et 1 ligne retirés', group: 'Sélection', groupN: '{n} objets', noteWhat: 'Note' },
+  removedToast: { note: 'Note retirée', freed: '{what}, {n} lignes détachées', freedOne: '{what}, 1 ligne détachée', joinedTitle: '{what} a {n} lignes', joinedTitleOne: '{what} a 1 ligne', joinedOnly: 'Symbole seul', joinedOnlyGroup: 'Sélection seule', joinedWith: 'Avec les lignes', withLines: '{what} et {n} lignes retirés', withLine: '{what} et 1 ligne retirés', group: 'Sélection', groupN: '{n} objets', noteWhat: 'Note',
+  },
   undoDomains: {
     reference: 'Lien ajusté',
     blattform: 'Forme de la feuille mesurée',
@@ -59,4 +62,20 @@ export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   exerciseBadge: 'Exercice',
   exerciseInitial: 'E',
   keepPlacingShort: 'Plusieurs',
+  filterNoHits: 'Aucune entrée dans cette sélection.',
+  filterStrip: {
+    filtered: 'Filtré :',
+    sorted: 'Trié :',
+    count: '{n} sur {m}',
+    showAll: 'Tout afficher',
+  },
+  undoStep: {
+    placed: '{name} posé',
+    removed: '{name} retiré',
+    moved: '{name} déplacé',
+    changed: '{name} modifié',
+    saved: 'enregistré',
+  },
+  timeOfDay: '{time}',
+  roles: { viewer: 'Observateur', editor: 'Éditeur', el: 'Chef d’intervention' },
 }

@@ -3,7 +3,7 @@
 
 import type { Copy, Localizable } from '../index'
 
-export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
+export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
   capture: {
     title: 'Registrare l’intervento',
     invalid: 'Link non valido o rilevamento disattivato.',
@@ -12,13 +12,10 @@ export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
     searchName: 'Cerca nome …',
     filterRecorded: 'Registrati {n}',
     back: 'Indietro',
-    alarmedAt: 'Allarme {t}',
+    alarmedAt: 'Ora dell’allarme {t}',
     saveFailed: 'Ultima modifica non salvata – riprovare',
     saveFailedOffline: 'Server non raggiungibile – l’ultima modifica non è stata salvata.',
     retry: 'Riprova',
-    savedOk: 'Salvato',
-    undo: 'Annulla',
-    mittelSet: '{label}: ora {n} {unit}',
     mittelRemoved: '{label} rimosso',
     mittelExtra: 'Altre posizioni registrate',
     gerettete: 'Salvati',
@@ -101,5 +98,32 @@ export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
     exerciseHint: 'Esercitazione – non conta nella statistica degli interventi.',
     groupCurrent: 'Attuale',
     groupBacklog: 'Ancora aperto',
+    beilageRemoved: 'Allegato rimosso',
+    logMetaStatement: '{statement} (QR)',
+  },
+  capturePdf: {
+    sheetHead: 'Foglio di rilevamento intervento',
+    sheetIncident: 'Intervento',
+    sheetAdresse: 'Indirizzo / oggetto',
+    sheetEigentuemer: 'Proprietario / responsabile',
+    sheetGerettete: 'Salvati',
+    sheetZeiten: 'Orari di allarme / partenza',
+    sheetPartner: 'Organizzazioni partner',
+    sheetPartnerOther: 'Altre',
+    sheetRueckmeldung: 'Rapporto alla centrale',
+    sheetZeit: 'Ora',
+    sheetDate: 'Data',
+    sheetAlarm: 'Allarme',
+    sheetEnde: 'Fine intervento',
+    sheetKontakt: 'Persona di contatto',
+    sheetKontaktTelefon: 'Telefono',
+    sheetSignatures: 'Firme',
+    sheetOrtDatum: 'Luogo, data',
+    sheetName: 'Nome',
+    sheetEl: 'Capo intervento',
+    sheetKdt: 'Comandante',
+    sheetPersonen: 'Personale / presenze',
+    sheetMaterial: 'Materiale',
+    sheetNotizen: 'Breve rapporto / lavori eseguiti',
   },
 }

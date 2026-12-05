@@ -1,13 +1,15 @@
 import { ShellLoader } from './ShellLoader'
 import { Button } from './Button'
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
+import { readsDock, stripHeight, useReaderRef } from '../lib/laneVars'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
+import { Menu } from '../lib/overlays'
 import { appConfig } from '../config/appConfig'
 import { rankMeldungen, type Meldung, type MeldungText } from '../lib/meldungen'
-import { getMeldungen, subscribeMeldungen } from '../lib/useMeldung'
+import { getMeldungen, liveMeldung, subscribeMeldungen } from '../lib/useMeldung'
 
 // ══ Die Meldeleiste ══════════════════════════════════════════════════════════════════════
 // ONE strip under the top bar, spanned between the two rails, for every message that has no
@@ -43,7 +45,8 @@ import { getMeldungen, subscribeMeldungen } from '../lib/useMeldung'
 // and at 820 one row covered the page title. There, and only there, the strip shows the most
 // urgent row and a COUNT that opens the rest (08-toasts · `.az-tafel`). And every full page — not
 // only the Tafel (staging r4, W1: an alarm row over the Anwesenheit's tabs) — moves down by the
-// strip's height instead of being painted over; the strip publishes it as `--ml-h`.
+// strip's height instead of being painted over; the strip publishes it as `--ml-h` onto what
+// reads it (lib/laneVars).
 //
 // A message that has a PLACE stays out of here: ShiftConflictNotice sits inside the Zeitplan it
 // is about, CaptureUsageChip inside the capture surface. Both are uncoverable by construction —
@@ -61,19 +64,21 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   const rows = rankMeldungen(only ? items.filter(only) : items)
   const shown = rows.length > 0
   const [all, setAll] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  // the strip's height, for the surfaces that must stand BELOW it rather than under it (the Tafel)
+  // the strip reads the width of an armed tool's column (ToolDock · useRailLevel)
+  const [box, attachBox] = useReaderRef<HTMLDivElement>(readsDock)
+  // the strip's height, for what must stand BELOW it rather than under it (the pages, the toasts,
+  // the controls under the top bar …) – published onto those readers, never onto <html>
+  // (lib/laneVars: on <html> a Meldung arriving restyled the whole page, 29.11.2026)
   useLayoutEffect(() => {
     const el = box.current
-    const rootStyle = document.documentElement.style
-    if (!el) { rootStyle.removeProperty('--ml-h'); return }
-    const put = () => rootStyle.setProperty('--ml-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    if (!el) { stripHeight.set(null); return }
+    const put = () => stripHeight.set(`${Math.ceil(el.getBoundingClientRect().height)}px`)
     put()
-    if (typeof ResizeObserver === 'undefined') return () => rootStyle.removeProperty('--ml-h')
+    if (typeof ResizeObserver === 'undefined') return () => stripHeight.set(null)
     const ro = new ResizeObserver(put)
     ro.observe(el)
-    return () => { ro.disconnect(); rootStyle.removeProperty('--ml-h') }
-  }, [shown, host])
+    return () => { ro.disconnect(); stripHeight.set(null) }
+  }, [shown, host, box])
   if (rows.length === 0) return null
   // The ✕ column is held open only when a ✕ exists to hold it open FOR. Reserving it
   // unconditionally straightened the right edge but left every row of a strip that carries no
@@ -84,14 +89,21 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
     // ONE live region for the whole layer, and a polite one: the strip is persistent content that
     // stays until it is handled, not an event that flies past. Four assertive regions talking
     // over each other is what this replaces.
-    <div ref={box} className={all ? 'ml ml-all' : 'ml'} role="status" aria-live="polite" aria-label={C.region}>
+    <div ref={attachBox} className={all ? 'ml ml-all' : 'ml'} data-msg-lane="" role="status" aria-live="polite" aria-label={C.region}>
       {rows.map((m) => (
-        <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}`}>
+        <div key={m.id} className={`ml-row t-${m.tone}${m.wrap ? ' wrap' : ''}${m.subLines === 2 ? ' sub2' : ''}${m.quote ? ' quote' : ''}`}>
           <Icon id={m.icon} className="ml-ic" />
           <span className="ml-txt">
             <MeldungTitle m={m} />
             {m.sub && <span className="ml-sub"><MeldungSpans text={m.sub} /></span>}
             {m.sub2 && <span className="ml-sub"><MeldungSpans text={m.sub2} /></span>}
+            {/* read-only text from outside, in full (lib/meldungen · quote) – inert like the sub-lines */}
+            {m.quote && (
+              <span className="ml-quote">
+                <span className="ml-quote-head">{m.quote.head}</span>
+                {m.quote.text && <span className="ml-quote-text ui-selectable">{m.quote.text}</span>}
+              </span>
+            )}
           </span>
           <MeldungActions m={m} />
           <MeldungDismiss m={m} column={anyDismiss} />
@@ -107,6 +119,10 @@ export function Meldeleiste({ only }: { only?: (m: Meldung) => boolean } = {}) {
   )
   return host ? createPortal(strip, host) : strip
 }
+
+/** A tap on a painted row runs the handler of the row as its publisher LAST wrote it (useMeldung ·
+ *  liveMeldung): the painted one can be a render old. `pick` finds the same control on it. */
+const tap = (m: Meldung, pick: (live: Meldung) => (() => void) | undefined) => () => pick(liveMeldung(m))?.()
 
 /** The row's title — plain text, or the message's own way in where it has one (`onOpen`).
  *
@@ -131,7 +147,7 @@ function MeldungTitle({ m }: { m: Meldung }) {
       className={twin ? 'ml-open plain' : 'ml-open'}
       aria-label={`${m.title} · ${m.onOpen.label}`}
       title={m.onOpen.label}
-      onClick={m.onOpen.onClick}
+      onClick={tap(m, (x) => x.onOpen?.onClick)}
     >
       <span className="ml-title">{m.title}</span>
     </button>
@@ -156,18 +172,30 @@ function MeldungActions({ m }: { m: Meldung }) {
   if (!m.actions?.length) return null
   return (
     <span className="ml-act">
-      {m.actions.map((a) => (
-        <Button
-          key={a.label}
-          variant={a.primary ? (a.go ? 'go' : 'primary') : 'secondary'}
-          className="ml-btn"
-          disabled={a.disabled}
-          onClick={a.onClick}
-          icon={a.busy ? <ShellLoader /> : a.icon && <Icon id={a.icon} />}
-        >
-          {a.label}
-        </Button>
-      ))}
+      {/* a tap finds its action by LABEL, not place: actions come and go on a live row («Rückgängig»
+          on a fresh take), and a painted index could name its neighbour (Sol review, 03.12.2026) */}
+      {m.actions.map((a) => {
+        const btn = (
+          <Button
+            key={a.label}
+            variant={a.primary ? (a.go ? 'go' : 'primary') : a.quiet ? 'quiet' : 'secondary'}
+            className="ml-btn"
+            disabled={a.disabled}
+            onClick={a.menu ? undefined : tap(m, (x) => x.actions?.find((b) => b.label === a.label)?.onClick)}
+            icon={a.busy ? <ShellLoader /> : undefined}
+          >
+            {a.label}
+          </Button>
+        )
+        // a button that opens the row's own choice (MeldungAction · menu) – the app's menu skin
+        return a.menu
+          ? <Menu key={a.label} trigger={btn} popupClassName="rp-print-menu" itemClassName={() => 'rp-print-menu-item'}
+              items={a.menu.map((it, k) => ('onClick' in it ? { ...it, onClick: tap(m, (x) => {
+                const live = x.actions?.find((b) => b.label === a.label)?.menu?.[k]
+                return live && 'onClick' in live ? live.onClick : undefined
+              }) } : it))} />
+          : btn
+      })}
     </span>
   )
 }
@@ -179,7 +207,7 @@ function MeldungActions({ m }: { m: Meldung }) {
 function MeldungDismiss({ m, column }: { m: Meldung; column: boolean }) {
   if (!m.dismiss) return column ? <span className="ml-x ghost" aria-hidden="true" /> : null
   return (
-    <button type="button" className="ml-x" aria-label={m.dismiss.label} onClick={m.dismiss.onClick}>
+    <button type="button" className="ml-x" aria-label={m.dismiss.label} onClick={tap(m, (x) => x.dismiss?.onClick)}>
       <Icon id="close" />
     </button>
   )

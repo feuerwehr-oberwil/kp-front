@@ -86,6 +86,32 @@ describe('useShareMyPosition', () => {
     unmount()
   })
 
+  // Perf sweep 2 (KP phone, 29.11.2026): the time of the last send was state, and every send (every
+  // ≤ 20 s) rendered the whole workspace. It is a store the pill's sheet reads (useLastSent).
+  it('a steady send renders the host 0 times, and the last-send time still moves', async () => {
+    const geo = stubGeo()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(new Response(null, { status: 204 }))))
+    let renders = 0
+    const { result, unmount } = renderHook(() => { renders++; return useShareMyPosition(INC, true) })
+    act(() => { result.current.start({ id: P1, displayName: 'Meier Hans' }) })
+    await act(async () => { geo.push(fix(7.5, 47.5)) })
+    // past the send cadence (20 s), inside the «paused» bound (3 × 20 s): only the time moves.
+    // (The second send re-runs the hook once: React re-checks a same-value setState right after a
+    // commit, and commits nothing – counted from the third on.)
+    const send = async () => {
+      await act(async () => { await vi.advanceTimersByTimeAsync(25_000) })
+      await act(async () => { geo.push(fix(7.5, 47.5)) })
+    }
+    await send()
+    const first = result.current.lastSent.get()
+    expect(first).not.toBeNull()
+    renders = 0
+    await send()
+    expect(result.current.lastSent.get()).toBeGreaterThan(first ?? 0)
+    expect(renders).toBe(0)
+    unmount()
+  })
+
   it('does not report into an Einsatz that is over', async () => {
     const geo = stubGeo()
     const fetchMock = vi.fn()

@@ -11,7 +11,7 @@ OS notification to subscribed browsers. A NEW Divera alarm additionally pushes
 keys are configured.
 
 Who hears what (owner's pick, 22.10.2026): the Atemschutz alarms go to every subscribed
-browser; «Neuer Einsatz» only to editors (the accounts that take an alarm); «Wiedervorlage
+browser; «Neuer Einsatz» only to editors (the accounts that take an alarm); «Erinnerung
 fällig» to editors and the ``el`` (the record writers who can act on it). A viewer tablet is
 woken for a crew in danger and for nothing else (``role_recipients``).
 
@@ -28,6 +28,7 @@ import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Collection
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -47,7 +48,7 @@ from .alarm_validation import (
     validate_reminder_row,
 )
 from .config import settings
-from .models import Incident, JournalEntry, PushSubscription
+from .models import Incident, JournalEntry, PushSubscription, lifecycle_open
 from .transaction_hooks import after_commit
 
 logger = logging.getLogger(__name__)
@@ -335,7 +336,8 @@ async def notify_notfall_changes(db: AsyncSession, inc: Incident, previous: obje
 
 def due_reminders(rows: list[dict], now_ms: float, closed_at: str | None) -> list[dict[str, Any]]:
     """Open, due Wiedervorlagen folded from journal rows (created/snoozed/done lifecycle);
-    reminders due before the Einsatzende are expired by closure (mirrors deriveReminders)."""
+    one due before the Einsatzende never comes due (mirrors src/lib/reminders · isDue; the item
+    itself stays open on every surface, ENT.4 17.11.2026)."""
     created: dict[str, dict] = {}
     latest: dict[str, dict] = {}
     for e in rows:  # oldest→newest (seq order)
@@ -368,7 +370,7 @@ def due_reminders(rows: list[dict], now_ms: float, closed_at: str | None) -> lis
         if closed_ms is not None and due_ms < closed_ms:
             continue  # expired by closure
         if due_ms <= now_ms:
-            out.append({"id": rid, "text": c.get("text") or "Wiedervorlage", "dueAt": due})
+            out.append({"id": rid, "text": c.get("text") or "Erinnerung", "dueAt": due})
     return out
 
 
@@ -591,7 +593,7 @@ async def broadcast(
 
     ``user_ids`` narrows the audience to those accounts' browsers (no kiosk rows): the
     «Neuer Objektbesuch» push goes to the accounts an admin picked, «Neuer Einsatz» and
-    «Wiedervorlage fällig» to their roles (``role_recipients``). ``None`` = everybody, which
+    «Erinnerung fällig» to their roles (``role_recipients``). ``None`` = everybody, which
     only the Atemschutz alarms use. An empty collection sends nothing.
 
     Returns the number of sends that actually COMPLETED. A deactivated login keeps no delivery:
@@ -708,7 +710,7 @@ async def broadcast(
 
 #: The roles a «Neuer Einsatz» push reaches: the accounts that take an alarm into an Einsatz.
 NEW_ALARM_ROLES = ("editor",)
-#: The roles a «Wiedervorlage fällig» push reaches: the record writers, who can tick it off.
+#: The roles an «Erinnerung fällig» push reaches: the record writers, who can tick it off.
 REMINDER_ROLES = ("editor", "el")
 
 
@@ -924,44 +926,101 @@ def _should_send(key: str, now_ms: float) -> bool:
     return True
 
 
+@dataclass(frozen=True, slots=True)
+class _SweepIncident:
+    """What the sweep reads of one running Einsatz: never the blob, only its parts below."""
+
+    id: uuid.UUID
+    is_open: bool
+    closed_at: datetime | None
+    #: the workspace parts `due_trupps` reads (``trupps``, ``settings``)
+    workspace: dict[str, Any]
+    #: the pre-migration blob rows (``workspace.timeline``, oldest first) that carry a reminder
+    legacy: list[dict]
+
+
+async def _sweep_incidents(db: AsyncSession) -> list[_SweepIncident]:
+    """The running Einsätze as the sweep needs them: two workspace slices and the blob rows that
+    carry a reminder leave Postgres, never the blob."""
+    ws = Incident.map_workspace_json
+    # Übungen are excluded outright: a drill's Atemschutz clocks and Wiedervorlagen are real
+    # rows in a real workspace, so without this every local test run pushed «Trupp überfällig»
+    # to every subscribed phone in the Wehr. The drill screen itself still shows its alarms —
+    # this silences only the server-side broadcast.
+    found = await db.execute(
+        select(
+            Incident.id,
+            Incident.is_archived,
+            Incident.status,
+            Incident.closed_at,
+            ws["trupps"],
+            ws["settings"],
+            ws["timeline"],
+        ).where(Incident.is_archived.is_(False), Incident.is_exercise.is_(False))
+    )
+    return [
+        _SweepIncident(
+            id=inc_id,
+            is_open=lifecycle_open(is_archived, status),
+            closed_at=closed_at,
+            workspace={"trupps": trupps, "settings": ws_settings},
+            # newest-first blob; a row without a reminder adds nothing to `due_reminders`
+            legacy=[
+                r
+                for r in (reversed(legacy) if isinstance(legacy, list) else [])
+                if isinstance(r, dict) and isinstance(r.get("id"), str) and r.get("reminder") is not None
+            ],
+        )
+        for inc_id, is_archived, status, closed_at, trupps, ws_settings, legacy in found
+    ]
+
+
+async def _reminder_rows(db: AsyncSession, inc: _SweepIncident) -> list[dict]:
+    """The rows `due_reminders` folds for one Einsatz, oldest first: its Verlauf rows that carry a
+    ``reminder`` (seq order), then the blob rows the Verlauf does not hold. One statement, so the
+    rows and the ids that hide a blob row come from the same snapshot.
+
+    Only the Verlauf rows with a reminder leave Postgres – a long Einsatz costs a handful of rows
+    per tick, not its whole Verlauf. An Einsatz from before the migration still carrying blob
+    reminders reads every row, as a blob row whose id the Verlauf holds is that row, reminder or
+    not."""
+    query = select(JournalEntry.row_json).where(JournalEntry.incident_id == inc.id)
+    if not inc.legacy:
+        # a superset: a key holding JSON null matches too, and is skipped by `due_reminders`
+        query = query.where(JournalEntry.row_json["reminder"].is_not(None))
+    rows = [r for r in (await db.execute(query.order_by(JournalEntry.seq.asc()))).scalars() if isinstance(r, dict)]
+    seen = {r.get("id") for r in rows if isinstance(r.get("id"), str)}
+    return rows + [r for r in inc.legacy if r["id"] not in seen]
+
+
 async def check_and_push(db: AsyncSession, now_ms: float | None = None) -> int:
     """One due-ness sweep over all open incidents. Returns alerts sent."""
     # Demo workspaces are rebased to each visitor's arrival in the browser. The persisted seed
     # timestamps therefore look stale to this server-side sweep and must never notify demo
     # subscribers about an alarm that does not exist in their view.
-    from .alarms import get_config_model, is_demo_deployment
+    from .alarms import is_demo_deployment
+    from .deployment_config import read_config
 
     if await is_demo_deployment(db):
         return 0
     now_ms = now_ms if now_ms is not None else datetime.now(UTC).timestamp() * 1000
-    # ⚠️ Through `get_config_model`, never `load_stored_config` bare. This sweep is the ONLY
+    # ⚠️ Through `read_config`, never `load_stored_config` bare. This sweep is the ONLY
     # reader whose failure is invisible: a raise here reaches `scheduler._push_sweep`, which
     # rolls back and logs — and the station then receives no «Trupp überfällig» and no
     # low-pressure push at all, with nothing on screen to say so. Falling back to the shipped
     # doctrine keeps alarming; refusing would silently stop it.
-    doctrine = (await get_config_model(db)).doctrine.model_dump()
+    doctrine = (await read_config(db)).doctrine.model_dump()
 
     sent = 0
     # who a due Wiedervorlage reaches — read once per sweep, and only when one is due
     reminder_audience: list[uuid.UUID] | None = None
-    # Übungen are excluded outright: a drill's Atemschutz clocks and Wiedervorlagen are real
-    # rows in a real workspace, so without this every local test run pushed «Trupp überfällig»
-    # to every subscribed phone in the Wehr. The drill screen itself still shows its alarms —
-    # this silences only the server-side broadcast.
-    incidents = list(
-        (
-            await db.execute(select(Incident).where(Incident.is_archived.is_(False), Incident.is_exercise.is_(False)))
-        ).scalars()
-    )
-    for inc in incidents:
-        ws = inc.map_workspace_json
-        ws = ws if isinstance(ws, dict) else {}
+    for inc in await _sweep_incidents(db):
         # ⚠️ A CLOSED Einsatz (status off the active ones, not yet archived) alarms nothing: its
         # Tafel is frozen and nobody can enter the Kontakt or hold «Notfall beendet» that would end
         # it, so every 120 s a push about a crew from an Einsatz that is over (review of #300). The
         # client's alarm stops at the close for the same reason (useAbschluss · azMonitoring). The
         # Wiedervorlagen below are not Atemschutz and keep their own closure rule.
-        for t in due_trupps(ws, doctrine, now_ms) if inc.is_open else []:
+        for t in due_trupps(inc.workspace, doctrine, now_ms) if inc.is_open else []:
             # a Notfall's key is shared with the immediate push on its save (notify_notfall_changes)
             crossing = t.get("pressureAt") if t["reason"] == "pressure" else t["since"]
             key = f"az:{inc.id}:{t['id']}:{crossing}:{t['reason']}"
@@ -978,29 +1037,16 @@ async def check_and_push(db: AsyncSession, now_ms: float | None = None) -> int:
                     target=f"atemschutz:{t['id']}" if t.get("id") else "atemschutz",
                     dedup_key=key,
                 )
-        # journal rows (seq order) + any pre-migration blob rows still carrying reminders
-        rows = [
-            r.row_json
-            for r in (
-                await db.execute(
-                    select(JournalEntry).where(JournalEntry.incident_id == inc.id).order_by(JournalEntry.seq.asc())
-                )
-            ).scalars()
-        ]
-        legacy = ws.get("timeline")
-        legacy = list(reversed(legacy)) if isinstance(legacy, list) else []  # newest-first blob
-        rows = [r for r in rows if isinstance(r, dict)]
-        seen = {r.get("id") for r in rows if isinstance(r.get("id"), str)}
-        rows.extend(r for r in legacy if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"] not in seen)
         closed_at = inc.closed_at.isoformat() if inc.closed_at else None
-        for r in due_reminders(rows, now_ms, closed_at):
+        # read after the Atemschutz pushes above, so a snooze saved meanwhile counts
+        for r in due_reminders(await _reminder_rows(db, inc), now_ms, closed_at):
             key = f"rem:{inc.id}:{r['id']}:{r['dueAt']}"
             if _should_send(key, now_ms):
                 if reminder_audience is None:
                     reminder_audience = await role_recipients(db, REMINDER_ROLES)
                 sent += await broadcast(
                     db,
-                    title="Wiedervorlage fällig",
+                    title="Erinnerung fällig",
                     body=r["text"],
                     tag=f"reminder-{r['id']}",
                     target="journal",

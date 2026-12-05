@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { autoActivateLayers, CONTACT_BOUNDS, demoClockAnchor, DEMO_SEED_REV, demoSeedRebase, deriveInitial, isBoardAnno, latestTruppStamp, normalizeBoard, numberTrupps, rebaseDemoClocks, gateReport, sanitizeWorkspace, WORKSPACE_SCHEMA_VERSION, type Saved } from './workspace'
-import type { LayerDef, Trupp } from '../types'
+import { applyInitialState, autoActivateLayers, CONTACT_BOUNDS, demoClockAnchor, DEMO_SEED_REV, demoSeedRebase, deriveInitial, isBoardAnno, latestTruppStamp, normalizeBoard, numberTrupps, rebaseDemoClocks, gateReport, sanitizeWorkspace, shareLive, WORKSPACE_SCHEMA_VERSION, type InitialState, type LiveSlices, type Saved, type WorkspaceAppliers } from './workspace'
+import type { LayerDef, ReportAttachment, Trupp } from '../types'
+import type { ReportSignature } from './reportSignature'
 
 // Inject one station reference layer with a category rule so the auto-activation path is
 // exercisable (the bundled demo layers carry no autoActivate).
@@ -691,5 +692,206 @@ describe('sanitizeWorkspace — Trupp safety repairs', () => {
     }
     const ok = { contactIntervalMin: iv.max, contactGraceSec: gr.min, defaultFunkkanal: 11 }
     expect(sanitizeWorkspace(ws({ settings: ok })).ws?.settings).toEqual(ok)
+  })
+})
+
+describe('sanitizeWorkspace — a kept row is the type it is read as (sweep 25.11.2026 #23)', () => {
+  // One malformed row per list the gate keeps on its id alone: each lacks or mistypes the fields
+  // its consumers read without a check. A row the gate removed would be deleted by the next save,
+  // so every one survives — the field is repaired instead, or passed on as stored (`AsStored`).
+  const at = '2026-11-25T09:00:00Z'
+  const malformed = {
+    timeline: [{ id: 'r1' }, { id: 'r2', t: '09:00', icon: 7, text: null }, { noId: true }],
+    // t4 twice, told apart only by an absent vs an empty contact stamp: two crews, as on main
+    trupps: [{ id: 't1' }, { id: 't2', name: 3, entryTime: at }, { id: 't4', entryTime: at }, { id: 't4', entryTime: at, lastContactTime: '' }],
+    mittel: [{ id: 'm1' }, { id: 'm2', label: 'Ölbinder', unit: 'Sack', menge: '4', at: 5 }],
+    shifts: [{ id: 's1' }, { id: 's2', personId: 9, from: null, to: [] }],
+    bands: [{ id: 'b1' }],
+    attachments: [{ id: 'a1' }, { id: 'a2', url: { x: 1 }, at }],
+    cameraViews: [{ id: 'v1' }, { id: 'v2', name: 'Nord', center: [], zoom: 'weit', bearing: '90' }, { id: 'v3', name: 'Süd', center: [7.5, 47.5], zoom: 17, bearing: 12 }],
+    layerState: [{ id: 'l1', visible: true, opacity: 'halb' }, { id: 'l2', visible: false, opacity: 40 }],
+  }
+  const keptIds = (g: ReturnType<typeof sanitizeWorkspace>) => {
+    const w = g.ws
+    return {
+      timeline: w?.timeline.map((x) => x.id), trupps: w?.trupps?.map((x) => x.id), mittel: w?.mittel?.map((x) => x.id),
+      shifts: w?.shifts?.map((x) => x.id), bands: w?.bands?.map((x) => x.id), attachments: w?.attachments?.map((x) => x.id),
+      cameraViews: w?.cameraViews?.map((x) => x.id), layerState: w?.layerState.map((x) => x.id),
+    }
+  }
+
+  it('keeps every row the gate on main kept — no row that passed it is dropped', () => {
+    // the ids the main gate (9a1b74d) kept from this fixture, run over the same object
+    expect(keptIds(sanitizeWorkspace(malformed))).toEqual({
+      timeline: ['r1', 'r2'], trupps: ['t1', 't2', 't4', 't4~2'], mittel: ['m1', 'm2'], shifts: ['s1', 's2'], bands: ['b1'],
+      attachments: ['a1', 'a2'], cameraViews: ['v1', 'v2', 'v3'], layerState: ['l1', 'l2'],
+    })
+  })
+
+  it('repairs the fields of rows nobody edits, and counts only a value that was there', () => {
+    const g = sanitizeWorkspace(malformed)
+    const w = g.ws!
+    // Mittel events are only ever appended: a repair can outvote no other device's edit
+    expect(w.mittel).toEqual([
+      { id: 'm1', label: '', unit: '', menge: 0, at: '' },
+      { id: 'm2', label: 'Ölbinder', unit: 'Sack', menge: 0, at: '' },
+    ])
+    // the layer state is this device's own (MERGE_POLICY 'local')
+    expect(w.layerState).toEqual([{ id: 'l1', visible: true }, { id: 'l2', visible: false, opacity: 40 }])
+    // a null counts as absent: m2 menge + at · l1 opacity · and main's own: t2 name, the t4 split,
+    // the row without an id
+    expect(g.dropped).toBe(2 + 1 + 1 + 1 + 1)
+  })
+
+  it('passes an edited row on as main did: a repair would outvote another device\'s edit in the merge', () => {
+    const w = sanitizeWorkspace(malformed).ws!
+    // the clocks, the Eingangsdruck and the phase pass as stored (workspace · TruppRow) — and the
+    // server keeps an invalid Trupp or Verlauf row only while it is unchanged
+    expect(w.trupps?.slice(0, 2)).toEqual([{ id: 't1', name: '' }, { id: 't2', name: '', entryTime: at }])
+    expect(w.timeline).toEqual([{ id: 'r1', t: '', text: '' }, { id: 'r2', t: '09:00', icon: 7, text: '' }])
+    expect(w.shifts).toEqual(malformed.shifts)
+    expect(w.bands).toEqual([{ id: 'b1', label: '' }])
+    expect(w.attachments).toEqual(malformed.attachments)
+    expect(w.cameraViews).toEqual(malformed.cameraViews)
+  })
+
+  it('a well-formed row comes out equal to what went in', () => {
+    const row = { id: 'm3', label: 'Wasser', unit: 'l', menge: 400, at, sourceId: 'tlf' }
+    const g = sanitizeWorkspace({ mittel: [row] })
+    expect(g.ws?.mittel).toEqual([row])
+    expect(g.dropped).toBe(0)
+  })
+})
+
+describe('applyInitialState — a pull hands over only what it changed (perf sweep 26.11.2026 #26)', () => {
+  const tr = (id: string, no: number, bar = 300) => ({ id, no, name: `Tst ${id}`, entryPressureBar: bar, entryTime: '', lastContactTime: '', status: 'aktiv', readings: [] })
+  const blob = ws({
+    entities: [{ id: 'p1', kind: 'symbol', symbol: 'X', coord: [7.6, 47.5] }] as unknown as Saved['entities'],
+    trupps: [tr('t1', 1), tr('t2', 2)] as unknown as Trupp[],
+    mittel: [{ id: 'm1', label: 'Schlauch', unit: 'Stk', menge: 1, at: T(0) }] as unknown as Saved['mittel'],
+  })
+  /** every applier, recording which slice it was handed */
+  const recorder = () => {
+    const calls: string[] = []
+    const keys: (keyof WorkspaceAppliers)[] = ['objects', 'layers', 'timeline', 'recent', 'building', 'vehicleOverrides', 'checklists', 'trupps', 'attendance', 'mittel', 'shifts', 'bands', 'cameraViews', 'trails', 'planScale', 'reportMeta', 'attachments', 'reportSignatures', 'settings', 'planBindings', 'pickedObjectId', 'intakeReviewedAt']
+    const set = Object.fromEntries(keys.map((k) => [k, () => { calls.push(k) }])) as unknown as WorkspaceAppliers
+    return { calls, set }
+  }
+  /** a device holding `s` — its optional slices named, as the workspace holds them */
+  const held = (s: InitialState): LiveSlices => ({ ...s, pickedObjectId: s.pickedObjectId, intakeReviewedAt: s.intakeReviewedAt })
+
+  it('one Trupp changed elsewhere: its setter alone runs (and the Verlauf, which drops repeats itself)', () => {
+    const live = deriveInitial(blob, 'i', {})
+    const next = deriveInitial({ ...blob, trupps: [tr('t1', 1), tr('t2', 2, 280)] as unknown as Trupp[] }, 'i', {})
+    const { calls, set } = recorder()
+    const out = applyInitialState(next, held(live), set)
+    expect(calls).toEqual(['timeline', 'trupps'])
+    expect(out.next.trupps[0]).toBe(live.trupps[0])
+    expect(out.next.trupps[1]).not.toBe(live.trupps[1])
+    expect(out.next.objects).toBe(live.objects)
+    expect(out.next.layers).toBe(live.layers)
+    expect(out.next.mittel).toBe(live.mittel)
+  })
+
+  it('the same blob again moves nothing', () => {
+    const live = deriveInitial(blob, 'i', {})
+    const { calls, set } = recorder()
+    expect(applyInitialState(deriveInitial(blob, 'i', {}), held(live), set).held.trupps).toBe(live.trupps)
+    expect(calls).toEqual(['timeline'])
+  })
+})
+
+describe('applyInitialState — a signature or Beilage queued before the pull is merged, not written over (perf sweep 27.11.2026, case b)', () => {
+  const att = (id: string): ReportAttachment => ({ id, url: `/api/media/${id}`, at: T(0) })
+  const sig = (id: string, role: ReportSignature['role']): ReportSignature =>
+    ({ id, role, name: role, at: T(1), scope: 'a'.repeat(64), strokes: { w: 1, h: 1, d: [[0, 0]] } })
+  const ids = (l: readonly { id: string }[]) => l.map((r) => r.id)
+  /** a device holding `live` whose React queue holds `queued` (a local write not yet rendered);
+   *  `land` runs the pull's updater the way React does — twice, as StrictMode does */
+  const pull = (live: Partial<Saved>, incoming: Partial<Saved>, queued: Partial<Pick<InitialState, 'attachments' | 'reportSignatures'>> = {}) => {
+    const cur = deriveInitial(ws(live), 'i', {})
+    const updaters: { [K in 'attachments' | 'reportSignatures']?: (q: InitialState[K]) => InitialState[K] } = {}
+    const set: WorkspaceAppliers = {
+      objects: () => {}, layers: () => {}, timeline: () => {}, recent: () => {}, building: () => {}, vehicleOverrides: () => {}, checklists: () => {}, trupps: () => {}, attendance: () => {}, mittel: () => {}, shifts: () => {}, bands: () => {}, cameraViews: () => {}, trails: () => {}, planScale: () => {}, reportMeta: () => {}, settings: () => {}, planBindings: () => {}, pickedObjectId: () => {}, intakeReviewedAt: () => {},
+      attachments: (u) => { updaters.attachments = u }, reportSignatures: (u) => { updaters.reportSignatures = u },
+    }
+    const out = applyInitialState(deriveInitial(ws({ ...live, ...incoming }), 'i', {}), { ...cur, pickedObjectId: undefined, intakeReviewedAt: undefined }, set)
+    const land = <K extends 'attachments' | 'reportSignatures'>(k: K): InitialState[K] => {
+      const u: ((q: InitialState[K]) => InitialState[K]) | undefined = updaters[k]
+      const q = queued[k] ?? cur[k]
+      if (!u) return q
+      const before = structuredClone(q)
+      const first = u(q)
+      expect(u(q)).toEqual(first) // pure: the second run gives the same
+      expect(q).toEqual(before) // …and writes nothing it was handed
+      return first
+    }
+    return { out, land, cur }
+  }
+
+  it('nothing queued: the incoming list itself lands — what the echo guard remembers', () => {
+    const { out, land } = pull({ attachments: [att('a1')] }, { attachments: [att('a1'), att('a2')] })
+    expect(land('attachments')).toBe(out.held.attachments)
+    expect(ids(out.held.attachments)).toEqual(['a1', 'a2'])
+  })
+
+  it('a signature queued here and another device\'s in the pull: both, the pull\'s first', () => {
+    const { out, land } = pull({}, { reportSignatures: [sig('s-el', 'el')] }, { reportSignatures: [sig('s-kdt', 'kdt')] })
+    const landed = land('reportSignatures')
+    expect(ids(landed)).toEqual(['s-el', 's-kdt'])
+    expect(landed).not.toBe(out.held.reportSignatures) // the build differs from the pull: it is saved
+  })
+
+  it('a remote removal applies — with nothing queued, and beside a Beilage queued here', () => {
+    const live = { attachments: [att('a1'), att('a2')] }
+    expect(ids(pull(live, { attachments: [att('a1')] }).land('attachments'))).toEqual(['a1'])
+    const { land } = pull(live, { attachments: [att('a1')] }, { attachments: [att('a1'), att('a2'), att('a3')] })
+    expect(ids(land('attachments'))).toEqual(['a1', 'a3'])
+  })
+
+  it('the pull already holds the signature queued here: once, and the incoming list itself lands', () => {
+    const mine = sig('s-kdt', 'kdt')
+    const { out, land } = pull({}, { reportSignatures: [mine] }, { reportSignatures: [{ ...mine }] })
+    expect(land('reportSignatures')).toBe(out.held.reportSignatures)
+  })
+
+  it('a slice the pull did not change gets no updater: the queued write stays as it is', () => {
+    const queued = [att('a1'), att('a9')]
+    const { land } = pull({ attachments: [att('a1')] }, { reportSignatures: [sig('s-el', 'el')] }, { attachments: queued })
+    expect(land('attachments')).toBe(queued)
+  })
+})
+
+describe('shareLive — equality never hides a real change', () => {
+  const a = { id: 'a', v: 1, deep: { x: [1, 2] } }
+  const b = { id: 'b', v: 2 }
+  it('keeps the live list when every record is equal — key order is no change', () => {
+    const live = [a, b]
+    expect(shareLive(live, [{ v: 1, deep: { x: [1, 2] }, id: 'a' }, { ...b }])).toBe(live)
+  })
+  it('a remote delete, a reorder and a nested change each give a new list — unchanged records stay live', () => {
+    const live = [a, b]
+    expect(shareLive(live, [{ ...b }])).toEqual([b])
+    const reordered = shareLive(live, [{ ...b }, { ...a }])
+    expect(reordered).not.toBe(live)
+    expect(reordered[0]).toBe(b); expect(reordered[1]).toBe(a)
+    const nested = shareLive(live, [{ ...a, deep: { x: [1, 3] } }, { ...b }])
+    expect(nested[0]).toEqual({ ...a, deep: { x: [1, 3] } }); expect(nested[1]).toBe(b)
+  })
+  it('a key→value record shares per key, and a removed key is a change', () => {
+    const live: Record<string, { status: string }> = { p1: { status: 'present' }, p2: { status: 'absent' } }
+    const next = shareLive(live, { p1: { status: 'present' }, p2: { status: 'present' } })
+    expect(next.p1).toBe(live.p1); expect(next.p2).toEqual({ status: 'present' })
+    expect(shareLive(live, { p1: { status: 'present' } })).toEqual({ p1: { status: 'present' } })
+    expect(shareLive(live, { p1: { status: 'present' }, p2: { status: 'absent' } })).toBe(live)
+  })
+  it('an unchanged list with a duplicate id keeps its identity', () => {
+    const live = [{ id: 'x', v: 1 }, { id: 'x', v: 2 }]
+    expect(shareLive(live, [{ id: 'x', v: 1 }, { id: 'x', v: 2 }])).toBe(live)
+  })
+  it('a list without ids compares by position', () => {
+    const live = ['A', 'B']
+    expect(shareLive(live, ['A', 'B'])).toBe(live)
+    expect(shareLive(live, ['B', 'A'])).toEqual(['B', 'A'])
   })
 })

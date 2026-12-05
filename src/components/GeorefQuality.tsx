@@ -64,8 +64,8 @@ export function GeorefQuality({ fit, auto = false, approved = false, realPoints 
   onTransfer?: () => void
   /** «Referenz zurücksetzen» — confirmed here unless `undoable` */
   onReset: () => void
-  /** the reset is a ↶ step (an Einsatz's own binding), so it acts at once and its toast takes
-   *  it back (the delete rule, lib/removalToast); a station sheet's reset is not, and asks */
+  /** the reset is a ↶ step (an Einsatz's own binding), so it acts at once and ↶ takes it back
+   *  (the delete rule, lib/removal); a station sheet's reset is not, and asks */
   undoable?: boolean
   /** the dock's own ✕ — this panel is not dismissed by pressing outside it (that press belongs
    *  to the board underneath), so it needs a visible way out */
@@ -93,6 +93,7 @@ export function GeorefQuality({ fit, auto = false, approved = false, realPoints 
       confirmLabel: C.reset,
       cancelLabel: C.cancel,
       danger: true,
+      bin: true,
     })
     if (ok) onReset()
   }
@@ -116,11 +117,11 @@ export function GeorefQuality({ fit, auto = false, approved = false, realPoints 
           <strong>{auto ? (realPoints > 0 ? C.autoOnePoint : C.chipAuto) : claim == null ? C.chipTwoPoints : fillTemplate(C.qualityDeviation, { m: m(claim) })}</strong>
         )}
       </div>
-      {linked
-        ? <div className={s.qNote}>{C.lampApprovedBody}</div>
-        : auto
+      {/* an approved fit is its one head line – a note under it only said it again (owner
+          18.11.2026, «duplicate») */}
+      {!linked && (auto
         ? <div className={cx('form-warn form-warn-amber form-warn-compact', s.qWarn)}><Icon id="warn" /><span className="form-warn-text">{realPoints > 0 ? C.autoOneBody : C.warnAuto}</span></div>
-        : warning && <div className={cx('form-warn form-warn-amber form-warn-compact', s.qWarn)}><Icon id="warn" /><span className="form-warn-text">{warningText(warning, fit)}</span></div>}
+        : warning && <div className={cx('form-warn form-warn-amber form-warn-compact', s.qWarn)}><Icon id="warn" /><span className="form-warn-text">{warningText(warning, fit)}</span></div>)}
       {!readOnly && <div className={`${s.qActions} ${onTransfer ? s.qActionsFour : ''}`}>
         {/* ⚠️ This action always ADDS a point; it does not pick up the pair with the largest
             residual. Calling it «Punkt 2 korrigieren» made the result depend on a calculation the

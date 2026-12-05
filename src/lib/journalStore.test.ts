@@ -4,6 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Mock the HTTP layer (same pattern as incidents.test.ts): the store calls apiGet/apiPost.
 const { apiGet, apiPost, apiBeacon } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiBeacon: vi.fn() }))
+// this device's name (lib/deviceName reads a cookie this environment has not got)
+const device = vi.hoisted(() => ({ name: undefined as string | undefined }))
+vi.mock('./deviceName', () => ({ deviceName: () => device.name }))
 vi.mock('./api', async () => {
   const actual = await vi.importActual<typeof import('./api')>('./api')
   return { ...actual, apiGet, apiPost, apiBeacon }
@@ -15,7 +18,8 @@ import * as idb from './idb'
 import { chronological, JournalStore, persistedPendingRows } from './journalStore'
 import { onIncidentClosed } from './incidentClosed'
 import { simulatedDevice } from './devices.test-utils'
-import type { TimelineEvent } from '../types'
+import { resolvePhotoUrl } from './photoGeo'
+import type { Entity, TimelineEvent } from '../types'
 
 const INC = 'inc-1'
 const row = (id: string, over: Partial<TimelineEvent> = {}): TimelineEvent =>
@@ -116,6 +120,23 @@ describe('JournalStore — append/flush/pull', () => {
     expect(server.rows.map((r) => r.row.id)).toEqual(['rejected'])
     expect(store.rejectedCount).toBe(0)
     expect(store.syncStatus).toBe('synced')
+  })
+
+  // owner pick UX journeys B2·37: one entry is ONE waiting row – its correction counts as it
+  it('names the rows still only on this device, a patch by the row it corrects', async () => {
+    apiGet.mockRejectedValue(new ApiError(0, 'offline'))
+    apiPost.mockRejectedValue(new ApiError(0, 'offline'))
+    const store = new JournalStore(INC, false)
+    await store.init([])
+    store.append(row('a'))
+    store.appendPatch('a', { textEdit: 'Zeile a, korrigiert' })
+    await settle(); await settle()
+    expect([...store.unsentRowIds()]).toEqual(['a'])
+    fakeServer()
+    await store.retry()
+    await settle()
+    expect(store.unsentRowIds().size).toBe(0)
+    store.dispose()
   })
 
   it('persists the union when an offline row is added while the old cache is loading', async () => {
@@ -507,6 +528,24 @@ describe('JournalStore — enrichment patches + session overlay', () => {
     expect(d[0]).toMatchObject({ id: 'a', transcript: 'Hallo', audioUrl: '/api/media/123' })
   })
 
+  // owner pick UX journeys B3·47: every row this device writes says which device – never a patch
+  it('stamps this device\'s name on the rows it writes, not on their patches', async () => {
+    device.name = 'Tablet 2'
+    try {
+      const server = fakeServer()
+      const s = new JournalStore(INC, false)
+      await s.init([])
+      s.append(row('a'))
+      s.append(row('b', { device: 'KP-Laptop' }))
+      s.appendPatch('a', { textEdit: 'Zeile a, korrigiert' })
+      await settle(); await settle()
+      const sent = new Map(server.rows.map((r) => [r.row.id, r.row]))
+      expect(sent.get('a')?.device).toBe('Tablet 2')
+      expect(sent.get('b')?.device).toBe('KP-Laptop')
+      expect([...sent.values()].find((r) => r.patchOf)?.device).toBeUndefined()
+    } finally { device.name = undefined }
+  })
+
   it('a textEdit patch corrects the target text (rows stay append-only)', async () => {
     fakeServer()
     const s = new JournalStore(INC, false)
@@ -532,6 +571,29 @@ describe('JournalStore — enrichment patches + session overlay', () => {
     s.appendPatch('a', { textEdit: undefined })
     await settle(); await settle()
     expect(s.display()[0].text).toBe('Trupp 1 an Front, 2 Rohre')
+  })
+
+  // owner pick UX journeys B2·6: a late entry moves to when it happened; the written time stays
+  it('an atEdit patch moves the row to its real time and keeps the written one', async () => {
+    fakeServer()
+    const s = new JournalStore(INC, false)
+    await s.init([])
+    s.append(row('b', { at: '2026-11-25T00:41:00.000Z' }))
+    s.append(row('a', { at: '2026-11-25T00:44:00.000Z' }))
+    expect(s.display().map((r) => r.id)).toEqual(['a', 'b'])
+    s.appendPatch('a', { atEdit: '2026-11-25T00:40:00.000Z' })
+    s.appendPatch('a', { atEdit: '2026-11-25T00:39:00.000Z' })
+    await settle(); await settle()
+
+    const d = s.display()
+    expect(d.map((r) => r.id)).toEqual(['b', 'a'])
+    expect(d[1]).toMatchObject({ at: '2026-11-25T00:39:00.000Z', atOriginal: '2026-11-25T00:44:00.000Z' })
+    expect(d[1].timeCorrectedAt).toBeTruthy()
+    // a malformed time is no correction
+    s.appendPatch('b', { atEdit: 'gestern' })
+    await settle(); await settle()
+    expect(s.display()[0]).toMatchObject({ id: 'b', at: '2026-11-25T00:41:00.000Z' })
+    expect(s.display()[0].atOriginal).toBeUndefined()
   })
 
   it('transcriptSection patches accumulate into a subtitle list sorted by offset', async () => {
@@ -660,6 +722,39 @@ describe('JournalStore — enrichment patches + session overlay', () => {
     // and the record carries only persistent URLs, never a session blob:
     const persisted = apiPost.mock.calls.flatMap((c) => c[1].entries).flatMap((e: TimelineEvent) => e.photoUrls ?? [])
     expect(persisted.some((u: string) => u.startsWith('blob:'))).toBe(false)
+  })
+
+  // offline-sync F3 (hunt 24.11.2026): photo 2 uploaded, photo 1 still queued, then a reload —
+  // the restore used to append photo 1 behind photo 2, and the Karte marker of photo 1 (aligned
+  // by its captured index, lib/photoGeo) showed photo 2, and so did the record once both landed
+  it('a picture restored after a reload goes back to its own place in the row', async () => {
+    fakeServer()
+    const geo = [{ lat: 47.5, lng: 7.5, source: 'exif' as const }, { lat: 47.6, lng: 7.6, source: 'exif' as const }]
+    const first = new JournalStore(INC, false)
+    await first.init([])
+    first.append(row('a', { kind: 'photo', photoUrls: ['blob:one', 'blob:two'], photoGeo: geo }))
+    first.swapPhoto('a', 'blob:two', '/api/media/2', { slot: 1 })
+    await settle(); await settle()
+
+    const second = new JournalStore(INC, false)
+    await second.init([])
+    expect(second.display()[0].photoUrls).toEqual(['/api/media/2'])
+    second.swapPhoto('a', 'blob:one', 'blob:restored', { slot: 0 }) // useMediaQueue's restore
+    const marker = { id: 'ph-a-0', kind: 'photo', layer: 'l', coord: [7.5, 47.5], photoOf: { row: 'a', i: 0 } } as unknown as Entity
+    expect(resolvePhotoUrl(marker, new Map(second.display().map((r) => [r.id, r])))).toBe('blob:restored')
+    second.swapPhoto('a', 'blob:restored', '/api/media/1', { slot: 0 }) // its upload lands
+    await settle(); await settle()
+    expect(second.display()[0].photoUrls).toEqual(['/api/media/1', '/api/media/2'])
+  })
+
+  it('a voice memo\'s server URL replaces its session blob: on screen', async () => {
+    fakeServer()
+    const s = new JournalStore(INC, false)
+    await s.init([])
+    s.append(row('a', { kind: 'audio' }))
+    s.overlaySession('a', { audioUrl: 'blob:restored' }) // useMediaQueue's restore after a reload
+    s.appendPatch('a', { audioUrl: '/api/media/memo' })
+    expect(s.display()[0].audioUrl).toBe('/api/media/memo')
   })
 
   it('once every picture has uploaded the session overlay stops winning', async () => {
@@ -1074,4 +1169,239 @@ it('does not fold client corrections or retractions onto server lifecycle rows',
     await store.init([])
     expect(store.display()).toEqual([expect.objectContaining({ id: 'sys-closed', lifecycle: 'closed', text: 'Einsatz abgeschlossen' })])
   } finally { store.dispose() }
+})
+
+// A pull that brings back only rows this device holds (the drain's pull, a long-poll wake) has
+// nothing to keep or show – but a held row can still advance the cursor (perf sweep 26.11.2026).
+describe('a pull of rows already held', () => {
+  const storedCursor = async () => { const read = await idb.idbRead<{ latestSeq: number }>(`kp-journal-${INC}`); return read.ok ? read.value?.latestSeq : undefined }
+  it('writes and announces nothing when it changes nothing', async () => {
+    fakeServer([row('a')])
+    const store = new JournalStore(INC, false)
+    try {
+      const write = vi.spyOn(idb, 'idbSet')
+      await store.init([])
+      // init's own write has landed, and announced that it did, before anything is counted
+      await vi.waitFor(() => expect(write).toHaveBeenCalled())
+      for (let seen = -1; seen !== write.mock.results.length;) {
+        seen = write.mock.results.length
+        await Promise.all(write.mock.results.map((r) => r.value))
+        await settle()
+      }
+      write.mockClear()
+      const changes = vi.fn()
+      store.onChange = changes
+      const view = store.view()
+      apiGet.mockResolvedValueOnce({ entries: [{ seq: 1, row: row('a') }], latest_seq: 1 })
+      expect(await store.pull()).toBe('new')
+      await settle()
+      expect(write).not.toHaveBeenCalled()
+      expect(changes).not.toHaveBeenCalled()
+      expect(store.view()).toBe(view)
+    } finally { store.dispose() }
+  })
+
+  it('still writes the cursor a held row advances, so a reload does not pull from the old one', async () => {
+    const server = fakeServer()
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      store.append(row('m1'))
+      apiGet.mockImplementation(async () => ({ entries: [], latest_seq: 0 })) // the drain's pull finds nothing yet
+      await store.flush()
+      await settle()
+      expect(await storedCursor()).toBe(0)
+      // the long-poll wake brings back m1, held since the POST answer, at its seq
+      apiGet.mockResolvedValueOnce({ entries: [...server.rows], latest_seq: 1 })
+      await store.pull()
+      await settle()
+      expect(await storedCursor()).toBe(1)
+      expect(store.display().map((r) => r.id)).toEqual(['m1'])
+    } finally { store.dispose() }
+  })
+})
+
+it('a legacy row changed under its id rebuilds the rows a viewer shows', async () => {
+  fakeServer()
+  const store = new JournalStore(INC, true)
+  try {
+    await store.init([row('old', { text: 'vorher' })])
+    const before = store.view().rowsKey
+    store.ingestLegacy([row('old', { text: 'vorher' })])
+    expect(store.view().rowsKey).toBe(before) // the same content again: nothing to rebuild
+    store.ingestLegacy([row('old', { text: 'nachher' })])
+    expect(store.view().rowsKey).not.toBe(before)
+    expect(store.display().map((r) => r.text)).toEqual(['nachher'])
+  } finally { store.dispose() }
+})
+
+// A row the server took but whose answer did not carry it (a retry after a lost answer is
+// answered «nothing new») left the outbox and was in no pulled row: the Verlauf showed it nowhere
+// until a pull answered (owner pick, perf sweep 27.11.2026). The store keeps such a row on
+// display – as sent, not as owed – until a pull holds it.
+describe('JournalStore – a sent row stays on display until a pull holds it', () => {
+  const offline = () => new ApiError(0, 'offline')
+  const storedSlot = async () => {
+    const read = await idb.idbRead<{ outbox: TimelineEvent[]; sent?: unknown[] }>(`kp-journal-${INC}`)
+    return read.ok ? read.value : null
+  }
+  /** The server takes `a`, its answer is lost; the retry is answered «nothing new»; every pull
+   *  fails. Returns the store after the retry. */
+  async function lostAnswerThenRetry(server: ReturnType<typeof fakeServer>, over: Partial<TimelineEvent> = {}) {
+    apiPost.mockImplementationOnce(async (_p: string, body: { entries: TimelineEvent[] }) => {
+      for (const e of body.entries) server.rows.push({ seq: server.rows.length + 1, row: e })
+      throw offline()
+    })
+    const store = new JournalStore(INC, false)
+    await store.init([])
+    apiGet.mockRejectedValue(offline())
+    store.append(row('a', over))
+    await settle()
+    expect(store.pendingCount).toBe(1)
+    await store.flush()
+    await settle()
+    expect(apiPost).toHaveBeenCalledTimes(2)
+    await expect(apiPost.mock.results[1]?.value).resolves.toEqual({ entries: [], latest_seq: server.rows.length })
+    return store
+  }
+
+  it('a retry answered «nothing new», the pull failed: shown, as sent', async () => {
+    const server = fakeServer()
+    const store = await lostAnswerThenRetry(server)
+    try {
+      expect(store.display().map((r) => r.id)).toEqual(['a'])
+      expect(store.pendingCount).toBe(0)
+      expect(store.unsentRowIds().size).toBe(0)
+      expect(store.syncStatus).toBe('synced')
+      expect(store.rowShown('a')).toBe(true)
+      // kept, not owed: nothing is sent again
+      apiPost.mockClear()
+      store.append(row('b', { at: '2026-07-02T14:01:00Z' }))
+      await settle()
+      expect(apiPost.mock.calls.map(([, b]) => (b as { entries: TimelineEvent[] }).entries.map((e) => e.id))).toEqual([['b']])
+      expect(server.rows.map((r) => r.row.id)).toEqual(['a', 'b'])
+    } finally { store.dispose() }
+  })
+
+  it('a POST answered with the row, the pull failed: shown – the answer\'s own rows', async () => {
+    fakeServer()
+    apiGet.mockRejectedValue(offline())
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      store.append(row('a'))
+      await settle()
+      expect(store.pendingCount).toBe(0)
+      expect(store.display().map((r) => r.id)).toEqual(['a'])
+      expect((await storedSlot())?.sent ?? []).toEqual([]) // nothing to keep: the answer held it
+    } finally { store.dispose() }
+  })
+
+  it('the pull brings the server\'s copy: shown once, the server\'s version, and the kept row goes', async () => {
+    const server = fakeServer()
+    const store = await lostAnswerThenRetry(server)
+    try {
+      apiGet.mockResolvedValueOnce({ entries: [{ seq: 1, row: { ...server.rows[0].row, text: 'wie der Server sie hält' } }], latest_seq: 1 })
+      expect(await store.pull()).toBe('new')
+      await settle()
+      expect(store.display().map((r) => [r.id, r.text])).toEqual([['a', 'wie der Server sie hält']])
+      await vi.waitFor(async () => expect((await storedSlot())?.sent).toEqual([]))
+    } finally { store.dispose() }
+  })
+
+  it('survives a restart before the pull: shown, as sent, nothing re-sent', async () => {
+    const server = fakeServer()
+    const first = await lostAnswerThenRetry(server)
+    await vi.waitFor(async () => expect((await storedSlot())?.outbox).toEqual([]))
+    first.dispose()
+    apiPost.mockClear()
+    const restarted = new JournalStore(INC, false)
+    try {
+      await restarted.init([])
+      expect(restarted.display().map((r) => r.id)).toEqual(['a'])
+      expect(restarted.unsentRowIds().size).toBe(0)
+      expect(restarted.syncStatus).toBe('synced')
+      expect(apiPost).not.toHaveBeenCalled()
+    } finally { restarted.dispose() }
+  })
+
+  it('keeps the store\'s order: a kept row sorts by its written time among the server rows', async () => {
+    const server = fakeServer([row('earlier', { at: '2026-07-02T14:00:00Z' }), row('later', { at: '2026-07-02T14:01:00Z' })])
+    const store = await lostAnswerThenRetry(server, { at: '2026-07-02T14:00:30Z' })
+    try {
+      expect(store.display().map((r) => r.id)).toEqual(['later', 'a', 'earlier'])
+    } finally { store.dispose() }
+  })
+
+  it('a row the server answered for but does not hold goes once a pull has read past it', async () => {
+    // the server acknowledges and drops a row only it may write (journal.py · observed_by_server)
+    fakeServer()
+    apiPost.mockResolvedValue({ entries: [], latest_seq: 0 })
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      apiGet.mockRejectedValueOnce(offline())
+      store.append(row('vp-1-scene-x'))
+      await settle()
+      expect(store.display().map((r) => r.id)).toEqual(['vp-1-scene-x']) // the drain's pull failed
+      apiGet.mockResolvedValueOnce({ entries: [], latest_seq: 0 })
+      expect(await store.pull()).toBe('none')
+      expect(store.display()).toEqual([])
+      await vi.waitFor(async () => expect((await storedSlot())?.sent).toEqual([]))
+    } finally { store.dispose() }
+  })
+
+  it('a kept correction folds before a later one the same answer took: the later wording shows', async () => {
+    const server = fakeServer()
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      store.append(row('a'))
+      await settle()
+      apiGet.mockRejectedValue(offline())
+      apiPost.mockImplementationOnce(async (_p: string, body: { entries: TimelineEvent[] }) => {
+        for (const e of body.entries) server.rows.push({ seq: server.rows.length + 1, row: e })
+        throw offline()
+      })
+      store.appendPatch('a', { textEdit: 'eins' })
+      await settle()
+      expect(store.pendingCount).toBe(1)
+      store.appendPatch('a', { textEdit: 'zwei' }) // the retry carries both; its answer only «zwei»
+      await settle()
+      expect(store.pendingCount).toBe(0)
+      expect(store.display().map((r) => r.text)).toEqual(['zwei'])
+    } finally { store.dispose() }
+  })
+
+  it('a promoted tab whose old copy still queues a row the writer has since kept as sent does not owe it', async () => {
+    fakeServer()
+    apiGet.mockRejectedValue(offline())
+    apiPost.mockRejectedValue(offline())
+    await idb.idbSet(`kp-journal-${INC}`, { rows: [], latestSeq: 0, outbox: [row('a')] })
+    const follower = new JournalStore(INC, true)
+    try {
+      await follower.init([])
+      expect([...follower.unsentRowIds()]).toEqual(['a'])
+      // meanwhile the writer's retry was answered «nothing new»
+      await idb.idbSet(`kp-journal-${INC}`, { rows: [], latestSeq: 0, outbox: [], sent: [{ row: row('a'), upTo: 1 }] })
+      follower.setReadOnly(false)
+      await vi.waitFor(() => expect(follower.unsentRowIds().size).toBe(0))
+      expect(follower.display().map((r) => r.id)).toEqual(['a'])
+      expect(follower.syncStatus).toBe('synced')
+      expect(apiPost).not.toHaveBeenCalled()
+    } finally { follower.dispose() }
+  })
+
+  it('a cache stored before kept rows existed loads unchanged', async () => {
+    await idb.idbSet(`kp-journal-${INC}`, { rows: [{ seq: 1, row: row('s') }], latestSeq: 1, outbox: [row('o', { at: '2026-07-02T14:01:00Z' })] })
+    apiGet.mockRejectedValue(offline())
+    apiPost.mockRejectedValue(offline())
+    const store = new JournalStore(INC, false)
+    try {
+      await store.init([])
+      expect(store.display().map((r) => r.id)).toEqual(['o', 's'])
+      expect([...store.unsentRowIds()]).toEqual(['o'])
+      expect(store.syncStatus).toBe('offline')
+    } finally { store.dispose() }
+  })
 })

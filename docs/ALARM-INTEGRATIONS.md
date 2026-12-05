@@ -118,7 +118,7 @@ targets an existing incident by `divera_id` **or** the intake's `(source, source
 **404 while none matches** (send with retry/backoff; dispatch precedes take/auto-open by
 minutes at most). Idempotent per-key upsert into the incident's Rapport fields; entries an
 operator edited (`manual`) are never overwritten; unknown ids are kept verbatim. Each NEW
-value also appends a journal row («TLF ausgerückt 03:16»). Group/vehicle ids should match
+value also appends a journal row («TLF ausgerückt 03:16 Uhr»). Group/vehicle ids should match
 `alarms.groups[].id` / `fleet.vehicles[].id` in the deployment config.
 
 ```bash
@@ -219,6 +219,14 @@ Two events go to every URL – **fail-open**: retried (0s/2s/8s), logged, never 
 delaying intake. **Switch on `event`:** a receiver that acts on everything it is handed
 (prints a slip, pages someone) would act twice for one Einsatz.
 
+**Is it arriving?** `/admin` → System › **Verbindungen** shows one row per receiver, named by
+its host: the last delivery's result (sent, or the HTTP status / error type after the last
+retry), its event and its time. A delivery the server could not finish – a deploy restarted it
+mid-retry – records nothing, so the row keeps the previous result with its older time. The log
+names a receiver by host only, never by URL. An address the server cannot read is skipped (the
+other receivers still get the event) and shows as a failed row «Empfänger ‹n›», by its place in
+the list.
+
 ### `incident.created`
 
 Every incident creation (manual wizard, Divera take, Divera auto-open, generic intake)
@@ -293,7 +301,8 @@ async def incident_created(req: Request):
     label = f"{inc['title']}\n{inc.get('address') or ''}\nAlarm: {inc['started_at'][11:16]}"
     # kp-rueck's endpoint has a TRAILING SLASH, requires `title`, calls the payload field
     # `qr_content`, and is editor-gated — so the receiver needs a logged-in kp-rueck session
-    # cookie (or a master token), not just network reachability.
+    # cookie (sign in with an editor account: POST /api/auth/login), not just network
+    # reachability. kp-rueck has no static master token any more.
     async with httpx.AsyncClient(cookies=KP_RUECK_SESSION) as c:
         await c.post(f"{KP_RUECK}/api/print/qr-code/",
                      json={"qr_content": url or inc["id"], "title": inc["title"],
@@ -321,7 +330,7 @@ system can do this; Divera is only the common case.
 Two more links land on the same `/l/<token>` door and are minted **in the app**, not by the
 alerting system: the Rapport's view link (`/l/v…`, survives the Einsatz closing, revoked per
 incident) and the **Atemschutz-Link** (`/l/a…`, minted from a running Einsatz by an editor via
-«Überwachung abgeben» or «Weitergeben › Nur Atemschutz»). The Atemschutz-Link is the one link that
+«Trupps teilen» or «Weitergeben › Nur Atemschutz»). The Atemschutz-Link is the one link that
 writes: it lets a non-FU operate the Atemschutzüberwachung of that Einsatz from their own phone,
 and its writes are exactly three routes – the `trupps` slice of the workspace, `kind: team` Verlauf
 rows and `atemschutz.*` audit events, all stamped `atemschutz-link`. It dies when the Einsatz is
@@ -381,6 +390,15 @@ read-only viewer, and the incident stays *unconfirmed* until an editor works it,
 tapped for a turnout that never happened never reaches the statistics. Still send the intake
 (§1) before or with the alert: an alarm neither the incident table nor any pool knows answers
 «nicht (mehr) verfügbar», and works on the next tap.
+
+While real Einsätze already run (within the split-dispatch window), the pooled alarm is NOT
+opened – it may be a Nachalarm for one of them or a second call beside them, and that is the
+EL's call (24.11.2026; before, the link silently opened the newest running Einsatz). The
+exchange then answers `{"status": "awaiting", "candidates": [...], "original": "<id>"}` and
+sets no cookie: the phone shows the running Einsätze, the oldest (`original`, where a Nachalarm
+is merged) marked, and keeps asking. Once the EL attaches the alarm
+(`POST /api/divera/pool/{divera_id}/attach/{incident_id}`) the next answer opens that Einsatz.
+The responder may also tap one: the same request with `incident_id` set to a candidate opens it.
 
 ```python
 # in the alerting system, at alarm time — no call to KP Front

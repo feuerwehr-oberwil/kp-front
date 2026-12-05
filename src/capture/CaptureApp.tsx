@@ -15,16 +15,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
-import { getDeploymentConfig } from '../lib/deploymentConfig'
+import { applyCaptureConfig, getDeploymentConfig } from '../lib/deploymentConfig'
 import { scrollBehavior } from '../lib/reducedMotion'
-import { fillTemplate, stripUnprintable, unitLabel, compareText, fmtWhen } from '../lib/format'
+import { fillTemplate, stripUnprintable, compareText, fmtWhen } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
+import { Button } from '../components/Button'
+import { cx } from '../lib/cx'
+import { matchesQuery, searchQuery } from '../lib/search'
 import { Splash } from '../components/Splash'
 import { ShellLoader } from '../components/ShellLoader'
 import { currentLineFor, mittelLineCount, visibleMittel } from '../lib/mittel'
 import { missingSteps, type AbschlussFacts, type AbschlussStep } from '../lib/abschluss'
 import { addPartnerOrg } from '../lib/partnerOrgs'
-import { Overlays, toast } from '../lib/ui'
+import { Overlays, toast, undoToast } from '../lib/ui'
 import { Overlay } from '../lib/overlays'
 import { prepareUploadImage } from '../lib/imagePrep'
 import { capturePrintTransport, enqueuePrint, fetchPrintStatus, type PrintRelayStatus } from '../lib/printRelay'
@@ -205,7 +208,13 @@ export default function CaptureApp() {
   const load = useCallback(async () => {
     if (!token) { setError(appConfig.copy.capture.invalid); return }
     try {
-      const [list, people] = await Promise.all([captureApi.incidents(token), captureApi.roster(token)])
+      const [list, people, parts] = await Promise.all([
+        captureApi.incidents(token), captureApi.roster(token), captureApi.config(token),
+      ])
+      // Before the state below re-renders the form: its pickers (Fahrzeuge, Alarmgruppen,
+      // Material, Partner, rank order) and the Rapport-PDF read these parts off the config, and
+      // this page has no session — `/api/config` gave it the branding only.
+      applyCaptureConfig(parts)
       setIncidents(list)
       setRoster(people)
       setError(null)
@@ -288,10 +297,9 @@ export default function CaptureApp() {
     try {
       const blob = await prepareUploadImage(file)
       const up = await captureApi.uploadPhoto(token, incident.id, blob, file.name || 'beilage.jpg')
-      const ok = await run({ kind: 'addAttachment', id: up.id, url: up.url })
-      if (ok) savedToast()
+      await run({ kind: 'addAttachment', id: up.id, url: up.url })
     } catch {
-      toast(C.beilagenFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.beilagenFailed, { icon: 'warn', tone: 'fail' })
     }
   }
 
@@ -369,7 +377,7 @@ export default function CaptureApp() {
   const addPartner = (typed: string) => {
     const next = addPartnerOrg(partners, stripUnprintable(typed))
     if (!next) return
-    void run({ kind: 'setMeta', patch: { partnerContacts: next } }).then((ok) => { if (ok) savedToast() })
+    void run({ kind: 'setMeta', patch: { partnerContacts: next } })
   }
   const [partnerDraft, setPartnerDraft] = useState('')
   const commitPartner = () => {
@@ -380,11 +388,19 @@ export default function CaptureApp() {
   const savePartner = (i: number, over: Partial<PartnerContact>) => {
     const next = partners.map((p, j) => (j === i ? { ...p, ...over } : p))
     if (JSON.stringify(next) === JSON.stringify(partners)) return
-    void run({ kind: 'setMeta', patch: { partnerContacts: next } }).then((ok) => { if (ok) savedToast() })
+    void run({ kind: 'setMeta', patch: { partnerContacts: next } })
   }
+  // a removal says so, with the way back (duck sweep FEEDBACK.3) – the field echoes are gone
   const removePartner = (i: number) => {
-    void run({ kind: 'setMeta', patch: { partnerContacts: partners.filter((_, j) => j !== i) } })
-      .then((ok) => { if (ok) savedToast() })
+    const before = partners
+    void run({ kind: 'setMeta', patch: { partnerContacts: partners.filter((_, j) => j !== i) } }).then((ok) => {
+      if (ok) undoToast(fillTemplate(C.mittelRemoved, { label: before[i].org }), () => { void run({ kind: 'setMeta', patch: { partnerContacts: before } }) }, undefined, { glyph: 'trash' })
+    })
+  }
+  const removeBeilage = (a: { id: string; url: string; caption?: string }) => {
+    void run({ kind: 'removeAttachment', id: a.id }).then((ok) => {
+      if (ok) undoToast(C.beilageRemoved, () => { void run({ kind: 'addAttachment', id: a.id, url: a.url, caption: a.caption }) }, undefined, { glyph: 'trash' })
+    })
   }
 
   const endedAt = rm?.endedAt
@@ -392,11 +408,9 @@ export default function CaptureApp() {
   const kontaktTel = rm?.kontaktpersonTelefon
   const presentCount = Object.values(attendance).filter((a) => a.status === 'present').length
 
-  const savedToast = () => toast(C.savedOk, { icon: 'check', tone: 'success', duration: 1600 })
-
   const retryLast = async () => {
     if (!lastFailed) return
-    if (await run(lastFailed)) savedToast()
+    await run(lastFailed)
   }
 
   // meta saves from the debounced text fields bypass run()'s global busy gate: a flush
@@ -423,8 +437,7 @@ export default function CaptureApp() {
   // (± taps must feel instant; the network write coalesces). null = cleared → undefined in meta.
   const [gerettetePending, setGerettetePending] = useState<{ personen?: number | null; tiere?: number | null }>({})
   const [geretteteFlush] = useState(() => makeDebouncedFlush<{ personen?: number; tiere?: number } | undefined>(600, async (g) => {
-    const ok = await flushMetaRef.current({ gerettete: g })
-    if (ok) savedToast()
+    await flushMetaRef.current({ gerettete: g })
   }))
   const savedPersonen = gerettetePending.personen !== undefined ? gerettetePending.personen : (rm?.gerettete?.personen ?? null)
   const savedTiere = gerettetePending.tiere !== undefined ? gerettetePending.tiere : (rm?.gerettete?.tiere ?? null)
@@ -490,10 +503,10 @@ export default function CaptureApp() {
   }, [catalogue])
   // catalogue search mirrors the Personen filter — filters across groups by label
   const shownGroups = useMemo(() => {
-    const q = matSearch.trim().toLowerCase()
+    const q = searchQuery(matSearch)
     if (!q) return catalogueGroups
     return catalogueGroups
-      .map(([cat, items]) => [cat, items.filter((i) => i.label.toLowerCase().includes(q))] as const)
+      .map(([cat, items]) => [cat, items.filter((i) => matchesQuery(q, i.label))] as const)
       .filter(([, items]) => items.length > 0)
   }, [catalogueGroups, matSearch])
   /** The Mannschaft PLUS whoever is on this Einsatz without a roster row — a Gast typed into the
@@ -512,8 +525,11 @@ export default function CaptureApp() {
    *  «wen habe ich schon abgehakt», and somebody who has left is abgehakt. */
   const recordedCount = people.filter((p) => attendance[p.id]).length
   const filteredRoster = useMemo(
-    () => people.filter((p) => p.display_name.toLowerCase().includes(search.toLowerCase()))
-      .filter((p) => !onlyRecorded || !!attendance[p.id]),
+    () => {
+      // the one search fold (lib/search): «Mueller» finds Müller here as on the tablet
+      const q = searchQuery(search)
+      return people.filter((p) => (!q || matchesQuery(q, p.display_name)) && (!onlyRecorded || !!attendance[p.id]))
+    },
     [people, search, onlyRecorded, attendance],
   )
 
@@ -536,7 +552,6 @@ export default function CaptureApp() {
     if (!actions.length) return
     setSearch('') // the hits that answered «Kel» are not the way to the next person
     for (const action of actions) if (!(await run(action))) return
-    savedToast()
   }
 
   // --- material: the WHOLE catalogue as a stepper list (no picker — recognition over
@@ -562,13 +577,10 @@ export default function CaptureApp() {
         if (p[key] !== menge) return p // newer taps queued — keep the optimistic count
         const rest = { ...p }; delete rest[key]; return rest
       })
+      // a count taken to 0 is a removal and offers the way back; any other count is on the
+      // stepper itself, so it says nothing (toast diet, 17.11.2026: 1→8 stacked eight pills)
       if (menge === 0 && prev > 0) {
-        toast(fillTemplate(C.mittelRemoved, { label: probe.label }), {
-          icon: 'warn',
-          action: { label: C.undo, onClick: () => { void run({ ...base, menge: prev }).then((ok) => { if (ok) savedToast() }) } },
-        })
-      } else if (menge !== prev) {
-        toast(fillTemplate(C.mittelSet, { label: probe.label, n: menge, unit: unitLabel(probe.unit) }), { icon: 'check', tone: 'success', duration: 1600 })
+        undoToast(fillTemplate(C.mittelRemoved, { label: probe.label }), () => { void run({ ...base, menge: prev }) }, undefined, { glyph: 'trash' })
       }
       return true
     } catch (e) {
@@ -632,7 +644,9 @@ export default function CaptureApp() {
   const captureReportArgs = async (token: string, incident: IncidentMeta) => {
     const { defaultReportOptions } = await import('../lib/report')
     let events: import('../types').TimelineEvent[] = []
-    try { events = (await captureApi.journal(token, incident.id)).entries.map((e) => e.row) } catch { /* PDF without Verlauf beats no PDF */ }
+    // newest first, as the Rapport's own Verlauf hands it over – the report reads the Pendenzen
+    // walking it backwards (lib/report), and the API lists oldest first (Sol review, K8)
+    try { events = (await captureApi.journal(token, incident.id)).entries.map((e) => e.row).reverse() } catch { /* PDF without Verlauf beats no PDF */ }
     return {
       incident,
       draft: {
@@ -658,7 +672,7 @@ export default function CaptureApp() {
         // no kiosk cookie on this surface — the poster token authenticates the composer
         transport: { url: `/api/capture/incidents/${incident.id}/report/pdf`, headers: { 'X-Capture-Token': token } },
       }), 30_000)
-    } catch { toast(C.pdfFailed, { icon: 'warn', tone: 'warn' }) } finally { setPdfBusy(false) }
+    } catch { toast(C.pdfFailed, { icon: 'warn', tone: 'fail' }) } finally { setPdfBusy(false) }
   }
 
   // Station print relay: the same rapport straight onto the station printer — the phone
@@ -710,7 +724,7 @@ export default function CaptureApp() {
       // the poster has no Rapport head to keep an outstanding job on — but the toast still says
       // «in der Warteschlange», and why, instead of «gesendet»
       trackPrintJob(t, jobId, undefined, { relayOffline: !printStatus?.online })
-    } catch { toast(R.failed, { icon: 'warn', tone: 'warn' }) } finally { setPrintBusy(false) }
+    } catch { toast(R.failed, { icon: 'warn', tone: 'fail' }) } finally { setPrintBusy(false) }
   }
 
   // Zeiten grid (Gruppen/Fahrzeuge) — same rows as the EL's Rapport form, prefilled by
@@ -724,12 +738,12 @@ export default function CaptureApp() {
   const onGruppeZeit = (id: string, iso: string | null) => {
     if (!incident) return
     const next = setGruppeZeit(rm?.gruppen, id, iso)
-    void run({ kind: 'setMeta', patch: { gruppen: next.length ? next : undefined } }).then((ok) => { if (ok) savedToast() })
+    void run({ kind: 'setMeta', patch: { gruppen: next.length ? next : undefined } })
   }
   const onFahrzeugZeit = (id: string, iso: string | null) => {
     if (!incident) return
     const next = setFahrzeugZeit(rm?.fahrzeuge, id, 'ausgerueckt', iso)
-    void run({ kind: 'setMeta', patch: { fahrzeuge: next.length ? next : undefined } }).then((ok) => { if (ok) savedToast() })
+    void run({ kind: 'setMeta', patch: { fahrzeuge: next.length ? next : undefined } })
   }
 
   // A section with nothing in it is a dead end: the header promises content and the body
@@ -776,7 +790,7 @@ export default function CaptureApp() {
     return (
       <div className="cv-shell"><IconSprite /><Overlays /><div className="cv-card cv-center">
         <Icon id="warn" /><p>{error}</p>
-        <button type="button" className="cv-btn" onClick={() => { setError(null); void load() }}>{C.retry}</button>
+        <Button onClick={() => { setError(null); void load() }}>{C.retry}</Button>
       </div></div>
     )
   }
@@ -873,14 +887,14 @@ export default function CaptureApp() {
             filteredRoster={filteredRoster} presentCount={presentCount} recordedCount={recordedCount}
             search={search} setSearch={setSearch} onlyRecorded={onlyRecorded} setOnlyRecorded={setOnlyRecorded}
             showTapHelp={showTapHelp} setShowTapHelp={setShowTapHelp} guestOffer={guestOffer}
-            tapPerson={tapPerson} addGuest={addGuest} run={run} savedToast={savedToast} />
+            tapPerson={tapPerson} addGuest={addGuest} run={run} />
         )}
 
         {hasMaterial && (
           <MaterialSection open={openSection === 'material'} onToggle={() => toggleSection('material')} sectionRef={(el) => { sectionRefs.current.material = el }}
             busy={busy} rm={rm} mittel={mittel} lines={lines} shownGroups={shownGroups} extraLines={extraLines}
             matSearch={matSearch} setMatSearch={setMatSearch} matPending={matPending} stepMittel={stepMittel}
-            run={run} savedToast={savedToast} />
+            run={run} />
         )}
 
         {hasZeiten && (
@@ -892,13 +906,13 @@ export default function CaptureApp() {
         <AngabenSection open={openSection === 'angaben'} onToggle={() => toggleSection('angaben')} sectionRef={(el) => { sectionRefs.current.angaben = el }}
           incident={incident} rm={rm} roster={roster} rankOf={rankOf} kontaktperson={kontaktperson} kontaktTel={kontaktTel}
           savedPersonen={savedPersonen} savedTiere={savedTiere} setGerettete={setGerettete}
-          run={run} flushMeta={flushMeta} markPickedPresent={markPickedPresent} savedToast={savedToast} />
+          run={run} flushMeta={flushMeta} markPickedPresent={markPickedPresent} />
 
         <PartnerSection open={openSection === 'partner'} onToggle={() => toggleSection('partner')} sectionRef={(el) => { sectionRefs.current.partner = el }}
           busy={busy} partners={partners} partnerRows={partnerRows} partnerDraft={partnerDraft} setPartnerDraft={setPartnerDraft}
           commitPartner={commitPartner} savePartner={savePartner} removePartner={removePartner} run={run} />
         <BeilagenSection open={openSection === 'beilagen'} onToggle={() => toggleSection('beilagen')} sectionRef={(el) => { sectionRefs.current.beilagen = el }}
-          busy={busy} attachments={attachments} uploading={uploading} addBeilagen={addBeilagen} run={run} savedToast={savedToast} />
+          busy={busy} attachments={attachments} uploading={uploading} addBeilagen={addBeilagen} removeBeilage={removeBeilage} run={run} />
       </div>
 
       {/* Abschluss: Einsatzende + Rückmeldung ELZ live right before the PDF — they are
@@ -915,7 +929,7 @@ export default function CaptureApp() {
                     cleared field used to be ignored here, so a wrong Einsatzende stuck) */}
                 <DateTimeField ariaLabel={C.ende} value={endedAt} disabled={busy} nowLabel={C.jetzt} days={zeitDays}
                   onCommit={(iso) => {
-                    void run({ kind: 'setMeta', patch: { endedAt: iso ?? undefined } }).then((ok) => { if (ok) savedToast() })
+                    void run({ kind: 'setMeta', patch: { endedAt: iso ?? undefined } })
                   }} />
               </div>
               <div className="cv-row" data-step="rueckmeldung">
@@ -932,7 +946,6 @@ export default function CaptureApp() {
                       onChange={(v) => {
                         void run({ kind: 'setMeta', patch: { rueckmeldungElz: { ...rm?.rueckmeldungElz, name: v || undefined } } }).then(async (saved) => {
                           if (!saved) return
-                          savedToast()
                           // presence only: who called the ELZ was on the Einsatz, but no derived
                           // Bemerkung — the Rückmeldung is already its own line on the Rapport
                           await markPickedPresent(v, saved)
@@ -942,7 +955,7 @@ export default function CaptureApp() {
                   </div>
                   <DateTimeField ariaLabel={C.rueckZeit} value={rm?.rueckmeldungElz?.at} disabled={busy} nowLabel={C.jetzt}
                     days={zeitDays}
-                    onCommit={(iso) => { void saveRueck({ at: iso ?? undefined }).then((ok) => { if (ok) savedToast() }) }} />
+                    onCommit={(iso) => { void saveRueck({ at: iso ?? undefined }) }} />
                 </div>
               </div>
       </section>
@@ -972,11 +985,13 @@ export default function CaptureApp() {
       <div className="cv-pdfbar">
         {/* KP active → the buttons step back to quiet secondary styling (never hidden or
             disabled — a phone print must stay possible, it's just no longer the main path) */}
-        <button className={`cv-btn cv-pdf${kpActive ? ' cv-quiet' : ''}`} disabled={busy || pdfBusy} onClick={() => setConfirmOut('pdf')}>
-          {pdfBusy ? <ShellLoader /> : <Icon id="doc" />} {pdfBusy ? R.sending : C.rapportPdf}
-        </button>
+        <Button variant={kpActive ? 'secondary' : 'primary'} className={cx('cv-pdf', kpActive && 'cv-quiet')}
+          disabled={busy || pdfBusy} onClick={() => setConfirmOut('pdf')}
+          icon={pdfBusy ? <ShellLoader /> : <Icon id="doc" />}>
+          {pdfBusy ? R.sending : C.rapportPdf}
+        </Button>
         {printStatus?.available && (
-          <button className={`cv-btn print-send${kpActive ? ' cv-quiet' : ''}${printStatus.online ? '' : ' offline'}`}
+          <Button className={cx('print-send', kpActive && 'cv-quiet', !printStatus.online && 'offline')}
             disabled={busy || printBusy} onClick={() => setConfirmOut('print')}
             title={printStatus.online ? R.online : R.offline}>
             <span className="print-send-main">
@@ -985,7 +1000,7 @@ export default function CaptureApp() {
               {printBusy ? R.sending : R.send}
             </span>
             {!printStatus.online && <span className="print-send-off">{R.offline}</span>}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -1019,12 +1034,12 @@ export default function CaptureApp() {
             <p className="form-warn form-warn-amber form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{R.offline}</span></p>
           )}
           <div className="cv-modal-actions">
-            <button className="cv-btn" onClick={() => setConfirmOut(null)}>{C.cancel}</button>
-            <button className="cv-btn cv-primary" onClick={confirmOutput}>
+            <Button onClick={() => setConfirmOut(null)}>{C.cancel}</Button>
+            <Button variant="primary" onClick={confirmOutput}>
               {confirmOut === 'print'
                 ? (printStatus?.online ? R.confirmBtn : R.offlineConfirmBtn)
                 : C.rapportPdf}
-            </button>
+            </Button>
           </div>
         </Overlay>
       )}

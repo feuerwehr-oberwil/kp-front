@@ -43,7 +43,6 @@ import { anwesenheitCopy } from './it/anwesenheit'
 import { materialCopy } from './it/material'
 import { objectVisitsCopy } from './it/objectVisits'
 import { karteCopy } from './it/karte'
-import { adminCopy } from './it/admin'
 
 export const it: Localizable<Copy> = {
   ...shellCopy,
@@ -68,5 +67,4 @@ export const it: Localizable<Copy> = {
   ...materialCopy,
   ...objectVisitsCopy,
   ...karteCopy,
-  ...adminCopy,
 }

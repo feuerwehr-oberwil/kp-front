@@ -32,7 +32,7 @@
 /* the glass shell. Each rail keeps its own `width` (it reads a different custom property)
    and its own placement — .navrail positions itself, .vrail is placed by its wrapper class. */
 .rail { display: flex; flex-direction: column; gap: 4px;
-  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line);
+  background: var(--glass); backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line);
   box-shadow: var(--e4); border-radius: var(--r-bar); padding: var(--bar-pad); transition: width .18s var(--ease); }
 /* a bar that hugs its tiles: one even gap, and the corner is the tiles' plus that gap (01-tokens · «ONE corner») */
 .rail.dragging { transition: none; }   /* live-resize follows the pointer without easing lag */
@@ -54,11 +54,11 @@
    top of a rail glyph */
 .rail-more .i { width: 17px; height: 17px; background: var(--app-bg); border-radius: 50%;
   box-shadow: 0 0 0 4px var(--app-bg); }
-/* nudge a handful of times, then rest — a PERPETUAL animation over the backdrop-filtered
-   rail keeps the GPU compositing forever (measured battery cost on phones); the keyframes
-   end on the base offset, so the settled chevron still reads as "more" */
-.rail-more-down { bottom: 0; animation: navMoreDown 1.6s var(--ease) 6; }
-.rail-more-up { top: 0; animation: navMoreUp 1.6s var(--ease) 6; }
+/* nudge twice, then rest (design pass C7, 18.11.2026 – it was 6 × 1.6 s) — a PERPETUAL animation
+   over the backdrop-filtered rail keeps the GPU compositing forever (measured battery cost on
+   phones); the keyframes end on the base offset, so the settled chevron still reads as "more" */
+.rail-more-down { bottom: 0; animation: navMoreDown 1.6s var(--ease) 2; }
+.rail-more-up { top: 0; animation: navMoreUp 1.6s var(--ease) 2; }
 .rail-more-up .i { transform: rotate(180deg); }
 @keyframes navMoreDown { 0%, 100% { transform: translateY(-1px); } 50% { transform: translateY(2px); } }
 @keyframes navMoreUp { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-2px); } }
@@ -127,10 +127,6 @@
    derselbe Entscheid übersehen hat — und er blieb ausgerechnet dort stehen, wo er am wenigsten
    nützt. Ohne die Wörter bleibt er: dann ist er der Weg, die Beschriftung zu sehen. */
 .rail.labelled .rail-grip { display: none; }
-/* …except on the rail that keeps its chevron with the words on: the Karte & Objekte left rail
-   (KartePlans · KarteNavRail, `.rail-keeps-exp`; losing chevron and grip there was the regression of
-   20.10.2026). Its grip widens it like the chevron does. */
-.rail.labelled.rail-keeps-exp .rail-grip { display: flex; }
 
 /* ── The shortcut-letter badge (`.rail-key`, lib/hotkeys) – ONE look on both rails (31.10.2026).
    The left NavRail wears a surface's letter (K · C · A …), the right ToolRail a tool's (V · L · F …).
@@ -156,12 +152,20 @@
    second small object on top of the glyph that has to be recognised at a glance, and at the
    corner it covered the Auswahl arrow's tip. The body face at 11px, regular, not the mono, whose narrow
    caps rendered thin at this size. On the armed ink tile it takes the tile's own text colour,
-   muted, so it recedes there as it does on the resting tiles. */
+   muted, so it recedes there as it does on the resting tiles. On the view bar's lit WASH tile
+   (`.vrail-nbtn.on`: Ebenen open – a light blue fill, not the ink one) it takes that tile's blue,
+   unmuted: the ink tile's white was white on light blue (owner shot 18.11.2026, «B»), and 70 % of
+   the blue is 2.9:1 by day – the full blue holds 4.8:1, and 4:1 pressed. Every enabled state
+   ≥ 3:1 against its tile: tokenContrast.test.ts · «the rail's corner letter». On a disabled tile
+   it is the glyph's ink, so the button's --disabled opacity dims both alike (2.75:1 by day, as
+   the glyph – the faint tier fell to 2:1 there). */
 .rail-key { display: none; position: absolute; top: 6px; left: 5px;
   font-family: var(--body); font-size: var(--fs-micro); font-weight: var(--fw-regular);
   line-height: 1; text-box: trim-both cap alphabetic;
   color: var(--ink-faint); pointer-events: none; }
-:is(.nav-item, .vrail-tool, .vrail-nbtn).on .rail-key { color: color-mix(in srgb, var(--on-here) 70%, transparent); }
+:is(.nav-item, .vrail-tool).on .rail-key { color: color-mix(in srgb, var(--on-here) 70%, transparent); }
+.vrail-nbtn.on .rail-key { color: var(--blue-strong); }
+:disabled .rail-key { color: var(--ink); }
 .rail.expanded:not(.dragging) .rail-key { top: 50%; translate: 0 -50%; left: auto; right: 10px; }
 .vrail.expanded:not(.dragging) .rail-key { right: auto; left: 10px; }
 /* …and on the view bar's buttons that have a key (ToolRail · RailKey: Ebenen B, Einpassen 0) –

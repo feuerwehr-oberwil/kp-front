@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foreignMark, homeAlarm, loudForeignAlarms, worksLiveErnstfall } from './foreignAlarm'
+import { foreignMark, homeAlarm, loudForeignAlarms, pillDot, worksLiveErnstfall } from './foreignAlarm'
 import type { IncidentMeta } from './incidents'
 import { appConfig } from '../config/appConfig'
 
@@ -8,6 +8,27 @@ const inc = (id: string, over: Partial<IncidentMeta> = {}): IncidentMeta => ({
   is_exercise: false, workspace_rev: 0, created_at: '', updated_at: '', ...over,
 } as IncidentMeta)
 const overdue = [{ id: 't1', name: 'Muster Leo', reason: 'contact' as const }]
+
+// C10 (owner, 17.11.2026): «another real Einsatz, or an alarm there» – a parallel Übung alone never
+describe('the shut pill\'s red dot', () => {
+  it('lights for another real Einsatz, and for an alarm there – which wins', () => {
+    expect(pillDot([inc('bma')], false)).toBe('einsatz')
+    expect(pillDot([inc('bma'), inc('brand', { atemschutz_due: overdue })], false)).toBe('alarm')
+    expect(pillDot([inc('uebung', { is_exercise: true, atemschutz_due: overdue })], false)).toBe('alarm')
+  })
+
+  // owner, 03.12.2026: a new alarm sat in the list and the shut pill showed nothing
+  it('lights for a Divera alarm nobody opened – under an Atemschutz alarm, over another Einsatz', () => {
+    expect(pillDot([], true)).toBe('waiting')
+    expect(pillDot([inc('bma')], true)).toBe('waiting')
+    expect(pillDot([inc('brand', { atemschutz_due: overdue })], true)).toBe('alarm')
+  })
+
+  it('stays dark for a parallel Übung alone, and for nothing else running', () => {
+    expect(pillDot([inc('uebung', { is_exercise: true })], false)).toBeNull()
+    expect(pillDot([], false)).toBeNull()
+  })
+})
 
 // FLOW.1 (owner, 13.11.2026): two real Einsätze in parallel must not distract each other
 describe('another Einsatz\'s Atemschutz alarm', () => {

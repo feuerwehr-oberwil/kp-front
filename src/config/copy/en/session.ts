@@ -21,6 +21,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     unsentMore: 'and {n} more',
     unsentBody: 'They exist only on this device and are synced once this account signs in here.',
     loginFailed: 'Not signed in – enter the PIN again',
+    configFailed: 'Station data not loaded – enter the PIN again',
     pleaseWait: 'Please wait a moment…',
     clearDigit: 'Remove last digit',
     submitPin: 'Sign in',
@@ -154,7 +155,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     welcome: {
       title: 'Welcome to KP Front',
       intro: 'A prepared incident with invented data. Draw, run teams and try the situation management freely.',
-      reloadWarn: 'All visitors work together. The demo resets at midnight and at noon.',
+      reloadWarn: 'Do not enter real incident, personal, location or organisation data. All visitors work together. The demo resets after every pause, otherwise at midnight and at noon.',
       canTitle: 'What you can try',
       can: ['Edit the map and plan', 'Run SCBA and material', 'Open object plans and the report'],
       cta: 'Let\'s go',

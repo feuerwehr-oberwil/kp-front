@@ -2,10 +2,10 @@
    The parts of a combo menu that were byte-identical in both skins.
    ============================================================================
 
-   `ComboMenu` is one control worn two ways: the panel/wizard skin (global `.combo-*` in
-   styles/06-contextpanel.css — 13px type on --fill-soft) and the Atemschutz/Rapport skin
-   (`.combo*` in Atemschutz.module.css — 15px type on --surface). Those two skins genuinely
-   differ, and they stay where they are.
+   `ComboMenu`'s list is worn two ways: the panel/wizard skin (global `.combo-*` in
+   styles/06-contextpanel.css) and the Atemschutz/Rapport skin (`.combo*` in
+   Atemschutz.module.css). Those two list skins genuinely differ, and they stay where they are.
+   The FIELD that opens the list is one look for both, THE pick field (global `.combo-pick`).
 
    What did NOT differ was copied: the sticky search row, the Dienstgrad chip and the option's
    name cell were the same declarations in both stylesheets, which is how a fix to one silently
@@ -42,7 +42,9 @@
    is read, so the note gives way first (hill climb r36: «Graf …» was cut while «Wasser eingetroffen
    erledigt Wasser» kept its width). The name keeps its own width up to 60% of the row; the note
    takes what is left, right-aligned, and ellipsises. Two classes, so it outranks either skin's
-   one-class `flex: none` on the note (`.comboHint`, `.combo-opt-status`). */
+   one-class `flex: none` on the note (`.comboHint`, `.combo-opt-status`). The note is a `span`
+   (`:where()` keeps the specificity): a bare `+ *` made Blink restyle whole subtrees on any
+   insertion in the page (styles/selectorCost.test.ts). */
 .name:not(:last-child) { flex: 0 0 auto; max-width: 60%; }
-.name:not(:last-child) + * { flex: 0 1 auto; min-width: 0; margin-left: auto;
+.name:not(:last-child) + :where(span) { flex: 0 1 auto; min-width: 0; margin-left: auto;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

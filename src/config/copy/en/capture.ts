@@ -3,7 +3,7 @@
 
 import type { Copy, Localizable } from '../index'
 
-export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
+export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
   capture: {
     title: 'Record incident',
     invalid: 'Link invalid or capture disabled.',
@@ -12,13 +12,10 @@ export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
     searchName: 'Search name …',
     filterRecorded: 'Recorded {n}',
     back: 'Back',
-    alarmedAt: 'Alarm {t}',
+    alarmedAt: 'Alarm time {t}',
     saveFailed: 'Last change not saved – try again',
     saveFailedOffline: 'Server unreachable – the last change was not saved.',
     retry: 'Try again',
-    savedOk: 'Saved',
-    undo: 'Undo',
-    mittelSet: '{label}: now {n} {unit}',
     mittelRemoved: '{label} removed',
     mittelExtra: 'Other recorded items',
     gerettete: 'Rescued',
@@ -101,5 +98,32 @@ export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
     beilagenFailed: 'The photo could not be synced.',
     beilagenCount: '{n} photo(s)',
     beilagenNone: 'none',
+    beilageRemoved: 'Attachment removed',
+    logMetaStatement: '{statement} (QR)',
+  },
+  capturePdf: {
+    sheetHead: 'Incident capture sheet',
+    sheetIncident: 'Incident',
+    sheetAdresse: 'Address / object',
+    sheetEigentuemer: 'Owner / responsible party',
+    sheetGerettete: 'Rescued',
+    sheetZeiten: 'Alarm / turnout times',
+    sheetPartner: 'Partner organisations',
+    sheetPartnerOther: 'Other',
+    sheetRueckmeldung: 'Report back to dispatch',
+    sheetZeit: 'Time',
+    sheetDate: 'Date',
+    sheetAlarm: 'Alarmed',
+    sheetEnde: 'Incident end',
+    sheetKontakt: 'Contact person',
+    sheetKontaktTelefon: 'Phone',
+    sheetSignatures: 'Signatures',
+    sheetOrtDatum: 'Place, date',
+    sheetName: 'Name',
+    sheetEl: 'Incident commander',
+    sheetKdt: 'Commander',
+    sheetPersonen: 'Personnel / attendance',
+    sheetMaterial: 'Material',
+    sheetNotizen: 'Brief report / work carried out',
   },
 }

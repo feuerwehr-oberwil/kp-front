@@ -522,6 +522,7 @@ def configured_traccar(monkeypatch):
     monkeypatch.setattr(settings, "traccar_url", "https://traccar.example.com", raising=False)
     monkeypatch.setattr(settings, "traccar_email", "ops@example.com", raising=False)
     monkeypatch.setattr(settings, "traccar_password", "secret", raising=False)
+    monkeypatch.setattr(traccar.traccar_client, "_login", None)  # no session from another test
 
 
 DEVICES = [
@@ -572,6 +573,122 @@ async def test_get_vehicle_positions_propagates_a_failed_login(patch_httpx, conf
     patch_httpx(lambda r: httpx.Response(401, text="bad credentials"))
     with pytest.raises(httpx.HTTPStatusError):
         await traccar.traccar_client.get_vehicle_positions()
+
+
+class _Traccar:
+    """A Traccar that hands out numbered sessions and can drop the one it gave last."""
+
+    def __init__(self) -> None:
+        self.logins = 0
+        self.live = ""
+        self.reads: list[str] = []
+        self.devices: list[dict] = DEVICES
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/api/session"):
+            self.logins += 1
+            self.live = f"s{self.logins}"
+            return httpx.Response(200, json={}, headers={"set-cookie": f"JSESSIONID={self.live}; Path=/"})
+        session = request.headers.get("cookie", "")
+        self.reads.append(f"{request.url.path} {session}")
+        if session != f"JSESSIONID={self.live}":
+            return httpx.Response(401)
+        if request.url.path.endswith("/api/devices"):
+            return httpx.Response(200, json=self.devices)
+        point = {"latitude": 47.5, "longitude": 7.5, "deviceTime": "t"}
+        return httpx.Response(200, json=[point] if request.url.params.get("deviceId") else [])
+
+
+async def test_the_session_is_kept_until_traccar_refuses_it(patch_httpx, configured_traccar, monkeypatch):
+    """Every poll used to log in first (sweep 03.12.2026). The session now lives until Traccar
+    answers 401 – then one login and one repeat – or until the credentials change."""
+    fake = _Traccar()
+    patch_httpx(fake.handler)
+    for _ in range(3):
+        assert await traccar.traccar_client.get_vehicle_positions() == []
+    assert fake.logins == 1 and len(fake.reads) == 6
+
+    fake.live = "gone"  # Traccar restarted: the kept session is refused once, then renewed
+    fake.reads.clear()
+    assert await traccar.traccar_client.get_vehicle_positions() == []
+    assert fake.logins == 2
+    assert fake.reads == [
+        "/api/devices JSESSIONID=s1",
+        "/api/devices JSESSIONID=s2",
+        "/api/positions JSESSIONID=s2",
+    ]
+
+    monkeypatch.setattr(settings, "traccar_password", "rotated", raising=False)
+    assert len(await traccar.traccar_client.get_trails()) == 2
+    assert fake.logins == 3
+
+
+async def test_a_second_refusal_is_an_error(patch_httpx, configured_traccar):
+    """The repeat happens once: when the renewed session is refused too, the call fails."""
+    fake = _Traccar()
+    refuse = {"all": False}
+    patch_httpx(
+        lambda r: httpx.Response(401) if refuse["all"] and not r.url.path.endswith("/api/session") else fake.handler(r)
+    )
+    await traccar.traccar_client.get_vehicle_positions()  # keeps session s1
+    refuse["all"] = True
+    with pytest.raises(httpx.HTTPStatusError):
+        await traccar.traccar_client.get_vehicle_positions()
+    assert fake.logins == 2
+
+
+async def test_one_call_stays_on_one_server_while_the_credentials_change(patch_httpx, configured_traccar, monkeypatch):
+    """A new URL saved in /admin while a call renews its session: the call finishes on the server
+    it started on; the next call logs in on the new one."""
+    fake = _Traccar()
+    hosts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        hosts.append(f"{request.url.host}{request.url.path}")
+        if fake.live == "gone":  # refused once, and the station changes the URL meanwhile
+            monkeypatch.setattr(settings, "traccar_url", "https://new.example.com", raising=False)
+        return fake.handler(request)
+
+    patch_httpx(handler)
+    await traccar.traccar_client.get_vehicle_positions()  # keeps session s1
+    fake.live, hosts[:] = "gone", []
+    await traccar.traccar_client.get_vehicle_positions()
+    assert {h.split("/")[0] for h in hosts} == {"traccar.example.com"}
+    assert hosts[1] == "traccar.example.com/api/session"
+
+
+async def test_a_refusal_after_a_login_in_the_same_call_is_an_error(patch_httpx, configured_traccar):
+    """Only the session kept from an EARLIER call is renewed: one made in this call and refused
+    by the next read ends the call, as before."""
+    fake = _Traccar()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/api/positions"):
+            fake.live = "gone"
+        return fake.handler(request)
+
+    patch_httpx(handler)
+    with pytest.raises(httpx.HTTPStatusError):
+        await traccar.traccar_client.get_vehicle_positions()
+    assert fake.logins == 1
+
+
+async def test_trails_renew_a_dropped_session_once_for_every_device(patch_httpx, configured_traccar):
+    """The kept session dropped between the devices read and the per-device history: one login,
+    shared by the concurrent history reads, and every trail is in the answer."""
+    fake = _Traccar()
+    fake.devices = [{"id": i, "name": f"F{i}"} for i in (1, 2, 3)]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("deviceId") and fake.live == "s1":
+            fake.live = "gone"
+        return fake.handler(request)
+
+    patch_httpx(handler)
+    assert await traccar.traccar_client.get_vehicle_positions() == []  # keeps session s1
+    trails = await traccar.traccar_client.get_trails()
+    assert sorted(t.device_id for t in trails) == [1, 2, 3]
+    assert fake.logins == 2
 
 
 DEVICES_FOR_TRAILS = [

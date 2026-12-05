@@ -16,13 +16,16 @@ import { fitSimilarity } from '../../lib/georef'
 import { withPdfPage } from '../../lib/whiteboard'
 import type { StationObject } from '../../lib/api/stationReference'
 import { categorize, categoryRules } from '../../lib/karte/categories'
+import { contentLayerHidden } from '../../lib/layerPreset'
 import { applyLayerPreset, karteLayerPreset, presetFlips, type QuickTap } from '../../lib/karte/layerPresets'
 import { ALWAYS_LAYER, OBJECTS_LAYER, UNCACHED_LAYER, UNDERGROUND_LAYER } from '../../lib/karte/overlays'
 import { coordOf } from '../../lib/karte/search'
+import { planName } from '../../lib/karte/plans'
+import { moduleCatalogue } from '../../lib/planOrder'
 import { loadViewerLayerPrefs, saveViewerLayerPrefs, viewerLayers } from '../../lib/karte/session'
 import type { LayerDef, LayerId } from '../../types'
 import type { useKarteWeather } from '../../workspace/useKarteWeather'
-import { panelPad } from './useKarteCamera'
+import { CAMERA_MS, panelPad } from './useKarteCamera'
 
 /** the Ebenen rows the viewer adds (LayerPanel twins) */
 const OBJECTS_ROW = 'karte:objekte'
@@ -93,7 +96,7 @@ export function useGeorefPlan(selObj: StationObject | null, mapRef: RefObject<Ma
       const url = await import('../../lib/pdfRaster').then((m) => m.planPreviewUrl((meta.page_count ?? 1) > 1 ? withPdfPage(base, a.page) : base, window.innerWidth, window.innerHeight))
       const corners = ([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }] as const).map((pt) => { const c = fit.toMap(pt); return [c.lng, c.lat] as [number, number] })
       if (alive) setRaster({ key: rasterKey, url, corners: corners as Corners })
-    })().catch(() => { if (alive) { setGeorefOn(false); toast(C.georefFailed, { icon: 'warn', tone: 'warn' }) } })
+    })().catch(() => { if (alive) { setGeorefOn(false); toast(C.georefFailed, { icon: 'warn', tone: 'fail' }) } })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rasterKey is the plan revision
   }, [rasterKey])
@@ -102,7 +105,7 @@ export function useGeorefPlan(selObj: StationObject | null, mapRef: RefObject<Ma
     const next = !georefOn
     setGeorefOn(next)
     const at = selObj && coordOf(selObj)
-    if (next && at) mapRef.current?.easeTo({ center: at, zoom: Math.max(zoom, 18), padding: panelPad(phone), duration: 600 })
+    if (next && at) mapRef.current?.easeTo({ center: at, zoom: Math.max(zoom, 18), padding: panelPad(phone), duration: CAMERA_MS })
   }
   return { georefPlan, georefOn, georefOpacity, setGeorefOpacity, georefRasters, toggleGeoref }
 }
@@ -136,7 +139,6 @@ export function useKarteEbenen(p: {
   }
   const setOpacity = (id: string, v: number) => {
     if (id === GEOREF_ROW) { georef.setGeorefOpacity(v); return }
-    if (weather.handlesLayer(id)) { weather.setRadarOpacity(v); return }
     updateLayers((ls) => ls.map((l) => (l.id === id ? { ...l, opacity: v } : l)))
   }
   const { georefPlan } = georef
@@ -157,8 +159,11 @@ export function useKarteEbenen(p: {
             : fillTemplate(C.layerUndergroundCount, { n: under.rings.length.toLocaleString(getLocaleId()) }),
     },
     ...(georefPlan && selObj ? [{
-      id: GEOREF_ROW, group: C.layerGroupPlans, label: fillTemplate(C.layerPlan, { code: georefPlan.code, name: selObj.name }),
-      sub: C.layerPlanSub, icon: 'doc', visible: georef.georefOn, opacity: georef.georefOpacity,
+      // the plan by the name its tile and its rail tile say («Plan (Wasser 2)», lib/karte/plans ·
+      // planName) and the Einsatz Ebenen's glyph – never the raw `5-wasser2` code (ENT.10)
+      id: GEOREF_ROW, group: C.layerGroupPlans,
+      label: fillTemplate(C.layerPlan, { plan: planName(georefPlan, moduleCatalogue()), name: selObj.name }),
+      sub: C.layerPlanSub, icon: 'map', visible: georef.georefOn, opacity: georef.georefOpacity,
     }] : []),
   ]
 
@@ -171,5 +176,7 @@ export function useKarteEbenen(p: {
     for (const id of presetFlips(presetRows, tap)) toggleLayer(id)
     if (tap !== 'all') weather.setRadar(false)
   }
-  return { toggleLayer, setOpacity, twins, layersPreset, quickTap }
+  // the Ebenen tile's amber dot – here only «Fahrzeuge» is a content layer (lib/layerPreset)
+  const layersHidden = contentLayerHidden(layers)
+  return { toggleLayer, setOpacity, twins, layersPreset, layersHidden, quickTap }
 }

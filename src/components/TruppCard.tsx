@@ -2,39 +2,69 @@
 // (`TruppCard`), drawn from the same pieces (`RowLine` + `TruppPair`) on every board. Rendered by
 // AtemschutzView, which owns the data and the mutations (all via props).
 // Rules for this area: docs/atemschutz-board.md.
+// ⚠️ Both are memoised and hold only a Trupp's STEADY numbers (`TruppSteady`): every time that
+// counts — the clock, the Einsatzzeit, the Schätzung, the contact times — is a leaf on the
+// board's ticker (`TruppTicking`, lib/boardClock), so a tick renders the leaves, never the card.
 
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
-import { fillTemplate } from '../lib/format'
-import { confirmDialog, toast } from '../lib/ui'
+import { fillTemplate, timeOfDay } from '../lib/format'
+import { confirmDialog } from '../lib/ui'
 import { cx } from '../lib/cx'
 import { Button } from './Button'
 import { Menu } from '../lib/overlays'
 import { NotfallHold } from './AtemschutzNotfall'
-import { alarmBarFor, currentRunStart, notfallOffered, truppInNotfall, isStandDownExit, estimatePressure, fmtDuration, isAtemschutzTrupp, pressureAlarm, truppHeadName, truppNeverDeployed, type TruppAlarm, type TruppLive } from '../lib/atemschutz'
+import { alarmBarFor, contactViaLink, currentRunStart, deriveTruppLive, notfallOffered, truppInField, truppInNotfall, isStandDownExit, estimatePressure, fmtElapsedFull, isAtemschutzTrupp, pressureAlarm, truppHeadName, truppNeverDeployed, type TruppAlarm, type TruppLive } from '../lib/atemschutz'
 import { readingBarShown, truppAuftragLabel, truppEquipmentLabels, truppStatusLabel } from '../lib/report'
 import type { Trupp, TruppReading } from '../types'
 import { atemschutzDoctrine } from '../lib/deploymentConfig'
 import s from './Atemschutz.module.css'
-import { collapsedClock, fmtTime, tierMark } from './truppCardText'
+import { collapsedClock, fmtTime, plainWords, tierMark } from './truppCardText'
+import { refuse } from '../lib/meldungenRefusal'
+import { truppClockRuns, useBoardClock, useBoardNow, type TickKey } from '../lib/boardClock'
 
-/** Non-AS Trupp wording — APP ONLY (09.09., field ask). A work squad reports a task done, not a
- *  radio check, so the app says «Auftrag erledigt» / «Ohne Auftrag» / «Ohne Auftrag seit» for
- *  one, instead of borrowing Atemschutz vocabulary. The handed-over link board (`lite`) keeps
- *  today's words for EVERY Trupp on it, plain ones included — it is the one screen an outside
- *  operator was handed, and it must keep meaning what it always meant.
- *  `truppStatusLabel` (lib/report.ts) stays AS vocabulary — it also prints the Rapport — so this
- *  only swaps its plain «Draussen» result at the view layer, never «Nicht eingesetzt» / «Von
- *  Tafel entfernt», which read true for a work squad exactly as they are. */
-function plainWords(t: Trupp, lite: boolean) {
-  const az = appConfig.copy.atemschutz
-  const plain = !lite && !isAtemschutzTrupp(t)
-  return {
-    exit: plain ? az.actExitPlain : az.actExit,
-    outFor: plain ? az.outForPlain : az.outFor,
-    status: (label: string) => (plain && label === az.status.raus ? az.statusPlainOut : label),
+/** What a card holds of a Trupp's live numbers: the ones that change only with the Trupp or at a
+ *  threshold. The ticking seconds are not in it — only a `TruppTicking` leaf reads those, so a
+ *  card that reads one cannot compile. */
+export type TruppSteady = Pick<TruppLive, 'status' | 'currentBar' | 'lowestBar'>
+
+/** This Trupp's live numbers at the board's now. The caller renders again on a tick only when
+ *  `key` of them changes; returns the numbers and the now they were read at. */
+function useTruppLive(t: Trupp, key: (live: TruppLive, now: number) => TickKey): [TruppLive, number] {
+  const board = useBoardClock()
+  const intervalMin = board?.intervalMin ?? atemschutzDoctrine().contactIntervalMin
+  const graceSec = board?.graceSec ?? atemschutzDoctrine().contactGraceSec
+  const at = (now: number) => deriveTruppLive(t, now, intervalMin, graceSec)
+  const now = useBoardNow((n) => key(at(n), n), truppClockRuns(t))
+  return [at(now), now]
+}
+
+/** A part of a Trupp's row or card that reads the clock: `children` of the live numbers, drawn
+ *  again on a tick only when `keyOf` of them changes. Usage:
+ *  `<TruppTicking t={t} keyOf={(l) => fmtClock(l.sinceContactSec)}>{(l) => …}</TruppTicking>` */
+export function TruppTicking({ t, keyOf, children }: {
+  t: Trupp
+  keyOf: (live: TruppLive, now: number) => TickKey
+  children: (live: TruppLive, now: number) => ReactNode
+}) {
+  const [live, now] = useTruppLive(t, keyOf)
+  return children(live, now)
+}
+
+const sameSteady = (a: TruppSteady, b: TruppSteady) =>
+  a.status === b.status && a.currentBar === b.currentBar && a.lowestBar === b.lowestBar
+const sameAlarm = (a: TruppAlarm, b: TruppAlarm) => a.sev === b.sev && a.reason === b.reason && a.line === b.line
+
+/** The memo test of `TruppRow` and `TruppCard`: every prop by identity, except `live` and `alarm`,
+ *  which the board derives afresh on each of its renders — compared by what the card reads. */
+function sameCardProps<P extends { live: TruppSteady; alarm: TruppAlarm }>(a: Readonly<P>, b: Readonly<P>): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof P)[])
+  for (const k of keys) {
+    const same = k === 'live' ? sameSteady(a.live, b.live) : k === 'alarm' ? sameAlarm(a.alarm, b.alarm) : Object.is(a[k], b[k])
+    if (!same) return false
   }
+  return true
 }
 
 // (`PressureInline`, the tablet card's ± Druck stepper with its own «Bestätigen», went on
@@ -67,10 +97,10 @@ export function UnitVal({ val }: { val: string }) {
   return <>{m[1]}<span className={s.valUnit}> {m[2]}</span></>
 }
 
-export function TruppRow({
+export const TruppRow = memo(function TruppRow({
   t, live, alarm, color, canEdit, onContact, onPressure, onEnter, onOpen, focusNonce, focusScroll = true, flashSeen, onFlashed, lite, conflict = false,
 }: {
-  t: Trupp; live: TruppLive; now: number; color?: string; canEdit: boolean
+  t: Trupp; live: TruppSteady; color?: string; canEdit: boolean
   /** «Im Einsatz» on a Trupp still at the door — stands where its empty clock would (RowLine) */
   onEnter?: (id: string) => void
   /** named by the double-assignment band (DoubleAssignmentBanner) — a steady amber ring */
@@ -80,20 +110,22 @@ export function TruppRow({
   onContact: (id: string) => void
   /** open the PressureSheet for this Trupp — the row's second action since 24.09.2026 */
   onPressure: (id: string) => void
-  onOpen: () => void
+  onOpen: (id: string) => void
   focusNonce?: number
   /** ring, but do NOT scroll — the badge marks every alarmed Trupp and only ONE of them may own
    *  the scroll port (see `focusNonceOf`); two smooth scrolls at once land nowhere in particular */
   focusScroll?: boolean
   /** the ring has run its full 1.9s — the board writes the nonce down so a later expand/collapse
    *  REMOUNT of this Trupp does not replay a gesture that already landed (see `focusNonceOf`) */
-  onFlashed?: () => void
+  onFlashed?: (id: string, nonce: number) => void
   /** …and this is where the remount reads it back: true = this nonce already rang here */
-  flashSeen?: () => boolean
+  flashSeen?: (id: string, nonce: number) => boolean
   /** the handed-over «Tafel pur» (see TruppCard) — only gates plain-Trupp WORDING here
    *  (plainWords); the row itself carries no lite-only controls. */
   lite: boolean
 }) {
+  // the board's context: a late doctrine or language draws the memoised row again, as its clock leaf
+  useBoardClock()
   const az = appConfig.copy.atemschutz
   const status = live.status
   const words = plainWords(t, lite)
@@ -104,8 +136,9 @@ export function TruppRow({
   const sev = isAtemschutzTrupp(t) ? alarm.sev : 0
   const monitored = isAtemschutzTrupp(t)
   /* ⚠️ The row says NAME and TIME, nothing else (24.09.2026, maintainer: «drop the blabla, just
-   * the time»). The Schätzung line, the state word and the clock caption went: the section
-   * heading carries in/ready/out, and the pressure is one tap away on the card. What the row
+   * the time»). The Schätzung line and the state word went: the section heading carries
+   * in/ready/out, and the pressure is one tap away on the card (the clock caption went too, and
+   * came back with M3, 13.11.2026 – every duration says what it counts; RowLine). What the row
    * gained is the second action — «Druck» — and words on both buttons, which is why a Trupp inside
    * takes TWO lines on the phone (`.trowTwo`): at 360px a full name, a clock and two worded
    * buttons do not share one.
@@ -132,20 +165,20 @@ export function TruppRow({
   useEffect(() => { onFlashedRef.current = onFlashed; flashSeenRef.current = flashSeen }, [onFlashed, flashSeen])
   useEffect(() => {
     const el = rowRef.current
-    if (focusNonce == null || !el || flashSeenRef.current?.()) return
+    if (focusNonce == null || !el || flashSeenRef.current?.(t.id, focusNonce)) return
     if (focusScroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     el.classList.remove(s.cardFlash)
     void el.offsetWidth
     el.classList.add(s.cardFlash)
-    const timer = window.setTimeout(() => { el.classList.remove(s.cardFlash); onFlashedRef.current?.() }, 1900)
+    const timer = window.setTimeout(() => { el.classList.remove(s.cardFlash); onFlashedRef.current?.(t.id, focusNonce) }, 1900)
     // ⚠️ the cleanup UNDOES the mark, it does not merely cancel its removal: an interrupted flash
     // (focusNonce changing — or going away — inside the 1.9s window) would otherwise drop the timer
     // and leave the class on. Under prefers-reduced-motion `.cardFlash` is a STATIC ring with no
     // animation to end, so that stuck class is a permanent one.
     return () => { window.clearTimeout(timer); el.classList.remove(s.cardFlash) }
-  }, [focusNonce, focusScroll])
+  }, [focusNonce, focusScroll, t.id])
   return (
-    <button ref={rowRef} type="button" className={cx(s.trow, acts ? s.trowTwo : s.trowOne, tone, conflict && s.cardConflict)} onClick={onOpen}
+    <button ref={rowRef} type="button" className={cx(s.trow, acts ? s.trowTwo : s.trowOne, tone, conflict && s.cardConflict)} onClick={() => onOpen(t.id)}
       aria-label={[t.name, tier, words.status(status === 'raus' ? truppStatusLabel(t) : (az.status[status] ?? status)),
         t.status === 'rueckzug' ? az.status.rueckzug : '']
         .filter((w, i, all) => w && all.indexOf(w) === i).join(' — ')}>
@@ -163,7 +196,7 @@ export function TruppRow({
       <span className={s.trowChevron}><Icon id="chevron-down" /></span>
     </button>
   )
-}
+}, sameCardProps)
 
 /** The phone row's tone (left edge + wash) — the collapsed row's and, since 26.09.2026, the opened
  *  card's too, so a Trupp keeps its colour when it is opened. See TruppRow for why each is what it is.
@@ -180,7 +213,7 @@ function rowTone(t: Trupp, status: TruppLive['status'], sev: number): string {
  *  opened card's head (26.09.2026, owner: «keep the same UI whether the card is collapsed or
  *  not»). One drawing, so opening a Trupp never moves, resizes or recolours the line the thumb
  *  just pressed; the chevron beside it is the caller's, because it points the other way. */
-function RowLine({ t, live, color, lite, act, headed = false }: { t: Trupp; live: TruppLive; color?: string; lite: boolean
+function RowLine({ t, live, color, lite, act, headed = false }: { t: Trupp; live: TruppSteady; color?: string; lite: boolean
   /** what stands in the clock's place while the Trupp is still at the door (see `waiting`) */
   act?: ReactNode
   /** the card stands under a «Draussen» head (TruppCard · `headed`): its break clock's caption
@@ -189,18 +222,6 @@ function RowLine({ t, live, color, lite, act, headed = false }: { t: Trupp; live
 }) {
   const az = appConfig.copy.atemschutz
   const words = plainWords(t, lite)
-  const clock = collapsedClock(t, live)
-  // ⚠️ Defence in depth: `collapsedClock`'s own `!isAtemschutzTrupp` branch already returns an
-  // empty sub for a plain Trupp that is out (it has no break clock to show — see the function's
-  // doc comment), so this swap is a no-op today. It stays here so a future edit to that branch
-  // cannot silently leak «Draussen seit» onto a work squad's row without also failing the app-only
-  // wording test below.
-  // The caption — what the clock counts — shows ABOVE the clock on the wide grid's card and the
-  // link board's page (hill climb r2, 04.11.2026: an out card's break clock and an inside card's
-  // contact clock stood in one place with nothing saying which is which; above since 05.11.2026,
-  // owner pick A1/C7 — German reads «Draussen seit 4:25:20»); the phone row and its opened card
-  // hide it (CSS), their section heads say Drin / Draussen.
-  const clockSub = clock.sub === az.outFor ? (headed ? '' : words.outFor) : clock.sub
   const inNotfall = truppInNotfall(t)
   /* ⚠️ A Trupp still at the door has no clock — «–:––» was an empty time where the next act
    * belongs (owner, 30.10.2026: «for all trupps already show the next action (i.e. im einsatz)
@@ -230,7 +251,7 @@ function RowLine({ t, live, color, lite, act, headed = false }: { t: Trupp; live
               circle after the name — the Rückzug tile's own glyph — so it reads on the row, the
               card and the page alike. It is not a tier: the side line stays reserved for «Fällig».
               `flex: none` (.rueckzugBadge) — a long name ellipsises before the badge is squeezed. */}
-          {rueckzug && <span className={s.rueckzugBadge} role="img" aria-label={rueckzugLabel} title={rueckzugLabel}><Icon id="undo" /></span>}
+          {rueckzug && <span className={s.rueckzugBadge} role="img" aria-label={rueckzugLabel} title={rueckzugLabel}><Icon id="rueckzug" /></span>}
           {/* ⚠️ Name only — no «#N», no «SiTr», on the row AND the opened card (owner, staging
               26.09. and 30.09.2026: «the group leader name needs more space … drop the number #»).
               The number stays in the TruppFinder and in the Verlauf's «Trupp N» rows. */}
@@ -243,17 +264,38 @@ function RowLine({ t, live, color, lite, act, headed = false }: { t: Trupp; live
             row's aria-label and the card's status line, for a screen reader */}
         {/* the caption FIRST, so it is read (and drawn) before the time it names */}
         {waiting ? act : (
-          <>
-            <span className={s.trowSub}>{clockSub}</span>
-            <span className={s.trowClockLine}>
-              <span className={s.trowClockVal}><ClockVal val={clock.val} /></span>
-            </span>
-          </>
+          <TruppTicking t={t} keyOf={(l) => clockKey(collapsedClock(t, l))}>
+            {(l) => {
+              const clock = collapsedClock(t, l)
+              // ⚠️ Defence in depth: `collapsedClock`'s own `!isAtemschutzTrupp` branch already returns an
+              // empty sub for a plain Trupp that is out (it has no break clock to show — see the function's
+              // doc comment), so this swap is a no-op today. It stays here so a future edit to that branch
+              // cannot silently leak «Draussen seit» onto a work squad's row without also failing the app-only
+              // wording test below.
+              // The caption — what the clock counts — shows ABOVE the clock on every board (hill climb r2,
+              // 04.11.2026: an out card's break clock and an inside card's contact clock stood in one place with
+              // nothing saying which is which; above since 05.11.2026, owner pick A1/C7 — German reads «Draussen
+              // seit 4:25:20»): the grid's card, the link board's page, the phone row (M3, 13.11.2026) and,
+              // since 16.11.2026, the row's opened card («unlike collapsed» — owner), which draws this line.
+              const clockSub = clock.sub === az.outFor ? (headed ? '' : words.outFor) : clock.sub
+              return (
+                <>
+                  <span className={s.trowSub}>{clockSub}</span>
+                  <span className={s.trowClockLine}>
+                    <span className={s.trowClockVal}><ClockVal val={clock.val} /></span>
+                  </span>
+                </>
+              )
+            }}
+          </TruppTicking>
         )}
       </span>
     </>
   )
 }
+
+/** The tick key of a clock as `collapsedClock` says it: its caption and its time. */
+const clockKey = (c: { val: string; sub: string }) => `${c.sub}\n${c.val}`
 
 /** «Im Einsatz» on a ROW — the Bereit rows (RowLine · `waiting`) and the Sicherungstrupp's
  *  (AtemschutzView · SafetyRow): one filled button in the clock's place. Inside the row's own
@@ -280,7 +322,7 @@ export function RowEnter({ onEnter }: { onEnter: () => void }) {
  *  `nested`: inside the row's own button a <button> may not stand, so there they are spans with
  *  the button role, and a tap on them does not also open the card. */
 function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
-  t: Trupp; live: TruppLive
+  t: Trupp; live: TruppSteady
   /** the shared tier — the Kontakt colour, identical on the row and on the card */
   sev: number
   nested?: boolean
@@ -294,12 +336,27 @@ function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
   const press = <><Icon id="manometer" /><b className={cx(s.pairBar, low && s.pairBarLow)}><UnitVal val={`${live.currentBar} bar`} /></b></>
   // the spoken name keeps the word the tile dropped («Druck 240 bar»)
   const pressName = `${az.actPressure} ${live.currentBar} bar`
-  const kontakt = <><Icon id="radio" /><span>{az.actContact}</span></>
+  /* ⚠️ The last Kontakt came from the Atemschutz-Link: a second line on the tile says so, «🔗 22:10 ·
+   * über Link», until a Kontakt is logged anywhere else (owner pick UX journeys M·12, 25.11.2026 –
+   * lib/atemschutz · contactViaLink). The person at the tablet reads the tile before tapping it, and
+   * a call the Eingang already answered is not logged twice. Every board, as the card is one. */
+  const viaAt = contactViaLink(t)
+  const viaTime = viaAt ? fmtTime(viaAt) : ''
+  const kontakt = viaAt ? (
+    <>
+      {/* a <b>, not a span: the narrowest row hides the tile's word span (`.trowKontakt span`), never its glyph */}
+      <b className={s.kontaktMain}><Icon id="radio" /><span>{az.actContact}</span></b>
+      <small className={s.kontaktVia}><Icon id="link" />{fillTemplate(az.contactViaLink, { time: viaTime })}</small>
+    </>
+  ) : <><Icon id="radio" /><span>{az.actContact}</span></>
+  // the spoken name keeps the word and says the source
+  const kontaktName = viaAt ? `${az.actContact}, ${fillTemplate(az.contactViaLinkLong, { time: viaTime })}` : undefined
+  const kontaktTone = cx(kontaktCls, viaAt && s.kontaktViaTile)
   if (!nested) {
     return (
       <div className={s.trowActs}>
         <button type="button" className={pressCls} aria-label={pressName} onClick={() => onPressure(t.id)}>{press}</button>
-        <button type="button" className={kontaktCls} onClick={() => onContact(t.id)}>{kontakt}</button>
+        <button type="button" className={kontaktTone} aria-label={kontaktName} onClick={() => onContact(t.id)}>{kontakt}</button>
       </div>
     )
   }
@@ -311,7 +368,7 @@ function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
   return (
     <>
       <span className={pressCls} aria-label={pressName} {...act(onPressure)}>{press}</span>
-      <span className={kontaktCls} {...act(onContact)}>{kontakt}</span>
+      <span className={kontaktTone} aria-label={kontaktName} {...act(onContact)}>{kontakt}</span>
     </>
   )
 }
@@ -358,8 +415,8 @@ function TruppPair({ t, live, sev, nested = false, onPressure, onContact }: {
  * wählen», «Nach oben holen». That a footprint means «platzieren» and a droplet means
  * «Leitung» is exactly the knowledge that is gone after six months without practice.
  */
-export function TruppCard({
-  t, live, alarm, now, color, canEdit, intervalMin, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
+export const TruppCard = memo(function TruppCard({
+  t, live, alarm, color, canEdit, intervalMin, frozen = false, focusNonce, focusScroll = true, flashSeen, onFlashed, onContact, onStatus, onStandDown, onAskExit, onAskPressure, onEdit, onQuick, onReenter, onDelete, onPlace, onShowPlan, onMove, onShowLine, hasLine, drawnLineNo, dockedAt, onCollapse, headed = false, lite = false, page = false, pageHead, pageSafety, onNotfall, onNotfallEnd, conflict = false,
 }: {
   /** the card IS the page (the handed-over phone board, AtemschutzView · focusMode): drawn flat by
    *  the board, and a crew at the door says «Bereit» where its clock would stand (Atemschutz-Link
@@ -376,13 +433,13 @@ export function TruppCard({
   conflict?: boolean
   /** the held «Notfall» on a crew inside, and the held «Notfall beendet» on a crew in one (F1,
    *  AtemschutzNotfall · NotfallHold). Absent for a viewer and on a closed Einsatz. */
-  onNotfall?: () => void
-  onNotfallEnd?: () => void
+  onNotfall?: (id: string) => void
+  onNotfallEnd?: (id: string) => void
   /** the mini sheets (26.09.2026 — components/TruppSheets): a tap on the Kanal opens the Kanal
    *  sheet, a tap on the Auftrag / Ziel / a missing Auftrag the Auftrag sheet, a tap on the crew or
    *  the Ausrüstung the Trupp sheet. Absent for a viewer. */
-  onQuick?: (kind: 'kanal' | 'auftrag' | 'trupp') => void
-  t: Trupp; live: TruppLive; now: number; canEdit: boolean
+  onQuick?: (id: string, kind: 'kanal' | 'auftrag' | 'trupp') => void
+  t: Trupp; live: TruppSteady; canEdit: boolean
   /** the shared tier (lib · truppAlarm) — the SAME number the tone, the chip and the row use */
   alarm: TruppAlarm
   /** the Funkkontakt-Intervall (min) — the Verlauf's timing head names the next due time */
@@ -411,10 +468,10 @@ export function TruppCard({
    *  may own the scroll port (see `focusNonceOf`) */
   focusScroll?: boolean
   /** see TruppRow — the completed ring reports back so a remount does not replay it */
-  onFlashed?: () => void
-  flashSeen?: () => boolean
-  onEdit: (focus?: 'auftrag') => void
-  onReenter: () => void
+  onFlashed?: (id: string, nonce: number) => void
+  flashSeen?: (id: string, nonce: number) => boolean
+  onEdit: (id: string, focus?: 'auftrag') => void
+  onReenter: (id: string) => void
   onDelete: (id: string) => void
   /** present only while the hand-set order is the one on screen (see AtemschutzView) */
   onMove?: (id: string, dir: -1 | 1) => void
@@ -464,28 +521,32 @@ export function TruppCard({
   useEffect(() => { onFlashedRef.current = onFlashed; flashSeenRef.current = flashSeen }, [onFlashed, flashSeen])
   useEffect(() => {
     const el = cardRef.current
-    if (focusNonce == null || !el || flashSeenRef.current?.()) return
+    if (focusNonce == null || !el || flashSeenRef.current?.(t.id, focusNonce)) return
     if (focusScroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     el.classList.remove(s.cardFlash)
     void el.offsetWidth
     el.classList.add(s.cardFlash)
-    const timer = window.setTimeout(() => { el.classList.remove(s.cardFlash); onFlashedRef.current?.() }, 1900)
+    const timer = window.setTimeout(() => { el.classList.remove(s.cardFlash); onFlashedRef.current?.(t.id, focusNonce) }, 1900)
     // ⚠️ same as TruppRow: the cleanup must REMOVE the class, not just clear the timer. A flash cut
     // short (focusNonce changing or clearing inside the 1.9s window) otherwise leaves the mark on
     // the card for good — visibly so under prefers-reduced-motion, where `.cardFlash` is a static
     // ring rather than an animation that ends by itself.
     return () => { window.clearTimeout(timer); el.classList.remove(s.cardFlash) }
-  }, [focusNonce, focusScroll])
+  }, [focusNonce, focusScroll, t.id])
   const inField = t.status === 'aktiv' || t.status === 'rueckzug'
   const auftrag = truppAuftragLabel(t.auftrag)
   // ⚠️ forced to 0 off the Atemschutz section rather than trusted from `alarm`: every tint, every
   // border and every button colour on this card keys off `sev`, and a work squad must never be
   // able to wear one of them, whatever a future alarm rule decides to compute for it.
   const sev = monitored ? alarm.sev : 0
+  // the board's context: a late doctrine or language draws the memoised card again (as TruppRow)
+  useBoardClock()
   const dz = atemschutzDoctrine()
   // Planungshilfe: measured consumption history wins; the configured assumption is used only
   // until enough confirmed Druck values exist. It never replaces a reading or drives an alarm.
-  const estimate = monitored && inField ? estimatePressure(t, now, dz.cylinderLiters, dz.estConsumptionLPerMin) : null
+  // ⚠️ It runs down with the clock, and whether there is one at all can change with it (a timed
+  // reading that becomes due), so only the leaves that draw it read it (`estimateAt`)
+  const estimateAt = (now: number) => (monitored && inField ? estimatePressure(t, now, dz.cylinderLiters, dz.estConsumptionLPerMin) : null)
   const readings = t.readings ?? []
   // Alarmdruck – EITHER the logged Druck or the expected-pressure Schätzung is enough. Air burns
   // down between radio checks, so a reading that still looked fine at the last Kontakt is exactly
@@ -494,14 +555,13 @@ export function TruppCard({
   // …against THIS Trupp's line: in Rückzug it is the lower one (lib/atemschutz · alarmBarFor)
   const line = alarmBarFor(t, dz)
   const pressureLow = monitored && pressureAlarm(live.currentBar, line)
-  const estimateLow = pressureAlarm(estimate?.bar ?? null, line)
   /* The MEASURED crossing is the alarm and it lives in the band above, where the card's loudest
    * element is. This strip is what is left: the case where only the PROJECTION has crossed — a
    * Planungshilfe, which must never look like a logged reading and must never raise the tier
    * (lib/atemschutz · truppAlarm). */
-  const airNote = monitored && inField && estimateLow && !pressureLow
+  const airNoteAt = (now: number) => (monitored && inField && !pressureLow && pressureAlarm(estimateAt(now)?.bar ?? null, line)
     ? fillTemplate(az.alarmNoteEst, { bar: line })
-    : null
+    : null)
 
 
   /* The state words (29.09.2026: there is no band any more, on any board — see the zone list
@@ -565,10 +625,9 @@ export function TruppCard({
   // printed entries of 60 and 180 bar. The sheet saves on the tap of a number, and «Ohne Druck
   // raus» is its own button, so the exit still costs one more tap at most and never blocks.
   const askExit = () => (monitored && onAskExit ? onAskExit(t.id) : onStatus(t.id, 'raus'))
-  // delete-now, no blocking dialog and — since 09.09. — no Rückgängig toast either: the board
-  // raised a pill over itself for every action, and the steady popping read as noise. The two
-  // doors back are the global ↶ pair (deleteTrupp registers there) and the non-expiring
-  // «Entfernte Trupps» menu; both restore the full record, only the plan/map placement is gone.
+  // delete-now, no blocking dialog and no toast (truppActions/lifecycle · deleteTrupp): the header's
+  // ↶ is the fast way back, the non-expiring «Entfernte Trupps» menu the other. Both restore the
+  // full record, only the plan/map placement is gone.
   // ONE ask since 11.09. (field wish): an angemeldeter Atemschutz-Trupp that never went in is
   // offered «nicht eingesetzt» first — the honest close-out for a Sicherungstrupp that stood
   // ready (the same stand-down the card's «Nicht eingesetzt» action performs, same gate:
@@ -576,7 +635,7 @@ export function TruppCard({
   // the erroneous Anmeldung; dismissing does nothing.
   const doDelete = async () => {
     // a Trupp in a Notfall leaves the board only after «Notfall beendet» (useTruppActions · deleteTrupp)
-    if (truppInNotfall(t)) { toast(az.notfall.removeBlocked, { icon: 'warn', tone: 'warn' }); return }
+    if (truppInNotfall(t)) { refuse(az.notfall.removeBlocked); return }
     /* ⚠️ A crew that is INSIDE is asked about first (staging walk-through 25.09.2026, N4): one tap
        on «Entfernen» took a crew under PA off the board and out of every alarm, with no question.
        What the operator almost always means is «they are out» — so «Raus melden» is the filled,
@@ -600,8 +659,9 @@ export function TruppCard({
         title: az.removeUnusedTitle,
         message: fillTemplate(az.removeUnusedMsg, { name: t.name }),
         confirmLabel: az.actNotDeployed,
+        // not red: the removal is undoable (↶ + «Entfernte Trupps») – red on a choice card
+        // means «nothing brings it back» (undo.md › One delete rule; duck sweep FEEDBACK.2)
         altLabel: az.remove,
-        altDanger: true,
       })
       if (a === true) { onStandDown(t.id); return }
       if (a !== 'alt') return
@@ -631,7 +691,7 @@ export function TruppCard({
    * the Art and the Eingangsdruck-Korrektur. It stands after the jumps,
    * above the rule that separates the closing actions — on the tablet too since 29.09.2026, which
    * wears the same chips (it kept «Bearbeiten» first while its Kennzeile was a sentence). */
-  const editItem = canEdit ? [{ label: az.edit, onClick: () => onEdit() }] : []
+  const editItem = canEdit ? [{ label: az.edit, onClick: () => onEdit(t.id) }] : []
   const menuItems = [
     ...(lite ? [] : (t.annoId || t.entityId)
       ? [{ label: t.entityId ? az.showOnMap : az.showOnPlan, onClick: () => onShowPlan(t.id) }]
@@ -656,9 +716,9 @@ export function TruppCard({
   ].filter((it, i, all) => !('kind' in it && it.kind === 'sep') || all.slice(0, i).some((p) => !('kind' in p)))
 
   const crewNames = t.members?.filter(Boolean) ?? []
-  /** the Ausrüstung as Kürzel (copy · equipmentShort), in the order it was recorded; an id
-   *  without a Kürzel prints the word the Rapport prints (lib/report · truppEquipmentLabels) */
-  const equipmentTags = (t.equipment ?? []).map((id) => ({ id, tag: az.equipmentShort[id] ?? truppEquipmentLabels([id])[0] ?? id }))
+  /** the Ausrüstung in the words the form and the Rapport use (lib/report · truppEquipmentLabels)
+   *  – «Retthaube · WBK · Multiwarn», never the Kürzel «RH» / «MW» (rare-user M11, owner pick B) */
+  const equipmentWords = truppEquipmentLabels(t.equipment)
 
   /* ── The one line the Sockel leaves standing (09.09.) ──────────────────────────────────────
    * See the markup at «6 + 7» below for what folded and why. This is the part that may not:
@@ -670,44 +730,47 @@ export function TruppCard({
    * ⚠️ Built as data rather than markup so the separators are the LINE's business (CSS), not
    * four call sites each remembering to print a «·» — and so «what stays out» is one list to
    * read when somebody asks that question again.
-   * ⚠️ An OUT card's two values carry a word each (owner pick C18, 05.11.2026): «drin 29:00 min ·
-   * raus mit 175 bar» — the finished Einsatzzeit and the pressure it came out with, which
-   * unworded read as a running clock and a live reading. In the line's one word style (the
-   * Schätzung's). Only out of a real run: a crew stood down at the door was never «drin».
-   * Those two joining words are `quiet` (hill climb r13/r27, 05.11.2026): dim ink, regular, so the
-   * values read first — never the Schätzung's word, which keeps full ink and weight (T2).
-   * A crew still INSIDE names its time under air with the same quiet «drin» (round 2b, 13.11.2026:
-   * the eyebrow «UNTER ATEMSCHUTZ» wrapped the line) — «drin 10:00 min · Schätzung ≈ 263 bar», ONE
-   * line at every card width; where it cannot fit, the Schätzung's word drops first (`drop`,
-   * Atemschutz.module.css · .metaDrop). */
+   * ⚠️ ONE line (owner, Üben feedback 27.11.2026: «two rows of text … feels like this area was an
+   * afterthought»): «drin 30:44 · ≈ 69 bar ⌄» inside, «drin 30:44 · 210 bar ⌄» where
+   * the line carries the measured Druck, «drin 12:10 ⌄» on an OUT card.
+   *  · «drin» is the one word, `quiet` (dim ink, regular), so the values read first; it makes the
+   *    figure a duration, so the value drops its «min» / «h» (`fmtElapsedFull`, not `fmtElapsedWithUnit`).
+   *  · the Schätzung drops its word: the «≈» says it (it was «Schätzung ≈ 69 bar» from 29.09.2026
+   *    to 27.11.2026). Its Planungshilfe caveat stays its `title`, and the opened Verlauf's panel
+   *    and the Alarmdruck note keep the word «Schätzung».
+   *  · an OUT card says only how long the crew was in (it was «drin 29:00 min · raus mit 175 bar»,
+   *    owner pick C18, 05.11.2026): the head already says «DRAUSSEN SEIT», and the exit Druck
+   *    stands in the Verlauf. Only out of a real run: a crew stood down at the door was never
+   *    «drin», and keeps its Druck as a Bereit card does.
+   *  · a VIEWER's card inside says the same as an editor's foot, «drin 53:39 · ≈ 0 bar» (owner pick
+   *    B, Üben feedback 27.11.2026: with the measured «210 bar» too it wrapped on a tablet). The
+   *    measured Druck stays in the Verlauf; only with no Schätzung does it stand on the line.
+   * Where the line is still too wide it wraps between its items (`.metaLine`), never inside a value. */
   const outWords = out && !neverDeployed
-  const sockelLine: { key: string; label: string; value: string; alarm?: boolean; labelled?: boolean; quiet?: boolean; drop?: boolean; title?: string }[] = [
-    ...(monitored && t.entryTime
-      // a DURATION that says so — «23:39» read at 23:58 was taken for a clock time (staging r4)
-      ? [{ key: 'elapsed', label: az.footInside, value: fmtDuration(live.elapsedSec), labelled: true, quiet: true }] : []),
-    ...(live.outSec != null && !out
-      ? [{ key: 'out', label: words.outFor, value: fmtDuration(live.outSec), labelled: true }] : []),
-    ...(monitored && !(canEdit && inField)
-      ? [{ key: 'bar', label: outWords ? az.footOutAt : az.currentPressure, value: `${live.currentBar} bar`, alarm: pressureLow, labelled: outWords, quiet: outWords }] : []),
-    ...(estimate
-      ? [{
-        key: 'est',
-        label: az.estimatedShort,
-        value: `≈ ${estimate.bar} bar`,
-        // ⚠️ never red (owner, 24.10.2026, sweep M3): a crossed Schätzung is said once, by the
-        // Alarmdruck note with its limit — the red «≈ 0 bar» at the foot said it a second time.
-        // A MEASURED Druck on this line (`bar` above) keeps its red.
-        // …and it keeps its WORD on the terse line (29.09.2026): on a line that can also carry a
-        // MEASURED «240 bar», an unnamed «≈ 0 bar» is exactly the mix-up this guards against — the
-        // word does it now, not a dimmed grey that also made the number easy to read past
-        labelled: true,
-        drop: true,
-        // the Planungshilfe caveat travels with the number, exactly as it did on the old row
-        title: estimate.source === 'history'
-          ? az.estimatedHintHistory
-          : fillTemplate(az.estimatedHint, { liters: dz.cylinderLiters, rate: dz.estConsumptionLPerMin }),
-      }] : []),
-  ]
+  // the line at the board's now — drawn by a leaf on the ticker, as its Einsatzzeit and Schätzung run
+  type SockelItem = { key: string; label?: string; value: string; alarm?: boolean; quiet?: boolean; title?: string }
+  const sockelAt = (tl: TruppLive, now: number): SockelItem[] => {
+    const estimate = estimateAt(now)
+    return [
+      ...(monitored && t.entryTime
+        // a DURATION by its word: «23:39» alone, read at 23:58, was taken for a clock time (staging r4)
+        ? [{ key: 'elapsed', label: az.footInside, value: fmtElapsedFull(tl.elapsedSec), quiet: true }] : []),
+      ...(monitored && !(canEdit && inField) && !outWords && !estimate
+        ? [{ key: 'bar', value: `${live.currentBar} bar`, alarm: pressureLow }] : []),
+      ...(estimate
+        ? [{
+          key: 'est',
+          value: `≈ ${estimate.bar} bar`,
+          // ⚠️ never red (owner, 24.10.2026, sweep M3): a crossed Schätzung is said once, by the
+          // Alarmdruck note with its limit — the red «≈ 0 bar» at the foot said it a second time.
+          // A MEASURED Druck on this line (`bar` above) keeps its red.
+          // the Planungshilfe caveat travels with the number, exactly as it did on the old row
+          title: estimate.source === 'history'
+            ? az.estimatedHintHistory
+            : fillTemplate(az.estimatedHint, { liters: dz.cylinderLiters, rate: dz.estConsumptionLPerMin }),
+        }] : []),
+    ]
+  }
   /* ⚠️ A Trupp WITHOUT Atemschutz has no cylinder, so every row of its log carries a bar of 0 —
    * the `entryPressureBar` a work squad was never asked for (useTruppActions · createTrupp). The
    * Verlauf printed «Eingerückt 0 bar» on a card that otherwise says nothing about pressure at
@@ -740,9 +803,15 @@ export function TruppCard({
   // the folded timing rows: they were a tap ZONE on the clock itself, findable only by knowing
   // that five grey characters at the band's edge meant «tap me». They are now the head of the
   // Verlauf, behind a word — and the band went back to being a display, not a button.
-  const timesShown = monitored && live.sinceContactSec != null
-  const lastContactAt = live.sinceContactSec != null ? now - live.sinceContactSec * 1000 : null
-  const hm = (ms: number) => fmtTime(new Date(ms).toISOString())
+  // `truppInField` is exactly when the live numbers carry a contact clock (lib/atemschutz)
+  const timesShown = monitored && truppInField(t)
+  // a time of day says «Uhr», a duration never (owner pick UX journeys B2·43, 25.11.2026)
+  const hm = (ms: number) => timeOfDay(fmtTime(new Date(ms).toISOString()))
+  // the last Kontakt and the next one due, as the clock reads them (a leaf: the panel's two rows)
+  const contactTimesAt = (tl: TruppLive, now: number) => {
+    const at = tl.sinceContactSec != null ? now - tl.sinceContactSec * 1000 : null
+    return at == null ? null : { last: hm(at), next: hm(at + intervalMin * 60_000) }
+  }
   /* The two conditional groups of the opened Verlauf's look-up panel, named here so the markup
    * below can ask ONE question per row and the panel itself can ask «is there anything at all».
    * ⚠️ `lowestShown` is deliberately narrow: the tiefster Druck is only a fact of its own once
@@ -750,13 +819,16 @@ export function TruppCard({
    * descending, `lowestBar === currentBar` and the row would restate the number the card already
    * shows in 19px mono. */
   const lowestShown = monitored && live.lowestBar < live.currentBar
-  const timingShown = timesShown && lastContactAt != null && !lite
+  const timingShown = timesShown && !lite
 
   const menu = menuItems.length > 0 && (
     <Menu
       trigger={
+        // «⋯ Mehr», glyph BESIDE word at the line's end, behind a thin vertical rule – no frame
+        // (Üben feedback 27.11.2026, pick B: the framed chip «looks a bit ugly»; the word stays from
+        // pick 4C, 18.11.2026 – it was ⋯ over «Mehr», pick 24, also «ugly»)
         <button type="button" className={s.footMore} aria-label={az.cardMenu} title={az.cardMenu}>
-          <Icon id="more" />
+          <Icon id="more" /><span aria-hidden="true">{az.cardMenuWord}</span>
         </button>
       }
       popupClassName="rp-print-menu"
@@ -773,8 +845,10 @@ export function TruppCard({
    * thing allowed a colour is the GAP: a dashed amber «+ Auftrag» where the Auftrag is missing —
    * a Trupp with no job is a question the Überwacher must be able to see. No chip for a missing
    * Leitung (it lives in the Auftrag sheet), no small-caps labels, no «#N» (dropped 30.09.2026, see TruppNo).
-   * `chip(key, node, onTap, cls)`: a button when it has somewhere to go, a plain chip otherwise
-   * (a viewer's card, the lite board's jumps).
+   * `chip(key, node, onTap, { cls, title })`: a button when it has somewhere to go, a plain chip
+   * otherwise (a viewer's card, the lite board's jumps). A chip whose words can be long (the
+   * Auftrag · Ziel, «bei ‹Host›», the Ausrüstung) holds them in `.factTxt`, which ellipsises while a
+   * chevron stays whole, and says them whole in `title` (design pass D2/D9, 18.11.2026).
    * «Kanal 11» and the Ausrüstung after it stand in `.factsEnd`: on the grid that is the facts'
    * own LAST row, so the Kanal keeps one address from card to card (hill climb r8, 04.11.2026);
    * everywhere else the wrapper is `display: contents` and the chips wrap as before.
@@ -784,25 +858,30 @@ export function TruppCard({
    * «Rückzug» is not a chip: it is the amber badge in the card head (RowLine · `rueckzug`), which
    * a viewer — who has no Rückzug tile — sees too. It also lowers the turn-back pressure
    * (alarmBarFor), so it is never colour alone. */
-  const chip = (key: string, node: ReactNode, onTap?: () => void, cls?: string) => onTap
-    ? <button key={key} type="button" className={cx(s.fact, cls)} onClick={onTap}>{node}</button>
-    : <span key={key} className={cx(s.fact, cls)}>{node}</span>
-  const gear = equipmentTags.map(({ id, tag }) => chip(`eq-${id}`, tag, onQuick && (() => onQuick('trupp'))))
+  const chip = (key: string, node: ReactNode, onTap?: () => void, { cls, title }: { cls?: string; title?: string } = {}) => onTap
+    ? <button key={key} type="button" className={cx(s.fact, cls)} onClick={onTap} title={title}>{node}</button>
+    : <span key={key} className={cx(s.fact, cls)} title={title}>{node}</span>
+  // ONE chip for the whole Ausrüstung, the box glyph in front (M11 B, 17.11.2026)
+  const gearWords = equipmentWords.join(' · ')
+  const gear = equipmentWords.length > 0 && chip('eq',
+    <><Icon id="box" /><span className={s.factTxt}>{gearWords}</span></>, onQuick && (() => onQuick(t.id, 'trupp')), { title: gearWords })
+  const auftragZiel = auftrag && t.ziel ? `${auftrag} · ${t.ziel}` : auftrag
+  const dockedWords = dockedAt ? fillTemplate(az.dockedAt, { host: dockedAt }) : ''
   const facts = (
     <div className={s.facts}>
       {auftrag
-        ? chip('auftrag', <span className={s.factTxt}>{auftrag}{t.ziel ? ` · ${t.ziel}` : ''}</span>, onQuick && (() => onQuick('auftrag')))
+        ? chip('auftrag', <span className={s.factTxt}>{auftragZiel}</span>, onQuick && (() => onQuick(t.id, 'auftrag')), { title: auftragZiel })
         : <>
-            {chip('auftrag', az.auftragAdd, onQuick && (() => onQuick('auftrag')), s.factDash)}
-            {t.ziel && chip('ziel', <span className={s.factTxt}>{t.ziel}</span>, onQuick && (() => onQuick('auftrag')))}
+            {chip('auftrag', az.auftragAdd, onQuick && (() => onQuick(t.id, 'auftrag')), { cls: s.factDash })}
+            {t.ziel && chip('ziel', <span className={s.factTxt}>{t.ziel}</span>, onQuick && (() => onQuick(t.id, 'auftrag')), { title: t.ziel })}
           </>}
-      {dockedAt && chip('docked', <>{fillTemplate(az.dockedAt, { host: dockedAt })}{!lite && <Icon id="chevron" />}</>,
-        lite ? undefined : () => onShowPlan(t.id), s.factGo)}
+      {dockedAt && chip('docked', <><span className={s.factTxt}>{dockedWords}</span>{!lite && <Icon id="chevron" />}</>,
+        lite ? undefined : () => onShowPlan(t.id), { cls: s.factGo, title: dockedWords })}
       {lineTag && chip('line', <>{fillTemplate(az.lineChip, { n: lineTag })}{hasLine && !lite && <Icon id="chevron" />}</>,
-        hasLine && !lite ? () => onShowLine(t.id) : onQuick && (() => onQuick('auftrag')), hasLine && !lite ? s.factGo : undefined)}
+        hasLine && !lite ? () => onShowLine(t.id) : onQuick && (() => onQuick(t.id, 'auftrag')), { cls: hasLine && !lite ? s.factGo : undefined })}
       {t.funkkanal == null ? gear : (
         <div className={s.factsEnd}>
-          {chip('kanal', `${az.funkkanalUnit} ${t.funkkanal}`, onQuick && (() => onQuick('kanal')))}
+          {chip('kanal', `${az.funkkanalUnit} ${t.funkkanal}`, onQuick && (() => onQuick(t.id, 'kanal')))}
           {gear}
         </div>
       )}
@@ -811,17 +890,19 @@ export function TruppCard({
   /* ── The crew: its own line under the name (owner pick A3, 05.11.2026) ──────────────────────────
    * The Trupp's `name` IS its leader (lib/atemschutz · truppHeadName), so this line lists the
    * others — plain 14px ink, «Widmer Lukas · Wyss Urs», no chip. It wraps BETWEEN people (31.10.2026,
-   * owner: names are never cut): each name is a nowrap span and the « · » is the break. Still the
+   * owner: names are never cut): each name is an atomic span carrying the « ·» after it, and the
+   * space between two spans is the break – so a name that must wrap inside itself (wider than the
+   * line, design pass D1) keeps its « ·» on its own last line instead of a « · » alone. Still the
    * door to the Trupp sheet the crew chip was — a button drawn as text, its 44px touch pad an
    * invisible pseudo-element (`.crewLine`). On the grid and the Tafel it stands IN the head (the
    * static head's third grid row, inside the band); on the phone's opened card, whose head is the
    * collapse button, right under it — opening a row adds it below and moves nothing. On the link
    * board's Notfall page the page head places it, under the red name (`pageHead(crewLine)`). */
   const crewTxt = crewNames.map((n, i) => (
-    <Fragment key={i}>{i > 0 && ' · '}<span className={s.crewName}>{n}</span></Fragment>
+    <Fragment key={i}>{i > 0 && ' '}<span className={s.crewName}>{n}{i < crewNames.length - 1 && ' ·'}</span></Fragment>
   ))
   const crewLine = crewNames.length > 0 && (onQuick
-    ? <button type="button" className={s.crewLine} onClick={() => onQuick('trupp')}>{crewTxt}</button>
+    ? <button type="button" className={s.crewLine} onClick={() => onQuick(t.id, 'trupp')}>{crewTxt}</button>
     : <span className={s.crewLine}>{crewTxt}</span>)
   /* the card says in WORDS what its line and its Kontakt say in colour — one line under the tile
    * grid, red or amber with the tier (26.09.2026 — see `rowWord`) */
@@ -835,11 +916,16 @@ export function TruppCard({
       <div className={s.noteZone}>
         {/* «… drücken» names a button only a writer has (actZone below) */}
         {canEdit && monitored && preEntry && <div className={s.preHint}>{az.preEntryHint}</div>}
-        {airNote && (
-          <div className={s.airNote} role="status" aria-live="polite">
-            <span>{airNote}</span>
-          </div>
-        )}
+        <TruppTicking t={t} keyOf={(_, now) => airNoteAt(now)}>
+          {(_, now) => {
+            const airNote = airNoteAt(now)
+            return airNote && (
+              <div className={s.airNote} role="status" aria-live="polite">
+                <span>{airNote}</span>
+              </div>
+            )
+          }}
+        </TruppTicking>
       </div>
     </>
   )
@@ -851,7 +937,7 @@ export function TruppCard({
      foot, Druck | Kontakt lowest) it leads the group, two rows above the thumb's resting spot. */
   const nfRow = (onNotfall && monitored && notfallOffered(t)) || (onNotfallEnd && truppInNotfall(t)) ? (
     <div className={cx(s.actions, s.nfRow)}>
-      {truppInNotfall(t) ? <NotfallHold end onFire={onNotfallEnd!} /> : <NotfallHold onFire={onNotfall!} />}
+      {truppInNotfall(t) ? <NotfallHold end onFire={() => onNotfallEnd!(t.id)} /> : <NotfallHold onFire={() => onNotfall!(t.id)} />}
     </div>
   ) : null
   const actZone = (
@@ -904,11 +990,11 @@ export function TruppCard({
             {monitored && (t.status === 'aktiv' ? (
               <button className={cx(s.actBtn, s.actRueckzug, pressureLow && s.actAlarm)} aria-label={az.actRueckzug}
                 onClick={() => onStatus(t.id, 'rueckzug')}>
-                <Icon id="undo" /><span>{az.tileRueckzug}</span>
+                <Icon id="rueckzug" /><span>{az.tileRueckzug}</span>
               </button>
             ) : (
               <button className={cx(s.actBtn, s.actContinue)} onClick={() => onStatus(t.id, 'aktiv')}>
-                <Icon id="redo" /><span>{az.actContinue}</span>
+                <Icon id="fortsetzen" /><span>{az.actContinue}</span>
               </button>
             ))}
             <button className={cx(s.actBtn, s.actExit)} aria-label={monitored ? words.exit : undefined} onClick={askExit}>
@@ -921,7 +1007,7 @@ export function TruppCard({
             Rapport, and what the Überwacher needs NOW is the running break clock in the band. */}
         {status === 'raus' && canEdit && (
           <div className={s.actions}>
-            <button className={cx(s.actBtn, s.actReenter)} onClick={onReenter}>
+            <button className={cx(s.actBtn, s.actReenter)} onClick={() => onReenter(t.id)}>
               {/* a crew that was never in goes «In den Einsatz», not «wieder» (N8) */}
               <Icon id="flag" /><span>{neverDeployed ? az.actEnterFirst : az.actReenter}</span>
             </button>
@@ -930,6 +1016,7 @@ export function TruppCard({
       </div>
     </>
   )
+  const footChev = <Icon id="chevron-down" className={cx('chev', s.logChev)} />
   const footZone = (
     <>
       {/* ── 6 + 7 Sockel und Verlauf, EIN Block (09.09., Maintainer-Entscheid) ────────────────
@@ -942,10 +1029,11 @@ export function TruppCard({
           one compact line:
             · the Einsatzzeit, because it is the second clock of this card;
             · the geschätzter Druck, because it is safety-adjacent and must never be a tap away
-              (mock 02 kept it as a chip for exactly this reason — here it keeps its own words);
-            · the aktueller Druck, but ONLY where nothing else on the card shows it (a viewer, or
-              a Trupp that is out) — where the ± block above is live, the number is already there
-              in 19px mono and saying it twice on one card is what this pass exists to stop.
+              (mock 02 kept it as a chip for exactly this reason — here its «≈» names it);
+            · the aktueller Druck, but ONLY where nothing else on the card shows it (a viewer's
+              card with no Schätzung, or a Trupp at the door) — where the ± block above is live,
+              the number is already there in 19px mono and saying it twice on one card is what this
+              pass exists to stop; a viewer's «≈» beside it wrapped the line (27.11.2026).
           Behind the tap: the Schätzung's provenance («aus 2 Druckwerten · Stand 18:03»), the
           tiefster Druck, and the timing rows that were already there.
           ⚠️ The break clock stays OUT of the fold: it is a ticking number, and the one record it
@@ -955,34 +1043,40 @@ export function TruppCard({
           and a cut «≈ 20…» is a wrong number where a second line is merely a second line. */}
       <div className={s.vfoot}>
         {/* ⚠️ The Sockel line and the Verlauf head are ONE line (26.09.2026 on the phone, every board
-            since 29.09.2026 — T2): «8:18 min · Schätzung ≈ 241 bar ⌄» — the values with their
-            units, no «Einsatzzeit» / «Verlauf» words, no «zuletzt: 11:52 Druck 300 bar» preview (its
+            since 29.09.2026 — T2): «drin 8:18 · ≈ 241 bar ⌄» — the values, no «Einsatzzeit» /
+            «Verlauf» words, no «zuletzt: 11:52 Druck 300 bar» preview (its
             content is the Verlauf's first row anyway, and its bar was the pressure tile's number a
             second time), and the whole line is the tap that opens the Verlauf. A viewer's Druck
-            and «Draussen seit» join in the same terse form. With nothing to say (a Trupp at the
-            door) the line says «Verlauf», so the tap still has a word.
-            ⚠️ The Schätzung KEEPS its word and full ink (owner, 29.09.2026: «we still need the
-            schätzung clearly visible»): it is the one number on the card that is not a reading,
-            and «≈ 0 bar» dimmed at the card's foot was easy to read past. The word is what keeps
-            it from being taken for a logged Druck — the dimming that used to do that is gone. */}
+            joins in the same terse form. With nothing to say (a work squad) the line says
+            «Verlauf», so the tap still has a word.
+            ⚠️ The Schätzung keeps full ink (owner, 29.09.2026: «we still need the schätzung clearly
+            visible»): «≈ 0 bar» dimmed at the card's foot was easy to read past. Its «≈» is what
+            keeps it from being taken for a logged Druck (its word went 27.11.2026, see `sockelAt`). */}
         {/* ⚠️ The ⋯ ends THIS line (29.09.2026, owner pick B): as the facts' last chip it wrapped
-            onto a row of its own on most cards, 44px of height for one glyph. Beside the Verlauf's
-            ⌄ it costs nothing, stands at the same place on every card and every board, and the
-            FAB guard (`data-az-foot` on the row, AtemschutzView · the parking effect) keeps both
+            onto a row of its own on most cards, 44px of height for one glyph. At the line's end it
+            costs nothing, stands at the same place on every card and every board behind a thin
+            rule, Verlauf | Mehr (Üben feedback 27.11.2026, pick B) – the ⌄ hugs the times instead
+            (pick 4C, 18.11.2026) – and the FAB guard (`data-az-foot` on the row, AtemschutzView · the parking effect) keeps both
             clear of the Eintrag button. */}
         <div className={s.vfootRow} data-az-foot="">
         <button type="button" className={cx(s.vrow, s.vrowTerse)} aria-expanded={logOpen} aria-label={az.verlauf}
           onClick={() => setLogOpen((o) => !o)}>
+          {/* the ⌄ rides INSIDE the last value, so a wrapped line ends in it – not the flex box,
+              which left it between the two lines (Sol review, PR #702) */}
           <span className={s.metaLine}>
-            {sockelLine.length > 0 ? sockelLine.map((it) => (
-              <span key={it.key} title={it.title}>
-                {it.labelled && <i className={cx(it.quiet && s.metaWordQuiet, it.drop && s.metaDrop)}>{it.label}</i>}
-                {/* the Einsatzzeit / «Draussen seit» past a day in the head's compact «3d 10h» — one card, one spelling */}
-                <b className={cx(it.alarm && s.metaAlarm)}><ClockVal val={it.value} /></b>
-              </span>
-            )) : <span><i>{az.verlauf}</i></span>}
+            <TruppTicking t={t} keyOf={(tl, now) => JSON.stringify(sockelAt(tl, now))}>
+              {(tl, now) => {
+                const sockelLine = sockelAt(tl, now)
+                return sockelLine.length > 0 ? sockelLine.map((it, i) => (
+                  <span key={it.key} title={it.title}>
+                    {it.label && <i className={it.quiet ? s.metaWordQuiet : undefined}>{it.label}</i>}
+                    {/* the Einsatzzeit / «Draussen seit» past a day in the head's compact «3d 10h» — one card, one spelling */}
+                    <b className={cx(it.alarm && s.metaAlarm)}><ClockVal val={it.value} />{i === sockelLine.length - 1 && footChev}</b>
+                  </span>
+                )) : <span><i>{az.verlauf}{footChev}</i></span>
+              }}
+            </TruppTicking>
           </span>
-          <Icon id="chevron-down" className={cx('chev', s.logChev)} />
         </button>
         {menu}
         </div>
@@ -1004,34 +1098,46 @@ export function TruppCard({
                     row restating it would be the very duplication this rework removes.
                     ⚠️ The timing rows keep their `!lite` gate (08.09., field ask): the phone at
                     the Eingang works off the ticking clock on the card. */}
-                {(estimate || lowestShown || timingShown) && (
-                  <div className={s.zonePanel}>
-                    {estimate && (
-                      <div className={s.zonePanelRow}>
-                        <span>{az.estimatedShort}</span>
-                        <em className={s.zoneNote} title={estimate.source === 'history'
-                          ? az.estimatedHintHistory
-                          : fillTemplate(az.estimatedHint, { liters: dz.cylinderLiters, rate: dz.estConsumptionLPerMin })}>
-                          {estimate.source === 'history'
-                            ? fillTemplate(az.estimatedSourceHistory, { count: estimate.sampleCount, time: fmtTime(estimate.basedAt) })
-                            : fillTemplate(az.estimatedSourceFallback, { rate: dz.estConsumptionLPerMin, time: fmtTime(estimate.basedAt) })}
-                        </em>
+                {/* one leaf for the whole panel: whether a Schätzung exists runs with the clock too
+                    (a timed reading that becomes due), so its visibility is the leaf's */}
+                <TruppTicking t={t} keyOf={(tl, now) => JSON.stringify([estimateAt(now), contactTimesAt(tl, now)])}>
+                  {(tl, now) => {
+                    const estimate = estimateAt(now)
+                    const times = timingShown ? contactTimesAt(tl, now) : null
+                    return (estimate || lowestShown || timingShown) && (
+                      <div className={s.zonePanel}>
+                        {estimate && (
+                          <div className={s.zonePanelRow}>
+                            <span>{az.estimatedShort}</span>
+                            <em className={s.zoneNote} title={estimate.source === 'history'
+                              ? az.estimatedHintHistory
+                              : fillTemplate(az.estimatedHint, { liters: dz.cylinderLiters, rate: dz.estConsumptionLPerMin })}>
+                              {estimate.source === 'history'
+                                ? fillTemplate(az.estimatedSourceHistory, { count: estimate.sampleCount, time: fmtTime(estimate.basedAt) })
+                                : fillTemplate(az.estimatedSourceFallback, { rate: dz.estConsumptionLPerMin, time: fmtTime(estimate.basedAt) })}
+                            </em>
+                          </div>
+                        )}
+                        {lowestShown && (
+                          <div className={s.zonePanelRow}>
+                            <span>{az.lowestPressure}</span><b><UnitVal val={`${live.lowestBar} bar`} /></b>
+                          </div>
+                        )}
+                        {timingShown && (
+                          <>
+                            {times && (
+                              <>
+                                <div className={s.zonePanelRow}><span>{az.lastContactAt}</span><b>{times.last}</b></div>
+                                <div className={s.zonePanelRow}><span>{az.nextContactDue}</span><b>{times.next}</b></div>
+                              </>
+                            )}
+                            <div className={s.zonePanelRow}><span>{az.contactIntervalLabel}</span><b><UnitVal val={fillTemplate(az.contactIntervalValue, { min: intervalMin })} /></b></div>
+                          </>
+                        )}
                       </div>
-                    )}
-                    {lowestShown && (
-                      <div className={s.zonePanelRow}>
-                        <span>{az.lowestPressure}</span><b><UnitVal val={`${live.lowestBar} bar`} /></b>
-                      </div>
-                    )}
-                    {timingShown && (
-                      <>
-                        <div className={s.zonePanelRow}><span>{az.lastContactAt}</span><b>{hm(lastContactAt!)}</b></div>
-                        <div className={s.zonePanelRow}><span>{az.nextContactDue}</span><b>{hm(lastContactAt! + intervalMin * 60_000)}</b></div>
-                        <div className={s.zonePanelRow}><span>{az.contactIntervalLabel}</span><b><UnitVal val={fillTemplate(az.contactIntervalValue, { min: intervalMin })} /></b></div>
-                      </>
-                    )}
-                  </div>
-                )}
+                    )
+                  }}
+                </TruppTicking>
                 {readings.length > 0 && (() => {
                   // ⚠️ The log spans EVERY deployment since 18.08. («Wieder einrücken» appends
                   // rather than starting a new one, so the first bottle still prints on the
@@ -1142,4 +1248,4 @@ export function TruppCard({
       )}
     </div>
   )
-}
+}, sameCardProps)

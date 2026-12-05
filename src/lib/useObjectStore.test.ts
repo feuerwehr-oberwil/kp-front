@@ -353,9 +353,9 @@ describe('a sheet edit of an object the sheet does not own', () => {
     expect(result.current.gestureOpen()).toBe(true)
     act(() => result.current.endSheetStep())
     expect(result.current.gestureOpen()).toBe(false)
-    act(() => result.current.beginDrag())
+    act(() => { result.current.beginDrag() })
     expect(result.current.gestureOpen()).toBe(true)
-    act(() => result.current.endDrag())
+    act(() => { result.current.endDrag() })
     expect(result.current.gestureOpen()).toBe(false)
   })
 
@@ -385,6 +385,21 @@ describe('a sheet edit of an object the sheet does not own', () => {
     expect(laid).toHaveLength(2)
     act(() => sample(0.2))
     expect(laid).toHaveLength(2) // …and the rest of the gesture folds into THAT one
+  })
+
+  // review of #742: inside a compound act whose store step stands (a Drehung re-gluing a Karte
+  // marker), a foreign edit folds into that step — a second one wrote a second Verlauf row
+  it('a foreign edit inside a compound act that holds its step lays none of its own', () => {
+    const laid: string[] = []
+    let holds = true
+    const { result } = renderHook(() => useObjectStore(geoStore(), false, {
+      getFits: () => FITS, defaultLayer: 'taktisch', fitsVersion: 0, onCheckpoint: (s) => laid.push(s), holdsStep: () => holds,
+    }))
+    act(() => result.current.setBoard((b) => ({ ...b, modul2: [shownAnno(0.4)] }), { gesture: false }))
+    expect(laid).toHaveLength(0)
+    holds = false
+    act(() => result.current.setBoard((b) => ({ ...b, modul2: [shownAnno(0.3)] }), { gesture: false }))
+    expect(laid).toHaveLength(1)
   })
 
   it('…while an edit of the sheet’s OWN anno leaves this stack alone', () => {
@@ -779,6 +794,30 @@ describe('Gebäude objects edited through another module', () => {
     act(() => { result.current.undo() })
     expect(result.current.objects).toEqual([initial])
     expect(result.current.canUndo).toBe(false)
+  })
+
+  describe('a streamed drag through a tiled storey drawing onto an untiled one (Sol review round 5)', () => {
+    // tiles 0–2; the sheet's storey drawings hand back storey 3 too (floorPackBinding ·
+    // withDrawingStorey) – one frame per call, as the bar and the chip drag stream them
+    const fits = new Map([['gebaeude', { ...PLAN, stack: { floors: [0, 1, 2] } }], ['modul2', PLAN]])
+    const drag = (start: BoardAnno, frames: Partial<BoardAnno>[]) => {
+      const { result } = store([bakeGeoBody({ id: 's', sheet: { planId: 'gebaeude', anno: start } }, fits.get('gebaeude')!, 'taktisch')], fits)
+      act(() => {
+        result.current.beginSheetStep()
+        frames.forEach((f, i) => result.current.setBoard(b => ({ ...b, modul2: b.modul2.map(({ floorFrom: _f, floorTo: _t, ...a }) => ({ ...a, x: 0.6 + i / 10, ...f })) })))
+        result.current.endSheetStep()
+      })
+      return result.current
+    }
+    it('1 → 2 → 3 ends on storey 1, where it started – not on 2, which it only passed', () => {
+      const end = drag(anno('s', { symbol: 'VKF Feuer', floor: 1 }), [{ storey: 2 }, { storey: 3 }])
+      expect(end.objects[0].sheet).toMatchObject({ planId: 'gebaeude', anno: { floor: 1 } })
+      expect(end.board.gebaeude[0]).toMatchObject({ floor: 1, x: 0.7 })
+    })
+    it('a span 0–1 shifted to 1–2, then to 3–4, ends on 0–1', () => {
+      const end = drag(anno('s', { symbol: 'VKF Feuer', floor: 0, floorFrom: 0, floorTo: 1 }), [{ floorFrom: 1, floorTo: 2 }, { floorFrom: 3, floorTo: 4 }])
+      expect(end.objects[0].sheet).toMatchObject({ planId: 'gebaeude', anno: { floor: 0, floorFrom: 0, floorTo: 1 } })
+    })
   })
 
   it('writes through, survives rebake, and undoes the whole foreign edit once', () => {

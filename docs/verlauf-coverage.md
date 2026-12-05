@@ -38,7 +38,7 @@ device (`docs/ARCHITECTURE.md` · «The server observes»). Their rows carry der
 
 | Row | Id | `at` | When |
 |---|---|---|---|
-| «TLF vor Ort» | `vps-<n>-scene-gps-<device>` | the tracker's FIRST report inside 150 m (Traccar `deviceTime`) | the vehicle's first arrival only; later arrivals are trips, counted in `reportMeta.fahrzeuge[].gps.fahrten` and printed as «3 Fahrten», never rows. No row when the external geofence already wrote «TLF vor Ort 19:23» for it (first writer wins) |
+| «TLF vor Ort» | `vps-<n>-scene-gps-<device>` | the tracker's FIRST report inside 150 m (Traccar `deviceTime`) | the vehicle's first arrival only; later arrivals are trips, counted in `reportMeta.fahrzeuge[].gps.fahrten` and printed as «3 Fahrten», never rows. No row when the external geofence already wrote «TLF vor Ort 19:23 Uhr» for it (first writer wins) |
 | «TLF hat den Einsatzort verlassen» | `vps-<n>-away-gps-<device>` | the tracker's FIRST report beyond 300 m | the LAST departure only: written once the vehicle stayed away 20 min, or when observation ends — so it appears late but stands where it happened. A tracker the config cannot name writes no row where the external geofence is writing (it may name it differently) |
 | «Wind dreht: W → NO (286° → 66°) · Lüfter prüfen» | `wxd-<observed_at>` | the confirming reading | a turn ≥ 45° at ≥ 10 km/h, held over two readings on the same side, from one source + station; the devices show it once on the Meldeleiste for 30 min from the row's `writtenAt` (`WindShiftMeldung`, ✕ is remembered per device) |
 | «Automatische Beobachtung beendet (24 h ohne Eintrag) …» | `obs-end-<last activity>` | 24 h after the last human write | once per quiet spell of an OPEN, observed Einsatz; observation resumes at the next human write |
@@ -86,7 +86,7 @@ Atemschutz-Trupp on Auftrag «Sichern» writes «Trupp N (…): Sicherungstrupp 
 (`logSafetyEntry`) instead of the plain «Eintritt» – whether it came from the phone slot's
 «Einsetzen» or the card's «Im Einsatz». Derived from the Trupp, not from the button. The log row
 underneath is an ordinary `entry`, and ↶ takes it back like any Eintritt. The Abschluss's
-«Als «nicht eingesetzt» schliessen» writes the existing «Trupp … nicht eingesetzt» row, one per
+«#2 nicht eingesetzt – weiter» writes the existing «Trupp … nicht eingesetzt» row, one per
 Trupp still angemeldet. «Bestimmen» at the Sicherungstrupp head on an existing Trupp is an
 ordinary edit («Auftrag Sichern»). The Notfall banner's «Sicherungstrupp bestimmen» (2026-10-30)
 can also name a crew that is inside: its own row «Trupp N (…): als Sicherungstrupp bestimmt –
@@ -152,9 +152,15 @@ the same rows:
 - **«↻ wieder in 30 / 60 min»** on a done row appends a fresh Wiedervorlage («Erinnerung gesetzt
   für …», `useJournalWriters · reRaisePendenz`) that names the item it re-raises
   (`reminder.again`); while it is open the done row shows ✓ «↻ in 30 min gesetzt» instead of the
-  chips (05.11.2026, a double tap raised two). Its toast «Wiedervorlage in 30 min gesetzt ·
-  Rückgängig» appends **«Wiedervorlage zurückgenommen: …»** (`reminder.op: 'done'`, icon ↶) –
-  append-only, the created row stays.
+  chips (05.11.2026, a double tap raised two). Its toast «Erinnerung in 30 min gesetzt ·
+  Rückgängig» appends **«Erinnerung zurückgenommen: …»** (`reminder.op: 'done'` with
+  `withdrawn: true`, icon ↶) – append-only, the created row stays, and the withdrawn item leaves
+  every reading: not open, not «Erledigt» on the Tafel or the paper, its source's chips are back
+  (ENT.4, 17.11.2026).
+- **The Einsatzende closes no Pendenz** (ENT.4, 17.11.2026, owner): an item still open when the
+  Einsatz is closed stays «offen» in the Verlauf, on the Tafel (its tick works) and on the paper;
+  only a timed Erinnerung due before the close never comes due – no banner, no tone after a
+  Nachtrag reopen (`reminders · isDue` · closedAt).
 - The **Atemschutz alarm row** reads the same fold that plays the sound and writes nothing
   new – the alarm's Verlauf row is created once per cycle as before (see above).
 - **Swiping away (✕), take-over navigation, «Zum Trupp»** write nothing – view, not
@@ -164,7 +170,8 @@ the same rows:
   row is the server's (`sys…` id, icon `bell`, «System» in the Rapport): the arrival («Alarm
   aktualisiert: Adresse A → B, Meldung ergänzt «…»»), and the decision – «Alarm-Aktualisierung
   übernommen: Meldung (Adresse bleibt)», «… übernommen: Adresse (über Einsatzdaten)» when the
-  crew took everything through «Bearbeiten», «Alarm-Aktualisierung ausgeblendet», «Übernahme der
+  crew took everything through «Bearbeiten», «Alarm-Aktualisierung ausgeblendet», «Alarm-
+  Aktualisierung wieder eingeblendet» («Zeigen» in the Einsatz menu, 17.11.2026), «Übernahme der
   Alarm-Aktualisierung rückgängig gemacht». The fields a take writes are a `meta.change` with
   source `alarm_update` – which is how a take is told apart from a hand edit (source
   `einsatzdaten`, which since this change also covers the Alarmmeldung `text`).
@@ -193,9 +200,11 @@ is split per surface into `src/config/copy/de/<surface>.ts` since 2026-10-09):
 
 - **Creating writes:** ONE row shape for every drawn shape, «{name} gezeichnet» (`shapeDrawn`,
   since 31.08.), named by `lib/drawingEdit` · `drawingLogName` – «Fläche gezeichnet»,
-  «Absperrkreis gezeichnet», a line preset's own name or «Linie gezeichnet». On the Plan: «Fläche
-  auf Plan gezeichnet» / «Linie auf Plan gezeichnet» / «Absperrkreis auf Plan gezeichnet»
-  (`whiteboard.placeArea` / `placeLine` / `placeCircle`, written by `Whiteboard.tsx`) – **since 23.08. with
+  «Absperrkreis gezeichnet», a line preset's own name or «Linie gezeichnet». On the Plan the SAME
+  name plus where (ENT.8, 17.11.2026 – a Verlauf filtered for «Rettungsachse» found only the Karte
+  half): «Rettungsachse auf Plan gezeichnet», «Fläche auf Plan gezeichnet» (`whiteboard.drawnOnPlan`,
+  named by `drawingEdit · annoLogName`, written by `usePlanDraft`; a Wand keeps `placeWand`), and a
+  Form «Pfeil auf Plan platziert» (`shapeOnPlan`, the Karte's «Pfeil platziert», not «Symbol …») – **since 23.08. with
   annotation, point and floor**, so that the jump from the row selects the object instead of
   merely opening the building. Older rows stay without coordinates (append-only) and keep
   opening only the Plan, as before.
@@ -206,6 +215,10 @@ is split per surface into `src/config/copy/de/<surface>.ts` since 2026-10-09):
 - **Arranging does not write:** color, style, geometry, vertices are operator actions and
   land only in the audit stream (`draw.edit`) – that's the deliberate silence from the table
   above, and it applies to the Fläche just like to every other drawing.
+- **A Leitung's Person writes, on the Karte and the Plan alike** (16.11.2026): «Linie: Person:
+  Frei Nico» / «Leitung 2: Person auf Meier Anna geändert» / «… Person entfernt»
+  (`lib/drawingEdit · personChange`). It is the one line edit a sheet journals – who stood on a
+  hose without a Trupp is the record, not the arrangement. No Atemschutz row: nothing times it.
 - **A Leitung's Schlauch writes, its Wassertransport does not** (04.11.2026): «Schlauch: 110 mm»
   / «Schlauch auf 2× 75 geändert» (`lib/drawingEdit`) – what was laid. The relay assumptions
   (`Drawing.relay`: Wasser, Start, a pump moved or set by hand) are planning, tweaked tap by
@@ -335,15 +348,14 @@ Karte does). Review item 21b split the two acts (`src/lib/objectDone.ts`):
 - ⚠️ **The two acts never share a verb** (decided 2026-09-25). Every removal row – Karte and
   Plan, every object kind – says «entfernt», the word of its button «Entfernen»: `objectDeleted`
   «{name} entfernt», `drawingDeleted` «Zeichnung entfernt», `selectionDeleted` «{n} Objekte
-  entfernt», `groupDeleted` / `groupDeletedN` «Auswahl entfernt» / «{n} Objekte vom Plan
-  entfernt». «gelöscht» is left to the extinguished Feuer. Rows written before keep «… gelöscht»
+  entfernt», `groupDeletedN` «{n} Objekte vom Plan entfernt» (one object on the Plan writes the
+  Karte's `objectDeleted`). «gelöscht» is left to the extinguished Feuer. Rows written before keep «… gelöscht»
   – the journal is append-only, and the Rapport prints the row text as written.
 - **Audited app-wide after the second staging walk-through (2026-09-25).** Every other template
   that takes something off the picture says «entfernt» too: `atemschutz.logRemoved` «Trupp {name}
   entfernt» (the Trupp leaves the board; the Rapport already said «Von Tafel entfernt»),
-  `whiteboard.trailCleared` «{name}: Spur entfernt», `whiteboard.floorRemoved` «Geschoss
-  entfernt» (the ↶ label) plus the storey removal's own new row `floorRemovedLog` /
-  `floorRemovedLogMarks`; and the buttons and confirms before them («Spur entfernen», «Marker und
+  `whiteboard.trailCleared` «{name}: Spur entfernt», the storey removal's own row
+  `floorRemovedLog` / `floorRemovedLogMarks` (also its ↶ label); and the buttons and confirms before them («Spur entfernen», «Marker und
   Spur entfernen», «Geschoss entfernen», «… entfernt oder gekürzt»). Kept on «gelöscht»: records
   that are not on the picture – a Verlauf Eintrag, a Schicht, an Anwesenheits-Zeit, a Mittel
   line, a saved Ansicht, an Übung. `config/copy/removalWords.test.ts` pins the picture's set.
@@ -387,17 +399,15 @@ taken back. Two causes, both closed:
   «Symbol «Feuer» gesetzt» stood on paper next to a Kroki that showed no fire. The journal is
   append-only, so both rows print, in order.
 - **Every undo that RESTORES something writes its counter-row, whichever door it came through.**
-  A confirm-with-undo toast is the same act as the header's ↶ (`IncidentWorkspace ·
-  oneShotUndoToast`): it writes the same row the timeline would, then drops the timeline entry.
+  A one-shot's ↶ writes its own row (`IncidentWorkspace · rememberOneShot`'s `rows`); the
+  confirm-with-undo toasts that doubled it went with owner pick 28 (17.11.2026).
   - Gebäude storey removed: «Geschoss 3. OG entfernt» (with the markings it took, if any) →
-    «Geschoss 3. OG wiederhergestellt» from the toast or ↶ (`whiteboard.floorRestoredLog`), and
+    «Geschoss 3. OG wiederhergestellt» from ↶ (`whiteboard.floorRestoredLog`), and
     ↷ writes «entfernt» again.
-  - Storey added, Gebäude replaced: the toast writes the same «… rückgängig gemacht» the ↶
-    writes (it wrote nothing).
-  - A Trupp undocked from its host: the toast's re-dock writes «{name} bei «{host}»».
-  - An Anwesenheit row cleared: the toast writes «Anwesenheit wiederhergestellt: {name}».
-  Toasts that undo an act which wrote no row (a shift, a Rapport-Beilage, an attendance block)
-  still write none: there is nothing on the record for them to answer.
+  - Storey added, Gebäude replaced, a Trupp undocked, an Anwesenheit row cleared: the ↶ writes
+    its «… rückgängig gemacht» row.
+  An undo of an act which wrote no row (a shift, a Rapport-Beilage, an attendance block) still
+  writes none: there is nothing on the record for it to answer.
 - ⚠️ **The rule, stated once (final walk-through, 2026-09-26, D6): a counter-row exists only
   beside the row it counters.** Writing side: a one-shot whose act wrote no row takes its ↶ / ↷
   silently (`rememberOneShot(…, 'silent')`) – an Ansicht saved, renamed or deleted, the Gebäude
@@ -423,7 +433,8 @@ taken back. Two causes, both closed:
 
 ## What a Verlauf row can carry since 17.08.
 
-The row is no longer just text and a timestamp. Four properties have been added, and all four
+The row is no longer just text and a timestamp. Four properties have been added (the
+Zeitkorrektur and the Gerät on 25.11.2026), and all of them
 are **properties of an entry**, not row kinds of their own – which is why they fit existing
 incidents without a migration:
 
@@ -432,7 +443,9 @@ incidents without a migration:
 | **Pendenz** (open ring) | the row is not done; its own thread of **Meldungen** | at the top of the Verlauf, urgent first; on the Rapport as «Aufträge / Pendenzen» with «offen» |
 | **Fälligkeit** (reminder) | Wiedervorlage with **day** and time; a moment in the past is rejected | clock in the meta row; on the Rapport «fällig HH:MM» |
 | **Korrektur** | a typed row was rewritten; both wordings stay in the record and in the hash chain | «korrigiert HH:MM»; on the Rapport additionally «ursprünglich: ‹…›» |
+| **Zeitkorrektur** (25.11.2026, UX pick B2·6) | a typed row's event happened at another time; an `atEdit` patch, the written `at` stays in the record and the hash chain | the row sorts and prints at the corrected time; «Zeit korrigiert HH:MM · erfasst HH:MM» under it, on screen and on paper |
 | **Transcript sections** | the words of a voice memo, each with an offset into the recording | subtitle lines under the row, same on paper |
+| **Gerät** (25.11.2026, UX pick B3·47) | the name of the device that wrote the row («Tablet 2», `lib/deviceName`), stamped at append; self-declared, absent on older rows | «auf Tablet 2» under the row, beside its other footnotes (owner note on the sign-off, 25.11.2026) – only on the first row of a run, like the print: where the row shown above has another device or none, after search and filter (`lib/verlauf` · `deviceRunStarts`, morning round 26.11.2026); always in its detail line; on paper under the time, where it changes |
 
 ⚠️ **Only what a human typed is correctable** – composer entries, Meldungen,
 Nachdokumentation. **Never** what the app wrote about an action: «Trupp 2 eingerückt»
@@ -476,9 +489,13 @@ lands.
   (`src/lib/captureClient.ts`), which appends a row after the accepted workspace write –
   with «(QR)», because the legal document has to state that no signed-in person is behind it.
   Best effort: the state is already saved, and a poster is a phone at the station door – a
-  failed journal write must not make the tap fail, but it is logged loudly.
-- **Rapport details and partner organisations write a row** – one per save, naming
-  *which* fields changed (`changedReportMetaFields`, `src/lib/report.ts`).
+  failed journal write must not make the tap fail, but it is logged loudly. A save that changed
+  nothing (the tablet removed the person whose times the poster edits) writes no row (25.11.2026).
+- **Rapport details and partner organisations write the tablet's rows** – the scalar fields in
+  one row, each structured statement («Partnerorganisation Polizei ergänzt») in its own, each
+  with «(QR)» (`changedReportMetaLines`, `src/lib/report.ts`). Until 25.11.2026 the poster kept
+  its own copy of that rule, and it drifted: a Polizei tick wrote «Rapportangaben geändert (QR):
+  Partnerorganisationen».
 
 ⚠️ **Superseded 2026-08-28 (commit `99c4348`):** this section used to also list the Atemschutz
 safety values (contact interval, grace period, default Funkkanal) writing a row with old and

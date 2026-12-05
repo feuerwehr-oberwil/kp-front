@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
 import { ShareIncident } from './ShareIncident'
 import { appConfig } from '../../config/appConfig'
 import { createShareLink, fetchShareLink, revokeShareLink, type ShareLink } from '../../lib/viewLink'
@@ -10,10 +10,12 @@ import { createShareLink, fetchShareLink, revokeShareLink, type ShareLink } from
 // rather than what it looks like:
 //   1. Opening the surface never mints a link — only the button that says so does.
 //   2. Wherever the address is shown, the sentence saying what it hands over is shown WITH it —
-//      and it is the sentence of the door actually selected.
+//      and it is the sentence of the door actually selected. It stands above «Link erstellen»
+//      too, so it is read before the link exists (owner pick B2·55, 25.11.2026).
 //   3. Revoking asks first, and only revokes on a yes.
 //   4. Each door talks to its own link; switching never re-asks for one already fetched.
 //   5. A closed Einsatz is never offered the Atemschutz door: that link is dead (404).
+//   6. One «Ja» revokes – from every door, on either tab – and nothing is minted in its place.
 
 vi.mock('../../lib/viewLink', async (orig) => ({
   ...(await orig<typeof import('../../lib/viewLink')>()),
@@ -57,20 +59,40 @@ describe('«Einsatz · lesen»', () => {
     expect(screen.getByText(C.shareWarn)).toBeTruthy()
   })
 
+  it('says what the link hands over before it exists, above «Link erstellen»', async () => {
+    render(<ShareIncident incidentId="i1" />)
+    const create = await screen.findByText(C.shareCreate)
+    const warn = screen.getByText(C.shareWarn)
+    expect(warn.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   // One line, before and after (29.09.2026): the tab already says «lesen», so the lede carries the
-  // two facts it does not — no login, and it outlives the Abschluss. The long explanation (both
-  // audiences, both lifetimes) is in Hilfe · «Rapport & Abschluss».
+  // two facts it does not — no login, and it outlives the Abschluss. Before the link exists it also
+  // says «bis du den Link aufhebst» (B2·55, 25.11.2026): there is no «Link aufheben» button yet to
+  // say it. The long explanation (both audiences, both lifetimes) is in Hilfe · «Rapport & Abschluss».
   it('says in one line that it needs no login and outlives the Abschluss, with a link and without', async () => {
     render(<ShareIncident incidentId="i1" />)
     const before = await screen.findByText(C.shareLede)
     expect(before.textContent).toMatch(/Login/)
     expect(before.textContent).toMatch(/Abschluss/)
+    expect(before.textContent).toMatch(/aufhebst/)
 
     cleanup()
     vi.mocked(fetchShareLink).mockResolvedValue(on)
     render(<ShareIncident incidentId="i1" />)
     const after = await screen.findByText(C.shareLiveLede)
     expect(after.textContent).toMatch(/Abschluss/)
+  })
+
+  it('offers the full selected address when automatic copying fails', async () => {
+    vi.mocked(fetchShareLink).mockResolvedValue(on)
+    render(<ShareIncident incidentId="i1" />)
+    const url = (await screen.findByText(/\/l\/tok123$/)).textContent
+    fireEvent.click(screen.getByRole('button', { name: C.shareCopy }))
+    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: C.shareManualCopy })
+    expect(input.value).toBe(url)
+    expect(document.activeElement).toBe(input)
+    expect(input.selectionEnd! - input.selectionStart!).toBe(input.value.length)
   })
 
   it('asks before revoking, and keeps the link when the answer is no', async () => {
@@ -88,6 +110,85 @@ describe('«Einsatz · lesen»', () => {
     fireEvent.click(screen.getByText(C.shareRevoke))
     await waitFor(() => expect(screen.getByText(C.shareCreate)).toBeTruthy())
     expect(revokeShareLink).toHaveBeenCalledWith('i1', 'view')
+  })
+})
+
+// a CI budget: the first fetch waits a frame (afterPaint), and on a loaded CI runner the 1 s
+// findBy default ran out before the address showed (locally it takes ~20–60 ms)
+describe('clipboard feedback belongs to the latest press on the displayed link', { timeout: 10_000 }, () => {
+  const writeText = vi.fn<(url: string) => Promise<void>>()
+  beforeEach(() => {
+    writeText.mockReset()
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    vi.mocked(fetchShareLink).mockImplementation(async (_id, kind) => ({ enabled: true, token: kind }))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function open() {
+    render(<ShareIncident incidentId="i1" />)
+    await screen.findByText(/\/l\/view$/, undefined, { timeout: 5_000 })
+  }
+  const button = () => screen.getByRole('button', { name: C.shareCopy })
+  function holdNextWrite() {
+    let succeed!: () => void
+    let fail!: () => void
+    writeText.mockImplementationOnce(() => new Promise<void>((resolve, reject) => {
+      succeed = resolve
+      fail = () => reject(new Error('copy failed'))
+    }))
+    fireEvent.click(button())
+    return { succeed: () => act(async () => succeed()), fail: () => act(async () => fail()) }
+  }
+
+  it('keeps the new link selected after a late failure for the previous link', async () => {
+    await open()
+    const previous = holdNextWrite()
+    fireEvent.click(screen.getByText(C.shareKindAtem))
+    const current = holdNextWrite()
+    await current.fail()
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: C.shareManualCopy })
+    await previous.fail()
+    expect(document.activeElement).toBe(field)
+    expect(field.value).toMatch(/\/l\/atemschutz$/)
+    expect(field.selectionStart).toBe(0)
+    expect(field.selectionEnd).toBe(field.value.length)
+  })
+
+  it('retiring a link clears its success, including a write still in flight', async () => {
+    await open()
+    await holdNextWrite().succeed()
+    expect(button().title).toBe(C.shareCopied)
+    fireEvent.click(screen.getByText(C.shareKindAtem))
+    expect(button().title).toBe(C.shareCopy)
+    const previous = holdNextWrite()
+    fireEvent.click(screen.getByText(C.shareKindFull))
+    fireEvent.click(screen.getByText(C.shareKindAtem))
+    await previous.succeed()
+    expect(button().title).toBe(C.shareCopy)
+  })
+
+  it('keeps a repeated success visible for the full two seconds', async () => {
+    await open()
+    vi.useFakeTimers()
+    try {
+      await holdNextWrite().succeed()
+      act(() => { vi.advanceTimersByTime(1500) })
+      await holdNextWrite().succeed()
+      act(() => { vi.advanceTimersByTime(500) })
+      expect(button().title).toBe(C.shareCopied)
+      act(() => { vi.advanceTimersByTime(1500) })
+      expect(button().title).toBe(C.shareCopy)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('ignores an earlier failure after the latest copy of the same link succeeded', async () => {
+    await open()
+    const first = holdNextWrite()
+    const second = holdNextWrite()
+    await second.succeed()
+    await first.fail()
+    expect(button().title).toBe(C.shareCopied)
+    expect(screen.queryByRole('textbox', { name: C.shareManualCopy })).toBeNull()
   })
 })
 
@@ -111,16 +212,6 @@ describe('… und «Trupps · bedienen»', () => {
     await waitFor(() => expect(screen.getByText(C.shareAsWarn)).toBeTruthy())
     expect(createShareLink).toHaveBeenCalledWith('i1', 'atemschutz')
     expect(createShareLink).not.toHaveBeenCalledWith('i1', 'view')
-  })
-
-  it('revokes the Atemschutz link from its own side of the switch', async () => {
-    vi.mocked(fetchShareLink).mockResolvedValue(on)
-    confirmDialog.mockResolvedValue(true)
-    render(<ShareIncident incidentId="i1" initialKind="atemschutz" />)
-    await screen.findByText(/\/l\/tok123$/)
-
-    fireEvent.click(screen.getByText(C.shareRevoke))
-    await waitFor(() => expect(revokeShareLink).toHaveBeenCalledWith('i1', 'atemschutz'))
   })
 
   // Switching must be instant in BOTH directions — a «noch keiner» flash over a link that exists
@@ -276,5 +367,40 @@ describe('«Nur Atemschutz» aus dem QR — ein Tipp', () => {
     fireEvent.click(screen.getByText(C.shareRevoke))
     await waitFor(() => expect(screen.getByText(C.shareCreate)).toBeTruthy())
     expect(createShareLink).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Owner, 16.11.2026: «Link aufheben + the confirmation and nothing happened», a second round then
+// worked – and, asked which door: «check all of them and ensure that we always just need one
+// confirmation». It was the QR door: the link was ALREADY running when it opened the sheet, so the
+// sheet never minted, the one-tap mint stayed armed, and the revoke's «no link» answer fired it.
+// Every door × kind it offers, with the props that door passes (WorkspaceSheets, ReportPreflight):
+// a running link, «Link aufheben» once, «Ja» once → no link, and nothing minted in its place.
+describe('«Link aufheben» – one confirmation from every door', () => {
+  const doors = [
+    // `opens` = the tab the door lands on; the other one is reached by switching
+    { door: 'Einsatzkopf «Teilen»', opens: 'view', props: { initialKind: 'view' } },
+    { door: 'QR «Trupps teilen»', opens: 'atemschutz', props: { initialKind: 'atemschutz', autoCreate: true } },
+    { door: 'Rapport «Weitergeben»', opens: 'view', props: {} },
+  ] as const
+  const kinds = [
+    { kind: 'view', tab: C.shareKindFull, lede: C.shareLede },
+    { kind: 'atemschutz', tab: C.shareKindAtem, lede: C.shareAsLede },
+  ] as const
+
+  it.each(doors.flatMap((d) => kinds.map((k) => ({ ...d, ...k }))))('$door · $kind', async ({ props, opens, kind, tab, lede }) => {
+    vi.mocked(fetchShareLink).mockResolvedValue(on)
+    confirmDialog.mockResolvedValue(true)
+    render(<ShareIncident incidentId="i1" {...props} />)
+    await screen.findByText(C.shareRevoke)
+    if (opens !== kind) fireEvent.click(screen.getByText(tab))
+
+    fireEvent.click(await screen.findByText(C.shareRevoke))
+    await screen.findByText(C.shareCreate)
+    expect(screen.getByText(lede)).toBeTruthy()
+    expect(confirmDialog).toHaveBeenCalledTimes(1)
+    expect(revokeShareLink).toHaveBeenCalledTimes(1)
+    expect(revokeShareLink).toHaveBeenCalledWith('i1', kind)
+    expect(createShareLink).not.toHaveBeenCalled()
   })
 })

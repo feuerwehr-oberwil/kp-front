@@ -24,6 +24,10 @@ Imports lock and reload the singleton BEFORE planning and hold it through apply.
 stays read-only. A connector may already hold a cached config from before its download; that
 copy must never become the ancestor of an import that overwrites a newer admin save.
 
+The openpyxl work (``parse_workbook``, ``build_workbook``) runs on a worker thread: a large
+file would otherwise stall the event loop, and with it every other request – an incoming alarm
+included – for as long as the parse takes.
+
 ⚠️ There is no ``replace`` mode and there must never be one. See app/services/station_workbook.
 """
 
@@ -31,6 +35,7 @@ import hashlib
 import uuid
 from datetime import UTC, datetime
 
+import anyio
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,7 +45,7 @@ from ..auth.dependencies import CurrentAdmin, OptionalUser
 from ..config import settings
 from ..config_history import keep_previous
 from ..database import get_db
-from ..deployment_config import config_row
+from ..deployment_config import config_row, read_config
 from ..models import DeploymentConfig, Personnel, PersonnelExternalIdentity
 from ..schemas import load_stored_config
 from ..services.station_workbook import (
@@ -53,6 +58,7 @@ from ..services.station_workbook import (
     parse_workbook,
     plan_import,
 )
+from .config import refused_as_input
 
 router = APIRouter(prefix="/station-workbook", tags=["station-workbook"])
 
@@ -60,12 +66,20 @@ XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 
 
 async def _stored_config(db: AsyncSession, *, lock: bool = False) -> tuple[DeploymentConfig | None, dict]:
+    """The row and its RAW document, for the import's planner and its write.
+
+    ⚠️ Raw on purpose, not `deployment_config.read_config`: the plan merges the workbook INTO
+    this document and the SharePoint pull applies it unattended, so the shipped defaults of the
+    fallback would be written back as if the station had chosen them.
+    """
     row = (
         await config_row(db, lock=True)
         if lock
         else (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
     )
-    return row, dict((row.config_json if row else None) or {})
+    # as it lies – only a missing row or SQL NULL is «no document»; anything else (a list, an
+    # empty list) goes to the planner's read, which refuses what it cannot read
+    return row, row.config_json if row is not None and row.config_json is not None else {}
 
 
 async def _identity_pairs(db: AsyncSession) -> dict[uuid.UUID, tuple[str, str]]:
@@ -114,9 +128,17 @@ async def plan_workbook(db: AsyncSession, data: bytes, *, lock: bool = False) ->
     that will apply the result passes ``lock=True`` and keeps that transaction open through apply.
     """
     _row, raw = await _stored_config(db, lock=lock)
-    stored = load_stored_config(raw).model_dump(mode="json")
     try:
-        parsed = parse_workbook(data, known=known_keys(stored))
+        stored = load_stored_config(raw).model_dump(mode="json")
+    except Exception as exc:  # the stored document fails its read: refuse, never a 500
+        raise HTTPException(
+            status_code=400,
+            detail="Die gespeicherte Stations-Konfiguration lässt sich nicht lesen – "
+            "die Arbeitsmappe wird nicht übernommen. Bitte die Konfiguration unter Sicherung prüfen.",
+        ) from exc
+    known = known_keys(stored)
+    try:
+        parsed = await anyio.to_thread.run_sync(lambda: parse_workbook(data, known=known))
     except WorkbookFileError as exc:
         # ⚠️ openpyxl's own exception text is logged, never forwarded: it is a parser's words
         # about a zip member, and the operator gets a sentence they can act on instead.
@@ -128,7 +150,7 @@ async def plan_workbook(db: AsyncSession, data: bytes, *, lock: bool = False) ->
         list(people),
         await personnel_svc.load_roster_index(db),
         await _identity_pairs(db),
-        await personnel_svc.load_roster_name_order(db),
+        await personnel_svc.load_roster_name_order(db) or personnel_svc.DEFAULT_NAME_ORDER,
         digest=hashlib.sha256(data).hexdigest(),
     )
 
@@ -146,14 +168,12 @@ async def export_workbook(
     restores none of them. The backup is Sicherung's JSON export plus ``admin_config
     history/restore``, and the admin page says so in as many words.
     """
-    _row, raw = await _stored_config(db)
-    stored = load_stored_config(raw).model_dump(mode="json")
-    data = build_workbook(
-        stored,
-        list(await _people(db)),
-        await _identity_pairs(db),
-        await personnel_svc.load_roster_name_order(db),
-    )
+    config = await read_config(db)
+    stored = config.model_dump(mode="json")
+    people = await _people(db)
+    identities = await _identity_pairs(db)
+    order = config.roster.nameOrder
+    data = await anyio.to_thread.run_sync(lambda: build_workbook(stored, list(people), identities, order))
     name = f"stationsdaten-{datetime.now(UTC).date().isoformat()}.xlsx"
     return Response(
         content=data,
@@ -210,6 +230,8 @@ async def import_workbook(
             detail="Die Datei hat sich seit der Vorschau geändert. Bitte die Vorschau neu erstellen.",
         )
     plan = await plan_workbook(db, data, lock=True)
+    if plan.refused is not None:  # the merged document may not be stored: the autosave's 422
+        raise refused_as_input(plan.refused)
     if not plan.preview.ok:
         raise HTTPException(
             status_code=400,
@@ -251,7 +273,7 @@ async def apply_workbook(db: AsyncSession, plan: ImportPlan, *, actor_id: uuid.U
 
 
 async def _apply_roster(db: AsyncSession, plan: ImportPlan) -> None:
-    """Write the Mannschaft sheet.
+    """Write the Personal sheet.
 
     Same session as the config write above, so a failure in either takes both down: a station
     must never end up with a Dienstgrade list that no longer contains the ranks its people
@@ -263,7 +285,7 @@ async def _apply_roster(db: AsyncSession, plan: ImportPlan) -> None:
     roster, index = plan.roster, plan.roster_index
     if roster is None or index is None:
         return
-    rows = plan.mannschaft_rows
+    rows = plan.personal_rows
     people = {p.id: p for p in await _people(db)}
     made: dict[int, Personnel] = {}
     order = plan.name_order

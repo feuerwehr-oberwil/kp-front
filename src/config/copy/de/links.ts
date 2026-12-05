@@ -12,6 +12,13 @@ export const linksCopy = {
     // This is the only state that resolves itself.
     pendingTitle: 'Einsatz noch nicht verfügbar',
     pendingHint: 'Der Alarm ist eben erst eingetroffen. Wird automatisch nochmals versucht …',
+    // der Alarm wartet beim EL auf die Zuordnung, weil schon Einsätze laufen (Splitalarm-Sperre):
+    // das Handy wartet und zeigt die laufenden Einsätze; der erste ist der, auf den ein Nachalarm
+    // zusammengeführt wird (Owner, KP-Hunt 24.11.2026)
+    awaitingTitle: 'Warten auf die Zuordnung',
+    awaitingHint: 'Sobald die Einsatzleitung diesen Alarm einem Einsatz zuordnet, öffnet er sich hier von selbst.',
+    awaitingChoose: 'Laufende Einsätze – antippen, um einen schon jetzt anzusehen:',
+    awaitingOriginal: 'Erster Einsatz',
     notReadyTitle: 'Dieser Einsatz ist nicht abrufbar.',
     notReadyHint: 'Der Link gilt nur, solange der Einsatz läuft. Kam der Alarm eben erst, ist der Einsatz vielleicht noch nicht bereit – sonst bei der Einsatzleitung melden.',
     invalidTitle: 'Dieser Link gilt nicht mehr.',
@@ -58,7 +65,6 @@ export const linksCopy = {
     checkedLabel: 'Zuletzt geprüft',
     chooseTitle: 'Mehrere Einsätze laufen',
     chooseHint: 'Wähle, welchen Einsatz diese Anzeige zeigen soll.',
-    exerciseTag: 'Übung',
     notEnrolledTitle: 'Dieses Gerät ist nicht als Stations-Terminal eingerichtet.',
     notEnrolledHint: 'In der Verwaltung unter «Links & Zugänge» den Einrichtungs-Link erzeugen und auf diesem Gerät öffnen.',
     asInvalidTitle: 'Dieser Atemschutz-Code gilt nicht mehr.',
@@ -103,7 +109,7 @@ export const linksCopy = {
     paused: 'Standort pausiert',
     pausedHint: 'Das Handy übermittelt nichts, solange die App im Hintergrund oder das Display gesperrt ist. App wieder öffnen, dann läuft es weiter.',
     denied: 'Standort gesperrt',
-    deniedHint: 'Die Standortfreigabe ist für diese Seite blockiert. Das lässt sich nur in den Browser-Einstellungen wieder erlauben.',
+    deniedHint: 'Die Standortfreigabe ist blockiert. Wieder erlauben unter {path}.',
     taken: 'Name bereits vergeben',
     takenHint: 'Ein anderes Gerät teilt unter diesem Namen. Wähle deinen Namen neu oder bitte die Einsatzleitung, den alten Standort zu entfernen.',
     failing: 'Standort kommt nicht an',
@@ -122,6 +128,7 @@ export const linksCopy = {
     // Einstellungen: the name row under «Standort verwenden» — the value is the button
     settingsName: 'Name auf der Karte',
     settingsNameSub: 'So sieht dich der Kommandoposten – tippen zum Ändern',
+    pillWord: 'Standort',
   },
   // Anwesenheit list: live position next to the name. Deliberately neutral – far away is the
   // normal case (Wassertransport), not a warning.
@@ -131,17 +138,11 @@ export const linksCopy = {
     atScene: 'Am Einsatzort',
     tapHint: 'Auf der Karte zeigen',
   },
-  // Präsentationsmodus (docs/presentation.md): the «Präsentieren» card in «Einsatz teilen» and the
-  // pill bottom-centre. «Zeigen» is the switch that turns a tap into a fading pointer and a drag into a
+  // Präsentationsmodus (docs/presentation.md): the Einsatz card's «Präsentieren» act and the pill
+  // bottom-centre. «Zeigen» is the switch that turns a tap into a fading pointer and a drag into a
   // fading line.
   presentation: {
     title: 'Präsentieren',
-    lede: 'Wer diesen Link oder den Einsatz offen hat, folgt deinem Bildschirm. Alle können zeigen, nichts wird gespeichert.',
-    start: 'Starten',
-    runningMine: 'Du präsentierst gerade.',
-    runningOther: '{name} präsentiert gerade.',
-    takeOver: 'Übernehmen',
-    needsServer: 'Braucht Netz.',
     youPresent: 'Du präsentierst',
     followersNone: 'noch niemand folgt',
     followersOne: '1 folgt',
@@ -164,5 +165,6 @@ export const linksCopy = {
     startFailed: 'Präsentation nicht gestartet – erneut versuchen',
     endFailed: 'Präsentation nicht beendet – erneut versuchen',
     full: 'Präsentation voll – zu viele Teilnehmende über einen Link. Später nochmals «Folgen».',
+    leaveWord: 'Verlassen',
   },
 } as const

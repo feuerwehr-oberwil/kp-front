@@ -19,7 +19,8 @@ A pass (``scheduler._incident_archive_tick`` every 30 s on the scheduler leader)
 1. **Housekeeping** – rows of a destination that is off or gone pause (kept) and resume when it is
    on again; a ``failed`` row whose destination or credentials changed goes back to ``pending``.
 2. **Claim** – one due ``pending`` row, ``FOR UPDATE SKIP LOCKED`` and a lease, committed at once.
-3. **Upload** what ``remote_items`` does not hold yet, one file in memory at a time: the newest
+3. **Plan** against a closed, real Einsatz. A reopen leaves new captures for its next close.
+   **Upload** what ``remote_items`` does not hold yet, one file in memory at a time: the newest
    Rapport-PDF as the next version, the Sprachnotizen and Beilagen into the report folder, the
    photos into the photo folder. Progress is recorded per file, so a failure half way keeps it.
 4. **Finish** – by compare-and-swap on the lease: ``delivered``, or ``pending`` again when the
@@ -38,7 +39,7 @@ import mimetypes
 import os
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -50,9 +51,11 @@ from sqlalchemy.dialects.postgresql import insert
 from . import storage
 from .credentials import load as load_credentials
 from .database import async_session_maker
-from .models import DeploymentConfig, Incident, IncidentArchiveDelivery, IncidentArchiveReport, Media
+from .deployment_config import read_config
+from .models import Incident, IncidentArchiveDelivery, IncidentArchiveReport, Media
 from .object_visit_report import local_time
 from .object_visit_sharepoint import (
+    SEGMENT_MAX,
     GraphWriter,
     backoff,
     expand,
@@ -60,16 +63,17 @@ from .object_visit_sharepoint import (
     export_writer,
     fingerprint,
     join_path,
+    normalize_segment_text,
     sanitize_segment,
     short_error,
 )
-from .schemas import IncidentArchiveConfig, IncidentArchiveDestination, load_stored_config
 from .sharepoint_graph import GraphAuthError, GraphError
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from .report import ReportPayload
+    from .schemas import IncidentArchiveConfig, IncidentArchiveDestination
 
 logger = logging.getLogger("kpfront.incidentarchive")
 
@@ -133,13 +137,7 @@ class Plan:
 
 async def archive_config(db: AsyncSession) -> IncidentArchiveConfig:
     """The section of the stored config document. A broken document reads as «off»."""
-    row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
-    raw = row.config_json if (row and row.config_json) else {}
-    try:
-        return load_stored_config(raw).incidentArchive
-    except Exception:  # noqa: BLE001 – a bad stored row must not break a close
-        logger.warning("deployment config failed validation – Einsatz-Ablage read as off", exc_info=True)
-        return IncidentArchiveConfig()
+    return (await read_config(db)).incidentArchive
 
 
 def active(cfg: IncidentArchiveConfig) -> list[IncidentArchiveDestination]:
@@ -199,6 +197,9 @@ async def keep_report(db: AsyncSession, inc: Incident, data: ReportPayload, pdf:
     the callers run this in a savepoint and swallow what it raises."""
     if not active(await archive_config(db)):
         return
+    # Serialize with legacy print recovery and another compose: a newer PDF must be able to
+    # replace the recovered copy, never lose its insert to that copy in the best-effort wrapper.
+    await db.refresh(inc, with_for_update=True)
     sha = report_content_sha(data)
     row = await db.get(IncidentArchiveReport, inc.id)
     if row is not None and row.content_sha == sha:
@@ -364,12 +365,13 @@ async def claim(db: AsyncSession, enabled: set[str], now: datetime) -> Claim | N
 
 async def plan(db: AsyncSession, c: Claim) -> Plan | None:
     """What this Einsatz holds – names and storage keys, never bytes. None when it is gone.
-    An Übung (marked one after it was enqueued) owes nothing."""
-    inc = await db.get(Incident, c.incident_id)
+    A reopen or Übung conversion after enqueue owes nothing. Hold a shared lock while taking
+    the local snapshot; deliver releases it before the first network request."""
+    inc = await db.get(Incident, c.incident_id, with_for_update={"read": True})
     if inc is None:
         return None
     values = placeholders(inc)
-    if inc.is_exercise:
+    if not is_filed(inc):
         return Plan(values=values, report=None, documents=[], photos=[])
     media = (
         (await db.execute(select(Media).where(Media.incident_id == inc.id).order_by(Media.created_at, Media.id)))
@@ -396,19 +398,107 @@ async def plan(db: AsyncSession, c: Claim) -> Plan | None:
     )
 
 
+class AmbiguousArchiveFolderError(Exception):
+    """The original folder of an older delivery cannot be identified safely."""
+
+
+# A corrected alarm can change a folder's date or title. Recover the historical shape
+# from the visible characters, keeping the date, year and hexadecimal suffix widths.
+_DIGITS = "0123456789"
+_FIXED_FOLDER_TOKENS = {
+    "{year}": [_DIGITS] * 4,
+    "{date}": [_DIGITS] * 4 + ["."] + [_DIGITS] * 2 + ["."] + [_DIGITS] * 2,
+    "{short}": [_DIGITS + "abcdef"] * 4,
+}
+_FOLDER_TOKEN = re.compile(r"(\{\w+\})")
+
+
+def _legacy_level_matches(raw: str, part: str, *, allow_clipped: bool) -> bool:
+    if not _FOLDER_TOKEN.search(raw):
+        return sanitize_segment(raw) == part
+    if len(part) > SEGMENT_MAX:
+        return False
+
+    # After cutting at the cap, sanitize_segment removes trailing dots and spaces.
+    # Only those characters could have occupied the remaining places in a short key.
+    visible = list(part)
+    if allow_clipped:
+        visible += [" ."] * (SEGMENT_MAX - len(part))
+    # Each offset is one place where the template read so far could end in the stored name.
+    ends = {0}
+    for piece in _FOLDER_TOKEN.split(raw):
+        if piece in ("{stichwort}", "{kategorie}"):
+            # Both can expand to a dispatch category of any length, including a value
+            # that fills the rest of the segment and hides its identifying suffix.
+            if allow_clipped:
+                return True
+            ends = set(range(min(ends), len(visible) + 1))
+            continue
+        for allowed in _FIXED_FOLDER_TOKENS.get(piece, normalize_segment_text(piece)):
+            if allow_clipped and SEGMENT_MAX in ends:
+                return True  # a real rendering extends past the last visible character
+            advanced = {i + 1 for i in ends if i < len(visible) and any(c in allowed for c in visible[i])}
+            if allowed in (" ", "."):
+                # After substitution a literal can fall at a trimmed edge, or two spaces
+                # can become one when everything between them (e.g. «???») disappears.
+                advanced.update(
+                    i for i in ends if i == 0 or i == len(visible) or (allowed == " " and " " in visible[i - 1])
+                )
+            ends = advanced
+            if not ends:
+                return False
+    return len(part) in ends
+
+
+def _legacy_path_matches(pattern: str, path: str, *, allow_clipped: bool = False) -> bool:
+    levels, parts = pattern.split("/"), path.split("/")
+    return len(levels) == len(parts) and all(
+        _legacy_level_matches(raw, part, allow_clipped=allow_clipped) for raw, part in zip(levels, parts, strict=True)
+    )
+
+
+def bind_folder_patterns(items: dict[str, Any], dest: IncidentArchiveDestination, values: dict[str, str]) -> None:
+    """Bind a legacy key only when it has one possible pattern and that pattern has one key."""
+    bindings = items.setdefault("folderPatterns", {})
+    folders = items.get("folders", {})
+    patterns = {dest.photoFolder, dest.reportFolder}
+    unbound = set(folders) - set(bindings.values())
+    matches = {}
+    for pattern in patterns - bindings.keys():
+        current = "/".join(expand(pattern, values))
+        matches[pattern] = {key for key in unbound if key == current or _legacy_path_matches(pattern, key)}
+    # A rendered segment may have lost its literal suffix at the SharePoint length cap.
+    # Its visible text can even match a sibling pattern. In either case the operator must
+    # identify the original folder before the worker binds or creates a replacement.
+    for pattern, definite in matches.items():
+        for key in unbound - definite:
+            if _legacy_path_matches(pattern, key, allow_clipped=True):
+                raise AmbiguousArchiveFolderError(f"Bisheriger Ablageordner nicht eindeutig zuzuordnen: {key}")
+    resolved = {}
+    for pattern, keys in matches.items():
+        if not keys:
+            continue  # a new pattern, or no filing to this folder yet
+        if len(keys) != 1 or any(keys & others for other, others in matches.items() if other != pattern):
+            raise AmbiguousArchiveFolderError(
+                f"Mehrere mögliche Zuordnungen für den bisherigen Ablageordner: {pattern}"
+            )
+        resolved[pattern] = next(iter(keys))
+    bindings.update(resolved)
+
+
 async def folder_id(
     writer: GraphWriter, drive: str, pattern: str, values: dict[str, str], items: dict[str, Any]
 ) -> str:
     """The id of this Einsatz's folder for ``pattern``, creating it on first use.
 
-    The folder is chosen ONCE and remembered in ``remote_items["folders"]`` by its rendered path:
+    The first rendering of the pattern is kept, and its Graph folder id lives in ``remote_items["folders"]``:
     a later Nachtrag files into the same folder, even after a person moved it (it is addressed by
     id). A name another Einsatz already uses gets « (2)», « (3)» – two Einsätze never share a
     folder. The chosen path is remembered before the folder is created, so a lost response finds
     it again instead of making « (2)». The levels before the first placeholder must exist."""
     folders: dict[str, Any] = items.setdefault("folders", {})
     segments = expand(pattern, values)
-    key = "/".join(segments)
+    key = items.setdefault("folderPatterns", {}).setdefault(pattern, "/".join(segments))
     entry = folders.get(key)
     if isinstance(entry, dict) and entry.get("id"):
         found = await writer.item_by_id(drive, str(entry["id"]))
@@ -434,9 +524,42 @@ async def folder_id(
     return str(entry["id"])
 
 
-async def write_remote(writer: GraphWriter, dest: IncidentArchiveDestination, c: Claim, p: Plan) -> bool:
+class LeaseLostError(Exception):
+    """The claim's lease went to another pass before the Rapport PUT – stop, send nothing."""
+
+
+def next_report_version(items: dict[str, Any], sha: str) -> int:
+    """The version a Rapport of content ``sha`` is filed under (``reportTry`` / ``reportHigh`` in
+    ``remote_items``). A try whose answer was lost may have landed: its name is reused only for the
+    SAME content (then it is the same bytes again). Any other content takes one more than the
+    highest version ever tried – ⚠️ not ``len(reports) + 1``: after a lost response the next
+    Rapport took v2, the lost try was forgotten, and the Rapport after that counted two filed
+    reports and replaced v2 (hunt 24.11.2026, records-rapport F1)."""
+    tried = items.get("reportTry")
+    filed = {int(r.get("version") or 0): r.get("sha") for r in items.get("reports") or []}
+    if isinstance(tried, dict) and tried.get("sha") == sha and int(tried.get("version") or 0) > 0:
+        version = int(tried["version"])
+        # an older build could try a version already filed with other content: never again
+        if filed.get(version, sha) == sha:
+            return version
+    seen = [*filed]
+    if isinstance(tried, dict):
+        seen.append(int(tried.get("version") or 0))
+    seen.append(int(items.get("reportHigh") or 0))
+    return max(seen) + 1
+
+
+async def write_remote(
+    writer: GraphWriter,
+    dest: IncidentArchiveDestination,
+    c: Claim,
+    p: Plan,
+    reserve: Callable[[], Awaitable[None]] | None = None,
+) -> bool:
     """Step 3 of the module docstring. Mutates ``c.remote_items`` as it goes (the caller persists
-    it either way). Returns True when the file budget ran out and more is owed."""
+    it either way). ``reserve`` persists ``c.remote_items`` before the Rapport PUT, so a worker
+    that dies mid-request still knows the version it may have filed. Returns True when the file
+    budget ran out and more is owed."""
     items = c.remote_items
     filed: dict[str, Any] = items.setdefault("media", {})
     counters: dict[str, int] = items.setdefault("counters", {})
@@ -448,6 +571,7 @@ async def write_remote(writer: GraphWriter, dest: IncidentArchiveDestination, c:
     }
     if not owed_report and not owed["documents"] and not owed["photos"]:
         return False
+    bind_folder_patterns(items, dest, p.values)
     drive = await writer.resolve_drive(site_url=dest.siteUrl, drive_id=None, library=dest.library)
     budget = PASS_FILES
     if p.report is not None and owed_report:
@@ -458,13 +582,11 @@ async def write_remote(writer: GraphWriter, dest: IncidentArchiveDestination, c:
         except OSError as e:
             # replaced by a newer compose a moment ago – the next pass files that one
             raise GraphError("Rapport-PDF wurde eben ersetzt – nächster Versuch legt den neuen ab") from e
-        version = len(reports) + 1
-        # A try whose answer was lost may have landed: its name is reused only for the SAME
-        # content (then it is the same bytes again), never for a newer Rapport.
-        tried = items.get("reportTry")
-        if isinstance(tried, dict) and tried.get("sha") != sha and int(tried.get("version") or 0) >= version:
-            version = int(tried["version"]) + 1
+        version = next_report_version(items, sha)
         items["reportTry"] = {"sha": sha, "version": version}
+        items["reportHigh"] = max(int(items.get("reportHigh") or 0), version)
+        if reserve is not None:
+            await reserve()
         item = await writer.upload_into(drive, folder, report_name(version), data, "application/pdf")
         del data
         items.pop("reportTry", None)
@@ -505,7 +627,7 @@ async def write_remote(writer: GraphWriter, dest: IncidentArchiveDestination, c:
 
 def is_actionable(error: Exception) -> bool:
     """401/403/404, a refused token and a file missing from storage need a person."""
-    if isinstance(error, (GraphAuthError, MissingFileError)):
+    if isinstance(error, (GraphAuthError, MissingFileError, AmbiguousArchiveFolderError)):
         return True
     return isinstance(error, GraphError) and error.status == 404
 
@@ -568,10 +690,29 @@ async def deliver(
             p = await plan(db, c)
         if p is None:
             return "gone"  # the Einsatz was deleted; its row went with it (CASCADE)
+
+        async def reserve() -> None:
+            # under a live lease only, renewed for the PUT that follows: a pass whose lease is gone
+            # or about to go (another may claim it) must neither write its view back nor PUT
+            at = now()
+            async with factory() as db:
+                result = await db.execute(
+                    update(T)
+                    .where(T.id == c.id, T.lease_owner == c.lease, T.lease_until > at)
+                    .values(remote_items=dict(c.remote_items), lease_until=at + LEASE)
+                    .returning(T.id)
+                )
+                kept = result.one_or_none() is not None
+                await db.commit()
+            if not kept:
+                raise LeaseLostError
+
         async with httpx.AsyncClient(transport=transport, timeout=120.0) as client:
-            more = await write_remote(export_writer(client), dest, c, p)
+            more = await write_remote(export_writer(client), dest, c, p, reserve)
+    except LeaseLostError:
+        return "lost_lease"  # another pass owns the row now; it files what is owed
     except Exception as e:
-        if not isinstance(e, (GraphError, MissingFileError)):
+        if not isinstance(e, (GraphError, MissingFileError, AmbiguousArchiveFolderError)):
             logger.exception("Einsatz %s → %s: Ablage crashed", c.incident_id, c.destination)
         else:
             logger.warning("Einsatz %s → %s: %s", c.incident_id, c.destination, short_error(e))

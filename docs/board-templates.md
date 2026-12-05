@@ -121,9 +121,14 @@ The Erste Führung's Problemerfassung box, the page «Problemerfassung» and a `
 | Tab / Shift+Tab | Moves **across**: the next column, or the next box to the right (Front → Ordnung → Sanität → Spezialprobleme, staying on the same line). It wraps to the next row and then to the next section. Shift+Tab is the exact way back. |
 | Shift+Enter, Alt+Enter | A line break inside the cell — a Problemerfassung entry too, which prints with its breaks. On a touch screen a «Zeilenumbruch» key (↵, 44 px) sits in the focused cell. |
 | Alt+↑ / Alt+↓ (⌥ on a Mac) | Moves the entry the cell belongs to up / down — a problem line, a Massnahme, a Mittel or Verbindungen row, a row written under the Abspracherapport's fixed ones (those stay fixed). One ↶ step, with what was typed in the cell. |
-| Esc | Restores the stored value. A second Esc lets go of the field. |
+| Esc | Keeps what was typed and leaves the cell, like tapping away – the blur commits it, one ↶ step (owner, 17.11.2026: Esc never reverts; it used to restore the stored value). |
 
-- In a «Wann» (`time`) cell, `1124` is stored as `11:24`. Under a finger (`pointer: coarse`) a tap
+- A «Wann» (`time`) cell holds HH:MM or nothing – the rule of every typed time (`lib/typedTime`,
+  owner pick 26.11.2026). The colon appears as you type («2» «3» → «23:», «5» «3» → «23:53») on
+  the digit pad; hours need two digits. «24:00», «23:60» or a half-typed «23:5» shows «Zeit als
+  HH:MM, z. B. 23:53» under the cell and is never written: Enter and Tab stay in the cell, a tap
+  away leaves the typing standing unwritten. (Until then `1124`, `924` and `9.05` were read as
+  times by themselves.) Under a finger (`pointer: coarse`) a tap
   on a time cell opens THE time picker (`WheelPopover`: wheels, «Jetzt», «Leeren») instead of the
   soft keyboard, and its answer is one commit (20.10.2026, owner: «with keyboard / desktop type,
   otherwise wheel»); a mouse and a hardware keyboard keep typing.
@@ -205,6 +210,62 @@ written, and a tick on either side is the same tick.
   never dropped. The Verlauf rows it reads as before: a correction is one more Meldung there.
 - Every act's Verlauf row: [`verlauf-coverage.md`](verlauf-coverage.md).
 
+## Foto-Seiten (05.12.2026)
+
+A photo is a Tafel page: the escape plan in the stairwell, photographed and drawn on like the
+Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
+
+- **Adding.** «+ Seite» lists three photo items under the template pages: «Foto aufnehmen» (the
+  camera), «Foto aus der Mediathek» (the library, or a file on a desktop) and «Foto aus dem
+  Verlauf» (the Verlauf's UPLOADED pictures, as server thumbnails). Camera and library go the
+  quick photo's way: the picture becomes a ONE-photo Verlauf row first, uploaded by the media
+  queue, and the page names that row (`useJournalWriters · takeTafelPhoto`). The row is stamped
+  at the pick and leaves the composer alone: a Meldung opened while the picture is prepared keeps
+  its time and stays open. A board that locked meanwhile (replay, another tab) gets no page.
+  Pages are numbered like a repeatable page: «Foto», «Foto 2».
+- **The record.** A photo page is an ordinary `form` anno on `board['tafel']` whose snapshot has
+  ONE section `{ id: 'foto', type: 'photo', row, media? }` (template `kp-foto` v1). It names the
+  picture by its Verlauf row and, when known, its media id – never a URL. No new board kind, no
+  schema bump. The section type is parsed only in `lib/tafelPhoto`; the station template schema
+  cannot contain it.
+- **The ink** lives on a sheet of its own, `board['tafel:foto:<pageId>']`. Each live photo page
+  gets a synthetic plan document (`photoPlanDocs`: `photo`, `tafelPage`, no `imageUrl`), so
+  navigation, Verlauf rows, placed Trupps and the Präsentationsmodus find the sheet by id. Going
+  to a photo page in the strip opens its sheet; going to any other page opens the Tafel's.
+- **The picture** is only ever the server's rendition (`GET /api/media/{id}/page`, upright,
+  ≤ 2200 px), never the original and never a local camera file. While it is not on the server
+  the page says why: «Foto wird hochgeladen …», «Foto konnte nicht hochgeladen werden», «Foto
+  fehlt».
+- **Offline.** Editor and EL devices fetch every live page's rendition into the worker's
+  `tafel-pages` cache as soon as the page arrives (`useTafelPhotoCache`); readiness is what the
+  cache's `match` says, never a fetch's answer. The cache keeps 40: past that, only the newest 40
+  pages are warmed, so no round evicts a page the last one warmed. A page still missing is asked
+  again after a pause, on `online` and when the server answers again (`lib/connectivity`). A viewer's media is network-only: offline, a
+  picture it never fetched says «Foto nicht offline verfügbar» and loads again when the network
+  returns.
+- **On the board** a photo page has the full tool rail and Messen, but no Kartenverknüpfung, no
+  Objekt chip and no «Massstab merken?»: a photo's scale is this picture's alone. The tools wait
+  until the picture shows – again after each return to the page, and a tool armed by key too: ink
+  drawn on the placeholder sheet would land elsewhere on the photo. The strip (going to a page,
+  «+ Seite», «Seite entfernen») works meanwhile. An online load that fails is tried again three
+  times (the server may still be rendering it), and once more when the network or the server
+  comes back; a picture on screen stays when the network comes and goes. A photo page is never a template page: a station page with the same ids («kp-foto» /
+  «foto») is still offered and added as its own.
+- **Removing.** «Seite entfernen» stands at the end of the strip while a photo page is open (it
+  has no header). It is a tombstone like any page; the ink stays on its sheet, so ↶ brings the
+  page back with all of it. Adding a photo page – from any sheet, since the picture lands seconds
+  after the tap – and any page act from a photo sheet is ONE ↶ step on the Tafel's stack,
+  checkpointed from the live sheet (`usePlanTafelPages · tafelStep`). When ↶ / ↷ brings back a
+  photo page this device added or removed, the device lands on it. A removed page's Leitung is
+  no longer offered in a Trupp's quick-picks.
+- **Atemschutz.** «Platzieren» offers a photo page («Tafel · Foto 2») once its picture is on the
+  server – not while it uploads, failed or is missing.
+- **Paper.** «Drucken» on the Tafel leaves photo pages out (v1). The Rapport prints them – see
+  «The Rapport», below.
+- ⚠️ A build without photo pages keeps one like any page with a section it does not know
+  (`isUsableSection`): listed by its title, synced, never dropped. It keeps the ink sheet without
+  drawing it, so the ink never lands on that build's Skizze or Rapport.
+
 ## Printing a page
 
 «Drucken» in a page's header (next to the delete; also on a closed Einsatz) makes a PDF of that
@@ -247,6 +308,12 @@ Einsatz-Link session cannot print it (the pages carry names, like the Rapport).
 - **Header** labels (Einsatz, Adresse …) print in the report's language.
 - **The Skizze** prints as a blank-base plan page when it carries ink. That closes the old «the
   Tafel's ink never reaches paper» gap.
+- **Photo pages** print right after the Skizze, each a figure page («Tafel · Foto 2») with the
+  rendition and its sheet's ink (`planPages` entry `photo: { media }`; `photo: {}` while the
+  picture is not uploaded – the server prints «Seite «…» konnte nicht gedruckt werden.» in its
+  place). At most 20 print; the rest is one line (backend · `MAX_PHOTO_PAGES`). They are one
+  print-menu kind, «Fotos (n)», on by default (`tafelPicks · PHOTO_KIND`). An older build reads
+  them as an empty kind and leaves them out.
 - **Switch.** Each kind of page is its own entry in the print menu (owner, 09.11.2026, mock
   `nov09-fks-blaetter` B; `lib/tafelPicks`): «Erste Führung» first and «Rapport (Traktanden)»
   last, both always listed, any other kind («Konzept (2)») between them while it is on the

@@ -9,11 +9,13 @@
 //   · «In der Nähe» is distance and nothing else (`nearbyPlaces`): the panel lists it under its
 //     own heading with the sentence that it does not belong to the selected building.
 
-import type { LngLat } from '../../types'
+import type { LayerDef, LngLat } from '../../types'
 import { haversineM } from '../geo'
 import { ringContains } from '../footprintPick'
 import type { StationObject } from '../api/stationReference'
 import { coordOf } from './search'
+import { matchesQuery, type SearchQuery } from '../search'
+import { getDeploymentConfig } from '../deploymentConfig'
 
 /** An address label as its two lines: «Hauptstrasse 10, 4104 Oberwil», the geocoder's
  *  «Hauptstrasse 10 4104 Oberwil» and «Schloss # 6246 Altishofen» all → [street, place]. */
@@ -102,20 +104,53 @@ export function objectPicklistSub(o: { name: string; address: string | null; loc
   return [objectHeadSub(o), plansText].filter(Boolean).join(' · ')
 }
 
+/** THE order of an Objekt pick list (duck sweep LISTS.7, 17.11.2026) – the Einsatz form and
+ *  «Anderes Objekt» read the same catalogue the Karte search ranks, and each had its own order
+ *  (≤ 1 km then A–Z; the server's). While a query narrows the list, a NAME hit before an
+ *  address-only hit (the Karte's own rank says the same, lib/karte/search); then nearest first;
+ *  then A–Z. An object without a distance goes after every one with one. */
+export function sortObjects<T extends { name: string; distance_m?: number | null }>(list: readonly T[], q: SearchQuery | null): T[] {
+  const rank = (o: T) => (q && !matchesQuery(q, o.name) ? 1 : 0)
+  const dist = (o: T) => o.distance_m ?? Number.POSITIVE_INFINITY
+  return [...list].sort((a, b) => rank(a) - rank(b) || (dist(a) === dist(b) ? 0 : dist(a) - dist(b)) || a.name.localeCompare(b.name, 'de'))
+}
+
 /** The label as «street, place» — the shape the server's own addresses have. */
 export function normAddress(label: string | null | undefined): string {
   const [a, b] = splitAddress(label)
   return b ? `${a}, ${b}` : a
 }
 
+/** «9992 Ostdorf», «4104 Oberwil BL», «Oberwil (BL)», «Oberwil» → «oberwil»: the town, folded,
+ *  without postcode or canton. */
+export const townKey = (place: string | null | undefined): string =>
+  foldWords((place ?? '').replace(/\(\p{Lu}{2}\)|\s\p{Lu}{2}$|\b\d{4}\b/gu, '')).replace(/ /g, '')
+
 /**
- * The catalogue object whose address IS this address — exact street + number, never «close».
+ * The catalogue object whose address IS this address — exact street + number, never «close» —
+ * ⚠️ in the same town (hunt 24.11.2026, karte F4): two municipalities have a «Bahnhofstrasse 8»,
+ * and the street alone flew Ostdorf's search to Westdorf's object. An object's town is its
+ * `locality`, else the place in its own address, else the home town (`home`, the deployment's
+ * map.geocoder.defaultLocality); unknown when none says it. Only a KNOWN other town rules an
+ * object out – an unknown one may be this town (no home town configured). A search without a town
+ * matches only while the street names ONE town: two known towns at the same door are ambiguous,
+ * and nothing is better than the wrong one.
  * Two candidates → the one with plans, then by name.
  */
-export function objectAtAddress(objects: readonly StationObject[], address: string | null | undefined): StationObject | null {
+export function objectAtAddress(
+  objects: readonly StationObject[], address: string | null | undefined,
+  home: string | null | undefined = getDeploymentConfig().map?.geocoder?.defaultLocality,
+): StationObject | null {
   const key = streetKey(address)
   if (!key) return null
-  const hits = objects.filter((o) => streetKey(o.address) === key)
+  const town = townKey(splitAddress(address)[1])
+  const homeTown = townKey(home)
+  const objectTown = (o: StationObject) => townKey(o.locality?.trim() || splitAddress(o.address)[1]) || homeTown
+  const atDoor = objects.filter((o) => streetKey(o.address) === key)
+  const towns = new Set(atDoor.map(objectTown).filter(Boolean))
+  const hits = town
+    ? atDoor.filter((o) => !objectTown(o) || objectTown(o) === town)
+    : towns.size <= 1 ? atDoor : []
   hits.sort((a, b) => Number(b.plans.length > 0) - Number(a.plans.length > 0) || a.name.localeCompare(b.name, 'de'))
   return hits[0] ?? null
 }
@@ -124,7 +159,9 @@ export function objectAtAddress(objects: readonly StationObject[], address: stri
 export const NEARBY_RADIUS_M = 160
 export const NEARBY_MAX = 5
 
-export interface NamedPoint { id: string; label: string; coord: LngLat }
+/** `name`: what the feature calls itself (`name`, `nr` …), absent when it says nothing and
+ *  `label` fell back to its number in the file. */
+export interface NamedPoint { id: string; label: string; coord: LngLat; name?: string }
 
 /** One row of «In der Nähe»: a station object, or a hydrant with the compass direction it lies in
  *  from the place (`dir`, 0 = north … 7 = north-west — `compass8`). */
@@ -170,21 +207,47 @@ export function compass8(from: LngLat, to: LngLat): number {
   return Math.round(deg / 45) % 8
 }
 
+/** The deployment's hydrant layer: a point layer whose id, label or symbol says «hydrant». */
+export function isHydrantLayer(l: Pick<LayerDef, 'geojson' | 'vectorKind' | 'id' | 'label' | 'symbol'>): boolean {
+  return !!l.geojson && l.vectorKind === 'point' && /hydrant/i.test(`${l.id} ${l.label} ${l.symbol ?? ''}`)
+}
+
+/** A FREE line end counts as AT a hydrant this close to one (drawn there, not docked; an end
+ *  docked onto a layer hydrant is an attachment of its own – lib/layerPoints). */
+export const LINE_END_HYDRANT_M = 10
+
+/** The metres from `at` to the nearest of `hydrants` when it is within `maxM`, else null — the
+ *  line editor's «Enden» row (owner pick UX journeys, 25.11.2026 · B2·49: «✓ Hydrant 2 m»). */
+export function hydrantAt(hydrants: readonly NamedPoint[], at: LngLat, maxM = LINE_END_HYDRANT_M): number | null {
+  let best: number | null = null
+  for (const h of hydrants) {
+    const d = haversineM(at, h.coord)
+    if (d <= maxM && (best == null || d < best)) best = d
+  }
+  return best
+}
+
 /** Point features of a GeoJSON FeatureCollection as named points (a hydrant layer). The label is
- *  whatever the feature calls itself (`name`, `nr`, `id`, …), else its index. */
+ *  whatever the feature calls itself (`name`, `nr`, `id`, …), else its index. A MultiPoint is
+ *  one point per member (`<prefix><i>.<j>`), as the map draws it – an import takes it as a
+ *  point layer (api/reference · firstGeometryKind). */
 export function pointsFromGeoJson(fc: unknown, prefix = 'p'): NamedPoint[] {
   const feats = (fc as { features?: unknown[] } | null)?.features
   if (!Array.isArray(feats)) return []
   const out: NamedPoint[] = []
   feats.forEach((f, i) => {
     const g = (f as { geometry?: { type?: string; coordinates?: unknown } })?.geometry
-    if (g?.type !== 'Point' || !Array.isArray(g.coordinates)) return
-    const [lng, lat] = g.coordinates as number[]
-    if (typeof lng !== 'number' || typeof lat !== 'number') return
+    if (!Array.isArray(g?.coordinates) || (g.type !== 'Point' && g.type !== 'MultiPoint')) return
+    const members = (g.type === 'Point' ? [g.coordinates] : g.coordinates) as unknown[]
     const props = ((f as { properties?: Record<string, unknown> }).properties ?? {}) as Record<string, unknown>
     const raw = ['name', 'Name', 'nr', 'Nr', 'nummer', 'Nummer', 'bezeichnung', 'Bezeichnung', 'id', 'ID']
       .map((k) => props[k]).find((v) => typeof v === 'string' || typeof v === 'number')
-    out.push({ id: `${prefix}${i}`, label: raw != null ? String(raw) : String(i + 1), coord: [lng, lat] })
+    members.forEach((c, j) => {
+      const [lng, lat] = Array.isArray(c) ? c as unknown[] : []
+      if (typeof lng !== 'number' || typeof lat !== 'number') return
+      const id = g.type === 'Point' ? `${prefix}${i}` : `${prefix}${i}.${j}`
+      out.push({ id, label: raw != null ? String(raw) : String(i + 1), coord: [lng, lat], ...(raw != null ? { name: String(raw) } : {}) })
+    })
   })
   return out
 }

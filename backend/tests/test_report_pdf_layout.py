@@ -170,7 +170,37 @@ def test_the_kontaktperson_row_carries_the_phone_number():
     answered = _text(
         compose_report_pdf(ReportPayload.model_validate({**base, "meta": {"kontaktpersonNone": True}}), {})
     )
-    assert "Telefon" not in answered
+    # one Telefon fewer: the Verursacher row below keeps its own
+    assert answered.count("Telefon") == filled.count("Telefon") - 1
+
+
+def test_the_verursacher_row_reads_like_the_kontaktperson_row():
+    """The Verursacher (25.11.2026) is the Kontaktperson's twin: name and Telefon on one row, a
+    dash for «Entfällt», and its own write-in line when nobody filled it in."""
+    base = {
+        "incident": {"title": "Ölspur Hauptstrasse", "id": "i"},
+        "generatedAt": "25.11.2026 09:00",
+        "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+    }
+
+    def rows(meta: dict) -> dict[str, tuple[float, float]]:
+        return _details_rows(compose_report_pdf(ReportPayload.model_validate({**base, "meta": meta}), {}))
+
+    blank = rows({})
+    assert "Verursacher" in blank
+    assert blank["Verursacher"][1] < blank["Kontaktperson"][1]  # right under it
+
+    filled = _text(
+        compose_report_pdf(
+            ReportPayload.model_validate(
+                {**base, "meta": {"verursacher": "Max Muster", "verursacherTelefon": "076 555 11 22"}}
+            ),
+            {},
+        )
+    )
+    assert "Max Muster" in filled and "076 555 11 22" in filled
+    answered = _text(compose_report_pdf(ReportPayload.model_validate({**base, "meta": {"verursacherNone": True}}), {}))
+    assert answered.count("–") == 1
 
 
 def _details_rows(pdf: bytes) -> dict[str, tuple[float, float]]:
@@ -244,7 +274,15 @@ def test_a_kontaktperson_that_fits_leaves_the_box_exactly_as_it_was():
             f"«{label}» moved when a fitting Kontaktperson was printed"
         )
     # the box's rows still sit one uniform pitch apart, top row to bottom row
-    order = ["Kategorie", "Adresse / Objekt", "Ausgerückt", "Einsatzleiter", "Kontaktperson", "Rückmeldung ELZ"]
+    order = [
+        "Kategorie",
+        "Adresse / Objekt",
+        "Ausgerückt",
+        "Einsatzleiter",
+        "Kontaktperson",
+        "Verursacher",
+        "Rückmeldung ELZ",
+    ]
     pitches = [filled[a][1] - filled[b][1] for a, b in itertools.pairwise(order)]
     assert max(pitches) - min(pitches) < 0.5, f"the box lost its uniform pitch: {pitches}"
 
@@ -390,7 +428,10 @@ def test_the_pressure_log_shares_the_trupps_left_edge():
     name_x = next(
         tp.get_rect(i)[0] for i in range(tp.count_rects()) if "Schmid" in tp.get_text_bounded(*tp.get_rect(i))
     )
-    zeit_x = next(tp.get_rect(i)[0] for i in range(tp.count_rects()) if "Zeit" in tp.get_text_bounded(*tp.get_rect(i)))
+    # the column head is the bare word – «Zeit Alarmierung» (the head's field) must not match
+    zeit_x = next(
+        tp.get_rect(i)[0] for i in range(tp.count_rects()) if tp.get_text_bounded(*tp.get_rect(i)).strip() == "Zeit"
+    )
     assert abs(zeit_x - name_x) < 6, f"table at x={zeit_x} is not aligned with the name at x={name_x}"
 
 
@@ -432,7 +473,9 @@ def test_every_trupp_block_shares_one_tab_stop():
 
     # the two value columns, and both pressure logs that hang off them
     assert abs(left_of("Frei Nina") - left_of("Meier Anna")) < 1.5
-    zeit = [tp.get_rect(i)[0] for i in range(tp.count_rects()) if "Zeit" in tp.get_text_bounded(*tp.get_rect(i))]
+    zeit = [
+        tp.get_rect(i)[0] for i in range(tp.count_rects()) if tp.get_text_bounded(*tp.get_rect(i)).strip() == "Zeit"
+    ]
     assert len(zeit) == 2, f"expected one pressure log per Trupp, got {len(zeit)}"
     assert abs(zeit[0] - zeit[1]) < 1.5
 
@@ -813,6 +856,50 @@ def test_a_corrected_journal_row_prints_its_first_wording():
     assert text.count("korrigiert") == 1
 
 
+def test_a_journal_row_moved_to_its_real_time_says_when_it_was_written():
+    """Owner pick UX journeys B2·6: a late entry prints at the time it happened, and a muted
+    sub-line says when its time was corrected and when it was written — the record keeps both."""
+    payload = ReportPayload.model_validate(
+        {
+            "incident": {"title": "Zeit-Probe", "id": "z"},
+            "generatedAt": "25.11.2026 01:10",
+            "journal": [
+                {
+                    "timeLabel": "00:40",
+                    "area": "Manuell",
+                    "text": "Wasserversorgung sichergestellt",
+                    "timeCorrectedAt": "01:04",
+                    "timeWritten": "00:44",
+                },
+                {"timeLabel": "00:48", "area": "Manuell", "text": "Unverändert"},
+            ],
+        }
+    )
+    doc = pdfium.PdfDocument(io.BytesIO(compose_report_pdf(payload, {}, {})))
+    text = "\n".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+
+    assert "Zeit korrigiert 01:04 · erfasst 00:44" in text
+    assert text.count("Zeit korrigiert") == 1
+
+
+def test_the_device_that_wrote_a_row_prints_under_its_time():
+    """UX pick B3·47: «Tablet 2» under the time where the writing device changes."""
+    payload = ReportPayload.model_validate(
+        {
+            "incident": {"title": "Geräte-Probe", "id": "g"},
+            "generatedAt": "25.11.2026 15:00",
+            "journal": [
+                {"timeLabel": "14:40", "area": "Manuell", "text": "Erste Zeile", "device": "Tablet 2"},
+                {"timeLabel": "14:47", "area": "Manuell", "text": "Übergabe", "device": "KP-Laptop"},
+            ],
+        }
+    )
+    doc = pdfium.PdfDocument(io.BytesIO(compose_report_pdf(payload, {}, {})))
+    text = "\n".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
+    assert "Tablet 2" in text
+    assert "KP-Laptop" in text
+
+
 def test_pendenzen_section_is_absent_without_any():
     """An Einsatz that raised none must not print an empty table — the blank form costs paper."""
     payload = ReportPayload.model_validate(
@@ -1138,6 +1225,18 @@ def test_an_unsigned_rapport_prints_no_signature_line():
     assert "Am Bildschirm unterschrieben" not in page.get_textpage().get_text_range()
 
 
+def test_ort_datum_is_prefilled_with_the_place_and_only_the_einsatzleiter_gets_the_date():
+    """Signed by pen (25.11.2026, owner): both sign at the station. The EL signs the day it prints,
+    so his «Ort, Datum» is filled in whole; the Kommandant may sign days later, so his carries the
+    place and leaves the date to the pen."""
+    payload = _signature_payload([]).model_copy(update={"elPlaceDate": "Oberwil, 25.11.2026", "signPlace": "Oberwil"})
+    text = _signoff_page(compose_report_pdf(payload, {})).get_textpage().get_text_range()
+    lines = [ln for ln in text.splitlines() if "Ort, Datum" in ln]
+    assert len(lines) == 2
+    assert "Oberwil, 25.11.2026" in lines[0]
+    assert "Oberwil," in lines[1] and "25.11.2026" not in lines[1]
+
+
 def test_signature_strokes_are_bounded():
     """A payload can never make the composer draw an unbounded number of segments."""
     huge = {"w": 1000, "h": 300, "d": [[1, 2] * 5000] * 500 + [[1]]}
@@ -1214,3 +1313,69 @@ def test_the_journal_bereich_never_breaks_a_word():
     text = _all_text(pdf)
     assert "Einsatzjournal · 23.10.2026" in text
     assert "Sofortmassnahme" in text
+
+
+def _beilagen_payload(n: int) -> ReportPayload:
+    return ReportPayload.model_validate(
+        {
+            "incident": {"title": "Beilagen-Probe", "id": "p"},
+            "generatedAt": "05.12.2026 01:00",
+            "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+            "attachments": [{"url": f"/api/media/a{i}"} for i in range(n)],
+        }
+    )
+
+
+def _jpeg(w: int, h: int, orientation: int = 1) -> bytes:
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    b = io.BytesIO()
+    Image.new("RGB", (w, h), (30, 60, 200)).save(b, "JPEG", exif=exif)
+    return b.getvalue()
+
+
+def test_a_rapport_holds_one_decoded_photo_at_a_time():
+    """ReportLab decodes every placed picture to name it in the PDF and kept each raster until the
+    whole Rapport was built: six Beilagen of a 50 MP photo peaked at 2.2 GB. Python's own
+    allocations show it: six 2000 × 1500 photos held seven rasters; now at most two at a time (the
+    raster and ReportLab's hash input)."""
+    import tracemalloc
+
+    photo = _jpeg(2000, 1500)
+    raster = 2000 * 1500 * 3
+    payload = _beilagen_payload(6)
+    compose_report_pdf(payload, {})  # fonts and styles load once, outside the measurement
+    tracemalloc.start()
+    try:
+        compose_report_pdf(payload, {f"photo:/api/media/a{i}": photo for i in range(6)})
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 3 * raster, f"peak {peak / 2**20:.0f} MB for six photos of {raster / 2**20:.0f} MB each"
+
+
+def test_a_released_photo_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the memory fix: the PDF is byte-for-byte the one ReportLab's own Image
+    flowable gives – a JPEG, a JPEG turned by its EXIF tag, a WebP, and a logo PNG with alpha."""
+    from reportlab import rl_config
+    from reportlab.platypus import Image as RLImage
+
+    from app.report import styles
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    rgba = io.BytesIO()
+    Image.new("RGBA", (400, 120), (200, 20, 20, 128)).save(rgba, "PNG")
+    webp = io.BytesIO()
+    Image.new("RGB", (1200, 800), (20, 160, 60)).save(webp, "WEBP")
+    figs = {
+        "logo": rgba.getvalue(),
+        "photo:/api/media/a0": _jpeg(1200, 900),
+        "photo:/api/media/a1": _jpeg(1200, 900, orientation=6),
+        "photo:/api/media/a2": _jpeg(900, 1200),
+        "photo:/api/media/a3": webp.getvalue(),
+    }
+    ours = compose_report_pdf(_beilagen_payload(4), figs)
+    monkeypatch.setattr(
+        styles, "_Picture", lambda data, width, height: RLImage(io.BytesIO(data), width=width, height=height)
+    )
+    assert ours == compose_report_pdf(_beilagen_payload(4), figs)

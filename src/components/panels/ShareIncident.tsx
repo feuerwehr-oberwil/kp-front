@@ -1,13 +1,13 @@
 import { ShellLoader } from '../ShellLoader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
+import { afterPaint } from '../../lib/idle'
 import { Icon } from '../../lib/icons'
 import { cx } from '../../lib/cx'
 import { confirmDialog, toast } from '../../lib/ui'
 import { createShareLink, fetchShareLink, revokeShareLink, shareDoors, viewLinkUrl, type ShareLink, type ShareLinkKind } from '../../lib/viewLink'
 import { Segmented } from '../Segmented'
 import { Modal } from './_shared'
-import { PresentCard } from '../Presentation'
 
 // «Teilen» — every way this app hands an Einsatz to somebody, in one file.
 //
@@ -42,11 +42,16 @@ import { PresentCard } from '../Presentation'
 // the sentences differ, because what the link hands over is the ONE thing somebody has to have
 // read before sending it on.
 //
+// ⚠️ So the amber «what the link hands over» sentence stands ABOVE «Link erstellen» too, not only
+// under the live address: both walkers read «Namen der Anwesenden, Fotos …» only once the link
+// already existed (owner pick UX journeys, 25.11.2026 · B2·55). Once the link exists it stays
+// where it was, under the address. The one-link rule of 03.09. is untouched.
+//
 // The QR is what makes the handover work at all. The realistic handover in an Einsatz is
 // «Tablet hinhalten», not «Adresse kopieren» — and the code is drawn from the address as soon
 // as there is one. Lazily: `qrcode` otherwise ships only in the admin chunk, and there is no
 // reason for every field device to carry it. Its absence is never fatal — no QR still leaves
-// the address, which is the part that always works.
+// the address. Clipboard denial reveals the full URL selected for manual copy.
 
 /** ONE address, presented the one way this app presents an address to hand over: the QR that
  *  makes «Tablet hinhalten» work, the whole URL as the copy target, and the device's own Teilen
@@ -58,50 +63,74 @@ import { PresentCard } from '../Presentation'
  *  address, which is the part that always works. */
 function ShareLinkCode({ url, children }: { url: string; children?: React.ReactNode }) {
   const C = appConfig.copy.preflight
-  // keyed by the address it encodes, so a revoked-then-reminted link can never flash the old
-  // code — and so nothing has to be reset when the address goes away
-  const [qr, setQr] = useState<{ url: string; src: string } | null>(null)
-  const [copied, setCopied] = useState(false)
+  // The caller keys this component by URL. A new tab or token gets fresh QR and copy feedback.
+  const [qr, setQr] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<'copied' | 'manual' | null>(null)
+  const manualInput = useRef<HTMLInputElement>(null)
+  const latestCopy = useRef(0)
+  const resetTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => {
+    latestCopy.current++
+    window.clearTimeout(resetTimer.current)
+  }, [])
+  useEffect(() => {
+    if (feedback === 'manual') {
+      manualInput.current?.focus()
+      manualInput.current?.select()
+    }
+  }, [feedback])
 
   useEffect(() => {
     if (!url) return
     let alive = true
     void import('qrcode')
       .then(({ toDataURL }) => toDataURL(url, { width: 512, margin: 1 }))
-      .then((src) => { if (alive) setQr({ url, src }) })
+      .then((src) => { if (alive) setQr(src) })
       .catch(() => { /* no QR is not no link — the address below it still works */ })
     return () => { alive = false }
   }, [url])
 
   const copy = async () => {
+    const request = ++latestCopy.current
+    window.clearTimeout(resetTimer.current)
+    setFeedback(null)
     try {
       await navigator.clipboard.writeText(url)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch { /* clipboard blocked (http / permissions) — the address stays selectable */ }
+    } catch {
+      if (request === latestCopy.current) setFeedback('manual')
+      return
+    }
+    if (request !== latestCopy.current) return
+    setFeedback('copied')
+    resetTimer.current = window.setTimeout(() => setFeedback(null), 2000)
   }
 
+  const copied = feedback === 'copied'
   // The phone's own «Teilen» sheet, where the Threema/WhatsApp group actually is. Absent on
   // desktop browsers that have no share target, rather than offered and then doing nothing.
   const canSend = typeof navigator.share === 'function'
 
   return (
     <>
-      {qr?.url === url && (
+      {qr && (
         <div className="esh-qr">
           {/* decorative: the address right below it is the accessible copy of the same thing */}
-          <img src={qr.src} alt="" />
+          <img src={qr} alt="" />
           <span className="esh-qr-cap">{C.shareScan}</span>
         </div>
       )}
       <div className="esh-row">
         {/* the whole address is the copy target — a 12px «Kopieren» beside a URL is a miss
             waiting to happen with a glove on (same call as the Formular rows) */}
-        <button type="button" className={cx('esh-url', copied && 'copied')} onClick={() => void copy()}
+        {feedback === 'manual' ? (
+          <label className="ip-field esh-manual-url"><span>{C.shareManualCopy}</span>
+            <input className="ip-input" ref={manualInput} readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
+          </label>
+        ) : <button type="button" className={cx('esh-url', copied && 'copied')} onClick={() => void copy()}
           title={copied ? C.shareCopied : C.shareCopy} aria-label={C.shareCopy}>
           <code>{url}</code>
           <span className="esh-copy" aria-hidden><Icon id={copied ? 'check' : 'copy'} /></span>
-        </button>
+        </button>}
         {canSend && (
           <button type="button" className="ip-btn esh-send" onClick={() => { void navigator.share?.({ url }).catch(() => {}) }}>
             <Icon id="share-ios" />{C.shareSend}
@@ -214,13 +243,15 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
      pure render. `doorKeys` rather than `doors` as the dep — `shareDoors` builds a fresh array
      every render. */
   const doorKeys = doors.map((d) => d.kind).join(',')
-  useEffect(() => {
+  // …a frame after the mount (lib/idle · afterPaint): inside the Rapport this section is on its
+  // Beilagen tab, and the two GETs held up the phone's first picture of the Rapport.
+  useEffect(() => afterPaint(() => {
     for (const d of doors) {
       if (links[d.kind]) continue // already known — switching kinds must not re-ask
       load(d.kind)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `links` is the cache this reads, not a trigger
-  }, [incidentId, doorKeys])
+  }), [incidentId, doorKeys])
 
   // Empty until there IS a link — `viewLinkUrl` returns '' for a disabled one, and every
   // branch below keys off this rather than off a half-built URL.
@@ -228,27 +259,30 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
 
   const run = async (fn: () => Promise<ShareLink>, failure: string) => {
     setBusy(true)
-    try { setLink(kind, await fn()) } catch { toast(failure) } finally { setBusy(false) }
+    try { setLink(kind, await fn()) } catch { toast(failure, { icon: 'warn', tone: 'fail' }) } finally { setBusy(false) }
   }
 
   /* ONE TAP (18.09.2026). The QR beside the Atemschutz bell is pressed by somebody already
-     holding the other phone out — «Überwachung abgeben» IS the decision, and a sheet that then
+     holding the other phone out — «Trupps teilen» IS the decision, and a sheet that then
      asks «Link erstellen?» is the same question a second time (the reasoning that removed the
      chooser step in front of this sheet on 03.09.). So that door mints as soon as the fetch says
      there is none, and what opens is the QR.
      Three guards, all load-bearing: only the kind the door meant (switching tabs by hand is a
-     decision of its own and must not mint anything), only once per sheet (`minted`, so «Link
-     aufheben» leaves the sheet revoked instead of instantly re-minting), and only on a REAL
-     answer — `links[kind] === undefined` is «not asked yet» and `failed[kind]` is «the question
-     came back unanswered», neither of which says a link does not exist. */
-  const minted = useRef(false)
+     decision of its own and must not mint anything), only on a REAL answer — `links[kind] ===
+     undefined` is «not asked yet» and `failed[kind]` is «the question came back unanswered»,
+     neither of which says a link does not exist — and only on the FIRST real answer (`decided`).
+     ⚠️ That last one is spent by a link that was already running too, not only by a mint
+     (16.11.2026, owner: «Link aufheben + the confirmation and nothing happened»): with the link
+     live on open the sheet minted nothing, the guard stayed armed, and the revoke's own «no link»
+     answer fired it — a fresh QR in the old one's place, and only the second round stuck. */
+  const decided = useRef(false)
   useEffect(() => {
-    if (!autoCreate || minted.current || busy) return
+    if (!autoCreate || decided.current || busy) return
     if (kind !== initialKind) return
     const known = links[kind]
     if (known === undefined || failed[kind]) return
+    decided.current = true
     if (known.enabled && viewLinkUrl(known)) return
-    minted.current = true
     void run(() => createShareLink(incidentId, kind), C.shareCreateFailed)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `run`/`C` are re-made every render
   }, [autoCreate, incidentId, initialKind, kind, links, failed, busy])
@@ -312,7 +346,8 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
       <>
         {picker}
         <p className="esh-lede">{kc.lede}</p>
-        {kind === 'view' && <PresentCard />}
+        {/* read BEFORE the link exists (B2·55) — the button that mints it is right below */}
+        <p className="esh-warn"><Icon id="warn" />{kc.warn}</p>
       </>,
       <button type="button" className="ip-btn primary" disabled={busy}
         onClick={() => void run(() => createShareLink(incidentId, kind), C.shareCreateFailed)}>
@@ -324,7 +359,7 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
     <>
       {picker}
       <p className="esh-lede">{kc.liveLede}</p>
-      <ShareLinkCode url={url}>
+      <ShareLinkCode key={url} url={url}>
         <button type="button" className="ip-btn esh-revoke" disabled={busy}
           onClick={() => void confirmDialog({
             title: kc.revokeTitle,
@@ -336,12 +371,9 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
         </button>
       </ShareLinkCode>
       {/* Says what the link actually hands over. It is the one thing somebody has to have read
-          BEFORE sending it, so it stands under the address, not behind a tooltip. */}
+          BEFORE sending it, so it stands under the address, not behind a tooltip — and above
+          «Link erstellen» before there is an address (B2·55). */}
       <p className="esh-warn"><Icon id="warn" />{kc.warn}</p>
-      {/* «Präsentieren» (05.11.2026, mock 8B): under the read link, because whoever follows is
-          either on the Einsatz already or holds exactly this link. Absent outside the Einsatz
-          (the Rapport's inline «Weitergeben»: no PresentationContext there). */}
-      {kind === 'view' && <PresentCard />}
     </>,
     null,
   )

@@ -13,6 +13,7 @@ import * as deploymentConfig from '../lib/deploymentConfig'
 import { fillTemplate } from '../lib/format'
 import type { Trupp, TruppFields } from '../types'
 import { resetPopoverGuard } from '../lib/overlays/popoverGuard'
+import { answerZielPick, cancelZielPick, endZielPick, parkedTruppForm } from '../lib/zielPick'
 import { registerAtemschutzViewHooks, az, firstBtn, druckName, lastBtn, dz, iso, aktivTrupp, propsFor, mount, typeGuest, pressureRow, kanalRow } from './AtemschutzView.setup'
 
 vi.mock('../lib/useIsPhone', async (original) => ({ ...await original<typeof import('../lib/useIsPhone')>(), useIsPhone: vi.fn(() => false) }))
@@ -177,7 +178,7 @@ describe('«Entfernen» on a never-deployed Trupp offers «nicht eingesetzt» fi
     openRemove()
     const dialog = await screen.findByRole('alertdialog')
     fireEvent.click(within(dialog).getByRole('button', { name: az.actNotDeployed }))
-    await waitFor(() => expect(setTruppStatus).toHaveBeenCalledWith('tr1', 'raus', undefined, { undoToast: true }))
+    await waitFor(() => expect(setTruppStatus).toHaveBeenCalledWith('tr1', 'raus'))
     expect(deleteTrupp).not.toHaveBeenCalled()
   })
 
@@ -253,15 +254,16 @@ describe('the Ausrüstung of an Atemschutz-Trupp', () => {
     expect((editTrupp.mock.calls[0][1] as TruppFields).equipment).toEqual(['retthaube'])
   })
 
-  // the facts' last chips before the ⋯ (the Kennzeile's tags until 29.09.2026 — TruppCard · facts)
-  it('prints the Kürzel as the last fact chips — and nothing when nothing was ticked', () => {
-    const tagsOf = () => [...document.querySelectorAll(`.${s.facts} .${s.fact}`)].map((el) => el.textContent)
-      .filter((t) => (Object.values(az.equipmentShort) as string[]).includes(t ?? ''))
-    mount({ trupps: [{ ...aktivTrupp(), equipment: ['retthaube', 'wbk'] }] })
-    expect(tagsOf()).toEqual([az.equipmentShort.retthaube, az.equipmentShort.wbk])
+  // the facts' last chip (TruppCard · facts): ONE chip, the words the form used – never «RH» / «MW»
+  // (rare-user M11, owner pick B, 17.11.2026) – and nothing when nothing was ticked
+  it('prints the Ausrüstung as one worded chip – and nothing when nothing was ticked', () => {
+    const gearOf = () => [...document.querySelectorAll(`.${s.facts} .${s.fact}`)].map((el) => el.textContent)
+      .filter((t) => t?.includes(az.equipmentLabels.wbk))
+    mount({ trupps: [{ ...aktivTrupp(), equipment: ['multiwarn', 'retthaube', 'wbk'] }] })
+    expect(gearOf()).toEqual([`${az.equipmentLabels.retthaube} · ${az.equipmentLabels.wbk} · ${az.equipmentLabels.multiwarn}`])
     cleanup()
     mount()
-    expect(tagsOf()).toEqual([])
+    expect(gearOf()).toEqual([])
   })
 
   it('asks a work squad nothing — the field only exists under Atemschutz', async () => {
@@ -368,7 +370,9 @@ describe('the phone board (full app)', () => {
     }
   })
 
-  it('holds the arrangement for 2 s after a Kontakt, then lets the due Trupp rise again', () => {
+  /* The KP phone, 29.11.2026: Kontakt on the top row, and 2 s later the next row slid under the
+   * thumb – three taps in a row hit both Trupps in turn. The hold now runs 4 s from the LAST tap. */
+  it('holds the order under the thumb while the Kontakt taps keep coming, then lets the due Trupp rise', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       vi.mocked(useIsPhone).mockReturnValue(true)
@@ -376,17 +380,36 @@ describe('the phone board (full app)', () => {
       const props = propsFor({ trupps })
       const view = render(<AtemschutzView {...props} />)
       expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
-      // Kontakt on «Due Beat» freezes the order; the parent then hands back its fresh clock
-      fireEvent.click(within(screen.getByText('Due Beat').closest(`.${s.trow}`) as HTMLElement).getByRole('button', { name: az.actContact }))
-      expect(props.recordContact).toHaveBeenCalledWith('b')
-      const fresh = [trupps[0], { ...trupps[1], lastContactTime: iso(0) }]
-      view.rerender(<AtemschutzView {...props} trupps={fresh} />)
+      const tapTop = () => fireEvent.click(document.querySelector(`.${s.rowListIn} .${s.trowKontakt}`)!)
+      // Kontakt on «Due Beat» holds the order; the parent then hands back its fresh clock
+      tapTop()
+      expect(props.recordContact).toHaveBeenLastCalledWith('b')
+      view.rerender(<AtemschutzView {...props} trupps={[trupps[0], { ...trupps[1], lastContactTime: iso(0) }]} />)
+      // the next tap, 2.5 s on (the owner's cadence), still lands on the Trupp it was meant for
+      act(() => { vi.advanceTimersByTime(2500) })
       expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
-      act(() => { vi.advanceTimersByTime(2100) })
+      tapTop()
+      expect(props.recordContact).toHaveBeenLastCalledWith('b')
+      // …and that tap restarted the hold: 3.5 s after it the order still stands, at 4 s it lets go
+      act(() => { vi.advanceTimersByTime(3500) })
+      expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
+      act(() => { vi.advanceTimersByTime(600) })
       expect(rowNames().slice(0, 2)).toEqual(['Fresh Anna', 'Due Beat'])
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // a clock or another device can re-sort «Drin» at the very moment a thumb comes down on it
+  it('holds the order from the moment a finger touches the «Drin» list', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    const trupps = [inField('a', 'Fresh Anna', 1), inField('b', 'Due Beat', 4.5)]
+    const props = propsFor({ trupps })
+    const view = render(<AtemschutzView {...props} />)
+    fireEvent.pointerDown(document.querySelector(`.${s.rowListIn}`)!)
+    // the iPad confirms «Due Beat» while the thumb is down: the rows stay where they are
+    view.rerender(<AtemschutzView {...props} trupps={[trupps[0], { ...trupps[1], lastContactTime: iso(0) }]} />)
+    expect(rowNames().slice(0, 2)).toEqual(['Due Beat', 'Fresh Anna'])
   })
 
   it('sends the standing Sicherungstrupp in with one tap', () => {
@@ -427,5 +450,51 @@ describe('re-entry right after an Austritt asks which cylinder', () => {
     mount({ trupps: [justOut(25)] })
     fireEvent.click(screen.getByRole('button', { name: az.actReenter }))
     expect(screen.queryByRole('button', { name: new RegExp(az.bottleSame) })).toBeNull()
+  })
+})
+
+/* «Ziel auf der Karte wählen» (owner pick M5a A, 18.11.2026, lib/zielPick): the form steps away
+ * while its Ziel is picked on the Karte / Plan – the board unmounts – and comes back open with the
+ * symbol's name in the Ziel and everything else as it was typed. Text only (M5c). */
+describe('the Ziel picked on the Karte', () => {
+  afterEach(() => { endZielPick() })
+  const zielInput = () => screen.getByLabelText(az.zielLabel) as HTMLInputElement
+
+  it('«Karte» steps away, and the form comes back open with the symbol\'s name in the Ziel', () => {
+    const onPickZiel = vi.fn()
+    const props = propsFor({ zielPickOn: 'map', onPickZiel })
+    const view = render(<AtemschutzView {...props} />)
+    fireEvent.click(firstBtn(az.newTrupp))
+    typeGuest('Gast Gustav')
+    fireEvent.click(screen.getByRole('button', { name: az.zielPickMap }))
+    expect(onPickZiel).toHaveBeenCalledOnce()
+    // the workspace switches to the Karte: the Trupps surface unmounts…
+    view.unmount()
+    answerZielPick({ label: 'Vollbrand 2. OG', symbol: 'VKF Feuer' })
+    // …and comes back for the answer
+    render(<AtemschutzView {...props} />)
+    expect(zielInput().value).toBe('Vollbrand 2. OG')
+    expect(screen.getByText('Gast Gustav')).toBeTruthy()
+    // the board has it open again: the pick is over
+    expect(parkedTruppForm()).toBeNull()
+  })
+
+  it('«Abbrechen» on the surface brings the form back with its Ziel unchanged', () => {
+    const props = propsFor({ zielPickOn: 'plans', onPickZiel: vi.fn() })
+    const view = render(<AtemschutzView {...props} />)
+    fireEvent.click(firstBtn(az.newTrupp))
+    fireEvent.change(zielInput(), { target: { value: 'Keller' } })
+    // named after the surface it opens
+    fireEvent.click(screen.getByRole('button', { name: az.zielPickPlan }))
+    view.unmount()
+    cancelZielPick()
+    render(<AtemschutzView {...props} />)
+    expect(zielInput().value).toBe('Keller')
+  })
+
+  it('offers no «Karte» where there is no surface to pick on', () => {
+    mount()
+    fireEvent.click(firstBtn(az.newTrupp))
+    expect(screen.queryByRole('button', { name: az.zielPickMap })).toBeNull()
   })
 })

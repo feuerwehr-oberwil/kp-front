@@ -5,12 +5,14 @@ rule, the shared workspace save – is `app/incident_service`; the per-incident 
 (view-, Einsatz- and Atemschutz-Link) live next to their secrets in `api/incident_link`.
 """
 
+import json
 import logging
 import uuid
 from collections.abc import Sequence
 from copy import deepcopy
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import NamedTuple
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Response, status
@@ -20,7 +22,7 @@ from sqlalchemy.orm import defer
 
 from .. import alarm_update, audit, incident_archive, live_wait, storage
 from ..alarm_validation import validate_trupp
-from ..alarms import get_config_model, is_demo_deployment
+from ..alarms import is_demo_deployment
 from ..auth.dependencies import (
     CurrentAtemschutzWriter,
     CurrentEditor,
@@ -35,6 +37,7 @@ from ..auth.dependencies import (
 )
 from ..auth.viewer_scope import is_viewer, viewer_history, viewer_window_clause
 from ..database import execute_dml, get_db
+from ..deployment_config import read_config
 from ..geocode import geocode
 from ..incident_service import (
     INCIDENT_NOT_FOUND,
@@ -138,6 +141,22 @@ def operational_keys_changed(stored: dict, submitted: dict) -> list[str]:
     return sorted(k for k in keys if before.get(k) != after.get(k))
 
 
+def _paper_since(inc: Incident, since: datetime | None) -> bool:
+    """Was a Rapport made (a PDF, or a print the relay reported done – the client stamps
+    `reportMeta.reportMadeAt` in the workspace) after `since`, the close before this one? Read
+    BEFORE this request stamps its own close. Unreadable or absent → no."""
+    ws = inc.map_workspace_json if isinstance(inc.map_workspace_json, dict) else {}
+    meta = ws.get("reportMeta")
+    made = meta.get("reportMadeAt") if isinstance(meta, dict) else None
+    if not isinstance(made, str) or since is None:
+        return False
+    try:
+        at = datetime.fromisoformat(made.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return at.tzinfo is not None and at > since
+
+
 @router.get("", response_model=list[IncidentMeta])
 async def list_incidents(
     user: UserOrAdmin,
@@ -158,12 +177,32 @@ async def list_incidents(
     q = q.order_by(Incident.started_at.desc()).limit(limit).offset(skip)
     rows = list((await db.execute(q)).scalars())
     due = await _atemschutz_due(db, [i.id for i in rows if i.is_open])
-    if not due:
+    ended = await _report_ended(db, [i.id for i in rows if not i.is_open])
+    if not due and not ended:
         return rows
     return [
-        IncidentMeta.model_validate(i).model_copy(update={"atemschutz_due": due[i.id]}) if i.id in due else i
+        IncidentMeta.model_validate(i).model_copy(
+            update={
+                **({"atemschutz_due": due[i.id]} if i.id in due else {}),
+                **({"report_ended_at": ended[i.id]} if i.id in ended else {}),
+            }
+        )
+        if i.id in due or i.id in ended
+        else i
         for i in rows
     ]
+
+
+async def _report_ended(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """The Rapport's Einsatzende per CLOSED Einsatz (workspace `reportMeta.endedAt`) – the end the
+    Rapport and the PDF print. The list showed the LAST close, so a Nachtrag next morning made an
+    Einsatz «run all night» there (owner pick UX journeys B3·20, 25.11.2026). Only that one path
+    leaves Postgres, never the blob."""
+    if not ids:
+        return {}
+    ended = Incident.map_workspace_json["reportMeta"]["endedAt"].astext
+    found = (await db.execute(select(Incident.id, ended).where(Incident.id.in_(ids), ended.is_not(None)))).all()
+    return {inc_id: at for inc_id, at in found if at}
 
 
 async def _atemschutz_due(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, list[AtemschutzDue]]:
@@ -178,7 +217,7 @@ async def _atemschutz_due(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.U
     slices = (await db.execute(select(Incident.id, ws["trupps"], ws["settings"]).where(Incident.id.in_(ids)))).all()
     if not any(trupps for _, trupps, _ in slices):
         return {}
-    doctrine = (await get_config_model(db)).doctrine.model_dump()
+    doctrine = (await read_config(db)).doctrine.model_dump()
     now_ms = datetime.now(UTC).timestamp() * 1000
     out: dict[uuid.UUID, list[AtemschutzDue]] = {}
     for inc_id, trupps, settings in slices:
@@ -246,12 +285,21 @@ async def create_incident(body: IncidentCreate, user: CurrentEditor, db: AsyncSe
 
 @router.get("/{incident_id}", response_model=IncidentFull)
 async def get_incident(
-    incident_id: uuid.UUID, user: CurrentUser, db: AsyncSession = Depends(get_db)
+    incident_id: uuid.UUID,
+    user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+    workspace: bool = Query(default=True, description="false: without the workspace blob"),
 ) -> Incident | IncidentFull:
+    """The Einsatz. `?workspace=false` leaves the blob out (hunt 24.11.2026, performance F4): the
+    link boot only needs the metadata – WorkspaceSync reads the workspace itself right after, and
+    a responder's phone downloaded it twice before the Einsatz opened."""
     inc = await get_incident_or_404(db, incident_id)
+    update: dict[str, object] = {}
     if is_link_session(user):  # who opened it is an account UUID — not for a page off the station
-        return IncidentFull.model_validate(inc).model_copy(update={"created_by": None})
-    return inc
+        update["created_by"] = None
+    if not workspace:
+        update["map_workspace_json"] = None
+    return IncidentFull.model_validate(inc).model_copy(update=update) if update else inc
 
 
 async def _latch_editor_opened(db: AsyncSession, incident_id: uuid.UUID) -> None:
@@ -510,9 +558,10 @@ async def put_workspace_trupps(
 # Beilagen). Everything else — entities, drawings, board, building, planScale, trupps,
 # cameraViews, settings — is the tactical picture and stays with the editors. Same doctrine as
 # capture.py · CAPTURE_WORKSPACE_KEYS: widening this set is a deliberate decision with a doc
-# change attached (docs/API.md · roles).
-RECORD_WORKSPACE_KEYS = frozenset(
-    {"attendance", "shifts", "bands", "mittel", "checklists", "reportMeta", "attachments", "reportSignatures"}
+# change attached (docs/API.md · roles). The list lives in app/data/record_slice_keys.json, the
+# file the client's RECORD_SLICE_KEYS is tested against (src/lib/api/recordSliceKeys.test.ts).
+RECORD_WORKSPACE_KEYS: frozenset[str] = frozenset(
+    json.loads((Path(__file__).parent.parent / "data" / "record_slice_keys.json").read_text(encoding="utf-8"))["keys"]
 )
 
 #: The crew filing's markers on the record slice (RBAC audit S4, 22.10.2026) — mirrored by
@@ -608,8 +657,13 @@ EL_LIFECYCLE_FIELDS = frozenset({"is_archived", "report_done_at"})
 async def patch_incident(
     incident_id: uuid.UUID, body: IncidentPatch, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
 ) -> Incident:
-    inc = await get_incident_or_404(db, incident_id)
     data = body.model_dump(exclude_unset=True)
+    # Serialize the before/after decision with another close, reopen or pending alarm correction.
+    inc = await get_incident_or_404(db, incident_id, lock=True)
+    if data.get("is_archived") is True and inc.is_archived and inc.report_done_at and data.get("report_done_at"):
+        # A repeated combined close (lost response or two tablets) acknowledges the first stamp.
+        # A deliberate standalone Rapport correction retains its normal journal semantics.
+        del data["report_done_at"]
     # An ``el`` session corrects the Einsatzdaten and closes or reopens the Einsatz, nothing else
     # (the two sets above); every other field answers with the plain editor refusal, so probing
     # this route tells an el session no more than it tells a viewer.
@@ -635,6 +689,16 @@ async def patch_incident(
         )
         if lifecycle_change:
             raise HTTPException(status_code=403, detail="In der Demo kann der Einsatz nicht abgeschlossen werden.")
+    # «Wieder öffnen» on an Einsatz that was ALSO closed by its status (abgeschlossen) answered 200
+    # and wrote «wiedereröffnet», but the status kept it closed and read-only (hunt 24.11.2026,
+    # data-consistency F4). A reopen reopens: the status goes back to «in Arbeit» with it, and is
+    # recorded like any other status change below. The same for an Einsatz closed by its status
+    # ALONE (Sol review): «Wieder öffnen» sends is_archived=false, which changed nothing there.
+    reopen = (
+        data.get("is_archived") is False and "status" not in data and not lifecycle_open(inc.is_archived, inc.status)
+    )
+    if reopen and inc.status not in INCIDENT_ACTIVE_STATUSES:
+        data["status"] = "in_arbeit"
     status_before = inc.status
     archived_before = inc.is_archived
     exercise_before = inc.is_exercise
@@ -709,10 +773,16 @@ async def patch_incident(
             # each Rapport version was declared complete.
             # (a reopen clears report_done_at — see below — so an earlier close is what says
             # «again»: closed_at keeps the first Einsatzende across «Wieder öffnen»)
+            # ⚠️ «ersetzt frühere Version» only when a NEW paper exists (owner pick UX journeys
+            # B3·18, 25.11.2026): a walker re-closed over the PDF of before the Nachtrag, and this
+            # row claimed a version that was never made.
+            again = report_done_before is not None or inc.closed_at is not None
             text = (
                 "Rapport abgeschlossen"
-                if report_done_before is None and inc.closed_at is None
+                if not again
                 else "Rapport erneut abgeschlossen (ersetzt frühere Version)"
+                if _paper_since(inc, inc.last_closed_at or inc.closed_at or report_done_before)
+                else "Rapport erneut abgeschlossen"
             )
             await append_system_row(db, inc.id, icon="check", text=text)
     if "status" in data and data["status"] != status_before:
@@ -763,6 +833,12 @@ async def patch_incident(
             await append_system_row(
                 db, inc.id, icon="undo", text="Einsatz wiedereröffnet (Nachtrag)", lifecycle="reopened"
             )
+    elif reopen:
+        # a status-only close reopened: the same boundary row as the archive path, which the
+        # devices read to restart the Atemschutz clocks (lib/reopenClocks)
+        from .journal import append_system_row
+
+        await append_system_row(db, inc.id, icon="undo", text="Einsatz wiedereröffnet (Nachtrag)", lifecycle="reopened")
     # Self-reported crew positions live exactly as long as the Einsatz does — the promise
     # made on the phone when someone opted in. The link session that fed them is already
     # dead at this point (`_incident_still_open`), so the rows would only sit there going
@@ -790,7 +866,7 @@ async def patch_incident(
 
 
 # --- «Alarm aktualisiert» (app/alarm_update) -----------------------------------------------
-# The crew's three answers to a pending Divera update. The record writers, like the Einsatzdaten
+# The crew's three answers to a pending Divera update, and «Zeigen» after a hide. The record writers, like the Einsatzdaten
 # panel the update belongs to (EL_META_FIELDS). Each writes its own Verlauf row server-side, so
 # every device and the Rapport show the one decision. Online only: the row's buttons say so.
 
@@ -828,6 +904,19 @@ async def dismiss_alarm_update(
     """✕ on the row: hidden for every device of this Einsatz, not just the one that tapped."""
     inc = await _alarm_update_target(db, incident_id)
     if not await alarm_update.dismiss(db, inc, user.id):
+        raise HTTPException(status_code=409, detail=NO_ALARM_UPDATE)
+    await db.flush()
+    await db.refresh(inc)
+    return inc
+
+
+@router.post("/{incident_id}/alarm-update/show", response_model=IncidentFull)
+async def show_alarm_update(
+    incident_id: uuid.UUID, user: CurrentRecordWriter, db: AsyncSession = Depends(get_db)
+) -> Incident:
+    """«Zeigen» on the strip a ✕ left: the update pending again, for every device."""
+    inc = await _alarm_update_target(db, incident_id)
+    if not await alarm_update.show(db, inc, user.id):
         raise HTTPException(status_code=409, detail=NO_ALARM_UPDATE)
     await db.flush()
     await db.refresh(inc)
@@ -941,5 +1030,7 @@ async def delete_incident(
         # …and the list/marker thumbnail (api/media · _thumb_key). Same reasoning: delete is
         # idempotent for absent files, so queueing it for audio and snapshots costs nothing.
         storage.delete_after_commit(db, key + ".thumb.jpg")
+        # …and a photo's Tafel page rendition (api/media · page_key), by the same reasoning.
+        storage.delete_after_commit(db, key + ".page.jpg")
     await db.delete(inc)
     await db.flush()

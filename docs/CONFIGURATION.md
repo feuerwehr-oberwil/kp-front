@@ -20,6 +20,7 @@ config JSON: [§1](#1-deployment-config-the-json-the-deployment-owner-edits).
 - [0. The four layers (recap)](#0-the-four-layers-recap)
   - [0a. For developers – where a setting lives, station data, coordinates](#0a-for-developers--where-a-setting-lives-station-data-coordinates)
 - [1. Deployment config – the JSON document](#1-deployment-config-the-json-the-deployment-owner-edits)
+  - [Browser navigation](#browser-navigation)
   - [Where each section is edited](#where-each-section-is-edited)
   - [1a. `alarmKeywords` – the station's own alarm vocabulary](#1a-alarmkeywords--the-stations-own-alarm-vocabulary)
   - [1b. `report.hoursRounding` – Einsatzstunden on the printed rapport](#1b-reporthoursrounding--einsatzstunden-on-the-printed-rapport)
@@ -141,6 +142,22 @@ unchanged):
 One JSON document, stored as the single `deployment_config` row, returned by `GET /api/config`.
 **Every field is optional**; anything omitted falls back to the national default.
 
+### Browser navigation
+
+The admin panel groups its 21 pages into seven areas: Übersicht, Personal & Zugriff,
+Fahrzeuge & Material, Karte & Vorlagen, Station & Einsatz, Anbindungen, and System & Sicherung.
+Each page has a stable `/admin/<area>/<page>` URL (e.g. `/admin/personal/mannschaft`), so
+Back, Forward, refresh and new tabs keep the page. `/admin/<area>` opens the area's first page,
+`/admin/<page>` that page. Bare `/admin` resumes the device's last page (old page ids
+included), falling back to System & Wartung; an unknown path opens System & Wartung.
+
+One config provider stays mounted across page changes, so a draft survives navigation.
+Pending and successful autosaves show beside an editable page; failed saves, version
+conflicts and refused empty sections stay above every page until resolved. Personal and
+Mitglieder & Zugriff are searchable by name (accounts also by username); a search never hides
+a row with an open edit, a pending confirmation or a failed write. Personal opens with its
+list; name order, nightly sync and CSV import sit under «Einstellungen & Import».
+
 ### Where each section is edited
 
 **The browser is the primary path for nearly all of it.** The `admin_*` CLIs (§9) write the same
@@ -152,6 +169,7 @@ for this?"; the German names are the pages in the left-hand `/admin` nav.
 |---------|---------|-------|
 | `identity.*` (`appName`, `shortName`, `locale`, `accentColor`, `helpIntro`, `kommandant`) | ✅ | Station › **Station & Karte** |
 | `identity.assets` | ✅ | the branding uploads – **not** part of this document (see the ⚠️ below and §3a) |
+| `identity.clipsUrl` | ❌ | config-as-code only (`admin_config`); the Lern-Clips site the help sections and the menu row «Videoanleitungen» link to – unset = `https://lernen.kp-front.ch`, `"off"` = no clip links at all (`src/lib/lernen.ts`) |
 | `map.defaultView`, `map.geocoder.*` | ✅ | Station › **Station & Karte** |
 | `map.offlineRadiusM` | ✅ | Station › **Station & Karte** › «Offline-Umkreis (m)» – the box (half-width) every device caches around an Einsatz and crops the Leitungskataster to; 500–3000, unset = 1200 m. A device slider until 13.11.2026 |
 | `map.buildingRegister` | ❌ | config-as-code only (`admin_config`); unset = on in CH ([`building-card.md`](building-card.md)) |
@@ -277,9 +295,15 @@ both now have browser pages – §9e and §9f.
     },
     "helpIntro": "… ist die digitale Lage- und Einsatzführung der Feuerwehr Musterdorf …",
     "kommandant": "Maj Hans Muster",            // pre-fills the Kommandant signature line on the Einsatzrapport
-    "demoNote": null                            // demo deployments only: a note on the login screen
+    "demoNote": null,                           // demo deployments only: a note on the login screen
                                                 //    (e.g. the shared PIN), shown only while
                                                 //    identity.demoMode is true
+    "clipsUrl": null                            // the Lern-Clips site (narrated videos, German):
+                                                //    a line under each help section with a clip
+                                                //    and the menu row «Videoanleitungen» link to
+                                                //    it. null/unset = https://lernen.kp-front.ch,
+                                                //    "off" (or "") = no clip links anywhere, else
+                                                //    an http(s) URL (anything else → 422)
   },
 
   "map": {
@@ -432,6 +456,10 @@ both now have browser pages – §9e and §9f.
         "equipment": "wbk" }                        // ← one per live Trupp (any kind) carrying that Ausrüstung id
                                                     //   (doctrine.equipment / the shipped retthaube·wbk·multiwarn)
     ],
+    // ⚠️ ONE vehicle, ONE name (ENT.14, 17.11.2026): a vehicle is named from four lists – `fleet.vehicles`
+    // (Zeiten grid), these `sources`, the placed symbol's label and the Traccar device name. Until they
+    // are one list in code, keep a vehicle's source `id` = its `fleet.vehicles[].id` = the Traccar
+    // device name, and the same `label` («TLF» everywhere, never «TLF» here and «TLF 1» there).
     "sources": [                                  // where a Mittel was drawn from – optional per entry,
       { "id": "tlf",     "label": "TLF" },        // typically the vehicles + the depot. The picker
       { "id": "pio",     "label": "Pio" },        // offers exactly this list (no free-typed sources).
@@ -689,7 +717,10 @@ is rejected, because those alarms would silently file under «Diverse Einsätze�
 **Checking which vocabulary is running**, without opening the database:
 
 ```bash
-curl -s http://localhost:8001/api/config | jq .alarmVocabulary
+# with a session: the summary is not in the public answer (see «Who can read it back» below)
+curl -s -c kp.jar -X POST -H 'Content-Type: application/json' \
+  -d '{"secret":"<ADMIN_SECRET>"}' http://localhost:8001/api/admin/login
+curl -s -b kp.jar http://localhost:8001/api/config | jq .alarmVocabulary
 # { "source": "shipped", "schemaVersion": 1, "titleKeywords": 25,
 #   "highPriorityKeywords": 41, "fallbackCategory": "diverse_einsaetze" }
 ```
@@ -703,25 +734,51 @@ substring – the shipped file records where kp-rueck differs) and the German ca
 which are the app's, not the station's. And `alarmKeywords` is deployment data: unlike the
 shipped file it is never checksummed and never compared against kp-rueck.
 
-**Who can read it back.** `GET /api/config` is public – the login screen needs branding before
-anyone can log in – and `alarmKeywords` is withheld from anonymous callers. The
-words are not secret (the shipped vocabulary is on GitHub), but nothing in the frontend reads
-them: matching is entirely server-side, so publishing a station's wording pre-login would be
-surface for nothing. An **admin session gets the full block**, which is not a detail: the admin
-UI does a full-document `PUT`, so a section the admin never received is a section the next
-unrelated edit would silently delete.
+**Who can read it back.** `GET /api/config` answers every caller, but a caller **without a
+session gets a short, fixed list** (since 20.11.2026) – what the start cover and the login screen
+draw, and nothing else:
 
-Three more are withheld (RBAC audit, 22.10.2026), emptied rather than removed so the answer looks
-like a station that configured none: **`alarms.webhooks`, `sharepoint.sources` and
-`incidentArchive.destinations` reach an admin session only** – addresses the server talks to, and a webhook URL is often a capability (a
-`sig=`, a `?secret=`); no client but `/admin` reads them. **`objectVisits.destinations` reaches
-every PIN session** (the Objektbesuch's «Ablage» line reads it) but no anonymous caller and no
-link, like `report.links`.
+| Without a session | |
+|---|---|
+| `identity.appName`, `identity.shortName`, `identity.locale`, `identity.accentColor`, `identity.assets` | the branding |
+| `identity.demoMode`, `identity.demoNote` | the demo ribbon, the demo's automatic login and its note |
+| `integrations.microsoftLoginConfigured` | draws «Mit Microsoft anmelden» |
 
-What stays public either way is the `alarmVocabulary` **summary** – `source`
-(`shipped` | `deployment`), `schemaVersion` and counts, never the words – so "is my override
-live?" is answerable without a session. The CLI is unaffected: `admin_config` reads the
-database directly rather than through the API.
+That answer carries `"partial": true` and holds no other key – it is not the whole document
+with empty sections. The list is an allow-list in the code (`app/api/config.py` ·
+`PUBLIC_PARTS`), so **a section or field that is added later is withheld until somebody lists
+it**. Before, the route withheld a few named sections and served the rest: the fleet, the radio
+channels, the alarm groups and the Kommandant's name were public.
+
+The **Erfassungs-Poster** has no session either. It reads the parts its form and its
+Rapport-PDF need with the poster token, from `GET /api/capture/config` (`CAPTURE_PARTS`):
+`fleet.vehicles`, `alarms.groups`, `roster.ranks`, `mittel.catalogue`, `report.partnerOrgs`,
+`report.hoursRounding`, `report.attendanceMergeGapMin` and `identity.kommandant`.
+
+**A session of any kind** – PIN login, Einsatz-Link, Stations-Terminal, admin – gets the
+document, minus what that kind of session is refused. A signed-in device whose 8 h access cookie
+has run out still counts as its account, by its refresh cookie: this route never answers 401, so
+nothing renews the session before the app's first read of the day.
+
+- `alarmKeywords` reaches an **admin session only**. The words are not secret (the shipped
+  vocabulary is on GitHub), but nothing in the frontend reads them: matching is entirely
+  server-side. An admin gets the full block, which is not a detail: the admin UI does a
+  full-document `PUT`, so a section the admin never received is a section the next unrelated
+  edit would silently delete.
+- **`alarms.webhooks`, `sharepoint.sources` and `incidentArchive.destinations` reach an admin
+  session only** (RBAC audit, 22.10.2026) – addresses the server talks to, and a webhook URL is
+  often a capability (a `sig=`, a `?secret=`); no client but `/admin` reads them. They are
+  emptied rather than removed, so the answer looks like a station that configured none.
+- **`objectVisits.destinations` and `report.links` reach every PIN session** (the
+  Objektbesuch's «Ablage» line and the Rapport read them) but no link.
+
+Every session also gets the `alarmVocabulary` **summary** – `source` (`shipped` |
+`deployment`), `schemaVersion` and counts, never the words – so "is my override live?" is
+answerable without the admin secret. The CLI is unaffected: `admin_config` reads the database
+directly rather than through the API.
+
+A script that reads the config over HTTP must sign in first (`POST /api/admin/login`, or a PIN
+login), or it sees the public list only.
 
 ---
 
@@ -863,12 +920,11 @@ Use the narrow tokens (`{datum}`, `{stichwort}`, `{wehr}`) for third-party forms
 `{kurzbericht}`, `{ort}` and the two names for forms your own Gemeinde or Kanton hosts. A
 Google Form means Google. See [`PRIVACY.md`](../PRIVACY.md).
 
-**The links are withheld from anonymous callers.** `GET /api/config` is unauthenticated by
-design (the login screen needs the station's branding before anyone logs in), but `report.links`
-is served only to a **signed-in** session – a PIN user or an admin. A prefill URL is a
-capability: whoever holds it can submit to that form. An anonymous caller sees `links: []`,
-byte-identical to a station that has configured none, so the withholding does not announce
-itself either.
+**The links need a signed-in session.** `report.links` is served only to a PIN user or an
+admin – not to a caller without a session (who gets the short public list, §1a «Who can read it
+back») and not to an Einsatz-Link. A prefill URL is a capability: whoever holds it can submit to
+that form. A link session sees `links: []`, byte-identical to a station that has configured
+none, so the withholding does not announce itself either.
 
 The app reads the config at boot, *before* login, so the very first fetch on a fresh device
 comes back without them; the login re-reads it (`lib/auth` · `login`), and every later boot
@@ -968,7 +1024,12 @@ Two kinds, mirroring the existing `LayerDef`:
   "geojson": "/api/reference/geo:hydrant",  // same-origin reference-store URL; a browser
                                         //   upload appends `?v=<version>` (see below)
   "vectorKind": "point",                // "point" | "line"
-  "symbol": "SI Ueberflurhydrant",       // optional: render points as this FKS symbol
+  "symbol": "SI Ueberflurhydrant",       // optional: render points as this FKS symbol, in
+                                        //   `color`, on an outlined white plate (≈ 14 px
+                                        //   from z16, owner 30.11.2026); a
+                                        //   Linie end then snaps to a point like to a placed
+                                        //   symbol, named by the feature's `name`/`nr`/…
+                                        //   field (lib/layerPoints)
   "color": "#0f52b5",
   "nightColor": "#5b9bff",
   "attribution": "© Wasserversorgung Musterdorf",
@@ -1124,7 +1185,7 @@ levels:
 |-------|---------------------------|
 | `"safe"` | **the default.** Applies joins, renames and Dienstgrad changes. A member who has left Divera is **counted and left active** – a disappearance is as often a broken feed or a scope change as a resignation. The outstanding number is reported on System › Verbindungen, so the departures are visible rather than silently applied |
 | `"full"` | the same, and the stale members are **deactivated** (`is_active = false`). Never a deletion: every past Einsatz and Rapport keeps its names |
-| `"off"` | nothing unattended. «Mannschaft synchronisieren» in the admin UI still works exactly as before |
+| `"off"` | nothing unattended. «Mit Divera abgleichen» in the admin UI still works exactly as before |
 
 Two guarantees hold at every level. A run that fetched **no members at all** applies nothing and
 is recorded as a failure – against an empty consumer list every member of the station is stale,
@@ -1492,8 +1553,8 @@ Four rules, and none of them is optional reading:
    check), and `CARTO_API_KEY`. The CARTO key is the deliberate exception: CARTO requires it in
    every browser tile URL, so domain restrictions in CARTO – not secrecy – prevent use
    elsewhere. **Readable is not public**, though: `/api/config` serves it only to a caller that
-   already holds a session (PIN user, admin, or an incident link) and withholds it from
-   anonymous ones – see the row in the table below. `TRACCAR_EMAIL` is *not* readable – it is
+   already holds a session (PIN user, admin, or an incident link); it is not on the public list
+   (§1a «Who can read it back») – see the row in the table below. `TRACCAR_EMAIL` is *not* readable – it is
    half of a credential pair – and neither is `HEALTHCHECK_PING_URL`, whose one misuse is
    pinging it so the monitor believes a dead station is alive.
 3. **Rotating `SECRET_KEY` now costs more than the PINs.** It is the key the credentials are
@@ -1580,11 +1641,14 @@ and locks the field – see the rule above).
 > leaves lying in `.env`.
 >
 > If you add one yourself, note the second half of the trap: compose materialises a named
-> variable as an **empty string** when `.env` does not set it, and only some of these fields
-> tolerate that. `EXPOSE_API_DOCS`, `VISIT_STATS` and `TRACCAR_FAKE` have
-> an explicit blank-is-false coercion in `app/config.py`; `REQUIRE_PLAN_DIGEST`, `DEV_CREATE_ALL`
-> and every numeric setting do **not**, so a blank fallback for those crashes the boot with a
-> pydantic validation error. Give them a fallback that parses – which is what the file does.
+> variable as an **empty string** when `.env` does not set it (Railway and `docker run -e X=` do
+> the same). For the optional typed settings in this table an **empty value means the default**:
+> `TRUSTED_FORWARDED_HOPS`, `SEED_DATABASE`, `DEV_CREATE_ALL`, `MAX_UPLOAD_MB`,
+> `PLANS_PULL_INTERVAL_MINUTES`, `DEMO_RESET_SECONDS`, `REQUIRE_PLAN_DIGEST`, `TRACCAR_FAKE`,
+> `WEATHER_LAYER_ENABLED`, `VISIT_STATS` and `EXPOSE_API_DOCS` (`app/config.py` ·
+> `_blank_is_default`). A value that does not parse (`MAX_UPLOAD_MB=abc`) still stops the start
+> with a validation error that names the variable, and so does an empty value for any other
+> number or flag – add a new optional one to that list, or give it a fallback that parses.
 
 Weather (MeteoSwiss/Open-Meteo) and the swisstopo geocoder need **no** credentials – public
 endpoints, national, work everywhere *in Switzerland*. The same holds for the Karte's weather
@@ -2239,7 +2303,7 @@ are in [`API.md`](API.md#station-workbook--apistation-workbook).
 
 | Sheet | Writes |
 |---|---|
-| `Mannschaft` | the personnel rows (name, Grad, provider + external id, active) – **not** config |
+| `Personal` | the personnel rows (name, Grad, provider + external id, active) – **not** config. A file from before 17.11.2026 calls this tab `Mannschaft`; it is still read, and the preview warns that the tab is now `Personal` (`SHEET_ALIASES`) |
 | `Dienstgrade` | `roster.ranks` |
 | `Fahrzeuge` | `fleet.vehicles` |
 | `Mittel` | `mittel.catalogue` |
@@ -2262,7 +2326,7 @@ read: an absent sheet shows «nicht in der Datei – bleibt unverändert» inste
 
 #### ⚠️ "Absent" means two different things
 
-A **person** missing from a present `Mannschaft` sheet is **deactivated**, never deleted – closed
+A **person** missing from a present `Personal` sheet is **deactivated**, never deleted – closed
 incidents resolve their names through that row, so deleting one would rewrite history. An **id**
 missing from an id-keyed sheet (`Dienstgrade`, `Fahrzeuge`, `Mittel`, `Quellen`, and the composite
 keys behind `Mittel-Bestände`, `Partnerorganisationen`, `Symbolfelder`) is **removed** from the
@@ -2299,9 +2363,9 @@ deliberately exempt from the format rule, so an old non-slug `Kennung` is never 
 Every write that *does* change a **config section** keeps the document it replaced, filed under
 source `workbook`, so «Letzte Änderungen» undoes that half the same way it undoes a form edit (§9b).
 
-⚠️ **The Mannschaft is not in that safety net.** Personnel are rows in their own table, and
+⚠️ **The Personal sheet is not in that safety net.** Personnel are rows in their own table, and
 `keep_previous` runs only when a config section actually changed — so an import that touches *only*
-the `Mannschaft` sheet writes **no history row at all**, and «Letzte Änderungen» will not show it.
+the `Personal` sheet writes **no history row at all**, and «Letzte Änderungen» will not show it.
 Two things limit what that costs: a person missing from the sheet is **deactivated, not deleted**
 (past incidents, notes and media still reference them), so undoing it is a re-activation rather than
 a recovery; and the workbook is its own undo — the export you take before an import is the file that

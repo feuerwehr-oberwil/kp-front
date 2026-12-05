@@ -21,14 +21,42 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   moved legacy operational keys over once. IndexedDB holds incident workspaces, pending sync,
   media queue metadata, reference/checklist/object metadata, and readiness; localStorage holds
   only tiny device flags (update banners, install prompts, once-per-device hints) and migration
-  flags. UI copy/locale/defaults/storage keys live in `src/config/appConfig.ts`; the neutral
+  flags. UI copy/locale/defaults live in `src/config/appConfig.ts`; the neutral
   fallback incident is `src/data/demoIncident.ts`.
+- **A half-typed form is a draft, not a record** (`src/lib/draftKeep.ts`): kept in memory across
+  a surface switch or an outside tap, dropped on send, on «Abbrechen» and on an Einsatz switch.
+  Two of them also survive a reload (owner call C2, 17.11.2026 – iOS drops a backgrounded PWA):
+  the Verlauf composer's TEXT and the «Neuer Einsatz» wizard, mirrored to `sessionStorage` as
+  plain JSON – never a photo or a clip – and kept only when the reload lands back in the same
+  Einsatz. Every other form stays memory-only.
 - **A Leitung's pumps keep their terrain offline** (05.11.2026). The pumps a Leitung draws
   («Pumpen auf Karte», `lib/linePumps`) are planned on the swisstopo height profile of its path.
   The page shares one in-memory copy per path (`lib/profile · loadProfile`); across a reload the
   service worker's `height-profiles` cache answers the same URL offline (`vite.config` ·
   runtimeCaching: network first, 4 s timeout, 300 paths / 30 days). A path never fetched online
   has no profile and plans on flat ground, as the editor says («Ohne Höhenprofil gerechnet»).
+- **With a stored copy, the start waits 5 s for the server** (owner's rule, 27.11.2026 –
+  `lib/bootWait`). When the remembered Einsatz has a stored copy this session may read, the boot
+  waits `BOOT_STORED_WAIT_MS` for the Einsatz list; if the list is late (or comes from the
+  device's copy: silence too), it opens that copy at once (`WorkspaceSync` option `storedFirst`) and the launcher's line names its last sync
+  («Offline – gespeicherte Daten von 14:05 werden angezeigt.»). Nothing is cut off: the list and
+  the workspace request keep their 20 s bound. The late list reaches the watch (a newer alarm
+  Einsatz gets the «Neuer Einsatz» banner, never a switch). The open's own workspace request is
+  not applied: the server's state reaches the copy as after any reconnect – the live follow adopts
+  it for a clean copy, the push of a dirty one meets the 409 and three-way merges (one path, so no
+  late answer can race the poll or a save; `lib/bootWait.follow.test.ts`). A refusal within the wait is the boot's as before; after it, it is handled as during use (a 401
+  closes the cached reads and signs the device out). ⚠️ `storedFirst` serves only what open()'s
+  silence fallback would serve: a parked, unparkable, unread or denied slot waits for the server.
+  A first start, a launch into `/karte` or `/besuche`, a link session and the demo wait as
+  before. Every workspace request of the start is for the Einsatz on screen, so the editor
+  latch («KP-Tablet aktiv») lands on that one. `lib/bootWait.test.ts` drives the numbers.
+- **A failed switch keeps the active incident live.** The workspace, alarm and sync engine stay
+  mounted until the requested incident is ready. Two taps on the same incident share its load.
+  A superseded request for a different incident disposes its candidate, as does a session change.
+  Recovery updates reach the view when that incident opens. A late save response from an ended
+  session leaves the next operator's pending edits intact.
+  Undoing an alarm take leaves its workspace only after the server accepted the archive and only
+  if the operator is still on that incident.
 - **Saved means every operational queue is acknowledged.** Workspace, journal and client audit
   outboxes and the media upload queue contribute to the shared sync status. Preserve rejected
   entries for retry/export; a failed IndexedDB write must never claim local durability. Hydrate
@@ -36,6 +64,22 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   a miss: every hydrate that writes back reads through `idbRead` and never writes over a slot it
   could not read. Client audit events carry a stable `client_id` through retries; a beacon does
   not acknowledge delivery.
+- **An offline device says «Offline», with or without work to send** (03.12.2026). The engine's
+  status is `offline` only when a save fails. With nothing to send, the Einsatz pill's chip and
+  the card's pill show «Offline» from the network state (`useOnline`, `lib/connectivity`) instead
+  of «✓ Synchronisiert» – the other devices' work no longer arrives. Only the display changes
+  (`IncidentSwitcher · shown`): `data-sync`, the pending grace and every other engine status stay
+  the engine's. The Atemschutz-Link Tafel's own sync line follows the same rule
+  (`AtemschutzView · shownSync`): «Offline · 22:09».
+- **A sent Verlauf row stays on display until a pull holds it** (27.11.2026). The server answers
+  a POST with the rows it NEWLY took, so a retry after a lost answer (or the replay after a
+  restart inside the acknowledgement gap) is answered «nothing new» and the row leaves the
+  outbox without a pulled copy. The journal store keeps such a row in `sent` and shows it like
+  any other row: it counts as sent – not pending, not «nur auf diesem Gerät», never sent again –
+  and «Gespeichert» is unchanged. Each kept row stores `upTo`: the seq below the first row that
+  answer newly took, else the answer's `latest_seq`. It folds before every server row above
+  `upTo` (a later correction still wins). A pull that delivers it replaces it (the pulled copy
+  wins); a cursor past `upTo` without it drops it (the server holds none). `lib/syncAckGap.test.ts` pins the restart cases.
 - **A save that changed only the Trupps travels as the trupp slice** (18.10.2026). An editor's
   push whose blob differs from the server copy it is based on (`entry.base` at `baseRev`) in
   `trupps` and nothing else goes `PUT …/workspace/trupps`, the Atemschutz-Link's route, instead
@@ -100,6 +144,33 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   Only the engine whose state holds a save may send its id (never a save made around it, never a
   beacon). Guarded on the real stack by `e2e/live-follow.spec.ts`, with two real engines in
   `lib/liveFollow.twoDevice.test.ts`, and the rule in `backend/tests/test_long_poll.py`.
+- **A long poll that does not hold eases off** (27.11.2026). Both live-follow loops (workspace ·
+  Verlauf) ask with `wait=1`. A visible tab's answer «nothing new» that comes back faster than
+  `pollBackoff · QUICK_EMPTY_ANSWER_MS` (1 s) was not held – a proxy or backend that ignores
+  `wait`. The round then counts as unanswered and the loop eases off (2 → 15 s) instead of asking
+  every 250 ms (the Verlauf asked 119 times per 30 s). A held answer, or one that brings
+  something, keeps the loop hot. Guarded in `lib/useJournal.test.ts`.
+- **A pull is never saved back; an edit that renders with one is** (27.11.2026). Pushed back,
+  a pulled state would wake the other device, and two devices would save each other's pulls for
+  ever. The echo guard is content-matched (`useWorkspaceBlob · pulled`, `echoOfPull`): a pull
+  remembers every input exactly as it handed it in (a record it did not change keeps its live
+  identity), and the save skips the next build only when each input IS that (the Verlauf echo by
+  row ids). A tap, an async write (a plan binding, a seed) or a pick back to the old value that
+  React renders with the pull makes the build differ, and it is saved. It replaced «skip the next save», which such a tap spent on
+  itself: the tap showed on the screen, but was not saved. Guarded by the harness cases
+  «(f) a pull moves only what it changed» (`IncidentWorkspace.harness.writes.test.tsx`).
+- **A pull merges into a queued signature or Beilage; it does not write over it** (27.11.2026).
+  Both are appended through a functional setter after an await (the signature hash, the image
+  preparation), so the live poll's continuation can run between the append and its render. A
+  plain set queued behind it wiped the append: the Verlauf said «unterschrieben», the Rapport
+  showed no signature, and no later save carried it. Now `applyInitialState` hands these two
+  setters an updater that merges three-way by their `MERGE_POLICY` rows (ancestor = what the last
+  build held, mine = what React queued, theirs = the pull): both appends stand, a removal by
+  another device applies beside a local append. With nothing queued it hands back the incoming
+  list itself, so the echo guard sees a pull; a merged list differs and is saved – unless it came
+  out as the incoming list (the pull already held the append). Only these two slices: every other
+  slice is still a plain set. Guarded by «(f) a signature or a Beilage queued before a pull stays»
+  (`IncidentWorkspace.harness.writes.test.tsx`) and `lib/workspace.test.ts`.
 - **Sync supports task-scoped collaboration.** Multiple editors may work different domains in the
   same incident (e.g. Atemschutz + Lage drawing); this is not shared-cursor co-editing of the same
   object. Cross-domain concurrent edits must merge. Mergeable collections merge three-way **by
@@ -108,7 +179,12 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   `Saved` and give it a row in `MERGE_POLICY` (`mergeWorkspace.ts`) – the map is checked against
   `Saved` at compile time, so a field without a policy fails `tsc` instead of silently merging
   as «this device wins» (23.09.2026). (`Person`/roster is the exception – it carries
-  `updatedAt` because it's pulled from Divera, not merged.)
+  `updatedAt` because it's pulled from Divera, not merged.) Both ends of the blob name every
+  `Saved` key (`workspace · EverySavedKey`: the load gate and `buildPayload` fail `tsc` without
+  it). ⚠️ A new synced field, `EntityKind` or `DrawKind` (26.11.2026) also gets a row in
+  `src/lib/workspaceManifest.json` with the next version and bumps `WORKSPACE_SCHEMA_VERSION`
+  (25.11.2026): a build at the SAME version deletes a key it does not know, and the server
+  refuses only older builds. `workspaceManifest.test.ts` fails on a set that changed without a bump.
 - ⚠️ **An object kind a build does not understand is a passenger, never dropped** (review of
   #338, 10.10.2026). An older build that opened a Tafel with pages on it filtered the unknown
   `form` objects out at the load gate and its next full save deleted every page. So: (1) the
@@ -161,7 +237,7 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   what wrote a row reads the tag (`isPlayerRowId`), never a parsed timestamp. Deliberately
   DERIVED ids (`ght-<markerId>`, `vp-…`, `azal-`/`azcl-`) stay deterministic — two devices
   must mint the same one ([Observed facts get derived ids](#observed-facts-get-derived-ids)).
-  Offline-friendly, no DB roundtrip; don't reach for `crypto.randomUUID()`.
+  Offline-friendly, no DB roundtrip; `crypto.randomUUID()` is a lint error.
 - **Incident records are append-only where it matters.** Verlauf is the human operational journal
   plus selected meaningful system events; audit/events record committed domain actions. Don't add
   mutate/delete shortcuts for production records; lifecycle changes (reminders, media transcripts,
@@ -175,6 +251,51 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   (vehicle presence, weather, Divera alarms) is recorded once by the scheduler
   ([`ARCHITECTURE.md`](ARCHITECTURE.md#the-server-observes-devices-never-write-observations)).
   What the devices still observe gets a derived id (below).
+
+## Two tabs
+
+Two tabs of one browser on one Einsatz share its cache slot. Only the tab that holds the Einsatz's
+edit lock (`lib/tabLock`, Web Locks) writes for it; the other one reads and shows, read-only. The
+lock's answers reach the writers through `TabLockAnswers`, one per tab:
+
+1. **A tab that does not hold the lock writes nothing** for that Einsatz: no cache write, no PUT, no
+   beacon, no media upload and no receipt retired (`WorkspaceSync · followed`, `useMediaQueue`).
+   Only a confirmed answer stops a writer, and nothing ever waits for one: until the lock has
+   answered, a tab writes exactly as before. «Confirmed» means the browser names the holder: after
+   a try that was not granted the tab asks `navigator.locks.query()`, and only a holder whose
+   `clientId` is another document's publishes «another tab holds it». This document holds it
+   itself (a lock restarted while its old request is still being released), nobody holds it any
+   more, or the browser cannot say (no `query`, no `clientId`, an error) – nothing is published. A tab opening behind the holder is stopped in time
+   because its first cache write is debounced (`CACHE_DEBOUNCE_MS`) and the try-acquire answers
+   in milliseconds once the Einsatz is on screen.
+2. **A tab that takes over starts from the cache as the holder left it.** The engine that followed
+   is never written from again; the App opens the Einsatz afresh (`IncidentSelection.open` with a
+   `lockLost` engine – the normal open: slot, then server), and the view stays read-only until it
+   is in place, and then sends a draft the holder left unsent without waiting for an edit
+   (`WorkspaceSync.pushOwed`: the fresh open was made holding the lock, `tabLock · heldAtOpen`). A tab
+   that opened behind the holder and did not take over never sends that copy. An open of another
+   Einsatz already in flight goes first; «Hier bearbeiten» asks again.
+3. **A tab that loses the lock stops at once**: its waiting cache write, its push and its retry
+   are dropped, not flushed – the new holder reads the slot. A media flush starts no further upload.
+   A held lock that the browser takes back is a loss only when the next try says another tab holds
+   it: WebKit also releases the lock of a lone document it suspends (back-forward cache, an iOS
+   app in the background), and then the try is granted and the tab goes on with the same engine.
+
+Without Web Locks, a lock request that rejects, a lock that has not answered yet, or a browser that
+cannot name the holder: a tab writes as if it held the lock. With one tab nothing here changes anything, not even a timing.
+
+The accepted limits (owner, 27.11.2026), none of which one tab can meet: an edit still inside the
+cache debounce (`CACHE_DEBOUNCE_MS`) when the lock is taken away is lost; a cache write or a PUT
+already on its way at that moment can land after the new holder read the slot; a save in flight
+during a handover can bring one deleted thing back once. The opening writes that park or re-home
+another account's cache entry (`loadReadableEntry`, `parkForRole`) run before the lock is asked and
+are not gated, and so do the writes of a tab whose lock has not answered yet: a tab that opens
+behind the holder and writes before its lock answered (the first cache write fires 300 ms after the
+server answered the open, and the lock is asked only once the Einsatz is on screen – a slow first
+render or the previous Einsatz's last PUT can take longer; a closed Einsatz's mount flush of a
+stale draft goes at once), a page-hide, or an open cancelled before it became the active Einsatz.
+The tab that lost the lock stops only once the browser has answered its `query()`, so it writes a
+little longer when that is slow. A capture the operator started before the loss is still enqueued: dropping it would lose the picture, and the holder picks it up from the shared queue.
 
 ## Live but never synced: the Präsentationsmodus (05.11.2026)
 
@@ -193,16 +314,39 @@ beendet». The rules: [`presentation.md`](presentation.md).
 - Journal lifecycle boundaries and the `sys` id namespace belong to the server. Neither a
   client row nor a patch targeting a system row may create, retract or edit them; the client
   alarm clock ignores ordinary journal rows carrying lifecycle-looking metadata.
-- A failed conflict PUT still hands the merged union to the live view before another edit.
-  Re-sending parked workspace saves first commits their replacement cache entry, with transfer
-  markers for crash-safe retry, before clearing the parked originals.
+- While a conflict PUT is pending, the operator still edits the view last shown. Each such edit
+  is rebased onto the union in the dirty draft. A handover flushes pending cache writes before
+  the new account opens a slot. Disposal also flushes the draft, even if the PUT never answers.
+  A failed PUT hands the union back to the active view so the next edit includes remote additions.
+- An open interrupted during a cache read, parking write or server GET is cancelled. The incoming
+  account opens its own workspace and parks its predecessor's draft. Only the active selection
+  can deliver a GET result, act on its 401 or adopt an unread slot.
+- If a dirty cache write runs out of space and map-tile eviction finishes after the editor
+  retires, the retry writes to one recovery slot per Einsatz and author. Another tab can keep
+  editing the main slot while eviction runs. On the author's next open, recovery reads the latest
+  same-author main or parked copy and merges it into the view. This happens before the UI takes
+  the edit lock, so opening leaves both copies on disk. The recovering editor saves changes in
+  the author’s recovery slot, including the peer snapshot it saw so deliberate deletions survive.
+  Independently recovered edits merge there before upload. A server acknowledgement (or durable
+  refusal park) reconciles the still-current peer copy and clears only the recovery receipt it
+  settled. Wider-role edits must first be parked for export. An unreadable slot or refused import
+  lock keeps the source on disk for a later open. A denied session cannot read it.
+- Re-sending parked workspace saves first commits their replacement cache entry with transfer
+  markers for crash-safe retry. Each cleanup write checks the session again when it finishes.
+  A handover during cleanup leaves those markers in the author's cache for the next session.
 - Blob data never falls back to JSON storage. Failed local media persistence retains bytes in
   memory and reports storage failure. Pending uploads retry by themselves, one attempt per item
   per pause (5 s doubling, capped at 5 min, with jitter). «No answer at all» (offline, timeout)
-  leaves the attempt count alone; a backend that is down (502/503/504, e.g. a deploy) grows the
-  pause but never ends `failed` – retries are safe, see `upload_id` below. Any other HTTP error
-  counts, and exhausted uploads wait for explicit retry. Rendering the queue must never trigger
-  an upload loop.
+  leaves the attempt count alone and counts a stored miss instead: the pause still doubles, the
+  item never ends `failed`, and any server answer ends the run of misses. When the server is
+  reachable again (`online`, or `connectivity · onReachable`) every waiting capture is due at
+  once, through the same flush lane (after `onReachable` at most once a minute per capture:
+  an upload that keeps failing while other requests answer would otherwise re-send its Blob per
+  poll; a signal inside that minute gets its try when the minute is over, unless the stored pause
+  ends first – one such held try per signal, which arms no further one: taken as a new signal it
+  would let two waiting captures hand each other a try a minute for ever on a dead link). A backend that is down (502/503/504, e.g. a deploy) grows the pause but never ends `failed` – retries are safe, see `upload_id` below. Any other HTTP
+  error counts, and exhausted uploads wait for explicit retry. Rendering the queue must never
+  trigger an upload loop.
 - Every attempt of one capture sends the same `upload_id` (the queue entry's `rev`, minted by
   the direct upload); the server returns the file it already stored for that id, so a retry
   after a lost response does not store a second copy.
@@ -254,7 +398,12 @@ its Verlauf and audit outboxes before the archive `PATCH`. The outboxes keep DEL
 closed view (`outboxReadOnly`), and a refused write is parked — journal `refused`, audit
 `closed` (apart from the role bucket `refused`), the workspace's `::__refused__` slots, whose
 record part is re-saved at once through the record route and whose ancestor goes straight
-back on screen. Parked entries are exported by «Einträge sichern», keep the lamp amber until
+back on screen. Each new workspace refusal gets its own slot under its author’s key. Export and replay are limited to
+the author who is still signed in. A slice session keeps the author's wider or unstamped
+drafts in the role's export until a full editor session can replay them. Older aggregate and timestamp slots are read by owner stamp;
+unattributable entries stay on disk. A failed slot read leaves recovery pending, and cleanup
+removes only drafts durably transferred to their author's workspace.
+Parked entries are exported by «Einträge sichern», keep the lamp amber until
 then, and are SENT again once the Einsatz runs again. A plain 409 on the workspace is still
 the revision conflict: test the code first. «Wieder öffnen» elsewhere comes back the same way
 (`X-Incident-Open: 1`, the same wake, the list watch, `reopenedMetaFor`) on EVERY device that

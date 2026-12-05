@@ -37,12 +37,26 @@ async def _incident(client) -> str:
     return r.json()["id"]
 
 
+async def test_retried_completion_keeps_the_original_stamp_and_single_journal_entry(client, editor):
+    await _login(client, editor)
+    inc = await _incident(client)
+    stamp = "2026-09-25T12:45:00Z"
+    url = f"/api/incidents/{inc}"
+    first = await client.patch(url, json={"is_archived": True, "report_done_at": stamp})
+    assert first.status_code == 200
+    retry = await client.patch(url, json={"is_archived": True, "report_done_at": "2026-09-25T12:46:00Z"})
+    assert retry.status_code == 200
+    assert retry.json()["report_done_at"] == first.json()["report_done_at"]
+    entries = (await client.get(f"{url}/journal")).json()["entries"]
+    assert [e["row"]["text"] for e in entries if e["row"]["text"].startswith("Rapport ")] == ["Rapport abgeschlossen"]
+
+
 async def _close(client, inc: str) -> None:
     """The Abschluss exactly as the app runs it (App · completeRapport)."""
-    assert (
-        await client.patch(f"/api/incidents/{inc}", json={"report_done_at": "2026-09-25T12:45:00Z"})
-    ).status_code == 200
-    assert (await client.patch(f"/api/incidents/{inc}", json={"is_archived": True})).status_code == 200
+    r = await client.patch(
+        f"/api/incidents/{inc}", json={"is_archived": True, "report_done_at": "2026-09-25T12:45:00Z"}
+    )
+    assert r.status_code == 200
 
 
 def _assert_closed_refusal(r) -> None:
@@ -200,6 +214,33 @@ async def test_reopening_makes_the_live_writes_land_again(client, editor):
     assert r.status_code == 201, r.text
     r = await client.put(f"/api/incidents/{inc}/workspace/trupps", json={"trupps": [TRUPP], "base_rev": rev})
     assert r.status_code == 200, r.text
+
+
+async def test_a_reopen_also_reopens_a_status_close(client, editor):
+    """Hunt 24.11.2026, data-consistency F4: archived AND «abgeschlossen» – «Wieder öffnen»
+    answered 200 and wrote «wiedereröffnet», but the status kept the Einsatz closed."""
+    await _login(client, editor)
+    inc = await _incident(client)
+    url = f"/api/incidents/{inc}"
+    assert (await client.patch(url, json={"status": "abgeschlossen", "is_archived": True})).status_code == 200
+    r = await client.patch(url, json={"is_archived": False})
+    assert r.status_code == 200 and r.json()["status"] == "in_arbeit"
+    assert (await client.get(url + "/workspace")).headers["X-Incident-Open"] == "1"
+    r = await client.post(f"{url}/journal", json={"entries": [KONTAKT_ROW]})
+    assert r.status_code == 201, r.text
+
+
+async def test_a_reopen_also_reopens_an_einsatz_closed_by_its_status_alone(client, editor):
+    """Sol review (K10): closed by `status` only, «Wieder öffnen» (is_archived=false) changed nothing."""
+    await _login(client, editor)
+    inc = await _incident(client)
+    url = f"/api/incidents/{inc}"
+    assert (await client.patch(url, json={"status": "abgeschlossen"})).status_code == 200
+    r = await client.patch(url, json={"is_archived": False})
+    assert r.status_code == 200 and r.json()["status"] == "in_arbeit"
+    rows = (await client.get(url + "/journal")).json()["entries"]
+    assert rows[-1]["row"]["lifecycle"] == "reopened"
+    assert (await client.post(f"{url}/journal", json={"entries": [KONTAKT_ROW]})).status_code == 201
 
 
 async def test_an_open_einsatz_is_untouched(client, editor):
@@ -502,6 +543,57 @@ async def test_a_reopen_clears_the_rapport_stamp_and_names_its_boundary(client, 
     ).status_code == 200
     rows = [e["row"] for e in (await client.get(f"/api/incidents/{inc}/journal")).json()["entries"]]
     assert rows[-1]["text"].startswith("Rapport erneut abgeschlossen")
+
+
+async def test_the_re_close_claims_a_new_version_only_when_a_new_paper_exists(client, editor):
+    """UX pick B3·18: «ersetzt frühere Version» only when a Rapport was made after the last close."""
+    from datetime import UTC, datetime, timedelta
+
+    await _login(client, editor)
+    inc = await _incident(client)
+    await _close(client, inc)
+
+    async def reopen_and_close() -> str:
+        assert (await client.patch(f"/api/incidents/{inc}", json={"is_archived": False})).status_code == 200
+        await _close(client, inc)
+        rows = [e["row"] for e in (await client.get(f"/api/incidents/{inc}/journal")).json()["entries"]]
+        return [r["text"] for r in rows if r["text"].startswith("Rapport")][-1]
+
+    # closed again over the paper of before – the row must not claim a new version
+    assert await reopen_and_close() == "Rapport erneut abgeschlossen"
+    # …a PDF made after that close (the client stamps reportMeta.reportMadeAt in the workspace)
+    made = (datetime.now(UTC) + timedelta(minutes=1)).isoformat()
+    ws = (await client.get(f"/api/incidents/{inc}/workspace")).json()
+    assert (await client.patch(f"/api/incidents/{inc}", json={"is_archived": False})).status_code == 200
+    r = await client.put(
+        f"/api/incidents/{inc}/workspace",
+        json={
+            "workspace": {**(ws["workspace"] or {}), "reportMeta": {"reportMadeAt": made}},
+            "base_rev": ws["workspace_rev"],
+        },
+    )
+    assert r.status_code == 200, r.text
+    await _close(client, inc)
+    rows = [e["row"] for e in (await client.get(f"/api/incidents/{inc}/journal")).json()["entries"]]
+    assert [r["text"] for r in rows if r["text"].startswith("Rapport")][-1] == (
+        "Rapport erneut abgeschlossen (ersetzt frühere Version)"
+    )
+
+
+async def test_the_list_carries_the_rapport_end_of_a_closed_einsatz(client, editor):
+    """UX pick B3·20: «Alle Einsätze» shows the Rapport's Einsatzende, not the last close."""
+    await _login(client, editor)
+    inc = await _incident(client)
+    r = await client.put(
+        f"/api/incidents/{inc}/workspace",
+        json={"workspace": {"reportMeta": {"endedAt": "2026-11-25T13:27:00.000Z"}}, "base_rev": 0},
+    )
+    assert r.status_code == 200, r.text
+    row = next(i for i in (await client.get("/api/incidents")).json() if i["id"] == inc)
+    assert row["report_ended_at"] is None  # running: the list says «seit», no end
+    await _close(client, inc)
+    row = next(i for i in (await client.get("/api/incidents")).json() if i["id"] == inc)
+    assert row["report_ended_at"] == "2026-11-25T13:27:00.000Z"
 
 
 async def test_rows_accepted_after_the_close_are_stamped_for_paper(client, editor):

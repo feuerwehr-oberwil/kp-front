@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
+import { stubMatchMedia } from './test/dom.test-utils'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
-import type { BoardAnno, MittelEntry } from './types'
-import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, mount, key, mode, openPlan, boardIds } from './IncidentWorkspace.harness.setup'
+import type { BoardAnno, Entity, MittelEntry } from './types'
+import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, mount, key, mode, openPlan, boardIds, type WsProps } from './IncidentWorkspace.harness.setup'
 import { georefDispatch } from './lib/georefMode'
 import { appConfig } from './config/appConfig'
 
@@ -13,6 +14,7 @@ import { appConfig } from './config/appConfig'
  *   (a) the keyboard: one window listener routes K/C/A/R, digits, 0, ⌘Z and ⌘D by surface; an
  *       open modal leaves every key alone; an alignment session swallows navigation.
  *   (k) Koordinaten is a tool like any other: arming one ends the other.
+ *   (m) Messen keeps its path through every way out until «Leeren».
  *   (b) the ONE timeline: a Karte commit and a plan step, taken back in order by ⌘Z — across a
  *       surface switch that unmounts the plan (its stacks live here, not in the Whiteboard).
  *   (d) the render budget: how many commits mount + idle cost, against a recorded baseline — a
@@ -194,6 +196,35 @@ describe('(k) Koordinaten is a tool like any other', () => {
   })
 })
 
+// UX sweep 29.11.2026 #10 (owner pick B): every way out of Messen keeps the measurement until
+// «Leeren» – the Plan's and the station viewer's rule too (usePlanMeasure, useKarteTools). The dock's
+// ✕ used to wipe it while Esc and another tool kept it.
+describe('(m) Messen keeps its path until «Leeren»', () => {
+  const points = () => (lastMap() as unknown as { measurePoints: unknown[] }).measurePoints
+  const measureTwo = () => {
+    const onMapClick = (lastMap() as unknown as { onMapClick: (c: [number, number]) => void }).onMapClick
+    act(() => { onMapClick([7.6, 47.5]) })
+    act(() => { onMapClick([7.601, 47.5]) })
+  }
+
+  it('the dock\'s ✕, Esc and another tool put Messen down; armed again the path is back', async () => {
+    await mount()
+    key('d')
+    measureTwo()
+    expect(points()).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.cancel }))
+    expect(points()).toHaveLength(0) // not on the map while Messen is down
+    key('d')
+    expect(points()).toHaveLength(2)
+    key('Escape')
+    key('l')
+    key('d')
+    expect(points()).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.clear }))
+    expect(points()).toHaveLength(0)
+  })
+})
+
 describe('(b) one timeline across the Karte and a Plan', () => {
   const note = (id: string): BoardAnno => ({ id, kind: 'text', x: 0.5, y: 0.5, floor: 0, text: id })
 
@@ -260,21 +291,14 @@ describe('(d) the render budget', () => {
    Atemschutz.module · `.body` – a layout fact jsdom cannot measure.) */
 describe('(h) the phone FAB stays on the Trupps page', () => {
   it('shows on the Karte and on the Trupps page', async () => {
-    const before = window.matchMedia
-    window.matchMedia = ((q: string) => ({
-      matches: q.includes('max-width: 600px'), media: q, onchange: null, addListener: () => {}, removeListener: () => {},
-      addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
-    try {
-      await mount()
-      expect(document.querySelector('.fab-entry')).toBeTruthy()
-      key('a')
-      await settle()
-      expect(mode()).toBe('atemschutz')
-      expect(document.querySelector('.fab-entry')).toBeTruthy()
-    } finally {
-      window.matchMedia = before
-    }
+    // the harness's afterEach unstubs it
+    stubMatchMedia((q) => q.includes('max-width: 600px'))
+    await mount()
+    expect(document.querySelector('.fab-entry')).toBeTruthy()
+    key('a')
+    await settle()
+    expect(mode()).toBe('atemschutz')
+    expect(document.querySelector('.fab-entry')).toBeTruthy()
   })
 })
 
@@ -309,5 +333,29 @@ describe('(l) «Unterirdische Bauten» on the Einsatz map', () => {
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.layerPanel.reset }))
     expect(visible(ov.layer)).toBe(true)
     expect(asked).toHaveLength(1)
+  })
+})
+
+/* Perf sweep 26.11.2026 #12: the ADR (587 KB) and ERG (76 KB) tables load when something on the
+   board needs them, not on every launch (lib/useHazardData). The workspace's own reader is the
+   ERG rings; the placard's plate (MapMarkers, mocked here with MapView) asks for the ADR table. */
+describe('(m) the hazard tables', () => {
+  it('a board without a UN number fetches neither; a placard already on it fetches the ERG table at open', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (u: RequestInfo | URL) => {
+      const url = String(u)
+      if (/(un-hazard|erg)\.json$/.test(url)) {
+        asked.push(url.split('/').pop()!)
+        return new Response(JSON.stringify(url.endsWith('erg.json') ? { version: '2024', un: {} } : []), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      return new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })
+    }))
+    const first = await mount()
+    await settle(60)
+    expect(asked).toEqual([])
+    first.unmount()
+    const placard = { id: 'g1', kind: 'symbol', layer: 'lage', symbol: appConfig.symbols.placardName, coord: [7.6, 47.5], fields: { [appConfig.copy.contextPanel.unField]: '1203' } } as Entity
+    await mount({ workspace: { entities: [truck, placard] } as unknown as WsProps['workspace'] })
+    await waitFor(() => expect(asked).toEqual(['erg.json']))
   })
 })

@@ -10,7 +10,6 @@ export const journalCopy = {
       storageTitle: 'Einträge nicht auf diesem Gerät gespeichert',
       storageBody: 'App offen lassen und Einträge herunterladen. Beim Schliessen können diese Einträge verloren gehen.',
       savedBody: 'Auf diesem Gerät gespeichert. Auf anderen Geräten fehlen diese Einträge.',
-      offlineBody: 'Auf diesem Gerät gespeichert. Wird mit Netz synchronisiert.',
       retry: 'Erneut versuchen',
       retrying: 'Wird versucht …',
       export: 'Einträge herunterladen',
@@ -27,6 +26,12 @@ export const journalCopy = {
       closedBody: 'Der Einsatz war bereits abgeschlossen, als diese Einträge ankamen. Sie stehen nicht im Verlauf, bleiben aber auf diesem Gerät und lassen sich herunterladen. Wird der Einsatz wieder geöffnet, werden sie synchronisiert.',
       // die Statusleuchte, solange solche Einträge nur auf dem Gerät liegen
       closedShort: 'Einträge nach dem Abschluss nicht übernommen – herunterladen',
+      // offline, the notice is one calm line (owner pick UX journeys B2·37, 25.11.2026) – and the row that waits says so
+      offlineTitleOne: 'Offline · 1 Eintrag nur auf diesem Gerät',
+      offlineTitle: 'Offline · {n} Einträge nur auf diesem Gerät',
+      offlineLine: 'Wird mit Netz von selbst synchronisiert.',
+      exportShort: 'Herunterladen',
+      onlyHere: 'nur auf diesem Gerät',
     },
     open: 'Verlauf',
     add: 'Eintrag',
@@ -53,24 +58,22 @@ export const journalCopy = {
     // ONE upload button for everything that is picked rather than captured: Bild, Aufnahme,
     // Dokument. What was picked decides where it lands (lib/audioImport · classifyPick).
     attachUpload: 'Datei anhängen',
-    // short form for the phone row, where the three media buttons get a third of the width each
-    attachUploadShort: 'Datei',
-    attachLabel: 'Beilage',
-    attachDiscard: 'Beilage entfernen',
-    attachOpen: 'Beilage herunterladen',
+    attachLabel: 'Datei',
+    attachDiscard: 'Datei entfernen',
+    attachOpen: 'Datei herunterladen',
     attachOffline: 'Datei anhängen braucht Netz. Datei später erneut auswählen.',
-    attachOfflineSkip: 'Ohne Beilage erfassen',
+    attachOfflineSkip: 'Ohne Datei erfassen',
     attachTooLarge: 'Datei ist zu gross. Maximum: {max} MB.',
     attachUnsupported: 'Dieser Dateityp wird nicht unterstützt.',
     attachUploadFailed: 'Datei nicht angehängt – Netz prüfen und erneut versuchen.',
     // ⚠️ Same reason as audioImportDropped below: a picked file cannot be handed back on the
     // next open, so a composer that closes with one on it says so.
-    attachDropped: 'Beilage «{name}» verworfen – bitte neu auswählen.',
-    // ⚠️ A Beilage has no plate in the Rapport the way a photo does (the file itself travels in
+    attachDropped: 'Datei «{name}» verworfen – bitte neu auswählen.',
+    // ⚠️ A Datei has no plate in the Rapport the way a photo does (the file itself travels in
     // the Beilagen-ZIP), so the printed line NAMES it – otherwise a row that is only a document
     // prints as an empty timestamped line (lib/report · journalRows).
-    attachPrint: 'Beilage: {names}',
-    attachPrintMany: 'Beilagen: {names}',
+    attachPrint: 'Datei: {names}',
+    attachPrintMany: 'Dateien: {names}',
     // one recording per Eintrag – a pick with several audio files keeps the first and says
     // out loud which ones it did not take (no silent loss)
     attachAudioExtra: 'Nur eine Aufnahme pro Eintrag – «{names}» nicht übernommen.',
@@ -122,14 +125,16 @@ export const journalCopy = {
     photoOpen: 'Foto gross ansehen',
     discardPhoto: 'Foto verwerfen',
     // offline media upload queue — status chip on a Verlauf row whose photo/audio is not yet
-    // on the server (captured offline; will upload automatically when reconnected)
-    mediaPending: 'Wird geladen',
-    mediaFailed: 'Nicht geladen',
+    // on the server (captured offline; will upload automatically when reconnected). The Rapport's
+    // Beilage and the Objektbesuch say the same words (duck sweep FEEDBACK.7: «Wird geladen» read
+    // as a download)
+    mediaPending: 'noch nicht synchronisiert',
+    mediaFailed: 'Nicht synchronisiert',
     // rows appended after the Einsatzende (archive → reopen, the correction path)
     nachtrag: 'Nachtrag',
     // a hand-written line corrected later (append-only patch — both wordings stay in the record).
     // The row's footnotes are sentence case (hill climb C13, 05.11.2026) — no uppercase eyebrow.
-    corrected: 'Korrigiert {t}',
+    corrected: 'Korrigiert {t} Uhr',
     /**
      * Eine Zeile, die die App wiederholt hat, während sich nichts änderte — zusammengefasst auf
      * die erste, mit ihrer Zahl (lib/verlauf · repeatRuns).
@@ -145,7 +150,7 @@ export const journalCopy = {
     // die Zeile kam über den Atemschutz-Link herein — von einem Handy, das nur die Tafel
     // bedient und darum bewusst nach keinem Namen gefragt wurde (types · TimelineEvent.via)
     viaAtemschutzLink: 'Atemschutz-Link',
-    viaAtemschutzLinkTitle: 'Eingetragen über den abgegebenen Trupps-Link.',
+    viaAtemschutzLinkTitle: 'Eingetragen über den Trupps-Link.',
     // ── the row's detail sheet (owner's pick 8, sweep E.4): the message is the title, a meta line
     // under it «16:30:56 · Sofortmassnahme · von Hand erfasst» (time · Art/Bereich · Quelle), then a
     // fact table for what the meta line does not say ──
@@ -157,14 +162,14 @@ export const journalCopy = {
     detailSourceManual: 'von Hand erfasst',
     detailSourceSystem: 'von der App erfasst',
     detailSourceSystemHint: 'Systemzeilen sind nicht bearbeitbar',
-    detailAttachments: 'Beilagen',
-    detailAttachmentsN: '{n} Bilder',
-    detailAttachmentsOne: 'Ein Bild',
+    detailAttachments: 'Fotos',
+    detailAttachmentsN: '{n} Fotos',
+    detailAttachmentsOne: 'Ein Foto',
     detailCorrected: 'Korrigiert',
     // the FIRST wording, kept by the append-only patch chain (lib/journalStore · display)
-    detailCorrectedFirst: 'zuerst: {text}',
+    detailCorrectedFirst: 'ursprünglich: {text}',
     detailRepeated: 'Wiederholt',
-    detailRepeatedN: 'Insgesamt {n}× bis {t}',
+    detailRepeatedN: 'Insgesamt {n}× bis {t} Uhr',
     detailNachtrag: 'Nachtrag',
     detailNachtragHint: 'nach Einsatzende erfasst',
     // system row appended when a three-way sync merge saw BOTH sides (KP tablet and
@@ -225,11 +230,6 @@ export const journalCopy = {
     // different things. «Sofortmassnahme» is a doctrine word — abbreviating it is what made the
     // chip read as a hurry rather than as a kind of entry.
     entryTypes: { info: 'Info', auftrag: 'Auftrag', sofort: 'Sofortmassnahme' } as Record<string, string>,
-    // ⚠️ The SAME words, with the break points written in (soft hyphens, U+00AD). Display only:
-    // the chip is the narrowest control on the sheet and the long one has to wrap there, and
-    // «Sofortm-assn-ahme» is what an engine without a German dictionary makes of it. The record
-    // keeps `entryTypes` — an invisible character has no business in the row's own text.
-    entryTypesWrap: { info: 'Info', auftrag: 'Auftrag', sofort: 'Sofort­massnahme' } as Record<string, string>,
     send: 'Erfassen',
     saved: 'Eintrag erfasst',
     // audio-note transcript editing (Verlauf row)
@@ -244,16 +244,14 @@ export const journalCopy = {
     // ⚠️ The arrow is a WORD-shaped suggestion, not a control: it inserts « → » and nothing else.
     arrowTitle: 'Pfeil einsetzen – wer an wen',
     arrowBackTitle: 'Pfeil einsetzen – wer von wem',
-    dueHead: 'Erinnern',
-    dueNone: 'Ohne Erinnerung',
-    dueSetTitle: 'Erinnert um {t}',
+    // a time of day says «Uhr» (owner pick UX journeys B2·43, 25.11.2026)
+    dueSetTitle: 'Erinnert um {t} Uhr',
     dueExactTitle: 'Erinnern um',
     dayToday: 'Heute',
     dayTomorrow: 'Morgen',
     duePast: 'Zeitpunkt liegt in der Vergangenheit',
     reminderExact: 'Uhrzeit …',
-    reminderChips: [5, 10, 15, 30, 60] as number[],
-    reminderChipLabel: 'in {n} min',
+    reminderChips: [10, 30, 60] as number[],
     reminderTomorrow: ' · morgen',
     reminderSaved: 'Erinnerung gesetzt',
     // ⚠️ The row a reminder writes WHEN IT IS SET. It used to carry the bare reminder text, so
@@ -292,65 +290,47 @@ export const journalCopy = {
     againChip: '{mins} min',
     againTitle: 'In {mins} Minuten wieder daran erinnern',
     againSet: '↻ in {mins} min gesetzt',
-    againToast: 'Wiedervorlage in {mins} min gesetzt',
-    againWithdrawn: 'Wiedervorlage zurückgenommen: {text}',
-    // ── Legende ───────────────────────────────────────────────────────────────────────────
-    // The Verlauf row's 26px disc carries the Bereich (it replaced a chip that printed the same
-    // word the sentence already carried). A glyph has to be LEARNED, so the drawer's head keeps
-    // a legend that names them — opened by a tap, never by itself, and never remembered: it
-    // answers one question once, for somebody who reads words rather than shapes.
-    legend: 'Legende',
+    againToast: 'Erinnerung in {mins} min gesetzt',
+    againWithdrawn: 'Erinnerung zurückgenommen: {text}',
+    // ── the ring key ──────────────────────────────────────────────────────────────────────
+    // What the Pendenz ring on a row says – the key lines at the end of the «Art» menu (owner pick
+    // 25 B, 17.11.2026; the head's ⓘ «Legende» until then). The menu's rows already name each disc.
     legendPendenzOpen: 'Pendenz offen',
     legendPendenzUrgent: 'Pendenz dringend',
     legendPendenzDone: 'Pendenz erledigt',
     // ── Suche ─────────────────────────────────────────────────────────────────────────────
-    // The lens beside the legend. Tapped, the search field REPLACES the head row until its ✕
-    // closes it (mock verlauf-02, 14.09.). Filters live, with the person search's tolerance
+    // The field in the list row under the head, always in view (owner pick 25 B, 17.11.2026).
+    // Filters live, with the person search's tolerance
     // (lib/journalSearch): umlauts either way, one typo from four letters, every word must match.
     search: 'Im Verlauf suchen',
     searchPlaceholder: 'Suchen …',
-    searchClose: 'Suche schliessen',
     // «2 von 42» – matching rows of all rows, live while typing
     searchCount: '{n} von {m}',
-    searchEmpty: 'Nichts zu «{q}»',
+    // after the shared «Keine Treffer für «{q}».» (copy.noHits): what the search looked in
     searchEmptyHint: 'Gesucht wird im Text sowie in Namen von Personen und Trupps. Ein Tippfehler ist erlaubt.',
     // ── Filter ────────────────────────────────────────────────────────────────────────────
-    // The funnel beside the lens (feat 37 · B, 23.09.2026). Its categories are NOT words of its
+    // The «Art» tile beside the search field (feat 37 · B, 23.09.2026). Its categories are NOT words of its
     // own: they are the Bereiche the disc, the legend and the Rapport's «Bereich» column already
     // say (entryTypes, noteChip, report · areaLage …), so nothing is named twice. The ticks
     // OR together and AND with the search (lib/journalFilter).
     filter: 'Verlauf filtern',
     filterArt: 'Art des Eintrags',
     filterArea: 'Bereich',
-    filterAll: 'Alle zeigen',
-    // the one-line strip under the head while a filter is on: «Gefiltert: Auftrag · Pendenz»
-    filterActive: 'Gefiltert:',
-    filterEmpty: 'Keine Einträge in dieser Auswahl',
+    filterAll: 'Alle',
+    // after the shared «Keine Einträge in dieser Auswahl.» (copy.filterNoHits): the way out
     filterEmptyHint: '«Alle zeigen» hebt den Filter auf.',
     // ── Pendenzen ─────────────────────────────────────────────────────────────────────────
-    // The ○ switch beside the Art chips. THREE states on one control; the accessible name says
-    // what a tap will leave behind, because the ring alone cannot.
-    // ⚠️ `openStates[0]` is what the resting ring announces — «offen halten», an instruction, not
-    // a status. The other two are statuses, because by then it is one.
-    openStates: ['Offen halten', 'Bleibt offen – steht in den Pendenzen', 'Dringend – steht zuoberst'] as string[],
-    pendenzSaved: 'Pendenz erfasst',
-    pendenzUrgentSaved: 'Pendenz erfasst – dringend',
     // an undatierte Pendenz never called itself an Erinnerung, so its done row must not either
     pendenzDoneLog: 'Pendenz erledigt: {text}',
     pendenzReopenLog: 'Pendenz wieder offen: {text}',
     // Meldungen ON a Pendenz — written in the ORDINARY composer, opened from the item's row
     noteOnTitle: 'Meldung',
     noteOnLabel: 'zu ',
-    noteOnClear: 'Verknüpfung lösen',
-    // The ○ switch's menu. ⚠️ «Neue Pendenz» is deliberately the FIRST row and «Meldung zu» the
-    // heading of the second block: the menu has to read as one question — what is this line? — so
-    // that «a new open item» and «a report on an existing one» are visibly the same kind of answer
-    // rather than two features that happen to share a control.
+    // The «Pendenz» button's menu (owner pick UX journeys B2·40, 25.11.2026): one question – does this
+    // line stay open, and when does it come back? – with «Meldung zu» as the heading of its last
+    // block, so «a new open item» and «a report on an existing one» read as the same kind of answer.
     linkPendenzTitle: 'Meldung zu',
-    pendenzNew: 'Neue Pendenz',
-    pendenzNewUrgent: 'Dringende Pendenz',
-    pendenzNotOpen: 'Nicht offen halten',
-    noteSaved: 'Meldung erfasst',
+    pendenzNotOpen: 'Keine Pendenz',
     noteChip: 'Pendenz',
     noteOpen: 'Meldung erfassen',
     // the list's time column: when it was raised. Tapping it swaps the whole column to the age —
@@ -359,15 +339,62 @@ export const journalCopy = {
     // wrapped to three lines there and turned every row into a paragraph. The column is a toggle
     // between two readings of one instant, so the words are not what tells them apart — «21:58»
     // against «32′» could not be confused for each other if they tried.
-    ageLabel: '{n}′',
-    ageLabelHours: '{n} h',
-    ageToggle: 'Zeit / Alter umschalten',
     openState: 'offen',
     // the Pendenzen block's line under an item: who it is for (its assignee), and the mark of an
     // item typed on the Tafel's «Aufträge / Pendenzen» page — a tap opens that page
     pinnedWer: 'Wer: {wer}',
     fromTafel: 'von der Tafel',
     fromTafelTitle: 'Auf der Tafel eingetragen – tippen öffnet die Seite',
+    // the empty Verlauf names the button that fills it, in its own word (WORD.10, duck sweep LISTS.5)
+    emptyHint: 'Mit «Eintrag» eine Meldung, einen Auftrag oder ein Foto festhalten.',
+    // closing the composer dropped several picked files at once: ONE toast names them all
+    // (toast diet, 17.11.2026 – it was one pill per file)
+    attachDroppedMany: '{n} Dateien verworfen: {names}. Bitte neu auswählen.',
+    sectionRemoved: 'Abschnitt gelöscht',
+    markOpenTitle: 'Wieder als offen markieren',
+    // the funnel's word is its FACET (HEADS.6) – «Art des Eintrags» is the menu's first group
+    filterWord: 'Art',
+    // ▶'s visible word in the head (button sweep HEADS.2, 17.11.2026): «Wiedergabe starten» cut the
+    // drawer's title to «V…»; `replay` stays its name
+    replayWord: 'Wiedergabe',
+    legendPendenzOverdue: 'Erinnerung überfällig',
+    // the composer's compact row folds Aufnehmen · Datei · Foto into one paper-clip (M9 · A, 17.11.2026) – its name (aria / title)
+    attachMenu: 'Anhang',
+    // the empty Verlauf says what it is for, to every role (F12, 17.11.2026); a writer gets emptyHint after it
+    emptyFor: 'Hier entsteht der Ablauf des Einsatzes, Zeile um Zeile.',
+    // the Verlauf door's title / name while Pendenzen are open: it names the button AND what the number
+    // counts (W6-01, 17.11.2026) – the box head beside the word «Pendenzen» keeps the short openCount
+    openCountDoor: 'Verlauf – {n} Pendenzen offen',
+    openCountDoorOne: 'Verlauf – 1 Pendenz offen',
+    // the heading over the ring key at the end of the «Art» menu (pick 25 B)
+    filterRingHead: 'Pendenzen – was der Ring sagt',
+    // the open-Pendenz offer in «Neuer Eintrag» (lib/reminders · suggestPendenzen): words that name
+    // the app's own things match half the Verlauf, so they never count as a hit (owner pick UX
+    // journeys B2·45, 25.11.2026 – «Trupp» offered to file a Mayday under an old Pendenz)
+    pendenzWeakWords: ['Trupp', 'Lage', 'Leitung', 'Gebäude', 'Einsatz', 'Pendenz', 'Meldung', 'Auftrag', 'Info', 'Karte', 'Plan', 'Tafel', 'Verlauf', 'Atemschutz', 'Kontakt', 'Notfall', 'Rapport', 'Mittel', 'Fahrzeug', 'Geschoss', 'Raum', 'Sektor', 'Abschnitt', 'Person', 'Personen'] as string[],
+    // …and a sentence with one of these is an emergency: no Pendenz offer at all
+    pendenzNeverWords: ['Mayday'] as string[],
+    // the composer's ONE «Pendenz» button and its menu (owner pick UX journeys B2·40, 25.11.2026): the
+    // clock and the ring became one worded button – a reminder already implies a Pendenz
+    pendenzButton: 'Pendenz',
+    pendenzButtonTitle: 'Pendenz – {state}',
+    pendenzStateNone: 'keine',
+    pendenzStateOpen: 'offen',
+    pendenzStateUrgent: 'dringend',
+    pendenzRemindHead: 'Pendenz – erinnern in',
+    pendenzRemindMins: '{n} min',
+    pendenzNoRemind: 'Ohne Erinnern',
+    pendenzUrgent: 'Dringend',
+    // «Zeit korrigieren» in a hand-written row's detail sheet (owner pick UX journeys B2·6, 25.11.2026):
+    // the row moves to when it happened, and says so under it – on paper too (report · timeCorrected)
+    editTime: 'Zeit korrigieren',
+    editTimeTitle: 'Geschehen um',
+    editTimeFuture: 'Zeitpunkt liegt in der Zukunft',
+    timeCorrected: 'Zeit korrigiert {t} · erfasst {w}',
+    detailTimeCorrected: 'Zeit korrigiert',
+    detailTimeWritten: 'erfasst {t}',
+    // the row's footnotes and its detail line name the device that wrote it (B3·47, lib/deviceName)
+    detailDevice: 'auf {device}',
   },
   // ── The Tafel's «Aufträge / Pendenzen» page (05.11.2026, lib/pendenzenPage) ────────────────
   // A view on the Verlauf's Pendenzen and Erinnerungen: every act on the page appends a Verlauf
@@ -381,17 +408,17 @@ export const journalCopy = {
     editWas: 'Was: {v}',
     editWer: 'Wer: {v}',
     editWerCleared: 'Wer entfernt',
-    editUrgent: 'Prio. 1 (dringend)',
-    editNotUrgent: 'ohne Prio.',
+    editUrgent: 'dringend',
+    editNotUrgent: 'nicht mehr dringend',
     doneLog: 'Erledigt auf der Tafel: {text}',
     reopenLog: 'Auf der Tafel wieder offen: {text}',
     erteilt: 'Erteilt',
     erledigt: 'Erledigt',
     erinnerung: 'Erinnerung',
     overdue: 'überfällig',
-    prio: 'Prio. 1 – dringend',
-    prioOff: 'Prio. 1 (dringend) setzen',
-    prioOn: 'Prio. 1 (dringend) – tippen zum Entfernen',
+    prio: 'Dringend',
+    prioOff: 'Als dringend markieren',
+    prioOn: 'Dringend – tippen zum Entfernen',
     toVerlauf: 'Im Verlauf zeigen',
     // shown once, under a row just typed on the page: `{by}` is « · Name» or nothing
     saved: 'Als Pendenz im Verlauf eingetragen · {t}{by}',

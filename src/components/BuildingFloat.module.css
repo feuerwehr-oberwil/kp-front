@@ -1,20 +1,34 @@
 /* The Gebäude chip + its card (BuildingFloat, KP Front F5). The chip is the floating family's
-   (09-whiteboard · .wb-scale-chip); this file only adds the hazard tone and the docked card. */
-/* never the one that gives way: a hazard is glyph + WORD, so on a phone's one-line plan row the
+   (09-whiteboard · .wb-scale-chip, a tile on a phone · .wb-tile); this file only adds the hazard
+   tone, the count badge and the docked card. */
+/* never the one that gives way on a tablet: a hazard is glyph + WORD, so on the plan's row the
    Objekt chip beside it truncates its name instead (09-whiteboard · .wb-botleft) */
 .anchor { position: relative; display: inline-flex; flex: none; max-width: 100%; }
+/* ⚠️ …but on a PHONE, beside the name it shares a glass with, it is the FIRST to give way (round
+   18.11.2026 #2, owner: «The street and number should be spelt out almost always»): its hazard
+   words ellipsise down to the ⚠ tile before the street loses a letter (09-whiteboard ·
+   `.wb-tile:is(.wb-object, .wb-building)`). The ⚠ and the hazard tone stay; the whole list is the
+   tile's name and the card's first line. */
+@media (--phone) { :global(.wb-join) > .anchor { flex: 0 1000 auto; } }
 /* a hazard: the 16px warn glyph AND the words after the dot in --amber-strong, the words at 800 –
    the tone is never the only carrier, and the plate and its edge stay the family's neutral glass
    (no fill: a known hazard is a fact, not an alarm). */
 .hazard svg:first-child { color: var(--amber-strong); }
 .words { color: var(--amber-strong); font-weight: var(--fw-heavy); }
-/* …at 700 on a phone, where the words are the chip's whole label (BuildingFloat · 12A) */
+/* …and on the LIT chip (open, 09-whiteboard · .wb-scale-chip.arm) the words take its ink and the ⚠
+   the plain amber: amber-strong is a light-ground ink, ~2.5:1 on the day's dark plate */
+:global(.wb-scale-chip.arm).hazard > svg:first-child { color: var(--amber); }
+:global(.wb-scale-chip.arm).hazard .words { color: inherit; }
+/* …at 700 on a phone, where the words are the tile's whole word (BuildingFloat) */
 @media (--phone) { .words { font-weight: var(--fw-bold); } }
 /* the Sofortmassnahmen's count: the ONE count badge (05-navrail · .nav-count – 16px, 11/800,
    --r-xs, a plain count is INK), inline after the label, so the chip stays one action */
 .count { flex: none; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: var(--r-xs);
   background: var(--ink-fill); color: var(--on-accent-ink); font: var(--fw-heavy) var(--fs-micro) var(--body);
   line-height: 16px; text-align: center; }
+/* …on a phone's tile it sits at the corner, where the building tile's lamp does (09-whiteboard ·
+   .wb-tile): the word under the glyph keeps the tile's whole width */
+@media (--phone) { .count { position: absolute; top: 4px; right: 4px; } }
 /* docked one --float-gap above the row, like the Passung over its chip; the map stays live. One
    card of the row at a time (lib/floatCards).
    ⚠️ ABOVE the wind chip, and never past the top (owner, 14.11.2026: «opens above the weather
@@ -23,14 +37,14 @@
    chip (.phone-wx, --z-map-util) lay over its ✕. While the card is open the ROW stands at
    --z-map-card, under the Meldeleiste and the bars. Its height is the room between its foot and
    `--pop-top` – where the Meldeleiste starts under the top bar, or one gap under the strip while
-   it stands (`--ml-h`) – so a long card scrolls inside itself (its ✕ pinned, BuildingCard · dock)
+   it stands (`--ml-h`, on the card itself – lib/laneVars) – so a long card scrolls inside itself (its ✕ pinned, BuildingCard · dock)
    instead of running under the strip, the bar or off the screen. */
 :global(.wb-botleft):has(> .anchor > .pop) { z-index: var(--z-map-card); }
 .pop { --pop-top: calc(92px + env(safe-area-inset-top));
   position: absolute; left: 0; bottom: calc(100% + var(--float-gap)); z-index: 1;
   box-sizing: border-box; width: min(380px, calc(100vw - var(--rail-w, 0px) - 44px));
   /* the row's foot (16px) + the chip + the gap, counted from the bottom */
-  max-height: min(64vh, 560px, calc(100dvh - var(--pop-top) - 16px - var(--float-h) - var(--float-gap)));
+  max-height: min(64vh, 560px, calc(100dvh - var(--pop-top) - 16px - var(--line-h) - var(--float-gap)));
   overflow: auto; overscroll-behavior: contain;
   padding: var(--sp-3); border-radius: var(--r-sm);
   /* ⚠️ OPAQUE: the glass tone laid over the solid surface (owner, staging iPad 27.10.2026: «check

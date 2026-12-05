@@ -1,6 +1,7 @@
 // German copy · the /admin deployment editor.
-// One slice of the canonical `de` catalogue, assembled in ../de.ts — read the rules at the
-// top of that file before adding or renaming a key here.
+// The German base of the admin part (../admin.ts), outside `Copy`: only /admin imports it, so
+// the field app never carries it. The rules at the top of ../de.ts apply all the same — read
+// them before adding or renaming a key here. Its overlays are ../en/admin.ts, ….
 
 export const adminCopy = {
   admin: {
@@ -79,7 +80,6 @@ export const adminCopy = {
       colAttempts: 'Versuche',
       colNext: 'Nächster Versuch',
       colError: 'Fehler',
-      deliveryStates: { pending: 'wartet', delivered: 'abgelegt', failed: 'Fehler', paused: 'pausiert' },
       retry: 'Erneut versuchen',
       retryAll: 'Alle Fehler erneut versuchen',
       retried: 'Wird erneut versucht',
@@ -150,6 +150,11 @@ export const adminCopy = {
       // Überschrift einer Listen-Zeile, solange sie noch keinen eigenen Namen trägt
       // (Alarmgruppe, Fahrzeug, Formular).
       newEntry: 'Neuer Eintrag',
+      // ein Feld über der Länge, die der Server annimmt (configGuards · tooLongNote)
+      textTooLong: '{field}: höchstens {n} Zeichen – so wird der Eintrag nicht gespeichert.',
+      // …dasselbe für eine GESPEICHERTE Zeile über der Länge: sie bleibt in jedem Speichern, und
+      // der Server nimmt die ganze Konfiguration nicht an, bis sie gekürzt oder gelöscht ist
+      textTooLongStored: '{field}: höchstens {n} Zeichen – bitte kürzen oder die Zeile löschen. Bis dahin werden keine Einstellungen gespeichert.',
       // Zeilentitel des frisch erzeugten Werts auf jeder Schlüssel-Seite. Er steht genau
       // einmal – nach dem Erzeugen –, darum sagt der Titel, dass er neu ist, und nicht bloss
       // noch einmal «Schlüssel».
@@ -204,16 +209,19 @@ export const adminCopy = {
       disabledBody: 'Auf diesem Server ist kein Adminschlüssel (ADMIN_SECRET) konfiguriert. Die Verwaltung ist deshalb gesperrt. Bitte richte ADMIN_SECRET in der Deployment-Konfiguration ein.',
     },
     nav: {
+      groupConnections: 'Anbindungen',
+      groupMap: 'Karte & Vorlagen',
+      groupFleet: 'Fahrzeuge & Material',
+      groupOverview: 'Übersicht',
       objektbesuche: {
         label: 'Objektbesuche',
         title: 'Objektbesuche',
         lede: 'Kontrollen bei Objekten: wer erfasst, was vorgeschlagen werden kann und wohin die Besuche abgelegt werden.',
         tip: 'Mitglieder öffnen «Objektbesuche» im Launcher, wählen ein Objekt und erfassen Checkliste, Bemerkungen, Fotos und Korrekturvorschläge – zuerst auf dem Gerät, gesendet bei Verbindung. Ein Ablageziel bekommt nur Kopien; der Besuch selbst bleibt in KP Front.',
       },
-      groupStation: 'Station',
-      groupPersonen: 'Personen',
-      groupDaten: 'Daten',
-      groupSystem: 'System',
+      groupStation: 'Station & Einsatz',
+      groupPersonen: 'Personal & Zugriff',
+      groupSystem: 'System & Sicherung',
       identitaet: { label: 'Station & Karte', title: 'Station & Karte', lede: 'Name, Sprache, Markenfarbe, Logos und Startansicht der Karte für diese Installation.' },
       // ⚠️ Kein eigener Menüpunkt mehr – aber `title` benennt weiterhin die Karten- bzw.
       // Journal-Gruppe auf «Station & Karte» und «Rapport» (ConfigSections, ConfigContext).
@@ -263,7 +271,7 @@ export const adminCopy = {
         label: 'Personal',
         title: 'Personal',
         lede: 'Der lokale Personenstamm dieser Wehr.',
-        tip: 'Handeingabe und CSV funktionieren immer; eine konfigurierte Personalquelle kann zusätzlich synchronisieren.',
+        tip: 'Handeingabe und CSV funktionieren immer; eine konfigurierte Personalquelle kann zusätzlich abgleichen.',
       },
       einsaetze: { label: 'Einsatzhistorie', title: 'Einsatzhistorie', lede: 'Alle aktuellen und historischen Einsätze mit Startzeit, Status, Herkunft, Rapportstand und letzter Änderung.' },
       divera: {
@@ -293,7 +301,7 @@ export const adminCopy = {
       arbeitsmappe: {
         label: 'Arbeitsmappe',
         title: 'Stationsdaten als Arbeitsmappe',
-        lede: 'Mannschaft, Dienstgrade, Fahrzeuge, Mittel und Partnerorganisationen als eine Excel-Datei herunterladen, bearbeiten und wieder einspielen.',
+        lede: 'Personal, Dienstgrade, Fahrzeuge, Mittel und Partnerorganisationen als eine Excel-Datei herunterladen, bearbeiten und wieder einspielen.',
         tip: 'Vor dem Schreiben zeigt die Vorschau je Blatt, was neu ist, was sich ändert und was wegfällt – benannt, nicht gezählt. Erst «Jetzt übernehmen» schreibt.',
       },
       // Der Mittel-Katalog war aus der Verwaltung heraus unsichtbar: er entsteht nur in der
@@ -308,14 +316,14 @@ export const adminCopy = {
       system: { label: 'System & Wartung', title: 'System & Wartung', lede: 'Status & Wartung: Version, Datenbank, Bestand, Speicher und der Offline-Cache dieses Geräts.' },
       sicherung: { label: 'Sicherung', title: 'Sicherung', lede: 'Konfiguration als Datei sichern oder eine gesicherte Datei einspielen.' },
     },
-    // Verwaltung › Daten › Arbeitsmappe (admin/StationWorkbookView). Die Vorschau IST das
+    // Verwaltung › Fahrzeuge & Material › Arbeitsmappe (admin/StationWorkbookView). Die Vorschau IST das
     // Feature: was neu ist, was sich ändert, was wegfällt – benannt, vor dem Schreiben.
     workbook: {
-      covers: 'Enthalten sind acht Blätter: Mannschaft, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen und Symbolfelder – so, wie sie in der Datei heissen.',
+      covers: 'Enthalten sind acht Blätter: Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen und Symbolfelder – so, wie sie in der Datei heissen.',
       notBackup: 'Das ist keine Sicherung.',
       notBackupBody: 'Die Arbeitsmappe deckt nur die Listen ab. Name, Sprache, Markenfarbe, Karte, Doktrin, Alarmierung und Verlauf stehen nicht darin – wer sie zurückspielt, stellt davon nichts wieder her. Die Sicherung ist die JSON-Datei unter «Sicherung», zusammen mit «Letzte Änderungen».',
       carriesNot: 'Nicht enthalten – und absichtlich nicht: Schlüssel und Passwörter, Logos, Objektpläne, Kartenebenen, eigene Formulare und die Alarm-Stichwörter.',
-      nameNote: 'Ein Blatt ganz aus der Datei zu löschen lässt diese Liste unverändert; nur die Zeilen zu löschen und die Titelzeile stehen zu lassen leert sie – so leert man eine Liste absichtlich. Personen werden über Quelle + Externe ID erkannt, sonst über den Namen. Zwei Personen mit exakt gleicher Schreibweise gelten deshalb als eine – in dem Fall eine der beiden im Namen unterscheiden (z. B. zweiter Vorname) oder beiden eine Externe ID geben. Wer im Blatt «Mannschaft» fehlt, wird deaktiviert und nie gelöscht – abgeschlossene Einsätze lösen den Namen über diese Zeile auf. Eine Kennung, die in einer der anderen Listen fehlt, wird dagegen entfernt.',
+      nameNote: 'Ein Blatt ganz aus der Datei zu löschen lässt diese Liste unverändert; nur die Zeilen zu löschen und die Titelzeile stehen zu lassen leert sie – so leert man eine Liste absichtlich. Personen werden über Quelle + Externe ID erkannt, sonst über den Namen. Zwei Personen mit exakt gleicher Schreibweise gelten deshalb als eine – in dem Fall eine der beiden im Namen unterscheiden (z. B. zweiter Vorname) oder beiden eine Externe ID geben. Wer im Blatt «Personal» fehlt, wird deaktiviert und nie gelöscht – abgeschlossene Einsätze lösen den Namen über diese Zeile auf. Eine Kennung, die in einer der anderen Listen fehlt, wird dagegen entfernt.',
       step1Title: 'Herunterladen und einspielen',
       step1Body: 'Der aktuelle Stand der Station – gleichzeitig Vorlage und Rückgängig: dieselbe Datei nochmals eingespielt ändert nichts.',
       download: 'Arbeitsmappe herunterladen',
@@ -344,7 +352,7 @@ export const adminCopy = {
       errorsTitle: 'Abgelehnte Zeilen',
       errorsLead: 'Solange eine Zeile abgelehnt ist, wird nichts übernommen – auch die guten Zeilen nicht. Blatt und Zeilennummer stehen dabei, damit die Stelle in der eigenen Datei zu finden ist.',
       confirm: 'Jetzt übernehmen',
-      confirmHint: 'Abbrechen schreibt nichts. Nach dem Übernehmen steht der vorherige Stand der Listen unter «Sicherung» › «Letzte Änderungen» – die Mannschaft steht dort nicht drin. Rückgängig gemacht wird sie über die Datei, die du vor dem Import heruntergeladen hast; gelöscht wird ohnehin niemand, wer fehlt wird nur deaktiviert.',
+      confirmHint: 'Abbrechen schreibt nichts. Nach dem Übernehmen steht der vorherige Stand der Listen unter «Sicherung» › «Letzte Änderungen» – das Personal steht dort nicht drin. Rückgängig gemacht wird es über die Datei, die du vor dem Import heruntergeladen hast; gelöscht wird ohnehin niemand, wer fehlt wird nur deaktiviert.',
       blockedHint: 'Bitte die abgelehnten Zeilen in der Datei korrigieren und erneut prüfen.',
       importFailed: 'Die Arbeitsmappe wurde nicht übernommen.',
       doneTitle: 'Übernommen',
@@ -401,33 +409,6 @@ export const adminCopy = {
       posterHint: 'Kein Login, keine App. Alles wird sofort gespeichert.',
       posterFoot: 'Material, Zeiten und Kurzbericht trägt die Einsatzleitung nach.',
       failed: 'Aktion fehlgeschlagen',
-      sheetHead: 'Erfassungsblatt Einsatz',
-      sheetIncident: 'Einsatz',
-      sheetAdresse: 'Adresse / Objekt',
-      sheetEigentuemer: 'Eigentümer / Verursacher',
-      sheetGerettete: 'Gerettet',
-      sheetZeiten: 'Alarmierungs- / Ausrückzeiten',
-      sheetPartner: 'Partnerorganisationen',
-      sheetPartnerOther: 'Weitere',
-      sheetRueckmeldung: 'Rückmeldung ELZ',
-      sheetZeit: 'Zeit',
-      sheetDate: 'Datum',
-      sheetAlarm: 'Alarmiert',
-      sheetEnde: 'Einsatzende',
-      sheetKontakt: 'Kontaktperson',
-      sheetKontaktTelefon: 'Telefon',
-      // ⚠️ The section names are the Einsatzrapport's (backend · app/report · L) – the sheet is
-      // its paper twin, and whoever transfers a filled-in sheet into the app reads both side by
-      // side. Instructions like «(abhaken, ggf. von–bis)» only existed here and turned the same
-      // rubric into two differently named ones.
-      sheetSignatures: 'Unterschriften',
-      sheetOrtDatum: 'Ort, Datum',
-      sheetName: 'Name',
-      sheetEl: 'Einsatzleiter',
-      sheetKdt: 'Kommandant',
-      sheetPersonen: 'Personal / Anwesenheit',
-      sheetMaterial: 'Material',
-      sheetNotizen: 'Kurzbericht / durchgeführte Arbeiten',
       hint: 'Der Link gilt für laufende und noch nicht rapportierte Einsätze; rapportierte verschwinden nach wenigen Stunden (Standard 12 h, alarms.captureWindowHours). Kein Zugriff auf Karte, Verwaltung oder archivierte Einsätze.',
       // The link IS the poster's secret — whoever sends it around hands out the whole Wache's
       // access. It says so here, because this is exactly where the link is offered for copying.
@@ -516,7 +497,7 @@ export const adminCopy = {
       nameStats: 'Statistik-Export',
       colActions: 'Aktionen',
       rotateNote: 'Ein rotierter Schlüssel macht die alte Adresse sofort ungültig – ausgedruckte Poster und QR-Karten danach ersetzen.',
-      purposeCapture: 'Mannschaft meldet sich am Poster an',
+      purposeCapture: 'Personal meldet sich am Poster an',
       purposeTerminal: 'Fixe Adresse für das Gerät im Depot',
       purposeAtemschutz: 'Fixe Adresse hinter dem laminierten QR-Code',
       purposeStats: 'Lesetoken für externe Auswertungen',
@@ -626,7 +607,7 @@ export const adminCopy = {
     },
     incidentHistory: {
       loading: 'Einsätze werden geladen …', error: 'Einsätze konnten nicht geladen werden.', search: 'Titel, Adresse oder Herkunft suchen …',
-      none: 'Noch keine Einsätze.', noMatches: 'Keine Einsätze passen zur Suche.', started: 'Beginn', incident: 'Einsatz', status: 'Status',
+      none: 'Noch keine Einsätze.', noMatches: 'Keine Einsätze passen zur Suche.', started: 'Zeit Alarmierung', incident: 'Einsatz', status: 'Status',
       source: 'Herkunft', report: 'Rapport', updated: 'Geändert', open: 'offen', closed: 'abgeschlossen', complete: 'vollständig', incomplete: 'offen',
       sources: { manual: 'Manuell erfasst', divera: 'Divera', firehub: 'FireHub', migrated: 'Übernommen' } as Record<string, string>,
       // ⚠️ Löschen vernichtet eine Einsatzakte: Verlauf, Prüfkette, Anwesenheit, Fotos und
@@ -647,6 +628,7 @@ export const adminCopy = {
         exercise: 'Übung – wird nicht abgelegt',
         onClose: 'beim Abschluss',
         none: 'nicht abgelegt',
+        empty: 'keine Dateien zum Ablegen',
         noReport: 'ohne Rapport-PDF',
         file: 'Ablegen',
         retry: 'Erneut versuchen',
@@ -674,7 +656,7 @@ export const adminCopy = {
       // FastAPI – englisch, mit dem Feldpfad davor: «map.defaultView.center: Input should be a
       // valid list». Genau das stand bei einer Ersteinrichtung auf dem Bildschirm einer
       // Deutschsprachigen, und der angebotene Ausweg («Erneut versuchen») half nicht. Hier steht
-      // stattdessen das Feld, wie es auf der Seite heisst (ConfigContext · rejectedFieldLabel).
+      // stattdessen das Feld, wie es auf der Seite heisst (apiErrors · rejectedFieldLabel).
       rejected: 'Vom Server nicht angenommen: {fields}',
       rejectedHint: 'Bitte den genannten Wert korrigieren – die übrigen Änderungen dieser Seite sind noch nicht gespeichert.',
       // ⚠️ Der ANDERE 409: nicht «jemand war schneller», sondern «dieser Schreibvorgang würde
@@ -695,6 +677,7 @@ export const adminCopy = {
       // und eine Zeile, die auf ein anders benanntes Feld zeigt, lässt einen suchen.
       appName: 'Name der Wehr',
       appNameTip: 'Wird in Titelleiste, Login und Hilfe angezeigt. Leer = «KP Front».',
+      appNamePlaceholder: 'KP Front',
       shortName: 'Kurzname',
       shortNameHint: 'Menüknopf der Karte, max. 8 Zeichen',
       shortNameTip: 'Steht oben links auf «Karte & Objekte» auf dem Knopf, der das Menü öffnet – neben dem Logo, falls eines hochgeladen ist. Höchstens 8 Zeichen, z. B. «FWO». Leer = Menü-Symbol (bzw. nur das Logo).',
@@ -789,7 +772,9 @@ export const adminCopy = {
       catKindsTip: 'Nur Objekte dieser Arten. Keine gewählt = jede Art.',
       catModules: 'Pläne',
       catModulesTip: 'Nur Objekte mit einem Plan dieses Moduls, durch Komma getrennt; * steht für beliebig viele Zeichen (modul5-pv* trifft modul5-pv, modul5-pv15 …). Leer = egal welche Pläne.',
+      catModulesPlaceholder: 'modul5-pv*, modul5-wasser*',
       catAdd: 'Kategorie hinzufügen',
+      catId: 'Kennung',
     },
     journal: {
       quickPhrases: 'Textbausteine',
@@ -1010,7 +995,6 @@ export const adminCopy = {
       replaceRollback: 'Der bisherige Stand wird vorher als «kp-front-config-vorher.json» heruntergeladen.',
       replaceGo: 'Ersetzen',
       imported: 'Konfiguration importiert.',
-      invalidSchema: 'Konfiguration ungültig (422) – Datei passt nicht zum Schema.',
       // ⚠️ Der Server sagt genau, WAS nicht passt (`loc: ["body","mittel","sources",0]`,
       // `input: "TLF 31"`) – die Oberfläche warf das weg und zeigte nur den 422 darüber. Eine
       // Testperson brauchte damit drei blinde Anläufe, um zu finden, dass `units` Zeichenketten
@@ -1030,10 +1014,15 @@ export const adminCopy = {
       // Bestände schreibt die Arbeitsmappe (Blätter «Mittel», «Quellen», «Mittel-Bestände»),
       // die Einheiten nur eine Konfigurationsdatei. Beide Wege melden Fehler über diese Labels
       // zurück, also braucht der Abschnitt hier seine deutschen Namen
-      // (ConfigContext · rejectedFieldLabel).
+      // (apiErrors · rejectedFieldLabel).
       fieldMittelCatalogue: 'Material – Katalog',
       fieldMittelSources: 'Material – Quellen',
       fieldMittelUnits: 'Material – Einheiten',
+      // …ebenso die Abschnitte, die nur eine Konfigurationsdatei schreibt (alarmKeywords, access)
+      // und die Häkchen der «Einrichtung» (setup.acknowledged, System & Wartung)
+      fieldAlarmKeywords: 'Alarm-Stichwörter',
+      fieldSetup: 'Einrichtung',
+      fieldAccess: 'Ansicht-Konten – Rückblick',
       importFailed: 'Import fehlgeschlagen',
       histTitle: 'Letzte Änderungen',
       histCaption: 'Jede Änderung an der Konfiguration wird aufbewahrt. «Wiederherstellen» schreibt den Stand von damals zurück – auch das ist wieder rückgängig zu machen.',
@@ -1114,7 +1103,7 @@ export const adminCopy = {
       originsPlaceholder: 'z. B. Stützpunkt',
       // ── Symbol-Auswahllisten: hier nur Ansicht, geschrieben wird auf dem Blatt «Symbolfelder» ──
       attributesTitle: 'Auswahllisten der Symbole',
-      cliHint: 'Schreibgeschützt – bearbeitet werden die Listen unter «Daten» → «Arbeitsmappe».',
+      cliHint: 'Schreibgeschützt – bearbeitet werden die Listen unter «Fahrzeuge & Material» → «Arbeitsmappe».',
       cliTip: 'Auf dem Blatt «Symbolfelder», eine Zeile je Option (Symbol, Feld, Option). Ohne '
         + 'Tabellenprogramm: «Sicherung» → Konfiguration exportieren, in der Datei '
         + 'fleet.attributeLists ergänzen und wieder importieren.',
@@ -1152,7 +1141,7 @@ export const adminCopy = {
         airflow: 'Die Luftrichtung des Lüfters (Einblasen / Absaugen) kann umgeschaltet werden.',
       },
       listsMeaningTitle: 'Quelle & Auswahlliste.',
-      noConfiguredLists: 'Für diese Station sind keine eigenen Auswahllisten hinterlegt. Name und Fahrer kommen aus der Mannschaft; alle übrigen Felder bleiben frei editierbar.',
+      noConfiguredLists: 'Für diese Station sind keine eigenen Auswahllisten hinterlegt. Name und Fahrer kommen aus dem Personal; alle übrigen Felder bleiben frei editierbar.',
       configuredLists: '«Konfiguriert» zeigt Stationsvorschläge, «Aus Personal» übernimmt Personen. Die Vorschläge beschleunigen die Eingabe; Freitext bleibt möglich.',
       rosterField: 'Aus Personal',
       rosterBadgeHint: 'wird aus dem Personal gefüllt',
@@ -1163,6 +1152,8 @@ export const adminCopy = {
       freitextValue: 'frei eingeben',
     },
     members: {
+      search: 'Name oder Benutzername suchen …',
+      noMatches: 'Keine Anmeldekonten passen zur Suche.',
       add: 'Mitglied hinzufügen',
       addCaption: 'Benutzername zum Anmelden, Anzeigename auf den Login-Kacheln. PIN: {min}–{max} Ziffern.',
       username: 'Benutzername',
@@ -1170,9 +1161,6 @@ export const adminCopy = {
       displayName: 'Anzeigename',
       displayNamePlaceholder: 'z. B. Muster Felix',
       role: 'Rolle',
-      roleViewer: 'Betrachter',
-      roleEditor: 'Bearbeiter',
-      roleEl: 'Einsatzleiter',
       elViewDefault: 'Führungsansicht',
       elViewDefaultHint: 'Taktik gesperrt, Verlauf & Details aktiv – auf jedem Gerät dieser Anmeldung',
       colorLabel: 'Farbe',
@@ -1232,9 +1220,12 @@ export const adminCopy = {
       pinSave: 'PIN speichern',
     },
     roster: {
+      search: 'Person suchen …',
+      noMatches: 'Keine Personen passen zur Suche.',
+      settingsAndImport: 'Einstellungen & Import',
       rankNoneOption: 'Kein Grad',
-      providerRankHint: '{provider} kann den Grad bei der nächsten Synchronisation überschreiben',
-      providerStatusHint: '{provider} aktiviert die Person bei der nächsten Synchronisation wieder',
+      providerRankHint: '{provider} kann den Grad beim nächsten Abgleich überschreiben',
+      providerStatusHint: '{provider} aktiviert die Person beim nächsten Abgleich wieder',
       // Name format — one order for the whole Wehr. It sits here because the effect is visible
       // directly below it in the list.
       nameOrderTitle: 'Namensformat',
@@ -1251,35 +1242,53 @@ export const adminCopy = {
       // ohne ihn erst aufzuklappen. Deaktiviert heisst nie gelöscht – vergangene Einsätze
       // behalten ihre Namen.
       autoSyncTitle: 'Automatischer Abgleich',
-      autoSyncCaption: 'Läuft nachts von selbst. «Mit Divera synchronisieren» oben bleibt jederzeit von Hand möglich.',
+      autoSyncCaption: 'Läuft nachts von selbst. «Mit Divera abgleichen» oben bleibt jederzeit von Hand möglich.',
       autoSyncLabel: 'Automatischer Divera-Abgleich',
-      autoSyncTip: 'Ohne ihn ist die Mannschaft so aktuell wie der letzte Abgleich von Hand. «Zugänge & Grade» übernimmt Eintritte, Namen und Dienstgrade und meldet Abgänge nur – ein Verschwinden ist ebenso oft ein kaputter Abruf wie ein Austritt. «Vollständig» deaktiviert diese Personen zusätzlich; gelöscht wird nie, vergangene Einsätze behalten ihre Namen.',
+      autoSyncTip: 'Ohne ihn ist das Personal so aktuell wie der letzte Abgleich von Hand. «Zugänge & Grade» übernimmt Eintritte, Namen und Dienstgrade und meldet Abgänge nur – ein Verschwinden ist ebenso oft ein kaputter Abruf wie ein Austritt. «Vollständig» deaktiviert diese Personen zusätzlich; gelöscht wird nie, vergangene Einsätze behalten ihre Namen.',
       autoSyncOff: 'Aus – nichts läuft von selbst',
       autoSyncSafe: 'Zugänge & Grade – Abgänge werden nur gemeldet',
       autoSyncFull: 'Vollständig – Abgänge werden deaktiviert',
       autoSyncShortOff: 'Aus',
       autoSyncShortSafe: 'Zugänge & Grade',
       autoSyncShortFull: 'Vollständig',
-      sourceHint: 'Spalten: name (Pflicht), rank (optional). UTF-8, kommagetrennt, mit Kopfzeile. Provider-Identitäten werden durch die Synchronisation verwaltet.',
+      sourceHint: 'Spalten: name (Pflicht), rank (optional). UTF-8, kommagetrennt, mit Kopfzeile. Provider-Identitäten werden durch den Abgleich verwaltet.',
       addPerson: 'Person hinzufügen',
       addPersonCaption: 'Name eingeben; Grad und Status lassen sich gleich mitgeben.',
       name: 'Name',
       namePlaceholder: 'z. B. Meier Hans',
       csvImport: 'CSV importieren',
       csvTemplate: 'Beispiel-CSV herunterladen',
+      // «Tags drucken» (19.11.2026): die Atemschutz-Tags für «Scan» im Trupp-Formular. Mehrere
+      // Formate, weil offen ist, wer die Plastik-Tags bedruckt (Owner: «multiple output formats
+      // including brother etc»).
+      tagsPrint: 'Tags drucken',
+      tagsTitle: 'Atemschutz-Tags drucken',
+      tagsCaption: 'Ein Tag pro aktive Person: QR-Code, Grad und Name. «Scan» im Formular «Trupp anmelden» liest ihn. Der QR-Code enthält nur die Personen-ID; der Name steht daneben im Klartext. Ein Tag bleibt gültig, auch wenn sich Name oder Grad ändern.',
+      tagsFormat: 'Format',
+      tagsFormatSingle: 'Einzeln, 150 × 35 mm – eine Seite pro Tag (Druckerei, Gravur, Etikettendrucker)',
+      tagsFormatA4: 'A4-Bogen – 7 Tags pro Seite, mit Schnittlinien',
+      tagsFormatTape36: 'Brother-Band 36 mm – eine Seite pro Tag, 150 mm lang',
+      tagsFormatTape24: 'Brother-Band 24 mm – eine Seite pro Tag, 110 mm lang',
+      // Für alle, die eigene Tags machen (Etikettenprogramm, Druckerei): was der Code enthalten
+      // muss, damit «Scan» ihn liest – und die Inhalte aller aktiven Personen als CSV.
+      tagsOwnCodes: 'Eigene Codes: ein QR-Code mit dem Text «KPF1:» und der Personen-ID, z. B. «KPF1:3df3ecde-bc2f-4b16-a866-b81cdda2cd46». Jede Fehlerkorrektur wird gelesen, Stufe Q (25 %) empfohlen; mindestens 20 mm gross. «Codes als CSV» liefert Name, Grad und diesen Text für jede aktive Person.',
+      tagsCsv: 'Codes als CSV',
+      tagsCreate: 'PDF erstellen · {n} Tags',
+      tagsNone: 'Keine aktiven Personen.',
+      tagsFailed: 'PDF konnte nicht erstellt werden.',
       importing: 'Wird importiert …',
       imported: '{n} importiert',
       skipped: '{n} übersprungen',
-      syncProvider: 'Mit {provider} synchronisieren',
+      syncProvider: 'Mit {provider} abgleichen',
       providerNotConfigured: 'Keine Personalquelle konfiguriert – CSV und Handeingabe verfügbar',
       title: 'Erfasste Personen',
       caption: 'Personen werden deaktiviert, nie gelöscht – der Verlauf bleibt erhalten.',
       showInactive: 'Inaktive anzeigen',
       loading: 'Personal wird geladen …',
       none: 'Noch keine Personen erfasst.',
-      // Der schnelle Weg für eine ganze Wehr steht sonst nur unter «Daten › Arbeitsmappe» –
+      // Der schnelle Weg für eine ganze Wehr steht sonst nur unter «Fahrzeuge & Material › Arbeitsmappe» –
       // also genau dort nicht, wo jemand mit vierzig Namen vor sich sitzt.
-      noneHint: 'Ohne Personen bleiben Anwesenheit und Rapport leere Listen. Einzeln erfassen oder als CSV importieren – für eine ganze Wehr ist «Daten › Arbeitsmappe» der schnelle Weg: alle Listen als eine Excel-Datei herunterladen, ausfüllen, wieder einspielen.',
+      noneHint: 'Ohne Personen bleiben Anwesenheit und Rapport leere Listen. Einzeln erfassen oder als CSV importieren – für eine ganze Wehr ist «Fahrzeuge & Material › Arbeitsmappe» der schnelle Weg: alle Listen als eine Excel-Datei herunterladen, ausfüllen, wieder einspielen.',
       colName: 'Name',
       colRank: 'Grad',
       colSource: 'Quelle',
@@ -1307,7 +1316,7 @@ export const adminCopy = {
       mapAdoptAndImport: 'Übernehmen und {n} importieren',
       mapAdoptAll: 'Alle {n} Grade übernehmen',
       mapNoOwnListTitle: 'Die Station hat noch keine eigene Gradliste.',
-      mapNoOwnListBody: 'Bis jetzt gilt die mitgelieferte Schweizer Liste. Kommt die Datei aus der bisherigen Mannschaftsliste, sind ihre Grade die richtigen – einmal übernehmen, dann sind sie bekannt.',
+      mapNoOwnListBody: 'Bis jetzt gilt die mitgelieferte Schweizer Liste. Kommt die Datei aus der bisherigen Personalliste, sind ihre Grade die richtigen – einmal übernehmen, dann sind sie bekannt.',
       mapAdoptNoteTitle: 'Übernommene Grade kommen in die Gradliste der Station.',
       mapAdoptNoteBody: 'Beim nächsten Import sind sie bekannt und diese Frage kommt nicht wieder. Neue Grade stehen am Ende der Liste – zuunterst in der Rangfolge.',
       mapMaterialiseHint: 'Die mitgelieferten Grade bleiben erhalten: sie werden zur eigenen Liste der Station, ergänzt um die neuen.',
@@ -1438,7 +1447,6 @@ export const adminCopy = {
       // Beschriftung des Kebab neben der einen Hauptaktion einer Planzeile.
       moreActions: "Weitere Aktionen · {module}",
       back: "Objekte",
-      prepare: "Vorbereiten",
       pdf: "PDF öffnen",
       unknown: "Vorbereitung ausstehend",
       document: "Dokument",
@@ -1632,6 +1640,8 @@ export const adminCopy = {
       deleteNote: 'Tablets, die die Vorlage schon geladen haben, behalten ihre Kopie bis zum nächsten Abgleich.',
       orphans: '{n} Diagramme ohne Vorlage – Reste einer umbenannten oder gelöschten Checkliste.',
       cleanOrphans: 'Reste löschen',
+      // a failed «Reste löschen»: what did not happen, the reason in brackets, what is still there
+      cleanFailed: 'Reste nicht gelöscht ({reason}) – sie bleiben in der Liste.',
       uploadTitle: 'Checklisten-Vorlage hochladen',
       uploadHint: 'Die Datei bestimmt selbst, wohin sie gehört: ihre eigene «id» ist die Kennung. '
         + 'Gleiche Kennung heisst ersetzen.',
@@ -1778,6 +1788,7 @@ export const adminCopy = {
         revision_missing: 'Die Plandatei fehlt auf dem Server.',
         preparation_failed: 'Vorbereitung fehlgeschlagen – «Neu berechnen» versucht es erneut.',
         pdf_unavailable: 'Das PDF konnte nicht gelesen werden.',
+        config_unreadable: 'Die Stationskonfiguration konnte nicht gelesen werden – in der Verwaltung prüfen.',
       },
       // Die Marker-Diagnose (16.09.2026): was die §-Marker IM PDF falsch sagen – ein
       // geschlossener Code-Satz aus `app/plan_markers.py`, hier zu Sätzen gemacht. Jeder Satz
@@ -1908,7 +1919,7 @@ export const adminCopy = {
         parts: '{n} Zeichnungen',
         regionHint: '{floor}: Rechteck um die Zeichnung ziehen',
         joinHint1: '{floor}: einen Punkt in dieser Zeichnung antippen – Treppenhaus, Lift oder ein Achsenkreuz',
-        joinHint2: 'Anderes Geschoss in der Liste wählen, dann dieselbe Treppenstelle antippen – auch auf einer anderen Seite.',
+        joinHint2: 'Anderes Geschoss wählen, dann dieselbe Treppenstelle antippen – auch auf einer anderen Seite.',
         stateWhole: 'Ganze Seite',
         stateJoined: 'Verbunden',
         stateUnjoined: 'Nicht verbunden',
@@ -1925,6 +1936,7 @@ export const adminCopy = {
         joinWhat: 'Einen Punkt wählen, zum anderen Geschoss wechseln und dort denselben Gebäudepunkt antippen. Beide Zeichnungen müssen denselben Massstab und dieselbe Orientierung haben.',
         // Ein Druck auf einen Verbindungspunkt zieht DIESEN Punkt, sonst das ganze Rechteck.
         moveHint: 'Punkt oder Bereich verschieben: anfassen und ziehen. Neu zeichnen: «Bereich zeichnen».',
+        zoomReset: 'Zoom zurücksetzen',
       },
     },
     layers: {
@@ -2034,7 +2046,7 @@ export const adminCopy = {
       updatedAt: 'Stand {time}',
       healthSummary: 'Systemzustand',
       // Anmeldesperre für neue Geräte (backend auth/pin_limiter · NewDeviceBudget) — nur sichtbar, solange eine gilt
-      loginLocksTitle: 'Anmeldung für neue Geräte gesperrt',
+      loginLocksTitle: 'Anmeldesperren',
       loginLocksTip: 'Auf dieses Konto wurden von unbekannten Geräten zu viele falsche PINs eingegeben. Geräte, die schon einmal mit dem Konto angemeldet waren, sind nicht betroffen. Die Sperre endet von selbst; hält das Raten an, kehrt sie zurück. Bei Verdacht: PIN des Kontos zurücksetzen.',
       loginLockRow: '{name} – neue Geräte noch {minutes} min gesperrt',
       server: 'Server',
@@ -2089,14 +2101,14 @@ export const adminCopy = {
       // ist seit einem Jahr rotiert, «konfiguriert» steht weiterhin grün da.
       connDiveraAlarms: 'Divera-Alarmabruf',
       connTraccar: 'Positionsabruf (Ortung)',
-      connDiveraPersonnel: 'Mannschaftsabgleich (Divera)',
+      connDiveraPersonnel: 'Personalabgleich (Divera)',
       connLastSuccess: 'Zuletzt erfolgreich: {time}',
       connNeverRan: 'noch nie gelaufen',
       // «veraltet», nicht «offline»: der letzte Abruf hat geklappt, er ist bloss zu lange her.
       // Wie lange zu lange ist, weiss nur diese Seite – der Server liefert die Zeitstempel roh.
       connStale: 'veraltet',
       // Die Zeile, die «safe» erzeugt: Abgänge werden gezählt und gemeldet, aber nie von selbst
-      // deaktiviert. Führt auf die Mannschaft, wo sie erledigt werden.
+      // deaktiviert. Führt aufs Personal, wo sie erledigt werden.
       connLeavers: '{n} Abgänge warten',
       // ── Personenstamm-Snapshot (docs/CONFIGURATION.md §4c) ──
       // «Angehalten», nicht «offline»: die Datei kam an, aber sie würde zu viele Personen auf
@@ -2208,6 +2220,15 @@ export const adminCopy = {
       cleared: 'geleert',
       clearConfirm: 'Offline-Cache auf DIESEM Gerät leeren?\n\nDie gespeicherten Karten, Pläne und App-Dateien werden gelöscht. Beim nächsten Laden werden sie neu vom Server geholt (Internet nötig). Anmeldung und Server-Daten bleiben unberührt.',
       offlineCacheCaption: 'Lokale Wartung: leert nur den Offline-Cache auf DIESEM Gerät. Beim nächsten Laden werden die Dateien neu geholt. Anmeldung und Server bleiben unberührt.',
+      // Ausgehende Alarm-Webhooks (alarms.webhooks): eine Zeile pro Empfänger, benannt nur nach
+      // dem Host – die URL kann das Token des Empfängers tragen.
+      connOutboundWebhook: 'Alarm-Webhook an {host}',
+      connLastDelivery: 'Letzter Versand: {time} ({event})',
+      // Eine Adresse, die sich nicht lesen lässt: sie bekommt nichts und wird nach ihrer Stelle in der
+      // Liste benannt, nie nach ihrem Text. Ein fehlgeschlagener Versand ist ein Versuch.
+      connReceiverN: 'Empfänger {n}',
+      connUnreadableAddress: 'Adresse nicht lesbar – dieser Empfänger bekommt nichts',
+      connLastTry: 'Letzter Versuch: {time} ({event})',
     },
     // Error reports going outside. Default: off. The tone here is deliberately sober – the
     // installation belongs to the Feuerwehr, we ask, we don't merely inform.

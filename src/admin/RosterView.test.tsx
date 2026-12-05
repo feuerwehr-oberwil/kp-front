@@ -49,8 +49,10 @@ vi.mock('../lib/api', async () => {
 
 import { RosterView } from './RosterView'
 import { ConfigProvider } from './ConfigContext'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
+import { ApiError } from '../lib/api'
+import { clearAllDrafts } from '../lib/draftKeep'
 
 const C = appConfig.copy.admin.roster
 
@@ -82,12 +84,13 @@ beforeEach(() => {
   importRosterCsv.mockResolvedValue(RESULT)
   apiGet.mockResolvedValue({ integrations: {} })
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); clearAllDrafts() })
 
 /** Mount the page and hand it a file, as the operator does. */
 async function pickFile(preview: unknown = PREVIEW) {
   previewRosterCsv.mockResolvedValue(preview)
   const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+  fireEvent.click(screen.getByText(C.settingsAndImport))
   const input = await waitFor(() => {
     const el = container.querySelector('input[type="file"]')
     if (!el) throw new Error('no file input')
@@ -105,6 +108,40 @@ function choose(rowValue: string, optionLabel: string) {
   fireEvent.click(screen.getByRole('button', { name: fillTemplate(C.mapTargetFor, { value: rowValue }) }))
   fireEvent.click(screen.getByRole('option', { name: optionLabel }))
 }
+
+// UX pattern sweep 29.11.2026, block 28: the ✕, a tap beside, Esc and back threw the picked
+// mapping away; picking the same file again gives it back, until «Abbrechen»
+describe('CSV-Import · the mapping is kept', () => {
+  const file = new File(['name,rank\n'], 'mannschaft-2026.csv', { type: 'text/csv', lastModified: 1_800_000_000_000 })
+  const target = (v: string) => screen.getByRole('button', { name: fillTemplate(C.mapTargetFor, { value: v }) })
+  async function mountAndPick() {
+    previewRosterCsv.mockResolvedValue(PREVIEW)
+    const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    fireEvent.click(screen.getByText(C.settingsAndImport))
+    const input = await waitFor(() => container.querySelector('input[type="file"]') as HTMLInputElement)
+    const pick = async () => { fireEvent.change(input, { target: { files: [file] } }); await screen.findByText(C.mapTitle) }
+    await pick()
+    return pick
+  }
+
+  it('through the ✕, for the same file', async () => {
+    const pickAgain = await mountAndPick()
+    choose('Sdt', C.mapDropOption)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    await waitFor(() => expect(screen.queryByText(C.mapTitle)).toBeNull())
+    await pickAgain()
+    expect(target('Sdt').textContent).toContain(C.mapDropOption)
+  })
+
+  it('not after «Abbrechen»', async () => {
+    const pickAgain = await mountAndPick()
+    choose('Sdt', C.mapDropOption)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common2.cancel }))
+    await waitFor(() => expect(screen.queryByText(C.mapTitle)).toBeNull())
+    await pickAgain()
+    expect(target('Sdt').textContent).not.toContain(C.mapDropOption)
+  })
+})
 
 describe('CSV-Import · Grade zuordnen', () => {
   it('imports nobody until the unknown ranks are decided', async () => {
@@ -203,6 +240,7 @@ describe('Namensformat', () => {
   it('ist eine Zeile der Einstellungstabelle und schreibt in den Config-Entwurf', async () => {
     await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
 
+    fireEvent.click(screen.getByText(C.settingsAndImport))
     const trigger = screen.getByLabelText(C.nameOrderLabel)
     expect(trigger.closest('.adm-set-row')).toBeTruthy()
     // solange die ausgelieferte Reihenfolge gilt, schweigt die Standard-Spalte
@@ -243,7 +281,10 @@ describe('Grad und Status — erfassen und bearbeiten', () => {
     fireEvent.click(screen.getByRole('option', { name: option }))
   }
 
-  const mount = () => act(async () => { render(<ConfigProvider><RosterView /></ConfigProvider>) })
+  const mount = async () => {
+    await act(async () => { render(<ConfigProvider><RosterView /></ConfigProvider>) })
+    fireEvent.click(screen.getByText(C.settingsAndImport))
+  }
 
   it('öffnet das Formular im selben Card wie der Knopf, nicht oben auf der Seite', async () => {
     await mount()
@@ -337,12 +378,46 @@ describe('Grad und Status — erfassen und bearbeiten', () => {
     fireEvent.click(await screen.findByText(C.deactivate))
     await waitFor(() => expect(updatePerson).toHaveBeenCalledWith('p1', { is_active: false }))
   })
+
+  // A refused save reads through admin/apiErrors: the field in German instead of FastAPI's
+  // English sentence, and the instruction that came with an answer instead of dropping it.
+  describe('a refused save', () => {
+    const saveRefused = async (e: ApiError) => {
+      listRoster.mockResolvedValue([PERSON])
+      updatePerson.mockRejectedValue(e)
+      await mount()
+      fireEvent.click(screen.getByRole('button', { name: `${C.colActions} — Berger Luca` }))
+      fireEvent.click(await screen.findByText(appConfig.copy.admin.common2.edit))
+      fireEvent.click(screen.getByRole('button', { name: appConfig.copy.admin.common2.save }))
+      await waitFor(() => expect(updatePerson).toHaveBeenCalled())
+    }
+
+    it('names the refused field, never the Pydantic sentence', async () => {
+      // schemas · PersonnelUpdate: display_name has min_length=1
+      const e = new ApiError(422, 'display_name: String should have at least 1 character')
+      e.fields = [{ path: 'display_name', msg: 'String should have at least 1 character', kind: 'string_too_short', input: '' }]
+      await saveRefused(e)
+      expect(await screen.findByText(fillTemplate(appConfig.copy.admin.autosave.rejected, { fields: C.colName }))).toBeTruthy()
+      expect(screen.queryByText(/String should/)).toBeNull()
+    })
+
+    it('shows the server\'s message with its hint', async () => {
+      const E = appConfig.copy.errors
+      const e = new ApiError(413, E.httpTooLarge)
+      e.hint = E.httpTooLargeHint
+      await saveRefused(e)
+      expect(await screen.findByText(`${E.httpTooLarge} ${E.httpTooLargeHint}`)).toBeTruthy()
+    })
+  })
 })
 
 // Wie viel der nächtliche Abgleich von selbst darf. Bis es diese Einstellung gab, war die
 // Mannschaft so aktuell wie der letzte Knopfdruck von Hand.
 describe('«Automatischer Divera-Abgleich»', () => {
-  const mount = () => act(async () => { render(<ConfigProvider><RosterView /></ConfigProvider>) })
+  const mount = async () => {
+    await act(async () => { render(<ConfigProvider><RosterView /></ConfigProvider>) })
+    fireEvent.click(screen.getByText(C.settingsAndImport))
+  }
   const trigger = () => screen.getByRole('button', { name: C.autoSyncLabel })
 
   it('läuft auf «Zugänge & Grade», solange nichts gesetzt ist – Standard und leeres Feld sehen gleich aus', async () => {
@@ -375,5 +450,56 @@ describe('«Automatischer Divera-Abgleich»', () => {
     expect(screen.queryByRole('button', { name: C.autoSyncLabel })).toBeNull()
     // die Namensreihenfolge steht weiterhin da, die Seite ist also wirklich gerendert
     expect(screen.getByRole('button', { name: C.nameOrderLabel })).toBeTruthy()
+  })
+})
+
+
+describe('daily personnel list', () => {
+  const person = (id: string, name: string) => ({
+    id, display_name: name, first_name: null, last_name: null, rank: null,
+    is_active: true, external_identities: [], divera_id: null, updated_at: '',
+  })
+
+  it('puts the list before collapsed setup, searches umlauts, and clears without writing', async () => {
+    listRoster.mockResolvedValue([person('p1', 'Müller Anna'), person('p2', 'Keller Max')])
+    const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    const settings = container.querySelector('details')!
+    expect(settings.open).toBe(false)
+    expect(container.querySelector('.adm-members-table')!.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: C.search }), { target: { value: 'mueller' } })
+    expect(screen.getByText('Müller Anna')).toBeTruthy()
+    expect(screen.queryByText('Keller Max')).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: C.search }), { target: { value: 'zzzzzzzz' } })
+    expect(screen.getByText(C.noMatches)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.clearSearch }))
+    expect(screen.getByText('Keller Max')).toBeTruthy()
+    expect(createPerson).not.toHaveBeenCalled()
+    expect(updatePerson).not.toHaveBeenCalled()
+    expect(listRoster).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps an unfinished edit mounted when its name no longer matches the search', async () => {
+    listRoster.mockResolvedValue([person('p1', 'Müller Anna')])
+    const { container } = await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    fireEvent.click(screen.getByRole('button', { name: `${C.colActions} — Müller Anna` }))
+    fireEvent.click(screen.getByRole('menuitem', { name: appConfig.copy.admin.common2.edit }))
+    const input = container.querySelector<HTMLInputElement>('.adm-members-editbox input')!
+    fireEvent.change(input, { target: { value: 'Müller Lea' } })
+    fireEvent.change(screen.getByRole('textbox', { name: C.search }), { target: { value: 'zzzzzzzz' } })
+    expect(container.querySelector<HTMLInputElement>('.adm-members-editbox input')!.value).toBe('Müller Lea')
+    expect(updatePerson).not.toHaveBeenCalled()
+  })
+
+  it('keeps a failed row action and its error visible when the name no longer matches', async () => {
+    listRoster.mockResolvedValue([person('p1', 'Müller Anna')])
+    let fail!: (e: Error) => void
+    updatePerson.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    await act(async () => render(<ConfigProvider><RosterView /></ConfigProvider>))
+    fireEvent.click(screen.getByRole('button', { name: `${C.colActions} — Müller Anna` }))
+    fireEvent.click(screen.getByRole('menuitem', { name: C.deactivate }))
+    fireEvent.change(screen.getByRole('textbox', { name: C.search }), { target: { value: 'zzzzzzzz' } })
+    await act(async () => fail(new Error('network down')))
+    expect(screen.getByText('Müller Anna')).toBeTruthy()
+    expect(screen.getByText(appConfig.copy.admin.common2.unknownError)).toBeTruthy()
   })
 })

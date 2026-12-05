@@ -94,8 +94,8 @@ checklists filter it out), and visit surfaces only use `kind: "visit"`.
 (`GET /api/objects/{id}` through the offline cache, `src/objectVisits/plans.ts`), each by the
 plan's name alone, exactly as the object on the Karte names it («Modul 1», «Wasser», «PV» –
 `lib/navRail · planLabel`; owner, 27.10.2026: no «· Übersicht», no subtitle); a row opens
-`/api/reference/<plan id>?v=<version>` in the in-app reader (PdfScroller, one history entry so
-the back gesture closes it). Nothing about plans is stored in the visit.
+`/api/reference/<plan id>?v=<version>` in the in-app reader (PdfScroller, an `Overlay`, so the
+back gesture closes it like every layer – ui-conventions › Overlays). Nothing about plans is stored in the visit.
 
 **Changing the checklist.** A draft's ⋯ menu offers «Checkliste wechseln»
 (`doc.ts · switchChecklist`): the new snapshot replaces the old, answers of an item with the same
@@ -156,7 +156,7 @@ Objekte starts the latter (`/besuche/neu?lat=&lng=&label=[&address=][&from=karte
   line, a place visit shows the **«Ort» card** — a small aerial snippet (plain raster tiles of
   the station's «Satellit» base around the point, offline whatever the device has), the label
   with a «Pin»/«Adresse» badge (`placeKind`: «Adresse» when the label is the address's first
-  part), LV95, and «Kein Stationsobjekt. Ablage: Allgemeine Meldungen. …» — and once finished,
+  part), LV95, and «Kein Objekt. Ablage: Allgemeine Meldungen. …» — and once finished,
   one line «label · LV95 …». A checklist without OK/Mangel questions (a Fehlermeldung) shows what
   was reported on the visit card («Hydrant · Neuer Hydrant fehlt im Plan»), never «Keine Mängel».
   The Übersicht lists the finished place visits under «Meldungen an Orten» (drafts stay under
@@ -164,7 +164,7 @@ Objekte starts the latter (`/besuche/neu?lat=&lng=&label=[&address=][&from=karte
 - **`from=karte`.** A launch with `&from=karte` keeps it on the visit's address
   (`/besuche/<id>?from=karte`); «Zurück» then leaves the surface to `/karte` instead of the
   Übersicht, and a finished visit offers «Zurück zur Karte» (route · `KARTE_PATH`).
-- **Report.** The fact panel of a place visit reads «Objekt: – (Ort ohne Stationsobjekt)», «Ort:
+- **Report.** The fact panel of a place visit reads «Objekt: – (Ort ohne Objekt)», «Ort:
   label (Pin|Adresse)», «Adresse» (when known), «Koordinaten: LV95 … · WGS84 …» and «Ablage» (the
   folder of the first enabled destination). No map picture: the report renders on the server,
   offline-safe, and fetching tiles there is neither.
@@ -297,6 +297,10 @@ off? **No** — with a valid key, module off ⇒ 404 like the field API.
 ⚠️ `{externalId}` and `{ref}` are matched as PATHS (`{external_id:path}`, `{ref:path}`): a list
 ref like `fwo-admin:fu-2026/B4` contains «/», and the server decodes `%2F` before routing, so
 either form arrives as the same id.
+
+Every JSON answer below is typed in [`openapi.json`](openapi.json) (`VisitProgrammeOut`,
+`Organizer*Out`, and the field API's `ObjectVisitOut` for a visit): generate a client from it
+instead of copying the shapes from this table.
 
 | Route | Purpose |
 |---|---|
@@ -482,7 +486,7 @@ The importer's credentials are never used for writing. Admin labels: group `obje
 
 Validation: destination `id` lower-case `[a-z0-9_-]`, unique; `siteUrl` https; `root`,
 `objectFolder`, `visitFolder` plain paths (no `..`); `captureRoles` ⊆ `editor, el, viewer`;
-`lockAfterHours` an integer 0…8760 or `null`; proposal field ids unique. Nothing in the section is secret — `GET /api/config` is public.
+`lockAfterHours` an integer 0…8760 or `null`; proposal field ids unique. Nothing in the section is secret, but it needs a session: `GET /api/config` gives a caller without one the branding only (CONFIGURATION.md §1a).
 
 **Filing folders.** `objects.filing_folder` is set by the SharePoint plan pull — on every run,
 for every folder it lists: objects the pull created follow the folder name (a rename in

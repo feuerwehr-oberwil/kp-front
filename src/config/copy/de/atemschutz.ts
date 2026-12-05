@@ -43,12 +43,12 @@ export const atemschutzCopy = {
     // «Überwachung abgeben» — der QR neben der Glocke: die Tafel dieses Einsatzes auf ein
     // fremdes Handy geben, damit jemand ohne Login nur den Atemschutz bedient. Nur für
     // Bearbeiter, und nicht auf der abgegebenen Tafel selbst.
-    shareLink: 'Überwachung abgeben',
+    shareLink: 'Trupps teilen',
     // …gefaltet im engen Kopf (Handy): das eine Wort unter dem QR-Zeichen
-    shareLinkShort: 'Abgeben',
+    shareLinkShort: 'Teilen',
     // …und wenn schon ein Link läuft. Der Knopf sagt nur, DASS es einen gibt – wer ihn drückt,
     // sieht im Blatt alles Weitere.
-    shareLinkOn: 'Überwachung abgeben – ein Link ist aktiv',
+    shareLinkOn: 'Trupps teilen – ein Link ist aktiv',
     // Shown ONCE per device on the handed-over «Tafel pur» (AtemschutzView, field feedback
     // 02.09.: ein versehentliches Schliessen im Browser brauchte danach wieder den Zugang).
     // Reassurance, not an instruction. ⚠️ Es geht um den LINK, nie um dieses Gerät: der Link
@@ -117,13 +117,6 @@ export const atemschutzCopy = {
     } as Record<string, string>,
     // Das Feld im Trupp-Formular (nur unter Atemschutz) – Mehrfach-Chips aus atemschutzEquipment()
     equipmentLabel: 'Ausrüstung',
-    // KURZ-Tags für die Kennzeile der Karte, pro geliefertem Id; eine Station-eigene Id ohne
-    // Eintrag hier zeigt ihr volles Label (components/TruppCard)
-    equipmentShort: {
-      retthaube: 'RH',
-      wbk: 'WBK',
-      multiwarn: 'MW',
-    } as Record<string, string>,
     // «Ziel» (27.09.2026, slim sweep 6): der Auftrag ist die Kachelzeile darüber, das Feld ist das
     // Ziel – wie auf der Karte und im Auftrag-Sheet (editFieldLabels.ziel)
     zielLabel: 'Ziel',
@@ -157,6 +150,41 @@ export const atemschutzCopy = {
      * Liste erscheint erst beim Tippen. Auf Tablet/Desktop bleibt alles, wie es war. Eine leere
      * Chip-Zeile zeigt nichts (09.09.) – die Suche direkt darunter ist bereits die Antwort. */
     teamSearchMore: 'Weitere Person suchen …',
+    /* ── «Scan» (19.11.2026, owner: Atemschutz-Tags statt Namen tippen) ─────────────────────
+     * Der Knopf am Ende von «Person suchen» öffnet die Kamera (components/TagScan); jeder Tag
+     * im Bild kommt als Person in den Trupp. Kurz, weil er im Suchfeld steht – der volle Name
+     * steht im Titel der Kamera und im Tooltip. */
+    scanButton: 'Scan',
+    scanTitle: 'Tags scannen',
+    scanBack: 'Zurück zum Formular',
+    scanHint: 'Tags nebeneinander, ~25 cm darüber halten',
+    scanStarting: 'Kamera startet …',
+    // iOS fragt pro App einmal; wer «Nicht erlauben» tippte, muss es in den Einstellungen ändern.
+    // Der zweite Satz ist der Weg, der IMMER geht.
+    scanDenied: 'Kein Zugriff auf die Kamera. In den Einstellungen erlauben – oder Namen tippen.',
+    scanNoCamera: 'Kamera nicht verfügbar – Namen tippen.',
+    scanTorch: 'Licht',
+    scanTake: 'Übernehmen · {n}',
+    scanTakeNone: 'Noch kein Tag erkannt',
+    // …and once tags WERE read, but every one is taken or unknown: «noch kein Tag» would be untrue
+    scanTakeNobody: 'Niemand zum Übernehmen',
+    scanDrop: '{name} nicht übernehmen',
+    scanTaken: 'schon in einem Trupp',
+    // Die EINE Frage, wenn beim «Übernehmen» jemand schon in einem anderen aktiven Trupp ist
+    // (Owner, Sign-off-Runde 2): verschieben und alle übernehmen · nur die Freien · zurück zum
+    // Scan (ein Tag lag versehentlich im Bild). Wer in einem Trupp ist, der noch drin ist, wird nie
+    // stillschweigend verschoben – er kommt mit, und das Formular zeigt seine Konfliktzeile.
+    scanAskTitle: 'Schon in einem Trupp',
+    scanAskMessage: 'Diese Personen sind bereits in einem anderen aktiven Trupp:',
+    scanAskMove: '{name} – wird aus dem anderen Trupp genommen',
+    scanAskDeployed: '{name} – Trupp im Einsatz, dort korrigieren',
+    scanAskStays: '{name} – bleibt auch im anderen Trupp, dort korrigieren',
+    scanAskConfirmMove: 'Verschieben und übernehmen',
+    scanAskConfirmAnyway: 'Trotzdem übernehmen',
+    scanAskFreeOnly: 'Nur freie übernehmen ({n})',
+    scanAskBack: 'Zurück zum Scan',
+    scanUnknown: 'Tag unbekannt',
+    scanFound: '{n} erkannt',
     // Das EINE, was unter der Chip-Zeile noch steht (09.09., Feldtest: die alte Zeile war
     // «blabla») – dass ein Tipp auf den Namen ihn zum Gruppenführer macht. Erst ab zwei Personen
     // gezeigt (TruppTeam): bei 0 oder 1 sagt «wer führt» nichts.
@@ -317,23 +345,20 @@ export const atemschutzCopy = {
     // ⚠️ APP ONLY, same split as `actExitPlain` below – der ausgehändigte Link behält «Draussen
     // seit» für jeden Trupp, AS oder nicht.
     outForPlain: 'Ohne Auftrag seit',
-    // Die zwei Werte der Fusszeile einer DRAUSSEN-Karte (Owner-Pick C18, 05.11.2026): «drin 29:00 min ·
-    // raus mit 175 bar» – die abgeschlossene Einsatzzeit und der Druck beim Austritt. Im
-    // Wortstil der Zeile (wie «Schätzung»); die Karten drinnen behalten «… · Schätzung ≈ …».
+    // Das eine Wort der Fusszeile einer Trupp-Karte (Owner-Pick C18, 05.11.2026; eine Zeile seit
+    // Üben-Feedback 27.11.2026): drinnen «drin 30:44 · ≈ 69 bar», draussen «drin 12:10» – die
+    // Einsatzzeit ohne «min», das Wort sagt, dass es eine Dauer ist.
     footInside: 'drin',
-    footOutAt: 'raus mit',
     estimated: 'Geschätzter Druck',
-    /* ⚠️ Dieselbe Zahl, kurz – für die eine Zeile, die vom Sockel stehen bleibt (09.09.). Dort
-     * steht sie neben «Druck 240 bar», und «Geschätzter Druck» daneben liest sich als zweiter
-     * Druck statt als Schätzung desselben. Das «≈» vor dem Wert sagt den Rest, der volle Wortlaut
-     * samt Herkunft steht im aufgeklappten Verlauf. NICHT als Ersatz für `estimated` verwenden:
-     * wo Platz ist, gilt das ganze Wort. */
+    /* ⚠️ Dieselbe Zahl, kurz – die Zeile im aufgeklappten Verlauf, die ihre Herkunft nennt
+     * («Schätzung | aus 2 Druckwerten · Stand 18:03»). Die Fusszeile der Karte sagt seit
+     * 27.11.2026 nur noch «≈ 69 bar»: das «≈» sagt es dort. NICHT als Ersatz für `estimated`
+     * verwenden: wo Platz ist, gilt das ganze Wort. */
     estimatedShort: 'Schätzung',
     estimatedHint: 'Planungshilfe – bis genügend Druckverlauf vorliegt, geschätzt mit {liters} L Flasche und {rate} L/min Verbrauch. Ersetzt keine Druckmeldung.',
     estimatedHintHistory: 'Planungshilfe – aus dem bestätigten Druckverbrauch dieses Trupps hochgerechnet. Ersetzt keine Druckmeldung.',
-    estimatedSourceHistory: 'aus {count} Druckwerten · Stand {time}',
-    estimatedSourceFallback: '{rate} L/min angenommen · Stand {time}',
-    currentPressure: 'Druck',
+    estimatedSourceHistory: 'aus {count} Druckwerten · Stand {time} Uhr',
+    estimatedSourceFallback: '{rate} L/min angenommen · Stand {time} Uhr',
     lowestPressure: 'Tiefster',
     // Alarmdruck on the Trupp card. The «Schätzung» variant applies when only the projection has
     // reached the threshold – an estimate must never sound like a reported Druckmeldung.
@@ -342,8 +367,9 @@ export const atemschutzCopy = {
     edit: 'Bearbeiten',
     // per-Trupp contact/pressure log (expandable on the card)
     verlauf: 'Verlauf',
-    // the ⋯ on the card: Bearbeiten · Platzieren · Leitung · Sortierung · Entfernen, as words
-    cardMenu: 'Weitere Aktionen',
+    // the name of the card's «⋯ Mehr» (Bearbeiten · Platzieren · Leitung · Sortierung · Entfernen):
+    // it STARTS with the chip's word, `cardMenuWord`, so «Mehr» said aloud finds it (Sol review, PR #702)
+    cardMenu: 'Mehr Aktionen',
     // ⚠️ Die Unterzeile eines Trupps, der NIE im Einsatz war (truppNeverDeployed): keine laufende
     // Uhr, sondern die Uhrzeit der Anmeldung. Bis 04.09. stand über ihm «Draussen seit» und eine
     // tickende, fette Uhr – ein Sicherungstrupp, der nie unter Atemschutz war, las sich damit wie
@@ -780,11 +806,6 @@ export const atemschutzCopy = {
     pressureSheetFirst: 'Erste Druckmeldung – ersetzt den Eingangsdruck {bar} bar, zählt als Kontakt',
     // der Knopf im Kopf der Tafel trägt auch am Handy sein Wort
     newTruppShort: 'Trupp',
-    /* ── Staging-Durchgang 2, 25.09.2026 ── */
-    // jede Entfernung sagt es – mit Rückgängig (bestätigen-mit-Rückgängig, docs/undo.md)
-    removedToast: 'Trupp {name} entfernt',
-    // «Nicht eingesetzt» vom sichtbaren Knopf der Karte – mit Rückgängig (Review 26.09.2026)
-    notDeployedToast: 'Trupp {name}: nicht eingesetzt',
     /* ── Atemschutznotfall (F1, 08.10.2026) ──────────────────────────────────────────────────
      * EIN Trupp in Not, von einer Person gesagt (gehaltenes «Notfall»), nicht aus einer Uhr
      * abgeleitet. Wortlaut bewusst kurz und neutral («Notfall», «Sicherungstrupp einsetzen») –
@@ -800,8 +821,9 @@ export const atemschutzCopy = {
       // Kopfzeile des Notfall-Banners auf der Tafel und der Zeile in der Meldeleiste
       title: 'Notfall',
       who: 'Trupp {name}',
-      since: 'seit {time}',
-      stateWord: 'Notfall seit {time}',
+      // jede Uhrzeit endet auf «Uhr», eine Dauer nie (owner pick UX journeys B2·43, 25.11.2026)
+      since: 'seit {time} Uhr',
+      stateWord: 'Notfall seit {time} Uhr',
       // die Fakten: letzter Ort, letzter Druck mit Alter, Funkkanal
       placeMap: 'Karte',
       placeMapAt: 'Karte · bei {host}',
@@ -811,7 +833,7 @@ export const atemschutzCopy = {
       // EIN Fakt: der Druck und woher er stammt – «300 bar (Eingangsdruck)», «220 bar (vor 5 min)»
       barWith: '{bar} ({when})',
       kanal: 'Kanal {n}',
-      contact: 'Kontakt {time}',
+      contact: 'Kontakt {time} Uhr',
       // die erste angebotene Handlung
       sitrDeploy: 'Sicherungstrupp einsetzen',
       sitrPickTitle: 'Welcher Sicherungstrupp?',
@@ -825,7 +847,7 @@ export const atemschutzCopy = {
       sitrOtherLabel: 'Einen anderen Trupp als Sicherungstrupp bestimmen',
       stripOne: 'Notfall · {name}',
       stripMany: '{n} Notfälle',
-      sitrInside: 'Sicherungstrupp {name} drin seit {time}',
+      sitrInside: 'Sicherungstrupp {name} drin seit {time} Uhr',
       goTo: 'Zum Trupp',
       // die ganze Kopfzeile des Banners (Screenreader): «Zum Trupp 1 (Binggeli Michael / …)»
       goToWho: 'Zum {name}',
@@ -834,8 +856,8 @@ export const atemschutzCopy = {
       // der Verlauf (und damit das Einsatzjournal im Rapport)
       logTrigger: 'Trupp {name}: Notfall ausgelöst',
       factPlace: 'Ort {place}',
-      factContact: 'letzter Kontakt {time}',
-      factBar: '{bar} bar ({time})',
+      factContact: 'letzter Kontakt {time} Uhr',
+      factBar: '{bar} bar ({time} Uhr)',
       factBarEntry: 'Eingangsdruck {bar} bar',
       factKanal: 'Kanal {n}',
       logEnd: 'Trupp {name}: Notfall beendet – Dauer {dur}',
@@ -847,11 +869,9 @@ export const atemschutzCopy = {
       logSafetyDesignated: 'Trupp {name}: als Sicherungstrupp bestimmt – Notfall Trupp {target}',
       logSafetyWas: 'bisher {auftrag}',
       logAtClose: 'Trupp {name}: Notfall beim Abschluss nicht beendet',
-      // bestätigen-mit-Rückgängig: ein Fehlgriff ist billig zurückzunehmen und bleibt im Verlauf
-      toast: 'Notfall Trupp {name} ausgelöst',
       // Benachrichtigung (Ton, OS, Web-Push)
       notifyTitle: 'Atemschutz-Notfall – {name}',
-      notifyBody: 'Notfall seit {time} – Sicherungstrupp einsetzen.',
+      notifyBody: 'Notfall seit {time} Uhr – Sicherungstrupp einsetzen.',
       // der ruhige Hinweis beim Eintritt eines AS-Trupps, wenn niemand sichert
       noSafetyHint: 'Kein Sicherungstrupp bereit',
       // der Abschluss fragt zuerst danach
@@ -860,6 +880,18 @@ export const atemschutzCopy = {
       abschlussClose: 'Trotzdem abschliessen',
       // «Entfernen» on a Trupp in a Notfall is refused until it is ended (review of #300)
       removeBlocked: 'Erst «Notfall beendet» halten – ein Trupp im Notfall bleibt in der Überwachung',
+      // die stehende Zeile in der Meldeleiste, solange ein AS-Trupp drin ist und niemand sichert
+      // (FEEDBACK.1, 17.11.2026): wer drin ist, und was die Zeile wegnimmt
+      // …since owner pick UX journeys M·16 (25.11.2026) the state as a count, and «Bestimmen» beside
+      // it opens the choice «Sicherungstrupp bestimmen» (lib/safetyPick)
+      noSafetySub: '{n} Trupps drin',
+      noSafetyGo: 'Zu den Trupps',
+      noSafetySubOne: '1 Trupp drin',
+      // the contact deadline passed DURING the Notfall – an alarm line of its own
+      // (useAtemschutzAlarm · prevClock), worded apart so the Verlauf never folds it into the
+      // plain alarm's line beside it (verlauf · repeatRuns)
+      logAlarm: 'Atemschutz-Alarm (Notfall): Trupp {name} – {status}',
+      logAlarmCleared: 'Atemschutz-Alarm (Notfall) beendet: Trupp {name} – {reason}',
     },
     // «Entfernen» auf einem Trupp, der DRIN ist: zuerst fragen, «Raus melden» ist die sichere Antwort
     removeInsideTitle: 'Trupp {name} ist drin – erst rausmelden?',
@@ -951,9 +983,43 @@ export const atemschutzCopy = {
     // wird NICHT erfunden. Auf dem Rapport endet der Einsatz des Trupps mit dem Zusatz unten.
     logInsideAtClose: 'Trupp {name} beim Abschluss noch drin',
     cycleEndAtClose: '{t} (beim Abschluss noch drin)',
+    // ein Einsatz, den eine neue Anmeldung oder ein neuer Eintritt beendet hat, ohne dass ein Austritt
+    // geschrieben wurde: nichts erfinden, sagen, dass es fehlt
+    cycleNoExit: 'Austritt nicht erfasst',
     // Nach «Wieder öffnen»: die Kontaktuhr eines Trupps, der noch drin steht, läuft ab dem
     // Wiederöffnen neu – die geschlossene Zeit zählt nicht als Zeit ohne Kontakt (r3, F4).
     logClockRestart: 'Trupp {name}: Kontaktuhr neu gestartet – Einsatz wieder geöffnet',
+    cardMenuWord: 'Mehr',
+    // the Trupps head's «⋯ Mehr», where its rare tiles go on a crowded head (lib/pageHeadFit)
+    headMoreWord: 'Mehr',
+    // Leitung-Picker (TruppSheets): eine Leitung, die auf einem Plan liegt – «Ltg 3 · Plan · M. Stich»
+    // (rare-user F13, 17.11.2026; vorher ein fest codiertes « · P»)
+    lineOnPlan: 'Plan',
+    // «Ziel» auf der Fläche wählen (Mock M5a A, 18.11.2026): der Knopf neben dem Feld heisst nach der
+    // Fläche, auf die er führt – die Karte, oder der Plan, wenn man von dort kam (lib/zielPick)
+    zielPickMap: 'Karte',
+    zielPickPlan: 'Plan',
+    zielPickMapTitle: 'Ziel auf der Karte wählen',
+    zielPickPlanTitle: 'Ziel auf dem Plan wählen',
+    // die Leiste unten, solange gewählt wird: was gefragt ist, und Abbrechen führt zurück ins Sheet
+    zielPickBarTitle: 'Ziel für den Trupp',
+    zielPickBarHint: 'Symbol antippen',
+    // Ein Druck unter dem Stationsminimum in den ersten Minuten nach dem Eintritt fragt einmal, ob er
+    // der Eingangsdruck ist (owner pick UX journeys B2·18, 25.11.2026) – «Als Druckmeldung» ist die
+    // sichere, fokussierte Antwort; gleiche Schwelle wie «Eingangsdruck tief» im Formular
+    earlyLowTitle: 'Eingangsdruck {bar} bar?',
+    earlyLowMsg: 'Üblich ab {min} bar – angemeldet mit {entry} bar.',
+    earlyLowAsReading: 'Als Druckmeldung',
+    earlyLowAsEntry: 'Eingangsdruck {bar} bar',
+    // …und die Antwort «Eingangsdruck», wenn sie nicht mehr geht (Fenster vorbei, inzwischen gemessen)
+    earlyLowTooLate: 'Eingangsdruck nicht mehr ersetzbar – {bar} bar als Druckmeldung erfasst. Ändern unter «{edit}».',
+    // die zweite Zeile der Kontakt-Taste, solange der letzte Kontakt vom geteilten Link kam (owner
+    // pick UX journeys M·12, 25.11.2026 – lib/atemschutz · contactViaLink); die lange Form ist ihr Name
+    contactViaLink: '{time} Uhr · über Link',
+    contactViaLinkLong: 'letzter Kontakt {time} Uhr über Link',
+    // vor dem Titel der Alarmzeile während einer Wiedergabe: der Alarm gilt der Gegenwart, nicht der
+    // wiedergegebenen Vergangenheit (AtemschutzAlarmMeldung · live)
+    alarmRowNow: 'Jetzt',
   },
   // FKS hose-line device-letter labels (line decoration editor + tooltips)
   lineDecor: {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { Overlays, toast, undoToast, updateToast, dismissToast, confirmDialog, openPhoto } from './ui'
+import { MAX_TOASTS, Overlays, toast, undoToast, updateToast, dismissToast, confirmDialog, openPhoto } from './ui'
 import { noteRemoteChanges } from './undoKeys'
 import { appConfig } from '../config/appConfig'
 
@@ -30,6 +30,13 @@ describe('confirmDialog (Base UI AlertDialog)', () => {
     act(() => { void confirmDialog({ message: 'X?', noteLead: 'Die Überwachung endet.', note: 'Danach nur noch lesen.', confirmLabel: 'Ja', cancelLabel: 'Nein' }) })
     const lead = screen.getByText('Die Überwachung endet.')
     expect(lead.compareDocumentPosition(screen.getByText('Danach nur noch lesen.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  // …the same for the remove's bin (button sweep SHEETS.1): it reached the card only once the request carried it
+  it('leads a removing danger answer with the bin', () => {
+    render(<Overlays />)
+    act(() => { void confirmDialog({ message: 'X?', confirmLabel: 'Endgültig löschen', cancelLabel: 'Abbrechen', danger: true, bin: true }) })
+    expect(screen.getByRole('button', { name: 'Endgültig löschen' }).querySelector('svg')).toBeTruthy()
   })
 
   it('resolves false when cancelled', async () => {
@@ -235,26 +242,31 @@ describe('sticky/updatable toast (live print status)', () => {
     const activity = pill.querySelector('.toast-step.now svg')
     expect(activity?.getAttribute('aria-hidden')).toBe('true')
     expect([...activity!.querySelectorAll('path')].some(path => path.getAttribute('pathLength') === '100')).toBe(true)
-    act(() => updateToast(id, 'Druck fehlgeschlagen', { steps: null, icon: 'warn', tone: 'warn' }))
+    act(() => updateToast(id, 'Druck fehlgeschlagen', { steps: null, icon: 'warn', tone: 'fail' }))
     expect(pill.querySelector('.toast-step.now')).toBeNull()
     act(() => dismissToast(id))
   })
 
-  // ⚠️ The red trace in the pill is for FAILURES (review 24.09.2026): the print pill wears the warn
-  // edge while queued/printing, and a busy printer must not read as a broken one.
+  // ⚠️ The red trace in the pill is for FAILURES (review 24.09.2026): the print pill is neutral
+  // while queued/printing (FEEDBACK.11), and a busy printer must not read as a broken one.
   it('tints only a failure: the running print job keeps the neutral pill, its failure does not', () => {
     render(<Overlays />)
     let id!: number
     const chain = [{ label: 'Gesendet', state: 'now' as const, icon: 'check' as const }, { label: 'Gedruckt', state: 'future' as const }]
-    act(() => { id = toast('An Stationsdrucker gesendet', { sticky: true, tone: 'warn', toneStyle: 'edge', steps: chain }) })
+    act(() => { id = toast('An Stationsdrucker gesendet', { sticky: true, steps: chain }) })
     const pill = () => screen.getByText(/Stationsdrucker|Druck fehlgeschlagen/).closest('.toast')!
-    expect(pill().className).toContain('toast-edge')
+    expect(pill().className).not.toContain('toast-warn')
     expect(pill().className).not.toContain('toast-fail')
-    act(() => updateToast(id, 'Druck fehlgeschlagen', { icon: 'warn', tone: 'warn', toneStyle: 'edge' }))
+    act(() => updateToast(id, 'Druck fehlgeschlagen', { icon: 'warn', tone: 'fail' }))
     expect(pill().className).toContain('toast-fail')
     // …and an ordinary failure toast is one too
-    act(() => { toast('Synchronisierung fehlgeschlagen', { tone: 'warn' }) })
+    act(() => { toast('Synchronisierung fehlgeschlagen', { tone: 'fail' }) })
     expect(screen.getByText('Synchronisierung fehlgeschlagen').closest('.toast')!.className).toContain('toast-fail')
+    // a WARNING is not a failure (UI sweep 29.11.2026): amber like the strip's warn row, no red trace
+    act(() => { toast('Teilweise geladen', { tone: 'warn' }) })
+    const warn = screen.getByText('Teilweise geladen').closest('.toast')!.className
+    expect(warn).toContain('toast-warn')
+    expect(warn).not.toContain('toast-fail')
   })
 
   it('dismissToast removes a sticky toast and updateToast on an unknown id is a no-op', async () => {
@@ -280,7 +292,8 @@ describe('getting a confirm-with-undo toast out of the way', () => {
     fireEvent.pointerDown(el, { pointerId: 1, clientX: 0 })
     fireEvent.pointerMove(el, { pointerId: 1, clientX: dx })
     fireEvent.pointerUp(el, { pointerId: 1, clientX: dx })
-    fireEvent.click(el)
+    // a pointer click: detail 1 (a keyboard activation is detail 0)
+    fireEvent.click(el, { detail: 1 })
   }
 
   it('closes on the ✕ without undoing anything', async () => {
@@ -299,6 +312,38 @@ describe('getting a confirm-with-undo toast out of the way', () => {
     drag(inPill('weggewischt', '.toast-action'), 90)
     await waitFor(() => expect(screen.queryByText('weggewischt')).toBeNull())
     expect(onClick).not.toHaveBeenCalled()
+  })
+
+  // design pass 18.11.2026 A8: the pill sprang back, but the press was a drag on its way somewhere
+  it('an aborted flick on «Rückgängig» does not undo — the click it ends in is not a tap', () => {
+    render(<Overlays />)
+    const onClick = vi.fn()
+    act(() => { toast('fast weggewischt', { action: { label: 'Rückgängig', onClick } }) })
+    drag(inPill('fast weggewischt', '.toast-action'), 30)
+    expect(onClick).not.toHaveBeenCalled()
+    expect(screen.getByText('fast weggewischt')).toBeTruthy()
+  })
+
+  it('the release point counts: a last move near the start, a release far away is still a drag', () => {
+    render(<Overlays />)
+    const onClick = vi.fn()
+    act(() => { toast('weit losgelassen', { action: { label: 'Rückgängig', onClick } }) })
+    const el = inPill('weit losgelassen', '.toast-action')
+    fireEvent.pointerDown(el, { pointerId: 1, clientX: 0 })
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: 5 })
+    fireEvent.pointerUp(el, { pointerId: 1, clientX: 30 })
+    fireEvent.click(el, { detail: 1 })
+    expect(onClick).not.toHaveBeenCalled()
+  })
+
+  it('Enter on «Rückgängig» undoes, even right after an aborted drag', () => {
+    render(<Overlays />)
+    const onClick = vi.fn()
+    act(() => { toast('per Taste', { action: { label: 'Rückgängig', onClick } }) })
+    const el = inPill('per Taste', '.toast-action')
+    drag(el, 30)
+    fireEvent.click(el, { detail: 0 })
+    expect(onClick).toHaveBeenCalledTimes(1)
   })
 
   // …and a shaky press is still a press: the button is a target first and a slider second
@@ -333,18 +378,26 @@ describe('swiping the whole toast pill', () => {
     await waitFor(() => expect(screen.queryByText('weggewischte Nachricht')).toBeNull())
   })
 
-  it('springs back below the threshold — the pill stays, a tap on it keeps it, only the ✕ closes', async () => {
-    render(<Overlays />)
-    act(() => { toast('kaum bewegt') })
-    swipe(pillFor('kaum bewegt'), 10)
-    expect(screen.getByText('kaum bewegt')).toBeTruthy()
-    // 05.10.2026, owner: «close on tapping the close button not the entire toast»
-    fireEvent.click(pillFor('kaum bewegt'))
-    fireEvent.click(screen.getByText('kaum bewegt'))
-    await new Promise((r) => setTimeout(r, 250))
-    expect(screen.getByText('kaum bewegt')).toBeTruthy()
-    fireEvent.click(pillFor('kaum bewegt').querySelector('.toast-x')!)
-    await waitFor(() => expect(screen.queryByText('kaum bewegt')).toBeNull())
+  it('springs back below the threshold — the pill stays, a tap on it keeps it, only the ✕ closes', () => {
+    // one clock for the whole case: a dismissal drops the node .16s later (lib/ui · dismissToast),
+    // and the toast's own time (2.8 s) never runs out in the 750 ms advanced here
+    vi.useFakeTimers()
+    try {
+      const settle = () => act(() => { vi.advanceTimersByTime(250) })
+      render(<Overlays />)
+      act(() => { toast('kaum bewegt') })
+      swipe(pillFor('kaum bewegt'), 10)
+      settle()
+      expect(screen.getByText('kaum bewegt')).toBeTruthy()
+      // 05.10.2026, owner: «close on tapping the close button not the entire toast»
+      fireEvent.click(pillFor('kaum bewegt'))
+      fireEvent.click(screen.getByText('kaum bewegt'))
+      settle()
+      expect(screen.getByText('kaum bewegt')).toBeTruthy()
+      fireEvent.click(pillFor('kaum bewegt').querySelector('.toast-x')!)
+      settle()
+      expect(screen.queryByText('kaum bewegt')).toBeNull()
+    } finally { vi.useRealTimers() }
   })
 
   it('dragging the message area of an action toast dismisses it without running the undo', async () => {
@@ -354,6 +407,38 @@ describe('swiping the whole toast pill', () => {
     swipe(screen.getByText('Aktion weggewischt'), 90)
     await waitFor(() => expect(screen.queryByText('Aktion weggewischt')).toBeNull())
     expect(onClick).not.toHaveBeenCalled()
+  })
+
+  // design pass 18.11.2026 A7: the browser took the touch for a scroll of the stack
+  it('a cancelled drag springs back and never dismisses, however far it went', () => {
+    vi.useFakeTimers()
+    render(<Overlays />)
+    act(() => { toast('Scroll statt Wisch') })
+    const pill = pillFor('Scroll statt Wisch')
+    fireEvent.pointerDown(pill, { pointerId: 1, clientX: 0 })
+    fireEvent.pointerMove(pill, { pointerId: 1, clientX: 90 })
+    expect(pill.style.transform).toBe('translateX(90px)')
+    fireEvent.pointerCancel(pill, { pointerId: 1, clientX: 90 })
+    expect(pill.style.transform).toBe('')
+    act(() => { vi.advanceTimersByTime(300) })
+    expect(screen.getByText('Scroll statt Wisch')).toBeTruthy()
+  })
+
+  // B6: a toast must not leave from under the finger that is reading or swiping it
+  it('a finger on the pill holds its clock; the time left runs from the release', () => {
+    vi.useFakeTimers()
+    render(<Overlays />)
+    act(() => { toast('gehalten', { duration: 3000 }) })
+    const pill = pillFor('gehalten')
+    act(() => { vi.advanceTimersByTime(2000) })
+    fireEvent.pointerDown(pill, { pointerId: 1, clientX: 0 })
+    act(() => { vi.advanceTimersByTime(5000) })
+    expect(screen.getByText('gehalten')).toBeTruthy()
+    fireEvent.pointerUp(pill, { pointerId: 1, clientX: 0 })
+    act(() => { vi.advanceTimersByTime(900) })
+    expect(screen.getByText('gehalten')).toBeTruthy()
+    act(() => { vi.advanceTimersByTime(300) })
+    expect(screen.queryByText('gehalten')).toBeNull()
   })
 
   // ToastAction keeps its OWN drag (see ui.tsx) — starting a press on Rückgängig/✕ must never
@@ -423,6 +508,45 @@ describe('toast · a `kind` replaces its predecessor instead of stacking', () =>
     act(() => { toast('eins'); toast('zwei') })
     expect(screen.getByText('eins')).toBeTruthy()
     expect(screen.getByText('zwei')).toBeTruthy()
+  })
+})
+
+// toast diet, 17.11.2026: one undo pill at a time, and never more than MAX_TOASTS pills at all
+describe('the stack stays short', () => {
+  const exit = () => act(() => { vi.advanceTimersByTime(200) })
+
+  it('a newer undo pill replaces the older one; an undo with its own kind stands beside it', () => {
+    vi.useFakeTimers()
+    render(<Overlays />)
+    act(() => { undoToast('Schicht A geplant', () => {}) })
+    act(() => { undoToast('Notfall Trupp 1 ausgelöst', () => {}, undefined, { kind: 'notfall' }) })
+    act(() => { undoToast('Schicht B geplant', () => {}) })
+    exit()
+    expect(screen.queryByText('Schicht A geplant')).toBeNull()
+    expect(screen.getByText('Schicht B geplant')).toBeTruthy()
+    expect(screen.getByText('Notfall Trupp 1 ausgelöst')).toBeTruthy()
+  })
+
+  it(`caps the stack at ${MAX_TOASTS}: the oldest timed pill leaves, a sticky live job stays`, () => {
+    vi.useFakeTimers()
+    render(<Overlays />)
+    let job = 0
+    act(() => { job = toast('In der Warteschlange', { sticky: true }) })
+    act(() => { for (const n of ['eins', 'zwei', 'drei']) toast(n) })
+    exit()
+    expect(document.querySelectorAll('.toast')).toHaveLength(MAX_TOASTS)
+    expect(screen.getByText('In der Warteschlange')).toBeTruthy()
+    expect(screen.queryByText('eins')).toBeNull()
+    expect(screen.getByText('drei')).toBeTruthy()
+    act(() => { dismissToast(job) })
+  })
+
+  it('leads with the glyph that names the act, in the one neutral tone', () => {
+    render(<Overlays />)
+    act(() => { undoToast('Foto entfernt', () => {}, undefined, { glyph: 'trash' }) })
+    const pill = screen.getByText('Foto entfernt').closest('.toast') as HTMLElement
+    expect(pill.className).toContain('toast-default')
+    expect(pill.querySelector('use')?.getAttribute('href')).toContain('trash')
   })
 })
 

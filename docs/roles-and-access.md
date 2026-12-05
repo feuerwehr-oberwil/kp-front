@@ -8,7 +8,7 @@ wording unchanged.
 
 - **Role gating** – product model is three incident roles: `editor` (FU / can mutate incident
   state), `el` (Einsatzleiter function, 07.09.2026 – reads everything, writes ONLY the record
-  domains: Anwesenheit/Zeitplan, Mittel, Checklisten, Rapport + Beilagen, via the
+  domains: Anwesenheit/Zeitplan, Material, Checklisten, Rapport + Beilagen, via the
   server-enforced `PUT …/workspace/record` slice (`RECORD_WORKSPACE_KEYS`, plus the crew
   filing's markers, unioned onto the stored Trupps — `RECORD_CREW_FILED_KEY`, 22.10.2026), audit-event
   appends limited to the record vocabulary (`EL_EVENT_PREFIXES`), Verlauf rows of any kind like an
@@ -35,7 +35,9 @@ wording unchanged.
   the Lage and the Plan alike a locked session SELECTS every object (a Linie, Fläche or
   Absperrkreis on the Plan too – never dragged) and reads its panel: a Form its figures, a
   Leitung its Inhalt, Stockwerk, Leitung-Nr. and Trupp, a live vehicle its Fahrer, a
-  Gefahrentafel its Schutzabstand, a symbol its Beschriftung – read-outs, not faded controls. It
+  Gefahrentafel its Schutzabstand, a symbol its Beschriftung, Geschoss von/bis, Anzahl, Drehung
+  (the shared `Stepper`'s `readOnly` draws the value alone) and its Ausbreitung (the lit arrows as
+  glyphs, duck sweep FEEDBACK.5) – read-outs, not faded controls. It
   gets no rotate/resize handle, no ghost-trail «Spur löschen» (the label is a read-out), no vehicle
   «GPS» / «Hier festhalten» / Fahrer edit (the Führungsansicht included); a Trupp marker keeps
   «Im Atemschutz zeigen» and «Spur ein/aus», which change nothing shared. A Tafel page's Tendenz
@@ -90,13 +92,18 @@ wording unchanged.
   (`src/lib/linkMode.ts` ↔ `LINK_MODE_HEADER`). Consequences to keep true: the bare site after a
   link visit is whoever it was before, an Atemschutz link no longer signs the phone out to win
   precedence, `logout` is off the allowlist, and **no link surface offers «Abmelden»** — leaving
-  a link is closing the page, and coming back is the link URL. Two rules that fall out of the
+  a link is closing the page, and coming back is the link URL. What a view or alarm link page
+  DOES offer, when the browser holds no login (a link-scoped session there means none – those
+  links never outrank one), is «Anmelden» in the identity row: it opens the bare site, whose
+  sign-in it is (C8, 17.11.2026). Two rules that fall out of the
   same model and are easy to break: a page sending `use` with no live link session is **401, never
   the device's login** (falling through would turn a lapsed board into the phone owner's account),
   and the device's own «Abmelden» **does** clear the link cookie — headerless requests (typed
   address, `<img>`, service worker) answer as the link guest otherwise. That «Abmelden» **always
   confirms** (23.09.2026, `lib/logoutConfirm`), in one card that adds the offline and the
-  unsent-entries cost when there is one.
+  unsent-entries cost when there is one. It also drops this browser's push registration
+  (`lib/push` · `forgetPushRegistration`, beside the logout POST) without an opt-out, so the next
+  sign-in registers again; a first registration still running at the sign-out can survive it.
 - **Alerts and requests per session** (RBAC audit, 22.10.2026). A due Wiedervorlage rings – tone
   and OS notification – only for the sessions that can tick it off, `editor` and `el`
   (`RemindersHost · alert`); a viewer or a link shows the due row silently and its Pendenzen ring
@@ -121,6 +128,11 @@ the tile cannot probe which Einsätze there were. One check for every route:
 `viewer_window_clause`, the same condition in SQL. A reopened Einsatz is running again and
 readable. `editor`, `el`, the deployment admin and link sessions are untouched. «Karte &
 Objekte» is station data, not an Einsatz, and stays fully readable.
+
+The service worker asks the server for every viewer incident attachment, including thumbnails.
+A closure or a shorter history window takes effect on the next request. Opening these files as
+a viewer requires connectivity. Editor and EL devices retain private offline copies of media;
+station reference caches remain available offline for all three account roles.
 
 ## Station reference reads
 
@@ -155,17 +167,27 @@ their offline copy already lives in IndexedDB (`lib/api/stationReference`).
   `atemschutz-fix`, the Erfassungs-Poster's `capture`, everyone else's none – a client-sent `via`
   is dropped. A link or the poster may `patchOf` (retract, reword) only a row of its own channel;
   the poster writes no `kind` at all.
-- **`GET /api/config`**: `alarms.webhooks` and `sharepoint.sources` reach an admin session only;
-  `objectVisits.destinations` every PIN session, no anonymous caller, no link
+- **`GET /api/config`**: a caller without a session gets a fixed allow-list – the branding, the
+  demo switch and the Microsoft-login switch (`api/config · PUBLIC_PARTS`); a part added later is
+  withheld until it is listed. The Erfassungs-Poster reads its own parts with its token
+  (`GET /api/capture/config`). With a session: `alarms.webhooks` and `sharepoint.sources` reach
+  an admin session only; `objectVisits.destinations` every PIN session, no link
   (CONFIGURATION.md §1a).
 - **A role change ends the account's sessions** (`revoke_sessions`, like a PIN reset): a device
   learns its role at sign-in. The last active editor cannot be demoted to `el` or `viewer`.
+- **A route without an auth dependency is on a list.** `backend/tests/test_route_auth.py` walks
+  every mounted route and fails when one has none of the auth dependencies and is not on its
+  `PUBLIC` list, where each open route stands with its reason (the login door, the probes, the
+  machines that check their own secret in the handler). Opening a route is an edit there.
 - **A viewer's Rapport-PDF embeds its own Einsatz's media only** – the window applies to what
   the composer opens, not just to `GET /api/media`.
 - **The el reads «Anrückend»** (`GET /divera/responses`, `CurrentRecordWriter`): it marks
-  attendance like an editor. The rest of `/api/divera` stays editor-only.
+  attendance like an editor. The rest of `/api/divera` stays editor-only, with two exceptions:
+  `POST /divera/pool/refresh` also takes the deployment admin (`EditorOrAdmin` – the
+  «Aktualisieren» in /admin → Alarmierung), and `POST /divera/webhook` takes no session at all
+  but its own webhook secret.
 - **Who a push wakes** (owner's pick): the Atemschutz alarms go to every subscribed browser;
-  «Neuer Einsatz» only to `editor` accounts, «Wiedervorlage fällig» to `editor` and `el`
+  «Neuer Einsatz» only to `editor` accounts, «Erinnerung fällig» to `editor` and `el`
   (`push.py · role_recipients`, read when the push leaves). A viewer tablet, and a kiosk
   subscription without an account, hear only the Atemschutz alarms. Links never subscribe.
 - **«Standort teilen» posts under one name per device, held until let go.** No account or link
@@ -205,7 +227,7 @@ The door rule above, applied to the Rapport, Anwesenheit and lifecycle (RBAC aud
   where the ✓ «Gespeichert» stands (`IncidentSwitcher`; on a phone on the clock line, the title
   row keeps the Einsatz name). It is true PER SURFACE (`workspace/access · viewOnlyReason`): a
   viewer and an Einsatz-Link everywhere; the `el` and a Führungsansicht only where they keep
-  nothing – the Karte, the Plan, the Trupps – never on the Rapport, Anwesenheit, Mittel,
+  nothing – the Karte, the Plan, the Trupps – never on the Rapport, Anwesenheit, Material,
   Checklisten or with the Verlauf open. The opened card names the reason («Nur ansehen ·
   Betrachter / Einsatzleitung / Einsatz-Link»). A sync warning outranks it in the slot, and a
   closed Einsatz shows only its lock (one mark at a time). A lost tab lock, a replay and an older

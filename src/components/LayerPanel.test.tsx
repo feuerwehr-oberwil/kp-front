@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { LayerPanel } from './LayerPanel'
+import { LayerPanel, type WeatherLayerRow } from './LayerPanel'
+import { liveValue } from '../lib/liveValue'
 import type { LayerDef } from '../types'
 import { appConfig } from '../config/appConfig'
 import { isTwinLayerId, twinPlanImageLayerId, type TwinLayerRow } from '../lib/georefTwins'
@@ -157,8 +158,12 @@ describe('LayerPanel · phone sheet', () => {
   it('closes on a push down its head while it stands on the bottom edge', () => {
     const onClose = vi.fn()
     render(<LayerPanel layers={[plan]} onToggle={noop} onOpacity={noop} onClose={onClose} />)
+    vi.useFakeTimers()
     place(document.querySelector('.layers-card') as HTMLElement, VH)
     pull(document.querySelector('.lc-title') as HTMLElement)
+    // it slides down off the edge first (swipeDismiss · slideOut), then closes
+    vi.advanceTimersByTime(400)
+    vi.useRealTimers()
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
@@ -177,7 +182,7 @@ describe('LayerPanel · phone sheet', () => {
 describe('LayerPanel · leadTwinGroups', () => {
   const base: LayerDef = { id: 'base-osm', group: 'Grundkarte', label: 'OSM', icon: 'map', visible: true, base: true }
   const water: LayerDef = { id: 'hydranten', group: 'Wasser', label: 'Hydranten', icon: 'layers', visible: true }
-  const station: TwinLayerRow = { id: 'karte:objekte', group: 'Station', label: 'Stationsobjekte', icon: 'footprint', visible: true }
+  const station: TwinLayerRow = { id: 'karte:objekte', group: 'Station', label: 'Objekte', icon: 'footprint', visible: true }
   const plans: TwinLayerRow = { id: 'karte:objektplan', group: 'Pläne', label: 'Modul 1', icon: 'doc', visible: false }
   const heads = () => [...document.querySelectorAll('.lgroup')].map((el) => el.textContent)
   const all = { onShowAll: noop, onHideAll: noop, onReset: noop }
@@ -279,5 +284,30 @@ describe('LayerPanel · why «Standard» switches a row on', () => {
   it('says nothing without a category (the Karte home)', () => {
     render(<LayerPanel layers={[abwasser]} onToggle={noop} onOpacity={noop} />)
     expect(screen.queryByText(why)).toBeNull()
+  })
+})
+
+// review of #902: the radar's transparency is remembered at a gesture's end – Escape closing Ebenen
+// under the finger, or the page left mid-drag, ended no gesture: the map showed the new value, the
+// next Einsatz opened with the old one.
+describe('LayerPanel · the radar transparency', () => {
+  const radarRow = (saveOpacity: () => void): WeatherLayerRow => ({
+    id: 'wx-radar', group: 'Wetter', label: 'Niederschlag (Radar)', icon: 'wx-rain', visible: true,
+    attribution: '', legend: [], opacity: liveValue(75), saveOpacity,
+  })
+
+  it('is remembered when the panel goes mid-drag', () => {
+    const save = vi.fn()
+    const { unmount } = render(<LayerPanel layers={[]} onToggle={noop} onOpacity={noop} weather={radarRow(save)} />)
+    expect(save).not.toHaveBeenCalled()
+    unmount()
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('is remembered when the page is left mid-drag', () => {
+    const save = vi.fn()
+    render(<LayerPanel layers={[]} onToggle={noop} onOpacity={noop} weather={radarRow(save)} />)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(save).toHaveBeenCalledTimes(1)
   })
 })

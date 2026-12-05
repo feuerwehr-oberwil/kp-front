@@ -12,8 +12,9 @@ export const materialCopy = {
     // «In Verwendung» ist ein Filter-Knopf auf der Suchzeile, kein Tab mehr – die Bezeichnung
     // bleibt, sie ist jetzt Tooltip und aria-label. (viewLabel/viewList sind mit dem Tab weg.)
     viewBySource: 'In Verwendung',
-    // the category filter's WORD on a wide head (22.09.2026)
-    categoryFilterWord: 'Filtern',
+    // the category filter's WORD, on every device (22.09.2026) – the FACET, never the act «Filtern»
+    // (button sweep HEADS.6, 17.11.2026: «Filtern» beside «Verwendet» did not say WHAT it filters)
+    categoryFilterWord: 'Kategorie',
     // Suche + Kategorie-Filter, gebaut wie in der Anwesenheit: eine Zeile über der Liste
     noSource: 'Ohne Zuordnung',
     searchPlaceholder: 'Suchen …',
@@ -22,9 +23,8 @@ export const materialCopy = {
     categoryOther: 'Übrige',
     // trailing group for free-typed (incident-local) lines in the unified list
     customGroup: 'Weitere',
-    // remaining-stock readout: dots up to 7 Stück, «noch N» beyond; aria/tooltip spells it out
+    // what a pick in «Gesetzt, aber nicht erfasst» leaves at its source
     noch: 'noch {n}',
-    stockAria: '{label}: noch {remaining} von {total}',
     // Kompakte Ruhezeile: eine unberührte Position (0 verwendet) zeigt nur Bezeichnung,
     // Restbestand und dieses «+» statt des ganzen ±Stellers – ein voller Katalog ist sonst auf
     // dem Telefon zwei Zeilen pro Position, von denen die zweite nur eine Null zeigt. Der erste
@@ -65,9 +65,7 @@ export const materialCopy = {
     qtyLabel: 'Menge',
     save: 'Speichern',
     cancel: 'Abbrechen',
-    removeRow: 'Auf 0 setzen',
-    // deleting happens immediately with an undo toast; the Verlauf is kept
-    removedToast: '«{label}» gelöscht',
+    // deleting happens immediately – the ↶ brings it back; the Verlauf is kept
     // Verlauf rows
     logSet: '{label}: {menge} {unit}',
     logRemoved: '{label} auf 0 gesetzt',
@@ -113,6 +111,12 @@ export const materialCopy = {
     lagePickConfirm: '{n} Positionen erfassen',
     lagePickConfirmOne: '1 Position erfassen',
     // Retablierung per equipment row (consumable Mittel end up in the resupply list)
+    viewBySourceWord: 'Verwendet',
+    customMaterialWord: 'Anderes',
+    // remaining stock in WORDS, red only past what is there (owner pick UX journeys B2·31, 25.11.2026 –
+    // the dots meant «used», the red ring «none left», and both walkers read it as a fault)
+    stockLeft: '{n} von {total} übrig',
+    stockOver: '{n} mehr als vorhanden',
   },
   // Checkliste surface (ChecklistsView · ChecklistRunner · ChecklistReference)
   checklists: {

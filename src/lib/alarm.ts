@@ -3,40 +3,34 @@
 // time/pressure warnings, but generic: any feature can prime + start + stop it.
 //
 // AUTOPLAY UNLOCK: browsers start an AudioContext "suspended" and refuse to make
-// sound until it is resumed inside a real user gesture (tap/click/keydown). So the
-// caller must invoke `primeAudio()` from such a gesture once — which is why App does
-// it on "Einsatz starten / öffnen" (the first touch of every Einsatz), not only when
-// somebody happens to open a Trupp-Formular. After that `startAlarm()` can fire later
-// without interaction. Whether it worked is readable via `audioUnlocked()`, so the
-// bell can say "Ton nicht freigegeben" instead of claiming to be armed.
+// sound until it is resumed inside a real user gesture (tap/click/keydown). So
+// `primeAudio()` must run inside such a gesture once. The first tap ANYWHERE in the app does
+// it (`armOnAnyTap`, mounted by App; owner pick UX journeys M·3, 25.11.2026), silently. It replaces the
+// rule that only «Einsatz starten / öffnen», the Trupp-Formular and a tap on the Tafel unlocked
+// it (App · selectIncident, 2026-08): after a reload of a running Einsatz an überfällig alarm
+// stayed silent until somebody happened to touch one of those. After that the `Alarm` can sound later without interaction. Whether it worked is
+// readable via `audioUnlocked()`, so the bell can say "Ton nicht freigegeben" instead of
+// claiming to be armed.
 //
 // THE ONE ALARM LAYER: time-based alerts (Atemschutz
-// clock, reminders) go through this shared layer, not ad-hoc timers. Delivery: foreground
+// clock, reminders, a new alarm) go through this shared layer, not ad-hoc timers. Two voices, one
+// per level (FEEDBACK.10, 17.11.2026 – the faster square beeper `startAlarm` that a due
+// Wiedervorlage still used is gone), and the calm one comes in two shapes:
+//   - `Alarm` – the Atemschutz alarm, the LOUDEST thing the app says: square pip 820 Hz every
+//     2.4 s at Kontakt fällig / Alarmdruck, a 1100 Hz double pip every 1.5 s at überfällig /
+//     Notfall, with vibration and the wake-lock;
+//   - `chime()` – one soft 660 Hz sine pip: «something is due», calm. A due Wiedervorlage rings it
+//     once (useReminders · RemindersHost), and so does a station's opt-in «Kontakt fällig».
+//   - `arrivalTone()` – the chime's voice, three rising pips: a new alarm row on the Karte home
+//     (owner pick UX journeys B3·7, 25.11.2026; lib/useArrivalTone).
+// Nothing louder than the Atemschutz warn may ever be added for a non-safety reminder. Delivery: foreground
 // tone/wake-lock + service-worker notification, plus – once the deployment sets VAPID keys
 // (`app.gen_vapid`) – server-side Web Push for killed apps: `backend/app/push.py` re-derives
 // due-ness from the synced data (no mirror API) and also pushes «Neuer Einsatz» when a new
 // Divera alarm lands in the pool. Fail-closed: no keys → `/api/push/vapid-key` serves `null`
 // and no sweep runs. Every stamp counts in `serverNow()` (`lib/serverClock`).
 
-type AlarmLevel = 'warn' | 'critical'
-
-interface ToneSpec {
-  freq: number // oscillator pitch (Hz)
-  beepMs: number // length of each beep
-  gapMs: number // silence between beeps
-  gain: number // peak volume 0..1
-}
-
-// critical = higher, faster, louder than warn
-const TONES: Record<AlarmLevel, ToneSpec> = {
-  warn: { freq: 660, beepMs: 220, gapMs: 380, gain: 0.18 },
-  critical: { freq: 920, beepMs: 150, gapMs: 130, gain: 0.32 },
-}
-
 let ctx: AudioContext | null = null
-let osc: OscillatorNode | null = null
-let gainNode: GainNode | null = null
-let timer: ReturnType<typeof setInterval> | null = null
 
 // Fan-out for the context's `statechange` — subscribed BEFORE the context exists (the bell
 // mounts long before the first Einsatz tap primes audio), so the listeners live here and the
@@ -67,7 +61,7 @@ function resumeIfNeeded(c: AudioContext): void {
 
 /**
  * Unlock audio from within a user gesture. Resumes a suspended AudioContext so a
- * later `startAlarm()` (which may fire with no interaction) is allowed to play.
+ * later alarm or chime (which may fire with no interaction) is allowed to play.
  * Safe to call repeatedly; returns true once an AudioContext is running.
  */
 export function primeAudio(): boolean {
@@ -99,52 +93,33 @@ export function audioUnlocked(): boolean {
   return ctx?.state === 'running'
 }
 
-/**
- * Start (or switch) a looping beep at the given level. Re-calling with a new level
- * escalates without a gap. No-op if Web Audio is unavailable.
- */
-export function startAlarm(level: AlarmLevel = 'warn') {
-  const c = getCtx()
-  if (!c) return
-  resumeIfNeeded(c)
-
-  const spec = TONES[level]
-
-  if (!osc) {
-    osc = c.createOscillator()
-    gainNode = c.createGain()
-    gainNode.gain.value = 0 // start silent; the beat envelope ramps it
-    osc.connect(gainNode).connect(c.destination)
-    osc.type = 'square'
-    osc.start()
-  }
-  osc.frequency.setValueAtTime(spec.freq, c.currentTime)
-
-  if (timer) clearInterval(timer)
-  const beat = () => {
-    if (!gainNode || !ctx) return
-    const t = ctx.currentTime
-    // quick attack/decay click-free envelope for one beep
-    gainNode.gain.cancelScheduledValues(t)
-    gainNode.gain.setValueAtTime(0.0001, t)
-    gainNode.gain.exponentialRampToValueAtTime(spec.gain, t + 0.01)
-    gainNode.gain.exponentialRampToValueAtTime(0.0001, t + spec.beepMs / 1000)
-  }
-  beat()
-  timer = setInterval(beat, spec.beepMs + spec.gapMs)
-}
-
-/** A single soft pip (one-shot sine) — the amber «Kontakt fällig» cue when a station opts in
- *  (atemschutz.contactDueChime). Distinct from the looping überfällig alarm; uses its own
- *  short-lived nodes so it never touches the alarm oscillator. No-op if audio isn't unlocked. */
+/** A single soft pip (one-shot sine) — the calm «something is due» voice: a due Wiedervorlage
+ *  (useReminders · RemindersHost) and the amber «Kontakt fällig» cue when a station opts in
+ *  (atemschutz.contactDueChime). Distinct from the looping Atemschutz `Alarm`; its own
+ *  short-lived nodes. No-op if audio isn't unlocked. */
 export function chime() {
   const c = getCtx()
   if (!c || c.state !== 'running') return
+  sinePip(c, 660, c.currentTime)
+}
+
+/** The «Neuer Alarm» voice (owner pick UX journeys B3·7, 25.11.2026): three rising sine pips
+ *  (660 · 880 · 1100 Hz, 0.18 s apart), once per alarm, on the Karte home – App ·
+ *  useArrivalTone. The chime's soft sine at the chime's gain, so it stays below the Atemschutz
+ *  `Alarm` (the rule in the header). No-op if audio isn't unlocked. */
+export function arrivalTone() {
+  const c = getCtx()
+  if (!c || c.state !== 'running') return
   const t = c.currentTime
+  ;[660, 880, 1100].forEach((f, i) => sinePip(c, f, t + i * 0.18))
+}
+
+/** One soft sine pip at `freq`, starting at `t` – its own short-lived nodes. */
+function sinePip(c: AudioContext, freq: number, t: number) {
   const o = c.createOscillator()
   const g = c.createGain()
   o.type = 'sine'
-  o.frequency.value = 660
+  o.frequency.value = freq
   o.connect(g).connect(c.destination)
   g.gain.setValueAtTime(0.0001, t)
   g.gain.exponentialRampToValueAtTime(0.14, t + 0.012)
@@ -153,37 +128,35 @@ export function chime() {
   o.stop(t + 0.22)
 }
 
-/** Stop the alarm and silence the oscillator. Safe to call when nothing is playing. */
-export function stopAlarm() {
-  if (timer) {
-    clearInterval(timer)
-    timer = null
-  }
-  if (gainNode && ctx) {
-    const t = ctx.currentTime
-    gainNode.gain.cancelScheduledValues(t)
-    gainNode.gain.setValueAtTime(0.0001, t)
-  }
-  if (osc) {
-    try {
-      osc.stop()
-    } catch {
-      /* already stopped */
-    }
-    try {
-      osc.disconnect()
-    } catch {
-      /* ignore */
-    }
-    osc = null
-  }
-  gainNode = null
-}
-
 /** Prime audio from a user gesture so a later alarm tone may play (alias of primeAudio,
  *  named for the Atemschutz call sites that "unlock" the alarm on the first wizard tap). */
 export function unlockAlarm() {
   primeAudio()
+}
+
+/** The events that count as a user gesture for audio. `pointerdown` alone is not enough: for a
+ *  finger, the HTML spec's user activation comes with `pointerup` / `touchend`, not with the
+ *  press, so a tablet needs those too. Each one primes only while the tone is still off. */
+const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const
+
+/**
+ * Arm the tone with the first tap anywhere in the app (owner pick UX journeys M·3, 25.11.2026),
+ * silently. Listens on the document in the capture phase, so no surface can swallow the tap
+ * first. Every gesture while the tone is off primes it, and it keeps listening: iOS stops the
+ * context whenever the app goes to the background, the screen locks or a call or Siri takes the
+ * audio session, and the next tap brings it back. The «Alarmton an» toast it used to show came
+ * back with every one of those returns – far too often (owner, 30.11.2026); the bell shows the
+ * state instead.
+ * ⚠️ The tone can be running before the arming tap's `click`: a control that shows the audio
+ * state must decide on the press what that click does. The bell's «Ton freigeben» muted the tone
+ * it had just unlocked (AtemschutzView · bellClick, Üben clip 5.4, 27.11.2026). Returns the uninstall.
+ */
+export function armOnAnyTap(): () => void {
+  const onGesture = () => { if (!audioUnlocked()) primeAudio() }
+  for (const e of GESTURES) document.addEventListener(e, onGesture, { capture: true, passive: true })
+  return () => {
+    for (const e of GESTURES) document.removeEventListener(e, onGesture, { capture: true })
+  }
 }
 
 // --- OS notification delivery (shared by Atemschutz + Wiedervorlagen) ---------------------

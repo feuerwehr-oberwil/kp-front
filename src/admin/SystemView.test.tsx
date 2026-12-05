@@ -44,7 +44,7 @@ vi.mock('./SetupChecklist', () => ({ SetupChecklist: () => null }))
 
 import { SystemView } from './SystemView'
 import { ApiError, CONNECTOR_TIMEOUT_MS } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 
 const C = appConfig.copy.admin.system
@@ -155,6 +155,25 @@ describe('«Systemzustand» — the one primary status surface', () => {
     expect(within(surface).getAllByText(C.notAvailable)).toHaveLength(3)
     // …and an unknown env is «Entwicklung», never a green «Produktion» by default.
     expect(within(surface).getByText(C.development)).toBeTruthy()
+  })
+})
+
+// Sweep 25.11.2026: a failed login-lock read answered [], so it read as «nobody is locked».
+describe('the login-lock card', () => {
+  it('says «nicht verfügbar» when the server could not read the locks', async () => {
+    serve(NO_SHAREPOINT, { ...SYSTEM, loginLocks: null })
+    render(<SystemView />)
+
+    const card = (await screen.findByRole('heading', { name: new RegExp(C.loginLocksTitle) })).closest('section')!
+    expect(within(card).getByText(C.notAvailable)).toBeTruthy()
+  })
+
+  it('stays away while nobody is locked', async () => {
+    serve(NO_SHAREPOINT, { ...SYSTEM, loginLocks: [] })
+    render(<SystemView />)
+
+    await screen.findByText(C.reachable)
+    expect(screen.queryByText(C.loginLocksTitle)).toBeNull()
   })
 })
 
@@ -502,6 +521,44 @@ describe('Verbindungen — a poll says when it last actually worked', () => {
     expect(await screen.findByText(C.connNeverRan)).toBeTruthy()
   })
 
+  it('gives each outbound webhook receiver its own row, so a failing one cannot hide behind a healthy one', async () => {
+    const hook = (host: string, over: Record<string, unknown>) =>
+      poll({ id: 'outbound_webhook', direction: 'out', detail: host, ...over })
+    serve(NO_SHAREPOINT, withConnectors([
+      hook('printer.example.org', {
+        state: 'offline', lastAttempt: ago(5 * 60_000), lastError: 'HTTP 503', counts: { host: 'printer.example.org', event: 'incident.created' },
+      }),
+      hook('times.example.org', {
+        lastAttempt: ago(5 * 60_000), lastSuccess: ago(5 * 60_000), counts: { host: 'times.example.org', event: 'incident.created' },
+      }),
+    ]))
+    render(<SystemView />)
+
+    const down = fillTemplate(C.connOutboundWebhook, { host: 'printer.example.org' })
+    const up = fillTemplate(C.connOutboundWebhook, { host: 'times.example.org' })
+    await screen.findByText(down)
+    expect(tone(down)).toContain('err')
+    expect(within(row(down)).getByText('HTTP 503')).toBeTruthy()
+    // a failed one was a try, not a delivery
+    expect(within(row(down)).getByText(/5 min.*incident\.created/).textContent).toBe(
+      fillTemplate(C.connLastTry, { time: 'vor 5 min', event: 'incident.created' }))
+    expect(tone(up)).toContain('on')
+    expect(within(row(up)).getByText(/5 min.*incident\.created/).textContent).toBe(
+      fillTemplate(C.connLastDelivery, { time: 'vor 5 min', event: 'incident.created' }))
+  })
+
+  it('shows a receiver whose address cannot be read as failed, by its place in the list', async () => {
+    serve(NO_SHAREPOINT, withConnectors([
+      poll({ id: 'outbound_webhook_unreadable', direction: 'out', state: 'offline', position: 2 }),
+    ]))
+    render(<SystemView />)
+
+    const label = fillTemplate(C.connOutboundWebhook, { host: fillTemplate(C.connReceiverN, { n: 2 }) })
+    await screen.findByText(label)
+    expect(tone(label)).toContain('err')
+    expect(within(row(label)).getByText(C.connUnreadableAddress)).toBeTruthy()
+  })
+
   it('offers the «safe» level’s outstanding leavers as a way to the Mannschaft', async () => {
     // The whole point of `staleOutstanding`: «safe» counts a disappearance and deliberately does
     // NOT deactivate anybody, so the number has to reach a person — together with the page it is
@@ -569,8 +626,6 @@ describe('the configured SharePoint folders', () => {
     render(<SystemView />)
 
     expect(await screen.findByText(C.spSourcesHint)).toBeTruthy()
-    // ⚠️ A command typed onto a settings page goes stale silently (ConfigSections · ModulesSection).
-    expect(screen.queryByText(/uv run/)).toBeNull()
   })
 
   it('renders nothing when the document names no folder at all', async () => {

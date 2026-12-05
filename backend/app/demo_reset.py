@@ -31,8 +31,8 @@ from . import storage
 from .auth.router import revoke_sessions
 from .auth.security import hash_pin
 from .database import async_session_maker
+from .deployment_config import config_row
 from .models import (
-    DeploymentConfig,
     DiveraEmergency,
     Incident,
     JournalEntry,
@@ -52,6 +52,7 @@ from .models import (
     WorkspaceSnapshot,
 )
 from .personnel import format_name
+from .plans import lock_object_plans, lock_plan_maintenance
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,10 @@ ZURICH = ZoneInfo("Europe/Zurich")
 # exactly the "a plan measures out of the box" case the station layer exists for.
 # Not written by `admin_config load`, which only touches config_json, so the reset script's
 # step 2 cannot wipe what step 1 writes here.
+#: Schloss Musterdorf's id in examples/demo-data/objects.manifest.json – the reset re-pushes the
+#: objects with their manifest ids, so a station document keyed by it survives every reset.
+DEMO_SCHLOSS_OBJECT_ID = "d0000000-0000-5000-8000-00000000b077"
+
 DEMO_PLAN_SCALES = {
     "default": None,
     "byPlan": {
@@ -77,6 +82,39 @@ DEMO_PLAN_SCALES = {
         # in the workspace fixture (same 14.97 m/u this entry used to pin by hand). A seeded
         # calibration here would sit as a decoy under the derived one — that decoy is exactly
         # how the demo once showed «Ref. 10 m» instead of «Ref. auto».
+    },
+    # The Schloss's Modul 1 sheet, georeferenced: the Karte's symbols stand on the plan too, and
+    # what is drawn on the plan shows on the Karte – «ein Objekt, auf beiden Flächen». Keyed by
+    # the object's sheet (useObjectPlans · objectPlanGeorefKey); the demo Einsatz's plan binding
+    # takes it over when it first opens the sheet (incidentPlanBindings · inheritPlanBinding).
+    # The four pairs are the moat's corners, read off the rendered sheet and off the demo map
+    # (19.11.2026): north-up within 0.2°, corners within 1 m, scale within 2 % of the printed
+    # 1:2500. They are landmarks an operator could have tapped, hence `gesetzt`.
+    "georefByPlan": {
+        f"object:{DEMO_SCHLOSS_OBJECT_ID}:plan:modul1": {
+            "pairs": [
+                {
+                    "plan": {"x": 0.482675, "y": 0.406838},
+                    "lngLat": {"lng": 7.56997472, "lat": 47.52416195},
+                    "kind": "gesetzt",
+                },
+                {
+                    "plan": {"x": 0.614827, "y": 0.45641},
+                    "lngLat": {"lng": 7.57091571, "lat": 47.52382174},
+                    "kind": "gesetzt",
+                },
+                {
+                    "plan": {"x": 0.565673, "y": 0.538462},
+                    "lngLat": {"lng": 7.57056184, "lat": 47.52326357},
+                    "kind": "gesetzt",
+                },
+                {
+                    "plan": {"x": 0.434327, "y": 0.499715},
+                    "lngLat": {"lng": 7.56962618, "lat": 47.52352999},
+                    "kind": "gesetzt",
+                },
+            ],
+        },
     },
 }
 
@@ -789,16 +827,19 @@ async def reset(wipe_objects: bool = True) -> None:
     assert_demo_database()
 
     async with async_session_maker() as db:
+        # lock 1 of `plans` › the lock order: this wipes plan rows and writes the config row
+        await lock_plan_maintenance(db)
         # ⚠️ The cascade deletes the ROWS; the photos, voice memos and workspace snapshots they
         # point at are files, and used to stay on the volume forever — a demo that resets nightly
         # and invites strangers to upload grew without bound (23.09.2026). Collect the keys first
         # and let them go once the wipe COMMITS, the way the incident delete does
-        # (api/incidents · delete_incident); the derived thumbnail and waveform go with them.
+        # (api/incidents · delete_incident); the derived thumbnail, Tafel page rendition and
+        # waveform go with them.
         keys = list((await db.execute(select(Media.storage_key))).scalars()) + list(
             (await db.execute(select(WorkspaceSnapshot.storage_key))).scalars()
         )
         for key in keys:
-            for derived in ("", ".thumb.jpg", ".peaks.json"):
+            for derived in ("", ".thumb.jpg", ".page.jpg", ".peaks.json"):
                 storage.delete_after_commit(db, key + derived)
         # Objektbesuche are station records, not incident-scoped — the demo wipes them too, with
         # their photo originals (+ derived thumbnails); revisions, photos and the delivery outbox
@@ -841,6 +882,8 @@ async def reset(wipe_objects: bool = True) -> None:
         # 0.11.0 every stored sheet has one. Children first (20.09.2026: the nightly reset had
         # failed on exactly this for a week, and the demo kept a week of visitors' edits).
         if wipe_objects:
+            # lock 3 before the plan rows go: a Geschoss save holds it, then its alignment
+            await lock_object_plans(db, *(await db.execute(select(ObjectSite.id))).scalars())
             plan_rows = select(ReferenceDataset.id).where(ReferenceDataset.object_id.is_not(None))
             alignments = select(PlanAlignment.id).where(PlanAlignment.dataset_id.in_(plan_rows))
             await db.execute(
@@ -860,11 +903,8 @@ async def reset(wipe_objects: bool = True) -> None:
 
         # Station plan calibration — see DEMO_PLAN_SCALES. Written on the config singleton, which
         # may not exist yet on a fresh instance (demo-reset.sh's admin_config load creates it first).
-        cfg = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
-        if cfg is None:
-            db.add(DeploymentConfig(id=1, plan_scales_json=DEMO_PLAN_SCALES))
-        else:
-            cfg.plan_scales_json = DEMO_PLAN_SCALES
+        # A plain replace, not a read-modify-write, so `config_row` needs no lock here.
+        (await config_row(db)).plan_scales_json = DEMO_PLAN_SCALES
 
         # The pre-filled running incident: static scene from the data file + live collections.
         now = datetime.now(UTC)

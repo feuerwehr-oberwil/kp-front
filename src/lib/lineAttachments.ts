@@ -8,8 +8,9 @@
  * that by resolving across documents in an adapter; the fallback is the contract.
  */
 
-import type { BoardAnno, BoardPoint, Drawing, Entity, GpsFollowState, LineAttachment, LineEndpoint, LineRoutingMode, LngLat } from '../types'
+import type { BoardAnno, BoardPoint, Drawing, Entity, GpsFollowState, LayerPointTarget, LineAttachment, LineEndpoint, LineRoutingMode, LngLat } from '../types'
 import { rdpIndices } from './lineStyle'
+import { M_PER_DEG_EQUATOR, M_PER_DEG_LAT } from './metresPerDegree'
 
 export type Point = [number, number]
 export type TargetFootprint =
@@ -30,6 +31,8 @@ export interface MagneticTarget {
    *  is built — for chrome drawn at render time, where reading the live projection is not allowed
    *  (MapView · joinPreview). A surface whose px space is its own (the Plan) leaves it out. */
   at?: Point
+  /** The target is a Trupp's marker / chip: it asks for `TRUPP_AIM_DWELL_MS`, see `dwellFor`. */
+  trupp?: true
 }
 
 /**
@@ -57,11 +60,20 @@ export const MAGNET_DWELL_MS = 500
  *  behaviours are told apart, read by every snap site on both surfaces and by their rings:
  *  - a LINE target (another line's end, a Teilstück prong) attaches INSTANTLY. Putting a stroke
  *    on a line end almost always means «continue from here», so a ring there was only a wait;
- *  - a SYMBOL / vehicle / Trupp target keeps the `MAGNET_DWELL_MS` fill, because those are what
- *    a moving line passes over by accident.
+ *  - a SYMBOL / vehicle target keeps the `MAGNET_DWELL_MS` fill, because those are what a moving
+ *    line passes over by accident;
+ *  - a TRUPP target asks for `TRUPP_AIM_DWELL_MS`, the same second a dragged Trupp marker waits
+ *    (round 18.11.2026: every attach to or from a Trupp waits alike).
  *  A dwell of 0 draws no ring: there is nothing filling up to show. */
-export const dwellFor = (target: Pick<MagneticTarget, 'target'> | null | undefined): number =>
-  target?.target.kind === 'line' ? 0 : MAGNET_DWELL_MS
+export const dwellFor = (target: Pick<MagneticTarget, 'target' | 'trupp'> | null | undefined): number =>
+  target?.target.kind === 'line' ? 0 : target?.trupp ? TRUPP_AIM_DWELL_MS : MAGNET_DWELL_MS
+/** How long a dragged TRUPP MARKER has to hold still before it attaches – docked to a symbol
+ *  (lib/docking) or joined to a free hose end (`TEAM_JOIN_RADIUS_PX`), components/useTruppMarkerAim.
+ *  Twice the line magnet's (round 18.11.2026, owner: «Longer. The attachment happens a bit too
+ *  often.»): a Trupp is carried across a busy Lage past many symbols, and its dock reach (120 px)
+ *  is the widest on the surface, so 500 ms docked it to whatever it paused near. A line end
+ *  dragged onto a Trupp waits the same (`dwellFor` › `trupp`). */
+export const TRUPP_AIM_DWELL_MS = 1000
 /** …and the same magnet aimed from the other side: a Trupp's MARKER dropped on the free end of a
  *  hose (15.09.2026, «Ein Etikett»). Deliberately wider than the 32 px every endpoint uses,
  *  because the two gestures aim with different things. An endpoint is dragged BY the very point
@@ -69,8 +81,8 @@ export const dwellFor = (target: Pick<MagneticTarget, 'target'> | null | undefin
  *  marker is dragged by its body, but the thing that has to reach the coupling is its LEFT EDGE:
  *  the dot/cap sits on the coordinate with a name and a Leitung field hanging off to
  *  the right, so the hand is nowhere near the point being aimed. 44 px is the reach that lets the
- *  dot find the hose end while the pill still clears it. The dwell (`MAGNET_DWELL_MS`) is
- *  unchanged: «Ring lädt, dann schnappt es» is one gesture everywhere. */
+ *  dot find the hose end while the pill still clears it. «Ring lädt, dann schnappt es» is one
+ *  gesture everywhere – on a Trupp marker it only loads slower (`TRUPP_AIM_DWELL_MS`). */
 export const TEAM_JOIN_RADIUS_PX = 44
 export const DETACH_RADIUS_PX = 44
 export const GPS_GUARD_METRES = 20
@@ -422,7 +434,8 @@ export function relationshipNetwork<P extends Coordinate>(lines: AttachableLine<
   while (changed) {
     changed = false
     for (const line of lines) for (const ep of ['start', 'end'] as const) {
-      const a = attachmentAt(line, ep); if (!a) continue
+      // an Ebene's point (a Hydrant) is no object of the Einsatz: nothing to light up, no edge
+      const a = attachmentAt(line, ep); if (!a || a.target.kind === 'layer') continue
       const sourceKey = `line:${line.id}`, targetKey = `${a.target.kind}:${a.target.id}`
       const sd = depth.get(sourceKey), td = depth.get(targetKey)
       if (sd != null && td == null) { depth.set(targetKey, sd + 1); a.target.kind === 'line' ? lineIds.add(a.target.id) : objectIds.add(a.target.id); changed = true }
@@ -438,6 +451,9 @@ export interface ResolveContext<P extends Coordinate = Point> {
    *  tucks under the glyph (see attachInsetPx). */
   objectPoint: (id: string, toward: P, attachment: LineAttachment, source: AttachableLine<P>) => P | null
   linePoint?: (target: AttachableLine<P>, endpoint: LineEndpoint, attachment: LineAttachment, resolved: P, toward: P) => P
+  /** where an end on an Ebene's point lands (types · LayerPointTarget). A surface without one
+   *  (the Plan) keeps the stored point. */
+  layerPoint?: (target: LayerPointTarget, toward: P, source: AttachableLine<P>) => P | null
 }
 
 /** Resolve relationship intent without mutating stored fallback geometry. Dangling/cyclic data
@@ -453,6 +469,7 @@ export function resolveLinePoints<P extends Coordinate>(line: AttachableLine<P>,
     const neighbor = points[ep === 'start' ? 1 : points.length - 2]
     let resolved: P | null = null
     if (a.target.kind === 'object') resolved = ctx.objectPoint(a.target.id, neighbor, a, line)
+    else if (a.target.kind === 'layer') resolved = ctx.layerPoint?.(a.target, neighbor, line) ?? null
     else {
       const target = ctx.lines.find((l) => l.id === a.target.id)
       if (target && !nextStack.has(target.id)) {
@@ -505,6 +522,13 @@ export function flipLine<P extends Coordinate>(line: AttachableLine<P>, lines: A
     endAttachment: line.startAttachment,
     incoming,
   }
+}
+
+/** Where «Lösen» leaves an end: where its target stands – the object (`objectAt`), the other
+ *  line's end (`lineEnd`), the Ebene's point – else where the end is stored (`own`). */
+export function releasePoint(a: LineAttachment, own: LngLat, objectAt: (id: string) => LngLat | undefined, lineEnd: (id: string, endpoint: LineEndpoint) => LngLat | undefined): LngLat {
+  const t = a.target
+  return (t.kind === 'object' ? objectAt(t.id) : t.kind === 'layer' ? t.at : lineEnd(t.id, t.endpoint)) ?? own
 }
 
 /** The attachment keys a detach clears — spread onto the line, so only the freed ends' keys are
@@ -568,7 +592,7 @@ export type AnnoDetachPatch = { pts: BoardPoint[] } & FreedEnds
 type Releasable = { id: string; startAttachment?: LineAttachment; endAttachment?: LineAttachment }
 
 /** The lines with an end on one of the OBJECTS `hostIds` (never a line end), leaving out those in
- *  `going` – the Leitungen a symbol's removal asks about (lib/removalToast · askJoinedLines) and
+ *  `going` – the Leitungen a symbol's removal asks about (lib/removal · askJoinedLines) and
  *  takes along on «Mit Leitungen». Lage drawings and Plan annos alike. */
 export function linesOnObjects<L extends Releasable>(lines: readonly L[], hostIds: readonly string[], going: readonly string[] = []): L[] {
   return lines.filter((l) => !going.includes(l.id)
@@ -643,7 +667,7 @@ export function gpsGuard(state: GpsFollowState, confirmedAt: Point, lastSafe: Po
 /** Local metres for the guard, off the map export's own flat approximation (no projection here). */
 const flatMetres = (a: Point, b: Point) => {
   const lat = ((a[1] + b[1]) / 2) * Math.PI / 180
-  return Math.hypot((b[0] - a[0]) * 111320 * Math.cos(lat), (b[1] - a[1]) * 110540)
+  return Math.hypot((b[0] - a[0]) * M_PER_DEG_EQUATOR * Math.cos(lat), (b[1] - a[1]) * M_PER_DEG_LAT)
 }
 
 /**
@@ -677,22 +701,24 @@ export function resolveMapDrawings(drawings: Drawing[], entities: Entity[], radi
       center = gpsGuard(attachment.gps.state, attachment.gps.confirmedAt, attachment.gps.lastSafe, center, flatMetres).point as LngLat
     }
     const cos = Math.cos(center[1] * Math.PI / 180) || 1e-6
-    const localToward: Point = [(toward[0] - center[0]) * 111320 * cos, (center[1] - toward[1]) * 110540]
+    const localToward: Point = [(toward[0] - center[0]) * M_PER_DEG_EQUATOR * cos, (center[1] - toward[1]) * M_PER_DEG_LAT]
     // negative padding for the same reason as on screen: the glyph paints over the line, so an
     // endpoint slightly inside it reads as coupled, one slightly outside as "not quite joined"
     const p = boundaryPoint({ shape: 'rect', center: [0, 0], width: radiusM * 2.4, height: radiusM * 2, rotation: e.rotation }, localToward, -1)
-    return [center[0] + p[0] / (111320 * cos), center[1] - p[1] / 110540]
+    return [center[0] + p[0] / (M_PER_DEG_EQUATOR * cos), center[1] - p[1] / M_PER_DEG_LAT]
   }
   const linePoint = (target: AttachableLine<LngLat>, endpoint: LineEndpoint, attachment: LineAttachment, resolved: LngLat): LngLat => {
     if (!(endpoint === 'end' && target.teilstueck) || attachment.port == null || target.points.length < 2) return resolved
     const q = target.points[target.points.length - 2], cos = Math.cos(resolved[1] * Math.PI / 180) || 1e-6
-    const dx = (resolved[0] - q[0]) * 111320 * cos, dy = (resolved[1] - q[1]) * 110540, len = Math.hypot(dx, dy) || 1
+    const dx = (resolved[0] - q[0]) * M_PER_DEG_EQUATOR * cos, dy = (resolved[1] - q[1]) * M_PER_DEG_LAT, len = Math.hypot(dx, dy) || 1
     const fx = dx / len, fy = dy / len                              // forward unit (metres)
     const fwd = 1.5, perp = (attachment.port - 1) * 1.5             // fork-shaped fan onto the prong tips
     const ox = fx * fwd - fy * perp, oy = fy * fwd + fx * perp
-    return [resolved[0] + ox / (111320 * cos), resolved[1] + oy / 110540]
+    return [resolved[0] + ox / (M_PER_DEG_EQUATOR * cos), resolved[1] + oy / M_PER_DEG_LAT]
   }
-  const resolved = new globalThis.Map(lines.map((l) => [l.id, resolveLinePoints(l, { lines, objectPoint, linePoint })]))
+  // an Ebene's point has no glyph off screen: the end lands on the point itself
+  const layerPoint = (target: LayerPointTarget): LngLat => target.at
+  const resolved = new globalThis.Map(lines.map((l) => [l.id, resolveLinePoints(l, { lines, objectPoint, linePoint, layerPoint })]))
   return drawings.map((d) => resolved.has(d.id) ? { ...d, coords: resolved.get(d.id)! } : d)
 }
 

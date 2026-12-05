@@ -8,9 +8,15 @@ import { matchesQuery, searchQuery } from '../lib/search'
 import { useLongPress } from '../lib/useLongPress'
 import type { Person } from '../types'
 import type { CrewChange } from '../lib/truppLeader'
+import type { TruppTransferState } from '../lib/atemschutz'
 import type { Slot } from './PersonField'
 import { ComboRank } from './ComboMenu'
+import { RankBadge } from './RankBadge'
+import { Button } from './Button'
 import { SearchField } from './SearchField'
+import { TagScan } from './TagScan'
+import { useHasCamera } from '../lib/tagDecoder'
+import { personIdForName, rosterIdByName } from '../lib/personnel'
 import s from './Atemschutz.module.css'
 // the Dienstgrad chip and the name cell of a roster row live with the picker they were shared
 // with (ComboMenu.module.css) — this list draws the same row, so it draws the same two marks
@@ -40,8 +46,13 @@ const PHONE_HITS = 4
  */
 export function TruppTeam({
   value, onChange, personnel, legacyRoster, presentIds, stationIds, assignedIds, rolesById,
-  phone = false, wanted = false, searchInputRef,
+  groupTransferState, onTransfer, phone = false, wanted = false, searchInputRef,
 }: {
+  /** whether people in other active Trupps can be moved out TOGETHER (lib/atemschutz ·
+   *  truppGroupTransfer), and the move itself – the form's own «In diesen Trupp verschieben» –
+   *  both handed to the tag scan's question */
+  groupTransferState?: (personIds: readonly string[]) => ReadonlyMap<string, TruppTransferState>
+  onTransfer?: (personIds: readonly string[], toName: string) => void
   /** this form is here to NAME a Trupp and has nobody in it yet («Trupp anmelden»): the search
    *  wears the ring until the first person stands in the list – who is going in matters more than
    *  what they will do there, and the field looked exactly as optional as the rest (20.09.2026) */
@@ -89,13 +100,15 @@ export function TruppTeam({
    * form fighting the hits for the same band — the sheet's title clipped off the top, «Art des
    * Trupps», the Auftrag tiles and the Abbrechen/Bereitstellen footer all still holding rows,
    * and the four rows that ANSWER the typed query squeezed between them.
-   * So on the phone stack, while THIS field is focused, everything below the Mannschaft is
-   * hidden — the remaining sections and the footer — and the chips, the field and the hits get
-   * the whole band above the keyboard. Everything is back the moment the keyboard goes.
+   * So on the phone stack, while THIS field is focused, everything but the Mannschaft is
+   * hidden — «Art des Trupps» above it (it leads the column since 16.11.2026), the sections below
+   * and the footer — and the chips, the field and the hits get the whole band above the keyboard.
+   * Everything is back the moment the keyboard goes (the Art's return moves the field down then,
+   * together with the sheet growing back – never while the search keeps its focus).
    * ⚠️ It is CSS, not React state (Atemschutz.module.css · `.modalStack:global(.is-kb)` +
    * `:has(.teamSearch input:focus)`), and that is the load-bearing part: a blur handler would
-   * re-lay the form out mid-gesture. Only things BELOW the hits come and go, so the row under
-   * the thumb never moves — and there is no timer whose un-hide can be mistimed.
+   * re-lay the form out mid-gesture. While the field has the focus nothing comes or goes, so the
+   * row under the thumb never moves — and there is no timer whose un-hide can be mistimed.
    * ⚠️ …and because the takeover hangs on this field's `:focus`, a tap on a hits row must not
    * take it away — see `keepSearch` below, which is what lets a second and third person be
    * added without the search closing between them (09.09.).
@@ -222,6 +235,30 @@ export function TruppTeam({
     add({ name: guestOffer })
   }
 
+  /* «Scan» (owner pick 1A, 19.11.2026): the camera reads the crew's Atemschutz tags and hands
+   * back who they are (TagScan). ONE `add` for the whole crew, so the form's rank rule
+   * (lib/truppLeader) crowns once, over everybody. Only where it can work: a device with a camera
+   * and a synced roster – a tag carries a roster id, and the legacy name list or a list of
+   * Einsatz-Gäste has none. */
+  const camera = useHasCamera()
+  const [scanning, setScanning] = useState(false)
+  // who is already in, as the camera has to know it: a slot typed by NAME has no id yet but is
+  // still that roster person (lib/personnel), and their tag must not add them a second time
+  const byName = useMemo(() => rosterIdByName(personnel), [personnel])
+  const inCrew = new Set(value.flatMap((v) => {
+    const id = v.personId ?? personIdForName(byName, v.name)
+    return id ? [id] : []
+  }))
+  const takeScanned = (people: Person[], move: string[]) => {
+    setScanning(false)
+    // out of the old Trupp FIRST – the same move as the form's conflict row, one Verlauf row and
+    // one undo step per Trupp they come out of – so the crew lands without a conflict to answer.
+    // No target name in that row: the rank rule may crown a scanned person on this very add, so
+    // whoever leads the draft now may not be the Trupp they went to (Sol review 19.11.2026).
+    if (move.length) onTransfer?.(move, '')
+    onChange([...value, ...people.map((p) => ({ name: p.displayName, personId: p.id }))], 'add')
+  }
+
   /* Enter keeps the keyboard flow one step, and it never has to be aimed: with matches on screen
    * it takes the first one that can be taken (the list is already sorted the way the hand
    * expects — present first, then alphabetical; confirmed 09.09. against the field ask for rank
@@ -236,6 +273,10 @@ export function TruppTeam({
     const first = visible.find((o) => !o.taken)
     if (first) add({ name: first.name, personId: first.personId })
   }
+
+  // every slot's Dienstgrad, as the Mannschaft list shows it (B2·20) – a Gast has none
+  const rankById = useMemo(() => new Map(personnel.map((p) => [p.id, p.rank])), [personnel])
+  const rankOf = (m: Slot) => (m.personId ? rankById.get(m.personId) : undefined)
 
   /* THE TWO SKINS of one control (05.09.). Full-width rows on a tablet, a wrapping row of chips
    * on a phone — same buttons, same labels, same handlers, same `value[0]` record. Only the class
@@ -282,19 +323,28 @@ export function TruppTeam({
                 {...(lead ? {} : hold.press(() => promoteByHold(i)))}
                 onClick={() => { if (!clickAfterHold()) promote(i) }}
               >
-                {/* no GF/AdF badge since 08.09. (field ask): the amber outline IS the leader
-                    marker — the same tone the card, the Rapport and the map tag print — and
-                    every other row is an AdF by definition. The role words live on in the
-                    a11y labels and the stack summary. */}
+                {/* ⚠️ The ROLE in words and every person's Grad (owner pick UX journeys B2·20,
+                    25.11.2026 – both walkers guessed who leads): the Dienstgrad chip the
+                    Mannschaft list wears («Grfhr», «AdF»), and on the top row the pill
+                    «Gruppenführer» beside the amber outline. It replaces the field ask of
+                    08.09.2026, «no GF/AdF badge – the amber outline IS the leader marker».
+                    The tablet's rows only: on the phone a pill is a size change under the
+                    finger that re-wraps the chips on every crowning (`.chipLead`), and its
+                    hint line «Oberster Name führt» already says it; the chips take the Grad. */}
+                <RankBadge rank={rankOf(m)} />
                 <span className={skin.name}>{m.name}</span>
                 {/* a typed name carries no roster link — say so, so nobody wonders later why
                     this one person never appeared in the statistics export */}
                 {!m.personId && <span className={s.comboHint}>{az.teamManual}</span>}
+                {lead && !phone && <span className={s.teamLeadPill} aria-hidden="true">{az.leaderLabel}</span>}
               </button>
               <button
                 type="button" className={skin.remove}
                 title={fillTemplate(az.teamRemove, { name: m.name })}
                 aria-label={fillTemplate(az.teamRemove, { name: m.name })}
+                // ⚠️ refuses the focus too (keepSearch): on the phone «Art des Trupps» leads the form
+                // since 16.11.2026, so a blur here brought it back ABOVE the chips mid-tap
+                {...keepSearch}
                 onClick={() => remove(i)}
               ><Icon id="close" /></button>
             </li>
@@ -313,6 +363,8 @@ export function TruppTeam({
         ref={(el) => { searchRef.current = el; if (searchInputRef) searchInputRef.current = el }}
         value={q} onChange={(v) => setQ(stripUnprintable(v))} inputMode="search"
         maxLength={40} onFocus={caretToEnd} onKeyDown={onSearchKeyDown}
+        // Enter takes the first hit, and a Gast's typed name goes on the Personalblatt as typed
+        enterKeyHint="done" autoCapitalize="words"
         // ⚠️ The PLACEHOLDER moves on once the Trupp has somebody in it — «Weitere Person
         // suchen …» — because on the phone this field is the only way in and «Person suchen»
         // over three chips reads as if it were asking again for whoever is already standing
@@ -320,7 +372,21 @@ export function TruppTeam({
         // is a second control to a screen reader.
         placeholder={phone && value.length ? az.teamSearchMore : az.teamSearchPlaceholder}
         aria-label={az.teamSearchPlaceholder}
+        trailing={camera && personnel.some((p) => p.active && !p.guest) && (
+          <Button
+            className={s.teamScan} icon={<Icon id="scan" />} title={az.scanTitle} aria-label={az.scanTitle}
+            // a door, not part of the search: it must not take the field's focus (keyboard up)
+            {...keepSearch} onClick={() => setScanning(true)}
+          >{az.scanButton}</Button>
+        )}
       />
+      {scanning && (
+        <TagScan
+          personnel={personnel} assignedIds={assignedIds} chosenIds={inCrew}
+          groupTransferState={onTransfer ? groupTransferState : undefined}
+          onTake={takeScanned} onClose={() => setScanning(false)}
+        />
+      )}
 
       {/* ⚠️ On a PHONE the Mannschaft appears only under a typed query, and the list is the
           ANSWER to it rather than a surface to browse: `.teamHits` shrink-wraps its ≤4 rows

@@ -5,6 +5,8 @@ import { useRef } from 'react'
 // spelled out is the same component with the behaviour we want, rather than one fought against.
 import { Dialog } from '@base-ui/react/dialog'
 import { Icon } from '../icons'
+import { usePopoverGuard } from './popoverGuard'
+import { useBackLayer } from './layer'
 
 /**
  * What a confirm ASKS. One declaration for all three places the same question travels through:
@@ -20,8 +22,11 @@ import { Icon } from '../icons'
  */
 export interface ConfirmItem {
   label: string
-  /** a short read-out at the row's end – the pre-filled Einsatzende's «jetzt 23:41» */
+  /** a short read-out at the row's end – the pre-filled Einsatzende's «jetzt 23:41 Uhr» */
   end?: string
+  /** a quieter line under the label – WHICH thing is open («Eigentümer informieren.» under «1
+   *  Pendenz offen», lib/abschlussOpen) */
+  sub?: string
   onClick: () => void
   /** already answered – a check instead of the chevron, the row stays as the record of it */
   done?: boolean
@@ -49,6 +54,10 @@ export interface ConfirmSpec {
   /** …and the ONE consequence that must not drown in that note: its own line above it, in ink
    *  («Mit dem Abschluss endet die Überwachung dieser Trupps auf allen Geräten.», FLOW.5) */
   noteLead?: string
+  /** WHAT the ask acts on, named right above the buttons – «**Zimmerbrand** – Zeit Alarmierung
+   *  23:58» (lib/einsatzSubject, LISTS.11): from a list of a dozen look-alike rows, the confirm
+   *  repeats which one, next to the button that acts on it */
+  subject?: ConfirmLine
   confirmLabel: string
   cancelLabel: string
   danger?: boolean
@@ -57,6 +66,10 @@ export interface ConfirmSpec {
    *  still resolves `false`: an alternative is chosen, never defaulted into. */
   altLabel?: string
   altDanger?: boolean
+  /** The destructive answer (the `danger` confirm or the `altDanger` alt) REMOVES something – it
+   *  carries the bin, as every remove does (owner, button sweep SHEETS.1, 17.11.2026). Not every
+   *  danger is a removal: «Abmelden», «Trotzdem abschliessen», «Link aufheben» keep the word alone. */
+  bin?: boolean
   /** Which answer is the SAFE one to press (25.09.2026) — `'cancel'` or `'alt'`. That button
    *  becomes the filled primary on the right and takes the initial focus; the confirm steps back
    *  to a quiet button. For an ask whose «yes» WRITES something a reflex tap or an Enter must not:
@@ -78,26 +91,34 @@ export interface ConfirmSpec {
  * the cost of the old behaviour was a dialog that ignores the gesture every other overlay in this
  * app answers to. A modal that does not respond to a tap beside it reads as a frozen app, and
  * that is the wrong thing to be wondering about with an Einsatz open.
+ *
+ * ⚠️ It is mounted ONCE, from lib/ui.tsx – outside every sheet's React tree, so Base UI does not
+ * count it as nested in the sheet that asked («Eingangsdruck tief», «Einsatzort verschieben?»).
+ * It registers in `popoverGuard` instead: while it is up, the sheet under it vetoes its own
+ * Escape / outside-press, and one Esc answers the confirm alone (CONT.2, 17.11.2026). The native
+ * back answers it «Abbrechen» like every other layer (overlays/layer).
  */
-export function ConfirmCard({ open, title, message, items, note, noteLead, confirmLabel, cancelLabel, danger, altLabel, altDanger, safeAnswer, onResolve }: ConfirmSpec & {
+export function ConfirmCard({ open, title, message, items, note, noteLead, subject, confirmLabel, cancelLabel, danger, altLabel, altDanger, bin, safeAnswer, onResolve }: ConfirmSpec & {
   open: boolean
   onResolve: (confirmed: boolean | 'alt') => void
 }) {
   const confirmRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const altRef = useRef<HTMLButtonElement>(null)
+  usePopoverGuard(open)
+  useBackLayer(open, () => onResolve(false))
   const cancelBtn = (
     <button key="cancel" ref={cancelRef} className={safeAnswer === 'cancel' ? 'ip-btn primary' : 'ip-btn'} onClick={() => onResolve(false)}>{cancelLabel}</button>
   )
   const altBtn = altLabel ? (
-    <button key="alt" ref={altRef} className={`ip-btn${altDanger ? ' ip-btn-danger' : ''}${safeAnswer === 'alt' ? ' primary' : ''}`} onClick={() => onResolve('alt')}>{altLabel}</button>
+    <button key="alt" ref={altRef} className={`ip-btn${altDanger ? ' ip-btn-danger' : ''}${safeAnswer === 'alt' ? ' primary' : ''}`} onClick={() => onResolve('alt')}>{bin && altDanger && <Icon id="trash" />}{altLabel}</button>
   ) : null
   /* the OUTLINE danger, not a solid red fill: the same treatment every other destructive action in
      the app wears (Anwesenheit, Verlauf, BandGrid), and this confirm is also what «Einsatz
      abschliessen» goes through — which is not destructive at all. With a `safeAnswer` it is the
      quiet one. */
   const confirmBtn = (
-    <button key="confirm" ref={confirmRef} className={safeAnswer ? 'ip-btn' : `ip-btn ${danger ? 'ip-btn-danger' : 'primary'}`} onClick={() => onResolve(true)}>{confirmLabel}</button>
+    <button key="confirm" ref={confirmRef} className={safeAnswer ? 'ip-btn' : `ip-btn ${danger ? 'ip-btn-danger' : 'primary'}`} onClick={() => onResolve(true)}>{bin && danger && !safeAnswer && <Icon id="trash" />}{confirmLabel}</button>
   )
   // the filled answer always stands LAST: on the right, where the thumb expects the primary – and
   // with three answers and the safe one the alt («Zur Tafel», «Raus melden»), on a row of its own
@@ -108,6 +129,7 @@ export function ConfirmCard({ open, title, message, items, note, noteLead, confi
     : safeAnswer === 'alt' ? [cancelBtn, confirmBtn, altBtn]
     : [cancelBtn, altBtn, confirmBtn]
   const safeRow = safeAnswer === 'alt' && !!altLabel
+  const hasBody = !!(message || items?.length || noteLead || note)
   return (
     // every route out of here — backdrop, Esc, ✕-less cancel — resolves FALSE. There is no path
     // by which not answering counts as yes.
@@ -121,41 +143,51 @@ export function ConfirmCard({ open, title, message, items, note, noteLead, confi
             back. Going ahead is still one tap away. */}
         <Dialog.Popup role="alertdialog" className={`confirm-card ui-dialog${altLabel ? ' confirm-card-three' : ''}${safeRow ? ' confirm-card-safe' : ''}`} initialFocus={safeAnswer === 'alt' && altLabel ? altRef : danger || safeAnswer === 'cancel' ? cancelRef : confirmRef} aria-label={title ?? message}>
           {title && <Dialog.Title className="confirm-title" render={<h3 />}>{title}</Dialog.Title>}
-          {/* An empty message renders NOTHING, not an empty paragraph with its own margin: some
-              confirms are a title and two buttons («Stationsdrucker offline» — the title already
-              is the whole statement, and the paragraph under it was an explanation nobody needed
-              to read twice). */}
-          {message && <p className="confirm-msg">{message}</p>}
-          {/* the open points as a LIST, not as a comma-separated run-on — this is the part
-              somebody has to act on, item by item, and a paragraph is read to the end by
-              nobody at 3am */}
-          {!!items?.length && (
-            <ul className="confirm-list">
-              {items.map((it) => typeof it === 'string'
-                ? <li key={it}>{it}</li>
-                : !('onClick' in it)
-                  ? (
-                    <li key={it.head ?? it.text} className="confirm-line">
-                      {it.head && <b>{it.head}</b>}{it.head && ' – '}{it.text}
+          {/* ⚠️ Only the BODY scrolls (UI sweep 29.11.2026): «Trupps noch drin» on a phone is taller
+              than the screen, and with the whole card scrolling the focus on the safe answer at its
+              foot scrolled the question itself out of view. The title stands above, the answers
+              below, and so does the subject – WHICH Einsatz is closed stays beside the button that
+              closes it. The focus lands on an answer that is already in view. A Tab stop of its own:
+              the answers stand outside it, so the arrow keys of a tablet's keyboard reach it only
+              here. A confirm with nothing to scroll («Stationsdrucker offline») has no body. */}
+          {hasBody && <div className="confirm-body" tabIndex={0}>
+            {/* An empty message renders NOTHING, not an empty paragraph with its own margin: some
+                confirms are a title and two buttons («Stationsdrucker offline» — the title already
+                is the whole statement, and the paragraph under it was an explanation nobody needed
+                to read twice). */}
+            {message && <p className="confirm-msg">{message}</p>}
+            {/* the open points as a LIST, not as a comma-separated run-on — this is the part
+                somebody has to act on, item by item, and a paragraph is read to the end by
+                nobody at 3am */}
+            {!!items?.length && (
+              <ul className="confirm-list">
+                {items.map((it) => typeof it === 'string'
+                  ? <li key={it}>{it}</li>
+                  : !('onClick' in it)
+                    ? (
+                      <li key={it.head ?? it.text} className="confirm-line">
+                        {it.head && <b>{it.head}</b>}{it.head && ' – '}{it.text}
+                      </li>
+                    )
+                    : (
+                    <li key={it.label} className="confirm-list-go">
+                      {/* a full-width row, not a link in a bullet: ≥44px so a thumb lands on it at
+                          3am, and the whole line is the target rather than the word alone */}
+                      <button type="button" className="confirm-list-btn" onClick={() => { onResolve(false); it.onClick() }}>
+                        <span>{it.label}{it.sub && <span className="confirm-list-sub">{it.sub}</span>}</span>
+                        {it.end && <span className="confirm-list-end">{it.end}</span>}
+                        {it.done
+                          ? <Icon id="check" className="confirm-list-done" />
+                          : <span className="confirm-list-chev" aria-hidden="true">›</span>}
+                      </button>
                     </li>
-                  )
-                  : (
-                  <li key={it.label} className="confirm-list-go">
-                    {/* a full-width row, not a link in a bullet: ≥44px so a thumb lands on it at
-                        3am, and the whole line is the target rather than the word alone */}
-                    <button type="button" className="confirm-list-btn" onClick={() => { onResolve(false); it.onClick() }}>
-                      <span>{it.label}</span>
-                      {it.end && <span className="confirm-list-end">{it.end}</span>}
-                      {it.done
-                        ? <Icon id="check" className="confirm-list-done" />
-                        : <span className="confirm-list-chev" aria-hidden="true">›</span>}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          )}
-          {noteLead && <p className="confirm-note confirm-note-lead">{noteLead}</p>}
-          {note && <p className="confirm-note">{note}</p>}
+                  ))}
+              </ul>
+            )}
+            {noteLead && <p className="confirm-note confirm-note-lead">{noteLead}</p>}
+            {note && <p className="confirm-note">{note}</p>}
+          </div>}
+          {subject && <p className="confirm-subject">{subject.head && <b>{subject.head}</b>}{subject.head && ' – '}{subject.text}</p>}
           <div className="confirm-actions">{actions}</div>
         </Dialog.Popup>
       </Dialog.Portal>

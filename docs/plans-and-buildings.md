@@ -6,6 +6,11 @@ module-level rules live in `lib/storeyClip`, `lib/footprintPick`, `components/Pl
 flow is in [`objektplaene-architecture.md`](objektplaene-architecture.md). Moved here from
 AGENTS.md on 2026-10-08, wording unchanged.
 
+⚠️ A Tafel photo page's sheet (`tafel:foto:<pageId>`, `PlanDocument.photo`) is in the plan
+catalog so it can be found by id, but it is not a plan: no rail tile (`railPlanTiles`), no
+«Pläne» in the Rapport, no Kartenverknüpfung, no station-wide Massstab. See
+[`board-templates.md`](board-templates.md) · «Foto-Seiten».
+
 ## Prepared Gebäude floors
 
 - **Prepared Gebäude floors belong to their frozen plan binding.** A Modul-6 stack stores
@@ -22,17 +27,50 @@ AGENTS.md on 2026-10-08, wording unchanged.
   change coverage, and old single-floor values remain readable without inventing assignments.
   Removing a storey never deletes a range that still covers another one: it shrinks to the
   storeys left, and a home on the removed storey moves to the lowest of them.
-  A Linie/Fläche dragged or turned WHOLE keeps its shape: at a tile's edge the translation stops,
+  A Linie/Fläche dragged or turned WHOLE keeps its shape (its body drags only once it is selected
+  or held still – the Lage's press rule, [`tactical-objects.md`](tactical-objects.md) › A finger
+  on an object pans): at a tile's edge the translation stops,
   never each vertex (`whiteboard · floorGeometry.moveRigid`, 24.09.2026 — the per-vertex clamp
   flattened a Leitung onto the tile's rim in the field). Dragged ONTO another storey tile (body
   drag, or the bar's ✥ with the selection's centre over it), it goes to that storey (27.10.2026,
   `grundriss · shiftStoreys`): every storey it is on shifts by the same step, a symbol's Von/Bis
   with it, the target tile lights up, one ↶. A docked line, a turn, or a step that would put any
   vertex off the stack keeps it on its storeys; a single vertex still changes storey by its own grip.
+  - *The pack's own sheet* (Modul 6, or any module whose binding carries `floors`) shows the same
+    drawings side by side on one page, or one per page. A symbol placed or moved INTO one of them takes its storey
+    – what a storey tile does on the stack (owner, 18.11.2026, `lib/floorPackBinding ·
+    withDrawingStorey`): it writes the sheet's badge `storey` (what Von/Bis shows there), or shifts
+    a Von/Bis span – two DISTINCT ends – whole by the step between the two drawings. Von alone, Bis
+    alone or Von = Bis is one storey: it becomes the drawing's `storey` and the ends are cleared.
+    Inside the drawing it came from and outside every drawing it keeps its storey, so one set by
+    hand stays; a drawing is (storey, part), so wing to wing of one storey takes the storey too.
+    Placing, the chip drag, the bar's ✥ and Cmd/Ctrl+D's nudge do it (a ⟳ turn never does); its
+    `board.move` carries the storey for the replay, a cleared field as `null` (`storeyMove`).
+    The drawings are the floors of THIS sheet's own pinned binding (`sheetFloorsOf`), never the
+    Gebäude's pack, laid onto the board with the renderer's page layout (`planTiles · sheetLayout`)
+    and the pages of the renderer's own successful load (`PdfViewport · onPages`, so «Erneut laden»
+    brings them back too; the board keeps them on every sheet, so a binding that arrives after the
+    load still finds them): a sheet without `#page=` shows every page stitched top-down. An explicit
+    clip wins over a whole-page drawing on the same page. Such a symbol stays on its
+    sheet: the Gebäude stack does not show another sheet's ink, and its Karte body is placed through
+    the pack's ONE fit, which is measured on the reference drawing – a symbol in another drawing
+    lands where that drawing's paper position puts it. A symbol the Gebäude OWNS (lent to the sheet)
+    and dragged into another drawing stays the Gebäude's: the new storey is written as the stack's
+    tile `floor`, Von/Bis cleared, and a shifted span as its new ends. A storey the stack has no
+    tile for – for a span, either end – keeps the storey or span the drag STARTED with, like a
+    drop outside every drawing, so the result depends only on where the drag starts and ends
+    (1 → 2 → 3 without a tile ends on 1, not on 2); it never hands the symbol to this sheet, because the selection bar writes every frame
+    and a drag only passing over such a drawing would lose it (`tacticalObjects ·
+    applyBoardToObjects`).
   - *A storey's acts live in its LABEL* (29.09.2026). The label shows the word only («4. OG»,
     «EG», a custom name); the signed chip comes back only when a custom name hides the order. A
     tap opens a Menu «Ausblenden · Geschoss entfernen» — Ausblenden is a way of looking
-    (device-local, on read-only surfaces too, the folded strip is the way back), «Geschoss
+    (device-local, on read-only surfaces too, the folded strip is the way back – and it names who
+    is up there: the chip of each Trupp on that storey, dot and name as on the plan, the one in most
+    trouble first with its alarm tint, «Müller H. +1» for more; a narrow strip keeps the chip and the
+    eye and drops only the words – rare-user round 17.11.2026, M7. A Trupp SET onto a folded storey,
+    on any device, or one there going überfällig / Notfall unfolds it; a fold made over a Trupp
+    already there stays – `lib/floorPrefs · foldedStoreyTeams`, `storeysToReveal`, F4), «Geschoss
     entfernen» is the danger row and stays the owner's confirm-with-undo (workspace/useGebaeudeActions ·
     removeFloor). No eye and no bin on the canvas: delete is the rarest act on this surface.
     «Kopieren nach …» (27.10.2026) sits in the same menu (not on a read-only surface). The label
@@ -51,7 +89,7 @@ The Einsatz sketch of a building (owner picks 27.10.2026; peace time has the PDF
 - **A Durchgang sits on a Wand** (`onWall`). Placed or dropped within ~30 screen px of a Wand on
   its storey it snaps onto the nearest segment, turned along it (no swing arc); further away it
   stands free and `onWall` is cleared. On the stack the Durchgang tool places «mehrere» by default;
-  the ✕ beside the armed pill or Escape stops it.
+  the ✕ of its dock or Escape stops it.
   A mouse shows the door where the click would put it.
 - **Doors ride on their wall in the board funnel** (`Whiteboard · writeBoard` → `carryDoors`):
   every write that moves a Wand – body drag, ✥ / ⟳, a vertex grip, a drop on another storey –
@@ -117,7 +155,7 @@ Sketching a building on the floor stack during an Einsatz (27.10.2026, the owner
   onto the centre of a Durchgang, a Türe or a Treppe – that is how a Leitung is laid through
   doors and up the stairs. The stored point is exactly the snapped one.
 - **An open drawing looks open and is never left unasked.** While a Punkte drawing is in the
-  hand it is drawn in amber marching dashes with a pulsing «Wand offen» pill at its last point,
+  hand it is drawn in amber marching dashes with a still «Wand offen» pill at its last point,
   and its rail tile carries an amber dot – on the Plan and on the Karte. Leaving it (another tool
   or mode, ✕, Escape, a selection landing, tapping another storey while a Wand is open) asks «Speichern · Verwerfen · Weiterzeichnen» (`lib/draftMachine · releaseDraft /
   askOpenDraft`); a fragment too short to commit goes silently. Two leaves cannot be answered
@@ -169,6 +207,17 @@ Sketching a building on the floor stack during an Einsatz (27.10.2026, the owner
   Geschossplan» on every storey (prod, 20.09.2026). Floors that exist are never replaced. Bound sheets carry `incident:` georef keys, routed by
   `stationPlanScale · georefForPlan`; legacy fits under existing ink are preserved, never
   silently replaced.
+- **A hand calibration is the Messen dock's third mode, «Massstab»** (M13 A, 17.11.2026): two
+  taps on the printed scale bar, then the real length (`usePlanMeasure · commitCalibration`, the
+  `PlanScalePrompt`). Tool `scale` renders the Messen dock (`WbControls · WbToolDocks`) with
+  «Massstab» lit – one state for every door (the Plan sheet's «Massstab» row, Messen's panel, the
+  tile) – and nothing at the bottom. It is offered where the Plan sheet offers it: not on a sheet
+  whose scale is automatic (linked, or the Gebäude's Grundriss) and not in a locked session. The
+  Lage has no scale to calibrate, so its Messen dock has no such mode.
+  Where it is offered, Messen on a plan without a scale starts there (rare-user r4,
+  `usePlanMeasure`): «Massstab» lit, the steps standing in the dock's card, the length dialog
+  saying why. After a calibration the dock goes on to «Strecke». A locked session keeps Messen's
+  «Messen erst möglich, wenn der Massstab kalibriert ist».
 
 ## Plan PDFs and the tile pyramid
 
@@ -210,3 +259,16 @@ Sketching a building on the floor stack during an Einsatz (27.10.2026, the owner
   Tafel's page strip stands); a reader in its own overlay (Objektbesuch) keeps it at its foot. Its last button is «Öffnen in …» (the `external`
   glyph): the system share sheet with the file, a download where files cannot be shared
   (`lib/pdfShare`, from the bytes the reader already holds). Zoom stays gestures only.
+
+## Plan manifest – for the native app
+
+Signed-in clients fetch `GET /api/reference/plans/manifest` without caching. It lists one
+entry per current object PDF, sorted by filesystem-safe relative path. The URL downloads the
+current dataset file. Match its `X-Plan-Version` header to the manifest version, then check its
+byte count and, when supplied, its SHA-256. A digest is available
+only when the current revision records one for the same storage key. Retry a failed check on
+the next sync, keeping the previous local file.
+
+If the database, a plan identity or a file cannot be read, the manifest returns 503. Keep the
+previous inventory on a failed refresh. A slash in a CLI module name (such as `West/OG`) can
+make its encoded download URL return 404. Keep the local file and retry on the next sync.

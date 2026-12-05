@@ -34,23 +34,26 @@
 .typed:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); } /* the one field focus, 28.09.2026 */
 
 /* The tabs: answers that are not a clock reading at all. Side by side, equal weight, above the
-   wheels they replace. */
+   wheels they replace. «ab Einsatzbeginn» and «noch da» are answers to the picker's question, so
+   they live here and not as buttons beside the field – every row in a sheet keeps one shape. */
 .tabs { display: flex; gap: var(--sp-2); margin: 0 0 8px; }
 .tab {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 44px;
   padding: 0 var(--sp-3); border-radius: var(--r-sm); cursor: pointer;
-  border: 1px solid color-mix(in srgb, var(--blue) 38%, transparent);
-  background: var(--blue-12);
-  color: var(--blue-strong); font: var(--fw-bold) var(--fs-1) var(--body); white-space: nowrap;
+  /* UNCHOSEN is neutral – the framed choice look (Chip), never blue: a blue «Jetzt» read as
+     «already picked» (duck sweep ELEM.14, 17.11.2026); only the pressed tab is the --sel fill */
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink); font: var(--fw-bold) var(--fs-1) var(--body); white-space: nowrap;
 }
 /* ⚠️ `:not(.tabOn)`: a `:hover` outranks the single `.tabOn` class, so hovering the PRESSED tab
    put its --on-sel white onto this pale wash — «ab Beginn» all but vanished (owner, 30.10.2026).
    The pressed tab keeps its fill under the pointer. */
-@media (hover: hover) { .tab:not(.tabOn):hover { background: var(--blue-16); } }
-/* press: the house ink wash only on the PRESSED fill — on the 12% tint it takes --blue-strong /
-   --green-strong to 4.2:1 by day, under AA, so an unpressed tab answers with a 2px edge instead */
-.tabOn:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.tab:not(.tabOn):active:not(:disabled) { box-shadow: inset 0 0 0 1px currentColor; }
+@media (hover: hover) { .tab:not(.tabOn):hover { background: var(--hover); } }
+/* press: the house wash on the neutral and the pressed tab alike – only the green tint (below)
+   answers with a 2px edge: the wash takes --green-strong on it to 4.2:1 by day, under AA */
+.tab:active:not(:disabled):not(.green:not(.tabOn)) { background-image: linear-gradient(var(--press), var(--press)); }
+.green:not(.tabOn):active:not(:disabled) { box-shadow: inset 0 0 0 1px currentColor; }
 /* the tab whose state the value currently IS: pressed, not hidden. It used to disappear once it
    applied, which removed the only way back to it after scrolling the wheels. */
 /* …and pressed is THE choice fill (01-tokens · --sel); the green tab fills green */
@@ -58,30 +61,19 @@
 .green.tabOn { background: var(--green-fill); border-color: var(--green-fill); color: var(--on-fill); }
 
 /* desktop: the typed field and the day, side by side — one control per value. */
-.typedRow { display: flex; flex-wrap: wrap; gap: var(--sp-2); width: 100%; }
+/* ONE line «Mi 25.11. – 23:39»: the day, an en dash, the time (owner, UX journeys sign-off,
+   26.11.2026 – the day used to wrap under the field) */
+.typedRow { display: flex; align-items: center; gap: var(--sp-2); width: 100%; }
+.dash { flex: none; color: var(--ink-dim); font: var(--fw-bold) var(--fs-3) var(--body); }
 .daySel {
   flex: none; min-height: 44px; padding: 0 8px; border-radius: var(--r-sm);
   border: 1px solid var(--glass-edge); background: var(--fill-soft); color: var(--ink);
   font: var(--fw-medium) var(--fs-2) var(--body); cursor: pointer;
 }
+/* no field under 16px on touch – iOS zooms into it (20-touch-floors · E1) */
+@media (pointer: coarse) { .daySel { font-size: var(--fs-3); } }
 .daySel:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 
-/* The shortcut row: a one-tap answer to «which time?», offered above the wheels.
-   «ab Einsatzbeginn» and «noch da» used to be buttons sitting NEXT to the fields, where they were
-   two more shapes in a row that already had too many. They are answers to the question the picker
-   asks, so they belong inside it — and the row is then the same shape for every field that has
-   one, instead of every row in the sheet being a different width. */
-.shortcut {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px;
-  margin: 0 0 8px; padding: 0 var(--sp-3);
-  border: 1px solid color-mix(in srgb, var(--blue) 38%, transparent);
-  border-radius: var(--r-sm);
-  background: var(--blue-12);
-  color: var(--blue-strong); font: var(--fw-bold) var(--fs-1) var(--body); cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-@media (hover: hover) { .shortcut:hover { background: var(--blue-16); } }
-.shortcut:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 /* the time the shortcut would set. «ab Beginn» without a number is a promise you cannot check
    before you tap it. */
 .value { margin-left: auto; font: var(--fw-bold) var(--fs-1) var(--mono); opacity: .85; }

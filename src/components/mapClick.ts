@@ -1,5 +1,4 @@
 import type { LngLat } from '../types'
-import { pathSegmentCount } from '../lib/mapView'
 
 /** A rendered feature under a click, as MapLibre reports it (`MapLayerMouseEvent.features`). */
 export interface ClickFeature {
@@ -7,9 +6,6 @@ export interface ClickFeature {
   properties?: Record<string, unknown> | null
   geometry?: { type?: string; coordinates?: unknown }
 }
-
-/** A path a click may insert a node into — `canInsert` = its writer is wired. */
-interface InsertablePath { points: LngLat[]; isArea: boolean; canInsert: boolean }
 
 /** What MapView knows at the moment of a map click (after its pan / hold guards). */
 export interface MapClickInput {
@@ -21,12 +17,8 @@ export interface MapClickInput {
   georefOn: boolean
   /** the coordinate picker is aiming */
   picking: boolean
-  /** the live Messen path, while the tool is armed */
-  measure: InsertablePath | null
-  /** the SELECTED drawing being reshaped (node pads shown) */
-  edit: (InsertablePath & { id: string }) | null
-  /** the in-progress draft (area/line tool) */
-  draft: InsertablePath | null
+  /** the in-progress draft's points (area/line tool) – only its last node is read */
+  draft: readonly LngLat[] | null
   /** a placement tool is armed — a click adds, it does not select */
   placing: boolean
   /** locked drawings are click-through (unlock via their LockChip) */
@@ -37,9 +29,6 @@ export interface MapClickInput {
 export type MapClick =
   | { kind: 'none' }
   | { kind: 'pick'; at: LngLat }
-  | { kind: 'measureInsert'; index: number; at: LngLat }
-  | { kind: 'vertexInsert'; id: string; index: number; at: LngLat }
-  | { kind: 'draftInsert'; index: number; at: LngLat }
   | { kind: 'selectDrawing'; id: string; at: { x: number; y: number } }
   /** the map's own click (place / add a point / deselect) — `at` before the Rotation magnet */
   | { kind: 'place'; at: LngLat }
@@ -66,31 +55,14 @@ export const featArea = (f: ClickFeature): number => {
   return Math.abs(s) / 2
 }
 
-// which path segment a click landed on (pixel-space point→segment distance), so a
-// click on the measure line/outline inserts a vertex there instead of appending.
-// Returns the insert index (after the segment's start; closing edge → push at end).
-export function segInsertIndex(project: (c: LngLat) => { x: number; y: number }, points: LngLat[], isArea: boolean, ll: LngLat): number | null {
-  if (points.length < 2) return null
-  const cp = project(ll)
-  const px = points.map((p) => project(p))
-  const n = px.length
-  const segs = pathSegmentCount(n, isArea) // area: includes the closing edge
-  let best = -1, bestD = Infinity
-  for (let i = 0; i < segs; i++) {
-    const a = px[i], b = px[(i + 1) % n]
-    const dx = b.x - a.x, dy = b.y - a.y
-    const len2 = dx * dx + dy * dy || 1
-    const t = Math.max(0, Math.min(1, ((cp.x - a.x) * dx + (cp.y - a.y) * dy) / len2))
-    const d = Math.hypot(cp.x - (a.x + t * dx), cp.y - (a.y + t * dy))
-    if (d < bestD) { bestD = d; best = i }
-  }
-  return best < 0 ? null : best + 1
-}
-
 /**
  * The Lage's click dispatcher: one map click → one action, first match wins. `project` is the
- * live map's (null before it is up — then nothing is inserted and no node repeat is caught).
+ * live map's (null before it is up — then no node repeat is caught).
  * The ordering rule the Plan mirrors (WbControls · WbCircleLayer) lives here.
+ * A tap is always the next point, never an insert (UX sweep 29.11.2026 #6, the Plan's rule): a
+ * path's node goes in only through its «+» midpoint grips. Invisible 18px hit bands on the Messen
+ * path, the draft and the selected drawing's edge used to put a gloved tap ~9px off a segment INTO
+ * the path instead of after its last point.
  */
 export function routeMapClick(c: MapClickInput, project: ((ll: LngLat) => { x: number; y: number }) | null): MapClick {
   // The pairing mode owns every click on the map while it runs — including the ones that come
@@ -104,24 +76,6 @@ export function routeMapClick(c: MapClickInput, project: ((ll: LngLat) => { x: n
   if (c.georefOn) return { kind: 'none' }
   // picking takes precedence — lock the clicked coordinate, place nothing
   if (c.picking) return { kind: 'pick', at: c.at }
-  const lc = c.at
-  const hit = (layer: string) => c.features.some((f) => f.layer?.id === layer)
-  const insertAt = (path: InsertablePath) => (project ? segInsertIndex(project, path.points, path.isArea, lc) : null)
-  // clicking the measure path inserts a draggable vertex on that segment
-  if (c.measure?.canInsert && hit('l-measure-hit')) {
-    const idx = insertAt(c.measure)
-    if (idx != null) return { kind: 'measureInsert', index: idx, at: lc }
-  }
-  // clicking the selected drawing's outline inserts a vertex there (reshape)
-  if (c.edit?.canInsert && hit('l-draw-edit-hit')) {
-    const idx = insertAt(c.edit)
-    if (idx != null) return { kind: 'vertexInsert', id: c.edit.id, index: idx, at: lc }
-  }
-  // clicking the in-progress draft's outline inserts a vertex there (same as measure)
-  if (c.draft?.canInsert && hit('l-draft-hit')) {
-    const idx = insertAt(c.draft)
-    if (idx != null) return { kind: 'draftInsert', index: idx, at: lc }
-  }
   // while a placement tool is active, a click adds/places — don't let a drawing's
   // fill/outline under the cursor swallow it as a selection (so symbols etc. can be
   // dropped INSIDE an area). Selection-by-click only applies in the Select tool.
@@ -151,8 +105,8 @@ export function routeMapClick(c: MapClickInput, project: ((ll: LngLat) => { x: n
       return { kind: 'selectDrawing', id: best.properties?.id as string, at: { x: c.point.x, y: c.point.y } }
     }
   }
-  const last = c.draft ? c.draft.points[c.draft.points.length - 1] : undefined
+  const last = c.draft?.[c.draft.length - 1]
   const lastPx = last && project?.(last)
   if (lastPx && Math.hypot(c.point.x - lastPx.x, c.point.y - lastPx.y) < NODE_REPEAT_PX) return { kind: 'none' }
-  return { kind: 'place', at: lc }
+  return { kind: 'place', at: c.at }
 }

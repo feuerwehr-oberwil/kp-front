@@ -20,9 +20,10 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 # Only SPA inputs: a backend, workflow or docs edit must not rebuild the frontend. Vite also
 # reads the coverage floor while resolving its config, even for a production build, and
-# imports the iOS launch-image generator (vite.config · iosStartupImages).
+# imports the iOS launch-image generator (vite.config · iosStartupImages) and the .br/.gz writer
+# (vite.config · precompress).
 COPY index.html vite.config.ts tsconfig.json ./
-COPY scripts/coverage-floor.json scripts/startup-images.mjs ./scripts/
+COPY scripts/coverage-floor.json scripts/startup-images.mjs scripts/precompress.mjs ./scripts/
 COPY src ./src
 COPY public ./public
 # .git is dockerignored, so the build stamp's sha comes in as a build arg: Railway passes
@@ -85,7 +86,8 @@ RUN uv sync --locked --no-dev --no-install-project --extra georef
 COPY --chown=app:app backend/ /app/backend/
 RUN uv sync --locked --no-dev --extra georef
 
-# SPA build + public assets (plans, leitungskataster, symbols seed source).
+# The SPA build, plus public/: the repo-path fallback for the tactical-symbol pack the server-side
+# Kroki renderer reads (app/kroki.py · default_pack_path).
 COPY --from=frontend --chown=app:app /app/dist /app/dist
 COPY --chown=app:app public /app/public
 # Synthetic demo dataset (Musterdorf) — small (~276K). Needed in-image so the demo deployment's
@@ -115,5 +117,4 @@ ENV GIT_SHA=${GIT_SHA:-$RAILWAY_GIT_COMMIT_SHA} \
     BUILD_TIME=${BUILD_TIME}
 ENV GIT_SHA=${RUNTIME_GIT_SHA:-$GIT_SHA}
 
-USER app
 CMD ["/app/backend/start.sh"]

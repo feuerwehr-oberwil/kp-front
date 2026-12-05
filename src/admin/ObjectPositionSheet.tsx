@@ -4,14 +4,17 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import '../lib/maplibreWorker'
 import { QuietAttributionControl } from '../components/MapAttribution'
 import { ShellLoader } from '../components/ShellLoader'
-import { appConfig } from '../config/appConfig'
-import { ApiError, apiGet } from '../lib/api'
+import { appConfig } from './adminAppConfig'
+import { apiGet } from '../lib/api'
 import { cartoRasterTiles } from '../lib/carto'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { Sheet } from '../lib/overlays'
 import type { ObjectWithPlans } from '../lib/incidents'
 import { searchPlaces, setObjectPosition, undoObjectPosition, type OutlineMode, type PlaceHit, type SavedObject } from './stationDataApi'
+import { apiErrorText } from './apiErrors'
+import { M_PER_DEG_LAT, mPerDegLng } from '../lib/metresPerDegree'
+import { clearDraft, keepDraft, readDraft } from '../lib/draftKeep'
 
 // «Lage korrigieren» — the station's own word on where an Einsatzobjekt is (Karte & Objekte,
 // review round 2, 17.10.2026: ARA Birsig stood 1.1 km off, in the wrong village). Lazy: MapLibre
@@ -24,6 +27,9 @@ import { searchPlaces, setObjectPosition, undoObjectPosition, type OutlineMode, 
 // or pull moves it again (backend api/objects · set_position), and «Rückgängig» takes it back.
 // The outline itself is derived server-side by the footprint job a few minutes later; the red
 // line on this map is the one the Karte shows TODAY.
+// The dragged pin, its register pick and the outline are a draft until «Abbrechen» or the save
+// (UX pattern sweep 29.11.2026): the ✕, a tap beside, Esc and back keep it, and the next open of
+// the same object gives it back – while the object still stands where it stood (`draftKey`).
 
 const SWISSIMAGE = 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg'
 
@@ -43,9 +49,12 @@ const SUGGEST_M = 60
 
 const streetKey = (s: string) => s.split(',')[0].normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/str\.(?=\s|\d|$)/g, 'strasse').replace(/[^a-z0-9]/g, '')
 function distanceM(a: [number, number], b: [number, number]): number {
-  const kx = 111_320 * Math.cos((a[1] * Math.PI) / 180)
-  return Math.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * 110_540)
+  const kx = mPerDegLng(a[1])
+  return Math.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * M_PER_DEG_LAT)
 }
+
+/** the sheet's kept draft (lib/draftKeep) */
+type PosDraft = { pin: [number, number] | null; picked: PlaceHit | null; outline: OutlineMode }
 
 export default function ObjectPositionSheet({ object, onClose, onSaved }: {
   object: ObjectWithPlans
@@ -56,9 +65,15 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
   const C = appConfig.copy.admin.objects
   const mapRef = useRef<MapRef | null>(null)
   const start = object.lat != null && object.lng != null ? ([object.lng, object.lat] as [number, number]) : null
-  const [pin, setPin] = useState<[number, number] | null>(start)
-  const [picked, setPicked] = useState<PlaceHit | null>(null)
-  const [outline, setOutline] = useState<OutlineMode>(object.outline ?? 'auto')
+  // the draft belongs to the object AS STORED: a position or outline saved since is a fresh sheet
+  const draftKey = `admin:object-position:${object.id}:${object.lng},${object.lat},${object.outline ?? 'auto'}`
+  const [kept] = useState(() => readDraft<PosDraft | null>(draftKey, null))
+  const [pin, setPin] = useState<[number, number] | null>(kept?.pin ?? start)
+  const [picked, setPicked] = useState<PlaceHit | null>(kept?.picked ?? null)
+  const [outline, setOutline] = useState<OutlineMode>(kept?.outline ?? object.outline ?? 'auto')
+  const keep = (d: Partial<PosDraft>) => keepDraft(draftKey, { pin, picked, outline, ...d })
+  /** «Abbrechen»: the one discard */
+  const cancel = () => { clearDraft(draftKey); onClose() }
   const [aerial, setAerial] = useState(true)
   const style = useMemo(() => styleFor(aerial), [aerial])
   const [q, setQ] = useState('')
@@ -104,6 +119,7 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
   const move = (at: [number, number], hit: PlaceHit | null = null) => {
     setPin(at)
     setPicked(hit)
+    keep({ pin: at, picked: hit })
     if (state.kind !== 'busy') setState({ kind: 'idle' })
   }
   const pick = (h: PlaceHit) => {
@@ -122,10 +138,11 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
         outline,
         ...(picked ? { address: picked.street, locality: picked.home ? null : picked.town } : {}),
       })
+      clearDraft(draftKey)
       onSaved(written)
       setState({ kind: 'saved' })
     } catch (e) {
-      setState({ kind: 'error', detail: e instanceof ApiError ? e.detail : C.posFailed })
+      setState({ kind: 'error', detail: apiErrorText(e, C.posFailed) })
     }
   }
   const undo = async () => {
@@ -138,7 +155,7 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
       setPicked(null)
       setState({ kind: 'undone' })
     } catch (e) {
-      setState({ kind: 'error', detail: e instanceof ApiError ? e.detail : C.posFailed })
+      setState({ kind: 'error', detail: apiErrorText(e, C.posFailed) })
     }
   }
 
@@ -165,7 +182,7 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
         </>
       ) : (
         <>
-          <button type="button" className="ip-btn" onClick={onClose}>{appConfig.copy.admin.common2.cancel}</button>
+          <button type="button" className="ip-btn" onClick={cancel}>{appConfig.copy.admin.common2.cancel}</button>
           <button type="button" className="ip-btn primary" disabled={!pin || state.kind === 'busy'} onClick={() => void save()}>
             {state.kind === 'busy' && <ShellLoader />}{state.kind === 'busy' ? C.saving : C.posSave}
           </button>
@@ -238,7 +255,7 @@ export default function ObjectPositionSheet({ object, onClose, onSaved }: {
       <h3 className="adm-fieldgroup">{C.posOutline}</h3>
       <div className="adm-pos-seg" role="group" aria-label={C.posOutline}>
         {OUTLINES.map((m) => (
-          <button key={m} type="button" aria-pressed={outline === m} onClick={() => { setOutline(m); if (state.kind !== 'busy') setState({ kind: 'idle' }) }}>
+          <button key={m} type="button" aria-pressed={outline === m} onClick={() => { setOutline(m); keep({ outline: m }); if (state.kind !== 'busy') setState({ kind: 'idle' }) }}>
             <b>{outlineLabel[m][0]}</b><small>{outlineLabel[m][1]}</small>
           </button>
         ))}

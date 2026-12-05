@@ -508,7 +508,7 @@ function omit<T extends object, K extends readonly (keyof T)[]>(o: T, keys: K): 
  *  and the trail/Trupp link that belongs to the ONE surface the object is placed on. `kind` is
  *  re-stated by the transfer and `floor` (the signed storey badge) becomes the plan's `storey`. */
 const ENTITY_MAP_ONLY = [
-  'coord', 'layer', 'kind', 'symbolSvg', 'badge', 'photoUrl', 'live', 'directed', 'noteW',
+  'coord', 'layer', 'kind', 'symbolSvg', 'badge', 'photoUrl', 'live', 'directed', 'fixAt', 'noteW',
   'sizeM', 'reachM', 'truppId', 'trail', 't', 'floor',
   // a photo marker's picture reference and EXIF facts — a photo is never a sheet anno
   'photoOf', 'heading', 'takenAt',
@@ -527,8 +527,9 @@ const BOARD_PLAN_ONLY = [
   // the Gebäude Grundriss (27.10.2026): a Wand's role and a Durchgang's wall link are
   // layout of the floor stack and mean nothing on the map
   'role', 'onWall',
-  // a Leitung's hose and Wassertransport assumptions — line vocabulary, no symbol has them
-  'hose', 'relay',
+  // a Leitung's hose and Wassertransport assumptions, and the plain person on it — line
+  // vocabulary, no symbol has them
+  'hose', 'relay', 'person',
 ] as const satisfies readonly (keyof BoardAnno)[]
 type _BoardKeysAccounted = Assert<Exclude<keyof BoardAnno, (typeof BOARD_PLAN_ONLY)[number]> extends keyof Entity ? true : false>
 

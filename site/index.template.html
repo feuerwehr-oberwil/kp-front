@@ -5,6 +5,8 @@
   Text belongs in content/<language>.json, structure belongs here.
   Screenshots pair shots/<file> with shots/dark/<file>; theme.js runs before CSS.
   Desktop controls stay in the header; compact headers use the native options disclosure.
+  The chapter pictures are lightbox triggers (`.shot-zoom`); the lightbox script at the end of
+  this file is the same in kp-rueck – change it in both.
 -->
 <html lang="{{lang}}">
 <meta charset="utf-8">
@@ -55,7 +57,33 @@
 <link rel="preload" href="{{base}}fonts/sora.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{base}}fonts/spline-sans-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{base}}landing.css">
+<!--@template
+  The clip strip (#lernen) is KP Front's own section, so its few rules live here: landing.css is
+  shared byte for byte with kp-rueck (shared/MANIFEST.json). Colours come from its tokens.
+-->
+<style>
+  .clip-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 28px; }
+  .clip { display: block; color: var(--ink); text-decoration: none; }
+  .clip-still { position: relative; display: block; overflow: hidden; border-radius: var(--r-surface);
+    outline: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent); outline-offset: -.75px; }
+  .clip-still img { display: block; width: 100%; height: auto; }
+  .clip-play { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+    border-radius: 50%; background: rgba(20, 23, 27, .78); display: flex; align-items: center; justify-content: center; }
+  .clip-play .ico { width: 22px; height: 22px; fill: #fff; margin-left: 3px; }
+  .clip-dur { position: absolute; right: 8px; bottom: 8px; padding: 5px 7px; border-radius: 5px;
+    background: rgba(20, 23, 27, .8); color: #fff; font: 600 12px/1 var(--mono); }
+  .clip-n { display: block; margin-top: 12px; font: 600 12.5px/1 var(--mono); color: var(--red-text); }
+  .clip h3 { margin-top: 6px; font-size: 1.02rem; font-weight: 700; }
+  .clip:hover h3 { text-decoration: underline; }
+  @media (max-width: 860px) { .clip-row { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { .clip-row { grid-template-columns: 1fr; } }
+</style>
 
+<!--@template The first Tab stop: it jumps over the header's eleven links to <main>. -->
+<a class="skip" href="#main">{{nav.skip}}</a>
+
+<!--@template Every <svg><use href="#i-…"/></svg> is decoration: build.mjs adds aria-hidden and
+     focusable="false" to each one, so the uses below leave them out. -->
 <svg style="display:none" aria-hidden="true">
   <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.8 10.2A6.2 6.2 0 0 1 5.8 2.2a6.2 6.2 0 1 0 8 8z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1v1M8 14v1M1 8h1M14 8h1M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1"/></g></symbol>
@@ -103,18 +131,26 @@
       <a href="#funktionen">{{nav.features}}</a>
       <a href="#kontakt">{{nav.contact}}</a>
       <span class="langs desktop-options" role="group" aria-label="{{nav.languageAria}}">{{#langLinks}}<a class="lang{{#current}} on{{/current}}" data-language-link href="{{href}}" hreflang="{{code}}" lang="{{code}}"{{#current}} aria-current="page"{{/current}}><abbr title="{{name}}">{{label}}</abbr></a>{{/langLinks}}</span>
-      <button class="icon-link theme-toggle desktop-options" type="button" aria-label="{{theme.label}}" title="{{theme.label}}" aria-pressed="false" hidden><svg class="ico theme-moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="ico theme-sun" aria-hidden="true"><use href="#i-sun"/></svg></button>
+      <button class="icon-link theme-toggle desktop-options" type="button" aria-label="{{theme.label}}" title="{{theme.label}}" aria-pressed="false" hidden><svg class="ico theme-moon"><use href="#i-moon"/></svg><svg class="ico theme-sun"><use href="#i-sun"/></svg></button>
       <a class="icon-link desktop-options" href="https://github.com/feuerwehr-oberwil/kp-front" target="_blank" rel="noopener" aria-label="{{nav.githubAria}}"><svg class="ico"><use href="#i-gh"/></svg></a>
-      <a class="cta" href="https://demo.kp-front.ch" target="_blank" rel="noopener"><svg class="ico"><use href="#i-play"/></svg>{{nav.demo}}</a>
+      <a class="cta" href="{{canonical}}demo/" target="_blank" rel="noopener"><svg class="ico"><use href="#i-play"/></svg>{{nav.demo}}</a>
 
       <details class="mobile-options">
-        <summary aria-label="{{nav.options}}" title="{{nav.options}}"><svg class="ico menu-icon" aria-hidden="true"><use href="#i-menu"/></svg><svg class="ico close-icon" aria-hidden="true"><use href="#i-close"/></svg></summary>
+        <summary aria-label="{{nav.options}}" title="{{nav.options}}"><svg class="ico menu-icon"><use href="#i-menu"/></svg><svg class="ico close-icon"><use href="#i-close"/></svg></summary>
         <div class="options-panel">
           <p class="options-label">{{nav.languageAria}}</p>
           <div class="menu-languages" role="group" aria-label="{{nav.languageAria}}">
             {{#langLinks}}<a class="menu-language{{#current}} on{{/current}}" data-language-link href="{{href}}" hreflang="{{code}}" lang="{{code}}"{{#current}} aria-current="page"{{/current}}><span>{{name}}</span><span aria-hidden="true">{{#current}}✓{{/current}}</span></a>{{/langLinks}}
           </div>
-          <button class="theme-toggle menu-theme" type="button" aria-pressed="false" hidden><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg><span>{{theme.label}}</span><span class="theme-check" aria-hidden="true">✓</span></button>
+          <button class="theme-toggle menu-theme" type="button" aria-pressed="false" hidden><svg class="ico"><use href="#i-moon"/></svg><span>{{theme.label}}</span><span class="theme-check" aria-hidden="true">✓</span></button>
+          <!--@template The links a compact header has no room for. GitHub leaves the header with the
+               other desktop options (860px); the two section links stay until 560px, so `.menu-narrow`
+               lists them only below that. theme.js closes the menu after a link to a section. -->
+          <div class="menu-links">
+            <a class="menu-link menu-narrow" href="#funktionen">{{nav.features}}</a>
+            <a class="menu-link menu-narrow" href="#kontakt">{{nav.contact}}</a>
+            <a class="menu-link" href="https://github.com/feuerwehr-oberwil/kp-front" target="_blank" rel="noopener"><svg class="ico"><use href="#i-gh"/></svg>GitHub</a>
+          </div>
         </div>
       </details>
     </nav>
@@ -126,71 +162,40 @@
   <p class="wrap">{{notice}}</p>
 </div>
 {{/notice}}
-<main>
-  <section class="hero wrap">
+<main id="main">
+  <!--@template
+    The hero is a centred headline over the app as it really looks: the iPad with the Karte and
+    the iPhone with the Trupps in front of it. Device pictures come from capture.mjs (real
+    screen sizes, safe-area gap trimmed in the file) – shots/<device>/<name>.webp with the night
+    twin under shots/dark/. Their pixel sizes are fixed per device: 1600×1090 and 780×1592.
+    The iPad picture is the LCP element: eager and `fetchpriority="high"`.
+  -->
+  <section class="hero hero-center wrap">
     <p class="eyebrow">{{hero.eyebrow}}</p>
     <h1>{{hero.h1}}</h1>
     <p class="lede">{{hero.lede}}</p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="https://demo.kp-front.ch" target="_blank" rel="noopener"><svg class="ico"><use href="#i-play"/></svg>{{hero.cta}}</a>
-      <a class="btn btn-ghost" href="https://github.com/feuerwehr-oberwil/kp-front/blob/main/docs/SETUP.md" target="_blank" rel="noopener">{{hero.ctaSelf}}</a>
-      <span class="cta-note">{{hero.ctaNote}}</span>
+      <a class="btn btn-primary" href="{{canonical}}demo/" target="_blank" rel="noopener"><svg class="ico"><use href="#i-play"/></svg>{{hero.cta}}</a>
+      <a class="btn btn-ghost" href="#betrieb">{{hero.ctaSelf}}</a>
     </div>
-    <figure class="frame">
-      <div class="frame-bar" aria-hidden="true">
-        <span class="dot live"></span><span class="dot"></span><span class="dot"></span>
-        <span class="addr">{{hero.frameAddr}}</span>
+    <p class="cta-note">{{hero.ctaNote}}</p>
+    <div class="duo">
+      <div class="dev dev-tab">
+        <picture>
+          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/tablet/{{hero.img.tablet}}">
+          <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+          <img src="{{base}}shots/tablet/{{hero.img.tablet}}" alt="{{hero.alt.tablet}}" width="1600" height="1090" fetchpriority="high">
+        </picture>
       </div>
-      <!--@template
-        Das Hero-Bild ist das LCP-Element: `fetchpriority="high"` zieht es vor Schriften und
-        Stylesheet in der Warteschlange nach vorn. Breiter als 992 px wird es nie gezeigt
-        (.wrap = 1040 px minus 2×24 px Innenabstand) – die kleine Fassung reicht damit für
-        jedes 1x-Display und jedes Telefon, die grosse bleibt für 2x-Bildschirme.
-      -->
-      <picture>
-        <source data-theme-dark media="(prefers-color-scheme: dark)"
-                srcset="{{base}}shots/dark/{{hero.frameFileSmall}} 992w, {{base}}shots/dark/{{hero.frameFile}} {{hero.frameW}}w"
-                sizes="(min-width: 1040px) 992px, calc(100vw - 48px)">
-        <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
-        <img src="{{base}}shots/{{hero.frameFile}}"
-           srcset="{{base}}shots/{{hero.frameFileSmall}} 992w, {{base}}shots/{{hero.frameFile}} {{hero.frameW}}w"
-           sizes="(min-width: 1040px) 992px, calc(100vw - 48px)"
-           alt="{{hero.frameAlt}}" width="{{hero.frameW}}" height="{{hero.frameH}}" fetchpriority="high">
-      </picture>
-    </figure>
-  </section>
-
-  <section class="fit">
-    <div class="wrap fit-split">
-      <div>
-        <div class="fit-row">
-          <p class="fit-k">{{fit.whoLabel}}</p>
-          <ul class="fit-v">
-            {{#fit.who}}
-            <li>{{.}}</li>
-            {{/fit.who}}
-          </ul>
-        </div>
-        <div class="fit-row">
-          <p class="fit-k">{{fit.whatLabel}}</p>
-          <ul class="fit-v">
-            {{#fit.what}}
-            <li>{{.}}</li>
-            {{/fit.what}}
-          </ul>
-        </div>
-        <p class="fit-note">{{fit.note}}</p>
-      </div>
-      <div class="fit-panel">
-        <h2>{{fit.own.h2}}</h2>
-        <p>{{fit.own.p}}</p>
-        <ul>
-          {{#fit.own.items}}
-          <li>{{.}}</li>
-          {{/fit.own.items}}
-        </ul>
+      <div class="dev dev-ph">
+        <picture>
+          <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/phone/{{hero.img.phone}}">
+          <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+          <img src="{{base}}shots/phone/{{hero.img.phone}}" alt="{{hero.alt.phone}}" width="780" height="1592">
+        </picture>
       </div>
     </div>
+    <p class="fit-note">{{fit.note}}</p>
   </section>
 
   <section class="tenet">
@@ -201,195 +206,219 @@
     </div>
   </section>
 
-  <section class="wrap" id="einsatz">
-    <div class="sec-head">
-      <p class="eyebrow">{{incident.eyebrow}}</p>
-      <h2>{{incident.h2}}</h2>
-      <p>{{incident.lede}}</p>
-    </div>
-    <div class="verlauf-list">
-      {{#incident.entries}}
-      <article class="entry">
-        <div class="time">{{time}}</div><div class="rail" aria-hidden="true"></div>
-        <div class="body">
-          <p class="tag">{{tag}}</p>
-          <h3>{{h3}}</h3>
-          <p>{{p}}</p>
-        </div>
-      </article>
-      {{/incident.entries}}
-    </div>
-  </section>
-
-  <section class="wrap">
-    <div class="sec-head">
-      <p class="eyebrow">{{shots.eyebrow}}</p>
-      <h2>{{shots.h2}}</h2>
-      <p>{{shots.lede}}</p>
-      {{#shots.note}}
-      <p class="sec-note">{{shots.note}}</p>
-      {{/shots.note}}
-    </div>
-    <div class="shots-grid">
-      {{#shots.items}}
-      <figure class="shot">
-        <button class="shot-zoom" type="button" aria-label="{{lightbox.zoom}}: {{title}}">
-          <picture>
-            <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/{{file}}">
-            <img src="{{base}}shots/{{file}}" alt="{{alt}}" width="{{w}}" height="{{h}}" loading="lazy" decoding="async">
-          </picture>
-        </button>
-        <figcaption>
-          <div class="cap-t">{{title}}</div>
-          <div class="cap-s">{{sub}}</div>
-        </figcaption>
-      </figure>
-      {{/shots.items}}
-    </div>
-  </section>
-
-  <section class="wrap" id="aenderung">
-    <div class="sec-head">
-      <p class="eyebrow">{{change.eyebrow}}</p>
-      <h2>{{change.h2}}</h2>
-      <p>{{change.lede}}</p>
-    </div>
-    <div class="change-wrap">
-      <table class="change">
-        <thead>
-          <tr><th scope="col">{{change.headToday}}</th><th scope="col">{{change.headWith}}</th></tr>
-        </thead>
-        <tbody>
-          {{#change.rows}}
-          <tr><td>{{today}}</td><td>{{with}}</td></tr>
-          {{/change.rows}}
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="wrap" id="funktionen">
-    <div class="sec-head">
-      <p class="eyebrow">{{features.eyebrow}}</p>
-      <h2>{{features.h2}}</h2>
-      <p>{{features.lede}}</p>
-    </div>
-    <div class="feature-cols">
-      {{#features.groups}}
-      <div class="fgroup">
-        <h3>{{h3}}</h3>
-        <ul class="flist">
-          {{#items}}
+  <!--@template
+    The chapters say each thing once: what it replaces (struck through), what it becomes, then the
+    picture. A chapter with `img.tablet` shows the iPad picture on wide screens and its phone
+    picture on narrow ones; without one it shows the phone everywhere. The hidden picture is
+    `loading="lazy"` and display:none, so a phone never downloads the iPad picture.
+    Each picture is a `.shot-zoom` button: the lightbox script at the end of this file enlarges
+    it. The button's label carries the picture's description, because a button's name replaces
+    what is inside it.
+  -->
+  <div id="einsatz">
+    {{#chapters.note}}
+    <p class="wrap chap-note">{{chapters.note}}</p>
+    {{/chapters.note}}
+    {{#chapters.items}}
+    <section class="wrap chap">
+      <div class="chap-txt">
+        <p class="chap-was">{{was}}</p>
+        <h2>{{h2}}</h2>
+        <p>{{p}}</p>
+        <ul class="checks">
+          {{#li}}
           <li>{{.}}</li>
-          {{/items}}
+          {{/li}}
         </ul>
       </div>
-      {{/features.groups}}
+      <div class="chap-img">
+        {{#img.tablet}}
+        <div class="dev dev-tab wide-only">
+          <button class="shot-zoom" type="button" aria-label="{{lightbox.zoom}}: {{alt}}">
+            <picture>
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/tablet/{{img.tablet}}">
+              <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+              <img src="{{base}}shots/tablet/{{img.tablet}}" alt="{{alt}}" width="1600" height="1090" loading="lazy" decoding="async">
+            </picture>
+          </button>
+        </div>
+        {{/img.tablet}}
+        <div class="dev dev-ph{{#img.tablet}} narrow-only{{/img.tablet}}">
+          <button class="shot-zoom" type="button" aria-label="{{lightbox.zoom}}: {{alt}}">
+            <picture>
+              <source data-theme-dark media="(prefers-color-scheme: dark)" srcset="{{base}}shots/dark/phone/{{img.phone}}">
+              <script>document.currentScript.previousElementSibling.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';</script>
+              <img src="{{base}}shots/phone/{{img.phone}}" alt="{{alt}}" width="780" height="1592" loading="lazy" decoding="async">
+            </picture>
+          </button>
+        </div>
+      </div>
+    </section>
+    {{/chapters.items}}
+  </div>
+
+  <!--@template
+    The clip strip: three clips of the Lern-Clips site (lernen.kp-front.ch, German narration). The
+    ids, numbers and lengths come from its catalogue (`front/catalogue.json`; the length as the app's
+    `fmtDuration` writes it), the stills are frames of the clips, under shots/clips/ so the
+    single-file hand-out embeds them. Deep link format: `?app=front&clip=<clip id>` (src/lib/lernen.ts).
+    The count and minutes in `clips.p` are the catalogue's too – a re-recording updates them here.
+  -->
+  <section class="wrap" id="lernen">
+    <div class="sec-head">
+      <p class="eyebrow">{{clips.eyebrow}}</p>
+      <h2>{{clips.h2}}</h2>
+      <p>{{clips.p}}</p>
     </div>
+    <div class="clip-row">
+      <a class="clip" href="https://lernen.kp-front.ch/?app=front&amp;clip=startseite-intro" target="_blank" rel="noopener">
+        <span class="clip-still"><img src="{{base}}shots/clips/startseite-intro.webp" alt="" width="800" height="556" loading="lazy" decoding="async"><span class="clip-play"><svg class="ico"><use href="#i-play"/></svg></span><span class="clip-dur">1:43</span></span>
+        <span class="clip-n">Clip 1.1</span>
+        <h3>{{clips.intro}}</h3>
+      </a>
+      <a class="clip" href="https://lernen.kp-front.ch/?app=front&amp;clip=startseite-ueberblick" target="_blank" rel="noopener">
+        <span class="clip-still"><img src="{{base}}shots/clips/startseite-ueberblick.webp" alt="" width="800" height="556" loading="lazy" decoding="async"><span class="clip-play"><svg class="ico"><use href="#i-play"/></svg></span><span class="clip-dur">2:46</span></span>
+        <span class="clip-n">Clip 1.2</span>
+        <h3>{{clips.ueberblick}}</h3>
+      </a>
+      <a class="clip" href="https://lernen.kp-front.ch/?app=front&amp;clip=startseite-gefahrgut" target="_blank" rel="noopener">
+        <span class="clip-still"><img src="{{base}}shots/clips/startseite-gefahrgut.webp" alt="" width="800" height="556" loading="lazy" decoding="async"><span class="clip-play"><svg class="ico"><use href="#i-play"/></svg></span><span class="clip-dur">1:40</span></span>
+        <span class="clip-n">Clip 1.11</span>
+        <h3>{{clips.gefahrgut}}</h3>
+      </a>
+    </div>
+    <p class="own-link"><a href="https://lernen.kp-front.ch/?app=front" target="_blank" rel="noopener">{{clips.link}} →</a></p>
   </section>
 
-  <!--@template Die Karte rechts ist für die Feuerwehr, die BEIDE betreibt: sie beantwortet
-       «was müssen wir doppelt einrichten?» mit «das hier nicht». Die Anleitung dazu liegt
-       einmal, in kp-rueck – nicht kopieren, sonst läuft sie auseinander. Adressen stehen hier
-       im Markup und nicht im Text; {{sister}} ist kp-rueck.ch in der Sprache dieser Seite
-       (config.json `sister`, build.mjs `sisterOf`). -->
-  <section class="sibling">
-    <div class="wrap">
-      <div class="sibling-grid">
-        <div class="sibling-txt">
-          <p class="eyebrow">{{sibling.eyebrow}}</p>
-          <h2>{{sibling.h2}}</h2>
-          <p>{{sibling.p}}</p>
-          <a class="btn btn-ghost" href="{{sister}}">{{sibling.cta}}<svg class="ico" style="width:14px;height:14px"><use href="#i-arrow"/></svg></a>
-        </div>
+  <section class="wrap" id="betrieb">
+    <div class="sec-head">
+      <p class="eyebrow">{{betrieb.eyebrow}}</p>
+      <h2>{{fit.own.h2}}</h2>
+      <p>{{betrieb.p}}</p>
+    </div>
+    <div class="own">
+      {{#betrieb.cards}}
+      <div class="own-card">
+        <h3>{{h3}}</h3>
+        <p>{{p}}</p>
+      </div>
+      {{/betrieb.cards}}
+    </div>
+    <p class="own-link"><a href="https://github.com/feuerwehr-oberwil/kp-front/blob/main/docs/SETUP.md" target="_blank" rel="noopener">{{betrieb.link}} →</a></p>
+  </section>
 
-        <div class="setup-card">
-          <h3>{{sibling.setup.h3}}</h3>
-          <dl>
-            {{#sibling.setup.rows}}
-            <div class="setup-row">
-              <dt>{{dt}}</dt>
-              <dd>{{dd}}</dd>
-            </div>
-            {{/sibling.setup.rows}}
-          </dl>
-          <p class="setup-foot">{{sibling.setup.foot}}
-            <a href="https://github.com/feuerwehr-oberwil/kp-rueck/blob/main/docs/RUNNING-BOTH.md" target="_blank" rel="noopener">{{sibling.setup.link}} →</a></p>
-        </div>
+  <!--@template
+    Features and FAQ are native <details>: the whole text stays in the page (search engines,
+    the FAQPage in build.mjs, the browser's find), but each costs one line until opened.
+  -->
+  <section class="wrap" id="funktionen">
+    <div class="split">
+      <div class="sec-head">
+        <p class="eyebrow">{{features.eyebrow}}</p>
+        <h2>{{features.h2}}</h2>
+        <p>{{features.lede}}</p>
+      </div>
+      <div class="acc">
+        {{#features.groups}}
+        <details>
+          <summary><span>{{h3}}<span class="peek">{{peek}}</span></span></summary>
+          <ul class="flist">
+            {{#items}}
+            <li>{{.}}</li>
+            {{/items}}
+          </ul>
+        </details>
+        {{/features.groups}}
       </div>
     </div>
   </section>
 
   <section class="wrap" id="fragen">
-    <div class="sec-head">
-      <p class="eyebrow">{{faq.eyebrow}}</p>
-      <h2>{{faq.h2}}</h2>
-    </div>
-    <div class="faq-list">
-      {{#faq.items}}
-      <div class="faq-item">
-        <h3>{{q}}</h3>
-        <p>{{a}}</p>
+    <div class="split">
+      <div class="sec-head">
+        <p class="eyebrow">{{faq.eyebrow}}</p>
+        <h2>{{faq.h2}}</h2>
       </div>
-      {{/faq.items}}
+      <div class="acc">
+        {{#faq.items}}
+        <details>
+          <summary><span>{{q}}</span></summary>
+          <p>{{a}}</p>
+        </details>
+        {{/faq.items}}
+      </div>
     </div>
   </section>
 
-  <section class="wrap" id="kontakt">
-    <div class="contact-grid">
-      <div class="contact-side">
-        <p class="eyebrow">{{contact.eyebrow}}</p>
-        <h2>{{contact.h2}}</h2>
-        <p>{{contact.p}}</p>
-        <p class="alt">{{contact.alt}}</p>
-      </div>
-      <div class="contact-ways">
-        <a class="way" href="https://github.com/feuerwehr-oberwil/kp-front/issues/new?template=bug_report.yml" target="_blank" rel="noopener">
-          <span class="way-ico"><svg class="ico"><use href="#i-bug"/></svg></span>
-          <span class="way-body">
-            <span class="way-t">{{contact.bug.t}}</span>
-            <span class="way-s">{{contact.bug.s}}</span>
-          </span>
-          <svg class="way-go"><use href="#i-arrow"/></svg>
-        </a>
-        <a class="way" href="https://github.com/feuerwehr-oberwil/kp-front/issues/new?template=feature_request.md" target="_blank" rel="noopener">
-          <span class="way-ico"><svg class="ico"><use href="#i-idea"/></svg></span>
-          <span class="way-body">
-            <span class="way-t">{{contact.idea.t}}</span>
-            <span class="way-s">{{contact.idea.s}}</span>
-          </span>
-          <svg class="way-go"><use href="#i-arrow"/></svg>
-        </a>
-        <form class="way way-form" action="https://api.staticforms.dev/submit" method="POST">
+  <!--@template {{sister}} is kp-rueck.ch in this page's language (config.json `sister`,
+       build.mjs `sisterOf`). The guide for running both lives once, in kp-rueck. -->
+  <div class="wrap">
+    <div class="sib">
+      <p>{{sibling.line}} <a href="https://github.com/feuerwehr-oberwil/kp-rueck/blob/main/docs/RUNNING-BOTH.md" target="_blank" rel="noopener">{{sibling.link}} →</a></p>
+      <a class="btn btn-ghost" href="{{sister}}">{{sibling.cta}}<svg class="ico" style="width:14px;height:14px"><use href="#i-arrow"/></svg></a>
+    </div>
+  </div>
+
+  <section class="wrap close" id="kontakt">
+    <p class="eyebrow">{{contact.eyebrow}}</p>
+    <h2>{{contact.h2}}</h2>
+    <p class="close-p">{{contact.p}}</p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="{{canonical}}demo/" target="_blank" rel="noopener"><svg class="ico"><use href="#i-play"/></svg>{{hero.cta}}</a>
+      <a class="btn btn-ghost" href="#betrieb">{{hero.ctaSelf}}</a>
+    </div>
+    <!--@template The shared-demo notice sits under the closing «Demo öffnen»: every visitor
+         works in the same demo. The demo's own welcome dialog says it too. -->
+    <p class="fit-note demo-note" role="note">{{contact.demoNote}}</p>
+    <div class="ways">
+      <details class="way way-form">
+        <summary>
           <span class="way-ico"><svg class="ico"><use href="#i-mail"/></svg></span>
-          <div class="way-body">
+          <span class="way-body">
             <span class="way-t">{{contact.mail.t}}</span>
             <span class="way-s">{{contact.mail.s}}</span>
-            <input type="hidden" name="apiKey" value="sf_ed957c38761f21e20b01928a">
-            <input type="hidden" name="subject" value="KP Front – Landingpage ({{lang}})">
-            <p class="hp"><label>{{contact.form.honeypot}}
-              <input type="text" name="website" tabindex="-1" autocomplete="off"></label></p>
-            <div class="f-fields">
-              <div class="f-row">
-                <label class="f-lab" for="f-name">{{contact.form.name}}</label>
-                <input class="f-in" id="f-name" type="text" name="name" autocomplete="name" placeholder="{{contact.form.namePlaceholder}}">
-              </div>
-              <div class="f-row">
-                <label class="f-lab" for="f-mail">{{contact.form.mail}}</label>
-                <input class="f-in" id="f-mail" type="email" name="email" required autocomplete="email" placeholder="{{contact.form.mailPlaceholder}}">
-              </div>
-              <div class="f-row">
-                <label class="f-lab" for="f-msg">{{contact.form.message}}</label>
-                <textarea class="f-in" id="f-msg" name="message" rows="4" required placeholder="{{contact.form.messagePlaceholder}}"></textarea>
-              </div>
+          </span>
+        </summary>
+        <form action="https://api.staticforms.dev/submit" method="POST">
+          <input type="hidden" name="apiKey" value="sf_ed957c38761f21e20b01928a">
+          <input type="hidden" name="subject" value="KP Front – Landingpage ({{lang}})">
+          <p class="hp"><label>{{contact.form.honeypot}}
+            <input type="text" name="website" tabindex="-1" autocomplete="off"></label></p>
+          <div class="f-fields">
+            <div class="f-row">
+              <label class="f-lab" for="f-name">{{contact.form.name}}</label>
+              <input class="f-in" id="f-name" type="text" name="name" autocomplete="name" placeholder="{{contact.form.namePlaceholder}}">
             </div>
-            <button class="btn btn-primary f-send" type="submit">{{contact.form.send}}</button>
-            <p class="f-note" role="status" hidden></p>
-            <p class="contact-note">{{contact.form.privacy}} <a href="https://github.com/feuerwehr-oberwil/kp-front/blob/main/PRIVACY.md#the-project-website" target="_blank" rel="noopener">{{contact.form.privacyLink}}</a></p>
+            <div class="f-row">
+              <label class="f-lab" for="f-mail">{{contact.form.mail}}</label>
+              <input class="f-in" id="f-mail" type="email" name="email" required autocomplete="email" placeholder="{{contact.form.mailPlaceholder}}">
+            </div>
+            <div class="f-row">
+              <label class="f-lab" for="f-msg">{{contact.form.message}}</label>
+              <textarea class="f-in" id="f-msg" name="message" rows="4" required placeholder="{{contact.form.messagePlaceholder}}"></textarea>
+            </div>
           </div>
+          <button class="btn btn-primary f-send" type="submit">{{contact.form.send}}</button>
+          <p class="f-note" role="status" hidden></p>
+          <p class="contact-note">{{contact.form.privacy}} <a href="https://github.com/feuerwehr-oberwil/kp-front/blob/main/PRIVACY.md#the-project-website" target="_blank" rel="noopener">{{contact.form.privacyLink}}</a></p>
         </form>
-      </div>
+      </details>
+      <a class="way" href="https://github.com/feuerwehr-oberwil/kp-front/issues/new?template=bug_report.yml" target="_blank" rel="noopener">
+        <span class="way-ico"><svg class="ico"><use href="#i-bug"/></svg></span>
+        <span class="way-body">
+          <span class="way-t">{{contact.bug.t}}</span>
+          <span class="way-s">{{contact.bug.s}}</span>
+        </span>
+      </a>
+      <a class="way" href="https://github.com/feuerwehr-oberwil/kp-front/issues/new?template=feature_request.md" target="_blank" rel="noopener">
+        <span class="way-ico"><svg class="ico"><use href="#i-idea"/></svg></span>
+        <span class="way-body">
+          <span class="way-t">{{contact.idea.t}}</span>
+          <span class="way-s">{{contact.idea.s}}</span>
+        </span>
+      </a>
     </div>
+    <p class="close-alt">{{contact.alt}}</p>
   </section>
 </main>
 
@@ -403,10 +432,11 @@
       {{/latestRelease}}
       <a href="https://github.com/feuerwehr-oberwil/kp-front" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/feuerwehr-oberwil" target="_blank" rel="noopener me">{{footer.org}}</a>
-      <a href="https://demo.kp-front.ch" target="_blank" rel="noopener">{{footer.demo}}</a>
+      <a href="{{canonical}}demo/" target="_blank" rel="noopener">{{footer.demo}}</a>
       <a href="{{sister}}">KP Rück</a>
       <a href="#kontakt">{{footer.contact}}</a>
       <a href="https://github.com/feuerwehr-oberwil/kp-front/security/policy" target="_blank" rel="noopener">{{footer.security}}</a>
+      <a href="https://github.com/feuerwehr-oberwil/kp-front/blob/main/PRIVACY.md#the-project-website" target="_blank" rel="noopener">{{footer.privacy}}</a>
     </div>
   </div>
 </footer>
@@ -421,6 +451,10 @@
   //
   // ⚠️ Nur der Pfad der Seite und der Hostname des Verweises verlassen diese Datei. Die
   // vollständige Referrer-URL bleibt hier: sie gehört dem Menschen, der dem Link gefolgt ist.
+  //
+  // Nebenbei weckt der Zähler die schlafende Demo, während jemand diese Seite liest – ein Klick
+  // auf «Demo» (→ demo/, die Weckseite) wartet dann kürzer. Wach HALTEN kann er sie nicht: der
+  // Treffer zählt im Backend nicht als Nutzung (app/demo_sleep · QUIET_PATHS).
   (function () {
     if (typeof navigator.sendBeacon !== 'function') return;
     var host = '';
@@ -437,15 +471,18 @@
   // Elemente erscheinen sofort (kein Nachfaden beim Reload mitten auf der Seite)
   document.documentElement.classList.add('js');
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
-    var els = document.querySelectorAll('.sec-head, .entry, .pillar, .shot, .fgroup, .faq-item, .tenet .wrap, .sibling-txt, .setup-card, .contact-side, .contact-ways');
+    var els = document.querySelectorAll('.sec-head, .chap-txt, .chap-img, .own-card, .acc, .tenet .wrap, .sib, .ways');
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
         if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
       });
     }, { rootMargin: '0px 0px -60px' });
-    els.forEach(function (el) {
+    // Read every position before the first class change: a read after each write forces a
+    // fresh layout per element (forced reflow).
+    var tops = Array.prototype.map.call(els, function (el) { return el.getBoundingClientRect().top; });
+    els.forEach(function (el, i) {
       el.classList.add('reveal');
-      if (el.getBoundingClientRect().top < innerHeight * 0.9) el.classList.add('in');
+      if (tops[i] < innerHeight * 0.9) el.classList.add('in');
       else io.observe(el);
     });
   }
@@ -455,7 +492,7 @@
   // Hintergrund und bleiben auf der Seite. Der Honigtopf ist für Menschen
   // unsichtbar: ist er ausgefüllt, war es ein Bot, und wir brechen still ab.
   (function () {
-    var form = document.querySelector('.way-form');
+    var form = document.querySelector('.way-form form');
     if (!form || !window.fetch || !window.FormData) return;
     var fields = form.querySelector('.f-fields');
     var note = form.querySelector('.f-note');
@@ -487,99 +524,125 @@
     });
   })();
 
-  // Both the gallery and its enlarged picture use native theme-aware sources.
-  // On a phone (landing.css, max-width 620px) a 1500 px tablet capture at viewport width is
-  // unreadable, so there the picture is shown taller than it is wide enough for: it scrolls
-  // sideways inside <picture>, a track and a hint say so, and «‹ 2 / 9 ›» sits at the bottom.
-  // A swipe changes the picture – on the picture itself only from the edge it is scrolled to,
-  // so that sliding it never flips it. Nothing here animates.
+  // Lightbox – the same block on kp-front.ch and kp-rueck.ch. Every `.shot-zoom` button enlarges
+  // the picture inside it; the dialog is built here, so without JS the page stays as it is.
+  // The caption is the figure's own (`.cap-t`, `.cap-s`) or, without one, the heading of the
+  // section the picture stands in. Prev/next walk the pictures that are on screen: a chapter's
+  // picture for the other device is display:none and left out.
+  // On a phone or an upright tablet the picture keeps a readable size and pans inside <picture>:
+  // the track shows the part of a wide picture in view and the counter says «2 / 9». A phone
+  // capture pans up and down wherever the screen is too short for it. The hint shows whenever
+  // there is more picture than box (landing.css: `.lb-track`, `.lb-hint`, `.lb-count`, `.lb-tall`).
+  // A picture that pans is a Tab stop: with the focus on it the arrow keys pan it, from anywhere
+  // else in the dialog ← and → change the picture.
+  // The page behind does not scroll: landing.css, `html:has(dialog.lb[open])`.
   (function () {
-    var btns = [].slice.call(document.querySelectorAll('.shot-zoom'));
-    if (!btns.length || typeof HTMLDialogElement === 'undefined') return;
+    var all = [].slice.call(document.querySelectorAll('.shot-zoom'));
+    if (!all.length || typeof HTMLDialogElement === 'undefined') return;
 
     var dlg = document.createElement('dialog');
     dlg.className = 'lb';
+    dlg.setAttribute('aria-labelledby', 'lb-cap');
     dlg.innerHTML =
       '<button class="lb-x" type="button" aria-label="{{lightbox.close}}">×</button>' +
       '<button class="lb-nav lb-prev" type="button" aria-label="{{lightbox.prev}}">‹</button>' +
       '<button class="lb-nav lb-next" type="button" aria-label="{{lightbox.next}}">›</button>' +
-      '<span class="lb-count"></span>' +
       '<figure class="lb-fig"><picture><source data-theme-dark><img alt=""></picture>' +
       '<div class="lb-track" aria-hidden="true" hidden><i></i></div>' +
-      '<p class="lb-hint" aria-hidden="true" hidden>← {{lightbox.hint}} →</p>' +
-      '<figcaption></figcaption></figure>';
+      '<p class="lb-hint" hidden>{{lightbox.hint}}</p>' +
+      '<figcaption id="lb-cap"></figcaption></figure>' +
+      '<p class="lb-count"></p>';
     document.body.appendChild(dlg);
 
-    var img = dlg.querySelector('.lb-fig img');
-    var dark = dlg.querySelector('source');
-    var cap = dlg.querySelector('.lb-fig figcaption');
-    var pan = dlg.querySelector('.lb-fig picture');
-    var track = dlg.querySelector('.lb-track');
-    var thumb = track.firstChild;
-    var hint = dlg.querySelector('.lb-hint');
+    var fig = dlg.querySelector('.lb-fig');
+    var pic = fig.querySelector('picture');
+    var img = pic.querySelector('img');
+    var dark = pic.querySelector('source');
+    var track = fig.querySelector('.lb-track');
+    var hint = fig.querySelector('.lb-hint');
+    var cap = fig.querySelector('figcaption');
     var count = dlg.querySelector('.lb-count');
-    var idx = 0;
+    var cur = all[0];
 
-    // The track mirrors the sideways scroll; it and the hint exist only while the picture
-    // really is wider than its box (never on a desktop, where the picture is fitted).
-    var syncPan = function () {
-      var fits = pan.scrollWidth <= pan.clientWidth + 1;
-      track.hidden = hint.hidden = fits;
-      if (fits) return;
-      thumb.style.left = (pan.scrollLeft / pan.scrollWidth * 100) + '%';
-      thumb.style.width = (pan.clientWidth / pan.scrollWidth * 100) + '%';
+    // The triggers on screen, asked again at every step: a turned phone swaps a chapter's tablet
+    // picture for its phone picture behind the open dialog.
+    var onScreen = function () {
+      return all.filter(function (b) { return b.getClientRects().length; });
+    };
+    var boxOf = function (btn) { return btn.closest('figure, section'); };
+
+    // Track, hint and the picture's Tab stop follow the picture's box: called when the dialog
+    // opens, when a picture is set or has loaded, when it pans and when the window changes.
+    var measure = function () {
+      if (!dlg.open) return;
+      var wide = pic.scrollWidth - pic.clientWidth > 1;
+      var more = wide || pic.scrollHeight - pic.clientHeight > 1;
+      track.hidden = !wide;
+      hint.hidden = !more;
+      // -1, not removed: a focus that sits on the picture when it stops panning stays in the dialog.
+      pic.tabIndex = more ? 0 : -1;
+      track.firstChild.style.left = pic.scrollLeft / pic.scrollWidth * 100 + '%';
+      track.firstChild.style.width = pic.clientWidth / pic.scrollWidth * 100 + '%';
     };
 
-    var show = function (i) {
-      idx = (i + btns.length) % btns.length;
-      var s = btns[idx].closest('.shot');
-      var src = s.querySelector('img');
+    // Back to the picture's top-left corner, with track and hint for what is in the box now.
+    var home = function () {
+      pic.scrollLeft = 0;
+      pic.scrollTop = 0;
+      measure();
+    };
+
+    var show = function (btn, list) {
+      var src = btn.querySelector('img');
+      var box = boxOf(btn);
+      var sub = box.querySelector('.cap-s');
+      var w = src.getAttribute('width');
+      var h = src.getAttribute('height');
+      cur = btn;
       dark.media = document.documentElement.dataset.theme === 'dark' ? 'all' : 'not all';
-      dark.srcset = s.querySelector('source').srcset;
+      dark.srcset = btn.querySelector('source').srcset;
+      // The size is known before the file arrives, so the box does not jump.
+      img.width = w;
+      img.height = h;
       img.src = src.src;
       img.alt = src.alt;
-      cap.innerHTML = '<b>' + s.querySelector('.cap-t').textContent + '</b> – '
-        + s.querySelector('.cap-s').textContent;
-      count.textContent = (idx + 1) + ' / ' + btns.length;
-      pan.scrollLeft = 0;
-      syncPan();
+      fig.classList.toggle('lb-tall', +h > +w);
+      fig.style.setProperty('--lb-ratio', w / h);
+      cap.innerHTML = '<b></b>';
+      cap.firstChild.textContent = box.querySelector('.cap-t, h2').textContent;
+      if (sub) cap.append(' – ' + sub.textContent);
+      count.textContent = list.indexOf(btn) + 1 + ' / ' + list.length;
+      home();
     };
 
-    btns.forEach(function (btn, i) {
-      btn.addEventListener('click', function () { show(i); dlg.showModal(); syncPan(); });
+    // Prev/next: from the chapter that is shown to its neighbour among the pictures on screen.
+    var step = function (by) {
+      var list = onScreen();
+      var box = boxOf(cur);
+      var i = list.findIndex(function (b) { return boxOf(b) === box; });
+      show(list[(i + by + list.length) % list.length], list);
+    };
+
+    all.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        // Picture and caption first: the caption names the dialog when the focus enters it.
+        // The box exists only once the dialog is open, and it keeps its last pan until then.
+        show(btn, onScreen());
+        dlg.showModal();
+        home();
+      });
     });
+    img.addEventListener('load', measure);
+    pic.addEventListener('scroll', measure);
+    addEventListener('resize', measure);
     dlg.querySelector('.lb-x').addEventListener('click', function () { dlg.close(); });
-    dlg.querySelector('.lb-prev').addEventListener('click', function () { show(idx - 1); });
-    dlg.querySelector('.lb-next').addEventListener('click', function () { show(idx + 1); });
+    dlg.querySelector('.lb-prev').addEventListener('click', function () { step(-1); });
+    dlg.querySelector('.lb-next').addEventListener('click', function () { step(1); });
     dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
     dlg.addEventListener('keydown', function (e) {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); show(idx - 1); }
-      if (e.key === 'ArrowRight') { e.preventDefault(); show(idx + 1); }
+      if (e.target === pic && pic.tabIndex === 0) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
     });
-
-    pan.addEventListener('scroll', syncPan, { passive: true });
-    img.addEventListener('load', syncPan);
-    addEventListener('resize', syncPan);
-
-    var touch = null;
-    dlg.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1) { touch = null; return; }
-      var onPicture = pan.contains(e.target);
-      touch = {
-        x: e.touches[0].clientX, y: e.touches[0].clientY,
-        prev: !onPicture || pan.scrollLeft <= 1,
-        next: !onPicture || pan.scrollLeft >= pan.scrollWidth - pan.clientWidth - 1
-      };
-    }, { passive: true });
-    dlg.addEventListener('touchend', function (e) {
-      if (!touch) return;
-      var dx = e.changedTouches[0].clientX - touch.x;
-      var dy = e.changedTouches[0].clientY - touch.y;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-        if (dx > 0 && touch.prev) show(idx - 1);
-        if (dx < 0 && touch.next) show(idx + 1);
-      }
-      touch = null;
-    }, { passive: true });
   })();
 </script>

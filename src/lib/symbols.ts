@@ -17,7 +17,7 @@ function fleetOptionsFor(name?: string, field?: string): string[] | undefined {
   if (!fleet || !name) return undefined
   // data-driven attribute lists take precedence
   const al = fleet.attributeLists?.find((a) => a.symbol === name && a.field === field)
-  if (al && al.options.length) return al.options
+  if (al?.options?.length) return al.options
   // legacy fixed fields (back-compat, only until the config is re-saved through the editor)
   let list: string[] | undefined
   if (name === 'VKF Fahrzeug' && field === 'title') list = fleet.vehicleTypes
@@ -50,6 +50,15 @@ export function countFieldValue(raw: string): number | null | undefined {
   const t = raw.trim()
   if (!t) return null
   return /^\d+$/.test(t) ? Number(t) : undefined
+}
+
+/** A field value that IS a figure keeps the mono face in a panel (`.kv-figure`, docs/ui-conventions.md
+ *  · «mono means a figure»): a number with at most a short unit – «12», «20,9», «>100», «80 m³»,
+ *  «42 km/h», «90°», «10:00:15», «1'200 l», a Melder-Nr. «12/3», a reading «,5». Read from the VALUE, not a list of keys, so a station's own
+ *  numeric field or a live vehicle's GPS fields cannot fall through. Words in it – «2 Katzen»,
+ *  «Keller Nord», «ca. 60», «OL» – make it the body face. */
+export function isFigureValue(raw: string): boolean {
+  return /^[<>≤≥~±+-]?\s*[.,]?\d[\d.,:'’\s/]*(?:[a-zA-Zµ°%³²]{1,3}(?:\/[a-zA-Z]{1,3})?)?$/.test(raw.trim())
 }
 
 /** Names of every directional symbol (preset lists 'rotation'). This is the ONE
@@ -106,14 +115,16 @@ export function symbolControls(name?: string, cat?: string): Set<SymbolControl> 
  *  structure wherever it is dropped (previously only the map seeded these).
  *
  *  The generic vehicle is special-cased: it is named by the user (like a GPS
- *  unit), so it drops in empty (no label / subtitle / fields) with rotation 0. */
-export function seedSymbolProps(name: string, catalog: { name: string; cat: string }[]): SymbolProps {
+ *  unit), so it drops in empty (no label / subtitle / fields) with rotation 0 – or with the
+ *  Bezeichnung it was picked by (`vehicleLabel`: «TLF» typed into the palette search, owner pick
+ *  UX journeys M·9, 25.11.2026). */
+export function seedSymbolProps(name: string, catalog: { name: string; cat: string }[], vehicleLabel?: string): SymbolProps {
   // the generic vehicle is user-named, so it drops in without a label/subtitle — but it
   // still seeds its preset fields (e.g. the Fahrer picker) like any other symbol.
   if (name === appConfig.symbols.vehicleName) {
     const tmpl = presets.byName[name]?.fields
     const fields = tmpl?.length ? Object.fromEntries(tmpl.map((k) => [k, ''])) : undefined
-    return { symbol: name, label: '', rotation: 0, fields }
+    return { symbol: name, label: vehicleLabel ?? '', rotation: 0, fields }
   }
   const cat = catalog.find((x) => x.name === name)?.cat
   const tmpl = presetFor(name, cat)?.fields
@@ -379,7 +390,7 @@ export function symbolReading(props: SymbolProps, now = Date.now()): SymbolReadi
   if (!keys.length) return null
   const fields = props.fields ?? {}
   const worst = worstRated(props)
-  const rs = props.readings; const at = rs?.length ? rs[rs.length - 1].t : null
+  const at = lastReading(props)?.t ?? null
   const ageMin = at != null ? Math.max(0, Math.floor((now - at) / 60_000)) : null
   const staleMin = props.symbol ? presets.byName[props.symbol]?.staleMin : undefined
   return {
@@ -438,6 +449,27 @@ export function symbolReadoutText(props: SymbolProps): string | null {
   return symbolReading(props)?.text ?? null
 }
 
+/** A Messpunkt reading a reader can use: a finite time and its values (`v`) as text. No gate
+ *  checks the stored rows – the merge unions them off the server's raw blob – and the history
+ *  panel, the map's pill, the Rapport and the next recording do arithmetic on `t`, `.trim()`
+ *  every gas of `v` and fold a row into the one before it. So they read through this; a row it
+ *  rejects stays in the stored history. */
+const isUsableReading = (r: unknown): r is Reading => {
+  if (typeof r !== 'object' || r === null || !('t' in r) || typeof r.t !== 'number' || !Number.isFinite(r.t)) return false
+  if (!('v' in r) || typeof r.v !== 'object' || r.v === null || Array.isArray(r.v)) return false
+  // every gas as text, and at least one measured – recordReading never writes an empty row
+  const gases = Object.values(r.v)
+  return gases.every((x) => typeof x === 'string') && gases.some((x) => x.trim() !== '')
+}
+/** the stored history as a list (a stored non-list is no history) */
+const storedReadings = (props: SymbolProps): Reading[] => (Array.isArray(props.readings) ? props.readings : [])
+/** the newest usable reading – what «since the last reading» and «what changed» are said against */
+export function lastReading(props: SymbolProps): Reading | undefined {
+  const rs = storedReadings(props)
+  for (let i = rs.length - 1; i >= 0; i--) if (isUsableReading(rs[i])) return rs[i]
+  return undefined
+}
+
 /** The measured fields of `fields` that hold a value – one history row's `v`. */
 const measuredValues = (props: SymbolProps, fields: Record<string, string>) =>
   Object.fromEntries(readoutKeys(props).flatMap((k) => (fields[k]?.trim() ? [[k, fields[k].trim()]] : [])))
@@ -453,20 +485,23 @@ const measuredValues = (props: SymbolProps, fields: Record<string, string>) =>
 export function recordReading(props: SymbolProps, fields: Record<string, string>, now = Date.now(), again = false): Reading[] | undefined {
   if (!readoutKeys(props).length) return props.readings
   const v = measuredValues(props, fields)
-  const last = props.readings?.[props.readings.length - 1]
+  const last = lastReading(props)
   const same = (a: Record<string, string>, b: Record<string, string>) =>
     Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, x]) => b[k] === x)
   if (!Object.keys(v).length || (!again && last && same(last.v, v))) return props.readings
-  return [...(props.readings ?? []), { t: now, v }]
+  return [...storedReadings(props), { t: now, v }]
 }
 
 /** Rows typed within this long of the next one belong to the same radio report. */
 export const READING_BURST_MS = 2 * 60_000
 
-/** The history as the panel lists it: newest first, each burst of edits (one report typed gas by
- *  gas, a typo fixed) folded into its last row. */
+/** The history as the panel and the Rapport list it: newest first, each burst of edits (one report
+ *  typed gas by gas, a typo fixed) folded into its last row. Only usable rows (isUsableReading)
+ *  that hold a gas the preset measures now: a row of a gas removed from the station config since
+ *  is no reading, so it folds nothing away. The stored history keeps it. */
 export function readingRows(props: SymbolProps): Reading[] {
-  const rs = props.readings ?? []
+  const keys = readoutKeys(props)
+  const rs = storedReadings(props).filter((r) => isUsableReading(r) && keys.some((k) => r.v[k]?.trim()))
   return rs.filter((r, i) => !(i + 1 < rs.length && rs[i + 1].t - r.t < READING_BURST_MS)).reverse()
 }
 

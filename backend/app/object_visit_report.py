@@ -23,14 +23,11 @@ from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from PIL import Image as PILImage
-from PIL import ImageOps
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (
-    Image,
     LayoutError,
     Paragraph,
     SimpleDocTemplate,
@@ -41,6 +38,8 @@ from reportlab.platypus import (
 
 from .checklist_templates import visit_items
 from .geo_util import wgs84_to_lv95
+from .image_safety import upright_thumbnail
+from .report.styles import _Picture
 
 logger = logging.getLogger("kpfront.objectvisits")
 
@@ -132,39 +131,36 @@ def answer_text(item: dict[str, Any], answer: dict[str, Any] | None) -> str:
 
 def downscale_photo(data: bytes) -> bytes | None:
     """The photo as the report prints it: upright, at most ``_PHOTO_EDGE`` px, JPEG. None when
-    PIL cannot read it. A delivery pass caches this, so a history of n revisions decodes each
-    original once instead of n times."""
+    PIL cannot read it or it is over the pixel limit (app/image_safety). A delivery pass caches
+    this, so a history of n revisions decodes each original once instead of n times."""
     try:
-        with PILImage.open(io.BytesIO(data)) as opened:
-            im = ImageOps.exif_transpose(opened) or opened
-            im.thumbnail((_PHOTO_EDGE, _PHOTO_EDGE))
-            buf = io.BytesIO()
-            im.convert("RGB").save(buf, format="JPEG", quality=_PHOTO_QUALITY, optimize=True)
-            return buf.getvalue()
-    except Exception:  # noqa: BLE001 — an unreadable photo prints as a placeholder
+        im = upright_thumbnail(data, _PHOTO_EDGE)
+        buf = io.BytesIO()
+        im.convert("RGB").save(buf, format="JPEG", quality=_PHOTO_QUALITY, optimize=True)
+        return buf.getvalue()
+    except Exception:  # an unreadable photo prints as a placeholder
         logger.warning("object visit report: a photo could not be read; it prints as a placeholder", exc_info=True)
         return None
 
 
-def _photo_flowable(data: bytes | None, max_w: float, max_h: float) -> Image | None:
-    """Upright, downscaled, re-encoded — or None for bytes PIL cannot read."""
+def _photo_flowable(data: bytes | None, max_w: float, max_h: float) -> _Picture | None:
+    """Upright, downscaled, re-encoded — or None for bytes PIL cannot read or that are over the
+    pixel limit (app/image_safety). A `_Picture` holds its decoded raster only while it is drawn,
+    so a report with many photos peaks at one raster, not their sum."""
     if not data:
         return None
     try:
-        with PILImage.open(io.BytesIO(data)) as opened:
-            im = ImageOps.exif_transpose(opened) or opened
-            im.thumbnail((_PHOTO_EDGE, _PHOTO_EDGE))
-            buf = io.BytesIO()
-            im.convert("RGB").save(buf, format="JPEG", quality=_PHOTO_QUALITY, optimize=True)
-            width, height = im.size
-    except Exception:  # noqa: BLE001 — an unreadable photo prints as a placeholder
+        im = upright_thumbnail(data, _PHOTO_EDGE)
+        buf = io.BytesIO()
+        im.convert("RGB").save(buf, format="JPEG", quality=_PHOTO_QUALITY, optimize=True)
+        width, height = im.size
+    except Exception:  # an unreadable photo prints as a placeholder
         logger.warning("object visit report: a photo could not be read; it prints as a placeholder", exc_info=True)
         return None
     if width <= 0 or height <= 0:
         return None
     scale = min(max_w / width, max_h / height)
-    buf.seek(0)
-    return Image(buf, width=width * scale, height=height * scale)
+    return _Picture(buf.getvalue(), width=width * scale, height=height * scale)
 
 
 def _placeholder(text: str, width: float, height: float, st: dict[str, ParagraphStyle]) -> Table:
@@ -351,7 +347,7 @@ def _render(
     if target.get("kind") == "location":
         # a visit at a place: no station object, and the place itself travels with the report
         facts: list[tuple[str, str, str]] = [
-            ("Objekt", "– (Ort ohne Stationsobjekt)", "body"),
+            ("Objekt", "– (Ort ohne Objekt)", "body"),
             ("Ort", f"{target.get('label') or '–'} ({place_kind(target)})", "body"),
         ]
         if target.get("address"):

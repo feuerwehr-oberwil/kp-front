@@ -21,6 +21,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     unsentMore: 'et {n} autres',
     unsentBody: 'Elles ne se trouvent que sur cet appareil et ne sont synchronisées que lorsque ce compte se connecte ici.',
     loginFailed: 'Non connecté – saisir à nouveau le PIN',
+    configFailed: 'Données du corps non chargées – saisir à nouveau le PIN',
     pleaseWait: 'Un instant, s’il te plaît…',
     clearDigit: 'Retirer le dernier chiffre',
     submitPin: 'Se connecter',
@@ -154,7 +155,7 @@ export const sessionCopy: Localizable<Pick<Copy, Keys>> = {
     welcome: {
       title: 'Bienvenue sur PC Front',
       intro: 'Une intervention préparée avec des données fictives. Dessine, conduis les équipes et teste librement la conduite de l’intervention.',
-      reloadWarn: 'Tous les visiteurs travaillent ensemble. La démo est réinitialisée à minuit et à midi.',
+      reloadWarn: 'Ne saisis aucune donnée réelle d’intervention, de personnes, de lieux ou d’organisation. Tous les visiteurs travaillent ensemble. La démo est réinitialisée après chaque pause, sinon à minuit et à midi.',
       canTitle: 'Ce que tu peux essayer',
       can: ['Modifier la carte et le plan', 'Conduire les équipes ARI et le matériel', 'Ouvrir les plans d’objet et le rapport'],
       cta: 'C\'est parti',

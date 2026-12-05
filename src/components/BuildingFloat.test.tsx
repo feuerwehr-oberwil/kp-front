@@ -5,16 +5,18 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { stubMatchMedia } from '../test/dom.test-utils'
 import { BuildingFloat } from './BuildingFloat'
+import { loadPrefs, savePrefs } from '../lib/prefs'
 import type { BuildingInfo } from '../lib/api/building'
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => {
+  cleanup(); vi.unstubAllGlobals()
+  savePrefs({ ...loadPrefs(), railLabels: undefined, railLabelsChosen: undefined })
+})
 
 /** every media query matches — useIsPhone reads a phone */
-const asPhone = () => vi.stubGlobal('matchMedia', (q: string) => ({
-  matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {},
-  addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-}))
+const asPhone = () => stubMatchMedia(() => true)
 
 const base: BuildingInfo = {
   registers: 'on', egid: '409428', address: 'Mühlemattstrasse 18, 4104 Oberwil',
@@ -53,6 +55,24 @@ describe('BuildingFloat', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  // owner pick M4 B (18.11.2026): open reads as a pressed tile – lit; no chevron, open or closed
+  // (owner, 18.11.2026 evening: «drop the chevron»)
+  it('open: the chip is lit, the count goes, and no chevron appears', () => {
+    asPhone()
+    render(<BuildingFloat info={base} />)
+    const chip = screen.getByRole('button', { name: /Steckbrief öffnen/ })
+    const glyphs = () => [...chip.querySelectorAll('use')].map((u) => u.getAttribute('href'))
+    expect(glyphs()).toEqual(['#warn'])
+    expect(chip.textContent).toContain('1')
+    fireEvent.click(chip)
+    expect(chip.classList.contains('arm')).toBe(true)
+    expect(glyphs()).toEqual(['#warn'])
+    expect(chip.textContent).toBe('Gas · PV')
+    fireEvent.click(chip)
+    expect(chip.classList.contains('arm')).toBe(false)
+    expect(glyphs()).toEqual(['#warn'])
+  })
+
   // owner pick C8 (05.11.2026): «Gebäude-Info» on every surface
   it('no hazard: «Gebäude-Info» with the info glyph (never the rail tile\'s word + storey glyph)', () => {
     const calm = { ...base, gwr: { ...base.gwr!, heating: ['district'], hot_water: [] }, plants: [], object: null }
@@ -62,18 +82,43 @@ describe('BuildingFloat', () => {
     expect(chip.querySelector('use')?.getAttribute('href')).toBe('#info')
   })
 
-  // round 14.11.2026, owner pick 12A: on a phone the chip is the hazard alone, the label stays whole
-  it('phone: glyph + hazard words alone, or (i) «Gebäude»; the count and the full label stay', () => {
+  // button round 17.11.2026, owner pick 12C: on a phone ONE tile shape, whatever it says – «Info»
+  // quiet or with a hand entry, the hazard words with one; the count and the full label stay
+  it('phone: always the tile – (i) «Info» or ⚠ + the hazard words; the count and the full label stay', () => {
     asPhone()
     render(<BuildingFloat info={base} />)
     const chip = screen.getByRole('button', { name: 'Gebäude: Gas, PV – Steckbrief öffnen · 1 Sofortmassnahme' })
     expect(chip.textContent).toBe('Gas · PV1')
+    expect(chip.classList.contains('wb-tile')).toBe(true)
     expect(chip.getAttribute('title')).toBe(chip.getAttribute('aria-label'))
     cleanup()
-    render(<BuildingFloat info={{ ...base, gwr: { ...base.gwr!, heating: ['district'], hot_water: [] }, plants: [], object: null }} />)
-    const calm = screen.getByRole('button', { name: 'Gebäude-Steckbrief öffnen' })
-    expect(calm.textContent).toBe('Gebäude')
-    expect(calm.querySelector('use')?.getAttribute('href')).toBe('#info')
+    const calmGwr = { ...base.gwr!, heating: ['district'], hot_water: [] }
+    render(<BuildingFloat info={{ ...base, gwr: calmGwr, plants: [], object: { ...base.object!, measures: null, remarks: 'Schlüssel beim Hauswart' } }} />)
+    const noted = screen.getByRole('button', { name: 'Gebäude-Steckbrief öffnen' })
+    expect(noted.textContent).toBe('Info')
+    expect(noted.classList.contains('wb-tile')).toBe(true)
+    expect(noted.querySelector('use')?.getAttribute('href')).toBe('#info')
+  })
+
+  // Üben feedback (owner 27.11.2026): «Beschriftung der Werkzeugleisten: Aus» takes the chip's word
+  // like the bars' – the hazard words are the fact and stay; the full label stays the name
+  it('words off: the glyph alone, or ⚠ + the hazard words – on a tablet and a phone', () => {
+    savePrefs({ ...loadPrefs(), railLabels: 'off', railLabelsChosen: true })
+    const calm = { ...base, gwr: { ...base.gwr!, heating: ['district'], hot_water: [] }, plants: [], object: { ...base.object!, measures: null, remarks: 'Schlüssel beim Hauswart' } }
+    for (const phone of [false, true]) {
+      if (phone) asPhone()
+      render(<BuildingFloat info={calm} />)
+      const bare = screen.getByRole('button', { name: 'Gebäude-Steckbrief öffnen' })
+      expect(bare.textContent).toBe('')
+      // a bare panel door: a hold names it and opens nothing (lib/holdTooltip · data-holdname)
+      expect(bare.hasAttribute('data-holdname')).toBe(true)
+      cleanup()
+      render(<BuildingFloat info={base} />)
+      const hazard = screen.getByRole('button', { name: 'Gebäude: Gas, PV – Steckbrief öffnen · 1 Sofortmassnahme' })
+      expect(hazard.textContent).toBe('Gas · PV1')
+      expect(hazard.hasAttribute('data-holdname')).toBe(false) // its words answer
+      cleanup()
+    }
   })
 
   it('autoOpen (the first open, lib/buildingFirstOpen) opens the card by itself; any close marks it read', () => {

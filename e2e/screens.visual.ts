@@ -1,6 +1,9 @@
-import type { Page } from '@playwright/test'
+import { request as apiRequest, type Page } from '@playwright/test'
 import { expect, test } from './helpers'
-import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, startClock, TABLET, type Surface } from './visual/harness'
+import type { Prefs } from '../src/lib/prefs'
+import type { RosterEntry } from '../src/lib/auth'
+import { seedIncident, signIn } from './perf/harness'
+import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, SHOT, startClock, TABLET, type Surface } from './visual/harness'
 
 // Screenshot regression tests — a handful of frozen states, compared pixel by pixel against the
 // baselines in e2e/visual/baseline/. They catch what no assertion names: a merged visual pass that
@@ -16,13 +19,22 @@ test.describe.configure({ retries: 0 })
 
 /** `surface`: where the app opens – a surface of the seeded Einsatz, or 'karte' for «Karte & Objekte»,
  *  the home outside an Einsatz (no Einsatz is seeded then). */
-interface State { name: string; device: typeof TABLET | typeof PHONE; surface: Surface | 'karte'; theme?: 'day' | 'night'; then?: (page: Page) => Promise<void> }
+interface State { name: string; device: typeof TABLET | typeof PHONE; surface: Surface | 'karte'; theme?: 'day' | 'night'; then?: (page: Page) => Promise<void>
+  /** more device prefs for the Karte (lib/prefs) – the Einsatz states open with the defaults */
+  prefs?: Partial<Prefs> }
 
 const rapportOpen = async (page: Page) => { await page.locator('.report-preflight-body').waitFor() }
 /** the Trupps board's «Trupp anmelden» sheet – the one bottom sheet a phone opens most */
 const truppAnmelden = async (page: Page) => {
   await page.getByRole('button', { name: 'Trupp anmelden', exact: true }).click()
   await page.getByRole('dialog', { name: 'Trupp anmelden' }).waitFor()
+}
+
+/** Ten minutes past SHOT: the fat incident's Trupps inside are überfällig (5 min + 60 s Nachfrist),
+ *  so the Atemschutz alarm row stands. The wall clock only moves forward, as it does in the field. */
+const overdue = async (page: Page) => {
+  await page.clock.setFixedTime(SHOT + 10 * 60_000)
+  await page.locator('.ml-row.t-alarm.sub2').first().waitFor()
 }
 
 const STATES: State[] = [
@@ -34,8 +46,8 @@ const STATES: State[] = [
   { name: 'trupps-tablet', device: TABLET, surface: 'atemschutz' },
   { name: 'trupps-phone', device: PHONE, surface: 'atemschutz' },
   { name: 'verlauf-phone', device: PHONE, surface: 'map', then: async (page) => {
-    // TopBar's Verlauf toggle — named «6 offen» while Pendenzen are open, so found by its role
-    await page.locator('button.tb-act[aria-pressed]').first().click()
+    // TopBar's Verlauf toggle — named «Verlauf – 6 Pendenzen offen» while Pendenzen are open, so found by its role
+    await page.locator('button.tb-act[aria-expanded]').first().click()
     await page.locator('.journal-drawer').waitFor()
   } },
   { name: 'rapport-tablet', device: TABLET, surface: 'rapport', then: rapportOpen },
@@ -43,18 +55,84 @@ const STATES: State[] = [
   // changes none of the states above (UI sweep 09.11.2026)
   { name: 'trupps-phone-night', device: PHONE, surface: 'atemschutz', theme: 'night' },
   { name: 'rapport-phone-night', device: PHONE, surface: 'rapport', theme: 'night', then: rapportOpen },
+  // the Beteiligte rows under the fold: Kontaktperson and Verursacher (25.11.2026), each with its
+  // Telefon and «Entfällt» – the two states above stop at the Kurzbericht
+  { name: 'rapport-beteiligte-phone', device: PHONE, surface: 'rapport', then: async (page) => {
+    await rapportOpen(page)
+    await page.locator('[data-sync="verursacher"]').scrollIntoViewIfNeeded()
+  } },
+  // the Einsatz menu while the link is gone and nothing waits to be sent: «Offline» in the head
+  // and the card (sweep 03.12.2026), never «✓ Synchronisiert». Settled first, so no save is in
+  // flight. Every /api request fails, the harness's canned answers too (perf/harness ·
+  // isolateFromOutside): any answer counts as reach (lib/connectivity).
+  { name: 'einsatz-menu-offline-phone', device: PHONE, surface: 'atemschutz', then: async (page) => {
+    await settled(page)
+    await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
+    await page.context().setOffline(true)
+    await page.locator('.ip-switch-btn .ip-sync-word').waitFor()
+    await page.locator('.ip-switch-btn').click()
+    await page.locator('.ip-card-pill.ip-status-offline').waitFor()
+  } },
   { name: 'trupp-anmelden-phone', device: PHONE, surface: 'atemschutz', then: truppAnmelden },
   { name: 'trupp-anmelden-phone-night', device: PHONE, surface: 'atemschutz', theme: 'night', then: truppAnmelden },
   { name: 'symbol-editor-tablet', device: TABLET, surface: 'map', then: async (page) => {
     await mapDrawn(page)
     // the first symbol the fat incident places; a tap on it opens its editor
     await page.locator('.maplibregl-marker > .marker:not(.marker-note):not(.marker-shape)').first().click()
-    await page.locator('.ctx-done:visible').first().waitFor()
+    await page.locator('.ctx-caprow:visible').first().waitFor()
     await mapDrawn(page)
   } },
   // «Karte & Objekte» – where every launch without an Einsatz lands
   { name: 'karte-home-tablet', device: TABLET, surface: 'karte', then: mapDrawn },
   { name: 'karte-home-phone', device: PHONE, surface: 'karte', then: mapDrawn },
+  // «Beschriftung» off: every bar and floating square a glyph only (owner, 01.12.2026: «Punkt
+  // setzen» and «Ansichten» kept their words)
+  // the Atemschutz alarm during a replay of the RUNNING Einsatz: its row stays, marked «Jetzt»
+  // (full sweep 03.12.2026)
+  { name: 'alarm-replay-phone', device: PHONE, surface: 'map', then: async (page) => {
+    await overdue(page)
+    // the «Überfällig» line in the Verlauf is delivered first: a replay holds the outbox (the
+    // head would stay «pending»), and the shot is of the replay, not of that wait
+    await settled(page)
+    await page.locator('button.tb-act[aria-expanded]').first().click()
+    await page.getByRole('button', { name: 'Wiedergabe starten' }).click()
+    await page.locator('.ml-row.t-alarm.sub2', { hasText: 'Jetzt' }).waitFor()
+    // the scrubber's range and clocks come from the server's own event times (real ones, not
+    // SHOT): blanked, so the shot is the same every run – the banner and the caption stay
+    await page.addStyleTag({ content: '[role="region"][aria-label="Verlauf-Wiedergabe"] > :nth-child(2) { visibility: hidden; }' })
+    await mapDrawn(page)
+  } },
+  // …and on a phone held sideways: the compact row, «Zum Trupp» on the title's line
+  { name: 'alarm-karte-phone-landscape', device: PHONE, surface: 'map', then: async (page) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    await overdue(page)
+    await mapDrawn(page)
+  } },
+  { name: 'karte-home-phone-bare', device: PHONE, surface: 'karte', prefs: { railLabels: 'off', railLabelsChosen: true }, then: mapDrawn },
+  // the PDF ▾ menu open: its last row «Karte herunterladen (GeoJSON)» (full sweep 03.12.2026)
+  { name: 'rapport-pdf-menu-tablet', device: TABLET, surface: 'rapport', then: async (page) => {
+    await rapportOpen(page)
+    await page.getByRole('button', { name: 'Weitere Druckoptionen' }).click()
+    // the menu scrolls inside itself: the new row is its last
+    await page.getByRole('menuitem', { name: 'Karte herunterladen (GeoJSON)' }).scrollIntoViewIfNeeded()
+  } },
+  // «Karte & Objekte» opened in front of the running Einsatz: «Kein Sicherungstrupp bereit» stands
+  // over it like the alarm (sweep follow-up 05.12.2026). No station objects, no registers – the
+  // outside world stays out of the shot, as in openKarte.
+  { name: 'safety-cover-phone', device: PHONE, surface: 'map', then: async (page) => {
+    const context = page.context()
+    await context.route('**/api/reference/objects', (route) => route.fulfill({ json: { generatedAt: new Date(SHOT).toISOString(), objects: [] } }))
+    for (const set of ['houses', 'underground']) await context.route(`**/api/reference/${set}*`, (route) => route.fulfill({ json: { enabled: false } }))
+    await mapDrawn(page)
+    await page.locator('.ip-switch-btn').click()
+    await page.getByRole('button', { name: /Einsatz verlassen/ }).click()
+    // the home asks this unnamed device for its name once (lib/deviceName) – answered «Später»
+    const naming = page.getByRole('dialog', { name: 'Name dieses Geräts' })
+    await naming.getByRole('button', { name: 'Später' }).click()
+    await naming.waitFor({ state: 'detached' })
+    await page.locator('.ml-row', { hasText: 'Kein Sicherungstrupp bereit' }).waitFor()
+    await mapDrawn(page)
+  } },
 ]
 
 for (const state of STATES) {
@@ -63,7 +141,7 @@ for (const state of STATES) {
     const page = await context.newPage()
     const seeded = state.surface === 'karte' ? null : await openIncident(page, baseURL!, { surface: state.surface, theme: state.theme })
     try {
-      if (state.surface === 'karte') await openKarte(page, state.theme)
+      if (state.surface === 'karte') await openKarte(page, state.theme, state.prefs)
       await state.then?.(page)
       await settled(page)
       await expect(page).toHaveScreenshot(`${state.name}.png`)
@@ -74,14 +152,115 @@ for (const state of STATES) {
   })
 }
 
-test('kiosk-tablet', async ({ browser, baseURL }) => {
-  const context = await frozenContext(browser, baseURL!, TABLET)
+/** The signed-out login. `roster` replaces the stack's own: `login-phone` serves a long one-word
+ *  account name with a soft hyphen that wraps at the compound («Führungs-/unterstützung») instead of «…unterstützu…», and a role account named
+ *  after its role, whose tile drops the tag that would repeat it (sweep 03.12.2026). */
+const LOGINS: { name: string; device: typeof TABLET | typeof PHONE; roster?: RosterEntry[] }[] = [
+  { name: 'kiosk-tablet', device: TABLET },
+  { name: 'login-phone', device: PHONE, roster: [
+    { id: 'v1', display_name: 'Führungs\u00ADunterstützung', color: '#2f6fb5', role: 'editor' },
+    { id: 'v2', display_name: 'Einsatzleiter', color: '#c4161c', role: 'el' },
+    { id: 'v3', display_name: 'Keller Anna', color: null, role: 'viewer' },
+  ] },
+]
+
+for (const login of LOGINS) {
+  test(login.name, async ({ browser, baseURL }) => {
+    const context = await frozenContext(browser, baseURL!, login.device)
+    const page = await context.newPage()
+    const roster = login.roster
+    if (roster) await page.route('**/api/auth/roster', (route) => route.fulfill({ json: roster }))
+    await startClock(page)
+    await page.goto('/')
+    await page.locator('.roster-tile').first().waitFor()
+    await settled(page)
+    await expect(page).toHaveScreenshot(`${login.name}.png`)
+    await closeFrozen(context)
+  })
+}
+
+/** The Atemschutz-Link Tafel on a phone while the link is gone and nothing waits to be sent: its
+ *  own sync line says «Offline · 19:05», never «✓ 19:05» (sweep 03.12.2026, the Einsatz card's
+ *  rule). The station mints the link; a fresh context opens it as the person it was handed to.
+ *  Synced first, so no save is in flight; then every /api request fails, as in
+ *  `einsatz-menu-offline-phone`. */
+test('trupps-link-offline-phone', async ({ browser, baseURL }) => {
+  if (!baseURL) throw new Error('the visual project sets baseURL')
+  const station = await apiRequest.newContext({ baseURL })
+  await signIn(station)
+  const seeded = await seedIncident(station, 'Brand Mehrfamilienhaus Hauptstrasse', SHOT)
+  const minted = await station.post(`/api/incidents/${seeded.id}/atemschutz-link`)
+  if (!minted.ok()) throw new Error(`mint the Atemschutz-Link: HTTP ${minted.status()}`)
+  const { token } = await minted.json() as { token: string }
+  await station.dispose()
+  const context = await frozenContext(browser, baseURL, PHONE)
   const page = await context.newPage()
-  await startClock(page)
-  await page.goto('/')
-  await page.locator('.roster-tile').first().waitFor()
-  await settled(page)
-  await expect(page).toHaveScreenshot('kiosk-tablet.png')
-  await closeFrozen(context)
+  try {
+    await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])
+    await startClock(page)
+    await page.goto(`/l/${token}`)
+    await page.locator('.az-syncline .az-sync-quiet').waitFor({ timeout: 60_000 })
+    await settled(page)
+    await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
+    await context.setOffline(true)
+    // the network's «Offline», not a failed save's «… auf diesem Gerät gespeichert»
+    await expect(page.locator('.az-syncline .ip-offline-chip')).toHaveAttribute('title', 'Offline · Synchronisiert um 19:05')
+    await settled(page)
+    await expect(page).toHaveScreenshot('trupps-link-offline-phone.png')
+  } finally {
+    await closeFrozen(context)
+    await retireIncident(baseURL, seeded.id)
+  }
 })
 
+/** A picture for «Foto aus der Mediathek», drawn in the page: the same bytes every run (an
+ *  escape plan's walls, doors and green arrows on white). */
+async function escapePlanJpeg(page: Page): Promise<Buffer> {
+  return Buffer.from(await page.evaluate(async () => {
+    const c = document.createElement('canvas')
+    c.width = 1200; c.height = 900
+    const g = c.getContext('2d')
+    if (!g) throw new Error('no 2d canvas')
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1200, 900)
+    g.strokeStyle = '#222222'; g.lineWidth = 14
+    g.strokeRect(80, 80, 1040, 740); g.strokeRect(80, 80, 480, 360); g.strokeRect(640, 80, 480, 360)
+    g.fillStyle = '#1f9d55'
+    for (const [x, y] of [[300, 600], [860, 600]]) { g.beginPath(); g.moveTo(x, y - 40); g.lineTo(x + 90, y); g.lineTo(x, y + 40); g.fill() }
+    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.85))
+    if (!blob) throw new Error('no JPEG')
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  }))
+}
+
+/** A Tafel photo page (sweep 03.12.2026, finding 16): the fat incident's Tafel, «+ Seite › Foto
+ *  aus der Mediathek», the server's rendition under the board and the strip on «Foto». The Tafel
+ *  is opened through the device's prefs (lib/prefs · activePlanId), as a reload would land on it. */
+for (const [name, device] of [['tafel-foto-tablet', TABLET], ['tafel-foto-phone', PHONE]] as const) {
+  test(name, async ({ browser, baseURL }) => {
+    if (!baseURL) throw new Error('the visual project sets baseURL')
+    const context = await frozenContext(browser, baseURL, device)
+    const page = await context.newPage()
+    const seeded = await openIncident(page, baseURL, { surface: 'plans' })
+    try {
+      const raw = (await context.cookies(baseURL)).find((c) => c.name === 'kp-front-prefs')?.value
+      const prefs: Record<string, unknown> = raw ? JSON.parse(decodeURIComponent(raw)) : {}
+      await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ ...prefs, activePlanId: 'tafel' })) }])
+      await page.reload()
+      await page.getByTestId('tafel-strip').waitFor()
+      await page.getByRole('button', { name: 'Seite hinzufügen' }).click()
+      const chooser = page.waitForEvent('filechooser')
+      await page.getByRole('menuitem', { name: 'Foto aus der Mediathek' }).click()
+      await (await chooser).setFiles({ name: 'fluchtplan.jpg', mimeType: 'image/jpeg', buffer: await escapePlanJpeg(page) })
+      // the page shows «wird hochgeladen» until the upload lands, then the rendition
+      await page.waitForFunction(() => {
+        const img = document.querySelector<HTMLImageElement>('.whiteboard img[src$="/page"]')
+        return !!img && img.complete && img.naturalWidth > 0
+      }, undefined, { timeout: 60_000 })
+      await settled(page)
+      await expect(page).toHaveScreenshot(`${name}.png`)
+    } finally {
+      await closeFrozen(context)
+      await retireIncident(baseURL, seeded.id)
+    }
+  })
+}

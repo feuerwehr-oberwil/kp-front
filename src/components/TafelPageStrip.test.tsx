@@ -5,6 +5,8 @@ import { TafelPageStrip } from './TafelPageStrip'
 import { formAnno, newFormPage, pageTitles, type FormAnno } from '../lib/boardForm'
 import { BUNDLED_TEMPLATES } from '../lib/boardTemplates'
 import { SKIZZE } from '../lib/tafelPages'
+import { newPhotoPage } from '../lib/tafelPhoto'
+import type { BoardTemplate } from '../lib/boardTemplate'
 
 afterEach(cleanup)
 
@@ -30,5 +32,13 @@ describe('the page strip', () => {
     expect(items.find((i) => i.textContent?.startsWith('Erste Führung'))!.textContent).toMatch(/schon da/)
     await act(async () => { fireEvent.click(konzept) })
     expect(onAdd).toHaveBeenCalledWith(FKS, expect.objectContaining({ id: 'konzept', repeatable: true }))
+  })
+
+  it('a photo page is no template page: a station page with its very ids is still on offer', async () => {
+    const station: BoardTemplate = { ...FKS, id: 'kp-foto', pages: [{ ...FKS.pages[0], id: 'foto', title: 'Fotodoku', repeatable: false }] }
+    const photo = [formAnno(newPhotoPage({ row: 'j1' }, '2026-12-05T09:00:00Z'))]
+    render(<TafelPageStrip pages={photo} titles={pageTitles(photo)} current={SKIZZE} templates={[station]} readOnly={false} onPick={() => {}} onAdd={() => {}} />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Seite hinzufügen' })) })
+    expect(screen.getAllByRole('menuitem').find((i) => i.textContent?.startsWith('Fotodoku'))?.textContent).not.toMatch(/schon da/)
   })
 })

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ReportPreflight } from './ReportPreflight'
 import { Overlays } from '../lib/ui'
 import { appConfig } from '../config/appConfig'
 import type { IncidentMeta } from '../lib/incidents'
 import { downloadDirectReportPdf, signedPartOf } from '../lib/reportPdfDirect'
 import { sha256Hex, type ReportSignature } from '../lib/reportSignature'
+import { fetchPrintStatus } from '../lib/printRelay'
 import type { Person, Trupp } from '../types'
 
 // The «Angaben fehlen noch» ask in front of the Rapport-PDF (14.09.): it used to list the open
@@ -48,12 +49,6 @@ const incident: IncidentMeta = {
 
 const scrollTo = vi.fn()
 beforeEach(() => {
-  // useIsPhone → matchMedia, which jsdom does not implement; pinned to «not a phone»
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
   scrollTo.mockReset()
   vi.mocked(downloadDirectReportPdf).mockClear()
   // jsdom has no scrollTo on elements, and the jump measures a frame after switching tabs —
@@ -104,6 +99,46 @@ describe('ReportPreflight · the PDF with missing Mindestangaben', () => {
   })
 
 
+})
+
+// round 18.11.2026 #3: a folded «Drucken» stacks like «PDF» beside it. The head's fold (13-incident ·
+// «fold») turns a tile's DIRECT children into a column, so the glyph + relay dot are one child and
+// the words are their siblings – inside the glyph's span «Drucken» stayed beside the printer.
+describe('ReportPreflight · the print tile', () => {
+  it('keeps the printer and its dot together, the words beside them as the tile\'s own children', async () => {
+    vi.mocked(fetchPrintStatus).mockResolvedValueOnce({ available: true, online: true })
+    render(
+      <ReportPreflight
+        incident={incident} reportMeta={{}} events={[]}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1}
+        onSaveMeta={() => {}}
+      />,
+    )
+    // the relay's status is asked a frame after the mount (useReportOutput · afterPaint): the frame
+    // runs at once here (requestAnimationFrame above), the task after it is settled inside act()
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    const tile = document.querySelector<HTMLElement>('.rp-head-actions .print-send')!
+    const glyphs = tile.querySelector(':scope > .print-send-main')!
+    expect(glyphs.querySelector('.print-relay-dot')).not.toBeNull()
+    expect(glyphs.querySelector('.fold-long, .fold-short')).toBeNull()
+    expect(tile.querySelector(':scope > .fold-long')?.textContent).toBe(appConfig.copy.printRelay.send)
+    expect(tile.querySelector(':scope > .fold-short')?.textContent).toBe(appConfig.copy.printRelay.sendShort)
+  })
+})
+
+// ENT.9 (17.11.2026): the PDF printed «ÜBUNG» while the screen the EL signed on said nothing
+describe('ReportPreflight · an Übung', () => {
+  it('wears the Übung tag in its head, and a real Einsatz does not', async () => {
+    const props = { reportMeta: {}, events: [], annotatedPlanCount: 0, truppCount: 0, attendanceCount: 1, mittelCount: 1, onSaveMeta: () => {} }
+    render(<ReportPreflight incident={{ ...incident, is_exercise: true }} {...props} />)
+    await act(async () => {})
+    expect(document.querySelector('.rp-head h2 .ip-badge-exercise')?.textContent).toBe(appConfig.copy.exerciseBadge)
+    expect(screen.getByRole('heading', { level: 2 }).getAttribute('aria-label')).toContain(appConfig.copy.exerciseBadge)
+    cleanup()
+    render(<ReportPreflight incident={incident} {...props} />)
+    await act(async () => {})
+    expect(document.querySelector('.rp-head .ip-badge-exercise')).toBeNull()
+  })
 })
 
 // owner, 31.10.2026: the pencil went – the card is the pointer's target, its heading the keyboard's
@@ -240,22 +275,21 @@ describe('ReportPreflight · a signature after an edit', () => {
   const signed = (scope: string): ReportSignature => ({
     id: 'g1', role: 'el', name: 'Amrein Patrick', at, scope, strokes: { w: 100, h: 40, d: [[1, 1, 50, 30]] },
   })
-  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 300)) })
   const S = appConfig.copy.signature
 
   it('goes «ungültig» on a renamed person and leaves the printed line empty', async () => {
     const view = render(sheet('Amrein Patrick', [signed('0'.repeat(64))]))
-    await settle()
+    // the part is hashed (WebCrypto, a later task): a scope of zeros is then «ungültig»
+    await waitFor(() => expect(screen.getAllByText(S.invalid).length).toBeGreaterThan(0))
     // sign the content exactly as it stands
     const results = vi.mocked(signedPartOf).mock.results
     const part = results[results.length - 1].value as string
     view.rerender(sheet('Amrein Patrick', [signed(await sha256Hex(part))]))
-    await settle()
+    // the same part, its hash already known: valid in this render
     expect(screen.queryByText(S.invalid)).toBeNull()
 
     view.rerender(sheet('Amrein Peter', [signed(await sha256Hex(part))]))
-    await settle()
-    expect(screen.getAllByText(S.invalid).length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.getAllByText(S.invalid).length).toBeGreaterThan(0))
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
     // the Mindestangaben ask: make it anyway
@@ -263,5 +297,74 @@ describe('ReportPreflight · a signature after an edit', () => {
     await act(async () => { fireEvent.click(within(ask).getByRole('button', { name: P.pdfFull })) })
     const calls = vi.mocked(downloadDirectReportPdf).mock.calls
     expect(calls[calls.length - 1][0].signatures).toEqual([])
+  })
+})
+
+// Opening the Rapport is read-only (owner, UX journeys sign-off, 25.11.2026): the Kroki's
+// Einsatzleiter is shown, not stored, and the roster person it names is not filed onto the
+// Anwesenheit. Until then the first look wrote both, and the Verlauf said «Rapportangaben: …».
+describe('ReportPreflight · opening the Rapport', () => {
+  it('writes nothing – the Kroki-named Einsatzleiter only shows', async () => {
+    const writes = { onSaveMeta: vi.fn(), onRolePicked: vi.fn(), onAddGuest: vi.fn(), onSign: vi.fn(), onResolveConflict: vi.fn() }
+    const el = { id: 'el', kind: 'symbol', layer: 'taktisch', coord: [7, 47], symbol: appConfig.symbols.einsatzleiterSymbols[0], fields: { Name: 'Hofer Simon' } }
+    const hofer = { id: 'p-hofer', displayName: 'Hofer Simon' } as Person
+    render(
+      <ReportPreflight
+        incident={incident} reportMeta={{}} events={[]} scene={{ entities: [el], drawings: [] } as never} mapContentCount={0}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1}
+        personnel={[hofer]} attendance={{}}
+        {...writes}
+      />,
+    )
+    await act(async () => {})
+    expect(document.querySelector('[data-step="einsatzleiter"]')?.textContent).toContain('Hofer Simon')
+    for (const spy of Object.values(writes)) expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+// Sweep 03.12.2026 block 31: the PDF ▾ menu's «Karte herunterladen (GeoJSON)» saves the Karte
+// this device shows as a .geojson file (lib/lageGeojson) – no server involved
+describe('ReportPreflight · the Karte as GeoJSON', () => {
+  it('downloads the Lage as a FeatureCollection named after the Einsatz', async () => {
+    const blobs: Blob[] = []
+    const mint = vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { if (b instanceof Blob) blobs.push(b); return 'blob:geojson' })
+    const saved: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download) })
+    const fire = { id: 'f1', kind: 'symbol' as const, layer: 'taktisch', coord: [7.55, 47.51] as [number, number], symbol: 'VKF Feuer' }
+    render(
+      <ReportPreflight
+        incident={{ ...incident, id: 'geojson-1' }} reportMeta={{}} events={[]} mapContentCount={1}
+        scene={{ entities: [fire], drawings: [], layers: [], byName: {}, center: [7.55, 47.51], view: { center: [7.55, 47.51], zoom: 17 } }}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={0} mittelCount={0} onSaveMeta={() => {}}
+      />,
+    )
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: P.geojsonExport })) })
+    click.mockRestore()
+    mint.mockRestore()
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatch(/^Karte_.*Brand_klein\.geojson$/)
+    expect(blobs[0].type).toBe('application/geo+json')
+    const fc = JSON.parse(await blobs[0].text())
+    expect(fc.type).toBe('FeatureCollection')
+    expect(fc.features).toMatchObject([{ id: 'f1', geometry: { type: 'Point', coordinates: [7.55, 47.51] } }])
+    expect(fc.metadata.einsatzId).toBe('geojson-1')
+  })
+
+  it('stays off during a Wiedergabe – the scene is the past, not this device\'s Stand', async () => {
+    const mint = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:geojson')
+    render(
+      <ReportPreflight
+        incident={{ ...incident, id: 'geojson-2' }} reportMeta={{}} events={[]} mapContentCount={0}
+        scene={{ entities: [], drawings: [], layers: [], byName: {}, center: [7.55, 47.51], view: { center: [7.55, 47.51], zoom: 17 }, replay: true }}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={0} mittelCount={0} onSaveMeta={() => {}}
+      />,
+    )
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: P.geojsonExport })) })
+    expect(mint).not.toHaveBeenCalled()
+    mint.mockRestore()
   })
 })

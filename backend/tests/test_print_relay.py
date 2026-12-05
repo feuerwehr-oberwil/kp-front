@@ -185,6 +185,41 @@ async def test_prewarm_ok_when_available_noop_without_relay(client, editor, monk
     assert r.status_code == 200 and r.json() == {"ok": False}
 
 
+async def test_prewarm_warms_from_a_kroki_only_body(client, editor, monkeypatch):
+    """The Rapport-open warm-up sends the Kroki and its options only (reportPdfDirect ·
+    krokiWarmupOf): no Journal, no Pendenzen, no Beilagen. That body must still validate and
+    reach the tile warmer with its crop and orientation."""
+    from app.report import kroki_view
+
+    seen = []
+    monkeypatch.setattr(kroki_view, "warm_report_tiles", seen.append)
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    kroki = {
+        "entities": [],
+        "drawings": [],
+        "center": [7.5, 47.5],
+        "zoom": 16,
+        "tiles": "https://t.example/{z}/{x}/{y}.png",
+    }
+    body = {
+        "incident": {"title": "Brand Hauptstrasse 4", "id": inc},
+        "generatedAt": "30.06.2026 03:00",
+        "options": {"kroki": True, "krokiLandscape": True, "journal": False, "pendenzen": False},
+        "kroki": kroki,
+        "journal": [],
+        "pendenzen": [],
+        "planPages": [],
+        "boardPages": [],
+    }
+    monkeypatch.setattr(settings, "print_agent_secret", AGENT_SECRET)
+    r = await client.post(f"/api/incidents/{inc}/report/print/prewarm", data={"payload": json.dumps(body)})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert len(seen) == 1
+    assert seen[0].options.krokiLandscape is True
+    assert seen[0].kroki.center == [7.5, 47.5] and seen[0].kroki.zoom == 16
+
+
 async def test_color_only_with_rendered_kroki():
     """Colour print iff the Kroki actually renders: payload has kroki data AND the option on."""
     from app.api.print_relay import payload_wants_color

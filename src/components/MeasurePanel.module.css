@@ -1,7 +1,7 @@
 /* results panel — bottom-centre, above the tool rail */
 .measure-panel { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: var(--z-chrome); width: 320px;
   display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--glass);
-  backdrop-filter: blur(14px) saturate(1.4); border: 1px solid var(--glass-line); border-radius: var(--r-surface);
+  backdrop-filter: var(--float-blur); border: 1px solid var(--glass-line); border-radius: var(--r-surface);
   box-shadow: var(--e4); }
 /* No entry animation — same story as .pop in MapViewsMenu.module.css: the `animation: panelIn`
    here never fired, and the panel is the answer to a question the operator just asked. */
@@ -36,13 +36,14 @@
 .mp-k { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-micro); font-weight: var(--fw-medium); color: var(--ink-dim); }
 .mp-k :global(.i) { width: 12px; height: 12px; }
 .mp-v { white-space: nowrap; font-family: var(--mono); font-size: var(--fs-3); font-weight: var(--fw-bold); color: var(--ink); letter-spacing: -.3px; }
-.mp-v.up { color: var(--green); }
+.mp-v.up { color: var(--green-strong); }
 .mp-v.down { color: var(--red-strong); }
-.mp-prof-title { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.mp-prof-title { composes: eyebrow from global; }
 .mp-prof-msg { font-size: var(--fs-1); color: var(--ink-faint); padding: 8px 0; text-align: center; }
 .mp-chart-wrap { width: 100%; }
-/* touch-action: a finger scrubs the read-out instead of scrolling the panel */
-.mp-chart-plot { position: relative; touch-action: none; cursor: crosshair; }
+/* touch-action: a finger scrubs the read-out instead of scrolling the panel; the container is
+   what the read-out tag measures its slide against (.mp-readout) */
+.mp-chart-plot { position: relative; touch-action: none; cursor: crosshair; container-type: inline-size; }
 .mp-chart { width: 100%; height: 84px; display: block; }
 /* the tapped nodes on their own profile (lib/profile · profileNodes): a faint guide through the
    plot, a node dot in the map's own vocabulary – white fill, --blue ring; the two ends solid –
@@ -60,11 +61,16 @@
 /* the read-out (ProfileChart, and the Wassertransport's chart – WaterRelay · RelayChart): where the
    pointer reads the profile, a guide and a dot in the curve's ink, the numbers in a tag at the
    plot's top edge – inside it, so it never covers the panel's readout row above. The dot is HTML
-   in per cent, like the node dots (the profile's SVG is stretched). */
+   in per cent, like the node dots (the profile's SVG is stretched).
+   ⚠️ The tag is centred on the spot (`--at`, the spot as a fraction of the plot) and slides by its
+   OWN width to stay inside the plot (round 18.11.2026 #3, owner's iPhone: a clamp at 20–80 % of the
+   plot let a 175px tag run 20px past a phone's chart, and the panel then scrolled sideways). The
+   plot is a size container (`cqw`); its parent stops being one only by hand. */
 .mp-chart-cursor { stroke: var(--ink-45); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .mp-chart-dot { position: absolute; width: 9px; height: 9px; translate: -50% -50%; border-radius: 50%; box-sizing: border-box;
   background: var(--ink); border: 1.5px solid var(--surface); pointer-events: none; }
-.mp-readout { position: absolute; top: 0; transform: translateX(-50%); z-index: 1; display: flex; gap: var(--sp-2);
+.mp-readout { position: absolute; top: 0; left: 0; z-index: 1;
+  translate: clamp(0px, calc(var(--at, .5) * 100cqw - 50%), calc(100cqw - 100%)) 0; display: flex; gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-2); border-radius: var(--r-ctl); background: var(--surface); box-shadow: var(--e2); pointer-events: none;
   white-space: nowrap; font: var(--fw-medium) var(--fs-micro) var(--mono); color: var(--ink-dim); }
 .mp-readout b { color: var(--ink); }
@@ -83,7 +89,8 @@
 .mp-wide { width: 360px; }
 .mp-wider { width: min(880px, calc(100vw - 32px)); }
 .mp-tall { max-height: min(78dvh, calc(100dvh - 160px)); overflow-y: auto; overscroll-behavior: contain; }
-.mp-v.pump { color: color-mix(in srgb, var(--red) 55%, var(--amber)); }
+/* the pump count in the strong tiers' mix: 6.3:1 by day (the plain hues' mix was 3.5) */
+.mp-v.pump { color: color-mix(in srgb, var(--red-strong) 55%, var(--amber-strong)); }
 /* Plan-only: start/redo scale calibration straight from the panel */
 .mp-cal-btn { align-self: stretch; }
 /* …and its counterpart on a sheet whose metres come from the Kartenverknüpfung: the same slot,
@@ -101,12 +108,48 @@
 @media (--phone) {
   /* 8px from the edges, like the bars and the floating row around it (ui-conventions · ONE
      floating row); it stood 10px in, 2px narrower than the dock and bars it stacks on */
-  .measure-panel { position: fixed; left: max(var(--float-gap), env(safe-area-inset-left)); right: max(var(--float-gap), env(safe-area-inset-right));
-    width: auto; transform: none;
-    bottom: calc(var(--rail-h) + 18px + env(safe-area-inset-bottom)); }
+  /* ⚠️ The foot is `--mp-bottom`, never `bottom` itself: the cap below reads it (and so does the
+     Karte, one bar lower – Karte.module · .measurePanel). */
+  .measure-panel { --mp-bottom: calc(var(--rail-h) + 18px + env(safe-area-inset-bottom));
+    position: fixed; left: max(var(--float-gap), env(safe-area-inset-left)); right: max(var(--float-gap), env(safe-area-inset-right));
+    width: auto; transform: none; bottom: var(--mp-bottom);
+    /* FOLDED it is the bars' height (round 16.11.2026 #8, owner: «match the other toolbars when
+       collapsed»): the 44px readout row + 7px a side + the 1px edge = --rail-h, the tool bar's and
+       the dock's 60px under it. It stood 78px, 16px of padding round a row of 44. */
+    padding-block: calc((var(--rail-h) - var(--tap)) / 2 - 1px);
+    /* …and the bars' corner: a bar of controls wears its controls' --r-sm plus the gap round them
+       (01-tokens · --r-bar), and the adopt ✎ sits 8px inside, like a tile in the bar under it. Measured
+       against the bars (round 16.11.2026): the inline 16px already puts «Distanz» on the dock's word
+       column (x 25), so only the corner moved – the panel's 12px was tighter than the 19px of the
+       bars it stacks on. */
+    border-radius: var(--r-bar);
+    /* …and OPEN (Höhenprofil, Wassertransport) it ends one --float-gap under the top bar
+       (`--under-bar`, where every phone piece hung under the bar starts) and scrolls inside
+       itself – it grew up behind the Einsatz header (owner's screenshot, ~83 m Strecke) */
+    max-height: calc(100dvh - var(--mp-bottom) - var(--under-bar));
+    overflow-y: auto; overscroll-behavior: contain;
+    /* …and never sideways (round 18.11.2026 #3): the panel is one column as wide as the screen
+       allows, so anything wider is a bug to fix where it grows – but the owner's iPhone scrolled
+       the whole Wassertransport 80px left and cut its labels, so the guard stays */
+    overflow-x: hidden;
+    /* …which is the wind chip's row (15-mobile · .phone-wx, --z-map-util): reaching it, the panel
+       lies OVER the chip, as the Gebäude card does (--z-map-card) – the chip lay on the
+       Wassertransport's ✕ */
+    z-index: var(--z-map-card); }
+  /* …and while a Meldeleiste stands it ends one --float-gap under the STRIP (15-mobile ·
+     --under-alert, owner 26.11.2026): open, it grew up under the alert, its readout and ✎ hidden */
+  :global(:root:has(.ml)) .measure-panel { max-height: calc(100dvh - var(--mp-bottom) - var(--under-alert)); }
+  /* in a scrolling column a child keeps its height (the chart, the relay card) – the panel scrolls */
+  .measure-panel > * { flex-shrink: 0; }
+  /* the hint alone («Mind. 2 Punkte») and the Plan's source note are that one row too.
+     ⚠️ A floor on the ROW, never `justify-content: center` on the panel: a centred column that
+     overflows spills its head above the scroll origin, out of reach (the readout row vanished
+     under an open Wassertransport). */
+  .mp-hint, .mp-cal-note { min-height: var(--tap); }
+  .mp-hint { display: grid; align-content: center; }
   /* the Messen tool carries a tool-option dock (its own horizontal bar), so the results panel
      clears THREE bars: nav + tool bar + dock — one --float-gap above the dock, where the armed
      tool's pill would stand (15-mobile · the bottom stack; no pill while Messen is armed) */
   :global(.phone-tools) .measure-panel {
-    bottom: calc(var(--dock-bottom) + var(--rail-h) + var(--float-gap)); }
+    --mp-bottom: calc(var(--dock-bottom) + var(--rail-h) + var(--float-gap)); }
 }

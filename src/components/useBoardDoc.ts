@@ -138,15 +138,20 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
    * the first sample after it lays a fresh step (its snapshot is the merged sheet).
    */
   const set = (next: BoardAnno[]) => {
-    const open = openStep.current
-    if (open) {
-      // ⚠️ only a step this hook has SEEN on the stack counts as gone when it is missing: the
-      // stack arrives a render after `pushPast`, and the samples in between must fold, not heal
-      const standing = h.past.some((s) => s.id === open) || h.future.some((s) => s.id === open)
-      if (standing) seenStep.current = open
-      else if (seenStep.current === open) pushPast()
-    }
+    track()
     onChange(next)
+  }
+  /** A gesture's sample that is only shown, not written (Whiteboard · showDrag), keeps the step
+   *  bookkeeping `set` keeps: the release is then that gesture's one write, and a step a merge
+   *  took away during it is laid again – by the sample after it, exactly as a written one would. */
+  const track = () => {
+    const open = openStep.current
+    if (!open) return
+    // ⚠️ only a step this hook has SEEN on the stack counts as gone when it is missing: the
+    // stack arrives a render after `pushPast`, and the samples in between must fold, not heal
+    const standing = h.past.some((s) => s.id === open) || h.future.some((s) => s.id === open)
+    if (standing) seenStep.current = open
+    else if (seenStep.current === open) pushPast()
   }
   const commit = (next: BoardAnno[]) => { pushPast(); onChange(next); onStepEnd?.() }   // checkpoint + write
   // plan mutations now feed the hash-chained audit trail too (board.* ops) — previously
@@ -166,7 +171,9 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
     setHist((m) => { const cc = m[activeId]!; return { ...m, [activeId]: { past: cc.past.slice(0, -1), future: [{ id: prev.id, snap: annos }, ...cc.future] } } })
     // ⚠️ a restore, not a placement: `gesture: false`, or a projection the snapshot still held at
     // an older spot would flip onto this sheet (lib/useObjectStore · setBoard, 24.09.2026)
-    onChange(prev.snap, { gesture: false }); setSelId(null); setEditId(null)
+    // the selection is NOT dropped here: it stays while its object exists (Whiteboard ·
+    // lib/pruneSelection, the Lage's rule); only an open text edit ends
+    onChange(prev.snap, { gesture: false }); setEditId(null)
     onRestore?.(annos, prev.snap)
     // ⚠️ No Verlauf row here since 08.09.2026. This is reached ONLY through the one global
     // timeline now (workspace/usePlanStacks · planStepAt), which writes the row itself — and writes
@@ -179,7 +186,7 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
     const next = c?.future[0]
     if (!next || (expect !== undefined && next.id !== expect)) return false
     setHist((m) => { const cc = m[activeId]!; return { ...m, [activeId]: { past: [...cc.past, { id: next.id, snap: annos }], future: cc.future.slice(1) } } })
-    onChange(next.snap, { gesture: false }); setSelId(null); setEditId(null)
+    onChange(next.snap, { gesture: false }); setEditId(null)
     onRestore?.(annos, next.snap)
     // …and the same for the way forward (see `undo` above).
     return true
@@ -189,5 +196,5 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
   // state; cleared on unmount so a stale plan undo can't fire from another surface.
   useEffect(() => { if (historyRef) historyRef.current = { undo, redo }; return () => { if (historyRef) historyRef.current = null } })
 
-  return { canUndo, canRedo, pushPast, set, commit, add, patch, patchCommit, remove, undo, redo }
+  return { canUndo, canRedo, pushPast, set, track, commit, add, patch, patchCommit, remove, undo, redo }
 }

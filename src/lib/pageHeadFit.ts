@@ -7,13 +7,16 @@
  * right, the title on the tiles' centre line (r23); `--tap` + `--head-pad-y` above and below (60px on a phone, 68
  * above; Surface.module.css · `.head`, tokens · `--head-*`). What does not fit gives up WORDS,
  * MEASURED, never per breakpoint (`lib/pageHeadFit` · `usePageHeadFit`, on the top bar's
- * `climbLadder`): (1) the quiet line's time («Gespeichert um 23:21» → «Gespeichert»), (2) each
- * tile's word, lowest priority first — the glyph stays, the word is already its aria-label/title
- * so the hold-tooltip says it, a count stays with its glyph («⚠ 4»), (3) the one primary tile
- * shortens («+ Trupp anmelden» → «+ Trupp»; it keeps its word and its fill), then a head's own
- * last words (the quiet «✓ Gespeichert» keeps its ✓ — a LOUD sync state never folds; the
- * Rapport's title says the nav's «Rapport»), and only as the LAST resort (≤ 359px, a locale that
- * cannot fit) the tiles take a second row (`data-fit-wrap`). Each head states its ladder where
+ * `climbLadder`): (1) the quiet line's time («Gespeichert um 23:21» → «Gespeichert»), (2) the
+ * tiles fold TOGETHER, ONE rank for the row: each tile's word moves UNDER its glyph at 11/700 (its
+ * short word where it has one), a count stays beside its glyph («⚠ 4») – a folded tile is never a
+ * bare glyph, on any device (owner picks HEADS.9 and 24a, button sweep 17.11.2026; 13-incident ·
+ * «fold»; it was one tile at a time, to a bare glyph on a tablet) – the primary too, to its glyph
+ * over its short word («+» over «Trupp»), told apart by its fill alone (round 18.11.2026 #5), (3) a
+ * head's own last words (the quiet «✓ Gespeichert» keeps its ✓ — a LOUD sync state never folds; the
+ * Rapport's title says the nav's «Rapport»), (4) the rare tiles move into the head's «⋯ Mehr»
+ * (`data-fit-more`), and only as the LAST resort (≤ 359px, a locale that cannot fit) the tiles
+ * take a second row (`data-fit-wrap`). Each head states its ladder where
  * its tiles are drawn — `data-fold="<rank>"` on the part, `.fold-long` / `.fold-short` inside
  * it (`HEAD_FOLD` in AtemschutzView / AnwesenheitView, `RP_FOLD` in ReportPreflight); text that
  * must never be cut wears `data-fit-check`, and every `<h2>` is checked. A new tile takes a rank
@@ -38,32 +41,42 @@ import { climbLadder, useHeadFit } from './useHeadFit'
  * (lib/useHeadFit), on the same `climbLadder`:
  *
  *   1. the quiet line drops its time («Gespeichert um 23:21» → «Gespeichert»),
- *   2. the tiles drop their word one at a time, lowest priority first — the icon stays, the word
- *      is already the tile's aria-label/title, so the hold-tooltip still says it; a count stays
- *      with its icon («⚠ 4»),
- *   3. the one primary tile shortens («+ Trupp anmelden» → «+ Trupp»; it keeps its word and fill),
- *   4. the quiet line keeps its MARK («✓» — the sentence stays its `title`, and a LOUD state never
+ *   2. the tiles fold TOGETHER — one rank for the whole row, never one tile at a time (owner pick
+ *      24a, 17.11.2026): each word stands under its glyph (its short word where it has one), a
+ *      count stays beside its icon («⚠ 4»). The primary folds with them («+» over «Trupp», its
+ *      fill the only difference – round 18.11.2026 #5, owner: «Stack too. Primary difference
+ *      should be color.»; it shortened a rank later, beside its own glyph). The ladder measures
+ *      those narrower tiles like any other fold,
+ *   3. the quiet line keeps its MARK («✓» — the sentence stays its `title`, and a LOUD state never
  *      folds: it is not a quiet line). That is the handed-over phone board's quiet state since
  *      09.09., and what buys the 390px Trupps head its one row while an alarm tile stands,
- *   5. the tiles close up: 6px apart and 8px inside a worded tile (`data-fit-tight` — the top bar's
+ *   4. the tiles close up: 6px apart and 8px inside a worded tile (`data-fit-tight` — the top bar's
  *      «gaps» rung; every tile stays a tap wide), which is what fits a 360px phone,
+ *   5. a head with a «⋯ Mehr» tile moves its rare tiles into it (`data-fit-more`; Sol review, PR
+ *      #702: the 390px Trupps head with ⚠, «Entfernte Trupps», «Teilen», «Ton freigeben» and
+ *      «+ Trupp» wrapped to 164px) – they stay one tap further, never off the screen,
  *   6. only then — ≤ 359px, or a locale that cannot fit — the tiles take a second row (and open up
- *      again: that row has the room).
+ *      again: that row has the room; the rare tiles come back out of «Mehr»).
  *
  * The contract is markup, so every head states its own ladder where its tiles are drawn:
  *   - `data-fold="<rank>"` on each part that can give (the quiet line, a tile). Lower ranks give
- *     first; parts sharing a rank give together. The ranks PRESENT are the steps — a tile that is
- *     not rendered (no alarm, nothing deleted) costs no step. A part that gives twice lists two
- *     ranks (`data-fold="1 8"`: the time first, the word much later).
+ *     first; parts sharing a rank give together — every tile of a head shares ONE rank, the primary too.
+ *     The ranks PRESENT are the steps — a tile that is not rendered (no alarm, nothing deleted)
+ *     costs no step. The quiet line gives twice and lists two ranks (`data-fold="1 3"`: the time
+ *     first, the word much later); a tile never does.
  *   - inside it, `.fold-long` is what shows until the part is folded and `.fold-short` what shows
- *     after; at its second rank the short goes too and the glyph stands alone (13-incident.css ·
- *     «fold»). A tile that goes icon-only has no `.fold-short`.
+ *     after; a folded tile shows its word (the short one, else the long one) UNDER its glyph
+ *     (13-incident.css · «fold»); a count chip that must stay beside its glyph says
+ *     `data-fold-beside`. The glyph is never `.fold-long`: it stays.
+ *   - `data-more` on a tile that may move into the head's «Mehr» (step 5), and `data-more-tile` on
+ *     that «Mehr» tile, a menu that repeats those tiles' actions (13-incident.css · «fold» shows
+ *     one or the other). A head without a `data-more-tile` skips the step.
  *   - `data-fit-check` on text that must not be cut (a sync line, the Rapport's chip label); every
  *     <h2> in the head is checked anyway, except one marked `data-fit-free` (a title that is
  *     SUPPOSED to truncate, like the handed-over phone board's Einsatz name).
  * The head gets `data-folded="<level>"` on each folded part (how many of its ranks have come),
- * `data-fit="<step>"` on itself, `data-fit-tight` at the step before last and `data-fit-wrap` at the
- * last (Surface.module.css · the wrap).
+ * `data-fit="<step>"` on itself, `data-fit-tight` from step 4, `data-fit-more` at step 5 and
+ * `data-fit-wrap` at the last (Surface.module.css · the wrap).
  */
 
 /** The fold ranks present, ascending and distinct: one ladder step each, then the second row. */
@@ -104,14 +117,19 @@ export function pageHeadCrowded(head: HTMLElement): boolean {
 export function fitPageHead(head: HTMLElement, crowded: (head: HTMLElement) => boolean = pageHeadCrowded): number {
   const parts = [...head.querySelectorAll<HTMLElement>('[data-fold]')].map((el) => ({ el, own: partRanks(el.dataset.fold) }))
   const ranks = foldRanks(parts.flatMap((p) => p.own))
-  return climbLadder(ranks.length + 2, (step) => {
+  const tight = ranks.length + 1
+  // the «Mehr» step stands between closing up and the second row, only where a head has the tile
+  const more = head.querySelector('[data-more-tile]') ? tight + 1 : null
+  const wrap = (more ?? tight) + 1
+  return climbLadder(wrap, (step) => {
     for (const { el, own } of parts) {
       const level = foldLevel(ranks, step, own)
       if (level) el.dataset.folded = String(level)
       else delete el.dataset.folded
     }
-    head.toggleAttribute('data-fit-tight', step === ranks.length + 1)
-    head.toggleAttribute('data-fit-wrap', step > ranks.length + 1)
+    head.toggleAttribute('data-fit-tight', step >= tight && step < wrap)
+    head.toggleAttribute('data-fit-more', step === more)
+    head.toggleAttribute('data-fit-wrap', step === wrap)
     head.dataset.fit = String(step)
   }, () => crowded(head))
 }

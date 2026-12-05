@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type ReactNode } from 'react'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
-import { fillTemplate, stripUnprintable } from '../lib/format'
+import { fillTemplate } from '../lib/format'
 import { confirmDialog } from '../lib/ui'
 import { cx } from '../lib/cx'
 import { Segmented } from './Segmented'
@@ -16,14 +16,14 @@ import { serverNow } from '../lib/serverClock'
 import type { Person, Trupp, TruppAuftrag, TruppFields, TruppKind } from '../types'
 import { personIdForName, rosterFromList, rosterIdByName, truppSlots } from '../lib/personnel'
 import { type LeitungOption } from '../lib/truppLines'
-import { ClearableInput } from './ClearableInput'
+import type { TruppFormOpen } from '../lib/zielPick'
 import type { Slot } from './PersonField'
 import { TruppTeam } from './TruppTeam'
 import { UnitVal } from './TruppCard'
 import { atemschutzDoctrine, atemschutzEquipment } from '../lib/deploymentConfig'
 import { keepDraft, useKeptState } from '../lib/draftKeep'
 import s from './Atemschutz.module.css'
-import { KanalPickSheet, LeitungField, PressureSheet, TeamConflictRow } from './TruppSheets'
+import { EquipmentField, KanalPickSheet, LeitungField, PressureSheet, TeamConflictRow, ZielField } from './TruppSheets'
 import { fileGuestSlots, teamConflict, truppSheetSub } from '../lib/truppQuickEdit'
 import { crewAfterChange, type CrewChange } from '../lib/truppLeader'
 import { rankOrder } from '../lib/rank'
@@ -34,7 +34,7 @@ const cfg = appConfig.atemschutz // static, non-doctrine parts only (the two auf
 // at the top of each component/helper below rather than captured here at module-load, so the
 // locale AND the deployment config resolved at boot apply.
 
-export type FormMode = 'create' | 'edit' | 'redeploy'
+export type FormMode = TruppFormOpen['mode']
 
 /** re-entry within this many minutes of the Austritt asks «gleiche oder neue Flasche?» */
 const BOTTLE_ASK_MIN = 10
@@ -75,9 +75,10 @@ export type TruppSubmitExtra = {
  *     The Art may add or drop the Druck row inside «Luft & Funk» — ordinary form behaviour — but
  *     it must never change the SHAPE of the form. Collapsing to one screen under the thumb that
  *     had just tapped «Ohne Atemschutz» was the jarring part, not the length of a step.
- *   · ⚠️ «Art des Trupps» rides with the fields it GOVERNS (03.09.): on one screen it spans the
- *     form above both columns, on the stack it leads «Luft & Funk». Section 1 is the Mannschaft
- *     alone, because who is in the Trupp is the one thing the Art does not decide.
+ *   · ⚠️ «Art des Trupps» stands above the Auftrag it governs. On one screen it leads the right
+ *     column, beside the Mannschaft. On the phone it is the column's FIRST row (owner 16.11.2026,
+ *     phone only): under «Person suchen» the preselected «Unter Atemschutz» read as a Trupp
+ *     already formed.
  *
  * Leads with the AUFTRAG (what the Trupp is sent to do — the order you check them against on every
  * Kontakt), then the Trupp; the Druck section belongs to Atemschutz alone, and «Art des Trupps»
@@ -100,8 +101,14 @@ function truppDraftStamp(t: Trupp): string {
   return (h >>> 0).toString(36)
 }
 
+/** The Ausrüstung as a save writes it: in the station's list order, so two operators ticking the
+ *  same items record the same array – and nothing at all for a work squad, whose form never
+ *  showed the chips. */
+const equipmentField = (ids: readonly string[], pa: boolean): string[] | undefined =>
+  pa && ids.length ? atemschutzEquipment().map((e) => e.id).filter((id) => ids.includes(id)) : undefined
+
 export function TruppForm({
-  mode, initial, presetAuftrag, focusSection, roster, defaultFunkkanal, personnel, presentIds, stationIds, assignedIds, transferState, onTransfer, rolesById, leitungOptions, lite = false, stack = false, sheet = false, pinned, onAddGuest, onCancel, onSubmit,
+  mode, initial, presetAuftrag, focusSection, roster, defaultFunkkanal, personnel, presentIds, stationIds, assignedIds, transferState, groupTransferState, onTransfer, rolesById, leitungOptions, lite = false, stack = false, sheet = false, pinned, zielPickOn, onPickZiel, onAddGuest, onCancel, onSubmit,
 }: {
   mode: FormMode
   initial?: Trupp
@@ -120,9 +127,12 @@ export function TruppForm({
    *  «In diesen Trupp verschieben», `deployed` says instead that the other crew is out there,
    *  `blocked` leaves the plain sentence (lib/atemschutz · truppTransferState). */
   transferState?: (personId: string) => TruppTransferState
+  /** whether people can leave their old Trupps TOGETHER (lib/atemschutz · truppGroupTransfer) –
+   *  the tag scan's question (TruppTeam → TagScan) */
+  groupTransferState?: (personIds: readonly string[]) => ReadonlyMap<string, TruppTransferState>
   /** move that person out of the Trupp they are still in — `toName` is the Gruppenführer this
    *  form is forming, so the other Trupp's Verlauf row can say where they went */
-  onTransfer?: (personId: string, toName: string) => void
+  onTransfer?: (personIds: readonly string[], toName: string) => void
   /** who already holds a job on this Einsatz (Anwesenheits-Bemerkung), so the picker can say
    *  «schon: Einsatzleiter» beside a name — a hint, never a block */
   rolesById: Map<string, string>
@@ -144,10 +154,16 @@ export function TruppForm({
   /** The phone board's frame (24.09.2026, D1 ⑥): a BOTTOM SHEET instead of the full-screen form,
    *  so the due clocks stay in view above it. With it come the grab bar and push-down-to-close —
    *  it is a real bottom sheet now (docs/ui-conventions.md · Overlays), and closing it that way is «not now»:
-   *  every entry is kept (draftKeep) until «Abbrechen» or the save. */
+   *  every entry is kept (draftKeep) until «Abbrechen» or the save – an edit saves (`dismiss`). */
   sheet?: boolean
   /** the due / overdue Trupps pinned ABOVE the sheet (AtemschutzView · pinnedRows), or nothing */
   pinned?: ReactNode
+  /** where the «Karte» button beside the Ziel takes the operator – the Karte, or the Plan they came
+   *  from (lib/zielPick). Absent with `onPickZiel` on a session that has no surface to pick on. */
+  zielPickOn?: 'map' | 'plans'
+  /** the «Karte» button: step away to pick a symbol whose name becomes the Ziel. Handed the Ziel's
+   *  draft key, which the pick writes (lib/zielPick); the board parks this form and switches surface. */
+  onPickZiel?: (zielDraftKey: string) => void
   /** record a hand-typed Gast on the Anwesenheit as well — being put in a Trupp IS being here */
   onAddGuest?: (name: string) => string | undefined
   /** `standby` (re-deploy only) parks the Trupp as Reserve instead of sending it straight in */
@@ -156,8 +172,9 @@ export function TruppForm({
 }) {
   const az = appConfig.copy.atemschutz // read per-render so the resolved locale applies
   // ⚠️ The typed Trupp survives a mis-tap. Only «Abbrechen» throws it away — an ✕ or a tap on
-  // the backdrop is «not now», and losing three names and a Ziel to a fat finger at 3am is the
-  // expensive half of that pair (see lib/draftKeep, the same rule the Gast name follows).
+  // the backdrop is «not now» (an edit: saved, see `dismiss`), and losing three names and a Ziel
+  // to a fat finger at 3am is the expensive half of that pair (see lib/draftKeep, the same rule
+  // the Gast name follows).
   /* ⚠️ …but a draft belongs to ONE state of the Trupp (review 25.09.2026). Keyed on the id alone,
    * a re-entry abandoned after one sortie handed its «Gleiche Flasche · 120 bar» to the NEXT
    * sortie's re-entry, and an edit draft wrote back a Leitung somebody had linked on the Karte in
@@ -297,14 +314,9 @@ export function TruppForm({
   // already folds the other sections away while it has the keyboard (Atemschutz.module.css).
   const teamSearchRef = useRef<HTMLInputElement | null>(null)
   const focusTeamFirst = !!stack && mode === 'create'
-  // Esc closes the form (keyboard parity with the scrim/close-button) — but not while one of its
-  // number sheets is open: that Escape is the sheet's (it closes itself first, and this closure
-  // still sees it open, because the close has not rendered yet)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !picker) onCancel() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onCancel, picker])
+  // Esc closes the form through its Overlay, once (CONT.2, 17.11.2026 – a second window listener
+  // here called onCancel again, as HelpOverlay's once did). A number sheet open over it is nested in
+  // the same Base UI tree, so its Esc closes it alone.
   const auftragRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focusSection !== 'auftrag') return
@@ -316,7 +328,7 @@ export function TruppForm({
   // `zielRef` and `conflictRef` are new; `auftragRef` above already existed for the card's own
   // «Auftrag offen» pill and is reused here so the two paths ring the same field the same way.
   const teamRef = useRef<HTMLDivElement>(null)
-  const zielRef = useRef<HTMLLabelElement>(null)
+  const zielRef = useRef<HTMLDivElement>(null)
   const pressureRef = useRef<HTMLDivElement>(null)
   const conflictRef = useRef<HTMLDivElement>(null)
 
@@ -403,8 +415,12 @@ export function TruppForm({
       members: slots.slice(1).map((m) => m.name.trim()).filter(Boolean),
       auftrag: initial?.auftrag ?? (mode === 'create' ? presetAuftrag : undefined),
       ziel: initial?.ziel, lineNo: initial?.lineNo, funkkanal: initial?.funkkanal ?? defaultFunkkanal,
-      pressure: k !== 'atemschutz' ? 0 : mode === 'edit' ? (initial?.entryPressureBar || dz.defaultPressureBar) : dz.defaultPressureBar,
-      equipment: initial?.equipment, kind: k,
+      // a locked Eingangsdruck is saved exactly as stored (see `formFields`), 0 included
+      pressure: k !== 'atemschutz' ? 0 : pressureLocked ? (initial?.entryPressureBar ?? 0)
+        : mode === 'edit' ? (initial?.entryPressureBar || dz.defaultPressureBar) : dz.defaultPressureBar,
+      // in the save's own shape (`equipmentField`): an item the station dropped since, or another
+      // order, is not an edit – a bare open and close wrote it (Sol review 29.11.2026)
+      equipment: equipmentField(initial?.equipment ?? [], k === 'atemschutz'), kind: k,
     }
   })
 
@@ -412,16 +428,12 @@ export function TruppForm({
     clearAuftrag(); clearZiel(); clearEquipment(); clearTeam(); clearLeaderAuto()
     clearLineNo(); clearFunkkanal(); clearKind(); clearPressure(); clearPressureSet()
   }
-  const submit = (standby = false) => {
-    if (!canSubmit) return
-    /* The Gäste typed into this form reach the Anwesenheit NOW, at the save — never earlier
-     * (staging walk-through 25.09.2026: «Abbrechen» left a person on the Rapport who never
-     * existed). Filed through the same door as before (`onAddGuest` · assignTypedName, which links
-     * a name that is already on the list instead of opening a second row), and the id it comes
-     * back with is written into the Trupp, so the card and the Personalblatt are one person. */
+  /** The fields exactly as the save writes them – for the save, and for the close that asks
+   *  whether an edit changed anything (`dismiss`). */
+  const formFields = (): TruppFields => {
     const cleanMembers = team.slice(1).filter((m) => m.name.trim())
     const memberPersonIds = cleanMembers.map((m) => m.personId).filter(Boolean) as string[]
-    const fields: TruppFields = {
+    return {
       name: team[0].name.trim(),
       members: cleanMembers.length ? cleanMembers.map((m) => m.name.trim()) : undefined,
       auftrag: auftrag ?? undefined,
@@ -434,9 +446,7 @@ export function TruppForm({
       // …and a LOCKED Eingangsdruck goes back exactly as stored — never the stepper's fallback
       // for a Trupp that carries 0, which would have written 300 over a reading nobody took
       pressure: isPa ? (pressureLocked ? initial!.entryPressureBar : pressure) : 0,
-      // in the station's list order, so two operators ticking the same items record the same
-      // array — and nothing at all for a work squad, whose form never showed the chips
-      equipment: isPa && equipment.length ? atemschutzEquipment().map((e) => e.id).filter((id) => equipment.includes(id)) : undefined,
+      equipment: equipmentField(equipment, isPa),
       leaderPersonId: team[0].personId,
       memberPersonIds: memberPersonIds.length ? memberPersonIds : undefined,
       // ⚠️ PASSED THROUGH, never chosen (04.09.). The colour picker is gone from every layout;
@@ -448,6 +458,10 @@ export function TruppForm({
       kind,
       ...(isPa && (pressureSet || lowConfirmed === pressure) ? { pressureMeasured: true } : {}),
     }
+  }
+  const submit = (standby = false) => {
+    if (!canSubmit) return
+    const fields = formFields()
     /* The Gäste typed into this form reach the Anwesenheit at the SAVE — never earlier (staging
      * walk-through 25.09.2026: «Abbrechen» left a person on the Rapport who never existed) — and
      * the view calls this only once every question in front of the save is answered. Filed
@@ -580,6 +594,20 @@ export function TruppForm({
     }
   }
 
+  /**
+   * Every close but «Abbrechen» – the ✕, the backdrop, Esc, the native back, a swipe down
+   * (ui-conventions · Editor sheets: any close with typed changes SAVES, only «Abbrechen»
+   * discards; UX pattern sweep 29.11.2026). «Bearbeiten» with a change saves through the same door
+   * as «Speichern», its questions included – «Zurück» on one leaves the form open, still filled in.
+   * It used to close into a hidden draft while the card kept the old value. A create or a re-entry
+   * is «not now»: it closes and keeps its draft (draftKeep), as does an edit that cannot be saved
+   * yet (a name or the Druck missing) – the next open shows it.
+   */
+  const dismiss = () => {
+    if (mode === 'edit' && canSubmit && truppFieldGroupsChanged(pristine, formFields()).length > 0) attemptSubmit()
+    else onCancel()
+  }
+
   const title = mode === 'edit' ? az.formEditTitle : mode === 'redeploy' ? az.formRedeployTitle : az.formCreateTitle
   const submitLabel = mode === 'edit' ? az.save : mode === 'redeploy' ? az.reenterSubmit : az.start
 
@@ -615,7 +643,7 @@ export function TruppForm({
 
   const teamFields = (
     <div ref={teamRef} className={s.field} onFocus={onTeamFocusChange(true)} onBlur={onTeamFocusChange(false)}>
-      <span>{az.sectionTeam}</span>
+      <span className="field-label">{az.sectionTeam}</span>
       {/* One list, leader first. A Trupp is valid with exactly one name (the Gruppenführer),
           so a two-person Trupp, a four-person Trupp and a mis-tap are all one tap apart —
           which the three fixed slots could not do.
@@ -625,7 +653,7 @@ export function TruppForm({
       <TruppTeam
         value={team} onChange={changeTeam} phone={stack} wanted={mode === 'create'} searchInputRef={teamSearchRef}
         personnel={personnel} legacyRoster={roster} presentIds={presentIds} stationIds={stationIds}
-        assignedIds={assignedIds} rolesById={rolesById}
+        assignedIds={assignedIds} rolesById={rolesById} groupTransferState={groupTransferState} onTransfer={onTransfer}
       />
     </div>
   )
@@ -650,7 +678,7 @@ export function TruppForm({
       {pressureLocked && (
         // «300 bar 🔒» and ONE line why (owner review 26.09.2026) — the number, the lock, the Restdruck
         <div ref={pressureRef} className={s.field}>
-          <span>{az.pressureLockedLabelPlain}</span>
+          <span className="field-label">{az.pressureLockedLabelPlain}</span>
           <div className={s.pressureLocked}>
             <b><UnitVal val={`${initial!.entryPressureBar} bar`} /></b>
             <Icon id="lock" className={s.pressureLockedIcon} />
@@ -725,7 +753,7 @@ export function TruppForm({
       {/* «Auftrag offen» flashes BOTH halves of the answer — «Art» AND «Auftrag / Ziel»
           (field decision 30.08.): the gap on the card is the pair, not one field. */}
       <div ref={auftragRef} className={cx(s.field, focusSection === 'auftrag' && s.formFlash)}>
-        <span>{az.auftragLabel}</span>
+        <span className="field-label">{az.auftragLabel}</span>
         {/* The list that matches the Trupp's KIND — a Verkehrstrupp was being offered «Löschen»
             (field report 03.09.). Both lists are six tiles, so the form keeps its shape; and
             `sichern`/`anderes` are literally the same id on both sides, so switching the tiles
@@ -737,46 +765,13 @@ export function TruppForm({
           options={auftragTypes.map((a) => ({ value: a.id, label: az.auftragLabels[a.id] ?? a.label }))}
         />
       </div>
-      <label ref={zielRef} className={cx(s.field, focusSection === 'auftrag' && s.formFlash)}>
-        <span>{az.zielLabel}</span>
-        {/* ✕: a Trupp that comes back and goes in again gets a NEW order, and the old one is not
-            a starting point for typing it — «2. OG Wohnung Nord, 2 Personen vermisst» had to be
-            select-all-deleted by hand on a phone, mid-Einsatz. */}
-        {/* ⚠️ ONE placeholder, for every Auftrag and both Arten (03.09.). It used to switch —
-            «z. B. 2OG links» normally, the generic sentence only under «Anderes» — and a storey
-            reference is Atemschutz vocabulary: under Auftrag «Verkehr» the example proposed a
-            place that does not exist there. */}
-        <ClearableInput
-          value={ziel} placeholder={az.zielPlaceholder}
-          // caps chosen so the card's one-line Ziel and the Leitung chip can't be blown out:
-          // «2. OG Wohnung Nord, 2 Personen vermisst» is 39 chars, a Leitung is «1»–«12»
-          maxLength={60}
-          clearLabel={az.zielClear}
-          onChange={(v) => setZiel(stripUnprintable(v))}
-        />
-      </label>
-      {/* Ausrüstung — multi-select chips: selected = filled, unselected = framed, the SAME chip the
-          Trupp sheet draws (TruppSheets · TruppSheet, `<Chip>`). The tick box they wore until
-          27.09.2026 (mock 14.09.) was a second state mark inside a chip that already has one; the
-          checkbox ROLE stays, because «several go» is what a screen reader has to hear. Only under
-          Atemschutz: a work squad takes no Retthaube in. The list comes from the station
-          (deploymentConfig · atemschutzEquipment). */}
-      {isPa && (
-        <div className={s.field}>
-          <span>{az.equipmentLabel}</span>
-          <div className={s.miniChips} role="group" aria-label={az.equipmentLabel}>
-            {atemschutzEquipment().map((e) => {
-              const on = equipment.includes(e.id)
-              return (
-                <Chip key={e.id} role="checkbox" selected={on} aria-pressed={undefined} aria-checked={on}
-                  onClick={() => toggleEquipment(e.id)}>
-                  {az.equipmentLabels[e.id] ?? e.label}
-                </Chip>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {/* the Ziel and its «Karte» – the same field the card's Auftrag sheet has (TruppSheets · ZielField) */}
+      <ZielField fieldRef={zielRef} className={cx(focusSection === 'auftrag' && s.formFlash)}
+        label={az.zielLabel} value={ziel} onChange={setZiel}
+        pickOn={lite ? undefined : zielPickOn} onPick={onPickZiel && (() => onPickZiel(`${draftKey}:ziel`))} />
+      {/* Ausrüstung – the one field the Trupp sheet draws too (TruppSheets · EquipmentField); only
+          under Atemschutz: a work squad takes no Retthaube in */}
+      {isPa && <EquipmentField value={equipment} onToggle={toggleEquipment} />}
       {/* The SAME 1–99 number the DrawEditor stamps on a hose — one type on both sides is what
           lets a Trupp and a drawn Leitung find each other without anyone re-typing anything
           (lib/truppLines). A Trupp recorded before this was free text keeps its text below; it
@@ -808,28 +803,34 @@ export function TruppForm({
         <h3>{title}</h3>
         {/* with the keys up (a name half-typed) the first tap here only puts them away — the
             Overlay catches its frame's first `.ip-x` (overlays/fieldFirst, sweep 30.10.2026) */}
-        <button className="ip-x" aria-label={appConfig.copy.closeDialog} onClick={onCancel}><Icon id="close" /></button>
+        <button className="ip-x" aria-label={appConfig.copy.closeDialog} onClick={dismiss}><Icon id="close" /></button>
       </div>
       <div className={s.modalBody}>
         {stack ? (
           /* ── PHONE: ONE flat column (08.09., field ask) — the three collapsible sections
              went with the space problem they were built for: the Mannschaft is the search +
              a populate-on-pick list, Druck/Kanal sit folded in the Standard line, so the
-             whole form stands in one scroll. ORDER: who goes in first, then the Art as its
-             own labelled section (it governs the Auftrag vocabulary right below it), then
-             Auftrag / Ziel / Leitung, the folded Standard row last. */
+             whole form stands in one scroll. ORDER: the Art first (owner 16.11.2026: its lit
+             «Unter Atemschutz» right under «Person suchen» read as a Trupp already formed – «i
+             almost forgot to add people»), then who goes in, then Auftrag / Ziel / Leitung
+             (the Art governs their vocabulary), the folded Standard row last.
+             `searchHides`: what goes while the person search has the keys (Atemschutz.module.css). */
           <div className={s.stack}>
+            {kindChooser && <div className={cx(s.field, s.kindField, s.searchHides)}>{kindChooser}</div>}
             {teamFields}
-            {kindChooser && <div className={cx(s.field, s.kindField)}>{kindChooser}</div>}
-            {auftragFields}
-            {luftFields}
+            <div className={cx(s.stackRest, s.searchHides)}>
+              {auftragFields}
+              {luftFields}
+            </div>
           </div>
         ) : (<>
           {/* ── ONE SCREEN (tablet, desktop): nothing has to be walked to, and the whole Trupp
               is visible while it is being formed. RIGHT-COLUMN ORDER (08.09.): the Art leads
               as its own section (it governs the Auftrag vocabulary below it), then Auftrag /
               Ziel / Leitung — and the folded Standard row goes LAST: defaults that are checked,
-              not typed, sit after everything that is actually asked. */}
+              not typed, sit after everything that is actually asked. The phone moved its Art
+              above the Mannschaft (16.11.2026); here it stays beside it (owner: «can stay on
+              the right side, only on mobile»). */}
           <div className={s.formCol}>{teamFields}</div>
           <div className={s.formCol}>
             {kindChooser && <div className={cx(s.field, s.kindField)}>{kindChooser}</div>}
@@ -877,7 +878,7 @@ export function TruppForm({
       <SheetFoot className={s.modalFoot}>
         {/* the house button family — three private classes here were the last of this modal's
             own design system (see Atemschutz.module.css · .modal) */}
-        {/* the ONLY control that throws the draft away — ✕ and the backdrop keep it */}
+        {/* the ONLY control that throws the draft away — ✕ and the backdrop keep it (an edit: save it) */}
         <button className={cx('ip-btn', s.footCancel)} onClick={() => { dropDraft(); onCancel() }}>{az.cancel}</button>
         {/* Re-deploy forks here: a re-equipped Trupp is just as often held back as
             Sicherungstrupp as it is sent straight in. Both buttons take the same filled-in form,
@@ -921,7 +922,7 @@ export function TruppForm({
    * and leaves headroom, so it measures as a bottom sheet; the pinned block opts out of starting
    * the gesture (`data-swipe-ignore`). */
   return (
-    <Overlay open onClose={onCancel} className={cx(s.modal, stack && s.modalStack, sheet && s.modalSheet)} ariaLabel={title}
+    <Overlay open onClose={dismiss} className={cx(s.modal, stack && s.modalStack, sheet && s.modalSheet)} ariaLabel={title}
       initialFocus={focusTeamFirst ? teamSearchRef : undefined} swipeToClose={sheet}>
       {sheet ? (
         <>

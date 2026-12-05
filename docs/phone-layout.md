@@ -27,7 +27,11 @@ unchanged.
   ON on every device (`railLabelsFor`); it stays a switch for those who want the map width back.
   It covers the nav bar (Karte · Pläne · Checkliste · Trupps · Einsatz) and the tool bar of the
   Karte and of every Plan, and the tool DOCK over them (a tool's options, round 15.11.2026 #2, owner
-  pick 2A: every item glyph over word, the bar's 46px tiles, the row scrolling with the ✕ sticky). A
+  pick 2A: every item glyph over word, the bar's 46px tiles, the row scrolling with the ✕ sticky).
+  Since 27.11.2026 (owner, Üben feedback) it also covers the top bar's actions (↶ ↷ Verlauf
+  Eintrag Standort) and the floating row (Gebäude-Info, Messungen, the Eintrag FAB): off, each is
+  its glyph; the hazard words on the Gebäude-Info stay, and a name (the Objekt's street) is data,
+  not a word, and stays. Sheets and modals keep their words. A
   hand choice is marked (`railLabelsChosen`) and always wins; a stored 'off' without the mark is
   the old default the app saved for everybody, not a choice. «Gerät auf Standard zurücksetzen»
   clears the mark, so it lands on the words.
@@ -36,42 +40,101 @@ unchanged.
 
 - *The tool stack keeps ONE gap* (sweep 30.10.2026 #7, owner's iPhone with Linie armed: «the
   unequal spacing between the toolrail, tool specific rail, "linie" info, and info» – it was 6, 6,
-  8 and 16px): nav bar → tool bar → a tool's dock → the armed pill or Messen's readout → the
-  message lane, each `--float-gap` (8px) above the one below (15-mobile · `--tools-bottom`,
+  8 and 16px): nav bar → tool bar → a tool's dock (led by the armed tool's name) → Messen's
+  readout → the message lane, each `--float-gap` (8px) above the one below (15-mobile · `--tools-bottom`,
   `--dock-bottom`). The floating row keeps the same 8px from the bars, from each other and from the
   edge. The other bars over the nav bar (`.rp-tabs`, the page in `Surface.module.css`) still
   keep their 6px channel (`--rail-h + 14px`).
-- *While a tool is out the message lane is measured* (`lib/floatRow · stackLane` → `--stack-lane`):
+- *Messen's readout is a bar when folded* (round 16.11.2026 #8, owner: «match the other toolbars
+  when collapsed»): `--rail-h` tall, the 44px readout row 7px from its edges (it was 78px), in
+  the bars' corner `--r-bar`; its 16px inline pad puts «Distanz» on the dock's word column. Open
+  (Höhenprofil, Wassertransport) it ends one `--float-gap` under the top bar (`--under-bar`), lies
+  over the wind chip like the Gebäude card (`--z-map-card`) and scrolls inside itself – it grew up
+  behind the Einsatz header. Its foot is `--mp-bottom` (MeasurePanel.module), which the Karte
+  sets one bar lower, so the cap follows the foot. It never scrolls sideways, and a chart's
+  read-out tag slides by its own width to stay inside the plot (round 18.11.2026 #3: a tag at the
+  chart's right end ran past the phone's panel and the Wassertransport scrolled 80px left).
+- *While a tool is out the message lane is measured* (`lib/floatRow · stackLane` → `--msg-lane-bottom`
+  written inline on each piece in the lane, `data-msg-lane` – never on `<html>`, where it restyled the
+  whole page on every tool armed or put away):
   one gap above the highest piece of the stack, so a tip or the Gebäude card stands 8px over the
-  pill whether the chip sits beside the dock or had to rise onto the pill's line. And ONE thing in
+  dock whether the floating row sits beside it or had to rise above it. And ONE thing in
   the lane at a time: while a map tool explains itself (DockInfo · MapHelpCard) the open Gebäude
   card steps aside – hidden, not closed – and returns when the tip goes.
-- *The chip row stands on the lowest FREE line, measured* (27.10.2026, owner screenshot: the
+- *The floating row stands on the lowest FREE line, measured* (27.10.2026, owner screenshot: the
   Gebäude ⓘ a whole row above a short Mehrfach dock): `.wb-botleft` (the Karte's and the plan's)
-  stands on the bars (`--float-floor`) and `lib/floatRow` lifts it only past a tool dock or armed
-  pill that overlaps it sideways. `--float-base` keeps the worst case (a dock as wide as the
-  screen) for the FAB and the message lane.
+  and the Eintrag FAB stand on the bars (`--float-floor`), each placed on its own by
+  `lib/floatRow`, which lifts a piece only past a dock, the ✥ ⟳ bar or Messen's panel that overlaps
+  it sideways. `--float-base` keeps the worst case (a dock as wide as the screen) until measured.
+  It places at mount, then at most once a frame, and only for DOM that can move a row: a piece,
+  an obstacle, the Meldeleiste, or a subject of a `:has()` rule that moves one (`floatRow ·
+  MOVED_BY` – a new such rule names its subject there), and when the Meldeleiste changes size
+  with no DOM change (its cap moves with the lane, Messen's panel hangs under it). Typing
+  elsewhere measures nothing.
+- *Every bottom row is ONE bar, and a short one shares its line* (B+, owner picks 13 + 14,
+  17.11.2026): the armed tool's name is the dock's first tile, not a pill of its own, and the dock
+  HUGS its tiles, centred, 4px apart. Where it leaves room – [Unfall · Mehrere · Abbrechen], Mehrfach's
+  [Mehrfach · Info · Abbrechen] at 390px – the row's tiles stand left of it and the FAB right of it
+  on its line: one line, one height, one baseline. A long dock (Linie, Fläche, Form) – or a narrower
+  phone – leaves them a line above. Measured, not a tile count (`floatRow · rowLift`).
+- *ONE height on the bottom line* (owner pick 21, 17.11.2026): every floating piece is the bars'
+  `--rail-h` tall, beside a bar or on a line of its own (01-tokens · `--line-h`, set to `--rail-h`
+  in 15-mobile) – the tiles, the FAB, «Zurück zum Rapport», the Karte's squares. B+ gave them the
+  bar's height only beside a bar (52 elsewhere), so a tile grew when a symbol was armed. The
+  Karte's squares stand one `--float-gap` over the bar like every piece (they stood 16px). The FAB no longer yields to a dock (it
+  did from 08.2026, when the full-width dock owned its corner); a georef dock and a detail sheet
+  still take its place.
 - *The Eintrag FAB is on every page, the Trupps board too* (27.10.2026, owner): the board
   runs to the phone edge like every page and its LIST ends above the FAB (28.10.2026, owner: the
   card may wrap around it) – the shared `--fab-safe` foot on `.body`, plus the opened card's
   `data-az-fab-foot` guard on its foot row (Atemschutz.module). The rows' name/clock line keeps no
   reserve (owner pick A4/C10, 05.11.2026): clock and chevron sit at the row's right edge and the
-  FAB floats over whichever row rests under it. A RUNNING recording never yields — not to a dock, the armed pill, a panel or a detail sheet
+  FAB floats over whichever row rests under it. A RUNNING recording never yields — not to a panel or a detail sheet
   (it rides on the sheet's top edge). Only «Karte verknüpfen» still hides it.
 - *While ✥ / ⟳ is armed the tool bar and the chip row step aside* (round 14.11.2026 #7, owner
   screenshot: the bar over a peeked Linie sheet lay on «Auswahl» and the Gebäude chip):
   `body.sel-transforming` (lib/transformChrome) hides `.tool-rail` / `.wb-tools` / `.wb-botleft`
   by `visibility` for the mode or the grip drag, and the selection bar stands one `--float-gap`
-  above the sheet – half, full or peeked (76px). The nav bar stays; the peeked sheet covers it.
+  above the sheet – half, full or peeked (76px). With no sheet it stands in the TOOL BAR's slot
+  (`--tools-bottom`, owner pick 21, 17.11.2026 – in the dock's slot it floated a bar's height over
+  the empty gap the tool bar left) and IS the dock row's twin (button sweep CHROME.2): `--rail-h` tall,
+  4px 8px inset, 46px tiles, the glyph 22 over its word under «Beschriftung» – one spot, one
+  anatomy. The nav bar stays; the peeked sheet covers it.
   The same bars step aside for the length of ANY drag on an object's geometry – a vertex, a «+»,
   Verlängern, a Form's grip, a symbol (round 15.11.2026 #4): `body.geom-dragging`, set with the
   sheet's peek (lib/sheetPeek · `beginSheetPeek('object')`; a map pan is `'view'` and keeps them).
   The grips stay for that one – the finger is on one.
-- *The Gebäude chip is the hazard alone on a phone* (owner pick 12A, 14.11.2026): «⚠ Heizöl» at
-  700, or (i) «Gebäude» without one; the count badge stays and the label stays the full sentence.
-  The tablet keeps «Gebäude-Info · Heizöl» (components/BuildingFloat).
+- *A selected Trupp's card and bar DOCK at the foot* (round 18.11.2026, owner pick M1 A, owner
+  screenshot: beside the marker the card ran off the right edge and «Zum Trupp · Markieren · Mehr»
+  hung under it while the stepped-aside bars left an empty band): the card – name, state word,
+  storey, time and a ✕ – stands in the floating row's slot left of the Eintrag FAB (pick M1b: the
+  FAB keeps its corner, `--dock-bottom`), the bar in the tool bar's (`--tools-bottom`), as the ✥ ⟳
+  bar's twin; the tool bar and the chip row step aside for it (the ✥ ⟳ rule above, per surface).
+  On the surface only the ringed name (and its storey) stays. Karte and Plan alike – both draw
+  the one `components/TwinTeamPill`, which portals the two into the surface. Tablet and desktop
+  dock them too (owner pick A «✥ ⟳ twin», same day): the bar in the ✥ ⟳ bar's bottom-centre slot,
+  the card on top of it (09-whiteboard · `.wb-pill-dock`); nothing steps aside there.
+- *The phone's floating row is TILES* (button round 17.11.2026, owner pick 12C + follow-up: «the
+  whole phone floating row = tiles»): the Plan's building / Objekt chip (street or «Gebäude», the
+  facts lamp at the tile's top-right corner), the Gebäude-Info («Info», or ⚠ over the hazard words
+  in the hazard tone – the shape never flips with the content), «Messungen» (the worst reading's
+  pill over the word), the Eintrag FAB and the Karte's «Punkt setzen» / «Ansichten» squares are
+  each a 22px glyph over an 11/700 word, the bars' `--rail-h` tall (`--line-h`, pick 21) in the
+  bars' corner `--r-bar` (owner pick 20, 17.11.2026 – r12 read «too angular») (09-whiteboard · `.wb-tile`,
+  15-mobile · `.fab-entry`, Karte.module · `.utilBtn`). As wide as the word up to 136px; a longer
+  word ellipsises inside its tile and the button's name stays whole – except the NAME tile (the
+  Objekt's or building's street and number), which is uncapped: «the street and number should be
+  spelt out almost always» (round 18.11.2026 #2). The Gebäude-Info sharing its glass gives way
+  first, down to its ⚠, and the street ellipsises only after that. Joined pieces keep their one
+  glass (`.wb-join`). The calibration instrument («Zwei Punkte … antippen») stays a chip – a
+  sentence is not a tile word. The tablet keeps its chips, word beside the glyph
+  (components/BuildingFloat). It replaces 12A (14.11.: the hazard words alone as a chip, a tile
+  only when quiet). EVERY plan carries the same row: the Gebäude-Info tile stands beside the Objekt
+  tile on a single plan too, not only on the Gebäude stack (owner pick 18, 17.11.2026 – the 09.10.
+  rule that kept it off a phone's plan protected the chip's name, which a capped tile keeps).
 - *Karte & Objekte has ONE bar* (Karte · Messen · Gefahrgut · Ebenen, no tool bar and no «Pläne»
-  tab — 17.10.2026): Messen keeps the same 8px steps, only from the nav bar (the dock where the
+  tab — 17.10.2026; open Ebenen wears the opener's wash + blue and `aria-expanded`, the Karte
+  tile stays «here» under it – CHROME.10, 17.11.2026): Messen keeps the same 8px steps, only from the nav bar (the dock where the
   tool bar would stand, `--tools-bottom`; the readout where the dock would, `--dock-bottom`), and a selected place is one slide-up sheet whose rows are the
   object's plans ([`karte-objekte.md`](karte-objekte.md) · «On a phone the panel is ONE slide-up
   sheet»).
@@ -81,14 +144,24 @@ unchanged.
 
 ## The top bar
 
-- *The Einsatz pill says «Stichwort · street» over the Einsatzuhr* (12.11.2026, owner: «Wasser ·
-  Sägestrasse 2»; the street alone since 07.10.). The Einsatzuhr is hourglass + digits, no label
-  (round 2b, 13.11.2026; the tablet bar's clock names itself on a tap, «Einsatzdauer · seit 14:02»). The street is street + house number only,
-  whatever shape the address came in, and is said once when the title already carries it
-  (`lib/format · einsatzPillName`). The street keeps its width; the Stichwort takes the rest
-  and ellipsises first, so the house number stays (and ↷ and the weather yield before either part
-  is cut, `lib/useHeadFit`). An Übung adds
-  the amber «Ü». Tablet: the title alone.
+- *The Einsatz pill says the street over the Einsatzuhr* (round 18.11.2026 #7, owner: «Clean up
+  header main title to just address»; «Stichwort · street» 12.–18.11., where a squeezed Stichwort
+  left an orphan «·» before a cut street; the street alone 07.10.–12.11.). The street is street +
+  house number only, whatever shape the address came in; an Einsatz without an address shows its
+  title (`lib/format · einsatzHeadName`). The name stands in the menu card. It ellipsises only
+  once ↷ and the weather have yielded (`lib/useHeadFit`). The Einsatzuhr is hourglass + digits, no
+  label (round 2b, 13.11.2026; the tablet bar's clock names itself on a tap, «Einsatzdauer · seit
+  14:02»). An Übung adds the hatched «Ü». Tablet: the same street (no clock line), beside the
+  «ÜBUNG» tag.
+- *The top bar's actions are tiles on a phone* (button sweep audit, owner pick 24a, 17.11.2026):
+  ↶ over «Rückgängig», the Verlauf glyph over «Verlauf», «Standort» under its glyph in the row under
+  the bar (TopBar · `data-tiles`, 10-journal · «the fold») – the tablet bar's fold, worn from the
+  start. «Verlauf» was a bare glyph on every phone and ↶ ↷ had no word on any device.
+- *The Verlauf's ▶ is the bare glyph at the ruler's left end* (owner pick M8 · C; the tablet
+  followed with its word, pick 30, 17.11.2026 – [`ui-conventions.md`](ui-conventions.md) · «The
+  Verlauf's head»): the phone head is the title with the count and ✕ alone, and fits 390 whole.
+  The [▶ · ruler] row mirrors the [search · «Art»] row over it – one left edge, one right edge,
+  one gap (round 18.11.2026 #1, 10-journal · `.jr-strip-row`).
 
 ## Page heads and pages
 
@@ -99,6 +172,18 @@ unchanged.
   start. Never a literal «76px» again. The row at `--under-bar` – Standort · GPS caveat on the
   left, the wind on the right – is the floating family (`--float-h` tall, 14px a side, 16px
   glyphs, owner 13.11.2026); the GPS chip's words wrap before they reach the wind chip.
+  *No piece of that row ever lies on an alert* (owner, 26.11.2026: the Standort tile covered
+  «Atemschutz überfällig – …» and its «Zum Trupp»): while a Meldeleiste stands the whole row
+  steps one `--float-gap` below it, by its measured `--ml-h`, and the strip ends one row higher
+  so the row finds its line above the floating row (15-mobile, beside `.phone-wx`). Position, not
+  z-index – Standort and GPS ride the top bar over the strip, the wind lay under it. The tablet
+  keeps these in the bar, so nothing there shares the strip's band. The PANELS hung under the bar
+  yield the same way (owner, 26.11.2026): an open Messen panel ends, and the Plan's «in der Nähe»
+  banner starts, at `--under-alert` (15-mobile: one `--float-gap` under the strip, by `--ml-h`) –
+  the one place under the alert that every such piece reads. The floating row (Info · Eintrag)
+  that such a panel lifts never rises past the strip's foot: where its line would, it yields until
+  the panel folds (lib/floatRow · crossesCeiling) – a shorter panel would only put it on Standort
+  or the wind chip instead.
 
 - *A docked tab strip is RESERVED by a sum of tokens, never a number* (30.09.2026, owner: «the
   journal entry slightly overlaps with the selector below»): `--rp-tabs-safe` (15-mobile) is the
@@ -106,7 +191,8 @@ unchanged.
   plus its 6px channel. A literal 60px outlived a 4px shell padding and stood the FAB, the
   message lane, «Zurück zum Rapport» and the page's foot 10px low.
 - *«Zurück zum Rapport» ends the page above it* (11.11.2026, occlusion sweep O1): while the pill
-  stands (Anwesenheit / Material opened from the Rapport) `--float-clear` lifts the page shell's
+  stands (Material opened from the Rapport; the Anwesenheit carries «‹ Rapport» in its page head
+  instead – owner pick UX journeys M·8, 25.11.2026) `--float-clear` lifts the page shell's
   foot by one floating row, so neither the pill nor the FAB lies on the row resting at the list
   foot. The FAB alone does not lift it – the last row clears it (`--fab-safe`). With the keys up
   the Rapport head drops «Drucken · PDF ▾» (O5), and every `.ctx` detail sheet stands on the keys
@@ -132,10 +218,11 @@ unchanged.
   corner or shadow on the shared shell, and the head is the page's first row, not a band (no fill,
   no hairline). The ITEM cards stay cards, in ONE quiet style: their fill (a state fill such as
   «anwesend» green stays), no outline, no shadow, 8px apart. One place does it:
-  `Surface.module.css` · the phone block, which also sets `--item-edge` / `--item-lift` that every
-  item rule reads with its own value as the fallback – so tablet and desktop keep the page card
-  and the outlined items by construction. Rejected in the same round: 12B, items as hairline rows
-  with no card at all. A new page item reads the two variables; it never restates a phone border.
+  `Surface.module.css` · the phone block, which also switches off `--item-ring` (every item card's
+  edge, 01-tokens) and `--item-lift` (the Trupp card's shadow, read with its own value as the
+  fallback) – so tablet and desktop keep the page card and the outlined items by construction.
+  Rejected in the same round: 12B, items as hairline rows with no card at all. A new page item
+  wears `box-shadow: var(--item-ring)`; it never restates a phone border.
 - *No card inside the page card* (30.09.2026, owner: «in the rapport we have double stacked
   cards on mobile»; on a phone there is no page card at all since 30.10.2026, above). A surface's
   sections sit ON the page: no frame, no fill, the content
@@ -152,8 +239,7 @@ unchanged.
   capped at 300px) and shows
   the device's position; while typing, the map yields its space to the results. The opened
   Trupp is parked again when «Im Einsatz» moves it to another section, by scrolling its own
-  port. The Einsatz form answers «Übung?» with «Nein | Ja» on every width (ui-conventions ·
-  one control per kind of question).
+  port. The Einsatz form opens with «Ernstfall | Übung» on every width (17.11.2026).
 
 - *A monogram chip keeps its HEIGHT; the text steps down and the box hugs what is left*
   (`data-mono-len` on the chip; the rail's tiles and the `GroupChooser` rows each restate the
@@ -168,11 +254,19 @@ unchanged.
   («Wasser 1»; `lib/navRail · planGlyph` / `planLabel`, owner 27.10.2026: «keep W1/W2»).
 
 - *A head's icon buttons carry their word wherever it fits* (22.09.2026): «Reihenfolge ·
-  Überwachung abgeben · Alarmton» on the Trupps head — MEASURED since 28.09.2026 (the page head's
+  Trupps teilen · Alarmton» on the Trupps head («Reihenfolge» is back in the head since owner pick
+  2A, 18.11.2026 – not on the phone board, whose order is fixed), «Anderes Material» on the
+  Material head (pick 2A; on a 390 phone it keeps its whole word) — MEASURED since 28.09.2026 (the page head's
   ladder, `lib/pageHeadFit`; the `.wordBtn`/`useIsPhone` switch there is gone), so a phone that has room shows
-  them and a tablet that has none folds them. The search line's «In Verwendung · Filtern ·
-  Anderes Material» (`SurfaceControls.module.css · .wordBtn`) is not a page head and keeps its
-  `useIsPhone` switch. A bare square's way of asking is the hold-tooltip. The bell's word is its
+  them and a tablet that has none folds them. **A folded tile keeps its word UNDER the glyph**
+  at 11/700, never a bare glyph (owner pick, button sweep HEADS.9, 17.11.2026 – the QR and the bell
+  stood bare one row above the list head's worded tiles; on the tablet too since pick 24a the same
+  evening): its short word where it has one («Abgeben», «Trupp», «PDF»), else its long one
+  («Alarmton», the Zeitplan's «Drucken»). A count chip («⚠ 4») keeps its number beside the glyph
+  (`data-fold-beside`). **The tiles fold TOGETHER** – one rank for the head's tiles, never one at a
+  time (pick 24a; 13-incident · «fold»). The search line's «In Verwendung · Kategorie»
+  (`SurfaceControls.module.css · .word`) is not a page head and keeps its `useIsPhone` switch; since
+  «Anderes» left it (pick 2A) the phone's Material search is 155px wide, not 81. A bare square's way of asking is the hold-tooltip. The bell's word is its
   honest STATE (Alarmton / Stumm / Ton freigeben).
 - *A checklist item that writes to the Verlauf says so on its row* («⚑ wird im Verlauf
   notiert», `checklists.milestoneTag`, 22.09.2026) — the lone flag's meaning lived in a tooltip

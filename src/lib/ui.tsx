@@ -9,27 +9,22 @@ import { isDismissPull } from './overlays/swipeDismiss'
 import { ZOOM_FIT, clampZoom, containSize, onPicture, pinchTo, toggleZoomAt, zoomAbout, type Pt, type Size, type Zoom } from './photoZoom'
 import { watchRecords, type RecordKey } from './undoKeys'
 import { useToastLane } from './toastLane'
+import { readsStripAndDock, useReaderRef } from './laneVars'
 
 // Lightweight app-wide toast + confirm host. Replaces native alert()/confirm()
 // so transient feedback and destructive confirmations stay inside the glass
 // design language. Imperative API (toast / confirmDialog) backed by a tiny
 // module store; mount <Overlays/> once at the app root.
 
-type Tone = 'default' | 'warn' | 'success'
-/** How a tone is shown. `edge` keeps the neutral ink pill every other status shares and puts the
- * colour on the leading edge and the icons; `fill` paints the whole pill. A failure (`warn`) is an
- * EDGE by default since 23.09.2026: a saturated red pill for «Synchronisierung fehlgeschlagen» —
- * changes that are safe on the device — read as an alarm, and the app has real alarms (the
- * Atemschutz clock, the Meldeleiste) that must keep that register to themselves. The live print
- * job wore the edge first, for the same reason. `success` stays a fill: it is short and calm.
- * (The Meldeleiste's rows wore the same edge until 29.09.2026; there the glyph alone carries the tone now.) */
-type ToneStyle = 'fill' | 'edge'
-const defaultToneStyle = (tone: Tone): ToneStyle => (tone === 'warn' ? 'edge' : 'fill')
-/** Is this toast a FAILURE, as opposed to a live status that wears the warn edge? A step chain is
- *  a job still under way (the print pill while queued/printing — lib/printJobToast); its own
- *  failure drops the chain. Only a failure gets the red trace in the pill (08-toasts.css ·
- *  `.toast-fail`): a job queued for 90 s is not a failure and must not look like one. */
-const isFailure = (t: { tone: Tone; steps?: ToastStep[] }) => t.tone === 'warn' && !t.steps?.length
+/** A toast's tone is the colour of the glyph it leads with (08-toasts.css · the message tone map,
+ *  shared with the Meldeleiste's rows). `fail` = an act that did not happen, or a job that broke:
+ *  red, and the only tone with a trace of red in the pill itself. `warn` = it went through, or was
+ *  declined on purpose, but something needs a look – a refusal, a partial result, a loss, a clock
+ *  off: amber, as the strip's warn row. A job still under way (the print pill while queued/printing
+ *  – lib/printJobToast) is `default`, a neutral glyph, red only on its failure step (duck sweep
+ *  FEEDBACK.11, 17.11.2026: a red printer glyph for the 90 s an Epson warms up read as «Druck
+ *  fehlgeschlagen»). */
+type Tone = 'default' | 'warn' | 'fail' | 'success'
 export interface ToastAction { label: string; onClick: () => void }
 /** One stage of a multi-step toast (the live print job). `icon` omitted = an unreached step,
  * drawn as a dim pip; `printer` is the animated «paper coming out» glyph. */
@@ -41,7 +36,7 @@ export interface ToastStep {
 /** How long a toast that goes away by itself has, for the line that runs out along its foot
  *  (08-toasts.css · .toast-life). `key` restarts that line when updateToast resets the clock. */
 interface ToastLife { ms: number; key: number }
-interface Toast { id: number; text: string; icon?: string; tone: Tone; toneStyle: ToneStyle; action?: ToastAction; steps?: ToastStep[]; onDismiss?: () => void; leaving?: boolean; life?: ToastLife; kind?: string }
+interface Toast { id: number; text: string; icon?: string; tone: Tone; action?: ToastAction; steps?: ToastStep[]; onDismiss?: () => void; leaving?: boolean; life?: ToastLife; kind?: string }
 /** A confirm that is on screen and waiting for its answer — the shared `ConfirmSpec` plus what
  *  only the pending state needs: which request it is, and the promise to settle. */
 interface ConfirmReq extends ConfirmSpec {
@@ -62,9 +57,11 @@ const listeners = new Set<() => void>()
 let seq = 1
 const emit = () => listeners.forEach((l) => l())
 
-// Pending auto-dismiss timers, keyed by toast id, so updateToast can reset a toast's clock
-// and dismissToast can cancel it (a live status toast is sticky until it reaches done/failed).
-const timers = new Map<number, ReturnType<typeof setTimeout>>()
+// Pending auto-dismiss clocks, keyed by toast id, so updateToast can reset a toast's clock,
+// dismissToast can cancel it (a live status toast is sticky until it reaches done/failed) and a
+// finger on the pill can hold it (`holdToast`). A held clock has no timer, only the time it has left.
+type Clock = { timer?: ReturnType<typeof setTimeout>; due: number; left?: number }
+const clocks = new Map<number, Clock>()
 /** Keep brief feedback brief, but leave long operational/API messages on screen long enough to
  * read. Explicit caller durations still win; action toasts retain the six-second undo floor. */
 function defaultToastDuration(text: string, hasAction: boolean) {
@@ -72,22 +69,39 @@ function defaultToastDuration(text: string, hasAction: boolean) {
   return Math.min(10_000, Math.max(floor, 1800 + Array.from(text).length * 45))
 }
 function scheduleDismiss(id: number, ms: number) {
-  const prev = timers.get(id)
-  if (prev) clearTimeout(prev)
-  timers.set(id, setTimeout(() => { dismissToast(id) }, ms))
+  const prev = clocks.get(id)
+  clearTimeout(prev?.timer)
+  // held: the new clock starts when the finger lets go
+  if (prev?.left !== undefined) { clocks.set(id, { due: 0, left: ms }); return }
+  clocks.set(id, { timer: setTimeout(() => { dismissToast(id) }, ms), due: Date.now() + ms })
+}
+
+/** A finger on the pill stops its clock (design pass 18.11.2026 B6): a toast must not leave from
+ *  under a swipe or a press on «Rückgängig». Returns the release, which runs the time that was left;
+ *  the running-out line pauses with it (08-toasts.css · `[data-held]`). */
+function holdToast(id: number): () => void {
+  const c = clocks.get(id)
+  if (!c || c.left !== undefined) return () => {}
+  clearTimeout(c.timer)
+  clocks.set(id, { due: 0, left: Math.max(0, c.due - Date.now()) })
+  return () => {
+    const held = clocks.get(id)
+    if (held?.left === undefined) return // dismissed (or re-timed and released) meanwhile
+    clocks.delete(id)
+    scheduleDismiss(id, held.left)
+  }
 }
 
 export function dismissToast(id: number) {
   const t = toasts.find((x) => x.id === id)
   if (!t || t.leaving) return
-  const prev = timers.get(id)
-  if (prev) { clearTimeout(prev); timers.delete(id) }
-  // every exit path runs through here (✕, swipe, timer, programmatic), so a toast that stands
-  // for a MODE (the Leitung-pick hint) can end the mode with itself. Must be idempotent —
-  // the mode's own teardown also dismisses the toast.
+  clearTimeout(clocks.get(id)?.timer)
+  clocks.delete(id)
+  // every exit path runs through here (✕, swipe, timer, cap, replace), so `onDismiss` sees
+  // them all – `undoToast` releases its merge guard on it. Must be idempotent.
   t.onDismiss?.()
   // leave the way it came in: `.toast.out` plays (.14s, shorter than the entrance), then the
-  // node goes. The removal timer stays out of `timers` — nothing may cancel the second half.
+  // node goes. The removal timer stays out of `clocks` — nothing may cancel the second half.
   toasts = toasts.map((x) => (x.id === id ? { ...x, leaving: true } : x))
   emit()
   setTimeout(() => { toasts = toasts.filter((x) => x.id !== id); emit() }, 160)
@@ -104,45 +118,71 @@ function muteToasts(on: boolean) {
   for (const t of toasts) dismissToast(t.id)
 }
 
-export function toast(text: string, opts?: { icon?: string; tone?: Tone; toneStyle?: ToneStyle; duration?: number; action?: ToastAction; sticky?: boolean; steps?: ToastStep[]; onDismiss?: () => void; kind?: string }): number {
+/** At most this many pills stand at once (toast diet, 17.11.2026, owner: «not spamming the UI»).
+ *  A new one sends the OLDEST timed pill out; a sticky one (a live print job) is never pushed out.
+ *  An undo pill that leaves this way loses nothing: its act stays on the header's ↶. */
+export const MAX_TOASTS = 3
+
+/** Raise a toast. Before you add a call, read the toast rule (docs/ui-conventions.md › Messages):
+ *  a toast is for what the operator must know NOW and cannot see where they are looking – or the
+ *  one tap back. A success the screen already shows, a standing state, a refusal inside an open
+ *  form and background news are never a toast. What can fire again (per tap, per sync event)
+ *  carries a `kind`. */
+export function toast(text: string, opts?: { icon?: string; tone?: Tone; duration?: number; action?: ToastAction; sticky?: boolean; steps?: ToastStep[]; onDismiss?: () => void; kind?: string }): number {
   if (toastsMuted) return seq++
   // `kind`: a toast of the same kind still on screen is REPLACED, not stacked under the new one
-  // (3am test r4, 26.09.2026: three «+ OG» taps stacked three identical «Geschoss hinzugefügt ·
-  // Rückgängig» pills over the stack's own «+ UG»). The replaced toast's act stays on ↶.
+  // (3am test r4, 26.09.2026: three «+ OG» taps stacked three identical pills over the stack's
+  // own «+ UG»). The replaced toast's act stays on ↶.
   if (opts?.kind) for (const t of toasts) if (t.kind === opts.kind && !t.leaving) dismissToast(t.id)
+  // the cap: what still stands after the replace, oldest first, minus room for the new one
+  const standing = toasts.filter((t) => !t.leaving && t.life)
+  const over = toasts.filter((t) => !t.leaving).length + 1 - MAX_TOASTS
+  for (const t of standing.slice(0, Math.max(0, over))) dismissToast(t.id)
   const id = seq++
   // sticky toasts stay until updateToast/dismissToast decides (live status, a mode's instruction).
   // Otherwise an action (e.g. confirm-with-undo) needs time to be seen and tapped.
   const ms = opts?.sticky ? undefined : opts?.duration ?? defaultToastDuration(text, !!opts?.action)
-  toasts = [...toasts, { id, text, icon: opts?.icon, tone: opts?.tone ?? 'default', toneStyle: opts?.toneStyle ?? defaultToneStyle(opts?.tone ?? 'default'), action: opts?.action, steps: opts?.steps, onDismiss: opts?.onDismiss, life: ms ? { ms, key: seq++ } : undefined, kind: opts?.kind }]
+  toasts = [...toasts, { id, text, icon: opts?.icon, tone: opts?.tone ?? 'default', action: opts?.action, steps: opts?.steps, onDismiss: opts?.onDismiss, life: ms ? { ms, key: seq++ } : undefined, kind: opts?.kind }]
   emit()
   if (ms) scheduleDismiss(id, ms)
   return id
 }
 
+/** What an undo pill leads with: the glyph NAMES the act (owner, 17.11.2026 – duck sweep call 6).
+ *  `trash` = something was removed, `check` = something was taken / ticked, `undo` = anything else. */
+export type UndoGlyph = 'undo' | 'trash' | 'check'
+
+/** Undo pills replace each other unless they bring their own `kind`: one at a time, every older
+ *  act stays on the header's ↶ (toast diet call 2, 17.11.2026). */
+export const UNDO_KIND = 'undo'
+
 /**
- * The house confirm-with-undo toast: what just happened, and one tap to take it back.
+ * The house confirm-with-undo toast: what just happened, and one tap to take it back. EVERY toast
+ * whose button is «Rückgängig» comes through here (duck sweep FEEDBACK.4, 17.11.2026) – one tone
+ * (never green: a green ✓ with «Rückgängig» read as a plain «done» and got swiped away), one
+ * button, one guard, and one leading glyph that names the act (`UndoGlyph`).
  *
  * This is the pattern the app uses INSTEAD of asking «wirklich?» before a reversible edit — the
  * operator is at an Einsatz and a modal in the way of a tick costs more than the mistake does.
- * That trade only holds while every one of them looks and behaves the same, and they were seven
- * hand-written copies of the same three lines (Zeitplan, Schichtbänder, Anwesenheit), so the
- * undo icon and the «Rückgängig» label are decided here, once — for the toasts whose only
- * subject IS the undo. The domain toasts keep writing the action out, because each carries its
- * own icon (radio, drop, trash, pen, move, check) and that glyph is what names the edit; they
- * are not an unfinished sweep.
+ * That trade only holds while every one of them looks and behaves the same, so the label, the
+ * guard and the glyph set are decided here, once. ⚠️ Only for an act the top bar's ↶ cannot reach
+ * (owner pick 28, 17.11.2026): an act on the ↶ timeline raises no toast at all, so nothing is
+ * undoable twice.
+ *
+ * `kind` defaults to `UNDO_KIND`: a newer undo pill replaces an older one. An act whose pill must
+ * not be pushed out (a device reset, the Alarm take) passes its own kind.
  */
-export function undoToast(text: string, onUndo: () => void, guard?: readonly RecordKey[] | (() => boolean), opts?: { kind?: string }): number {
+export function undoToast(text: string, onUndo: () => void, guard?: readonly RecordKey[] | (() => boolean), opts?: { kind?: string; glyph?: UndoGlyph; duration?: number }): number {
   // ⚠️ `guard` — the toast outlives remote merges like any undo step does (25.09.2026). Given the
   // records `onUndo` writes, a merge that changes one of them (lib/undoKeys · noteRemoteChanges)
   // makes the button decline with «Nicht mehr rückgängig machbar» instead of writing a pre-merge
   // value over another device's change; given a predicate (a timeline entry's `standing`), the
   // entry's own fate decides. Without one the toast acts unguarded, as it always did.
-  // `opts.kind` (#232): a second toast of the same kind replaces the first instead of stacking.
   const watch = Array.isArray(guard) ? watchRecords(guard) : null
   const ok = typeof guard === 'function' ? guard : watch ? watch.ok : () => true
   return toast(text, {
-    icon: 'undo',
+    icon: opts?.glyph ?? 'undo',
+    duration: opts?.duration,
     action: {
       label: appConfig.copy.undo,
       onClick: () => {
@@ -152,17 +192,17 @@ export function undoToast(text: string, onUndo: () => void, guard?: readonly Rec
       },
     },
     onDismiss: () => watch?.release(),
-    kind: opts?.kind,
+    kind: opts?.kind ?? UNDO_KIND,
   })
 }
 
 /** Patch a live toast in place (text/icon/tone/action). Pass `duration` to auto-dismiss it
  * (e.g. once the job reaches done/failed); omit to keep it sticky. Unknown id = no-op. */
-export function updateToast(id: number, text: string, opts?: { icon?: string; tone?: Tone; toneStyle?: ToneStyle; duration?: number; action?: ToastAction | null; steps?: ToastStep[] | null }) {
+export function updateToast(id: number, text: string, opts?: { icon?: string; tone?: Tone; duration?: number; action?: ToastAction | null; steps?: ToastStep[] | null }) {
   const cur = toasts.find((t) => t.id === id)
   if (!cur || cur.leaving) return
   toasts = toasts.map((t) => t.id === id
-    ? { ...t, text, icon: opts?.icon, tone: opts?.tone ?? 'default', toneStyle: opts?.toneStyle ?? defaultToneStyle(opts?.tone ?? 'default'), action: opts?.action ?? undefined, steps: opts?.steps ?? undefined,
+    ? { ...t, text, icon: opts?.icon, tone: opts?.tone ?? 'default', action: opts?.action ?? undefined, steps: opts?.steps ?? undefined,
         // a new clock is a new line; no clock keeps whatever the toast already had
         life: opts?.duration ? { ms: opts.duration, key: seq++ } : t.life }
     : t)
@@ -189,11 +229,13 @@ export function confirmDialog(opts: ConfirmOpts): Promise<boolean | 'alt'> {
       items: opts.items,
       note: opts.note,
       noteLead: opts.noteLead,
+      subject: opts.subject,
       confirmLabel: opts.confirmLabel ?? appConfig.copy.confirm.ok,
       cancelLabel: opts.cancelLabel ?? appConfig.copy.confirm.cancel,
       danger: opts.danger,
       altLabel: opts.altLabel,
       altDanger: opts.altDanger,
+      bin: opts.bin,
       safeAnswer: opts.safeAnswer,
       resolve,
     }
@@ -286,6 +328,76 @@ function ToastCheck() {
 // it was aimed at. Shared by ToastAction's own cluster-flick and ToastRow's whole-pill swipe
 // below, so both read as the same gesture at the same distance.
 const FLICK = 56
+/** A press that travelled further than this is a drag, never a tap — even one that sprang back. */
+const TAP_SLOP = 10
+/** The spring back below `FLICK`, and the pill's last stretch off the lane above it. */
+const TOAST_SETTLE = 'transform .16s var(--ease), opacity .16s var(--ease)'
+
+/**
+ * A sideways drag on a toast — the whole pill (ToastRow) or its action cluster (ToastAction): the
+ * element follows the finger 1:1, written straight onto `el` (no React state per move, design pass
+ * 18.11.2026 B6), springs back below `FLICK`, and past it hands the direction to `onFlick`. A
+ * `pointercancel` (the browser took the touch for a scroll of the stack) always springs back — it
+ * is never a release (A7). `travelled` is the press's furthest travel, kept until the next press,
+ * so the click a drag ends in can be told from a tap (A8).
+ */
+function useToastFlick<T extends HTMLElement>(onFlick: (dir: -1 | 1, node: T | null) => void) {
+  const el = useRef<T>(null)
+  const drag = useRef<{ id: number; x0: number } | null>(null)
+  const travelled = useRef(0)
+
+  const follow = (dx: number) => {
+    const n = el.current
+    if (!n) return
+    // 1:1: no transition, and no entrance (`toastIn` would override the inline transform)
+    n.style.transition = 'none'
+    n.style.animation = 'none'
+    n.style.transform = `translateX(${dx}px)`
+    n.style.opacity = String(Math.max(.25, 1 - Math.abs(dx) / (FLICK * 2)))
+  }
+  const back = () => {
+    const n = el.current
+    if (!n || !n.style.transform) return
+    n.style.transition = TOAST_SETTLE
+    n.style.transform = ''
+    n.style.opacity = ''
+  }
+
+  const handlers = {
+    onPointerDown: (e: React.PointerEvent) => {
+      drag.current = { id: e.pointerId, x0: e.clientX }
+      travelled.current = 0
+      // ⚠️ optional call: pointer capture keeps the flick tracking once the finger leaves the
+      // element, but it is not available everywhere (jsdom has no implementation, and neither did
+      // older WebViews) — and an undo button that THROWS on touch is worse than one that only
+      // follows the finger while it stays on the target.
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const d = drag.current
+      if (d?.id !== e.pointerId) return
+      const dx = e.clientX - d.x0
+      travelled.current = Math.max(travelled.current, Math.abs(dx))
+      follow(dx)
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const d = drag.current
+      if (d?.id !== e.pointerId) return
+      drag.current = null
+      const dx = e.clientX - d.x0
+      // the release point counts as travel too: a last move may not have been delivered
+      travelled.current = Math.max(travelled.current, Math.abs(dx))
+      if (Math.abs(dx) >= FLICK) onFlick(dx < 0 ? -1 : 1, el.current)
+      else back()
+    },
+    onPointerCancel: (e: React.PointerEvent) => {
+      if (drag.current?.id !== e.pointerId) return
+      drag.current = null
+      back()
+    },
+  }
+  return { el, travelled, handlers }
+}
 
 /**
  * The action cluster of a confirm-with-undo toast — «Rückgängig», and the way to get rid of it.
@@ -302,35 +414,23 @@ const FLICK = 56
  * swipe starting under them would fire both gestures from one drag.
  */
 function ToastAction({ toast: t }: { toast: Toast }) {
-  const [dx, setDx] = useState(0)
-  const drag = useRef<{ id: number; x0: number } | null>(null)
-  const end = (e: React.PointerEvent) => {
-    if (!drag.current) return
-    const moved = e.clientX - drag.current.x0
-    drag.current = null
-    if (Math.abs(moved) >= FLICK) dismissToast(t.id)
-    else setDx(0)
-  }
+  const { el, travelled, handlers } = useToastFlick<HTMLSpanElement>(() => dismissToast(t.id))
   return (
     // bubble-phase stopPropagation: each button's OWN onPointerDown still fires first (target
     // before ancestor), it just never reaches ToastRow's whole-pill drag above it — so the drag
     // that now spans the whole pill never arms alongside a button's own tap/flick from one touch.
-    <span className="toast-actions" onPointerDown={(e) => e.stopPropagation()}
-      style={dx ? { transform: `translateX(${dx}px)`, opacity: Math.max(.25, 1 - Math.abs(dx) / (FLICK * 2)) } : undefined}>
+    <span className="toast-actions" ref={el} onPointerDown={(e) => e.stopPropagation()}>
       <button
-        className="btn toast-action"
-        // ⚠️ optional call: pointer capture keeps the flick tracking once the finger leaves the
-        // button, but it is not available everywhere (jsdom has no implementation, and neither did
-        // older WebViews) — and an undo button that THROWS on touch is worse than one that only
-        // follows the finger while it stays on the target.
-        onPointerDown={(e) => { drag.current = { id: e.pointerId, x0: e.clientX }; e.currentTarget.setPointerCapture?.(e.pointerId) }}
-        onPointerMove={(e) => { if (drag.current?.id === e.pointerId) setDx(e.clientX - drag.current.x0) }}
-        onPointerUp={end}
-        onPointerCancel={end}
-        onClick={() => {
-          // a flick ends on the same element as a tap, so the click that follows it must not also
-          // fire the action — the toast is already gone, and undoing was not what was asked for
-          if (Math.abs(dx) >= FLICK) return
+        // THE button (`.ip-btn`), like the Meldeleiste's – the one way back after a removal was the
+        // smallest, quietest button of all the message surfaces (button sweep SHEETS.5, 17.11.2026)
+        className="ip-btn toast-action"
+        {...handlers}
+        onClick={(e) => {
+          // a drag ends on the same element as a tap, so the click that follows it must not also
+          // fire the action — a flick (the toast is already gone) AND an aborted one that sprang
+          // back: the finger was on its way somewhere, undoing was not what was asked for. Only a
+          // POINTER click (detail ≥ 1) can be that drag's; Enter/Space (detail 0) always undoes.
+          if (e.detail !== 0 && travelled.current > TAP_SLOP) return
           dismissToast(t.id)
           t.action!.onClick()
         }}
@@ -348,14 +448,17 @@ function ToastAction({ toast: t }: { toast: Toast }) {
 }
 
 /**
- * One row of the toast stack. The whole PILL now follows a horizontal drag, not just the
- * «Rückgängig»/✕ cluster (ToastAction, above) — below `FLICK` it springs back, past it the pill
- * keeps travelling the way the finger went (inline transform, no transition — the drag itself
- * must never lag the touch) and the toast dismisses once released. The CSS `transition` that then
- * carries it the rest of the way off-screen is the ONLY animated part, so it — like every other
- * CSS transition in the app — is already zeroed by the app-wide `prefers-reduced-motion` rule
- * (03-map.css `* { transition-duration: .001ms !important }`); a reduced-motion viewer sees the
- * same jump to «gone» without the travel, with no separate code path needed here.
+ * One row of the toast stack. The whole PILL follows a horizontal drag, not just the
+ * «Rückgängig»/✕ cluster (ToastAction, above) — 1:1, written straight onto the node
+ * (`useToastFlick`); below `FLICK` it springs back, past it the pill keeps travelling the way the
+ * finger went and the toast dismisses once released. The spring back and that last stretch are
+ * the only animated parts, so they — like every other CSS transition in the app — are already
+ * zeroed by the app-wide `prefers-reduced-motion` rule (03-map.css `* { transition-duration:
+ * .001ms !important }`); a reduced-motion viewer sees the same jump without the travel, with no
+ * separate code path needed here.
+ *
+ * A finger anywhere on the pill — the cluster included — holds its clock (`holdToast`): it never
+ * leaves from under a swipe or a press. The hold ends with that pointer, wherever it lifts.
  *
  * A tap on the pill itself does NOTHING (05.10.2026, owner: «toasts should close on tapping the
  * close button not the entire toast»). It used to dismiss a plain toast, which threw away a
@@ -365,43 +468,35 @@ function ToastAction({ toast: t }: { toast: Toast }) {
  * (`onPointerDown` `stopPropagation`) — those keep their own tap and flick untouched.
  */
 function ToastRow({ t }: { t: Toast }) {
-  const [dx, setDx] = useState(0)
-  const [flung, setFlung] = useState(false)
-  const drag = useRef<{ id: number; x0: number } | null>(null)
-
-  const onDown = (e: React.PointerEvent) => {
-    drag.current = { id: e.pointerId, x0: e.clientX }
-    e.currentTarget.setPointerCapture?.(e.pointerId)
-  }
-  const onMove = (e: React.PointerEvent) => {
-    if (drag.current?.id !== e.pointerId) return
-    setDx(e.clientX - drag.current.x0)
-  }
-  const onUp = (e: React.PointerEvent) => {
-    if (drag.current?.id !== e.pointerId) return
-    const moved = e.clientX - drag.current.x0
-    drag.current = null
-    if (Math.abs(moved) < FLICK) { setDx(0); return }
-    // clear of the lane, not just past the threshold — the transition (JSX below) carries it the
-    // rest of the way while the pill fades, then dismissToast's own .16s (matching) takes the node
-    // out from under it.
-    setFlung(true)
-    setDx(moved < 0 ? -480 : 480)
+  const { el, handlers } = useToastFlick<HTMLDivElement>((dir, n) => {
+    // clear of the lane, not just past the threshold — the transition carries it the rest of the
+    // way while the pill fades, then dismissToast's own .16s (matching) takes the node out from
+    // under it
+    if (n) { n.style.transition = TOAST_SETTLE; n.style.transform = `translateX(${dir * 480}px)`; n.style.opacity = '0' }
     dismissToast(t.id)
+  })
+  // capture: a press on the cluster (which stops its bubble) holds the clock too
+  const hold = (e: React.PointerEvent<HTMLDivElement>) => {
+    const node = e.currentTarget
+    const release = holdToast(t.id)
+    node.dataset.held = ''
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return
+      window.removeEventListener('pointerup', end, true)
+      window.removeEventListener('pointercancel', end, true)
+      delete node.dataset.held
+      release()
+    }
+    window.addEventListener('pointerup', end, true)
+    window.addEventListener('pointercancel', end, true)
   }
 
   return (
     <div
-      className={`toast toast-${t.tone}${t.toneStyle === 'edge' ? ' toast-edge' : ''}${isFailure(t) ? ' toast-fail' : ''}${t.leaving ? ' out' : ''}`}
-      style={dx ? {
-        transform: `translateX(${dx}px)`,
-        opacity: flung ? 0 : Math.max(.25, 1 - Math.abs(dx) / (FLICK * 2)),
-        transition: flung ? 'transform .16s var(--ease), opacity .16s var(--ease)' : undefined,
-      } : undefined}
-      onPointerDown={onDown}
-      onPointerMove={onMove}
-      onPointerUp={onUp}
-      onPointerCancel={onUp}
+      ref={el}
+      className={`toast toast-${t.tone}${t.leaving ? ' out' : ''}`}
+      onPointerDownCapture={hold}
+      {...handlers}
     >
       {t.steps ? <ToastSteps steps={t.steps} text={t.text} /> : (
         <>
@@ -437,7 +532,8 @@ export function Overlays({ toasts: showToasts = true }: { toasts?: boolean } = {
     return () => muteToasts(false)
   }, [showToasts])
   // the phone's lane stands ON an open bottom sheet instead of flipping to the top (lib/toastLane)
-  const toasterRef = useRef<HTMLDivElement>(null)
+  // …and it starts under the Meldeleiste and ends left of an armed tool's column: it reads both
+  const [toasterRef, attachToaster] = useReaderRef<HTMLDivElement>(readsStripAndDock)
   useToastLane(toasterRef, toasts.length > 0)
   const req = confirmReq
   const photo = photoReq
@@ -458,7 +554,7 @@ export function Overlays({ toasts: showToasts = true }: { toasts?: boolean } = {
           scroll port at that end for free. Plain `column` with the natural order looks identical
           until the stack overflows its lane, and then starts the scroll at the OLDEST toast, so a
           burst hides the pill carrying «Rückgängig» below the fold with nothing saying so. */}
-      <div className="toaster" ref={toasterRef} aria-live="polite" aria-atomic="false">
+      <div className="toaster" ref={attachToaster} aria-live="polite" aria-atomic="false">
         {[...toasts].reverse().map((t) => <ToastRow key={t.id} t={t} />)}
       </div>
 
@@ -477,11 +573,13 @@ export function Overlays({ toasts: showToasts = true }: { toasts?: boolean } = {
         items={req?.items}
         note={req?.note}
         noteLead={req?.noteLead}
+        subject={req?.subject}
         confirmLabel={req?.confirmLabel ?? ''}
         cancelLabel={req?.cancelLabel ?? ''}
         danger={req?.danger}
         altLabel={req?.altLabel}
         altDanger={req?.altDanger}
+        bin={req?.bin}
         safeAnswer={req?.safeAnswer}
         onResolve={close}
       />
@@ -656,7 +754,7 @@ function PhotoZoom({ url, alt, onClose }: { url: string; alt: string; onClose: (
     const d = drag.current
     drag.current = null
     if (d?.mode === 'pull') {
-      if (isDismissPull(e.clientY - d.y0, e.timeStamp - d.t0)) onClose()
+      if (isDismissPull(e.clientY - d.y0, (e.clientY - d.y0) / Math.max(1, e.timeStamp - d.t0))) onClose()
       else setPull(0)
       return
     }

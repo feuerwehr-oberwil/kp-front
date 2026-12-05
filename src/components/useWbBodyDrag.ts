@@ -1,15 +1,22 @@
 // The body drags of the Plan's ink, in pan mode: a single freehand stroke / Linie / Fläche
 // (tap its fat hit-line in WbInkLayer), a single Absperrkreis (its ring or fill in WbCircleLayer),
 // and a Linie's free-text label or end tag nudged to a per-line offset. One grammar for all three:
-// the press selects, a drag past the shared deadzone checkpoints ONCE, the release writes one
-// audit event with the position it ended on. Lifted out of the Whiteboard (sweep A.1, 25.10.2026),
+// a drag past the shared deadzone checkpoints ONCE, the release writes the board ONCE and one
+// audit event with the position it ended on – a write per move re-rendered the whole workspace
+// (perf sweep 26.11.2026: 37 store writes for 40 moves). An Absperrkreis and a label move their own
+// NODES while the finger is down (the chip drag's rule, useWbChipDrag). A stroke, and a cordon on
+// the stack, is SHOWN per move (Whiteboard · showDrag, KP phone 29.11.2026): its decor (Länge,
+// tags, grips) and an end pinned to an object follow its points, which a translate cannot preview.
+// ⚠️ The press is the Lage's (duck sweep GESTURES.1, owner 17.11.2026 – the same rule as
+// useWbChipDrag): on a body that is NOT selected a finger pans the board, a tap selects on release, and only a still hold (HOLD_DRAG_MS) lifts it; a selected body, and any
+// mouse press, drags at once. A hose under the finger that pans the Gebäude no longer moves. Lifted out of the Whiteboard (sweep A.1, 25.10.2026),
 // beside its siblings useWbChipDrag / useWbVertexEdit / useWbRotor; the drag refs are handed back
 // for the stage dispatcher (Whiteboard · manipMove).
 
 import { useRef } from 'react'
 import type React from 'react'
 import type { BoardAnno, BoardPoint, BoardTool } from '../types'
-import { DRAG_DEADZONE_PX } from '../lib/useHoldToDrag'
+import { DRAG_DEADZONE_PX, useHoldToDrag } from '../lib/useHoldToDrag'
 import type { floorGeometry } from '../lib/whiteboard'
 import { doorsOn, shiftStoreys } from '../lib/grundriss'
 import type { useBoardDoc } from './useBoardDoc'
@@ -22,11 +29,16 @@ interface Args {
   /** a locked board selects (for the read-only panels) but never drags */
   readOnly: boolean
   annos: BoardAnno[]
+  /** the selected anno – a press on it drags at once (the Lage's rule) */
+  selId: string | null
   /** where the selected anno was tapped — the panel nudge anchors on it (Whiteboard · annoTap) */
   setAnnoTap: (tap: { id: string; x: number; y: number }) => void
   setSelId: (id: string | null) => void
   setSelIds: (ids: string[]) => void
   boardRef: React.RefObject<HTMLDivElement | null>
+  /** the board's px size as drawn (the ink's px space) – a moved node is translated in it */
+  sW: number
+  sH: number
   boardPts: FloorGeometry['boardPts']
   moveRigid: FloorGeometry['moveRigid']
   localY: FloorGeometry['localY']
@@ -40,24 +52,63 @@ interface Args {
   setDropFloor: (floor: number | null) => void
   pushPast: BoardDoc['pushPast']
   patch: BoardDoc['patch']
+  /** a stroke's (and a stacked cordon's) move: shown, written only by `land` on release */
+  show: (id: string, p: Partial<BoardAnno>) => void
+  land: () => Readonly<Record<string, Partial<BoardAnno>>> | null
   emit: (op: string, payload?: Record<string, unknown>) => void
   activeId: string
   /** a moved Wand's snap (usePlanDraft · snapMoveOf): the extra shift that lands one of its corners
    *  on a target, ring shown; `null` points clear the ring */
   snapMove: (ids: readonly string[], floor: number, moved: readonly (readonly [number, number])[] | null) => [number, number] | null
+  /** useBoardGestures: pan the board from a press the body does not (yet) take, and stop it */
+  panFrom: (e: React.PointerEvent) => void
+  stopPan: () => void
+}
+
+/** Moves a node by (dx, dy) board px on top of where the board draws it; (0, 0) hands it back.
+ *  An SVG group takes the `transform` attribute, an HTML node the `translate` property (both leave
+ *  the node's own transform alone). */
+function shift(n: Element, dx: number, dy: number) {
+  const home = dx === 0 && dy === 0
+  if (n instanceof SVGElement) {
+    if (home) n.removeAttribute('transform')
+    else n.setAttribute('transform', `translate(${dx} ${dy})`)
+  } else if (n instanceof HTMLElement) n.style.translate = home ? '' : `${dx}px ${dy}px`
 }
 
 /** The Plan's ink body drags; see the file header. */
-export function useWbBodyDrag({ tool, readOnly, annos, setAnnoTap, setSelId, setSelIds, boardRef, boardPts, moveRigid, localY, mapY, stack, floorAt, floorsTTB, setDropFloor, pushPast, patch, emit, activeId, snapMove }: Args) {
+export function useWbBodyDrag({ tool, readOnly, annos, selId, setAnnoTap, setSelId, setSelIds, boardRef, sW, sH, boardPts, moveRigid, localY, mapY, stack, floorAt, floorsTTB, setDropFloor, pushPast, patch, show, land, emit, activeId, snapMove, panFrom, stopPan }: Args) {
+  // a tool armed mid-press drops the press: no selection under a tool (lib/pruneSelection)
+  const hold = useHoldToDrag({ enabled: tool === 'pan' })
+  /** The one press rule for every body (see the file header): `select` runs on the tap (or at
+   *  once), `grab` sets up the drag from the press point. */
+  const press = (e: React.PointerEvent, id: string, select: () => void, grab: ((sx: number, sy: number) => void) | null) => {
+    const el = e.target as Element
+    if (grab && (selId === id || e.pointerType === 'mouse')) {
+      select(); grab(e.clientX, e.clientY)
+      el.setPointerCapture?.(e.pointerId)
+      return
+    }
+    const sx = e.clientX, sy = e.clientY
+    panFrom(e)
+    hold.begin(e, {
+      onTap: select,
+      onHoldStart: () => { stopPan(); select(); grab?.(sx, sy) },
+    }, { mode: 'touch', canDrag: !!grab })
+  }
+
   // drag a single selected freehand stroke (its original board-space vertices + the start point)
   // `bpts` keep each vertex's storey AS STORED (floorGeometry · boardPts); `last` is the stroke as
   // the latest sample wrote it, which is what the release reports. `orig` is the stroke as the
   // press found it and `f0` the storey tile under the press – a drag onto another tile shifts it there.
-  const drawDrag = useRef<{ id: string; floor: number; sx: number; sy: number; bpts: BoardPoint[]; moved: boolean; last?: BoardPoint[]; orig: BoardAnno; f0: number } | null>(null)
+  // `crossed`: a frame has left the press's storey, so every later frame names its storey.
+  const drawDrag = useRef<{ id: string; floor: number; sx: number; sy: number; bpts: BoardPoint[]; moved: boolean; last?: BoardPoint[]; orig: BoardAnno; f0: number; crossed: boolean } | null>(null)
 
   // --- single freehand-stroke select + drag (tap the fat hit-line in WbInkLayer, pan mode) ---
   const drawDown = (id: string, e: React.PointerEvent) => {
     if (tool !== 'pan') return
+    // only the main button selects or drags (GESTURES.13): a right press on an object does nothing
+    if (e.button > 0) { e.stopPropagation(); return }
     // locked (BoardAnno.locked): the ink is click-through, so a big Sektor-Fläche stops swallowing
     // the taps meant for the work on top of it. NOT stopPropagation'd — the tap goes on to the
     // stage and does what an empty-canvas tap does, which is the map's behaviour too. The lock
@@ -67,18 +118,19 @@ export function useWbBodyDrag({ tool, readOnly, annos, setAnnoTap, setSelId, set
     // remember WHERE it was tapped, paired with the id — the panel nudge anchors on it for a stroke
     // too big for its bounds to mean anything (lib/panelNudge · panelNudgeSelection). Client px,
     // the same space the nudge's box is built in.
-    setAnnoTap({ id, x: e.clientX, y: e.clientY })
-    setSelId(id); setSelIds([])
+    const tap = { id, x: e.clientX, y: e.clientY }
+    const select = () => { setAnnoTap(tap); setSelId(id); setSelIds([]) }
     // a locked board SELECTS (the read-only DrawEditor: Länge, Leitung-Nr., the Trupp on it) but
     // never drags — the Lage's parity (RBAC audit 22.10.2026)
-    if (readOnly) return
-    ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
-    const a = annos.find((x) => x.id === id); if (!a || (a.kind !== 'draw' && a.kind !== 'area')) return
-    // snapshot the vertices in board-space (y mapped to the stacked board), so the delta is always
-    // applied to the original geometry — no drift across re-renders (mirrors the group-move math)
-    const rect = boardRef.current?.getBoundingClientRect()
-    const f0 = stack && rect?.height ? floorAt((e.clientY - rect.top) / rect.height) : a.floor ?? 0
-    drawDrag.current = { id, floor: a.floor ?? 0, sx: e.clientX, sy: e.clientY, bpts: boardPts(a.pts ?? [], a.floor ?? 0), moved: false, orig: a, f0 }
+    const a = annos.find((x) => x.id === id)
+    const canDrag = !readOnly && !!a && (a.kind === 'draw' || a.kind === 'area')
+    press(e, id, select, canDrag ? (sx, sy) => {
+      // snapshot the vertices in board-space (y mapped to the stacked board), so the delta is always
+      // applied to the original geometry — no drift across re-renders (mirrors the group-move math)
+      const rect = boardRef.current?.getBoundingClientRect()
+      const f0 = stack && rect?.height ? floorAt((sy - rect.top) / rect.height) : a.floor ?? 0
+      drawDrag.current = { id, floor: a.floor ?? 0, sx, sy, bpts: boardPts(a.pts ?? [], a.floor ?? 0), moved: false, orig: a, f0, crossed: false }
+    } : null)
   }
   const drawMove = (e: React.PointerEvent) => {
     const st = drawDrag.current; if (!st) return
@@ -117,7 +169,14 @@ export function useWbBodyDrag({ tool, readOnly, annos, setAnnoTap, setSelId, set
         : null))
     st.last = pts
     setDropFloor(across ? f1 : null)
-    patch(st.id, { pts, ...((a?.floor ?? 0) !== home ? { floor: home } : null) })
+    // the storey against the PRESS, never the last render (useWbSelectionBar · frameFields): the
+    // moves add up (Whiteboard · showDrag), so a Wand dragged upstairs and back before React drew
+    // the crossing kept the upper storey – its points back on the EG, its `floor` and its
+    // board.move on the 1. OG (third review of #904, 29.11.2026). Once it has crossed, each frame
+    // states the storey; one that never left the press's names none, and a storey another device
+    // set meanwhile stays.
+    if (home !== st.floor) st.crossed = true
+    show(st.id, { pts, ...(st.crossed ? { floor: home === st.floor ? st.orig.floor : home } : null) })
   }
   const drawUp = () => {
     const st = drawDrag.current; drawDrag.current = null
@@ -128,10 +187,18 @@ export function useWbBodyDrag({ tool, readOnly, annos, setAnnoTap, setSelId, set
     // named none — an unfoldable payload, so the replay left the line where the last snapshot had
     // it while every other plan drag now moves (lib/replay · board.move). …and its storey, which a
     // drop onto another tile changed.
-    const a = annos.find((x) => x.id === st.id)
-    emit('board.move', { id: st.id, pts: st.last ?? a?.pts, ...(stack ? { floor: a?.floor ?? 0 } : null), planId: activeId })
-    // the Durchgänge that rode along with a Wand (lib/grundriss · carryDoors) – their seat, for the replay
-    doorsOn(annos, [st.id]).forEach((d) => emit('board.edit', { id: d.id, patch: { x: d.x, y: d.y, floor: d.floor, rotation: d.rotation }, planId: activeId }))
+    // the drag's one write – and what it wrote, not the last render (the release can come before
+    // the last move has rendered)
+    const landedAll = land()
+    if (!landedAll) return // written already (the sheet unmounted under the drag)
+    // …and not at all for a stroke another device removed meanwhile: the release did not write it
+    const landed = landedAll[st.id]
+    if (!landed) return
+    emit('board.move', { id: st.id, pts: landed.pts ?? st.last, ...(stack ? { floor: landed.floor ?? 0 } : null), planId: activeId })
+    // the Durchgänge that rode along with a Wand (lib/grundriss · carryDoors) – their seat, for the
+    // replay: where the release seated them, not the last rendered frame (Whiteboard · landDrag)
+    doorsOn(annos, [st.id]).map((d) => ({ ...d, ...landedAll[d.id] }))
+      .forEach((d) => emit('board.edit', { id: d.id, patch: { x: d.x, y: d.y, floor: d.floor, rotation: d.rotation }, planId: activeId }))
   }
 
   // --- single Absperrkreis select + move (tap its ring/fill in WbCircleLayer, pan mode) ---
@@ -139,50 +206,95 @@ export function useWbBodyDrag({ tool, readOnly, annos, setAnnoTap, setSelId, set
   // grabbed anywhere on its face, and moving the centre to the grab point would shift the ring
   // out from under the hand. Same grammar as the stroke body-drag above — deadzone, one
   // checkpoint per drag, one board.move on release.
-  const circleDrag = useRef<{ id: string; sx: number; sy: number; x0: number; by0: number; floor: number; moved: boolean } | null>(null)
+  // Off the stack the drag translates every node tagged `data-circle-id` (the ring, its radius
+  // readout, its radius grip) and writes once on release. On the Gebäude stack it is SHOWN per move
+  // (`live`, Whiteboard · showDrag): the ring is clipped to its storey's section, and a translated
+  // clip would move along.
+  const circleDrag = useRef<{
+    id: string; sx: number; sy: number; x0: number; by0: number; floor: number; moved: boolean
+    /** the floor as stored (absent on a flat sheet) – what the audit row names */
+    storedFloor: number | undefined
+    live: boolean; nodes: Element[]
+    /** where the finger has put the centre so far */
+    last: { x: number; y: number } | null
+  } | null>(null)
   const circleDown = (id: string, e: React.PointerEvent) => {
     if (tool !== 'pan') return
+    // only the main button selects or drags (GESTURES.13): a right press on an object does nothing
+    if (e.button > 0) { e.stopPropagation(); return }
     const a = annos.find((x) => x.id === id)
     if (!a || a.locked) return // locked ink is click-through; the LockChip is its only door
     e.stopPropagation()
-    setAnnoTap({ id, x: e.clientX, y: e.clientY })
-    setSelId(id); setSelIds([])
-    if (readOnly) return // selected for its read-only panel, never moved (see drawDown)
-    ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
-    circleDrag.current = { id, sx: e.clientX, sy: e.clientY, x0: a.x ?? 0, by0: mapY(a.floor, a.y ?? 0), floor: a.floor ?? 0, moved: false }
+    const tap = { id, x: e.clientX, y: e.clientY }
+    const select = () => { setAnnoTap(tap); setSelId(id); setSelIds([]) }
+    // selected for its read-only panel, never moved (see drawDown)
+    press(e, id, select, readOnly ? null : (sx, sy) => {
+      circleDrag.current = { id, sx, sy, x0: a.x ?? 0, by0: mapY(a.floor, a.y ?? 0), floor: a.floor ?? 0, storedFloor: a.floor, moved: false, live: stack, nodes: [], last: null }
+    })
   }
   const circleMove = (e: React.PointerEvent) => {
     const st = circleDrag.current; if (!st) return
     const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
     if (!st.moved) {
       if (Math.hypot(e.clientX - st.sx, e.clientY - st.sy) < DRAG_DEADZONE_PX) return
-      pushPast(); st.moved = true // one checkpoint per drag
+      if (st.live) pushPast() // one checkpoint per drag (off the stack: on release)
+      // collected here, not on the press: the radius grip mounts with the selection the press made
+      else st.nodes = [...(boardRef.current?.querySelectorAll('[data-circle-id]') ?? [])].filter((n) => n.getAttribute('data-circle-id') === st.id)
+      st.moved = true
     }
     const ndx = (e.clientX - st.sx) / rect.width, ndy = (e.clientY - st.sy) / rect.height
     // the storey stays put (a cordon belongs to the sheet it was drawn on): board-global y is
     // re-localised back into that same tile, exactly as the stroke drag does
-    patch(st.id, { x: st.x0 + ndx, y: localY(st.by0 + ndy, st.floor) })
+    const last = { x: st.x0 + ndx, y: localY(st.by0 + ndy, st.floor) }
+    st.last = last
+    if (st.live) { show(st.id, last); return }
+    const dx = (last.x - st.x0) * sW, dy = (mapY(st.floor, last.y) - st.by0) * sH
+    st.nodes.forEach((n) => shift(n, dx, dy))
   }
   const circleUp = () => {
     const st = circleDrag.current; circleDrag.current = null
-    if (!st?.moved) return
-    const a = annos.find((x) => x.id === st.id)
-    emit('board.move', { id: st.id, x: a?.x, y: a?.y, floor: a?.floor, planId: activeId })
+    if (!st?.moved || !st.last) return
+    if (!st.live) {
+      // the board takes the circle over from the nodes in the same frame
+      st.nodes.forEach((n) => shift(n, 0, 0))
+      pushPast() // the drag's one step
+      patch(st.id, st.last)
+    } else {
+      // written already (the sheet unmounted under the drag), or removed by another device
+      // meanwhile: the release wrote nothing, so it logs nothing
+      const landed = land()
+      if (!landed?.[st.id]) return
+    }
+    emit('board.move', { id: st.id, ...st.last, floor: st.storedFloor, planId: activeId })
   }
 
   // --- drag a Linie's free-text label to a per-line offset (normalized board fractions, so it
-  // tracks under zoom), mirroring the Lage map's moveLabel. Folds into one undo step like the
-  // stroke move: snapshot on first move, stream, emit on release. ---
-  const labelDrag = useRef<{ id: string; sx: number; sy: number; dx0: number; dy0: number; moved: boolean } | null>(null)
+  // tracks under zoom), mirroring the Lage map's moveLabel. The label's own element moves while the
+  // finger is down; the release writes the offset as one undo step and emits it. ---
+  const labelDrag = useRef<{ id: string; sx: number; sy: number; dx0: number; dy0: number; moved: boolean; el: HTMLElement; last: { labelDx: number; labelDy: number } | null } | null>(null)
   const labelDown = (e: React.PointerEvent, id: string, dx0: number, dy0: number) => {
-    if (tool !== 'pan' || readOnly) return
+    // a second finger is the pinch's (useBoardGestures · trackDown ends the drag through labelEnd)
+    if (tool !== 'pan' || readOnly || !e.isPrimary) return
+    // only the main button selects or drags (GESTURES.13): a right press on an object does nothing
+    if (e.button > 0) { e.stopPropagation(); return }
     e.stopPropagation()
     // capture on the STABLE handler element (the label span), NOT e.target (an inner text <div>
     // that re-renders as the label moves) — a lost capture sent the moves to the stage, which
     // panned the board and made the label jump unpredictably
-    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
-    setSelId(id)
-    labelDrag.current = { id, sx: e.clientX, sy: e.clientY, dx0, dy0, moved: false }
+    const el = e.currentTarget as HTMLElement, pid = e.pointerId
+    const grab = (sx: number, sy: number) => {
+      el.setPointerCapture?.(pid)
+      labelDrag.current = { id, sx, sy, dx0, dy0, moved: false, el, last: null }
+    }
+    // the label belongs to its line: the press rule is the line's (see the file header)
+    if (selId === id || e.pointerType === 'mouse') { setSelId(id); grab(e.clientX, e.clientY); return }
+    const sx = e.clientX, sy = e.clientY
+    panFrom(e)
+    hold.begin(e, {
+      onTap: () => setSelId(id),
+      // the hold lifted it: the label's own element takes the pointer back from the board
+      onHoldStart: () => { stopPan(); setSelId(id); grab(sx, sy) },
+    }, { mode: 'touch' })
   }
   const labelMove = (e: React.PointerEvent) => {
     const st = labelDrag.current; if (!st) return
@@ -194,23 +306,30 @@ export function useWbBodyDrag({ tool, readOnly, annos, setAnnoTap, setSelId, set
     const rect = boardRef.current?.getBoundingClientRect(); if (!rect?.width) return
     if (!st.moved) {
       if (Math.hypot(e.clientX - st.sx, e.clientY - st.sy) < 6) return // tap, not a drag
-      pushPast(); st.moved = true
+      st.moved = true
     }
     const ndx = st.dx0 + (e.clientX - st.sx) / rect.width
     const ndy = st.dy0 + (e.clientY - st.sy) / rect.height
-    patch(st.id, { labelDx: ndx, labelDy: ndy })
+    st.last = { labelDx: ndx, labelDy: ndy }
+    shift(st.el, (ndx - st.dx0) * sW, (ndy - st.dy0) * sH)
   }
   const labelUp = (e: React.PointerEvent) => {
     if (!labelDrag.current) return
     e.stopPropagation()
+    labelEnd()
+  }
+  /** Ends a label drag where it lies – its release, and the stage's (Whiteboard · manipUp) when a
+   *  second finger starts a pinch. */
+  const labelEnd = () => {
     const st = labelDrag.current; labelDrag.current = null
-    if (!st?.moved) return
+    if (!st?.moved || !st.last) return
+    shift(st.el, 0, 0)
+    pushPast() // the drag's one step
+    patch(st.id, st.last)
     // …with the offsets it dragged: a `board.edit` naming no patch folds to nothing (lib/replay),
     // so the nudged label snapped back on every scrub between snapshots.
-    const a = annos.find((x) => x.id === st.id)
-    emit('board.edit', { id: st.id, planId: activeId,
-      patch: { labelDx: a?.labelDx, labelDy: a?.labelDy } })
+    emit('board.edit', { id: st.id, planId: activeId, patch: st.last })
   }
 
-  return { drawDrag, drawDown, drawMove, drawUp, circleDrag, circleDown, circleMove, circleUp, labelDown, labelMove, labelUp }
+  return { drawDrag, drawDown, drawMove, drawUp, circleDrag, circleDown, circleMove, circleUp, labelDown, labelMove, labelUp, labelEnd }
 }

@@ -7,8 +7,8 @@
    (AnwesenheitView · HEAD_FOLD). */
 .surface { composes: shell from './Surface.module.css'; flex-direction: column; }
 .head { composes: head from './Surface.module.css'; }
-/* the counts, under the title inside the titles block — see AnwesenheitView */
-.headSummary { margin: var(--head-sub-gap) 0 0; font-size: var(--head-sub); color: var(--ink-dim); }
+/* the counts are the head's quiet line (Surface.module.css · the page-head type) – see AnwesenheitView;
+   `.headSummary` only steps its size on a phone (below) */
 /* …and the QR read-out at the head of the tiles: a read-out, not a tile, so it is the first thing
    the ladder takes away (it is still on the Rapport). Empty until the first poster write. */
 .headQr { display: inline-flex; align-items: center; }
@@ -30,11 +30,13 @@
    width. Tablet and desk only: on a phone the same three are the docked strip above the nav bar
    (AnwesenheitView · PhoneTabBar, 27.09.2026) and this slot is not rendered at all. */
 .headTabs { flex: none; order: 2; }
+/* «‹ Rapport», before the title while the page was opened from a Rapport row (pick M·8, 25.11.2026)
+   – a page-head tile like the others, so it never folds and never covers a row */
+.headBack { flex: none; }
 /* ⚠️ A fixed title that truncates is a bug, not a graceful degradation: these are fixed strings,
    and the head's ladder (lib/pageHeadFit) checks every <h2> — a cut one makes the tiles give up
    their words, and last the tiles take a second row. The shared ellipsis (Surface.module.css) is
-   only the safety net under it. Font and spacing are the shared spec. */
-.headTitles h2 { margin: 0; font: var(--head-title); color: var(--ink); }
+   only the safety net under it. Font and spacing are the shared spec (Surface.module.css). */
 
 
 /* (the retry is a <Button> in the head's ONE tile family — 13-incident · `.head-tile`, amber when the
@@ -80,23 +82,26 @@
      name 99px and it kept truncating. At 380px a 1440px panel packs three columns instead of
      four — but the Ort word is what made the row that hungry. With the Ort back to icon-only
      the same name fits in a 290px column, so the list packs more people on a screen again. */
+  /* (320px while the Ort carried its word, pick M·8 25.11.2026; back to 290px with the owner note of
+     26.11.2026 – the Ort is a glyph again) */
   display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: var(--sp-2); align-content: start;
 }
 
 
 /* a row is the cycle button (personMain) plus, once anwesend/gegangen, a trailing time chip
    that opens an inline time input — correcting a wrong auto-stamped time in place */
-/* (outline read `--item-edge`: none on a phone page – Surface.module.css · the phone block) */
+/* (edge: the shared `--item-ring`, none on a phone page – Surface.module.css · the phone block) */
 .person {
   /* ONE width for the trailing glyph buttons (Ort + Uhr), so they read as a pair and the two
      glyph columns line up down the whole list */
   --row-act: 46px;
-  display: flex; align-items: stretch; min-height: 46px;
-  border: 1px solid var(--item-edge, var(--glass-edge)); background: var(--surface); border-radius: var(--r-ctl);
+  /* padding 1px: where the border stood before the ring, so the row keeps its size */
+  display: flex; align-items: stretch; min-height: 46px; padding: 1px;
+  box-shadow: var(--item-ring); background: var(--surface); border-radius: var(--r-ctl);
   overflow: hidden; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink);
-  transition: background .1s var(--ease), border-color .1s var(--ease);
+  transition: background .1s var(--ease), box-shadow .1s var(--ease);
 }
-@media (hover: hover) { .person:hover:has(.personMain:not(:disabled)) { border-color: var(--ink-faint); } }
+@media (hover: hover) { .person:hover:has(.personMain:not(:disabled)) { --item-ring: 0 0 0 1px var(--ink-faint); } }
 .personMain {
   flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3);
   border: none; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit;
@@ -116,7 +121,11 @@
 .isLeft { opacity: var(--done-opacity); }
 
 
-.name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ⚠️ TWO lines, then «…» – never one (design pass D3, 18.11.2026, like the Trupp row's
+   `.trowNameTxt`): the list shows «Nachname Vorname», and a one-line ellipsis kept the surname and
+   cut the first name, so two Schönenbergers read the same. The Anrückend rows share this class. */
+.name { flex: 1 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.2;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 /* «there is a remark on this person» — a dot on the clock that opens the sheet. The text
    itself stays in the sheet: in the row it ate the name, which is what the row is for. */
 .hasNote { position: relative; }
@@ -132,12 +141,14 @@
    every row — a 46px pin next to a 38px clock read as one big button and one small one, and
    the two columns of glyphs no longer lined up down the list. */
 .backBtn {
-  flex: none; align-self: stretch; display: inline-flex; align-items: center; justify-content: center;
-  width: var(--row-act); padding: 0;
+  flex: none; align-self: stretch; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: var(--row-act); padding: 0 var(--sp-2);
   border: none; border-left: 1px solid var(--glass-edge); background: none; cursor: pointer;
-  color: var(--green); -webkit-tap-highlight-color: transparent;
+  color: var(--green-strong); -webkit-tap-highlight-color: transparent;
 }
 .backBtn svg { width: 16px; height: 16px; }
+/* the word under the clock, «Zeiten» (pick M·8, 25.11.2026) – SurfaceControls' `.word` voice */
+.actWord { font: var(--fw-bold) var(--fs-micro) var(--body); white-space: nowrap; }
 @media (hover: hover) { .backBtn:hover { background: var(--green-16); } }
 .backBtn:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 
@@ -161,40 +172,38 @@
 .livePos:disabled { cursor: default; }
 
 /* ── Vor Ort / Magazin ────────────────────────────────────────────────────────────────────
-   A full-height edge button, the same shape as the clock beside it — the row already has that
-   language and a pill floating inside it was a third one. ALWAYS icon-only: the word cost ~60px
-   of every row, which is what pushed the columns wide enough that «Baumann Michael» truncated.
-   The glyph plus a stronger ink fill says it — Haus = Magazin, Pin = am Einsatzort — and the
-   accessible name still carries the full sentence for anyone who needs it read out. */
+   The place's GLYPH in a tinted square – pin = vor Ort, Haus = Magazin – and a tap opens the
+   two-row choice, which says the place in words (owner note 26.11.2026 – replaces M·8's worded chip
+   «Vor Ort ▾», 25.11.2026, which took ~100px of every row). Still never the one-tap flip of
+   09.08.2026: a stray tap moved somebody to the Magazin without a word. The BUTTON is the full row
+   height and --row-act wide (the tap floor); the square inside it is what is seen. */
 
 .ort {
   /* ⚠️ ONE width for every row. The two states must not end at different x, or the names beside
      them stop lining up — on a list read by running an eye down it, that is the whole complaint. */
   flex: none; align-self: stretch; display: inline-flex; align-items: center; justify-content: center;
-  width: var(--row-act); padding: 0;
-  border: none; border-left: 1px solid var(--glass-edge); background: none;
-  cursor: pointer; font: var(--fw-bold) var(--fs-1) var(--body); white-space: nowrap;
-  -webkit-tap-highlight-color: transparent;
+  width: var(--row-act); padding: 0; border: none; background: none;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.ort svg { width: 16px; height: 16px; flex: none; }
-/* am Einsatzort = the ordinary case, so it stays the ink of the row and nothing more */
-.ortScene { color: var(--ink-dim); }
-@media (hover: hover) { button.ortScene:hover { background: var(--fill-soft); color: var(--ink); } }
-button.ortScene:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-/* …the Magazin is the one worth SEEING, because it is the answer to the question. It keeps its
-   tint when the word is gone — icon-only is exactly when the colour has to carry it. */
-.ortStation { color: var(--ink); background: var(--ink-12); }
-@media (hover: hover) { button.ortStation:hover { background: var(--ink-22); } }
-button.ortStation:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
+.ortChip { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  border-radius: var(--r-sm); }
+.ortChip svg { width: 16px; height: 16px; flex: none; }
+/* am Einsatzort = the ordinary case: the row's own green, one step stronger */
+.ortScene { color: var(--green-strong); }
+.ortScene .ortChip { background: var(--green-16); }
+/* …the Magazin is the one worth SEEING, because it is the answer to the question */
+.ortStation { color: var(--ink); }
+.ortStation .ortChip { background: var(--ink-12); }
+@media (hover: hover) {
+  button.ortScene:hover .ortChip { background: var(--green-22); }
+  button.ortStation:hover .ortChip { background: var(--ink-22); }
+}
+button.ort:active .ortChip, button.ort[data-popup-open] .ortChip { background-image: linear-gradient(var(--press), var(--press)); }
 
 
 
-/* the head buttons' word (phone only, below) */
-.iconWord { display: none; }
+/* (the head buttons' word is SurfaceControls' `.word` since 17.11.2026, ELEM.13) */
 @media (--phone) {
-  /* …under its glyph, like a nav tile: the button grows to its word, the search gives the room */
-  .iconWord { display: block; font: var(--fw-bold) var(--fs-micro)/1 var(--body); letter-spacing: -.02em; }
-  button:has(> .iconWord) { grid-auto-flow: row; row-gap: var(--sp-1); align-content: center; padding: 0 var(--sp-2); }
 
   /* (the full-width inset is the shared shell's — Surface.module.css) */
   /* The counts are never cut: «13 anwesend · 2 gegange…» answers nothing. They are
@@ -205,10 +214,6 @@ button.ortStation:active:not(:disabled) { background-image: linear-gradient(var(
      is title + summary | printer + reload; the reload's word is the ladder's to fold, not a
      breakpoint's. */
   .headSummary { font-size: var(--fs-1); }
-  .horizon { flex: 0 1 auto; gap: var(--sp-1); }
-  .horizonLabel { display: none; }
-  .horizonValue { min-width: 2.6rem; }
-  .horizonEnd { display: none; }
 
   /* one full-width column: two columns truncated most names («Binggeli Mic…») on a phone —
      a readable name beats density here (field feedback 2026-07-08) */
@@ -245,12 +250,22 @@ button.ortStation:active:not(:disabled) { background-image: linear-gradient(var(
    search + rank filter above are set the way you meant — so it is the size of a value, not of a
    caption. */
 .paperContent { margin: 0; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); }
-.paperHint { margin: var(--sp-2) 0 0; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
+.paperHint { composes: ip-hint from global; margin: var(--sp-2) 0 0; }
 
-/* Zeitraum control — sits at the end of the search row, beside the thing it scopes */
+/* Zeitraum control — the first of the head's tiles on every device (zoom is no search, pick 2A; its
+   word folds with the tiles) */
 .horizon { flex: none; display: flex; align-items: center; gap: var(--sp-2); }
-.horizonLabel { font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.horizonLabel { composes: eyebrow from global; }
+/* the hours and «bis 18:01» – side by side; folded, the end's compact «–18:01» UNDER the hours (a
+   folded tile's word under its glyph): the end stays on screen and the block keeps its width (Sol
+   review 2, PR #702 – «bis 18:01» there was 8px wider, and 820 has none to give) */
+.horizonRead { display: flex; align-items: baseline; gap: var(--sp-2); }
 .horizonValue { min-width: 3.4rem; text-align: center; font: var(--fw-bold) var(--fs-1) var(--mono); color: var(--ink); }
+/* folded with the head's tiles: «ZEITRAUM» goes (`.fold-long`), the − hours + close up to one fixed
+   block – fixed, so «+» does not move under the thumb as the hours change */
+.horizon[data-folded] { gap: 0; }
+.horizon[data-folded] .horizonRead { flex-direction: column; align-items: center; gap: 0; min-width: 2.6rem; }
+.horizon[data-folded] .horizonValue { min-width: 0; line-height: 1.2; }
 /* «bis 18:01» — at a constant px-per-hour a wider window is pixel-identical, so this is the only
    visible answer to what widening it bought you. Words and a clock, so the body face with
    tabular figures (T1, 15.11.2026) */
@@ -261,9 +276,9 @@ button.ortStation:active:not(:disabled) { background-image: linear-gradient(var(
    The FIRST cell of the crew grid, across every column: it scrolls with the list instead of
    standing over it, so on a phone the names are one swipe away however many answered. Local to
    this block; tokens only. */
-/* (outline read `--item-edge`: none on a phone page – Surface.module.css · the phone block) */
+/* (edge: the shared `--item-ring`, none on a phone page – Surface.module.css · the phone block) */
 .anr {
-  grid-column: 1 / -1; border: 1px solid var(--item-edge, var(--glass-edge)); border-radius: var(--r-ctl);
+  grid-column: 1 / -1; padding: 1px; box-shadow: var(--item-ring); border-radius: var(--r-ctl);
   background: var(--surface);
   /* ⚠️ no overflow:hidden — a grid item that clips gets a zero automatic minimum height, and in
      the height-bounded crew grid that cut the block off mid-group */

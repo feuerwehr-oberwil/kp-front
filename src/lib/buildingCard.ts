@@ -220,7 +220,8 @@ export function hasBuildingContent(b: BuildingInfo | null): boolean {
 }
 
 /** What the closed chip on the Karte / the plan's chip row says: the hazards as WORDS («Gas · PV»),
- *  or nothing beyond «Gebäude» when there are none. `hazard` drives the warn glyph. */
+ *  or nothing beyond «Gebäude-Info» («Info» on a phone's tile) when there are none. `hazard` drives
+ *  the warn glyph. */
 export interface BuildingChipSummary {
   hazard: boolean
   /** the hazard words, deduplicated, in the chips' order («Gas», «Heizöl», «PV») */

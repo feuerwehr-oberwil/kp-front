@@ -8,11 +8,13 @@ type Keys =
   | 'sheetGrip' | 'edit' | 'primarySymbol' | 'done' | 'cancel' | 'exerciseBadge'
   | 'exerciseInitial' | 'keepPlacing' | 'delete' | 'remove' | 'undo' | 'redo' | 'undoNamed'
   | 'redoNamed' | 'undoLost' | 'removedToast' | 'undoDomains' | 'undoSurfaces' | 'undoTopDropped'
-  | 'undoDroppedWhat' | 'play' | 'clear' | 'clearSearch' | 'noHits' | 'keepPlacingShort'
+  | 'undoDroppedWhat' | 'play' | 'clear' | 'clearSearch' | 'noHits' | 'keepPlacingShort' | 'filterNoHits'
+  | 'filterStrip' | 'undoStep'
+  | 'filterStrip' | 'timeOfDay' | 'roles'
 
 export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   baseMap: 'Base map',
-  floor: { eg: 'GF', og: '{n}F', ug: 'B{n}' },
+  floor: { eg: 'GF', og: '{n}F', ug: 'B{n}', ogShort: 'Up', ugShort: 'Down' },
   hoseHint: '~{n} hose lengths',
   symbolSearchPlaceholder: 'Search tactical symbol …',
   closeDialog: 'Close',
@@ -31,7 +33,8 @@ export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   undoNamed: 'Undo: {action}',
   redoNamed: 'Redo: {action}',
   undoLost: 'No longer undoable',
-  removedToast: { note: 'Note removed', freed: '{what}, {n} lines released', freedOne: '{what}, 1 line released', joinedTitle: '{what} has {n} lines', joinedTitleOne: '{what} has 1 line', joinedOnly: 'Symbol only', joinedOnlyGroup: 'Selection only', joinedWith: 'With lines', withLines: '{what} and {n} lines removed', withLine: '{what} and 1 line removed', group: 'Selection', groupN: '{n} objects', noteWhat: 'Note' },
+  removedToast: { note: 'Note removed', freed: '{what}, {n} lines released', freedOne: '{what}, 1 line released', joinedTitle: '{what} has {n} lines', joinedTitleOne: '{what} has 1 line', joinedOnly: 'Symbol only', joinedOnlyGroup: 'Selection only', joinedWith: 'With lines', withLines: '{what} and {n} lines removed', withLine: '{what} and 1 line removed', group: 'Selection', groupN: '{n} objects', noteWhat: 'Note',
+  },
   undoDomains: {
     reference: 'Link adjusted',
     blattform: 'Sheet shape measured',
@@ -59,4 +62,20 @@ export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   clearSearch: 'Clear search',
   noHits: 'No matches for «{q}».',
   keepPlacingShort: 'Several',
+  filterNoHits: 'No entries in this selection.',
+  filterStrip: {
+    filtered: 'Filtered:',
+    sorted: 'Sorted:',
+    count: '{n} of {m}',
+    showAll: 'Show all',
+  },
+  undoStep: {
+    placed: '{name} placed',
+    removed: '{name} removed',
+    moved: '{name} moved',
+    changed: '{name} changed',
+    saved: 'saved',
+  },
+  timeOfDay: '{time}',
+  roles: { viewer: 'Viewer', editor: 'Editor', el: 'Incident commander' },
 }

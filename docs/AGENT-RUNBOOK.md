@@ -161,7 +161,8 @@ Personnel comes last, and comes from Divera (`roster.autoSync`), a CSV import, o
 Every one of those CLIs shares the same verbs (`schema`, `example`, `validate`, `load`, `push`,
 `show`) and the same `--base` / `--admin-secret` (`KP_BASE_URL` / `KP_ADMIN_SECRET`) flags –
 except `admin_branding`, whose input is an image rather than a document: it has only `load`,
-`push` and `show`.
+`push` and `show`, and its `push` takes the admin secret as `--secret` (same `KP_ADMIN_SECRET`
+fallback), not `--admin-secret`.
 **The runnable exemplar of the whole sequence is [`examples/demo-data/load.sh`](../examples/demo-data/load.sh)** – a
 complete synthetic station, idempotent, safe against a fresh instance. Read it before writing
 your own loader.
@@ -253,6 +254,15 @@ uv run python -m app.admin_objects_repair geocode-missing         # place plan-c
   1-14») can resolve to a same-named street in the next town – an object sitting in the wrong
   place looks exactly like a correct one in a summary line. The report names the field it
   queried (`(its address)` / `(its name)`) for exactly this check.
+
+### Recovering a Rapport missing from the Einsatz-Ablage
+
+An old closed Einsatz may predate PDF retention. The dry-run/apply/verification command for
+one explicitly selected completed print job is in
+[incident-archive.md › Recovering an older printed Rapport](incident-archive.md#recovering-an-older-printed-rapport).
+Run inside the deployed backend with its storage volume mounted: `DATABASE_URL` alone is not
+enough, because the file is written to `MEDIA_STORAGE_DIR`. «Ablegen» alone cannot recover it.
+Check promptly: the print queue is transient. Recovery does not replace a kept or filed PDF and does not recompose the incident's current data.
 
 ### Where health is visible
 

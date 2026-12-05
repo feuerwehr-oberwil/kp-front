@@ -426,14 +426,25 @@ export function GeorefMapLoupe({ map, layers, isVisible, night, atRef }: {
   // the app's ONE phone rule (lib/useIsPhone) – the same one that puts the plan's loupe in the
   // corner, so the two halves can never disagree about where the magnifier is
   const phone = useIsPhone()
-  // one rAF tick while the loupe is up: it is the aim's own clock, and it stops with the loupe
+  // one rAF tick while the loupe is up: it is the aim's own clock, and it stops with the loupe.
+  // ⚠️ It renders only when what it draws moved – the aim, the zoom, the bearing (as the plan's
+  // loupe does, GeorefMode · PlanLoupe). It rendered on every frame, also with the finger and the
+  // map at rest, for the whole of the map's turn (perf sweep 2, 29.11.2026).
   const [, tick] = useState(0)
   useEffect(() => {
-    let raf = 0
-    const loop = () => { tick((n) => n + 1); raf = requestAnimationFrame(loop) }
+    if (!map) return
+    let raf = 0, last = ''
+    const loop = () => {
+      raf = requestAnimationFrame(loop)
+      const a = (phone ? peekGeorefPhoneTarget('map') : null) ?? atRef.current ?? map.getCenter()
+      const key = `${a.lng},${a.lat},${map.getZoom()},${map.getBearing()}`
+      if (key === last) return
+      last = key
+      tick((n) => n + 1)
+    }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [])
+  }, [map, phone, atRef])
   const at = atRef.current
   // Tiles that answered with an error (a 403 from a keyed source, an offline miss). Keyed by URL,
   // so a template that is simply unreachable disqualifies itself after its first tile — see the

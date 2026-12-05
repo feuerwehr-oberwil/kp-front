@@ -40,9 +40,12 @@ const C = appConfig.copy.whiteboard.georef
 
 // The store persists on its own (the surface that completes a pair may be unmounted by then), so
 // the write is stubbed rather than the network.
-const { mockGeorefForPlan } = vi.hoisted(() => ({
+const { mockGeorefForPlan, toast } = vi.hoisted(() => ({
   mockGeorefForPlan: vi.fn<(id: string) => Georef | null>(() => null),
+  toast: vi.fn(),
 }))
+// the store raises its own error pill (no surface may be mounted when a save fails)
+vi.mock('./ui', () => ({ toast }))
 
 vi.mock('./stationPlanScale', () => ({
   georefForPlan: mockGeorefForPlan,
@@ -719,7 +722,7 @@ describe('georefOpenHint — the status line names the missing half', () => {
     const planOnly = georefReduce(armed(TRI), { type: 'planTap', pt: { x: 0.3, y: 0.6 } })
     expect(georefOpenHint(planOnly)).toBe('Punkt 4 fehlt noch auf der Karte.')
     const mapOnly = georefReduce(armed(TRI), { type: 'mapTap', lngLat: mapOf({ x: 0.9, y: 0.9 }) })
-    expect(georefOpenHint(mapOnly)).toBe('Punkt 4 fehlt noch auf dem Modul.')
+    expect(georefOpenHint(mapOnly)).toBe('Punkt 4 fehlt noch auf dem Plan.')
   })
 
   it('names the plan by its label when the caller has one (sweep 27.10.2026 #13)', () => {
@@ -736,7 +739,7 @@ describe('georefOpenHint — the status line names the missing half', () => {
   it('says so when both surfaces hold open halves', () => {
     let s = georefReduce(armed(TRI), { type: 'planTap', pt: { x: 0.3, y: 0.6 } })
     s = georefReduce(s, { type: 'mapTap', lngLat: mapOf({ x: 0.9, y: 0.9 }) })
-    expect(georefOpenHint(s)).toContain('Karte und auf dem Modul')
+    expect(georefOpenHint(s)).toContain('Karte und auf dem Plan')
   })
 
   it('a selection wins the line — the popover needs its context sentence', () => {
@@ -818,6 +821,23 @@ describe('the store persists exactly the edits — and nothing else', () => {
       expect(vi.mocked(saveGeoref).mock.calls[0][0]).toBe(key)
       expect(vi.mocked(saveGeoref).mock.calls[0][1].pairs).toEqual([])
     })
+  })
+})
+
+// sweep 25.11.2026 #9: on a phone the pair is finished on the Karte while the Plan screen is
+// unmounted – the error pill used to belong to that screen, so a failed save said nothing
+describe('a failed save with no plan surface mounted', () => {
+  beforeEach(() => { resetGeorefMode(); toast.mockClear(); vi.stubGlobal('navigator', { onLine: true }) })
+  afterEach(() => { vi.unstubAllGlobals(); vi.mocked(saveGeoref).mockImplementation(() => Promise.resolve()) })
+
+  it('raises the error toast once', async () => {
+    vi.mocked(saveGeoref).mockRejectedValueOnce(new Error('503'))
+    georefDispatch({ type: 'start', planId: 'modul2', storageKey: 'object:o1:plan:modul2', pairs: [], aspect: AR })
+    georefDispatch({ type: 'planTap', pt: { x: 0.2, y: 0.2 } })
+    georefDispatch({ type: 'mapTap', lngLat: { lng: 7.5, lat: 47.5 } })
+    georefDispatch({ type: 'end' }) // flushes the debounced write
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+    expect(toast).toHaveBeenCalledWith(C.saveFailed, expect.objectContaining({ tone: 'fail', kind: 'georef-save' }))
   })
 })
 
@@ -1017,8 +1037,7 @@ describe('an APPROVED automatic fit reads «verknüpft», not «ungemessen»', (
     const lamp = georefLamp(fitSimilarity(AUTO_PAIRS, AR), mode)
     expect(lamp.tone).toBe('green')
     expect(lamp.head).toBe(C.lampApprovedHead)
-    expect(lamp.body).toBe(C.lampApprovedBody)
-    expect(lamp.body).not.toContain(C.chipAuto)
+    expect(lamp.body).toBeUndefined() // one line: a body only said the head again
     release()
   })
 

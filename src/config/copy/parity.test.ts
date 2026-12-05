@@ -3,6 +3,10 @@ import { de } from './de'
 import { en } from './en'
 import { fr } from './fr'
 import { it as itLoc } from './it'
+import { adminCopy as deAdmin } from './de/admin'
+import { adminCopy as enAdmin } from './en/admin'
+import { adminCopy as frAdmin } from './fr/admin'
+import { adminCopy as itAdmin } from './it/admin'
 
 // The i18n contract has two halves. copy.test.ts pins the first — a missing key falls back to
 // German, so a half-translated locale is always COMPLETE. This file pins the second: no locale
@@ -95,8 +99,9 @@ function compare(base: Any, over: Any | undefined, path: string, out: Findings):
 }
 
 describe('every locale is fully in sync with the German base', () => {
-  for (const [name, overlay] of [['en', en], ['fr', fr], ['it', itLoc]] as const) {
-    const found = compare(de as unknown as Any, overlay as unknown as Any, '', { missing: [], tokens: [] })
+  // the admin part (./admin.ts) is held to the same contract as the field catalogue
+  for (const [name, overlay] of [['en', { ...en, ...enAdmin }], ['fr', { ...fr, ...frAdmin }], ['it', { ...itLoc, ...itAdmin }]] as const) {
+    const found = compare({ ...de, ...deAdmin } as unknown as Any, overlay as unknown as Any, '', { missing: [], tokens: [] })
     // the messages name the offenders — a bare «expected 12 to be 0» would send you hunting
     it(`${name} leaves nothing to fall back to German`, () => {
       expect(found.missing).toEqual([])

@@ -3,7 +3,7 @@
 // «lite»), on the tablet and in the phone's focus mode. Shared setup: AtemschutzView.setup.tsx.
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AtemschutzView } from './AtemschutzView'
 import { useIsPhone } from '../lib/useIsPhone'
 import s from './Atemschutz.module.css'
@@ -13,6 +13,7 @@ import { atemschutzDoctrine } from '../lib/deploymentConfig'
 import * as deploymentConfig from '../lib/deploymentConfig'
 import { fillTemplate } from '../lib/format'
 import type { Trupp } from '../types'
+import { answerZielPick, cancelZielPick, endZielPick, parkedAuftragSheet } from '../lib/zielPick'
 import { registerAtemschutzViewHooks, az, firstBtn, lastBtn, dz, iso, aktivTrupp, noop, propsFor, mount, typeGuest, pressureRow, kanalRow, pickAuftrag } from './AtemschutzView.setup'
 
 vi.mock('../lib/useIsPhone', async (original) => ({ ...await original<typeof import('../lib/useIsPhone')>(), useIsPhone: vi.fn(() => false) }))
@@ -62,7 +63,7 @@ describe('the mini sheets', () => {
     expect(within(sheet).getByRole('button', { name: fillTemplate(az.lineChip, { n: 1 }) }).getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Retten' }))
     fireEvent.change(within(sheet).getByLabelText(az.editFieldLabels.ziel), { target: { value: '2. OG' } })
-    fireEvent.click(within(sheet).getByRole('button', { name: `${fillTemplate(az.lineChip, { n: 2 })} · P` }))
+    fireEvent.click(within(sheet).getByRole('button', { name: `${fillTemplate(az.lineChip, { n: 2 })} · ${az.lineOnPlan}` }))
     fireEvent.click(within(sheet).getByRole('button', { name: az.save }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(editTrupp).toHaveBeenCalledWith('tr1', expect.objectContaining({ auftrag: 'retten', ziel: '2. OG', lineNo: 2, funkkanal: 11, pressure: 300 }))
@@ -121,6 +122,9 @@ describe('the mini sheets', () => {
     // every chip is a button; the ⋯ is NOT a chip — it ends the foot line (29.09.2026, owner pick B)
     expect(chips.every((c) => c.tagName === 'BUTTON')).toBe(true)
     expect(card.querySelector(`.${s.vfootRow}`)!.lastElementChild!.getAttribute('aria-label')).toBe(az.cardMenu)
+    // …named with its visible word first (label in name: «Mehr» → «Mehr Aktionen», Sol review PR #702)
+    const more = card.querySelector(`.${s.vfootRow}`)!.lastElementChild!
+    expect(more.getAttribute('aria-label')!.startsWith(more.textContent!)).toBe(true)
     // no colour, no labels: the Kennzeile's sentence classes are not in the strip
     expect(card.querySelector(`.${s.kenn}`)).toBeNull()
     // the Kanal chip opens the pad, the Auftrag chip the Auftrag sheet
@@ -270,7 +274,7 @@ describe('the handed-over board (lite)', () => {
     }
   })
 
-  it('offers «Überwachung abgeben» only where a door was handed in', () => {
+  it('offers «Trupps teilen» only where a door was handed in', () => {
     mount()
     expect(screen.queryByRole('button', { name: az.shareLink })).toBeNull()
     cleanup()
@@ -342,6 +346,61 @@ describe('the handed-over board on a phone (focus mode)', () => {
       // the link hint is a line here now — the link board shows no toasts (sweep #23)
       expect(panel).toContain(az.linkReentryHint)
     })
+  })
+
+  // owner pick UX journeys M·13 (25.11.2026, «Nur Fehler laut»): no orange dot after every
+  // Kontakt – the last Stand stays «✓ 18:05» while a save is on its way, and only a save stuck
+  // for 10 s says «Nicht synchronisiert · 18:05» in the red chip
+  it('keeps «✓ 18:05» while a save is pending and turns loud only after 10 s', () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(useIsPhone).mockReturnValue(true)
+      const props = propsFor({ lite: { subtitle: 'Brand', title: 'Brand' }, syncStatus: 'pending', lastSyncedAt: Date.parse('2026-09-09T18:05:00') })
+      const { rerender } = render(<AtemschutzView {...props} />)
+      const line = () => document.querySelector('.az-syncline')!
+      expect(line().querySelector('.ip-status-dot')).toBeNull()
+      expect(line().textContent).toBe('18:05')
+      act(() => { vi.advanceTimersByTime(10_000) })
+      expect(line().querySelector('.ip-error-chip')?.textContent).toBe(`${appConfig.copy.incidentSwitcher.errorShort} · 18:05`)
+      // …on a line of its own under the address, no «·» before it
+      expect(line().parentElement!.className).toContain(s.headTitleSyncLoud)
+      expect(line().parentElement!.textContent).not.toMatch(/^·/)
+      // the save lands: the new Stand, quiet again
+      rerender(<AtemschutzView {...props} syncStatus="synced" lastSyncedAt={Date.parse('2026-09-09T18:06:00')} />)
+      expect(line().querySelector('.ip-error-chip')).toBeNull()
+      expect(line().textContent).toBe('18:06')
+    } finally { vi.useRealTimers() }
+  })
+
+  // sweep 03.12.2026 (block 14): the engine says `offline` only when a save fails, so a link
+  // device that lost the network with all saved said «✓ Synchronisiert» – the Einsatz card's rule
+  // (IncidentSwitcher · `shown`) makes it «Offline · 18:05», and the `online` event undoes it
+  it('says «Offline» on the Tafel\'s sync line while the device is offline and all is saved', () => {
+    mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()], syncStatus: 'synced', lastSyncedAt: Date.parse('2026-09-09T18:05:00') })
+    const line = () => document.querySelector('.az-syncline')!
+    const cp = appConfig.copy.incidentSwitcher
+    try {
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      const chip = line().querySelector('.ip-offline-chip')!
+      expect(chip.classList.contains('ip-error-chip')).toBe(false)
+      expect(chip.textContent).toBe(`${cp.offlineShort} · 18:05`)
+      expect(chip.getAttribute('title')).toBe(`${cp.offlineShort} · ${fillTemplate(cp.savedAt, { t: '18:05' })}`)
+      expect(line().querySelector('.az-sync-quiet')).toBeNull()
+      act(() => { window.dispatchEvent(new Event('online')) })
+      expect(line().querySelector('.ip-offline-chip')).toBeNull()
+      expect(line().querySelector('.az-sync-quiet .fold-long')?.textContent).toBe(fillTemplate(cp.savedAt, { t: '18:05' }))
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
+  // owner pick UX journeys M·18 (25.11.2026): ↶ ↷ are glyphs on the link phone head, so the
+  // Einsatz title keeps its room – their words broke «Brand Wohnhaus» into «Wohnha / us»
+  it('draws ↶ ↷ without words on the link phone head, the words staying their names', () => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp()], onUndo: noop, onRedo: noop, canUndo: true, canRedo: false })
+    for (const btn of [screen.getByRole('button', { name: /^Rückgängig/ }), screen.getByRole('button', { name: /^Wiederherstellen/ })]) {
+      expect(btn.textContent).toBe('')
+      expect(btn.hasAttribute('data-fold')).toBe(false)
+    }
   })
 
   /* ── The Notfall on the link board (R1, 30.10.2026: «red and notfall is already enough») ────
@@ -485,5 +544,62 @@ describe('the handed-over board on a phone (focus mode)', () => {
     const addBtn = firstBtn(az.newTrupp)
     expect(document.querySelector(`.${s.strip}`)?.lastElementChild).toBe(addBtn)
     expect(addBtn.classList.contains(s.tab)).toBe(true)
+  })
+})
+
+/* The Auftrag sheet's Ziel has the form's «Karte» too (owner, 18.11.2026: both doors handle the
+ * Ziel the same way, lib/zielPick): the sheet steps away – the board unmounts while the Karte is
+ * up – and comes back open with the symbol's name in the Ziel and its other fields as typed. */
+describe('the Auftrag sheet\'s Ziel picked on the Karte', () => {
+  afterEach(() => { endZielPick() })
+  const withFacts = (): Trupp => ({ ...aktivTrupp(), no: 2, auftrag: 'loeschen', ziel: 'Test', funkkanal: 11, lineNo: 1 })
+  const openSheet = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen · Test' }))
+    return screen.getByRole('dialog', { name: new RegExp(`^${az.editFieldLabels.auftrag}`) })
+  }
+  const zielOf = (sheet: HTMLElement) => within(sheet).getByLabelText(az.editFieldLabels.ziel) as HTMLInputElement
+
+  it('«Karte» steps away, and the sheet comes back with the name in the Ziel and the rest as typed', async () => {
+    const editTrupp = vi.fn(), onPickZiel = vi.fn()
+    const props = propsFor({ trupps: [withFacts()], editTrupp, zielPickOn: 'map', onPickZiel })
+    const view = render(<AtemschutzView {...props} />)
+    let sheet = openSheet()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Retten' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: az.lineNone }))
+    fireEvent.click(within(sheet).getByRole('button', { name: az.zielPickMap }))
+    expect(onPickZiel).toHaveBeenCalledOnce()
+    view.unmount()
+    answerZielPick({ label: 'Vollbrand 2. OG', symbol: 'VKF Feuer' })
+    render(<AtemschutzView {...props} />)
+    sheet = screen.getByRole('dialog', { name: new RegExp(`^${az.editFieldLabels.auftrag}`) })
+    expect(zielOf(sheet).value).toBe('Vollbrand 2. OG')
+    expect(within(sheet).getByRole('button', { name: 'Retten' }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(sheet).getByRole('button', { name: az.lineNone }).getAttribute('aria-pressed')).toBe('true')
+    // the board has it open again: the pick is over, and nothing was written yet
+    expect(parkedAuftragSheet()).toBeNull()
+    expect(editTrupp).not.toHaveBeenCalled()
+    fireEvent.click(within(sheet).getByRole('button', { name: az.save }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(editTrupp).toHaveBeenCalledWith('tr1', expect.objectContaining({ auftrag: 'retten', ziel: 'Vollbrand 2. OG' }))
+    expect(editTrupp.mock.calls[0][1].lineNo).toBeUndefined()
+  })
+
+  it('«Abbrechen» on the surface brings the sheet back with the Ziel as it was typed', () => {
+    const props = propsFor({ trupps: [withFacts()], zielPickOn: 'plans', onPickZiel: vi.fn() })
+    const view = render(<AtemschutzView {...props} />)
+    const sheet = openSheet()
+    fireEvent.change(zielOf(sheet), { target: { value: 'Keller' } })
+    // named after the surface it opens
+    fireEvent.click(within(sheet).getByRole('button', { name: az.zielPickPlan }))
+    view.unmount()
+    cancelZielPick()
+    render(<AtemschutzView {...props} />)
+    expect(zielOf(screen.getByRole('dialog')).value).toBe('Keller')
+  })
+
+  it('offers no «Karte» on the handed-over Tafel, which has no surface', () => {
+    mount({ trupps: [withFacts()], zielPickOn: 'map', onPickZiel: vi.fn(), lite: { subtitle: 'Brand · Hauptstrasse 12' } })
+    const sheet = openSheet()
+    expect(within(sheet).queryByRole('button', { name: az.zielPickMap })).toBeNull()
   })
 })

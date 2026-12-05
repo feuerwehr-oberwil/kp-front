@@ -9,13 +9,14 @@ import { createPortal } from 'react-dom'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
-import { confirmDialog, toast } from '../lib/ui'
+import { confirmDialog } from '../lib/ui'
 import { beginTap, endGeorefMode, georefDispatch, georefLamp, georefOnPlan, georefOpenHint, georefPairIndex, georefPhoneTargetPoint, georefSnapshot, peekGeorefPhoneTarget, georefOpenCount, georefPlacing, georefSideCount, georefSlotLabel, GEOREF_TAP_SLOP_PX, isPlacingTap, placeGeorefPhoneTarget, registerGeorefPhoneTarget, trackTap, useGeorefEscape, useGeorefMode, type GeorefModeState, type GeorefSide, type TapGesture } from '../lib/georefMode'
 import { approvedUntouched, fitSimilarity, hasAutoPairs, residualClaim } from '../lib/georef'
 import { incidentBindingApproved, isIncidentGeorefKey } from '../lib/incidentPlanBindings'
-import { removeWithUndo } from '../lib/removalToast'
+import { isAdminGeorefKey } from '../lib/adminGeorefSink'
 import { useIsPhone } from '../lib/useIsPhone'
 import { SheetGrab, useSwipeDismiss } from '../lib/overlays'
+import { useBackLayer } from '../lib/overlays/layer'
 import { getMeldeleisteHost, subscribeMeldeleisteHost } from '../lib/meldeleisteHost'
 import type { GeorefPair, PlanPt } from '../lib/georef'
 import { InfoToggle } from './InfoToggle'
@@ -401,7 +402,7 @@ export function GeorefPopoverCard({ mode, idx, side }: { mode: GeorefModeState; 
         <button type="button" onClick={() => georefDispatch({ type: 'beginMove' })}>
           <Icon id="move" />{C.popMove}
         </button>
-        <button type="button" className={s.popWarn} onClick={() => georefDispatch({ type: 'remove', idx })}>
+        <button type="button" className={s.popWarn} onClick={() => void removeGeorefPoint(idx)}>
           <Icon id="trash" />{C.removePoint}
         </button>
       </div>
@@ -557,6 +558,8 @@ export function GeorefDock({ label, onClose, children }: { label: string; onClos
   const isPhone = useIsPhone()
   const host = useSyncExternalStore(subscribeMeldeleisteHost, getMeldeleisteHost, () => null)
   const swipe = useSwipeDismiss({ onClose, enabled: isPhone })
+  // the native back closes it as Esc does (lib/overlays/layer · useBackLayer); the board stays live
+  useBackLayer(true, onClose)
   const dock = (
     <div className="wb-georef-dock" role="group" aria-label={label} {...swipe}>
       <SheetGrab />
@@ -625,12 +628,12 @@ function georefStatus(mode: GeorefModeState, { planLabel, phone = false }: { pla
 /** «Alle Punkte zurücksetzen» — the one destructive action inside the running mode. Shared by
  *  the desktop instrument and the phone bar, so the two cannot end up asking differently (or one
  *  of them not asking at all). An Einsatz's own binding is a ↶ step, so there it acts at once
- *  and its toast takes it back (the delete rule, lib/removalToast); a station sheet's points
+ *  and the ↶ takes it back (the delete rule, lib/removal); a station sheet's points
  *  save to the station, which nothing takes back — that asks first. */
 async function clearGeorefPoints() {
   const C = appConfig.copy.whiteboard.georef
   const key = georefSnapshot().storageKey
-  if (key && isIncidentGeorefKey(key)) { removeWithUndo(C.pointsCleared, () => georefDispatch({ type: 'clear' })); return }
+  if (key && isIncidentGeorefKey(key)) { georefDispatch({ type: 'clear' }); return }
   const ok = await confirmDialog({
     title: C.clearTitle,
     message: C.clearBody,
@@ -639,6 +642,29 @@ async function clearGeorefPoints() {
     danger: true,
   })
   if (ok) georefDispatch({ type: 'clear' })
+}
+
+/** «Punkt entfernen» in the cross's popover — the guard of `clearGeorefPoints`, for one pair: an
+ *  Einsatz's own binding acts at once (↶ takes it back), a station sheet's points save to the
+ *  station for every Einsatz, so a removal that changes them asks first. A dangling half is not
+ *  stored anywhere, and the admin's editor is a draft – both go at once. */
+async function removeGeorefPoint(idx: number) {
+  const C = appConfig.copy.whiteboard.georef
+  const { storageKey: key, slots } = georefSnapshot()
+  const slot = slots[idx]
+  if (!slot) return
+  // the admin's plan editor holds a DRAFT until «Ausrichtung freigeben» (adminGeorefSink): no ask there
+  if (!key || isIncidentGeorefKey(key) || isAdminGeorefKey(key) || !slot.plan || !slot.map) { georefDispatch({ type: 'remove', idx }); return }
+  const ok = await confirmDialog({
+    title: fillTemplate(C.removePointTitle, { n: georefSlotLabel(slots, idx) }),
+    message: C.removePointBody,
+    confirmLabel: C.removePoint,
+    cancelLabel: C.cancel,
+    danger: true,
+  })
+  // the mode may have moved on while the card was up: drop THAT slot, wherever it stands now
+  const at = georefSnapshot().slots.indexOf(slot)
+  if (ok && at >= 0) georefDispatch({ type: 'remove', idx: at })
 }
 
 /** The Karte↔Modul opacity slider of the coverage view. The app's own `Slider` (20.10.2026, UX
@@ -756,12 +782,12 @@ export function GeorefInstrument({ mode, inline = false, onReset }: { mode: Geor
         {/* the quality detail, the (rewritten, instruction-shaped) warning AND — since the
             instruction itself is one short sentence — what makes a good point, live behind the (i) */}
         {!mode.check && detail && <>
-          <span className={s.promptHint}>{st.foldBody}</span>
+          {st.foldBody && <span className={s.promptHint}>{st.foldBody}</span>}
           <span className={s.promptHint}>{C.freeOrderTip}</span>
         </>}
       </span>
       {!mode.check && (
-        <InfoToggle className={s.infoBtn} open={detail} onToggle={() => setDetail((v) => !v)} label={C.detailsTitle} />
+        <InfoToggle className={s.infoBtn} worded open={detail} onToggle={() => setDetail((v) => !v)} label={C.detailsTitle} />
       )}
       <span className={s.acts}><GeorefActions mode={mode} onReset={onReset} /></span>
     </div>
@@ -806,6 +832,10 @@ export function GeorefModeBars({ planLabel }: { planLabel?: string }) {
   // and having it snap shut after every point would be the app deciding they were done. It
   // starts closed on every fresh arming.
   const [detail, setDetail] = useState(false)
+  // «+» with the cross off the surface: said on the dock's status line, above the bar (toast diet,
+  // 17.11.2026 – it was a toast over the very bar it is about). It belongs to the surface it was
+  // said on, and the next «+» answers for itself.
+  const [outsideOn, setOutsideOn] = useState<typeof shownSurface | null>(null)
 
   useEffect(() => {
     if (!mode.planId || !isPhone) return
@@ -866,7 +896,7 @@ export function GeorefModeBars({ planLabel }: { planLabel?: string }) {
   const open = georefOpenCount(mode)
   const onPlan = georefOnPlan(planLabel)
   const place = () => {
-    if (!placeGeorefPhoneTarget(shownSurface)) toast(C.targetOutside, { icon: 'warn', tone: 'warn' })
+    setOutsideOn(placeGeorefPhoneTarget(shownSurface) ? null : shownSurface)
   }
   // the status: «n/2» up to the two pairs that link the plan, then just the count; under it what
   // is outstanding (amber), «Paare» while counting, «Verknüpft» once it stands
@@ -903,7 +933,7 @@ export function GeorefModeBars({ planLabel }: { planLabel?: string }) {
           <p className={s.foldNote}>{C.howOrder}</p>
           <p className={s.foldNote}>{C.howThird}</p>
           {st.foldValue && <div className={s.qrow}><span>{st.foldPairs}</span><strong>{st.foldValue}</strong></div>}
-          {n >= 2 && <p className={s.foldNote}>{st.foldBody}</p>}
+          {n >= 2 && st.foldBody && <p className={s.foldNote}>{st.foldBody}</p>}
           {(n >= 2 || mode.slots.length > 0) && !mode.move && (
             <div className={s.foldActs}>
               {n >= 2 && (
@@ -930,6 +960,9 @@ export function GeorefModeBars({ planLabel }: { planLabel?: string }) {
             <Icon id="close" />{C.popKeep}
           </button>
         </div>
+      )}
+      {!mode.check && !mode.move && outsideOn === shownSurface && (
+        <div className={s.moveNote} role="status"><span>{C.targetOutside}</span></div>
       )}
       <div className={s.bar} role="status" aria-label={C.title}>
         {mode.check

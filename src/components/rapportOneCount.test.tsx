@@ -55,11 +55,6 @@ const reportMeta = { einsatzleiter: 'Muster Hans', summary: 'Kleinbrand gelösch
 const attendance = { p1: entry('present') }
 
 beforeEach(() => {
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
   Element.prototype.scrollTo = vi.fn() as unknown as Element['scrollTo']
 })
 afterEach(cleanup)
@@ -68,8 +63,8 @@ describe('the Rapport\'s «noch offen» is ONE number', () => {
   it('the chip, the Abschluss, the phone badge and the chooser row agree', async () => {
     // 1 · the workspace's count — what the Abschluss confirm, the archive row and the badge read
     const r = renderHook(() => useAbschluss({
-      reportMeta, attendance, mittel: [], openConflictCount: openConflicts([conflict]).length, trupps: [],
-      incidentMeta: { is_archived: false, status: 'offen', closed_at: null }, replayActive: false,
+      reportMeta, attendance, mittel: [], openConflictCount: openConflicts([conflict]).length, trupps: [], openPendenzen: [], showVerlaufRow: vi.fn(), reportBeforeNachtrag: false,
+      incidentMeta: { is_archived: false, status: 'offen', closed_at: null },
       media: { pendingCount: 0, flush: vi.fn(async () => {}) } as never,
       onCompleteRapport: vi.fn(async () => true),
       setMode: vi.fn(), setPanel: vi.fn(), setOfflineReadyOpen: vi.fn(), requestReportStep: vi.fn(),

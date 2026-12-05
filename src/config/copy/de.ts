@@ -1,6 +1,6 @@
 // German (de-CH) — the canonical locale and the source of the `Copy` type.
 //
-// This is the full user-facing string catalogue (was inlined as `appConfig.copy`), assembled
+// This is the field app's user-facing string catalogue (was inlined as `appConfig.copy`), assembled
 // from one module per surface in ./de/<surface>.ts (E1, 09.10.2026: the four catalogues were the
 // top merge hotspots). Every other locale (see ./en, ./fr, ./it) is a DeepPartial<Copy>
 // deep-merged over this one, so a missing key anywhere falls back to the German string here.
@@ -8,6 +8,8 @@
 // defines the shape all locales share — and its translations to the same-named module of each
 // overlay (./en/<surface>.ts, …). A new top-level key joins an existing surface module (or a new
 // one spread here AND in each overlay's assembler); parity.test.ts fails until every locale has it.
+// The /admin texts (./de/admin.ts) are not spread here: they are a part of their own, loaded by
+// the admin only (./admin.ts).
 //
 // Read strings LATE: `appConfig.copy` is a getter that resolves the active locale, so a
 // module-level capture like `const C = appConfig.copy.journal` freezes the language at
@@ -37,7 +39,6 @@ import { anwesenheitCopy } from './de/anwesenheit'
 import { materialCopy } from './de/material'
 import { objectVisitsCopy } from './de/objectVisits'
 import { karteCopy } from './de/karte'
-import { adminCopy } from './de/admin'
 
 export type { HelpOnly } from './de/help'
 
@@ -64,7 +65,6 @@ export const de = {
   ...materialCopy,
   ...objectVisitsCopy,
   ...karteCopy,
-  ...adminCopy,
 } as const
 
 export type Copy = typeof de

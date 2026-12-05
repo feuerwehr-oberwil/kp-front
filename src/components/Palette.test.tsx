@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, fireEvent, within } from '@testing-library/react'
 import type { SymbolsApi } from '../lib/useSymbols'
 import { Palette } from './Palette'
 
@@ -35,5 +35,17 @@ describe('the symbol palette and the keyboard', () => {
     expect(sheet.classList.contains('is-kb')).toBe(true)
     expect(sheet.style.getPropertyValue('--kb-inset')).toBe('300px')
     expect(sheet.style.marginBottom).not.toBe('')
+  })
+})
+
+// Manuel 30.11.2026: «Pfeil» found nothing – the Formen were in the sheet, but not in its search
+describe('the search finds the Formen', () => {
+  it('shows a found Form under its own «Formen» heading and places it through onPickShape', () => {
+    const onPickShape = vi.fn()
+    render(<Palette sym={sym} onPick={vi.fn()} onClose={vi.fn()} onPickShape={onPickShape} />)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Pfeil' } })
+    const group = screen.getByText('Formen').closest('section')!
+    fireEvent.click(within(group).getByTitle('Pfeil'))
+    expect(onPickShape).toHaveBeenCalledWith('arrow')
   })
 })

@@ -23,7 +23,7 @@ import { knownVisits, lastSeen, listProgress, resolveObject, visitTemplates, vis
 import { answerStats, checklistItems, stripServer, switchChecklist, syncPhotoAnswers } from '../../objectVisits/doc'
 import { resolveConflict, type Resolution } from '../../objectVisits/merge'
 import {
-  adoptServerVisit, flushVisit, isFlushing, pendingUploads, requestSave, subscribeFlushing, type FlushOutcome,
+  adoptServerVisit, flushVisit, isFlushing, pendingUploads, requestSave, subscribeFlushing,
 } from '../../objectVisits/outbox'
 import { downloadReport, exportVisitFile, visitText } from '../../objectVisits/report'
 import { deriveStatus } from '../../objectVisits/status'
@@ -192,16 +192,9 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
     })
   }, [id, armQuietSave])
 
-  const sendNow = async () => {
-    const out = await requestSave(id, undefined, { actor: ov.userId, manual: true })
-    sayOutcome(out)
-  }
-  const sayOutcome = (out: FlushOutcome, lead?: string) => {
-    if (out === 'offline') toast(lead ? `${lead}. ${C.sendOffline}` : C.sendOffline, { icon: 'warn' })
-    else if (out === 'contended') toast(lead ? `${lead}. ${C.sendContended}` : C.sendContended, { icon: 'warn', tone: 'warn' })
-    else if (out === 'done' || out === 'nothing') toast(lead ?? C.sent, { icon: 'check', tone: 'success' })
-    else if (lead) toast(lead, { icon: 'check' })
-  }
+  // A save point's outcome is the head's status line (StatusLine: «offline», «Konflikt», ✓ and the
+  // time), not a toast after every send (toast diet, 17.11.2026).
+  const sendNow = async () => { await requestSave(id, undefined, { actor: ov.userId, manual: true }) }
 
   // Which download is under way – «Als Datei sichern» (`file`) or a Bericht (`report:<visit>[:<rev>]`)
   // – so its button shows the loader and takes no second tap (owner, 28.10.2026)
@@ -213,9 +206,10 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
     try {
       const words = { check: C.answer as Record<string, string>, open: C.notChecked, notes: C.notes, proposals: C.proposals }
       const { missingPhotos } = await exportVisitFile(cur, visitText(cur.doc, words))
-      toast(missingPhotos ? fillTemplate(C.fileSavedMissing, { n: missingPhotos }) : C.fileSaved, { icon: 'download' })
+      // the download is its own answer; only what it LEFT OUT is said
+      if (missingPhotos) toast(fillTemplate(C.fileSavedMissing, { n: missingPhotos }), { icon: 'download' })
     } catch {
-      toast(C.fileFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.fileFailed, { icon: 'warn', tone: 'fail' })
     } finally { setBusy(null) }
   }
 
@@ -247,7 +241,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
       setPhotoSheet({ attId: null, preparing: true, stored: null })
       const item = itemId ? checklistItems(doc?.checklist).find((i) => i.id === itemId) : undefined
       const got = await storePhoto(files[0], itemId, item?.text ?? '')
-      if (!got) { setPhotoSheet(null); toast(C.photoFailed, { icon: 'warn', tone: 'warn' }); return }
+      if (!got) { setPhotoSheet(null); toast(C.photoFailed, { icon: 'warn', tone: 'fail' }); return }
       await edit((d) => ({ ...d, photos: [...d.photos, got.photo] }))
       setPhotoSheet({ attId: got.photo.id, preparing: false, stored: got.stored })
     } else {
@@ -259,8 +253,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         if (got) added.push(got.photo); else failed++
       }
       if (added.length) await edit((d) => ({ ...d, photos: [...d.photos, ...added] }))
-      if (added.length) toast(fillTemplate(C.photosAdded, { n: added.length }), { icon: 'check' })
-      if (failed) toast(C.photoFailed, { icon: 'warn', tone: 'warn' })
+      if (failed) toast(C.photoFailed, { icon: 'warn', tone: 'fail' })
     }
     // photos go up as soon as the visit exists on the server (not a revision)
     if (rec?.base) void flushVisit(id) // (its pending send stays with its account — outbox · responsible)
@@ -275,7 +268,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
     void edit((d) => ({ ...d, photos: d.photos.filter((p) => p.id !== attId) }))
     undoToast(C.photoRemoved, () => {
       void edit((d) => (d.photos.some((p) => p.id === attId) ? d : { ...d, photos: [...d.photos.slice(0, at), gone, ...d.photos.slice(at)] }))
-    })
+    }, undefined, { glyph: 'trash' })
   }
 
   // ── proposals ──
@@ -290,7 +283,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
     void edit((d) => ({ ...d, proposals: d.proposals.filter((x) => x.id !== p.id) }))
     undoToast(C.proposalRemoved, () => {
       void edit((d) => (d.proposals.some((x) => x.id === p.id) ? d : { ...d, proposals: [...d.proposals.slice(0, at), p, ...d.proposals.slice(at)] }))
-    })
+    }, undefined, { glyph: 'trash' })
   }
 
   const resolve = (conflictId: string, how: Resolution) => { void edit((d) => resolveConflict(d, conflictId, how)) }
@@ -309,11 +302,11 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
       if (!ok) return
     }
     await edit((d) => ({ ...d, lifecycle: 'completed' }))
-    sayOutcome(await requestSave(id, undefined, { actor: ov.userId }), C.completed)
+    await requestSave(id, undefined, { actor: ov.userId })
   }
   const finishCorrection = async () => {
     setCorrecting(false)
-    sayOutcome(await requestSave(id, undefined, { actor: ov.userId }))
+    await requestSave(id, undefined, { actor: ov.userId })
   }
   /** «Checkliste wechseln» (a draft only — the server refuses a changed snapshot after that) */
   const changeChecklist = async (t: VisitTemplate | null) => {
@@ -331,7 +324,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
     await edit((d) => switchChecklist(d, t).doc)
   }
   const discard = async () => {
-    const ok = await confirmDialog({ title: C.discardTitle, message: C.discardMsg, confirmLabel: C.discardBtn, danger: true })
+    const ok = await confirmDialog({ title: C.discardTitle, message: C.discardMsg, confirmLabel: C.discardBtn, danger: true, bin: true })
     if (!ok) return
     // never on the server: confirmed, so nothing of it stays on the device either
     if (rec && !rec.base && !rec.op) {
@@ -417,7 +410,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
   const reportKey = (d: VisitDoc, n?: number) => `report:${d.id}${n != null ? `:${n}` : ''}`
   const report = (d: VisitDoc, n?: number) => {
     setBusy(reportKey(d, n))
-    void downloadReport(d, n).catch(() => toast(C.reportFailed, { icon: 'warn', tone: 'warn' })).finally(() => setBusy(null))
+    void downloadReport(d, n).catch(() => toast(C.reportFailed, { icon: 'warn', tone: 'fail' })).finally(() => setBusy(null))
   }
   /** the revision of `d` whose Bericht is downloading, for its history row */
   const busyRevision = (d: VisitDoc) => (busy?.startsWith(`report:${d.id}:`) ? Number(busy.slice(`report:${d.id}:`.length)) : undefined)
@@ -432,8 +425,6 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         actions={canEdit && lifecycle === 'draft' ? (
           <Menu
             trigger={<IconButton label={C.menu}><Icon id="more" /></IconButton>}
-            popupClassName={s.menuPop}
-            itemClassName={() => s.menuItem}
             // sending is automatic and «Als Datei sichern» lives in the cards that need it: the
             // menu holds the one thing that is not a save (owner, staging 03.10.2026)
             items={[
@@ -503,6 +494,9 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
                     : { kind: 'new', object: doc.object?.id ?? '', ref: doc.workRef ?? null, ...(from ? { from } : {}) })} />
                 </ListCard>
               )}
+              {/* this object's plans first, the next stop last – where you go after this page
+                  (owner pick, 25.11.2026) */}
+              <PlansCard rows={plans} onOpen={reader.open} />
               {next === 'done' && <p className={s.secNote}>{C.listDone}</p>}
               {next && next !== 'done' && (
                 <>
@@ -514,7 +508,6 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
                   </ListCard>
                 </>
               )}
-              <PlansCard rows={plans} onOpen={reader.open} />
               {from === 'karte' && (
                 <Button variant="primary" size="lg" icon={<Icon id="map" />} onClick={toMap}>{C.backToMap}</Button>
               )}
@@ -546,16 +539,21 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         <div className={s.foot}>
           <div className={s.footRow}>
             {lifecycle === 'draft'
-              ? <Button variant="primary" size="lg" icon={<Icon id="check" />} onClick={() => { void complete() }}>{C.complete}</Button>
-              : <Button variant="primary" size="lg" icon={<Icon id="check" />} onClick={() => { void finishCorrection() }}>{C.correctionDone}</Button>}
+              ? <Button variant="primary" size="lg" onClick={() => { void complete() }}>{C.complete}</Button>
+              : <Button variant="primary" size="lg" onClick={() => { void finishCorrection() }}>{C.correctionDone}</Button>}
           </div>
         </div>
       )}
 
       <input
         // no `capture`: the phone offers camera AND library (iOS: Kamera · Fotomediathek ·
-        // Dateien); several picked at once become several photos
-        ref={fileRef} className={s.hiddenInput} type="file" accept="image/*" multiple
+        // Dateien); several picked at once become several photos.
+        // ⚠️ `.file-picker` (02-base), never `display: none`: Safari opens a file chooser only for
+        // an input it renders, so `takePhoto`'s `.click()` on a hidden one does nothing on iOS.
+        // Out of the accessibility tree: the visible «Foto» buttons are the control (they set the
+        // item the photo belongs to); nothing to add while the visit is read-only.
+        ref={fileRef} className="file-picker" tabIndex={-1} aria-hidden="true" disabled={!editable}
+        type="file" accept="image/*" multiple
         data-testid="ov-photo-input"
         onChange={(e) => {
           const files = Array.from(e.target.files ?? [])

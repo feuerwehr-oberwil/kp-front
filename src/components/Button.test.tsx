@@ -4,14 +4,24 @@
 // and size land as classes, an icon button always carries its word, a chip says it is chosen.
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Button, IconButton } from './Button'
 import { Chip } from './Chip'
 import s from './Button.module.css'
 import c from './Chip.module.css'
+import { addStyles, appStylesheets, cssModuleText } from '../test/dom.test-utils'
 
 afterEach(cleanup)
+
+/** Put the app's global stylesheets (app.css, in its cascade order) and these components' CSS
+ *  modules (under this run's class names) on the document, once – so getComputedStyle answers
+ *  what the cascade gives an element. jsdom applies no @media and lays nothing out. */
+let styled = false
+function useAppStyles() {
+  if (styled) return
+  styled = true
+  addStyles(...appStylesheets(), cssModuleText('components/Button.module.css', s), cssModuleText('components/Chip.module.css', c))
+}
 
 describe('Button', () => {
   it('is type=button unless told otherwise, so it never submits a form by accident', () => {
@@ -38,7 +48,8 @@ describe('Button', () => {
   it('go is its own class, the green primary', () => {
     render(<Button variant="go">Am Einsatzort lassen</Button>)
     expect(screen.getByRole('button').className).toBe('ip-btn go')
-    expect(readFileSync('src/styles/13-incident.css', 'utf8')).toMatch(/\.ip-btn\.go \{[^}]*var\(--green-fill\)/)
+    useAppStyles()
+    expect(getComputedStyle(screen.getByRole('button')).background).toBe('var(--green-fill)')
   })
 
   it('secondary is the base look — no variant class', () => {
@@ -83,14 +94,16 @@ describe('Chip', () => {
   })
 })
 
-// The floor is the point of the components: 44px for every one, 52 for the big action — read
-// from the stylesheets, since jsdom lays nothing out.
+// The floor is the point of the components: 44px for every one, 52 for the big action — what the
+// cascade gives each rendered component, since jsdom lays nothing out.
 describe('the touch floor', () => {
-  const css = (f: string) => readFileSync(`${process.cwd()}/src/${f}`, 'utf8')
   it('every button and chip stands on --tap', () => {
-    expect(css('styles/13-incident.css')).toMatch(/\n\.ip-btn \{[^}]*min-height: var\(--tap\)/)
-    expect(css('styles/13-incident.css')).toMatch(/\.ip-btn\.lg \{[^}]*min-height: var\(--tap-lg\)/)
-    expect(css('components/Button.module.css')).toMatch(/\.icon \{[^}]*width: var\(--tap\); height: var\(--tap\)/)
-    expect(css('components/Chip.module.css')).toMatch(/\.chip \{[^}]*min-height: var\(--tap\)/)
+    useAppStyles()
+    render(<><Button>Ändern</Button><Button size="lg">Los</Button><IconButton label="Schliessen"><svg /></IconButton><Chip>Alle</Chip></>)
+    const style = (name: string) => getComputedStyle(screen.getByRole('button', { name }))
+    expect(style('Ändern').minHeight).toBe('var(--tap)')
+    expect(style('Los').minHeight).toBe('var(--tap-lg)')
+    expect([style('Schliessen').width, style('Schliessen').height]).toEqual(['var(--tap)', 'var(--tap)'])
+    expect(style('Alle').minHeight).toBe('var(--tap)')
   })
 })

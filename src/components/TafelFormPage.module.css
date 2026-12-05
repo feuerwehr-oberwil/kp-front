@@ -48,6 +48,8 @@
      soft hyphens to go by. */
   hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word;
 }
+/* no field under 16px on touch – iOS zooms into it (20-touch-floors · E1) */
+@media (pointer: coarse) { .cell { font-size: var(--fs-3); line-height: var(--lh-3); } }
 .cell::placeholder { color: var(--ink-faint); }
 /* the one field focus, drawn as an inset ring on a borderless cell (ui-conventions · «Fields») —
    it was a 2px ring in the station's --accent, red by default (sweep 09.11.2026, UI.5) */
@@ -79,6 +81,15 @@
   background: var(--surface); box-shadow: var(--e2); border-radius: var(--r-sm);
   font-size: var(--fs-1); color: var(--ink-dim);
 }
+/* «Zeit als HH:MM, z. B. 23:53» under a «Wann» that holds no time (lib/typedTime). Wider than
+   the 67px column it hangs from, so it reads on one line, like the wheel popover's own message –
+   and it grows to the LEFT from the cell's right edge: «Wann» is a table's last column, and
+   growing right ran it off the page. */
+.timeError {
+  position: absolute; right: 0; top: 100%; z-index: 2; width: max-content; max-width: 240px;
+  padding: var(--sp-1) var(--sp-2); background: var(--surface); box-shadow: var(--e2); border-radius: var(--r-sm);
+  font-size: var(--fs-1); line-height: 1.4; color: var(--red-strong);
+}
 .breakKey {
   position: absolute; top: 0; right: 0; width: var(--tap); height: var(--tap);
   display: inline-flex; align-items: center; justify-content: center;
@@ -100,7 +111,7 @@
 .trend { flex: none; width: var(--tap); min-height: var(--tap); }
 .trend span { font-size: var(--fs-4); line-height: 1; }
 .trend[data-trend='up'] { color: var(--red-strong); }
-.trend[data-trend='down'] { color: var(--green); }
+.trend[data-trend='down'] { color: var(--green-strong); }
 .trendGap { flex: none; width: var(--tap); }
 /* a locked page's Tendenz: the arrow alone, a read-out in the button's place and tone */
 .trendRo { display: inline-flex; align-items: center; justify-content: center; }
@@ -192,8 +203,10 @@
 /* ── a phone: one column, the paper edge to edge ── */
 .phone .paper { padding: var(--sp-3); border-radius: 0; box-shadow: none; margin-bottom: 0; }
 .phone .title { font-size: var(--fs-5); line-height: var(--lh-5); overflow-wrap: anywhere; }
-/* on a phone the header's «Drucken» is its icon (the label says it): the title keeps the room */
-.phone .printWord { display: none; }
+/* on a phone the header's «Drucken» is a TILE, the printer (or the loader) over its word at 11/700
+   (button sweep audit, owner pick 24, 17.11.2026 – it was the bare printer, the tablet's twin worded) */
+.phone .print { flex-direction: column; justify-content: center; gap: var(--sp-1); padding: 0 var(--sp-2); }
+.phone .printWord { font: var(--fw-bold) var(--fs-micro)/1 var(--body); letter-spacing: -.02em; }
 /* …and a table's columns keep the width their heads need; the box scrolls sideways */
 .phone { --tafel-col-min: calc(var(--tap) * 2 + var(--sp-4)); }
 .phone .th { font-size: var(--fs-micro); }

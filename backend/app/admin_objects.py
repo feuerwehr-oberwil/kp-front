@@ -49,6 +49,7 @@ import asyncio
 import hashlib
 import json
 import sys
+import time
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
@@ -59,7 +60,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import storage
 from .admin_cli import add_push_args, admin_client, fail, require_push_target
 from .admin_manifest import template_hint
 from .building_facts import clean_measures
@@ -69,6 +69,7 @@ from .models import (
     ReferenceDataset,
 )
 from .object_visits import attach_refs
+from .plans import lock_object_plans, lock_plan_maintenance, store_plan
 
 
 class PlanEntry(BaseModel):
@@ -443,10 +444,34 @@ class WriteResult:
         return 0
 
 
+#: how often a push asks again while the deployment answers «busy» (`_put_retrying_busy`)
+_BUSY_RETRIES = 20
+
+
+def _put_retrying_busy(c: Any, url: str, **kw: Any) -> Any:
+    """``c.put``, asked again while the deployment answers BUSY: a 409 that carries ``Retry-After``,
+    which only `plans.brief_lock_wait` sends – a SharePoint run or an S3 pull holds the object to its
+    commit, minutes away. Every other answer, a permanent 409 included, comes back at once."""
+    for _ in range(_BUSY_RETRIES):
+        r = c.put(url, **kw)
+        if r.status_code != 409 or "Retry-After" not in r.headers:
+            return r
+        try:
+            wait = max(1, min(int(r.headers["Retry-After"]), 120))
+        except ValueError:
+            wait = 30
+        print(f"  … {url}: a run holds this object on the deployment — asking again in {wait} s")
+        time.sleep(wait)
+    return c.put(url, **kw)
+
+
 async def _load(manifest_path: Path, objects: list[ObjectEntry]) -> WriteResult:
     """Upsert objects + copy their PDFs into the local store."""
     res = WriteResult()
     async with async_session_maker() as db:
+        # locks 1 and 3 of `plans` › the lock order: this bumps plan versions of many objects
+        await lock_plan_maintenance(db)
+        await lock_object_plans(db, *(o.object_id for o in objects))
         for o in objects:
             oid = o.object_id
             existing = (await db.execute(select(ObjectSite).where(ObjectSite.id == oid))).scalar_one_or_none()
@@ -472,34 +497,20 @@ async def _load(manifest_path: Path, objects: list[ObjectEntry]) -> WriteResult:
                 existing.remarks = clean_measures(o.remarks)
             if o.measuresSource is not None:
                 existing.measures_source = o.measuresSource.strip() or None
+            if o.refs or o.plans:
+                await db.flush()  # both writers need the object row in the database
             if o.refs:
-                await db.flush()
                 await attach_refs(db, oid, [(r.source, r.id) for r in o.refs])
 
             for p in o.plans:
-                ds_id = f"plan:{oid}:{p.module}"
-                src = _resolve(manifest_path, p)
-                data = src.read_bytes()
-                key = storage.new_key(f"plans/{oid}", f"-{p.module}.pdf")
-                storage.put_bytes(key, data)
-                ds = (
-                    await db.execute(select(ReferenceDataset).where(ReferenceDataset.id == ds_id))
-                ).scalar_one_or_none()
-                storage.replaced_in_transaction(db, new_key=key, old_key=ds.storage_key if ds is not None else None)
-                if ds is None:
-                    ds = ReferenceDataset(id=ds_id, object_id=oid, module=p.module, kind="pdf")
-                    db.add(ds)
-                else:
-                    ds.current_version += 1
-                ds.object_id = oid
-                ds.module = p.module
-                ds.kind = "pdf"
-                ds.title = p.title or ds.title or f"{o.name} – {p.module}"
-                ds.source_type = "uploaded"
-                ds.source_note = p.sourceNote if p.sourceNote is not None else ds.source_note
-                ds.storage_key = key
-                ds.content_type = "application/pdf"
-                ds.size_bytes = len(data)
+                await store_plan(
+                    db,
+                    existing,
+                    p.module,
+                    _resolve(manifest_path, p).read_bytes(),
+                    title=p.title,
+                    source_note=p.sourceNote,
+                )
                 res.plans_written += 1
             print(f"  {'+' if is_new else '~'} {o.name}  ({len(o.plans)} plan PDF(s))")
         await db.commit()
@@ -555,7 +566,8 @@ def _push(
         for o in objects:
             oid = str(o.object_id)
             is_new = oid not in known
-            ro = c.put(
+            ro = _put_retrying_busy(
+                c,
                 f"/api/objects/{oid}",
                 json={
                     "name": o.name,
@@ -588,7 +600,8 @@ def _push(
                     form["title"] = p.title
                 if p.sourceNote:
                     form["source_note"] = p.sourceNote
-                rp = c.put(
+                rp = _put_retrying_busy(
+                    c,
                     f"/api/objects/{oid}/plans/{p.module}",
                     files={"file": (src.name, raw, "application/pdf")},
                     data=form,

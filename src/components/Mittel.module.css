@@ -14,9 +14,7 @@
 /* ⚠️ A fixed title that truncates is a bug, not a graceful degradation: these are fixed strings,
    and the head's ladder (lib/pageHeadFit) checks every <h2> — a cut one makes the tiles give up
    their words, and last the tiles take a second row. The shared ellipsis (Surface.module.css) is
-   only the safety net under it. Font and spacing are the shared spec. */
-.headTitles h2 { margin: 0; font: var(--head-title); color: var(--ink); }
-.headTitles p { margin: var(--head-sub-gap) 0 0; font-size: var(--head-sub); color: var(--ink-dim); }
+   only the safety net under it. Font and spacing are the shared spec (Surface.module.css). */
 /* the QR read-out's slot — gone with its chip (nothing written from the poster yet) */
 .headQr { display: inline-flex; align-items: center; }
 .headQr:not(:has(:global(.capture-usage-chip))) { display: none; }
@@ -31,8 +29,7 @@
 .composerFields { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .field { display: flex; flex-direction: column; gap: var(--sp-1); flex: 1 1 200px; min-width: 0; }
 .fieldNarrow { flex: 0 1 130px; }
-/* the one field label (01-tokens · --field-label, 28.09.2026) — it was an uppercase eyebrow */
-.field label { font: var(--field-label); color: var(--ink-dim); }
+/* a field's <label> wears THE field label (`field-label`, 13-incident; 28.09.2026 – it was an uppercase eyebrow) */
 
 /* grouped list — 8px between rows inside a group, a clear 16px break before the next group */
 .list { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--sp-2) var(--head-pad-x) var(--sp-4); }
@@ -71,10 +68,7 @@
 }
 /* padding-left aligns the header label with the item labels inside the cards
    (card border 1px + row padding-left 12px) */
-.groupHead {
-  margin: 0 0 var(--sp-2); padding: 0 calc(1px + var(--sp-3));
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.groupHead { composes: eyebrow from global; margin: 0 0 var(--sp-2); padding: 0 calc(1px + var(--sp-3)); }
 .groupHead.muted { color: var(--ink-faint); }
 
 /* SUCHEN HEISST ERFASSEN — the query-carrying row under the matches (MittelView · createRow),
@@ -83,14 +77,14 @@
    dashed edge means «missing / hidden / placeholder», and an offer to add is neither), and spanning
    BOTH columns of the wide layout: it belongs to the search, not to whichever category happened to
    end above it. */
-/* (outline read `--item-edge`: none on a phone page – Surface.module.css · the phone block) */
+/* (edge: the shared `--item-ring`, none on a phone page – Surface.module.css · the phone block) */
 .createRow {
   display: flex; align-items: center; gap: var(--sp-2); width: 100%; box-sizing: border-box;
-  grid-column: 1 / -1; margin-top: var(--sp-4); min-height: var(--tap); padding: 8px 12px;
-  border: 1px solid var(--item-edge, var(--glass-edge)); border-radius: var(--r-ctl); background: var(--surface);
+  grid-column: 1 / -1; margin-top: var(--sp-4); min-height: var(--tap); padding: calc(var(--sp-2) + 1px) calc(var(--sp-3) + 1px);
+  border: none; box-shadow: var(--item-ring); border-radius: var(--r-ctl); background: var(--surface);
   color: var(--ink); font: var(--fw-bold) var(--fs-2) var(--body); text-align: left; cursor: pointer;
 }
-@media (hover: hover) { .createRow:hover { border-color: var(--ink-faint); } }
+@media (hover: hover) { .createRow:hover { --item-ring: 0 0 0 1px var(--ink-faint); } }
 .createRow:active { background-image: linear-gradient(var(--press), var(--press)); }
 .createRow :global(.i) { flex: none; width: 16px; height: 16px; color: var(--ink-faint); }
 /* …and on the «Keine Treffer» screen it is the only thing on offer, so the note and the row
@@ -98,10 +92,12 @@
 .noHits { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-2) var(--head-pad-x) var(--sp-4); }
 .noHits > .createRow { align-self: flex-start; width: auto; margin-top: 0; }
 
-/* (outline read `--item-edge`: none on a phone page – Surface.module.css · the phone block) */
+/* (edge: the shared `--item-ring`, none on a phone page – Surface.module.css · the phone block) */
 .row {
-  display: flex; align-items: center; gap: 12px; padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--item-edge, var(--glass-edge)); background: var(--surface); border-radius: var(--r-ctl);
+  /* the 1px each side is where the row's border stood: the ring takes no room, so the row keeps its
+     size and its content its place */
+  display: flex; align-items: center; gap: 12px; padding: calc(var(--sp-1) + 1px) calc(var(--sp-3) + 1px);
+  box-shadow: var(--item-ring); background: var(--surface); border-radius: var(--r-ctl);
   margin-bottom: var(--sp-2);
 }
 .rowLabel { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); }
@@ -114,19 +110,11 @@
 .rowEdit { flex: none; display: flex; align-items: center; gap: 8px; }
 .over { color: var(--red-strong); }
 
-/* The compact idle row's «+» — the whole control a Position at 0 verwendet carries. A plain
-   var(--tap) square inside the row's padding, exactly like the ±stepper's buttons: ONE row height
-   and ONE inner padding whatever the row shows (owner, 30.10.2026). It used to overhang the row
-   by 4px on three sides to keep compact rows at 48px, which left them 6px shorter than a counted
-   row and their «+» 4px nearer the edge — a list of mismatched rows. */
-.addOne {
-  flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap);
-  border: 1px solid var(--glass-edge); border-radius: var(--r-sm);
-  background: transparent; color: var(--ink-dim); cursor: pointer;
-}
-@media (hover: hover) { .addOne:hover { border-color: var(--ink-faint); color: var(--ink); } }
-.addOne:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.addOne :global(.i) { width: 17px; height: 17px; }
+/* The compact idle row's «+» — the whole control a Position at 0 verwendet carries. THE framed
+   icon button (<IconButton variant="secondary">: the surface, its hairline, the --tap square),
+   like the ±stepper's buttons beside it – ONE row height and ONE inner padding whatever the row
+   shows (owner, 30.10.2026). It was a see-through, dimmed square of its own next to the filled
+   stepper (UI consistency sweep 29.11.2026 #22). This class only places it (below). */
 /* multi-source head line: the expand toggle and – while the row is compact – the «+» beside it.
    A button cannot nest in a button, so they are siblings; the toggle keeps the whole rest of
    the line, which is what makes the row's label its own hit target. */
@@ -138,18 +126,17 @@
 
 /* remaining-stock readout on a list row: filled dot = still there, empty = used; larger
    stocks fall back to the «noch N» chip. Low → amber, nothing left / over-use → red. */
-.dots { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 34px; justify-content: flex-end; }
-.dots i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink-faint); background: none; }
-.dots i.dotOn, .dots .dotOn { border-color: var(--green); background: var(--green); }
-.dots.low .dotOn { border-color: var(--amber-strong); background: var(--amber-strong); }
-.dots.over i { border-color: var(--red); }
-.noch { flex: none; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.noch.low { color: var(--amber-strong); }
-.noch.over { color: var(--red-strong); }
+/* the remaining stock in words, «0 von 1 übrig» (StockLeft) – quiet; red only past what is there */
+.noch { flex: none; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.noch.over { font-weight: var(--fw-bold); color: var(--red-strong); }
+/* the vehicle a single row was booked from, beside its name («Wärmebildkamera TLF», UX pick B2·31).
+   A read-out, not a choice: components/Chip is a <button> and would claim a tap this tag does not have. */
+.srcTag { display: inline-flex; align-items: center; vertical-align: 1px; height: 22px; margin-left: var(--sp-2); padding: 0 var(--sp-2);
+  border-radius: var(--r-xs); background: var(--fill-soft); font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink); white-space: nowrap; }
 
 /* multi-source rows: the whole header line is the expand toggle; per-source stepper
    sub-rows indent below it */
-.rowMulti { flex-direction: column; align-items: stretch; gap: 0; padding: 0; }
+.rowMulti { flex-direction: column; align-items: stretch; gap: 0; padding: 1px; }
 /* the head line is a row like any other: the --tap control line plus the row's 4px a side */
 .rowExpand { display: flex; align-items: center; gap: 12px; min-height: calc(var(--tap) + 2 * var(--sp-1)); padding: var(--sp-1) var(--sp-3);
   border: none; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit;
@@ -246,7 +233,7 @@
 /* ⚠️ the strip's one action is THE primary (28.09.2026) — blue now means «chosen» (--sel).
    <Button primary> and <IconButton> since 08.10.2026 (design-system stage 2): 44px, the floor;
    the ✕ overhangs the strip's padding so the strip does not grow by the whole difference.
-   (The phone's 14px inset is `--head-pad-x` there, so the margin above serves both.) */
+   (The inset is `--head-pad-x` on every width, so the margin above serves the phone too.) */
 .recTake { flex: none; }
 .recHide { margin: calc(-1 * var(--sp-1)); color: var(--ink-faint); }
 @media (hover: hover) { .recHide:hover { color: var(--ink); } }
@@ -258,9 +245,8 @@
 .pickGroup { margin-bottom: var(--sp-4); }
 .pickGroup:last-child { margin-bottom: 0; }
 .pickGroupHead {
-  display: flex; align-items: baseline; gap: 8px; margin: 0 0 var(--sp-2); padding: 0 1px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+  composes: eyebrow from global;
+  display: flex; align-items: baseline; gap: 8px; margin: 0 0 var(--sp-2); padding: 0 1px; }
 .pickGroupHead small { font: var(--fw-medium) var(--fs-micro) var(--body); text-transform: none; letter-spacing: 0; color: var(--ink-faint); }
 .pickOpt {
   display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 52px; padding: 8px 12px;
@@ -285,5 +271,5 @@
 .pickStk { flex: none; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* the pre-ticked unambiguous rows: quieter fill, no border emphasis — a glance, not a control */
 .pickFixed { min-height: 44px; cursor: default; border-color: transparent; background: var(--fill-soft); }
-.pickTick { flex: none; width: 20px; display: grid; place-items: center; color: var(--green); }
+.pickTick { flex: none; width: 20px; display: grid; place-items: center; color: var(--green-strong); }
 .pickTick :global(.i) { width: 16px; height: 16px; }

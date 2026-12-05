@@ -27,7 +27,9 @@
 /* «Standort auf Karte setzen» (components/MapPicker) – FULL SCREEN on every width (owner, sweep
    30.10.2026 #5, mock 5A): the head with its ‹, the map with the pin fixed in its middle, one
    «Standort übernehmen» under it. Opaque: it opens OVER the wizard's sheet, whose words must not
-   show through. The safe areas are paid by the head (top, sides) and the footer (bottom). */
+   show through. The safe areas are paid by the head (top, sides) and the footer (bottom).
+   ⚠️ ONE full-screen frame: «Tags scannen» (components/TagScan) wears these same classes – frame,
+   head, foot (UI consistency sweep 29.11.2026 #18: its own copy had lost the foot's inset). */
 .mp-sheet.ui-dialog { position: fixed; inset: 0; z-index: var(--z-blocking); display: flex; flex-direction: column;
   background: var(--surface); animation: sheetUp .2s var(--ease); }
 @media (prefers-reduced-motion: reduce) { .mp-sheet.ui-dialog { animation: none; } }
@@ -50,7 +52,7 @@
 .mp-addr { position: absolute; left: 50%; top: calc(50% + 18px); transform: translateX(-50%); z-index: 2; pointer-events: none;
   width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; text-align: center;
   padding: var(--sp-2) var(--float-pad-x); border-radius: var(--r-sm); background: var(--float-bg); backdrop-filter: var(--float-blur);
-  box-shadow: var(--float-edge); font: var(--fw-medium) var(--fs-2)/1.35 var(--body); color: var(--ink); }
+  box-shadow: var(--float-edge); font: var(--msg-text); color: var(--ink); }
 .mp-addr.is-looking { color: var(--ink-dim); }
 /* one action: the 52px primary, a thumb's width on a phone, not a whole tablet's */
 .mp-act { display: flex; justify-content: center; flex: none; padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom));
@@ -68,7 +70,7 @@
    The row may wrap: the hint is a 62-character sentence and the picker ~150px, which on a phone
    is a six-line paragraph squeezed beside a control. Wrapped, each gets a line. */
 .kf-panel-head { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-height: var(--tap); }
-.kf-panel-hint { flex: 1 1 200px; min-width: 0; font: var(--fw-medium) var(--fs-1) var(--body); color: var(--ink-faint); }
+.kf-panel-hint { flex: 1 1 200px; min-width: 0; }
 /* the size is this row's business; the HEIGHT is not — `.useg-btn` is already --tap minus the
    track's padding, so the control measures a full 44px. Forcing 44 on the option made this the
    only 50px segmented in the app, against the «ONE segmented spec» rule above it. */
@@ -88,7 +90,7 @@
 /* the crop previews the SHEET: on paper the count badge is a white chip like the storey badge, so
    the numbered legend discs are the only dark marks (backend · kroki · _symbol_badges) */
 .kf-map .sym-count { background: var(--surface); color: var(--ink); }
-/* ⚠️ the phone rule «hide the live map on every non-map surface» (see @media max-width 600px)
+/* ⚠️ the phone rule «hide the live map on every non-map surface» (15-mobile.css, `@media (--phone)`)
    matches this one too — mode-rapport is not mode-map — and blanked the crop the one time it is
    opened on a phone. The exception is scoped to the crop, so the Lage map behind the surface
    stays hidden the way that rule intends. */
@@ -107,6 +109,8 @@
    it sits in, and a track squeezed in beside «Auf Einsatz zoomen» and the ± pair is a track that
    cannot be aimed — which is the whole point of the activity ticks under it. */
 .kf-panel .kf-at { flex: 1 1 100%; }
+/* …and so does the Stand's failure line under it (useKrokiMoment · atFailed) */
+.kf-controls > .form-warn { flex: 1 1 100%; }
 .kf-panel .kf-at-track { max-width: none; }
 /* «Folgt der Karte» + ± are one cluster at the bar's right end; the Stand slider takes the
    slack. Levelled to --tap like every other control that a gloved hand aims at.
@@ -128,7 +132,7 @@
    — the pair fits, its name beside it does not (it broke into three lines of one word). So the
    name stands OVER the pair, as a field label does over its field, and the ± sit on the pair's
    baseline. */
-@media (max-width: 600px) {
+@media (--phone) {
   .kf-ctl-cluster { gap: var(--sp-1); align-items: flex-end; }
   .kf-ctl-follow { flex-direction: column; align-items: flex-start; gap: 4px; }
   .kf-ctl-follow-l { font: var(--field-label); white-space: nowrap; text-align: left; }

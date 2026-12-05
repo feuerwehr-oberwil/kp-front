@@ -6,9 +6,10 @@ Split out of the former ``report_pdf.py``; rules for this area: docs/rapport.md.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..report_board import BoardPageIn
 from .labels import L
@@ -65,6 +66,12 @@ class ReportMetaIn(BaseModel):
     #: and on a signed sheet that must not read like a field somebody forgot: the row then prints
     #: the word instead of the empty write-in rule.
     kontaktpersonNone: bool = False
+    #: who caused the event (25.11.2026, owner) — the bill for a Strassensperrung or an Ölspur
+    #: goes to them. Same shape as the Kontaktperson: name + Telefon, or «Entfällt». Optional:
+    #: an empty one prints its write-in rule and blocks nothing.
+    verursacher: str | None = None
+    verursacherTelefon: str | None = None
+    verursacherNone: bool = False
     einsatzleiter: str | None = None
     kommandant: str | None = None  # station Kdt from the deployment config (identity.kommandant)
     alarmiertAt: str | None = None
@@ -130,6 +137,15 @@ class JournalRowIn(BaseModel):
     #: store keeps them all, the paper shows where it started and where it ended, 19.08.).
     correctedAt: str | None = None  # client-formatted HH:MM of the LAST correction
     textOriginal: str | None = None
+    #: A row whose TIME was corrected (owner pick UX journeys B2·6, 25.11.2026) sorts and prints at
+    #: the corrected time, with a muted «Zeit korrigiert HH:MM · erfasst HH:MM» sub-line — when the
+    #: correction was made, and when the row was written. Both client-formatted HH:MM.
+    timeCorrectedAt: str | None = None
+    timeWritten: str | None = None
+    #: «Tablet 2» – the device that wrote the row (src/lib/deviceName, UX pick B3·47), sent only
+    #: where it CHANGES from the row above (src/lib/report · journalRows): printed small under the
+    #: time, like the Nachtrag mark, so a handover between tablets stands out on paper.
+    device: str | None = None
     #: the row reached the record after the Einsatzende — written after the close, or written
     #: before it and received after it (src/lib/report · journalRows, `receivedAfterClose`). The
     #: paper marks it the way the app does (D4, 25.09.2026: the flag was computed and dropped).
@@ -196,6 +212,9 @@ class KrokiEntityIn(BaseModel):
     #: glyph prints GREY with this time in its top-left corner (kroki · _place_symbol /
     #: _symbol_badges); the legend's word («gelöscht 20:40») already rides in `caption`.
     done: str | None = None
+    #: a Messpunkt's Stufe, 'a1' | 'a2' (client lib/krokiPayload · krokiEntity): the glyph prints
+    #: an «A1» / «A2» chip bottom-left (kroki · _stage_badge); absent for a calm or done point
+    stage: str | None = None
     sizeM: float | None = None  # generic shapes: ground size in metres (client shapePx)
     # which generic shape — the size and aspect limits are per kind (app/kroki.py), because a
     # Rotation is a run across the map and far leaner than any box
@@ -337,9 +356,23 @@ class PlanAnnoIn(BaseModel):
     notePlain: bool = False
 
 
+class PlanPhotoIn(BaseModel):
+    """The picture of a Tafel photo page (docs/board-templates.md › Foto-Seiten). `media` is the
+    media id; absent while the picture is still uploading – the page then prints the «Seite
+    fehlt» line in its place."""
+
+    media: str | None = None
+
+
+#: The most Tafel photo pages one Rapport prints (app/report/compose); the rest print one line.
+MAX_PHOTO_PAGES = 20
+
+
 class PlanPageIn(BaseModel):
     """An annotated Objektplan: the server loads the PDF from its own reference store
-    (`url` = /api/reference/<dataset_id>) and renders page 1 + annotations."""
+    (`url` = /api/reference/<dataset_id>) and renders page 1 + annotations. A Tafel photo page
+    carries `photo` instead: the server prints its own rendition of that picture
+    (api/media · ensure_page_rendition) with the annos on top."""
 
     label: str
     #: the muted line under the heading — which Einsatz, which moment (client-formatted, like
@@ -352,6 +385,10 @@ class PlanPageIn(BaseModel):
     # Gebäude floor-stack pages have no PDF: a white base of this aspect (h/w) instead,
     # with outline/labels/dial travelling as regular annos (composed client-side)
     blankAspect: float | None = None
+    # ⚠️ Left out of the dump while unset: the Einsatz-Ablage fingerprints the payload's JSON
+    # (incident_archive · fingerprint), and a `"photo": null` on every plan page would make each
+    # Rapport printed before this field existed look new – a duplicate version on reprint.
+    photo: PlanPhotoIn | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ReadingIn(BaseModel):
@@ -764,7 +801,26 @@ class SignatureIn(BaseModel):
     strokes: SignatureStrokesIn
 
 
+def _nfc(v: object) -> object:
+    """Every string of a payload in composed form (NFC). Text pasted from another app can spell
+    «ü» as «u» + a combining diaeresis; Helvetica has no glyph for the combining mark and printed
+    «Mu■ller» (hunt 24.11.2026, records-rapport F10). Only the paper is normalised – the journal
+    keeps what was typed."""
+    if isinstance(v, str):
+        return unicodedata.normalize("NFC", v)
+    if isinstance(v, list):
+        return [_nfc(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _nfc(x) for k, x in v.items()}
+    return v
+
+
 class ReportPayload(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def _composed_text(cls, data: object) -> object:
+        return _nfc(data)
+
     incident: IncidentFacts
     meta: ReportMetaIn = ReportMetaIn()
     options: ReportOptionsIn = ReportOptionsIn()
@@ -808,3 +864,10 @@ class ReportPayload(BaseModel):
     boardMap: KrokiIn | None = None
     #: drawn signatures on the Visum lines (15.10.2026) — at most one per role, the last wins
     signatures: list[SignatureIn] = []
+    #: «Oberwil, 25.11.2026» — the Einsatzleiter's «Ort, Datum» when the line is signed by pen:
+    #: the station's place and the day of printing (25.11.2026, owner). Not part of the signed
+    #: scope (lib/reportSignature).
+    elPlaceDate: str = ""
+    #: «Oberwil» — the station's place alone, for the Kommandant's «Ort, Datum»: he signs at the
+    #: station too, but maybe days later, so his date stays a write-in (owner, 25.11.2026).
+    signPlace: str = ""

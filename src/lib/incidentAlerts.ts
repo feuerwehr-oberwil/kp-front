@@ -3,6 +3,7 @@
 // hook lives in useIncidentWatch.ts.
 
 import type { IncidentMeta } from './incidents'
+import type { TimelineEvent } from '../types'
 import { isLooping, readCrash, type CrashRecord } from './crashLoop'
 
 // Everything that is not human-created counts as alarm-created: 'divera' (taken OR
@@ -146,6 +147,17 @@ export function sameIncidentList(a: IncidentMeta[] | null, b: IncidentMeta[]): b
 }
 const dueKey = (i: IncidentMeta) => (i.atemschutz_due ?? []).map((t) => `${t.id}:${t.reason}`).join('|')
 
+/** The list as the OPEN Einsatz's workspace sees it (App · useKept): every field of every row,
+ *  except the open Einsatz's own save stamps. Its own saves move its `updated_at`, the 30 s watch
+ *  hands App a new list after every one of them, and nothing in the workspace reads that stamp
+ *  (it reads its row's QR counts, the other rows whole) – a new list then rendered all of it
+ *  (perf sweep 2, KP phone 29.11.2026: ~290 components on the Karte per answer, at CPU ÷4). */
+export function sameForWorkspace(a: IncidentMeta[], b: IncidentMeta[], activeId: string | null): boolean {
+  if (a.length !== b.length) return false
+  const key = (i: IncidentMeta) => JSON.stringify(i.id === activeId ? { ...i, updated_at: null, workspace_rev: null } : i)
+  return a.every((x, n) => x === b[n] || key(x) === key(b[n]))
+}
+
 // Per-device dismissal (same pattern as the Divera pool banner's kp.divera.dismissed):
 // a given incident only nags once on this device, across reloads. Capped so the tiny
 // localStorage entry can't grow unbounded.
@@ -226,4 +238,16 @@ export function needsIntakeReview(
  *  09.11.2026, UX.7 — the rule the close flow has had since 25.09.2026). */
 export function undoTakeReturn(open: IncidentMeta[], previousId: string | null): IncidentMeta | null {
   return (previousId && open.find((i) => i.id === previousId)) || null
+}
+
+/**
+ * Has anybody put work into this Einsatz's Verlauf? Every row a person makes carries a `kind`
+ * (Eintrag, Foto, Sprachmemo, Symbol, Trupp …) or an `entryType`; the server's 🔔 rows record a
+ * decision about the alarm (another alarm attached, an «Alarm aktualisiert» taken). The rows that
+ * write themselves – a wind reading, a GPS time, a Präsentation – are none of these. While this is
+ * false, «Rückgängig» on a fresh take may archive the Einsatz without losing anything
+ * (IncidentWorkspace · takeUndoable, App · undoTake).
+ */
+export function hasCrewRows(rows: readonly TimelineEvent[]): boolean {
+  return rows.some((r) => r.kind != null || r.entryType != null || r.icon === 'bell')
 }

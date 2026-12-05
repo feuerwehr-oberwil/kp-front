@@ -8,7 +8,7 @@
  * (no «Zuletzt 240 bar» beside the ringed 240). A new per-Trupp quick sheet uses `MiniSheet`.
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, stripUnprintable } from '../lib/format'
@@ -18,8 +18,9 @@ import { atemschutzDoctrine } from '../lib/deploymentConfig'
 import { abbreviateName, personIdForName, rosterFromList, rosterIdByName, truppSlots } from '../lib/personnel'
 import { atemschutzEquipment } from '../lib/deploymentConfig'
 import type { TruppTransferState } from '../lib/atemschutz'
-import { auftragSheetFields, fileGuestSlots, kanalPad, kanalSheetFields, leitungChoices, quickAuftragTypes, teamConflict, truppSheetFields, truppSheetSub, type CrewSlot } from '../lib/truppQuickEdit'
+import { auftragSheetFields, fileGuestSlots, kanalPad, kanalSheetFields, leitungChoices, nextFreeLeitung, quickAuftragTypes, teamConflict, truppSheetFields, truppSheetSub, type CrewSlot } from '../lib/truppQuickEdit'
 import type { LeitungOption } from '../lib/truppLines'
+import { ZIEL_MAX_LEN, type AuftragDraft } from '../lib/zielPick'
 import type { Person, Trupp, TruppAuftrag, TruppFields } from '../types'
 import { Segmented } from './Segmented'
 import { Button } from './Button'
@@ -33,18 +34,24 @@ import { TruppTeam } from './TruppTeam'
 import s from './Atemschutz.module.css'
 
 /**
- * The phone card's mini sheets (26.09.2026, phone card slim-down — docs/planning/az-card-2026-09-26,
- * Runde 3): ONE short sheet per fact the card shows as a chip. «The card is for reading, a sheet is
- * a form»: the labels the card dropped come back in here, small and grey, one word each, and the
- * Trupp's name stands under the title so it is always clear whose sheet is open over the dimmed
- * board.
+ * The phone card's mini sheets (26.09.2026, phone card slim-down): ONE short sheet per fact the
+ * card shows as a chip. «The card is for reading, a sheet is a form»: the labels the card dropped
+ * come back in here, small and grey, one word each, and the Trupp's name stands under the title so
+ * it is always clear whose sheet is open over the dimmed board.
  *
  * The frame is the `.modal` head with the ✕, grown a grab bar and the push-down-to-close gesture,
  * because on a phone these ARE bottom sheets (lib/overlays · Overlay, `.miniSheet` in
  * Atemschutz.module.css); on a tablet the same frame is a centred card. The pressure picker was
- * the one sheet built otherwise (a centred card at every width) and joined them on 29.09.2026. ✕, backdrop and the swipe are «not now»: a mini sheet holds one to three
- * answers, and re-typing a Ziel costs less than a draft store for it would (the big form keeps
- * drafts — TruppForm · draftKeep — because it holds a whole crew).
+ * the one sheet built otherwise (a centred card at every width) and joined them on 29.09.2026.
+ *
+ * **Closing never loses what was typed** (owner, 17.11.2026 – duck sweep CONT.3 / FEEDBACK.8): the
+ * sheets keep their «Speichern», but ANY other way out – ✕, the swipe, a tap beside it, Esc, the
+ * native back (they all arrive as the frame's `onClose`) – with a CHANGE in it saves it, exactly as
+ * «Speichern» would. «Abbrechen» is the one control that throws the change away. Until then ✕ and
+ * the swipe were «not now» and a half-typed Ziel went with the radio call that interrupted it. A
+ * change that cannot be saved (a Mannschaft without its Gruppenführer, a crew member who is in
+ * another Trupp) is not forced through: the close leaves the Trupp as it was. A save the board
+ * asks about (the one-Leitung-one-Trupp question) keeps the sheet open on «Nein», as «Speichern» does.
  *
  * Every save goes through the ONE write path (useTruppActions · editTrupp), handed the Trupp as it
  * stands now with only this sheet's fields changed (lib/truppQuickEdit): same Verlauf row, same
@@ -191,8 +198,10 @@ export function KanalPickSheet({ value, sub, name, takeLabel, onPick, onClose }:
   const pad = kanalPad(dz.funkkanalMin, dz.funkkanalMax)
   const [typed, setTyped] = useState<number>(value)
   const pick = async (n: number) => { if (await onPick(n)) onClose() }
+  // the stepper's typed channel is taken by any close, not only by its foot button (header rule)
+  const dismiss = () => { if (!pad && typed !== value) void pick(typed); else onClose() }
   return (
-    <MiniSheet title={az.funkkanalUnit} sub={sub} ariaLabel={name ? `${az.funkkanalUnit} · ${name}` : az.funkkanalUnit} onClose={onClose} className={pad ? s.miniSheetPad : undefined}
+    <MiniSheet title={az.funkkanalUnit} sub={sub} ariaLabel={name ? `${az.funkkanalUnit} · ${name}` : az.funkkanalUnit} onClose={dismiss} className={pad ? s.miniSheetPad : undefined}
       footer={pad ? undefined : (
         <SheetFoot className={s.modalFoot}>
           <button type="button" className={cx('ip-btn', s.footCancel)} onClick={onClose}>{az.cancel}</button>
@@ -206,7 +215,7 @@ export function KanalPickSheet({ value, sub, name, takeLabel, onPick, onClose }:
         </>
       ) : (
         <div className={s.field}>
-          <span>{az.editFieldLabels.funkkanal}</span>
+          <span className="field-label">{az.editFieldLabels.funkkanal}</span>
           <KanalPicker value={typed} onPick={setTyped} />
         </div>
       )}
@@ -267,26 +276,39 @@ function FunkkanalStepper({ value, onChange }: { value: number; onChange: (v: nu
  * from the hoses actually drawn, and one Speichern. The one-Leitung-one-Trupp question is the
  * board's (AtemschutzView · confirmLineTake, the same helper the form's save goes through), so
  * `onSave` resolves false when the operator said no and the sheet simply stays open.
+ *
+ * The Ziel has the form's «Karte» too (owner, 18.11.2026: both doors handle the Ziel the same
+ * way – lib/zielPick): the sheet hands its fields as typed to `onPickZiel`, the board parks them
+ * and steps away, and opens the sheet again on `draft` – the picked name in the Ziel, the rest as
+ * it was. A draft that differs from the Trupp is a change, so ✕ saves it as for any typed change.
  */
-export function AuftragSheet({ t, leitungOptions, lite = false, onSave, onClose }: {
+export function AuftragSheet({ t, leitungOptions, lite = false, draft, zielPickOn, onPickZiel, onSave, onClose }: {
   t: Trupp
   /** the Leitungen drawn on either surface (lib/truppLines · leitungOptions) */
   leitungOptions: readonly LeitungOption[]
   /** the handed-over Tafel has no picture to read a hose number off — no Leitung row (as the form) */
   lite?: boolean
+  /** the sheet as it stood before a Ziel pick (lib/zielPick · parkedAuftragSheet), or nothing */
+  draft?: AuftragDraft
+  /** the «Karte» beside the Ziel – see `ZielField` */
+  zielPickOn?: 'map' | 'plans'
+  onPickZiel?: (typed: AuftragDraft) => void
   onSave: (f: TruppFields) => Promise<boolean> | boolean
   onClose: () => void
 }) {
   const az = appConfig.copy.atemschutz
-  const [auftrag, setAuftrag] = useState<TruppAuftrag | null | undefined>(t.auftrag)
-  const [ziel, setZiel] = useState(t.ziel ?? '')
-  const [lineNo, setLineNo] = useState<number | null>(t.lineNo ?? null)
+  const [auftrag, setAuftrag] = useState<TruppAuftrag | null | undefined>(draft ? draft.auftrag : t.auftrag)
+  const [ziel, setZiel] = useState(draft ? draft.ziel : t.ziel ?? '')
+  const [lineNo, setLineNo] = useState<number | null>(draft ? draft.lineNo : t.lineNo ?? null)
   const types = quickAuftragTypes(t)
   const save = async () => {
     if (await onSave(auftragSheetFields(t, { auftrag, ziel, lineNo }))) onClose()
   }
+  // ✕ / swipe / a tap beside / Esc / back with a change saves it (header rule); «Abbrechen» drops it
+  const changed = auftrag !== t.auftrag || ziel !== (t.ziel ?? '') || lineNo !== (t.lineNo ?? null)
+  const dismiss = () => { if (changed) void save(); else onClose() }
   return (
-    <MiniSheet title={az.editFieldLabels.auftrag} sub={truppSheetSub(t)} ariaLabel={`${az.editFieldLabels.auftrag} · ${t.name}`} onClose={onClose}
+    <MiniSheet title={az.editFieldLabels.auftrag} sub={truppSheetSub(t)} ariaLabel={`${az.editFieldLabels.auftrag} · ${t.name}`} onClose={dismiss}
       footer={(
         <SheetFoot className={s.modalFoot}>
           {/* the one footer: [danger] · Abbrechen · primary (docs/ui-conventions · editor sheets) */}
@@ -299,13 +321,50 @@ export function AuftragSheet({ t, leitungOptions, lite = false, onSave, onClose 
         <Segmented ariaLabel={az.editFieldLabels.auftrag} value={auftrag ?? undefined} onChange={(v) => setAuftrag(v)}
           options={types.map((a) => ({ value: a.id, label: a.label }))} />
       </div>
-      <label className={s.field}>
-        <span>{az.editFieldLabels.ziel}</span>
-        <ClearableInput value={ziel} placeholder={az.zielPlaceholder} maxLength={60} clearLabel={az.zielClear}
-          onChange={(v) => setZiel(stripUnprintable(v))} />
-      </label>
+      <ZielField label={az.editFieldLabels.ziel} value={ziel} onChange={setZiel}
+        pickOn={lite ? undefined : zielPickOn} onPick={onPickZiel && (() => onPickZiel({ auftrag, ziel, lineNo }))} />
       {!lite && <LeitungField label={az.editFieldLabels.lineNo} value={lineNo} options={leitungOptions} onChange={setLineNo} />}
     </MiniSheet>
+  )
+}
+
+/**
+ * The Ziel: a clearable text field and, beside it, «Karte» (owner pick M5a A, 18.11.2026) – a tap
+ * steps the sheet away, and a tap on a symbol brings it back with the symbol's name here; text
+ * only, the Trupp is not placed (lib/zielPick). The button is named after the surface it opens,
+ * «Plan» when the operator came from one, and is absent without `pickOn` + `onPick` (the Tafel
+ * pur has no surface). ONE component for the form and the Auftrag sheet, like `LeitungField`.
+ * The caption names the input by id: a <label> around the row would fold «Karte» into its name.
+ */
+export function ZielField({ label, value, onChange, pickOn, onPick, className, fieldRef }: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  pickOn?: 'map' | 'plans'
+  onPick?: () => void
+  className?: string
+  /** the form rings the field when it is opened «at the Auftrag» (TruppForm · flashSection) */
+  fieldRef?: Ref<HTMLDivElement>
+}) {
+  const az = appConfig.copy.atemschutz
+  const labelId = useId()
+  return (
+    <div ref={fieldRef} className={cx(s.field, className)}>
+      <span id={labelId} className="field-label">{label}</span>
+      <span className={s.zielRow}>
+        {/* ✕: a Trupp that comes back and goes in again gets a NEW order, and the old one is not a
+            starting point for typing it. ⚠️ ONE placeholder, for every Auftrag and both Arten (03.09.):
+            a storey example under «Verkehr» proposed a place that does not exist there. Capped so the
+            card's one-line Ziel and the Leitung chip can't be blown out. */}
+        <ClearableInput value={value} placeholder={az.zielPlaceholder} maxLength={ZIEL_MAX_LEN}
+          aria-labelledby={labelId} clearLabel={az.zielClear} onChange={(v) => onChange(stripUnprintable(v))} />
+        {pickOn && onPick && (
+          <Button icon={<Icon id="map" />} title={pickOn === 'plans' ? az.zielPickPlanTitle : az.zielPickMapTitle} onClick={onPick}>
+            {pickOn === 'plans' ? az.zielPickPlan : az.zielPickMap}
+          </Button>
+        )}
+      </span>
+    </div>
   )
 }
 
@@ -335,7 +394,7 @@ export function LeitungChips({ value, options, onChange, ariaLabel, children }: 
           className={cx(!!o.takenBy && value !== o.no && s.miniChipTaken)}
           title={o.takenBy ? fillTemplate(az.lineOptTaken, { name: o.takenBy }) : undefined}
           onClick={() => onChange(o.no)}>
-          {fillTemplate(az.lineChip, { n: o.no })}{o.onPlan ? ' · P' : ''}{o.takenBy ? ` · ${abbreviateName(o.takenBy)}` : ''}
+          {fillTemplate(az.lineChip, { n: o.no })}{o.onPlan ? ` · ${az.lineOnPlan}` : ''}{o.takenBy ? ` · ${abbreviateName(o.takenBy)}` : ''}
         </Chip>
       ))}
       {children}
@@ -347,13 +406,16 @@ export function LeitungChips({ value, options, onChange, ariaLabel, children }: 
  * «Leitung»: the chips from what is drawn, and «Nr. …» for a number nobody has drawn yet — the
  * hose may be laid before anybody draws it. ONE field for the form and the Auftrag sheet
  * (29.09.2026, sweep 3 T12: the sheet had no «Nr. …», so a Leitung set in one door could not be
- * set in the other). «Nr. …» is a door, not a value: it opens the stepper IN ITS PLACE at the end
- * of the chip row (a filled «Nr. …» beside a filled «keine» read as two answers), and the number
- * typed lives in the stepper only – it used to stand as a chip too, ABOVE the stepper on the next
- * line, so the value and the control that set it were split across two lines (owner, 28.10.2026).
- * Open by itself while the value IS such a number (a kept draft, an edit), so the stepper never
- * hides the number it holds; a tap on a drawn chip or «keine» closes it again. `children` goes
- * under it (the form's legacy note).
+ * set in the other). «Nr. …» is a door, not a value: an OUTLINED chip at the end of the row (owner
+ * pick M5b 1, 18.11.2026 – as a quiet Button it read as text beside two chips). Tapped, the chip
+ * itself becomes the answer: lit, holding the stepper («− Ltg 2 +»), opened on the lowest number
+ * nobody has drawn (truppQuickEdit · nextFreeLeitung), so «keine» goes dark in the same tap – it
+ * stayed lit beside a stepper still showing «–», two answers at once. The number typed lives in the
+ * stepper only – it used to stand as a chip too, ABOVE the stepper on the next line, so the value
+ * and the control that set it were split across two lines (owner, 28.10.2026). Open by itself
+ * while the value IS such a number (a kept draft, an edit), so the stepper never hides the number
+ * it holds; a tap on a drawn chip or «keine» closes it again. `children` goes under it (the form's
+ * legacy note).
  */
 export function LeitungField({ label, value, options, onChange, children }: {
   label: string
@@ -369,23 +431,62 @@ export function LeitungField({ label, value, options, onChange, children }: {
   const choices = useMemo(() => leitungChoices(typing ? null : value, options), [typing, value, options])
   return (
     <div className={s.field}>
-      <span>{label}</span>
+      <span className="field-label">{label}</span>
       <LeitungChips value={value} options={choices} ariaLabel={label}
         onChange={(n) => { setTyping(false); onChange(n) }}>
         {typing ? (
           // compact (owner, 28.10.2026: one line on a 390px phone beside a drawn chip): no ✕ – the
           // «keine» chip at the head of this row IS the reset, and closes the stepper too. Too
-          // many drawn chips and it wraps, but as ONE item (.miniChips), never apart.
-          <Stepper
-            value={value} min={1} max={99} placeholder="–"
-            onChange={onChange}
-            ariaLabel={az.lineTyped}
-          />
+          // many drawn chips and it wraps, but as ONE item (.miniChips), never apart. The lit
+          // frame is the chosen Chip's look on a span: a <Chip> is a button, and a button cannot
+          // hold the stepper's three.
+          <span className={s.lineTypedOn}>
+            <Stepper
+              value={value} min={1} max={99} placeholder="–"
+              format={(n) => fillTemplate(az.lineChip, { n })}
+              onChange={onChange}
+              ariaLabel={az.lineTyped}
+            />
+          </span>
         ) : (
-          <Chip onClick={() => setTyping(true)}>{az.lineTyped}</Chip>
+          // an ACTION beside the answers – it opens a number field – so never one more unlit
+          // choice that reads as a number you cannot pick (duck sweep ELEM.10): the outlined chip
+          <Chip outlined onClick={() => { setTyping(true); onChange(nextFreeLeitung(options)) }}>{az.lineTyped}</Chip>
         )}
       </LeitungChips>
       {children}
+    </div>
+  )
+}
+
+/**
+ * Ausrüstung – the station's equipment list (deploymentConfig · atemschutzEquipment) as
+ * multi-select chips: selected = filled, unselected = framed. ONE field for the big form and the
+ * Trupp sheet; each keeps its own state and hands `onToggle`. The tick box they wore until
+ * 27.09.2026 (mock 14.09.) was a second state mark inside a chip that already has one; the
+ * checkbox ROLE stays, because «several go» is what a screen reader has to hear. Only under
+ * Atemschutz – the caller decides: a work squad takes no Retthaube in.
+ */
+export function EquipmentField({ value, onToggle }: {
+  /** the ids that go in */
+  value: readonly string[]
+  onToggle: (id: string) => void
+}) {
+  const az = appConfig.copy.atemschutz
+  return (
+    <div className={s.field}>
+      <span className="field-label">{az.equipmentLabel}</span>
+      <div className={s.miniChips} role="group" aria-label={az.equipmentLabel}>
+        {atemschutzEquipment().map((e) => {
+          const on = value.includes(e.id)
+          return (
+            <Chip key={e.id} role="checkbox" selected={on} aria-pressed={undefined} aria-checked={on}
+              onClick={() => onToggle(e.id)}>
+              {az.equipmentLabels[e.id] ?? e.label}
+            </Chip>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -402,7 +503,7 @@ export function TeamConflictRow({ conflict, toName, onPoint, onTransfer, classNa
   /** the Gruppenführer this crew is forming — the other Trupp's Verlauf row says where they went */
   toName: string
   onPoint?: () => void
-  onTransfer?: (personId: string, toName: string) => void
+  onTransfer?: (personIds: readonly string[], toName: string) => void
   className?: string
 }) {
   const az = appConfig.copy.atemschutz
@@ -413,7 +514,7 @@ export function TeamConflictRow({ conflict, toName, onPoint, onTransfer, classNa
         {fillTemplate(conflict.state === 'deployed' ? az.assignedConflictDeployed : az.assignedConflict, { name: conflict.name })}
       </button>
       {conflict.state === 'ready' && onTransfer && (
-        <button type="button" className="form-warn-act" onClick={() => onTransfer(conflict.personId, toName)}>
+        <button type="button" className="form-warn-act" onClick={() => onTransfer([conflict.personId], toName)}>
           {az.assignedTransfer}
         </button>
       )}
@@ -428,7 +529,7 @@ export function TeamConflictRow({ conflict, toName, onPoint, onTransfer, classNa
  * teamConflict); the Gäste typed here reach the Anwesenheit at the save, as the form's do. Only an
  * Atemschutz-Trupp is asked its Ausrüstung — a work squad takes no Retthaube in.
  */
-export function TruppSheet({ t, personnel, legacyRoster, presentIds, stationIds, assignedIds, rolesById, transferState, onTransfer, onAddGuest, onSave, onClose }: {
+export function TruppSheet({ t, personnel, legacyRoster, presentIds, stationIds, assignedIds, rolesById, transferState, groupTransferState, onTransfer, onAddGuest, onSave, onClose }: {
   t: Trupp
   personnel: Person[]
   legacyRoster: string[]
@@ -438,7 +539,10 @@ export function TruppSheet({ t, personnel, legacyRoster, presentIds, stationIds,
   assignedIds: Set<string>
   rolesById: Map<string, string>
   transferState?: (personId: string) => TruppTransferState
-  onTransfer?: (personId: string, toName: string) => void
+  /** whether people can leave their old Trupps TOGETHER (lib/atemschutz · truppGroupTransfer) –
+   *  the tag scan's question (TruppTeam → TagScan) */
+  groupTransferState?: (personIds: readonly string[]) => ReadonlyMap<string, TruppTransferState>
+  onTransfer?: (personIds: readonly string[], toName: string) => void
   onAddGuest?: (name: string) => string | undefined
   onSave: (f: TruppFields) => Promise<boolean> | boolean
   onClose: () => void
@@ -449,6 +553,8 @@ export function TruppSheet({ t, personnel, legacyRoster, presentIds, stationIds,
   const [team, setTeam] = useState<CrewSlot[]>(() =>
     truppSlots(t, rosterByName, rosterById).map((sl) => (sl.personId ? sl : { ...sl, personId: personIdForName(rosterByName, sl.name) })))
   const [equipment, setEquipment] = useState<string[]>(t.equipment ?? [])
+  // what the sheet opened on, to tell a close with a change from one without (header rule)
+  const [opened] = useState(() => JSON.stringify([team, equipment]))
   const toggle = (id: string) => setEquipment(equipment.includes(id) ? equipment.filter((x) => x !== id) : [...equipment, id])
   const conflict = teamConflict(team, assignedIds, transferState, az.assignedFallbackName)
   const leaderOk = (team[0]?.name.trim().length ?? 0) > 0
@@ -463,10 +569,12 @@ export function TruppSheet({ t, personnel, legacyRoster, presentIds, stationIds,
     const f = truppSheetFields(t, team, equipment, atemschutzEquipment().map((e) => e.id))
     if (await onSave({ ...f, ...fileGuestSlots(team, onAddGuest) })) onClose()
   }
+  // a close with a change saves it; one that cannot be saved leaves the Trupp as it was (header rule)
+  const dismiss = () => { if (canSave && JSON.stringify([team, equipment]) !== opened) void save(); else onClose() }
   // the question, like its three siblings (T5): «Mannschaft», whose under it
   const title = az.editFieldLabels.crew
   return (
-    <MiniSheet title={title} sub={truppSheetSub(t)} ariaLabel={`${title} · ${t.name}`} onClose={onClose}
+    <MiniSheet title={title} sub={truppSheetSub(t)} ariaLabel={`${title} · ${t.name}`} onClose={dismiss}
       className={s.miniSheetTall}
       footer={(
         <SheetFoot className={s.modalFoot}>
@@ -478,26 +586,11 @@ export function TruppSheet({ t, personnel, legacyRoster, presentIds, stationIds,
       <div ref={teamRef} className={s.field}>
         <TruppTeam value={team} onChange={setTeam} phone
           personnel={personnel} legacyRoster={legacyRoster} presentIds={presentIds} stationIds={stationIds}
-          assignedIds={assignedIds} rolesById={rolesById} />
+          assignedIds={assignedIds} rolesById={rolesById} groupTransferState={groupTransferState} onTransfer={onTransfer} />
       </div>
       {conflict && <TeamConflictRow conflict={conflict} toName={team[0]?.name.trim() ?? ''} onTransfer={onTransfer}
         onPoint={() => teamRef.current?.scrollIntoView?.({ block: 'center' })} />}
-      {isPa && (
-        <div className={s.field}>
-          <span>{az.equipmentLabel}</span>
-          <div className={s.miniChips} role="group" aria-label={az.equipmentLabel}>
-            {atemschutzEquipment().map((e) => {
-              const on = equipment.includes(e.id)
-              return (
-                <Chip key={e.id} role="checkbox" selected={on} aria-pressed={undefined} aria-checked={on}
-                  onClick={() => toggle(e.id)}>
-                  {az.equipmentLabels[e.id] ?? e.label}
-                </Chip>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {isPa && <EquipmentField value={equipment} onToggle={toggle} />}
     </MiniSheet>
   )
 }

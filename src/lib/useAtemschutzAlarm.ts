@@ -29,14 +29,15 @@ const ALARM_RENOTIFY_MS = 30_000
  *
  * Drives the escalating tone (Alarm), records the überfällig crossing once, and posts an OS
  * notification (the reliable attention channel when the in-page tone is suspended) on the
- * crossing and on a cadence while still overdue. `active` is false during replay (read-only past).
+ * crossing and on a cadence while still overdue. `active` is false in a closed Einsatz; a replay of
+ * a RUNNING one keeps it on, and the caller hands in the live Trupps, not the replayed ones.
  *
  * `muted` covers BOTH channels — tone and notification. The bell is one button and it says it
  * silences the alarm, so it has to silence all of it (see useAtemschutzMute). The VISUAL state
  * is never muted: the board, the count badge and the NavRail dot stay as loud as they were.
  */
 export function useAtemschutzAlarm({
-  trupps, muted, active, logAlarm, logAlarmCleared,
+  trupps, muted, active, logAlarm, logAlarmCleared, logHeld = false,
   intervalMin = cfg.contactIntervalMin, graceSec = cfg.contactGraceSec,
 }: {
   trupps: Trupp[]
@@ -48,11 +49,16 @@ export function useAtemschutzAlarm({
    *  of them used to append its own «Überfällig» line — which is why the 03.09. Einsatz has
    *  the same alarm twice, four seconds apart, for a Trupp nothing had changed about. */
   /** Absent on a session that does not write the Trupps (IncidentWorkspace · alarmLog): it rings
-   *  and notifies all the same, and records nothing. */
-  logAlarm?: (id: string, status: Trupp['status'], turnus: string) => void
+   *  and notifies all the same, and records nothing.
+   *  `notfall` marks the line of a deadline that passed UNDER a Notfall — an alarm of its own, under
+   *  row ids of its own (useTruppActions · logTruppAlarm), so it never meets the lines above. */
+  logAlarm?: (id: string, status: Trupp['status'], turnus: string, notfall?: boolean) => void
   /** …and the line that says the alarm is over. Same turnus, same idempotency. */
   /** `seen` is the Trupp exactly as THIS evaluation saw it — restart markers included (F1, 26.09.). */
-  logAlarmCleared?: (id: string, turnus: string, seen?: Trupp) => void
+  logAlarmCleared?: (id: string, turnus: string, seen?: Trupp, notfall?: boolean) => void
+  /** the two writers are absent only FOR NOW — a replay of a running Einsatz on a device that
+   *  writes the Trupps: the lines it would write are owed and written once they are back */
+  logHeld?: boolean
   /** per-incident Funkkontakt-Intervall (min) + Nachfrist (sec); default = appConfig doctrine */
   intervalMin?: number
   graceSec?: number
@@ -84,6 +90,28 @@ export function useAtemschutzAlarm({
    *  tab woke up) cannot write the same alarm twice. `prevSeverity` alone could not promise
    *  that — it is session memory about a crossing, this is a fact about the record. */
   const alarmedFor = useRef<Map<string, string>>(new Map())
+  /** a crossing this session saw while its writers were held (`logHeld`, a replay), by the
+   *  turnus it belongs to. Its line is OWED: written once the writer is back, while the alarm still
+   *  runs in that turnus — the same line, at the same moment, as when a paused engine used to see
+   *  the crossing only after the replay. */
+  const owedFor = useRef<Map<string, string>>(new Map())
+  /* ⚠️ THE CONTACT DEADLINE UNDER A NOTFALL (full sweep 05.12.2026). `truppAlarm` answers `notfall`
+   * before any clock, so the tier above never crosses while a Notfall stands, and no device wrote
+   * «Überfällig» for a deadline that passed under one. That line is a second, SEPARATE alarm: its
+   * own maps here and its own row ids (`…-nf`), so nothing in the lines above changes — the first
+   * try shared both and lost or moved main's lines on undo, replay and Austritt. Only reads
+   * `alarmedFor` (same deadline already open → no second line). Same rules as main otherwise:
+   * session memory, a crossing this session watched, owed while the writer is held. */
+  /** the contact clock's tier with the Notfall left out — main's own `sev` outside a Notfall */
+  const prevClock = useRef<Map<string, number>>(new Map())
+  /** the Notfall line this session WROTE: its turnus (the row id) and its clock start in ms
+   *  (`lastContactTime || entryTime`, what the clock counts from — a legacy `''` contact included) */
+  const nfOpen = useRef<Map<string, { turnus: string; since: number }>>(new Map())
+  /** a Notfall-line crossing seen while the writer was held, by turnus */
+  const nfOwed = useRef<Map<string, string>>(new Map())
+  /** the Trupp at the first evaluation that found the open Notfall line ended while the writer was
+   *  held — the deferred end is credited to THAT cause, not to a reading that came after it */
+  const nfEndSeen = useRef<Map<string, Trupp>>(new Map())
 
   // per-second tick — only while monitoring is active AND at least one Trupp is actually in the
   // field. With no Trupp inside there is no contact clock to advance, so we skip the tick entirely
@@ -128,9 +156,22 @@ export function useAtemschutzAlarm({
      * weaker kind of proof on a document whose whole purpose is the first kind. */
     const closeAlarm = (t: Trupp) => {
       const turnus = alarmedFor.current.get(t.id)
-      if (turnus === undefined) return
+      // …and while the writer is held (a replay) the end stays owed: the alarm is closed on the
+      // first evaluation once the writer is back, off the Trupp as it stands then
+      if (turnus === undefined || (!demo && !logAlarmCleared && logHeld)) return
       alarmedFor.current.delete(t.id)
       if (!demo) logAlarmCleared?.(t.id, turnus, t)
+    }
+    /** End the open Notfall line when `ended` — or keep it while the writer is held (see nfEndSeen) */
+    const settleNotfallLine = (t: Trupp, ended: boolean) => {
+      const turnus = nfOpen.current.get(t.id)?.turnus
+      if (turnus === undefined || !ended) { nfEndSeen.current.delete(t.id); return }
+      if (!nfEndSeen.current.has(t.id)) nfEndSeen.current.set(t.id, t)
+      if (!demo && !logAlarmCleared && logHeld) return
+      const seen = nfEndSeen.current.get(t.id) ?? t
+      nfOpen.current.delete(t.id)
+      nfEndSeen.current.delete(t.id)
+      if (!demo) logAlarmCleared?.(t.id, turnus, seen, true)
     }
     for (const t of trupps) {
       const l = deriveTruppLive(t, now, intervalMin, graceSec)
@@ -139,6 +180,10 @@ export function useAtemschutzAlarm({
         // …the Austritt included: a crew standing outside is the strongest answer an alarm can
         // get, and it is the one the record used to swallow (Fabich, 03.09. 06:50).
         closeAlarm(t)
+        owedFor.current.delete(t.id)
+        settleNotfallLine(t, true)
+        nfOwed.current.delete(t.id)
+        prevClock.current.set(t.id, 0)
         prevSeverity.current.set(t.id, 0)
         prevReason.current.set(t.id, null)
         prevPressureAlert.current.delete(t.id)
@@ -179,14 +224,43 @@ export function useAtemschutzAlarm({
       // the Verlauf already carries the pressure crossing from recordPressure (logPressureAlarm),
       // so only the contact crossing is recorded here — otherwise one reading writes two lines
       const turnus = t.lastContactTime ?? t.entryTime ?? ''
-      if (!demo && justCrossed && !lowPressure && !notfall && alarmedFor.current.get(t.id) !== turnus) {
-        alarmedFor.current.set(t.id, turnus)
-        logAlarm?.(t.id, 'ueberfaellig', turnus) // crossed into overdue → record once PER TURNUS
+      const owed = sev >= 2 && owedFor.current.get(t.id) === turnus
+      if (!demo && (justCrossed || owed) && !lowPressure && !notfall && alarmedFor.current.get(t.id) !== turnus) {
+        if (logAlarm || !logHeld) {
+          owedFor.current.delete(t.id)
+          alarmedFor.current.set(t.id, turnus)
+          logAlarm?.(t.id, 'ueberfaellig', turnus) // crossed into overdue → record once PER TURNUS
+        } else owedFor.current.set(t.id, turnus)
       }
       // …and once it is no longer tier 2, the alarm this session opened is over. Placed AFTER
       // the crossing so a tier that goes 2 → 2 in one pass cannot open and close in the same
       // evaluation; `alarmedFor` is the guard either way (closeAlarm no-ops without an entry).
-      if (sev < 2) closeAlarm(t)
+      if (sev < 2) { closeAlarm(t); owedFor.current.delete(t.id) }
+      // the Notfall line (see prevClock): the contact clock as it would stand without the Notfall —
+      // an Alarmdruck still answers first and hides «Überfällig», with or without one (owner, 05.12.)
+      const clock = notfall ? truppAlarm({ status: t.status }, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug }) : { sev, reason }
+      // it ends when the clock leaves tier 2, or the clock now counts from a LATER contact (an end
+      // held through a replay while that turnus ran overdue again, or a Druckmeldung at the
+      // Alarmdruck that keeps tier 2); an earlier one is a ↶, not an end
+      const since = Date.parse(t.lastContactTime || t.entryTime || '')
+      const open = nfOpen.current.get(t.id)
+      settleNotfallLine(t, clock.sev < 2 || (open !== undefined && since > open.since))
+      if (clock.sev < 2) nfOwed.current.delete(t.id)
+      // …and it is the Notfall's only if the Notfall stood AT the deadline: a device that slept
+      // through a deadline passed before the Notfall (or a ↶ back to one) leaves it to the plain alarm
+      const deadline = since + (intervalMin * 60 + graceSec) * 1000
+      const clockCrossed = notfall && Date.parse(t.notfallAt ?? '') <= deadline
+        && prevClock.current.has(t.id) && clock.sev >= 2 && (prevClock.current.get(t.id) ?? 0) < 2
+      if (!demo && (clockCrossed || (clock.sev >= 2 && nfOwed.current.get(t.id) === turnus)) && clock.reason === 'contact'
+        && open?.turnus !== turnus && alarmedFor.current.get(t.id) !== turnus) {
+        // open only what is WRITTEN: a session without a writer never ends a line nobody wrote
+        if (logAlarm) {
+          nfOwed.current.delete(t.id)
+          nfOpen.current.set(t.id, { turnus, since })
+          logAlarm(t.id, 'ueberfaellig', turnus, true)
+        } else if (logHeld) nfOwed.current.set(t.id, turnus)
+      }
+      prevClock.current.set(t.id, clock.sev)
       // opt-in early nudge: a soft one-shot pip the moment a Trupp crosses into the amber
       // «Kontakt fällig» lead (sev 0→1). Off by default; muted/demo suppress it like the alarm.
       if (cfg.contactDueChime && !muted && !demo && sev >= 1 && was < 1) chime()
@@ -241,13 +315,13 @@ export function useAtemschutzAlarm({
     // Only ÜBERFÄLLIG (tier 2) makes a sound — the amber "Kontakt fällig" lead stays silent (and
     // board-only), so the tone/wake-lock don't nag before a Trupp is actually overdue.
     alarm.current.set(peak >= 2 ? 2 : 0)
-  }, [trupps, now, muted, active, logAlarm, logAlarmCleared, intervalMin, graceSec, az, demo, alarmBar, alarmBarRueckzug])
+  }, [trupps, now, muted, active, logAlarm, logAlarmCleared, logHeld, intervalMin, graceSec, az, demo, alarmBar, alarmBarRueckzug])
 
   useEffect(() => () => alarm.current?.stop(), [])
 
   // The same per-second `now` drives a pure fold of the fleet into {peak, urgent} — the single
   // source for the cross-surface surfaces (NavRail dot + TopBar chip), so they never disagree with
-  // the tone. Silent during replay (read-only past).
+  // the tone. Silent while `active` is false (a closed Einsatz).
   return useMemo(
     () => (active ? peakAtemschutzAlarm(trupps, now, intervalMin, graceSec, alarmBar, alarmBarRueckzug) : SILENT),
     [active, trupps, now, intervalMin, graceSec, alarmBar, alarmBarRueckzug],

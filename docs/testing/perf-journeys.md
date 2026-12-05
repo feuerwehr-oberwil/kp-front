@@ -24,8 +24,12 @@ Trupps inside. The journeys never measure an empty app.
 | `edit` | Draws ten Linien on the Karte, drops ten Absperrkreise on the Tafel | Karte script time; Tafel tap → circle on screen; **saves** for twenty edits and the bytes of one save |
 | `verlauf` | Writes ten Meldungen, opens the whole Verlauf (3×), sees another tablet's entry arrive | Submit time; open-Verlauf time and blocking (median); remote entry → visible; journal POSTs |
 | `trupps` | Three rounds of «Kontakt» on every Trupp inside | Tap → «Bestätigt»; saves |
+| `phone-tabs` | On a 491 px phone with touch (the KP phone, 29.11.2026), taps Rapport → Checkliste → Trupps in the bottom bar, five laps, at a fixed CPU ÷4 while timed | Per tile: tap → next frame (Event Timing), the main thread's work and the style recalc in it |
 | `idle` | Leaves the Karte alone for a minute | API requests per minute; saves (should be 0); script/task ms, layouts and style recalcs per minute; heap growth |
 | `env` | — | `calibration`: how fast the runner is today (not gated, see below) |
+
+`cold-start` and `warm-reload` also record `ready_<wait>_ms` (`sym`, `map`, `plans`, `wx`, and `cap` when the 8 s cap lifted it, `cover` when it was off): when each wait of the opening cover held (`lib/bootCover`, `harness · coverMarks`), so the last one names what kept the snail up. Not in the baseline (26.11.2026): they show as 🆕 and gate nothing until a baseline is accepted.
+`cold-start.login_cover_off_ms` (27.11.2026, not in the baseline either) is when the boot cover is gone over the kiosk roster – what a kiosk user waits for, later than `login_screen_ms` by the snail's entrance.
 
 Every number is **lower-is-better**. `perf-results/<journey>.json` also records the API routes the
 journey called. When a request count moves, the report shows which routes changed.
@@ -41,14 +45,32 @@ journey called. When a request count moves, the report shows which routes change
   crash sink – leaves the API request counts and `cold-start.writes` (`harness · isAppApi`): a
   device sends it once per launch or per error, and whether it lands inside a window is timing.
   It still shows in the per-route table.
+- **A browser bump can move a count without the app changing** (21.11.2026). Playwright 1.65
+  brought Chromium 159, which reports the `304` answer of the workspace long poll as a finished
+  request; Chromium 156 reported it as `ERR_ABORTED`, and the harness counts finished requests
+  only. The server's access log showed the same requests and the same `304` answers in both
+  browsers, so `idle` and `trupps` were re-accepted (+3, +9). `edit` counts them too now (it has
+  more room). Before you accept a count after a Playwright bump, compare what the server received
+  in both browsers.
 - **No CPU throttle** by default. Headless Chromium has no GPU, so MapLibre renders through software
   WebGL on the main thread. At 4× throttle a busy Karte fell to 2–10 frames a second and journeys
   hung (2026-10-05). The gate compares a build with its baseline, so relative changes show
   unthrottled too. `PERF_CPU=4` gives a local look at tablet speed.
+  `phone-tabs` is the exception: it throttles ÷4 only around its taps, after the Karte is left,
+  because its question is a phone's first frame (29.11.2026).
 - **The Karte is judged by script time, not wall clock.** A drawn Linie spent ~95 % of its time in
   software WebGL (CPU profile 2026-10-05), with 0.5–2 s swings between Linien.
 - **Readiness is polled at 16 ms, never per animation frame.** After a few Linien the page's frames
   stalled, and a raf-polled check sat for minutes over a surface that had switched in 266 ms.
+- **A timed end is polled in the page, never by a locator** (27.11.2026). `locator.waitFor`
+  re-checks after 0, 20, 50, 100, 100 ms and then only every 500 ms, so a state that came 300 ms
+  in was read at 770 ms: `cold-start.login_screen_ms` sat in two modes (~500 / ~1,100 ms) on
+  unrelated PRs. Every timed wait now ends on `harness · shown` (polled every 16 ms, Playwright's
+  meaning of «visible»): `cold-start.login_screen_ms`, `pin_to_workspace_ms`, `pin_to_ready_ms`,
+  `total_ms`, `warm-reload.reload_to_workspace_ms`, `reload_to_ready_ms`, `verlauf.submit_ms`,
+  `open_verlauf_ms`, `remote_entry_visible_ms` and `trupps.contact_ms`; the kiosk tile tap and the
+  PIN pad inside `cold-start.total_ms` are raw input and a poll as well. Their baseline is
+  re-accepted from CI runs of that change.
 - **Time budgets follow the machine, upwards only.** `env.calibration` times a fixed workload. The
   report scales every `ms` budget by today's calibration over the baseline's, clamped to ×1–1.5
   (`scripts/perf-gate.mjs · speedFactor`). A runner faster than the baseline's keeps the baseline's
@@ -161,6 +183,14 @@ One run id still works and gives that run's numbers (the mean of its two walks' 
 two). Use it for a brand-new journey or when a change has only one run. The next accept from
 several runs replaces it.
 
+**Only some numbers moved, for a reason outside the app** (a browser bump, 21.11.2026): move only
+those metrics and their route detail (`details.<journey>.routes`), with the same rule as above
+(counts: best walk of the CI runs), and name the runs and the reason for them in `source`. Leave
+every other number where it is: those stay tied to the walks and the calibration they were
+measured with. Prove it with `node scripts/perf-report.mjs --summary /dev/null <walk dirs>` on
+the CI walks (red with the old baseline, green with the new one). A full `just perf-accept`
+stays the way for a change in the app.
+
 Why (measured 10.11.2026, 43 walks from 34 CI runs): the baseline of 09.11. came from one run, and
 for most times only 0–3 of 25 comparable walks beat it. Unchanged builds read ⚠️ +20–25 %
 (`cold-start.pin_to_ready_ms` 3,039 against a median of 3,695, `verlauf.submit_ms` 131 against
@@ -203,8 +233,9 @@ look, not a verdict. A loaded box skews every time. Counts and sizes compare as 
   same Einsatz opened again, on the same device or a second one, writes nothing: e2e `open-writes.spec.ts`
   holds that at 0 (a count gate with an absolute tolerance of 2 could not).
   `cold-start.writes` keeps measuring the first open of an older Einsatz.
-- The first launch downloads ~2.7 MB of precache in the background (measured until 23.10.2026; the
-  bundle budget watches the big chunks, `cold-start.static_requests` the count).
+- The first launch downloads ~3.4 MB of precache in the background (gzip, 97 files on 04.12.2026).
+  The bundle budget watches that sum (`precache`) and the big chunks, `cold-start.static_requests`
+  the count.
 - Every Funkkontakt is a full workspace save: nine contacts sent nine PUTs and ~345 KB
   (`trupps.saves`). Twenty Karte and Tafel edits sent 10–12 saves of ~35 KB each (`edit.saves`,
   `edit.kb_per_save`). Both are baselined. A change that batches them shows up as 🟢.
@@ -214,4 +245,5 @@ look, not a verdict. A loaded box skews every time. Counts and sizes compare as 
   one pill no longer reaches «Erfassen» at any phone or tablet size (the tablet composer is a
   dialog at the top, the phone's lane stands on the sheet), but every Meldung STACKED another
   pill, and a column of them grew up into the composer. Since then a new «Eintrag erfasst»
-  replaces the last one (`useJournalWriters · JOURNAL_SAVED_KIND`, e2e `workspace-flows` F8).
+  replaced the last one, and since the toast diet (17.11.2026) a plain Meldung raises no toast at
+  all – the composer closing is the confirmation (e2e `workspace-flows` F8 counts zero pills).

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { ConfirmButton } from './ui'

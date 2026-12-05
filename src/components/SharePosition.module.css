@@ -5,13 +5,15 @@
 
 .ask { display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 2px; }
 
-.lead { margin: 0; font: var(--fw-medium) 15px/1.45 var(--body); color: var(--ink); }
-.note { margin: 0; font: var(--fw-medium) 13px/1.4 var(--body); color: var(--ink-dim); }
+/* On the type scale (owner 16.11.2026, «slightly oversized» sweep): the lead is a sheet's lede
+   (14), the facts below and the note the hint voice (12.5) – they were 15 · 13.5 · 13, off every step. */
+.lead { margin: 0; font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink); }
+.note { composes: ip-hint from global; }
 
 /* The three facts somebody needs BEFORE tapping Ja: who sees it, how long, and what a locked
    phone does. Listed, not prose — this is read once, under stress, on a small screen. */
 .facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.facts li { display: flex; gap: 10px; align-items: flex-start; font: var(--fw-medium) 13.5px/1.4 var(--body); color: var(--ink-dim); }
+.facts li { display: flex; gap: 10px; align-items: flex-start; font: var(--fw-medium) var(--fs-1)/var(--lh-1) var(--body); color: var(--ink-dim); }
 .facts svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--ink-faint); }
 
 .actions { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
@@ -41,22 +43,16 @@
 
 /* --- the pill --------------------------------------------------------------------------- */
 
-/* Icon only, at every width. The German state names run long and an inline label in the top
-   bar either truncates to something meaningless or crowds out the incident title — so the
-   tone below is what reads at a glance, and the words live in the tooltip and the sheet.
-   The button itself is <IconButton variant="secondary"> (07.10.2026); the tone is the state's
-   colour on it, doubled so it outranks the variant's hairline (`.icon.iconSecondary`). */
+/* One of the top bar's actions (`.tb-act`, glyph + «Standort», 17.11.2026). The German state
+   names run long and an inline state in the top bar either truncates to something meaningless or
+   crowds out the incident title — so the tone below is what reads at a glance, and the words
+   live in the tooltip and the sheet. Doubled so it outranks `.tb-act`'s ink. */
 /* Reporting. Tinted, not shouting: this is a normal running state, not an alert.
-   The `-strong` tone is the one that carries text on the app background in both schemes. */
+   The `-strong` tone is the one that carries text on the app background in both schemes.
+   The glyph is still (design pass C4, 18.11.2026): the green tone says «reporting», a loop on
+   the top bar for as long as the phone shares added nothing. */
 .live.live { color: var(--green-strong); border-color: color-mix(in srgb, var(--green) 45%, var(--glass-edge)); }
-.live svg { animation: sp-pulse 2.4s ease-in-out infinite; }
 /* Waiting for a fix, or paused because the phone is in a pocket — true but not current. */
 .wait.wait { color: var(--ink-dim); }
 /* Denied by the OS, or the name is taken: the holder has to do something. */
 .warn.warn { color: var(--amber-strong); border-color: color-mix(in srgb, var(--amber) 55%, var(--glass-edge)); }
-
-@keyframes sp-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .live svg { animation: none; }
-}

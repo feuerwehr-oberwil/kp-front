@@ -197,7 +197,7 @@ export function useRecordSlices({
   const setBandsUndoable: Dispatch<SetStateAction<ShiftBand[]>> = (u) =>
     zeitplanWrite((cur) => ({ ...cur, bands: typeof u === 'function' ? u(cur.bands) : u }))
   // Schichtenplanung — a PLAN over the same Mannschaft; it never writes the attendance record
-  const { addShift, addShiftSpan, replaceShift, setShiftTime, removeShift } = useShiftActions({ shifts, setShifts: setShiftsUndoable, startedAt: incidentMeta.started_at })
+  const { addShift, addShiftSpan, replaceShift, setShiftTime, removeShift } = useShiftActions({ setShifts: setShiftsUndoable, startedAt: incidentMeta.started_at })
   // …and the Schichten reading of it: the same shifts, grouped into named windows. Creating a band
   // writes no shift, deleting one deletes no shift — see useBandActions.
   const bandActions = useBandActions({ bands, setBands: setBandsUndoable, shifts, setShifts: setShiftsUndoable })
@@ -212,13 +212,13 @@ export function useRecordSlices({
   // resolves either way (a failure is a toast), so the sheet's loader can wait on it
   const onDownloadZeitplan = (rowPeople: Person[], sheet: ZeitplanSheet) =>
     downloadZeitplanPdf(incidentMeta.id, zeitplanPayload(rowPeople, sheet))
-      .catch(() => { toast(appConfig.copy.zeitplan.printFailed, { icon: 'warn', tone: 'warn' }) })
+      .catch(() => { toast(appConfig.copy.zeitplan.printFailed, { icon: 'warn', tone: 'fail' }) })
   // No confirmDialog: the sheet picked from the printer menu IS the confirmation — it names the
   // sheet, how many people are on it and as of when, and offers PDF and printer side by side.
   // resolves once the job is queued (or its failure was told), so the sheet's loader waits for it
   const onPrintZeitplan = (rowPeople: Person[], sheet: ZeitplanSheet) =>
     printZeitplan(incidentMeta.id, zeitplanPayload(rowPeople, sheet))
       .then((jobId) => { trackPrintJob(editorPrintTransport(), jobId) })
-      .catch(() => { toast(appConfig.copy.zeitplan.printFailed, { icon: 'warn', tone: 'warn' }) })
+      .catch(() => { toast(appConfig.copy.zeitplan.printFailed, { icon: 'warn', tone: 'fail' }) })
   return { checklistSet, checklistDescribeRef, bandActions, addShift, addShiftSpan, replaceShift, setShiftTime, removeShift, onDownloadZeitplan, onPrintZeitplan, saveMittel, placedSymbols }
 }

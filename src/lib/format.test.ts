@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyLocale } from '../config/copy'
-import { compareText, fieldWhen, formatLocale, localeDate, localeDateTime, dueClock, fillTemplate, fmtDuration, fmtFileSize, fmtMMSS, fmtWhen, hhmm, formatSymbolName, formatTime, initials, isNextDay, restoreUmlauts, roleLabel, stripUnprintable, telHref, unitLabel, streetPart, einsatzPillName } from './format'
+import { de } from '../config/copy/de'
+import { compareText, fieldWhen, formatLocale, localeDate, localeDateTime, dueClock, fillTemplate, fmtDuration, fmtFileSize, fmtMMSS, fmtWhen, hhmm, formatSymbolName, formatTime, initials, restoreUmlauts, roleLabel, stripUnprintable, telHref, unitLabel, streetPart, einsatzHeadName } from './format'
+import { COMPOSITE_PART_GLYPHS } from './symbolRender'
 
 describe('restoreUmlauts', () => {
   it('restores transliterated umlauts (lower + upper variants)', () => {
@@ -55,6 +57,20 @@ describe('initials', () => {
     expect(initials('   ')).toBe('?')
   })
 
+  it('cuts by grapheme, never half an emoji', () => {
+    expect(initials('🦊 Fox')).toBe('🦊F')
+    expect(initials('👩‍🚒')).toBe('👩‍🚒')
+    expect(initials('Anna 🇨🇭')).toBe('A🇨🇭')
+    // the shared-position marker SVG goes through encodeURIComponent, which throws on a lone surrogate
+    expect(() => encodeURIComponent(initials('🦊 Fox'))).not.toThrow()
+  })
+
+  it('skips a generational suffix for the last initial', () => {
+    expect(initials('Carl Meier III')).toBe('CM')
+    expect(initials('Hans Muster jr.')).toBe('HM')
+    expect(initials('Peter Sr')).toBe('PE')
+  })
+
   it('collapses repeated whitespace between words', () => {
     expect(initials('Hans   Peter')).toBe('HP')
   })
@@ -83,11 +99,11 @@ describe('fmtDuration', () => {
     expect(fmtDuration(47.9)).toBe('0:47')
   })
   it('says «47s» and rounds in the compact label form', () => {
-    expect(fmtDuration(47, { compact: true })).toBe('47s')
-    expect(fmtDuration(0, { compact: true })).toBe('0s')
+    expect(fmtDuration(47, { compact: true })).toBe('47 s')
+    expect(fmtDuration(0, { compact: true })).toBe('0 s')
     expect(fmtDuration(754, { compact: true })).toBe('12:34')
     expect(fmtDuration(3675, { compact: true })).toBe('1:01:15')
-    expect(fmtDuration(47.6, { compact: true })).toBe('48s')
+    expect(fmtDuration(47.6, { compact: true })).toBe('48 s')
   })
   it('never goes negative', () => {
     expect(fmtDuration(-5)).toBe('0:00')
@@ -107,17 +123,17 @@ describe('roleLabel', () => {
 })
 
 describe('formatSymbolName', () => {
-  it('uses the curated display-name override when present', () => {
+  it('uses the copy label when present', () => {
     expect(formatSymbolName('VKF Feuer')).toBe('Feuer')
     expect(formatSymbolName('SI Ueberflurhydrant')).toBe('Überflurhydrant')
   })
 
-  it('trims before looking up the override', () => {
+  it('trims before looking up the label', () => {
     expect(formatSymbolName('  VKF Feuer  ')).toBe('Feuer')
   })
 
-  it('strips a known name prefix and restores umlauts when no override exists', () => {
-    // 'GB Loeschposten' has no override → strip 'GB ' prefix, restore umlaut
+  it('strips a known name prefix and restores umlauts when no label exists', () => {
+    // 'GB Loeschposten' has no copy label → strip 'GB ' prefix, restore umlaut
     expect(formatSymbolName('GB Loeschposten')).toBe('Löschposten')
   })
 
@@ -127,6 +143,14 @@ describe('formatSymbolName', () => {
 
   it('leaves an unprefixed unknown name as-is (after umlaut restore)', () => {
     expect(formatSymbolName('Sanitaet')).toBe('Sanität')
+  })
+
+  // The fallback above is German-only; a glyph without a copy label shows German in every
+  // locale and parity.test.ts cannot see it. The render-only composite parts are never labelled.
+  it('has a copy label for every placeable glyph of the pack', () => {
+    const pack = JSON.parse(readFileSync(join(__dirname, '../../public/tactical-symbols.json'), 'utf8')) as { symbols: { name: string }[] }
+    const unlabelled = pack.symbols.map((s) => s.name).filter((n) => !COMPOSITE_PART_GLYPHS.includes(n) && !(n in de.symbolNames))
+    expect(unlabelled).toEqual([])
   })
 })
 
@@ -269,16 +293,25 @@ describe('fillTemplate', () => {
 })
 
 describe('dueClock (a Wiedervorlage that fell to tomorrow)', () => {
-  it('prints the bare clock for a due time today', () => {
+  beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-11-17T23:45:00') }) })
+  afterEach(() => { vi.useRealTimers() })
+  // a time of day says «Uhr», a duration never (owner pick UX journeys B2·43, 25.11.2026)
+  it('prints the clock with «Uhr» for a due time today', () => {
     const today = new Date()
     today.setHours(23, 30, 0, 0)
-    expect(dueClock(today.toISOString())).toBe(formatTime(today))
+    expect(dueClock(today.toISOString())).toBe(`${formatTime(today)} Uhr`)
   })
 
   it('says «morgen» once the due time is not today — the banner used to hide that', () => {
-    const tomorrow = new Date(Date.now() + 26 * 3_600_000)
-    expect(dueClock(tomorrow.toISOString())).toContain('morgen')
-    expect(isNextDay(tomorrow.toISOString())).toBe(true)
+    const tomorrow = new Date('2026-11-18T06:30:00')
+    expect(dueClock(tomorrow.toISOString())).toBe('06:30 Uhr · morgen')
+  })
+
+  it('names the day of a due time from yesterday – never «morgen» (LISTS.10)', () => {
+    const now = new Date('2026-11-17T00:20:00')
+    expect(dueClock('2026-11-16T23:50:00', now)).toBe('16.11. 23:50 Uhr')
+    expect(dueClock('2026-11-18T06:30:00', now)).toContain('morgen')
+    expect(dueClock('2026-11-17T06:30:00', now)).toBe('06:30 Uhr')
   })
 })
 
@@ -378,22 +411,15 @@ describe('streetPart — street + house number of every address shape', () => {
   })
 })
 
-describe('einsatzPillName — Stichwort · street, the street said once', () => {
-  it('pairs the title with the short street', () => {
-    expect(einsatzPillName('Wasser', 'Sägestrasse 2 4104 Oberwil BL')).toEqual({ stichwort: 'Wasser', street: 'Sägestrasse 2' })
+// round 18.11.2026 #7 (owner): the top bar's title is the address alone
+describe('einsatzHeadName — the street, else the title', () => {
+  it('is the street + house number, whatever the title says', () => {
+    expect(einsatzHeadName('Gymnasium', 'Allschwilerstrasse 100, 4104 Oberwil')).toBe('Allschwilerstrasse 100')
+    expect(einsatzHeadName('Brand Wohnhaus, Sägestrasse 2', 'Oberwil (BL), Sägestrasse 2')).toBe('Sägestrasse 2')
   })
-  it('cuts the address out of a title that carries it', () => {
-    expect(einsatzPillName('Brand Wohnhaus, Sägestrasse 2', 'Oberwil (BL), Sägestrasse 2').stichwort).toBe('Brand Wohnhaus')
-    expect(einsatzPillName('BMA Sägestrasse – Ausgelöst', 'Sägestrasse 2, 4104 Oberwil').stichwort).toBe('BMA – Ausgelöst')
-    // whole words only
-    expect(einsatzPillName('Hauptstrassenkreuzung', 'Hauptstrasse 1, 4104 Oberwil').stichwort).toBe('Hauptstrassenkreuzung')
-  })
-  it('leaves no Stichwort when the title was the address (the wizard fallback)', () => {
-    expect(einsatzPillName('Sägestrasse 2', 'Sägestrasse 2 4104 Oberwil BL').stichwort).toBe('')
-    expect(einsatzPillName('Erlenstrasse 60 4106 Therwil', 'Erlenstrasse 60 4106 Therwil').stichwort).toBe('')
-  })
-  it('is the title alone without an address', () => {
-    expect(einsatzPillName('Wasser', null)).toEqual({ stichwort: 'Wasser', street: '' })
+  it('falls back to the title without an address', () => {
+    expect(einsatzHeadName(' Wasser ', null)).toBe('Wasser')
+    expect(einsatzHeadName('Wasser', '')).toBe('Wasser')
   })
 })
 

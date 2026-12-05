@@ -7,7 +7,6 @@ vi.mock('./ui', () => ({ toast: vi.fn(), undoToast: vi.fn() }))
 vi.mock('./mediaUrl', () => ({ forgetLocalThumb: vi.fn(), mintLocalThumb: async () => {} }))
 vi.mock('./imagePrep', () => ({ prepareUploadImage: async (blob: Blob) => blob }))
 import { undoToast } from './ui'
-import { eventScopeFor } from './eventScope'
 import { useRowMediaUpload } from './useRowMediaUpload'
 import type { ReportAttachment } from '../types'
 
@@ -25,8 +24,7 @@ function setup(rows: ReportAttachment[]) {
   const hook = renderHook(() => {
     const [attachments, setAttachments] = useState(rows)
     const api = useRowMediaUpload({
-      incidentMeta: { id: 'inc1' }, canWriteRecord: true, media: media as never,
-      swapPhoto: vi.fn(), swapRowMedia: vi.fn(), attachments, setAttachments, emit,
+      canWriteRecord: true, media: media as never, attachments, setAttachments, emit,
       rememberOneShotRef: rememberOneShotRef as never, lastCaptionStepRef,
     })
     return { attachments, ...api }
@@ -77,11 +75,11 @@ describe('useRowMediaUpload · Beilagen', () => {
   })
 
   it('removing a pending attachment still undoes to its uploaded URL', () => {
-    const { hook } = setup([{ ...row, url: 'blob:pending', caption: 'Kitchen' }])
+    const { hook, pushed } = setup([{ ...row, url: 'blob:pending', caption: 'Kitchen' }])
     act(() => hook.result.current.removeAttachment('a1'))
     act(() => hook.result.current.swapAttachmentMedia('a1', '/api/media/uploaded'))
     expect(hook.result.current.attachments).toEqual([])
-    act(() => vi.mocked(undoToast).mock.calls[0][1]())
+    act(() => pushed[0].restore())
     expect(hook.result.current.attachments[0]).toMatchObject({ url: '/api/media/uploaded', caption: 'Kitchen' })
   })
 
@@ -97,24 +95,36 @@ describe('useRowMediaUpload · Beilagen', () => {
     expect(hook.result.current.attachments[0].caption).toBe('Alt')
   })
 
-  it('remove is confirm-with-undo: the toast restores at the same index and drops the timeline entry', () => {
+  // owner pick 28 (17.11.2026): the removal is one ↶ step, and no toast doubles it
+  it('remove is one ↶ step that restores at the same index, with no toast', () => {
     const { hook, pushed } = setup([row, { ...row, id: 'a2' }, { ...row, id: 'a3' }])
     act(() => hook.result.current.removeAttachment('a2'))
     expect(hook.result.current.attachments.map((a) => a.id)).toEqual(['a1', 'a3'])
     expect(pushed).toHaveLength(1)
-    const undo = vi.mocked(undoToast).mock.calls[0][1]
-    act(() => undo())
+    expect(undoToast).not.toHaveBeenCalled()
+    act(() => pushed[0].restore())
     expect(hook.result.current.attachments.map((a) => a.id)).toEqual(['a1', 'a2', 'a3'])
-    expect(pushed[0].drop).toHaveBeenCalledTimes(1)
   })
+})
 
-  // the toast's «Rückgängig» reaches the audit chain in the record vocabulary — a bare `undo`
-  // was dropped by the `el`'s event scope, so an Einsatzleiter's taking-back left no trace
-  it('the toast\'s «Rückgängig» audits as report.undo, which an el may append', () => {
-    const { hook, emit } = setup([row])
-    act(() => hook.result.current.removeAttachment('a1'))
-    act(() => vi.mocked(undoToast).mock.calls[0][1]())
-    expect(emit).toHaveBeenLastCalledWith('report.undo')
-    expect(eventScopeFor({ role: 'el' })('report.undo')).toBe(true)
+// offline-sync F2 (hunt 24.11.2026): a Verlauf capture is stored BEFORE its upload is asked for —
+// the bytes used to reach the queue only once the upload had failed, so a tab killed during a slow
+// upload kept the row without its picture or voice memo.
+describe('useRowMediaUpload · Verlauf captures', () => {
+  it.each([
+    ['photo', (api: ReturnType<typeof useRowMediaUpload>) => api.uploadPhotoForRow('r1', 'blob:shot', 1), ['r1', 'photo', expect.any(Blob), 'photo-r1', expect.any(String), 'blob:shot', undefined, undefined, 1]],
+    ['voice memo', (api: ReturnType<typeof useRowMediaUpload>) => api.uploadAudioForRow('r1', 'blob:memo'), ['r1', 'audio', expect.any(Blob), 'audio-r1', expect.any(String), undefined, undefined, undefined, undefined]],
+  ] as const)('a %s is queued durably first, then sent through the queue', async (_kind, capture, args) => {
+    vi.stubGlobal('fetch', async () => ({ blob: async () => new Blob(['bytes']) }))
+    const { hook, media } = setup([])
+    // the store answers only when we say so: the upload must not be asked for before it has
+    let stored!: (ok: boolean) => void
+    media.enqueue.mockImplementationOnce(() => new Promise<boolean>((res) => { stored = res }))
+    let done!: Promise<unknown>
+    await act(async () => { done = Promise.resolve(capture(hook.result.current)) })
+    expect(media.enqueue).toHaveBeenCalledWith(...args)
+    expect(media.flush).not.toHaveBeenCalled()
+    await act(async () => { stored(true); await done })
+    expect(media.flush).toHaveBeenCalled()
   })
 })

@@ -8,14 +8,27 @@
 // OPEN-ONLY (showing never logs, never counts as Kontakt). The Druck stepper is back inline
 // (a Druckmeldung must never cost an opening tap); its ± only stages a pending value and the
 // explicit «Bestätigen» commits.
-import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AtemschutzView } from './AtemschutzView'
 import { useIsPhone } from '../lib/useIsPhone'
 import s from './Atemschutz.module.css'
 import { registerAtemschutzViewHooks, az, druckName, dz, iso, aktivTrupp, propsFor, mount } from './AtemschutzView.setup'
 import type { Trupp } from '../types'
+import { fillTemplate } from '../lib/format'
+import { Overlays } from '../lib/ui'
+import { fmtTime } from './truppCardText'
+import { addStyles, cssModuleText } from '../test/dom.test-utils'
+
+/** Put the board's own stylesheet on the document under this run's class names, once – no other
+ *  sheet can name its (module) classes – so getComputedStyle answers what its cascade gives an
+ *  element. jsdom applies no @media and draws no pseudo-element. */
+let styled = false
+function useBoardStyles() {
+  if (styled) return
+  styled = true
+  addStyles(cssModuleText('components/Atemschutz.module.css', s))
+}
 
 vi.mock('../lib/useIsPhone', async (original) => ({ ...await original<typeof import('../lib/useIsPhone')>(), useIsPhone: vi.fn(() => false) }))
 registerAtemschutzViewHooks()
@@ -68,17 +81,17 @@ describe('the contact times (the head of the Verlauf)', () => {
    * on a card that did not fit a 375×667 phone. It folds into the expander it was sitting on
    * top of, and exactly two numbers stay out on ONE line: the Einsatzzeit and the Schätzung.
    * ⚠️ The Schätzung staying visible is the safety half of this trade and is asserted first.
+   * Its words since Üben feedback 27.11.2026: «drin 30:00 · ≈ 263 bar» – no «min», no «Schätzung».
    */
   describe('the Sockel, folded into the same expander', () => {
     it('leaves the Einsatzzeit and the Schätzung standing on one line', () => {
       mount()
       const line = document.querySelector(`.${s.metaLine}`)!
-      // the Einsatzzeit as a duration that says so («30:00 min») — terse, no «Einsatzzeit» word
-      expect(line.textContent).toMatch(/\d+:\d{2} min/)
-      // the short form of «Geschätzter Druck» — see copy/de/atemschutz.ts · estimatedShort. ⚠️ It KEEPS its word
-      // on the terse line (owner 29.09.2026: «the schätzung clearly visible»)
-      expect(line.textContent).toContain(az.estimatedShort)
-      expect(line.textContent).toMatch(/≈ \d+ bar/)
+      // the Einsatzzeit as a duration its word «drin» names – no «min» after it, no «Einsatzzeit»
+      expect(line.textContent).toMatch(new RegExp(`^${az.footInside}\\d+:\\d{2}(?! min)`))
+      // the Schätzung by its «≈» alone – its word stays in the opened Verlauf (owner, 27.11.2026)
+      expect(line.textContent).toMatch(/≈ \d+ bar$/)
+      expect(line.textContent).not.toContain(az.estimatedShort)
     })
 
     it('puts the provenance and the tiefster Druck behind the tap, not on the card', () => {
@@ -134,39 +147,43 @@ describe('the contact times (the head of the Verlauf)', () => {
       mount()
       const row = screen.getByRole('button', { name: new RegExp(az.verlauf) })
       const text = () => document.querySelector(`.${s.metaLine}`)?.textContent ?? ''
-      expect(text()).toContain(az.estimatedShort)
+      expect(text()).toMatch(/≈ \d+ bar/)
       fireEvent.click(row)
-      expect(text()).toContain(az.estimatedShort)
+      expect(text()).toMatch(/≈ \d+ bar/)
       fireEvent.click(row)
-      expect(text()).toContain(az.estimatedShort)
+      expect(text()).toMatch(/≈ \d+ bar/)
     })
 
-    /* The ONE value that is allowed to join the line, and only where nothing else shows it: a
-     * viewer has no pressure tile, so «240 bar» would otherwise be a tap away on the surface a
-     * life depends on. With the tile live, the number is already on it and the line must not say
-     * it twice. */
-    it('adds the aktueller Druck for a viewer, and never beside the live pressure tile', () => {
+    /* The measured Druck joins the line only where nothing else shows it and no Schätzung stands:
+     * a viewer has no pressure tile, but with «≈ … bar» beside it the line wrapped on a tablet –
+     * a viewer's foot is an editor's (owner pick B, Üben feedback 27.11.2026), the reading stays in
+     * the Verlauf. With the tile live, the number is already on it and the line must not say it twice. */
+    it('a viewer\'s foot is the editor\'s «drin · ≈ bar»; the aktueller Druck only with no Schätzung', () => {
       mount({ canEdit: false })
-      expect(document.querySelector(`.${s.metaLine}`)!.textContent).toContain('240 bar')
+      const viewer = document.querySelector(`.${s.metaLine}`)!.textContent!
+      expect(viewer).toMatch(new RegExp(`^${az.footInside}\\d+:\\d{2}≈ \\d+ bar$`))
+      cleanup()
+      mount({ canEdit: false, trupps: [{ ...aktivTrupp(), entryPressureBar: Number.NaN }] })
+      expect(document.querySelector(`.${s.metaLine}`)!.textContent).toMatch(new RegExp(`^${az.footInside}\\d+:\\d{2}240 bar$`))
       cleanup()
       mount({ canEdit: true })
       const line = document.querySelector(`.${s.metaLine}`)!.textContent!
       expect(line).not.toMatch(/(^|[^≈] )240 bar/)
-      expect(line).toContain(az.estimatedShort)
+      expect(line).toMatch(/≈ \d+ bar/)
     })
 
-    // owner pick C18 (05.11.2026): an OUT card words its finished values; round 2b (13.11.2026): a
-    // crew inside says the same «drin», and its Schätzung word is the one that may drop
-    it('words an out card\'s foot «drin … · raus mit … bar», and an inside one «drin … · Schätzung ≈ …»', () => {
+    // owner pick C18 (05.11.2026) and round 2b (13.11.2026): «drin» on the out card and inside; one
+    // line since Üben feedback 27.11.2026 – «drin» is the only word, and an out card says only
+    // how long the crew was in (no «raus mit … bar»: the head says «Draussen seit»)
+    it('words an out card\'s foot «drin 25:00», and an inside one «drin … · ≈ … bar»', () => {
       mount({ trupps: [{ ...aktivTrupp(), status: 'raus', exitTime: iso(5 * 60_000) }] })
       const words = [...document.querySelectorAll(`.${s.metaLine} i`)].map((i) => i.textContent)
-      expect(words).toEqual([az.footInside, az.footOutAt])
-      expect(document.querySelector(`.${s.metaLine}`)!.textContent).toMatch(/\d+:\d{2} min.*\d+ bar/)
+      expect(words).toEqual([az.footInside])
+      expect(document.querySelector(`.${s.metaLine}`)!.textContent).toMatch(new RegExp(`^${az.footInside}\\d+:\\d{2}$`))
       cleanup()
       mount()
       const inside = [...document.querySelectorAll(`.${s.metaLine} i`)]
-      expect(inside.map((i) => i.textContent)).toEqual([az.footInside, az.estimatedShort])
-      expect(inside.map((i) => i.classList.contains(s.metaDrop))).toEqual([false, true])
+      expect(inside.map((i) => i.textContent)).toEqual([az.footInside])
     })
   })
 })
@@ -212,8 +229,7 @@ describe('the state a tier cannot say', () => {
     mount({ trupps: [{ ...aktivTrupp(), status: 'raus', exitTime: iso(5 * 60_000) }] })
     // no «Draussen» line on the card (owner, 29.09.2026): the grey card with «Wieder in den Einsatz» says it
     expect(document.querySelector(`.${s.stateLine}`)).toBeNull()
-    // «Draussen seit» names the break clock under it on the grid's card (hill climb r2, 04.11.2026;
-    // the phone's opened card hides it under its «Draussen» head — `.trowHead .trowSub`)
+    // «Draussen seit» names the break clock above it in the card's head (hill climb r2, 04.11.2026)
     expect(screen.getByText(az.outFor).closest(`.${s.trowHead}`)).toBeTruthy()
     expect(screen.queryByText(az.clockOk)).toBeNull()
     const clock = document.querySelector(`.${s.trowClockVal}`)!
@@ -321,7 +337,7 @@ describe('the lifecycle row: in the order the Einsatz runs', () => {
     expect(standDown.closest(`.${s.standDownRow}`)).not.toBeNull()
     expect(standDown.closest(`.${s.actions}`)).toBeNull()
     fireEvent.click(standDown)
-    expect(setTruppStatus).toHaveBeenCalledWith('tr1', 'raus', undefined, { undoToast: true })
+    expect(setTruppStatus).toHaveBeenCalledWith('tr1', 'raus')
     fireEvent.click(screen.getByRole('button', { name: az.cardMenu }))
     await screen.findAllByRole('menuitem')
     expect(screen.queryByRole('menuitem', { name: az.actNotDeployed })).toBeNull()
@@ -400,13 +416,63 @@ describe('an abgeschlossener Einsatz (frozenAt)', () => {
     // …and the colours that mean «running» go too (N5): the board wears the frozen tone, whose
     // rules neutralise the red status edge and the green clocks
     expect(document.querySelector(`.${s.surfaceFrozen}`)).toBeTruthy()
-    const css = readFileSync(`${process.cwd()}/src/components/Atemschutz.module.css`, 'utf8')
-    expect(css).toMatch(/\.surfaceFrozen \.trow \{ background: var\(--surface\); \}/)
-    expect(css).toMatch(/\.surfaceFrozen \.trow::before \{ content: none; \}/)
-    expect(css).toMatch(/\.surfaceFrozen \.trowClockVal, \.surfaceFrozen \.tabClock \{ color: var\(--ink-dim\)/)
-    // …the SICHERUNGSTRUPP head included — no amber title on a closed Tafel (r6, F3; a head since
-    // the slim-down of 26.09.2026)
-    expect(css).toMatch(/\.surfaceFrozen \.sectDue \.sectTitle \{ color: var\(--ink-dim\); \}/)
+    useBoardStyles()
+    const style = (sel: string) => getComputedStyle(document.querySelector(sel)!)
+    expect(style(`.${s.trowClockVal}`).color).toBe('var(--ink-dim)')
+    // a row whose running look has a tint of its own (Draussen) wears the plain surface
+    cleanup()
+    mount({ trupps: [{ ...trupp, status: 'raus', exitTime: new Date(entry + 30 * 60_000).toISOString() }], frozenAt: entry + 40 * 60_000 })
+    expect(style(`.${s.trowOut}`).background).toBe('var(--surface)')
+    // …the SICHERUNGSTRUPP head included — no amber title on a closed Tafel (the phone board)
+    cleanup()
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    try {
+      mount({ trupps: [trupp], frozenAt: entry + 40 * 60_000 })
+      expect(style(`.${s.sectDue} .${s.sectTitle}`).color).toBe('var(--ink-dim)')
+      // …and the clock of a Trupp in the handed-over Tafel's strip (the open tab's follows its tab)
+      cleanup()
+      mount({ lite: { subtitle: 'Brand' }, trupps: [trupp, { ...trupp, id: 'tr2', name: 'Trupp 2' }], frozenAt: entry + 40 * 60_000 })
+      expect(style(`.${s.tab}:not(.${s.tabOn}) .${s.tabClock}`).color).toBe('var(--ink-dim)')
+    } finally {
+      vi.mocked(useIsPhone).mockReturnValue(false)
+    }
+  })
+})
+
+/* A Wiedergabe shows the past's Trupps, so it reads the past's clock too (full sweep 05.12.2026):
+ * against today's clock a crew that was in contact at the replayed moment wore a red card. */
+describe('a replayed board (replayAt)', () => {
+  // in contact an hour ago by the wall clock — overdue on a live board
+  const contact = Date.now() - 60 * 60_000
+  const trupp = { ...aktivTrupp(), entryTime: new Date(contact - 60_000).toISOString(), lastContactTime: new Date(contact).toISOString() }
+  const board = (over: Partial<Parameters<typeof AtemschutzView>[0]>) =>
+    <AtemschutzView {...propsFor({ trupps: [trupp], intervalMin: 5, graceSec: 60, ...over })} />
+  const tone = () => (document.querySelector(`.${s.trowCrit}`) ? 'crit' : document.querySelector(`.${s.trowWarn}`) ? 'warn' : 'ok')
+
+  it('counts against the replayed instant and moves with it', () => {
+    // one minute after the contact: green, and the clock says so
+    const { rerender } = render(board({ replayAt: contact + 60_000 }))
+    expect(tone()).toBe('ok')
+    expect(document.querySelector(`.${s.trowClockVal}`)!.textContent).toBe('1:00')
+    // the scrubber moves past the interval and its Nachfrist: the card turns red then, not before
+    rerender(board({ replayAt: contact + 5 * 60_000 }))
+    expect(tone()).toBe('warn')
+    rerender(board({ replayAt: contact + 6 * 60_000 }))
+    expect(tone()).toBe('crit')
+  })
+
+  it('a closed Einsatz replayed before its Einsatzende shows that instant, running; from it on the record', () => {
+    const closedAt = contact + 30 * 60_000
+    const { rerender } = render(board({ frozenAt: closedAt, replayAt: contact + 60_000 }))
+    expect(tone()).toBe('ok')
+    expect(document.querySelector(`.${s.surfaceFrozen}`)).toBeNull()
+    rerender(board({ frozenAt: closedAt, replayAt: contact + 6 * 60_000 }))
+    expect(tone()).toBe('crit')
+    // past the close: the frozen record, its clock at the Einsatzende
+    rerender(board({ frozenAt: closedAt, replayAt: closedAt + 60 * 60_000 }))
+    expect(tone()).toBe('ok')
+    expect(document.querySelector(`.${s.surfaceFrozen}`)).toBeTruthy()
+    expect(document.querySelector(`.${s.trowClockVal}`)!.textContent).toBe('30:00')
   })
 })
 
@@ -486,6 +552,23 @@ describe('the opened phone card wears the collapsed row’s line and pair', () =
       expect(within(card).getByRole('status').textContent).toBe(tier === s.kontaktWarn ? az.clockWarn : az.clockOverdue)
       fireEvent.click(within(card).getByRole('button', { name: new RegExp(az.collapse) }))
     }
+  })
+
+  // owner 16.11.2026: «when opened, the trupp doesn't show the labels like "Seit Kontakt" above the
+  // number (unlike collapsed)» – the head draws the row's caption, and no phone rule hides it
+  it.each([
+    ['Drin', { lastContactTime: iso(60_000) }, az.sinceContact],
+    ['Draussen', { status: 'raus' as const, exitTime: iso(5 * 60_000) }, az.outFor],
+  ])('names the clock above it on an opened %s card, as the row does', (_label, patch, caption) => {
+    vi.mocked(useIsPhone).mockReturnValue(true)
+    mount({ trupps: [{ ...aktivTrupp(), ...patch }] })
+    const row = document.querySelector(`.${s.trow}`)!
+    expect(row.querySelector(`.${s.trowSub}`)!.textContent).toBe(caption)
+    fireEvent.click(row)
+    const head = document.querySelector(`[data-az-open] .${s.trowHead}`)!
+    expect(head.querySelector(`.${s.trowSub}`)!.textContent).toBe(caption)
+    useBoardStyles()
+    expect(getComputedStyle(head.querySelector(`.${s.trowSub}`)!).display).not.toBe('none')
   })
 
   it('opens without the band, the big Kontakt and the Druck row the card used to add', () => {
@@ -615,7 +698,7 @@ describe('a collapsed row tells the same time as the open card', () => {
     expect([...val.querySelectorAll(`.${s.clockUnit}`)].map((u) => u.textContent)).toEqual(['d ', 'h'])
   })
 
-  it('…and the card\'s foot spells a day-long duration the same way, mm:ss and «min» untouched', () => {
+  it('…and the card\'s foot spells a day-long duration the same way, mm:ss untouched', () => {
     // tablet grid: every card stands open, so the foot is drawn
     mount({ trupps: [{ ...aktivTrupp(), entryTime: iso((3 * 24 + 10) * 3600_000 + 60_000) }] })
     const foot = document.querySelector(`.${s.metaLine}`)!
@@ -629,8 +712,9 @@ describe('a collapsed row tells the same time as the open card', () => {
     mount({ trupps: [aktivTrupp()] })
     const units = (el: Element) => [...el.querySelectorAll(`.${s.valUnit}`)].map((u) => u.textContent)
     const foot = document.querySelector(`.${s.metaLine}`)!
-    expect(units(foot)).toEqual([' min', ' bar'])
-    expect(foot.textContent).toMatch(/\d+:\d\d min.*≈ \d+ bar$/)
+    // the foot's duration carries no unit since 27.11.2026 («drin 30:00»), its Schätzung does
+    expect(units(foot)).toEqual([' bar'])
+    expect(foot.textContent).toMatch(/\d+:\d\d≈ \d+ bar$/)
     const tile = document.querySelector(`.${s.pairBar}`)!
     expect(units(tile)).toEqual([' bar'])
     expect(tile.textContent).toMatch(/^\d+ bar$/)
@@ -691,5 +775,79 @@ describe('pointing to a Trupp', () => {
     mount({ canEdit: false, trupps: [{ ...aktivTrupp(), auftrag: undefined }] })
     expect(screen.getByText(az.auftragAdd)).toBeTruthy()
     expect(screen.queryByRole('button', { name: az.auftragAdd })).toBeNull()
+  })
+  // design pass D2/D9 (18.11.2026): a chip cut to «…» says its words whole in `title`, and the
+  // docked chip's host is the part that gives way – its ▸ stays outside the ellipsis
+  it('says a cut chip whole in its title, the docked host inside the ellipsis and the chevron outside', () => {
+    const ziel = 'Dachgeschoss Westflügel, Zimmer 4.12 hinter der Brandschutztür'
+    const host = 'Hydrant Hauptstrasse gegenüber Gemeindeverwaltung'
+    mount({ trupps: [{ ...aktivTrupp(), auftrag: 'loeschen', ziel }], dockedAt: new Map([['tr1', host]]) })
+    const auftrag = screen.getByRole('button', { name: `Löschen · ${ziel}` })
+    expect(auftrag.title).toBe(`Löschen · ${ziel}`)
+    const docked = screen.getByTitle(fillTemplate(az.dockedAt, { host }))
+    expect(docked.querySelector(`.${s.factTxt}`)?.textContent).toBe(fillTemplate(az.dockedAt, { host }))
+    expect(docked.querySelector(`.${s.factTxt} svg`)).toBeNull()   // the ▸ is not in the part that ellipsises
+    expect(docked.querySelector(':scope > svg')).toBeTruthy()
+  })
+})
+
+/* ── A low Druck in the first minutes asks (owner pick UX journeys B2·18, 25.11.2026) ───────────
+ * Below the station's minimum the first Druck after the Eintritt is not silently the Eingangsdruck:
+ * the board asks once, «Als Druckmeldung» focused – the form's «Eingangsdruck tief» in the same form. */
+describe('a low first Druck right after «Im Einsatz»', () => {
+  const justIn = (): Trupp => ({
+    ...aktivTrupp(), entryTime: iso(60_000), lastContactTime: iso(60_000), lastPressureBar: undefined, lastPressureTime: undefined,
+    lowestBar: 300, readings: [{ t: iso(60_000), bar: 300, kind: 'entry' }],
+  })
+  const tapDruck = (bar: number) => {
+    fireEvent.click(screen.getByRole('button', { name: druckName }))
+    fireEvent.click(within(screen.getByRole('group', { name: az.pressureSheetTitle })).getByRole('button', { name: String(bar) }))
+  }
+
+  it('asks under the minimum, «Als Druckmeldung» focused, and records a reading', async () => {
+    render(<Overlays />)
+    const recordPressure = vi.fn()
+    mount({ trupps: [justIn()], recordPressure })
+    tapDruck(180)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(fillTemplate(az.earlyLowTitle, { bar: 180 }))).toBeTruthy()
+    const safe = within(dialog).getByRole('button', { name: az.earlyLowAsReading })
+    expect(document.activeElement).toBe(safe)
+    fireEvent.click(safe)
+    await waitFor(() => expect(recordPressure).toHaveBeenCalledWith('tr1', 180, { as: 'reading' }))
+  })
+
+  it('«Eingangsdruck 180 bar» lets it replace the Eingangsdruck', async () => {
+    render(<Overlays />)
+    const recordPressure = vi.fn()
+    mount({ trupps: [justIn()], recordPressure })
+    tapDruck(180)
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: fillTemplate(az.earlyLowAsEntry, { bar: 180 }) }))
+    await waitFor(() => expect(recordPressure).toHaveBeenCalledWith('tr1', 180, { as: 'entry' }))
+  })
+
+  it('asks nothing at or above the minimum – 280 replaces silently, as before', () => {
+    render(<Overlays />)
+    const recordPressure = vi.fn()
+    mount({ trupps: [justIn()], recordPressure })
+    tapDruck(280)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(recordPressure).toHaveBeenCalledWith('tr1', 280)
+  })
+})
+
+// owner pick UX journeys M·12 (25.11.2026): the Kontakt tile says when the last Kontakt came from the link
+describe('the Kontakt tile names a Kontakt from the Atemschutz-Link', () => {
+  it('carries «hh:mm · über Link» until a Kontakt is logged elsewhere', () => {
+    const at = iso(60_000)
+    const viaLink = (): Trupp => ({ ...aktivTrupp(), lastContactTime: at,
+      readings: [...aktivTrupp().readings!, { t: at, bar: 240, kind: 'contact', via: 'link' }] })
+    mount({ trupps: [viaLink()] })
+    const time = fmtTime(at)
+    const tile = screen.getByRole('button', { name: new RegExp(`^${az.actContact}, `) })
+    expect(tile.textContent).toBe(`${az.actContact}${fillTemplate(az.contactViaLink, { time })}`)
+    cleanup()
+    mount({ trupps: [{ ...viaLink(), readings: [...viaLink().readings!, { t: iso(1000), bar: 240, kind: 'contact' }] }] })
+    expect(screen.getByRole('button', { name: az.actContact }).textContent).toBe(az.actContact)
   })
 })

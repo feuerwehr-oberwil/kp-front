@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../lib/icons'
 import { LoadingStatus, ShellLoader } from '../ShellLoader'
 import { confirmDialog, toast } from '../../lib/ui'
+import { locateBlockedText } from '../../lib/permissionPath'
 import { ApiError } from '../../lib/api'
 import { MapPicker } from '../MapPicker'
 import { DateTimeField } from '../TimeField'
 import { Combo } from '../Combo'
-import { OnOff } from '../Segmented'
+import { Segmented } from '../Segmented'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
 import { fmtDistance, haversineM } from '../../lib/geo'
@@ -29,11 +30,13 @@ import {
 import { Modal, realCoord } from './_shared'
 import { ListGroup, ListRow } from '../ListRow'
 import { pointAtField } from '../../lib/pointAtField'
-import { objectPicklistSub, splitAddress } from '../../lib/karte/places'
+import { objectPicklistSub, sortObjects, splitAddress } from '../../lib/karte/places'
+import { useOnline } from '../../lib/useOnline'
 import { clearDraft, keepDraft, readDraft } from '../../lib/draftKeep'
 import { markNew } from '../../lib/alarmUpdate'
 import { Button } from '../Button'
 import { MeldungSpans } from '../Meldeleiste'
+import { defuseAutofill, typingFieldProps } from '../../lib/typingField'
 
 // --- Einsatz eröffnen / Einsatzdaten korrigieren -------------------------------------
 // `ix` (appConfig.copy.intake) is read inside each function below rather than captured at
@@ -45,6 +48,8 @@ import { MeldungSpans } from '../Meldeleiste'
 // no third «take the alarm» mode any more: an alarm opens its Einsatz on arrival (2026-08-02),
 // so this panel is where the expert fixes what the dispatch got wrong — Stichwort, Kategorie,
 // Priorität, Ort — with the crew already on the map instead of waiting behind a wizard.
+// Taking a dispatch address replaces its pin as one edit. A manual location pick outranks any
+// pending lookup, and a miss leaves the record explicitly unlocated.
 
 // Single guided panel — see the note above. 3am tenet: nothing hidden, nothing to memorise,
 // everything correctable, before or after the incident is born.
@@ -72,6 +77,11 @@ export function changedOnly(next: Record<string, unknown>, seed: Record<string, 
     }
     if (v !== before) out[k] = v
   }
+  if (('lng' in out || 'lat' in out) && 'lng' in next && 'lat' in next) {
+    // The map pin is one location even when only one axis moved.
+    out.lng = next.lng
+    out.lat = next.lat
+  }
   return out
 }
 
@@ -89,23 +99,33 @@ type WizardFields = {
   address: string
   kategorie: string | null
   coord: [number, number] | null
+  /** An accepted dispatch address was explicitly left without a pin. */
+  clearPin?: boolean
   isExercise: boolean
   text?: string
   alarmiertAt?: string
 }
+/** the part of a draft that is TEXT – what lib/draftKeep holds, and for a new Einsatz mirrors to
+ *  the browser's storage so it survives a reload (owner call C2, 17.11.2026) */
+type WizardText = Omit<WizardFields, 'coord'> & { awaitingAddressPin?: true; tookDispatchAddress?: true }
 
-/** The draft to keep for `now`, or null when nothing differs from what the sheet opened with. */
-function wizardDraft(now: WizardFields, opened: WizardFields): WizardFields | null {
+/** Only an explicitly changed pin accompanies this exact text draft in memory. A reload,
+ * cancel or incident switch drops the association; a title-only correction uses the latest server pin. */
+const keptCoord = new WeakMap<WizardText, [number, number]>()
+
+/** Whether `now` differs from what the sheet opened with – then there is a draft to keep. */
+function wizardChanged(now: WizardFields, opened: WizardFields): boolean {
   const same = now.title === opened.title && now.address === opened.address
     && now.kategorie === opened.kategorie && now.isExercise === opened.isExercise
     && now.coord?.[0] === opened.coord?.[0] && now.coord?.[1] === opened.coord?.[1]
-    && now.text === undefined && now.alarmiertAt === undefined
-  return same ? null : now
+    && !now.clearPin && now.text === undefined && now.alarmiertAt === undefined
+  return !same
 }
 
-/** «Alarm neu: …» under a field a pending «Alarm aktualisiert» changes (Banners ·
+/** «Alarm neu: …» beside a field a pending «Alarm aktualisiert» changes (Banners ·
  *  AlarmUpdateBanner → «Bearbeiten»): one tap puts the alarm's value into the field – saving stays
- *  the operator's. Gone once the field holds it. */
+ *  the operator's. The address hint sits above its input so the suggestions cannot hide it.
+ *  Gone once the field holds it. */
 function AlarmNew({ field, value, onTake }: { field: AlarmUpdateField | undefined; value: string; onTake: (v: string) => void }) {
   const alarm = field?.alarm
   if (alarm == null || alarm.trim() === value.trim()) return null
@@ -132,15 +152,19 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // ⚠️ An outside tap, a swipe down, Esc or the ✕ close this sheet, and they used to take the
   // address, Stichwort, Kategorie, Alarmzeit and Alarmmeldung with them (sweep 09.11.2026, UX.5).
   // What differs from what the sheet opened with is kept like the composer's draft and seeds the
-  // next open – per Einsatz when correcting. «Abbrechen» and a save are what drop it.
+  // next open – per Einsatz when correcting. «Abbrechen» and a save are what drop it. A correction's
+  // close SAVES (see `dismiss`); the draft then only holds what could not be saved yet.
   const draftKey = `einsatz-wizard:${edit?.id ?? 'new'}`
-  const [draft] = useState(() => readDraft<WizardFields | null>(draftKey, null))
+  const [draft] = useState(() => readDraft<WizardText | null>(draftKey, null))
   const [title, setTitle] = useState(draft?.title ?? edit?.title ?? '')
   const [address, setAddress] = useState(draft?.address ?? edit?.address ?? '')
   // Alarmmeldung (= incident.text). On edit it's fetched from the incident below
   // (IncidentMeta carries no text). `textReady` guards the PATCH so a save before the fetch
   // lands can't blank an existing Meldungstext.
   const [text, setText] = useState(draft?.text ?? '')
+  const fetchedText = useRef('')
+  /** the number of the latest Einsatzort choice – see `newPlace` */
+  const placeSeq = useRef(0)
   const textTouched = useRef(draft?.text !== undefined)
   const [textReady, setTextReady] = useState(!edit)
   // Alarmierungszeit (= incident.started_at): correctable in edit mode, and settable on
@@ -151,11 +175,14 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // which `asIso` reads as the same local instant.
   const [openedAlarm] = useState(() => edit ? edit.started_at : new Date().toISOString())
   const [alarmiertAt, setAlarmiertAt] = useState(() => asIso(draft?.alarmiertAt) ?? openedAlarm)
-  // category defaults to the first VKF type (Brandbekämpfung) so the dropdown is never empty;
-  // the list is the server's (`categoryLabels`), the option text translated per locale
+  // a NEW Einsatz's category defaults to the first VKF type (Brandbekämpfung) so the dropdown is
+  // never empty; the list is the server's (`categoryLabels`), the option text translated per
+  // locale. A correction opens on the stored one, none included: the default was written into an
+  // Einsatz that had none by any save, and since a close saves, by a bare open and close (Sol
+  // review 29.11.2026)
   const kategorien = incidentCategories()
   const kategorieText = (k: string) => ix.kategorienLabels[k] ?? k
-  const openedKategorie = edit?.type ?? kategorien[0] ?? null
+  const openedKategorie = edit ? edit.type ?? null : kategorien[0] ?? null
   const [kategorie, setKategorie] = useState<string | null>(draft ? draft.kategorie : openedKategorie)
   // Priorität has NO control any more (18.09.2026): it is inferred from the alarm keywords and
   // nobody was correcting it here — a field on the intake form that only ever repeated a guess.
@@ -163,7 +190,12 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // below never reports a change), and a manual create sends none, which the backend derives.
   const priority = edit ? (edit.priority === 'HIGH' ? 'HIGH' : 'LOW') : null
   // [lng, lat] resolved location (object / address hit / map-pick / the alarm's own coord)
-  const [coord, setCoord] = useState<[number, number] | null>(draft ? draft.coord : realCoord(edit?.lng, edit?.lat))
+  // A dismissed lookup restarts from its address text. A settled miss keeps only clearPin.
+  const [lookupAddress, setLookupAddress] = useState<string | null>(draft?.awaitingAddressPin ? draft.address : null)
+  const [tookDispatchAddress, setTookDispatchAddress] = useState(!!(draft?.tookDispatchAddress || draft?.clearPin || draft?.awaitingAddressPin))
+  const [coord, setCoord] = useState<[number, number] | null>(() =>
+    (draft && keptCoord.get(draft)) ?? (draft?.clearPin ? null : realCoord(edit?.lng, edit?.lat)),
+  )
   // Übung — stats-excluded + deletable. A Probealarm that opened itself gets retro-tagged here.
   const [isExercise, setIsExercise] = useState(draft?.isExercise ?? !!edit?.is_exercise)
   const [busy, setBusy] = useState(false)
@@ -172,17 +204,29 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     title: edit?.title ?? '', address: edit?.address ?? '', kategorie: openedKategorie,
     coord: realCoord(edit?.lng, edit?.lat), isExercise: !!edit?.is_exercise,
   }))
+  /** what the form holds now, as a draft keeps it */
+  const formNow = useCallback((): WizardText => ({
+    title, address, kategorie, isExercise, clearPin: tookDispatchAddress && !coord,
+    tookDispatchAddress: tookDispatchAddress || undefined,
+    awaitingAddressPin: lookupAddress ? true : undefined,
+    text: textTouched.current ? text : undefined,
+    alarmiertAt: alarmiertAt !== openedAlarm ? alarmiertAt : undefined,
+  }), [title, address, kategorie, isExercise, tookDispatchAddress, coord, lookupAddress, text, alarmiertAt, openedAlarm])
+  /** did the operator change anything since the sheet opened – the draft's and the close's test */
+  const touched = useCallback((fields: WizardText) => tookDispatchAddress || wizardChanged({ ...fields, coord }, opened),
+    [tookDispatchAddress, coord, opened])
   useEffect(() => {
-    const kept = wizardDraft({
-      title, address, kategorie, coord, isExercise,
-      text: textTouched.current ? text : undefined,
-      alarmiertAt: alarmiertAt !== openedAlarm ? alarmiertAt : undefined,
-    }, opened)
-    if (kept) keepDraft(draftKey, kept)
-    else clearDraft(draftKey)
-  }, [title, address, kategorie, coord, isExercise, text, alarmiertAt, opened, openedAlarm, draftKey])
+    const fields = formNow()
+    if (touched(fields)) {
+      keepDraft(draftKey, fields)
+      if (coord && (tookDispatchAddress || coord[0] !== opened.coord?.[0] || coord[1] !== opened.coord?.[1])) keptCoord.set(fields, coord)
+    } else clearDraft(draftKey)
+  }, [formNow, touched, tookDispatchAddress, coord, opened.coord, draftKey])
+  // closing drops every answer still on its way (placeSeq): a late «Hier» fix must not open the
+  // move confirm over whatever the operator went on to do
+  const close = () => { placeSeq.current++; onClose() }
   /** «Abbrechen»: the deliberate way out, so the draft goes too */
-  const cancel = () => { clearDraft(draftKey); onClose() }
+  const cancel = () => { clearDraft(draftKey); close() }
   // the Alarmmeldung fetch FAILED — the textarea is disabled and says so, and `text` stays out of
   // the PATCH body, so a save cannot blank what could not be read (see the fetch below)
   const [textFailed, setTextFailed] = useState(false)
@@ -210,6 +254,9 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   const [menu, setMenu] = useState<'closed' | 'typing'>('closed')
   const [hits, setHits] = useState<GeoHit[]>([])
   const [addrLoading, setAddrLoading] = useState(false)
+  // the lookup FAILED (an answer that was not a list) – said apart from «no address» (LISTS.1)
+  const [addrFailed, setAddrFailed] = useState(false)
+  const online = useOnline()
   const addrOpen = menu !== 'closed'
   const closeMenu = () => setMenu('closed')
   const addrSeq = useRef(0)
@@ -243,10 +290,25 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
 
   // map picker (self-contained — works with no active incident yet)
   const [mapOpen, setMapOpen] = useState(false)
+  useEffect(() => {
+    if (!lookupAddress) return
+    let current = true
+    const seq = placeSeq.current
+    void geocodeSearch(lookupAddress).then((hits) => {
+      if (current && seq === placeSeq.current && hits[0]) setCoord([hits[0].lng, hits[0].lat])
+    }).catch(() => { /* no match or offline: the address stays explicitly unlocated */ })
+      .finally(() => { if (current) setLookupAddress(null) })
+    return () => { current = false }
+  }, [lookupAddress])
 
   // «Hier» — the PRIMARY location method: the EL usually stands at (or near) the Einsatzort,
   // so one tap takes a GPS fix; object library / map pick are the fallbacks for elsewhere
   const [locating, setLocating] = useState(false)
+  // «Hier» found no position: said in the form's warning slot under the address (toast diet,
+  // 17.11.2026 – a refusal inside an open form is said at the field), for as long as the
+  // coordinate it failed to replace still stands. Any new coordinate (address hit, map, object)
+  // or the next «Hier» press ends it.
+  const [hereFailed, setHereFailed] = useState<{ at: [number, number] | null; blocked?: boolean } | null>(null)
   // ⚠️ On an EXISTING Einsatz «Hier» always asks first. It is the largest button in the panel
   // and it moves the Einsatzort to wherever the device is standing — and the panel is most often
   // opened from the Magazin, hours later, to fix an address. One mis-tap moved the incident to
@@ -261,17 +323,30 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       confirmLabel: ix.moveConfirmBtn,
     })
   }
+  // ⚠️ Every choice of the Einsatzort gets a number, and an answer that arrives for an older one
+  // is dropped (hunt 24.11.2026, frontend-state F2): «Hier» pressed, then an object picked while
+  // the GPS was still looking – the late fix replaced the object's coordinate, and the Einsatz
+  // opened where the phone stood. A newer choice also ends the «sucht…» state of the old one.
+  // (`placeSeq` is declared with the form's other refs, above its first reader.)
+  const newPlace = () => { setLocating(false); return ++placeSeq.current }
   const useHere = () => {
     if (locating) return
-    if (!navigator.geolocation) { toast(ix.hereFailed, { icon: 'warn', tone: 'warn' }); return }
+    // blocked says where to allow it (lib/permissionPath, rare-user round F9)
+    const failed = (err?: GeolocationPositionError) => setHereFailed({ at: coord, blocked: err?.code === 1 })
+    if (!navigator.geolocation) { failed(); return }
+    setHereFailed(null)
+    // not a choice yet (no newPlace): a pending dispatch lookup may still land – only the fix the
+    // operator accepts replaces it (applyPicked). Any choice made meanwhile drops this fix.
+    const seq = placeSeq.current
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
       (p) => {
+        if (seq !== placeSeq.current) return
         setLocating(false)
         const c: [number, number] = [p.coords.longitude, p.coords.latitude]
-        void confirmMove(c).then((ok) => { if (ok) applyPicked(c) })
+        void confirmMove(c).then((ok) => { if (ok && seq === placeSeq.current) applyPicked(c) })
       },
-      () => { setLocating(false); toast(ix.hereFailed, { icon: 'warn', tone: 'warn' }) },
+      (err) => { if (seq !== placeSeq.current) return; setLocating(false); failed(err) },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
     )
   }
@@ -279,24 +354,25 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // a coordinate from the map picker → set it and reverse-geocode the address (so a
   // map-click fills the nearest registered address, not just bare coords)
   const applyPicked = (c: [number, number]) => {
-    setCoord(c); setMapOpen(false); closeMenu()
+    const seq = newPlace()
+    setLookupAddress(null); setCoord(c); setMapOpen(false); closeMenu()
     // ⚠️ Fills a BLANK address only — the same rule the Rapport uses for the Kroki-seeded
     // Einsatzleiter. A nudge of the map pin used to overwrite an address somebody had just
     // typed by hand, and a typed address is a statement; a reverse-geocode is a guess.
     geocodeReverse(c[1], c[0])
-      .then((hit) => { if (hit?.label) setAddress((a) => (a.trim() ? a : hit.label)) })
+      .then((hit) => { if (hit?.label && seq === placeSeq.current) setAddress((a) => (a.trim() ? a : hit.label)) })
       .catch(() => {})
   }
 
   // debounced swisstopo autocomplete on the address field (skip while a hit is locked in)
   useEffect(() => {
     const q = address.trim()
-    if (!addrOpen || q.length < 3) { setHits([]); setAddrLoading(false); return }
+    if (!addrOpen || q.length < 3) { setHits([]); setAddrLoading(false); setAddrFailed(false); return }
     const seq = ++addrSeq.current
     setAddrLoading(true)
     const t = setTimeout(() => {
-      geocodeSearch(q).then((r) => { if (addrSeq.current === seq) { setHits(r); setAddrLoading(false) } })
-        .catch(() => { if (addrSeq.current === seq) { setHits([]); setAddrLoading(false) } })
+      geocodeSearch(q).then((r) => { if (addrSeq.current === seq) { setHits(r); setAddrFailed(false); setAddrLoading(false) } })
+        .catch(() => { if (addrSeq.current === seq) { setHits([]); setAddrFailed(true); setAddrLoading(false) } })
     }, 300)
     return () => clearTimeout(t)
   }, [address, addrOpen])
@@ -333,7 +409,12 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     if (!edit) return
     let alive = true
     getIncident(edit.id)
-      .then((full) => { if (alive) { setText((t) => (t.trim() ? t : full.text ?? '')); setTextReady(true) } })
+      .then((full) => {
+        if (!alive) return
+        fetchedText.current = full.text ?? ''
+        if (!textTouched.current) setText(fetchedText.current)
+        setTextReady(true)
+      })
       // ⚠️ NOT setTextReady(true). The guard exists so a save before the fetch lands cannot
       // blank an existing Meldungstext — and the failure path is exactly when that matters:
       // on a bad connection `text` is still '' and the PATCH would write null over the
@@ -345,9 +426,12 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   }, [edit?.id])
 
   const pickHit = (h: GeoHit) => {
-    setAddress(h.label); setCoord([h.lng, h.lat]); closeMenu(); setHits([])
+    newPlace()
+    setLookupAddress(null); setAddress(h.label); setCoord([h.lng, h.lat]); closeMenu(); setHits([])
   }
   const pickObject = (o: ObjectWithPlans) => {
+    newPlace()
+    setLookupAddress(null)
     if (!title.trim()) setTitle(o.name)
     if (o.address) setAddress(o.address)
     if (o.lng != null && o.lat != null) setCoord([o.lng, o.lat])
@@ -371,27 +455,37 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   const demoBlocked = isDemoMode() && !edit
   const titleRef = useRef<HTMLLabelElement>(null)
   const demoRef = useRef<HTMLParagraphElement>(null)
-  const submit = async () => {
+  const alarmRef = useRef<HTMLLabelElement>(null)
+  /** `dismissing`: a close that saves (`dismiss`) – one that cannot save closes into the draft */
+  const submit = async (dismissing = false) => {
     if (busy) return
+    if (lookupAddress) { if (dismissing) close(); return }
+    placeSeq.current++ // a «Hier» fix still on its way must not open the move confirm after the save
     // Blocked — the Stichwort (an edit with it emptied) or the demo: the button stays tappable
     // and points at what holds it back (lib/pointAtField); a grey «Speichern» with a «*» somewhere
     // above it said nothing. `busy` stays a native disabled: that press is in flight.
-    if (!effectiveTitle) { pointAtField(titleRef.current, { focus: titleRef.current?.querySelector('input') }); return }
+    if (!effectiveTitle) {
+      if (dismissing) { close(); return }
+      pointAtField(titleRef.current, { focus: titleRef.current?.querySelector('input') }); return
+    }
     if (demoBlocked) { pointAtField(demoRef.current); return }
+    // a correction whose Alarmzeit was cleared: no save at all, by «Speichern» or a close – the
+    // rest written alone would drop the cleared time silently (lead's Sol check, #906). The sheet
+    // stays and points at the field.
+    if (edit && alarmiertAt !== openedAlarm && !asIso(alarmiertAt)) { pointAtField(alarmRef.current); return }
     setBusy(true)
-    // Meldungstext/Alarmmeldung is sent on create, and on edit once the existing text has
-    // been fetched (textReady) so a quick save can't blank it.
+    // A correction writes the Alarmmeldung only when this operator actually changed it.
     const full = {
       title: effectiveTitle,
       type: kategorie,
       ...(priority ? { priority } : {}),
       address: address.trim() || null,
-      ...(textReady ? { text: text.trim() || null } : {}),
+      ...(textReady && (!edit || (textTouched.current && text.trim() !== fetchedText.current.trim()))
+        ? { text: text.trim() || null } : {}),
       ...(asIso(alarmiertAt) ? { started_at: asIso(alarmiertAt) } : {}),
       is_exercise: isExercise,
-      // the form can set or move the location, never clear it: the ✕ «Standort entfernen» went
-      // with the «Koordinaten» fold (owner pick 1A, 15.11.2026), so no coordinate = nothing to send
-      ...(coord ? { lng: coord[0], lat: coord[1] } : {}),
+      // An accepted dispatch address without a usable pin clears the old pair on edit.
+      ...(coord ? { lng: coord[0], lat: coord[1] } : edit && tookDispatchAddress ? { lng: null, lat: null } : {}),
     } satisfies IncidentCreate
     // ⚠️ On EDIT, send only what actually changed. The full body re-wrote eight fields every
     // time, including three the operator may never have looked at — and `started_at` is the
@@ -401,25 +495,45 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     // time. A null `type`/`priority` was likewise invented into a value the backend deliberately
     // derives itself. Diffing also shrinks the last-write-wins window to the touched fields.
     const patch = edit ? changedOnly(full, seed) : null
+    // Taking the dispatch explicitly selects this whole location. Another tablet may have
+    // moved its pin since opening, even when both chosen coordinates equal the original ones.
+    if (patch && tookDispatchAddress) Object.assign(patch, { address: full.address, lng: coord?.[0] ?? null, lat: coord?.[1] ?? null })
     // nothing was touched — closing is the honest outcome, and it skips a write that would
     // otherwise re-stamp the record for no reason
     if (patch && !Object.keys(patch).length) { cancel(); return }
     try {
       const inc = edit && patch ? await patchIncident(edit.id, patch) : await createIncident(full)
-      toast(edit ? ix.updated : ix.created, { icon: 'check', tone: 'success' })
+      // no «Einsatz erstellt» toast (toast diet, 17.11.2026): the Einsatz opening IS the answer
       clearDraft(draftKey) // saved – the next open starts from the record
       onCreated(inc)
     } catch (e) {
-      toast(e instanceof ApiError ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'warn' })
+      toast(e instanceof ApiError ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'fail' })
       setBusy(false)
+      // a close that could not save still closes: the toast says why, the draft keeps the edit
+      if (dismissing) close()
     }
   }
+  /**
+   * Every close but «Abbrechen» – the ✕, a tap beside, Esc, the native back, a swipe down
+   * (ui-conventions · Editor sheets: any close with typed changes SAVES, only «Abbrechen»
+   * discards; UX pattern sweep 29.11.2026). «Einsatzdaten bearbeiten» saves through «Speichern»'s
+   * own door – nothing changed closes, as there. It used to close into a hidden draft while the
+   * Einsatz kept the old value. A close that cannot save (no Stichwort, a lookup still running,
+   * offline, an Alarmmeldung typed before the stored one could be read) closes into the draft.
+   * Nothing changed – measured against what the FORM opened with, so a Kategorie the picker only
+   * defaulted is no change – closes without a write. «Neuer Einsatz» is a create: its close keeps
+   * the draft, as before – nothing is opened by a tap beside.
+   */
+  const dismiss = () => {
+    if (!edit) { close(); return }
+    if (!touched(formNow())) { cancel(); return }
+    // the save leaves an Alarmmeldung out while the stored one is unread (`textReady`): keep it
+    if (textTouched.current && !textReady) { close(); return }
+    void submit(true)
+  }
 
-  // near objects float to the top of the list when we have a coordinate, the rest A–Z
-  const near = shownObjects.filter((o) => o.distance_m != null && o.distance_m <= 1000)
-                       .sort((a, b) => (a.distance_m ?? 0) - (b.distance_m ?? 0))
-  const nearIds = new Set(near.map((o) => o.id))
-  const rest = shownObjects.filter((o) => !nearIds.has(o.id)).sort((a, b) => a.name.localeCompare(b.name))
+  // THE object order (lib/karte/places · sortObjects, LISTS.7): a name hit first, then nearest
+  const orderedObjects = sortObjects(shownObjects, searchQuery(typed))
   // the Karte search's rows (karte/KarteSearch): glyph · name · address · distance. No chevron –
   // a pick fills the form, it opens nothing
   const objRow = (o: ObjectWithPlans) => (
@@ -429,11 +543,16 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   )
   const menuBody = !!typed && (typed.length >= 3 || shownObjects.length > 0) && (
     <>
-      {shownObjects.length > 0 && <ListGroup label={ix.objectsGroup}>{[...near, ...rest].map(objRow)}</ListGroup>}
+      {shownObjects.length > 0 && <ListGroup label={ix.objectsGroup}>{orderedObjects.map(objRow)}</ListGroup>}
+      {/* the address search's four states (LISTS.1, the Karte search's): offline is not «no
+          address», a failed lookup is not either – the objects above still work without both */}
       {typed.length >= 3 && (
-        addrLoading || !hits.length ? (
+        !online || addrFailed || addrLoading || !hits.length ? (
           <ListGroup label={ix.addressGroup} bare>
-            <div className="ip-ac-note">{addrLoading ? <LoadingStatus>{ix.addressSearching}</LoadingStatus> : ix.addressNoHits}</div>
+            {!online ? <div className="ip-ac-note"><Icon id="cloud-off" /> {ix.addressOffline}</div>
+              : addrFailed ? <div className="form-warn form-warn-amber form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{ix.addressFailed}</span></div>
+              : addrLoading ? <div className="ip-ac-note"><LoadingStatus>{ix.addressSearching}</LoadingStatus></div>
+              : <p className="no-hits">{fillTemplate(appConfig.copy.noHits, { q: typed })}</p>}
           </ListGroup>
         ) : (
           <ListGroup label={ix.addressGroup}>
@@ -451,19 +570,43 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   return (
     <>
     {mapOpen && <MapPicker initial={coord} onCancel={() => setMapOpen(false)} onConfirm={applyPicked} />}
-    <Modal title={edit ? ix.editTitle : isExercise ? ix.titleNewExercise : ix.titleNew} onClose={onClose} footer={<>
+    {/* `fit` (owner, 30.11.2026): a short form, so the sheet ends under its last field instead of
+        an empty band above the buttons on a tall tablet. The address list is absolute
+        (`.ip-ac-menu`), so typing does not resize the sheet. */}
+    <Modal title={edit ? ix.editTitle : isExercise ? ix.titleNewExercise : ix.titleNew} onClose={dismiss} fit footer={<>
       {/* «Abbrechen» in both modes (29.09.2026): the wizard is ONE step, and closing it goes back
           to the landing without opening anything — a cancel, not a «Zurück» to a previous step */}
       <button className="ip-btn" onClick={cancel}>{ix.cancel}</button>
-      <button className="ip-btn primary" disabled={busy} aria-disabled={!effectiveTitle || demoBlocked} onClick={submit}>
-        {/* one verb, title and button alike: «eröffnen» – and «Übung» once the switch says so */}
+      <button className="ip-btn primary" disabled={busy || !!lookupAddress} aria-disabled={busy || !!lookupAddress || !effectiveTitle || demoBlocked} onClick={() => void submit()}>
+        {/* one verb, title and button alike: «eröffnen» – and «Übung» once the kind says so */}
         {busy ? <><ShellLoader /> {edit ? ix.saving : ix.opening}</> : edit ? ix.save : isExercise ? ix.openExercise : ix.open}
       </button>
     </>}>
+      {/* «Ernstfall | Übung» is the FIRST question (owner pick C7 = B, 17.11.2026): the kind used
+          to be an «Übung? Nein | Ja» switch under Kategorie, missed on a drill evening – a real
+          Einsatz then stays undeletable from the list for good. Both kinds are named, «Ernstfall»
+          preselected. No line under it (owner, 17.11.2026: the two words say it; the Hilfe says
+          what an Übung does not count towards). Same control when editing. Stored field and API
+          unchanged (`is_exercise`). */}
+      <div className="ip-kind">
+        <Segmented ariaLabel={ix.kindLabel} value={isExercise} onChange={setIsExercise}
+          options={[{ value: false, label: ix.kindReal }, { value: true, label: ix.exerciseLabel }]} />
+      </div>
       {/* ONE flat list of fields, no section eyebrows (owner review 10.11.2026: «only like 5
           things to put in») – each field's own label says what it is. --- Standort --- */}
       <div className="ip-field" ref={addrRef}>
-        <span>{ix.addressLabel}</span>
+        {/* ⚠️ defused (lib/typingField): «Adresse» / «Strasse» made Safari offer contact AutoFill */}
+        <span id="einsatz-address-label">{defuseAutofill(ix.addressLabel)}</span>
+        <AlarmNew field={alarmNew('address')} value={address} onTake={(v) => {
+          newPlace() // the dispatch's place is a choice too: a pending «Hier» fix must not replace it
+          setAddress(v); closeMenu()
+          // the pin comes along: the alarm's own coordinate, else the first hit for the address
+          const u = edit?.alarm_update
+          const c = realCoord(u?.lng, u?.lat)
+          setCoord(c)
+          setTookDispatchAddress(true)
+          setLookupAddress(c ? null : v)
+        }} />
         {/* The location methods ride the field's own right edge (owner pick 1A, 15.11.2026):
             «Auf Karte» | «Hier». They used to be a row of two buttons under the field plus «Hier»
             in it, and a «Koordinaten» fold under those – three rows for one question. «Aus Plänen»
@@ -473,9 +616,10 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
             in view. Icon-only, so each carries its word as `aria-label` and `title`. */}
         <div className="ip-ac-input-wrap">
           <input
-            value={address}
-            placeholder={ix.addressPlaceholder}
-            onChange={(e) => { setAddress(e.target.value); setMenu((m) => (m === 'closed' ? 'typing' : m)) }}
+            {...typingFieldProps('search', 'einsatz-address')}
+            aria-labelledby="einsatz-address-label" value={address}
+            placeholder={defuseAutofill(ix.addressPlaceholder)}
+            onChange={(e) => { setLookupAddress(null); setAddress(e.target.value); setMenu((m) => (m === 'closed' ? 'typing' : m)) }}
             onFocus={() => setMenu((m) => (m === 'closed' ? 'typing' : m))}
           />
           <div className="ip-ac-tools">
@@ -496,20 +640,16 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
             five decimals nobody read. What stays is the one fact that matters: this Einsatz has NO
             location yet (no address hit, object, map pick or GPS fix), which an address typed by
             hand does not give it. A warning, so it is never behind anything; nothing when set. */}
-        {!coord && (
+        {lookupAddress ? <LoadingStatus>{ix.addressSearching}</LoadingStatus> : hereFailed?.at === coord ? (
+          <p className="form-warn form-warn-amber form-warn-compact" role="status">
+            <Icon id="warn" /><span className="form-warn-text">{hereFailed.blocked ? locateBlockedText() : ix.hereFailed}</span>
+          </p>
+        ) : !coord && (
           <p className="form-warn form-warn-amber form-warn-compact" role="status">
             <Icon id="warn" /><span className="form-warn-text">{ix.coordMissing}</span>
           </p>
         )}
       </div>
-      <AlarmNew field={alarmNew('address')} value={address} onTake={(v) => {
-        setAddress(v); closeMenu()
-        // the pin comes along: the alarm's own coordinate, else the first hit for the address
-        const u = edit?.alarm_update
-        const c = realCoord(u?.lng, u?.lat)
-        if (c) setCoord(c)
-        else geocodeSearch(v).then((h) => { if (h[0]) setCoord([h[0].lng, h[0].lat]) }).catch(() => {})
-      }} />
 
       {/* --- Stichwort & Kategorie --- */}
       <label ref={titleRef} className="ip-field"><span>{ix.titleLabel} *</span>
@@ -525,18 +665,13 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
           value={kategorie ? kategorieText(kategorie) : ''}
           options={kategorien.map(kategorieText)}
           placeholder={ix.categoryLabel}
+          searchPlaceholder={ix.categorySearch}
           clearable={false}
           onChange={(label) => {
             const key = kategorien.find((k) => kategorieText(k) === label) ?? label
             setKategorie(key)
           }}
         />
-      </div>
-      {/* «Übung?» is a question, so «Nein | Ja» on every device (20.10.2026) – a rotated tablet
-          once said «Aus | An» here and the phone «Nein | Ja» */}
-      <div className="ip-onoff-row">
-        <span className="ip-onoff-l">{ix.exerciseLabel}<small>{ix.exerciseSub}</small></span>
-        <OnOff question ariaLabel={ix.exerciseLabel} value={isExercise} onChange={setIsExercise} />
       </div>
       {/* --- Alarmierung — the dispatch facts, everything before we arrived: when we were alarmed
           + the alarm message. The Rapportangaben hold the rest. ONE section in both modes
@@ -547,7 +682,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
           Creating, the time is prefilled with now — leave it for a live incident, set it back to
           enter an analog one afterwards (the paper report keeps the bookkeeping; this row is what
           puts the right date into the catalogue). --- */}
-      <label className="ip-field"><span>{ix.alarmTime}</span>
+      <label className="ip-field" ref={alarmRef}><span>{ix.alarmTime}</span>
         <DateTimeField ariaLabel={ix.alarmTime} value={alarmiertAt}
           onCommit={(iso) => setAlarmiertAt(iso ?? '')} />
       </label>

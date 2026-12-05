@@ -3,13 +3,14 @@ import { planDocuments } from '../data/demoIncident'
 import { objectsNearIncidentResilient, getObjectResilient, referenceUrl, type ObjectWithPlans, type ReferenceDataset } from './incidents'
 import { getApprovedPlanAlignments } from './api/reference'
 import { addPlanBindings, fillBindingFloors, incidentGeorefKey, inheritPlanBinding, type IncidentPlanBinding } from './incidentPlanBindings'
-import { georefForPlan } from './stationPlanScale'
-import { toast } from './ui'
-import { fillTemplate } from './format'
+import { georefForPlan, loadStationPlanScales, stationPlanScalesLoaded, subscribeStationPlanScales } from './stationPlanScale'
 import { appConfig } from '../config/appConfig'
 import { modulesFromConfig, moduleViewer, moduleHiddenWithGebaeude, nearbyObjectWarnM } from './deploymentConfig'
 import { comparePlanModules, moduleCatalogue, sortPlanModuleIds } from './planOrder'
 import { planLabel } from './navRail'
+import { recordKey } from './undoKeys'
+import { georefDispatch } from './georefMode'
+import type { UndoTimeline } from './undoTimeline'
 import type { LngLat, PlanDocument } from '../types'
 
 /**
@@ -51,8 +52,12 @@ export const objectPlanGeorefKey = (objectId: string, planId: string) => `object
  * Which DOCUMENT the tile addresses follows the active plan, so the rail highlights it either way:
  * the stack, unless there is none yet or the operator deliberately stepped back onto the picker
  * (the «Anderes Gebäude wählen» chip, or an older Verlauf row jumping to `osm`).
+ *
+ * A Tafel photo page's sheet (lib/tafelPhoto, `photo` set) is never a tile: it is a page of the
+ * Tafel, reached through the Tafel's tile and its page strip.
  */
-export function railPlanTiles(docs: PlanDocument[], activePlanId: string): PlanDocument[] {
+export function railPlanTiles(all: PlanDocument[], activePlanId: string): PlanDocument[] {
+  const docs = all.some((p) => p.photo) ? all.filter((p) => !p.photo) : all
   const pick = docs.find((p) => p.id === BUILDING_PICK_ID)
   const stack = docs.find((p) => p.floorStack)
   const base = stack && !(pick && activePlanId === BUILDING_PICK_ID) ? stack : pick
@@ -218,6 +223,13 @@ export interface PlanBindingOptions {
   preserveLegacy?: boolean
 }
 
+/** An Einsatzobjekt picked by hand, with its module plans resolved (buildPlanInfo). */
+type ManualObject = { id: string; name: string; address?: string | null } & ReturnType<typeof buildPlanInfo>
+/** What an object switch shows: a loaded pick, the bare id of a saved pick not loaded here yet, or
+ *  null for the auto-surfaced nearest object. */
+type ShownObject = ManualObject | string | null
+const shownId = (o: ShownObject) => (typeof o === 'string' ? o : o?.id) ?? null
+
 export function useObjectPlans(
   incidentId: string,
   center: LngLat,
@@ -228,9 +240,11 @@ export function useObjectPlans(
   onPick: (objectId: string | undefined) => void,
   /** when given, module sheets bind to their exact dataset revision + approved fit */
   bindingOpts?: PlanBindingOptions,
+  /** the Einsatz's ↶ timeline: a pick and «Automatisch: nächstes Objekt» are one step each */
+  history?: UndoTimeline,
 ) {
   const [autoInfo, setAutoInfo] = useState<{ id?: string; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef>; name?: string; address?: string | null; nearby?: { distanceM: number } | null }>({ plans: {}, titles: {}, datasets: {} })
-  const [manualObject, setManualObject] = useState<{ id: string; name: string; address?: string | null; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef> } | null>(null)
+  const [manualObject, setManualObject] = useState<ManualObject | null>(null)
   const backendPlans = manualObject?.plans ?? autoInfo.plans
   const backendTitles = manualObject?.titles ?? autoInfo.titles
   const backendDatasets = manualObject?.datasets ?? autoInfo.datasets
@@ -342,6 +356,13 @@ export function useObjectPlans(
   // «Unknown» is not «none»: when the answer is unreachable and uncached, the sheet stays
   // unbound this round and is asked again rather than frozen without its approval.
   const boundIdsKey = effectiveBindings.map((b) => b.id).join('|')
+  // The retry for a binding pass that found the station document unknown: only a DEFERRED pass
+  // asks to be woken, so an ordinary change of the document never re-runs the binding.
+  const [stationRev, setStationRev] = useState(0)
+  const bindDeferred = useRef(false)
+  useEffect(() => subscribeStationPlanScales(() => {
+    if (bindDeferred.current) { bindDeferred.current = false; setStationRev((n) => n + 1) }
+  }), [])
   useEffect(() => {
     const opts = bindingRef.current
     if (!opts || !activeObjectId) return
@@ -351,8 +372,18 @@ export function useObjectPlans(
     if (!targets.length) return
     let alive = true
     void (async () => {
+      // A binding freezes the station fit it reads (`georefForPlan` below), and that document is
+      // a module singleton – empty until the boot load lands. Freezing out of the empty one made
+      // a sheet's binding permanently fit-less on a cold start (the demo's Modul 1, 19.11.2026).
+      // So read it first (the load never throws; offline the cache is the honest answer), and
+      // while nothing at all is known stay unbound – an unbound sheet still reads the live
+      // station fit – until a load lands and `stationRev` runs this again.
+      if (!stationPlanScalesLoaded()) await loadStationPlanScales()
+      if (!alive) return
+      if (!stationPlanScalesLoaded()) { bindDeferred.current = true; return }
       const out: IncidentPlanBinding[] = []
       for (const [planId, ds] of targets) {
+        if (!alive) return // superseded by a newer pass – it asks for whatever is still unbound
         const sheet = {
           id: objectPlanGeorefKey(activeObjectId, planId),
           objectId: activeObjectId,
@@ -373,7 +404,11 @@ export function useObjectPlans(
           const floors = metadata.floors?.length ? metadata.floors : undefined
           const approved = metadata.alignments.find((a) => a.page === 0 && a.aspect > 0)
             ?? (floors ? metadata.alignments.find((a) => a.aspect > 0) : undefined)
-          out.push(inheritPlanBinding(sheet, approved ?? undefined, legacy, annotated, floors))
+          // read the board again: ink may have arrived on this sheet while the answers were out,
+          // and an annotated sheet keeps its legacy fit (inheritPlanBinding)
+          const now = bindingRef.current ?? opts
+          const inkedNow = now.legacyPlanIds.has(planId) || !!now.preserveLegacy
+          out.push(inheritPlanBinding(sheet, approved ?? undefined, georefForPlan(sheet.id), inkedNow, floors))
         } catch { /* offline and uncached — retry on the next resolve instead of freezing 'none' */ }
       }
       if (alive && out.length) {
@@ -382,7 +417,7 @@ export function useObjectPlans(
       }
     })()
     return () => { alive = false }
-  }, [activeObjectId, backendDatasets, backendTitles, boundIdsKey])
+  }, [activeObjectId, backendDatasets, backendTitles, boundIdsKey, stationRev])
 
   // …and a sheet bound WITHOUT floors asks once per session whether its revision has them by now
   // (lib/incidentPlanBindings · fillBindingFloors): bound before the station published the pack,
@@ -418,37 +453,83 @@ export function useObjectPlans(
   // reflect the synced picked-object id (workspace blob): when set — this device's pick, a reload,
   // or ANOTHER device's pick arriving via the live-follow poll — fetch the object's plans; when
   // cleared, drop back to the auto-surfaced nearest object. Skip the fetch when we already hold this
-  // object (we just picked it locally). Object gone → silently keep the auto-surface.
+  // object (we just picked it locally). Object gone or unreachable → silently drop back to the
+  // auto-surface too: the object held so far is not the one the Einsatz points at any more.
   useEffect(() => {
     if (!pickedObjectId) { setManualObject(null); return }
     if (manualObject?.id === pickedObjectId) return
     let alive = true
     getObjectResilient(pickedObjectId) // offline → falls back to the IDB-cached object
-      .then((obj) => { if (alive) setManualObject({ id: obj.id, name: obj.name, address: obj.address, ...buildPlanInfo(obj.plans) }) })
-      .catch(() => { /* object removed → fall back to auto */ })
+      // …but plans the picker handed over for this very object meanwhile stay (switchObject): the
+      // load may answer from an older cache, or fail
+      .then((obj) => { if (alive) setManualObject((held) => (held?.id === pickedObjectId ? held : { id: obj.id, name: obj.name, address: obj.address, ...buildPlanInfo(obj.plans) })) })
+      .catch(() => { if (alive) setManualObject((held) => (held?.id === pickedObjectId ? held : null)) })
       .finally(() => { if (alive) setManualSettledFor(pickedObjectId) })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickedObjectId, incidentId])
 
-  // manually surface another object's module plans (overrides the auto-surface). Build the same
-  // modulN → referenceUrl map the auto path builds, persist the pick into the synced blob, then
-  // jump to the first module so the chosen object's PDF is visible immediately.
-  const pickObject = useCallback((obj: ObjectWithPlans) => {
-    const info = buildPlanInfo(obj.plans)
-    setManualObject({ id: obj.id, name: obj.name, address: obj.address, ...info })
-    onPick(obj.id) // sync the pick per incident (workspace blob), so it survives switching + reload
-    // jump to the object's FIRST module in the rail's own order — Modul 1 where it has one
-    const firstModule = sortPlanModuleIds(moduleCatalogue(), Object.keys(info.plans))[0]
+  // An object switch swaps the plans of every module at once, so it is ONE ↶ step (UX sweep
+  // 29.11.2026, commit.4 – act, then ↶, as «Gebäude ersetzt»; the picker no longer asks). Guarded:
+  // the inverse writes only while the pick is still the one this step made – another device's pick
+  // in between drops the step on the merge (`pickedObjectId` record), and the step refuses too.
+  const pickedRef = useRef(pickedObjectId)
+  const manualRef = useRef(manualObject)
+  useEffect(() => { pickedRef.current = pickedObjectId; manualRef.current = manualObject })
+  // Show a manual pick — or, with null, the auto-surfaced nearest object — and persist it into the
+  // synced blob, so it survives switching + reload. A pick jumps to the object's FIRST module in
+  // the rail's own order (Modul 1 where it has one), so its PDF is visible at once; going back to
+  // the auto-surface leaves the sheet where it is. No toast: the Objekt chip and the rail show it.
+  // A bare id is a saved pick this device had not loaded yet: it is persisted, and the effect above
+  // loads it as it loads any pick from the blob (the auto-surfaced plans show meanwhile).
+  const jumpToFirstModule = useCallback((obj: ManualObject) => {
+    const firstModule = sortPlanModuleIds(moduleCatalogue(), Object.keys(obj.plans))[0]
     if (firstModule) onActivePlan(firstModule)
-    toast(fillTemplate(appConfig.copy.whiteboard.objectActive, { name: obj.name }), { icon: 'doc', tone: 'success' })
-  }, [onActivePlan, onPick])
+  }, [onActivePlan])
+  const showObject = useCallback((target: ShownObject) => {
+    // every Modul sheet is another building's now: a «Karte verknüpfen» pairing running for one of
+    // the old sheets ends here, whichever surface is up (on a phone the Plan may be unmounted) –
+    // its «Punkt entfernen» would write the old sheet's key (Sol re-check of #893)
+    georefDispatch({ type: 'dismiss' })
+    // a bare id clears what is shown: the object just taken back must not stay up while it loads
+    setManualObject(typeof target === 'string' ? null : target)
+    const id = shownId(target) ?? undefined
+    onPick(id)
+    pickedRef.current = id
+    if (target && typeof target !== 'string') jumpToFirstModule(target)
+  }, [jumpToFirstModule, onPick])
+  const switchObject = useCallback((next: ManualObject | null) => {
+    // what the step goes back to is the SAVED pick, not what this device shows: another device's
+    // pick can be in the blob while its plans still load here (Sol review r1)
+    const savedId = pickedRef.current ?? null
+    if (savedId === (next?.id ?? null)) {
+      // the saved pick again: no synced write and no step – but the picker's fresh plans and the
+      // jump to the first module, as every explicit pick
+      if (next) { setManualObject(next); jumpToFirstModule(next) }
+      return
+    }
+    const before: ShownObject = savedId && manualRef.current?.id !== savedId ? savedId : manualRef.current
+    showObject(next)
+    const step = (from: ShownObject, to: ShownObject) => () => {
+      if ((pickedRef.current ?? null) !== shownId(from)) return false
+      showObject(to)
+      return true
+    }
+    history?.push({
+      domain: 'plan',
+      label: appConfig.copy.whiteboard.objectSwitched,
+      touches: () => [recordKey('pickedObjectId')],
+      undo: step(next, before),
+      redo: step(before, next),
+    })
+  }, [history, jumpToFirstModule, showObject])
+  // manually surface another object's module plans (overrides the auto-surface) — the same
+  // modulN → referenceUrl map the auto path builds
+  const pickObject = useCallback((obj: ObjectWithPlans) => {
+    switchObject({ id: obj.id, name: obj.name, address: obj.address, ...buildPlanInfo(obj.plans) })
+  }, [switchObject])
   // back to the auto-surfaced nearest object (and forget the synced pick for this incident)
-  const resetObject = useCallback(() => {
-    setManualObject(null)
-    onPick(undefined)
-    toast(appConfig.copy.whiteboard.objectReset, { icon: 'doc' })
-  }, [onPick])
+  const resetObject = useCallback(() => switchObject(null), [switchObject])
 
   // the name shown in the incident dropdown's «Objekt: …» row — manual pick wins, else the
   // auto-surfaced nearest object, else null (row falls back to «Anderes Objekt»)

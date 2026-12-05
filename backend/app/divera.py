@@ -3,7 +3,8 @@
 The keyword vocabulary is not a literal here. The shipped default lives in
 `data/alarm_keywords.json`, vendored byte-for-byte into kp-rueck and pinned by checksum in
 both — the same mechanism as `app/telemetry/`, and for the same reason: the two products may
-not share a library (`RUNNING-BOTH.md`), so the copies stay copies and a test compares them.
+not share a library (kp-rueck's `docs/RUNNING-BOTH.md`), so the copies stay copies and a test
+compares them.
 It used to be two hand-maintained tables that nobody compared, and they had already drifted.
 A station whose alarm words differ replaces the whole vocabulary from its deployment config
 (`alarmKeywords`, docs/CONFIGURATION.md §1a) — see `active_vocabulary()` below.
@@ -121,6 +122,8 @@ async def active_vocabulary() -> Vocabulary:
         from .database import async_session_maker
         from .models import DeploymentConfig
 
+        # Raw on purpose: alarm intake opens Einsätze unattended, and `read_config`'s fallback on a
+        # document broken elsewhere would type them with keywords the station did not choose.
         async with async_session_maker() as db:
             row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
         cfg: Any = (row.config_json or {}) if row else {}
@@ -372,6 +375,26 @@ async def running_real_incident(db: AsyncSession) -> Incident | None:
     ).scalar_one_or_none()
 
 
+async def running_real_incidents(db: AsyncSession) -> list[Incident]:
+    """Every real Einsatz still running inside :data:`SPLIT_DISPATCH_WINDOW`, OLDEST first (the
+    same predicate as `running_real_incident`). The Einsatz-Link offers them while its alarm waits
+    for the EL (api/incident_link · the «awaiting» answer), the oldest marked as the first."""
+    return list(
+        (
+            await db.execute(
+                select(Incident)
+                .where(
+                    Incident.is_archived.is_(False),
+                    Incident.status.in_(INCIDENT_ACTIVE_STATUSES),
+                    Incident.is_exercise.is_(False),
+                    Incident.started_at > datetime.now(UTC) - SPLIT_DISPATCH_WINDOW,
+                )
+                .order_by(Incident.started_at.asc())
+            )
+        ).scalars()
+    )
+
+
 async def maybe_auto_open(db: AsyncSession, em: DiveraEmergency) -> Incident | None:
     """Open a NEW pool alarm into an incident. Unconditional — the split guard is the one no.
 
@@ -502,13 +525,17 @@ async def fetch_and_upsert(db: AsyncSession) -> int:
     url = f"{settings.divera_api_url}/alarms"
     # SSRF defence-in-depth: divera_api_url is config-driven (not user input), but pin it to
     # https so a mis-set value can't be aimed at an internal endpoint with our access key.
+    # ⚠️ Both refusals RAISE (hunt 24.11.2026, ops-integrations F3): returning 0 here was
+    # recorded as a healthy poll with no new alarms, and the System card showed the intake online
+    # while it imported nothing. A successful, empty alarm list is the only «0».
     if urlsplit(url).scheme != "https":
-        logger.warning("Divera API URL is not https; skipping fetch")
-        return 0
+        raise DiveraApiError("Divera-API-Adresse ist nicht https – Abruf übersprungen")
     async with httpx.AsyncClient(timeout=30.0) as client:
         r = await client.get(url, params={"accesskey": credential("divera_access_key")})
         check_response(r)
         data = r.json()
+    if not isinstance(data, dict) or not data.get("success"):
+        raise DiveraApiError("Divera hat den Abruf abgelehnt (success=false)")
     # The Rückmeldungen ride in this same response. Their status NAMES come from /pull/all, and
     # that fetch (≤ once per 6 h) happens HERE — before the upserts take their per-alarm locks,
     # never while holding them.
@@ -554,7 +581,8 @@ async def store_responses(db: AsyncSession, responses: dict[int, dict[str, str]]
 
     Only alarms already in the pool are touched — an answer to an alarm this station never took
     in has nowhere to be shown. A poll that saw nothing new writes nothing. An answer whose status
-    nobody can classify yet (the names list not loaded) leaves what was stored before. Never
+    nobody can classify yet (the names list not loaded) leaves what was stored before, and so
+    does every answer of a poll whose station overrides cannot be read (logged). Never
     raises: the answers are a convenience on top of the alarm intake, and must not be able to
     fail it.
     """
@@ -573,6 +601,11 @@ async def store_responses(db: AsyncSession, responses: dict[int, dict[str, str]]
             if not rows:
                 return 0
             overrides = await load_divera_response_kinds(db)
+            if overrides is None:
+                # classified without the station's own readings, a «Komme» could overwrite what an
+                # override had recorded as «kommt nicht» – so this poll stores no answers at all
+                logger.error("Divera answers not stored: the stored roster.diveraResponses cannot be read")
+                return 0
             roster = await person_by_ucr(db)
             now = datetime.now(UTC)
             changed = 0
@@ -587,6 +620,6 @@ async def store_responses(db: AsyncSession, responses: dict[int, dict[str, str]]
                 em.responses_at = now
                 changed += 1
         return changed
-    except Exception:  # noqa: BLE001 — see the docstring
+    except Exception:  # see the docstring
         logger.warning("Storing Divera Rückmeldungen failed", exc_info=True)
         return 0

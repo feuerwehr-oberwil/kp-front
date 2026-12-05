@@ -2,7 +2,7 @@
 // «Beschriftung» set in the home's Einstellungen reaches a surface that reads it with
 // useRailLabels (the Karte's rail) at once – the sheet sits over that surface, nothing remounts.
 // …and «Gerät auf Standard zurücksetzen» reaches every holder of a device pref the same way.
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { loadPrefs, savePrefs } from './prefs'
 import { resetDevicePrefs, useDevicePrefs, useRailLabels } from './useDevicePrefs'
@@ -40,4 +40,33 @@ it('a reset puts every holder back on the defaults, and its undo brings the choi
   expect(screen.getByTestId('p').textContent).toBe('1.3 false off')
   expect(screen.getByTestId('rail').textContent).toBe('off')
   expect(loadPrefs().theme).toBe('night')
+})
+
+it('a useRailLabels reader reads the prefs cookie once, not on every render – again after a write', () => {
+  savePrefs({ railLabels: 'off', railLabelsChosen: true, incidentId: 'parse-count' })
+  // the getter itself, not only the parse: it cost 5.2 ms over 10 keystrokes on the KP phone
+  const cookie = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie')!
+  let reads = 0
+  Object.defineProperty(document, 'cookie', { configurable: true, get: () => { reads++; return cookie.get!.call(document) }, set: (v) => cookie.set!.call(document, v) })
+  try {
+    const { result, rerender } = renderHook(useRailLabels)
+    for (let i = 0; i < 99; i++) rerender()
+    expect(result.current).toBe('off')
+    expect(reads).toBe(1)
+    // a write that does not announce itself (the workspace's own prefs effect) shows too
+    act(() => { savePrefs({ railLabels: 'short', railLabelsChosen: true }) })
+    rerender()
+    expect(result.current).toBe('short')
+    expect(reads).toBe(2)
+  } finally { delete (document as { cookie?: string }).cookie }
+})
+
+it('a change another tab wrote shows when this tab comes back to the front', () => {
+  savePrefs({ railLabels: 'off', railLabelsChosen: true })
+  const { result } = renderHook(useRailLabels)
+  expect(result.current).toBe('off')
+  // another tab writes the same cookie: nothing in this one runs savePrefs
+  document.cookie = `kp-front-prefs=${encodeURIComponent(JSON.stringify({ railLabels: 'short', railLabelsChosen: true }))}; path=/`
+  act(() => { window.dispatchEvent(new Event('focus')) })
+  expect(result.current).toBe('short')
 })

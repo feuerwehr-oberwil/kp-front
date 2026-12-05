@@ -20,7 +20,13 @@
 //    (±steppers via useHoldRepeat, the Eintrag hold via useHoldEntry) opt out at the source;
 //  · not a disclosure (`aria-expanded`: the ⓘ InfoToggle and DockInfo, a menu or a card toggle):
 //    a TAP already opens what it explains, and DockInfo's label IS its help text – held, the same
-//    words showed twice (owner, sweep 28.10.2026 #21);
+//    words showed twice (owner, sweep 28.10.2026 #21) …
+//    …EXCEPT one marked `data-holdname`: a panel door that has lost its word to «Beschriftung der
+//    Werkzeugleisten: Aus» (TopBar's Verlauf, the Gebäude-Info and Messungen chips – owner, Üben
+//    feedback 27.11.2026: «Yes, hold names them»). Its glyph does not say what opens, so a hold
+//    names it like any bare button and the release opens nothing; a tap opens at once. The host
+//    sets the mark only while it shows no word – so its key letter or count badge never makes it
+//    «worded» – and the ⓘ doors never carry it;
 //  · touch/pen presses only — the mouse keeps its native hover tooltip …
 //
 // …EXCEPT on `[data-holdexplain]`, which also answers a MOUSE hover with the same bubble (01.09.).
@@ -28,6 +34,9 @@
 // raise is identical whichever device is asking, and the native `title` was the wrong answer for
 // it: it takes about a second, it cannot be styled, and on the letter chips it duplicated a bubble
 // the tablet already had. They carry no `title` any more, so there is exactly one explanation.
+// Once one hover bubble has been up, the next chip answers at once (WARM_MS, below) – a group of
+// coded chips (a Segmented, the BandGrid) is read by sweeping along it. Touch keeps its full hold:
+// a press that answered at once would eat the tap.
 //
 // The suppressed tap: once the bubble has shown, the release must not also trigger the button —
 // «I asked what it is» and «I did it» cannot be the same gesture. The click that follows
@@ -37,15 +46,19 @@
 // the next real tap always acts (28.10.2026).
 
 import { buzz } from './haptics'
+import { HOLD_OFFER_MS } from './holdTimings'
 
-// 350, not 500 (28.08. field feedback: «takes too long») — the same window the Eintrag hold
-// (useHoldEntry · HOLD_MS) uses, so every still hold in the app answers on one beat.
-const HOLD_MS = 350
+// the OFFER window (lib/holdTimings) – 350, not 500 (28.08. field feedback: «takes too long»)
+const HOLD_MS = HOLD_OFFER_MS
 const MOVE_TOL_PX = 8
 const LINGER_MS = 1100
 /** Mouse dwell before the same bubble appears on a coded chip. Shorter than the touch hold —
  *  a pointer resting on a control is already a question, where a finger might just be on its way. */
 const HOVER_MS = 220
+/** After a hover bubble goes, the next coded chip shows its own WITHOUT the HOVER_MS wait for this
+ *  long (design pass C10, 18.11.2026: sweeping along a chip group waited 220 ms again on every
+ *  chip). With none open for longer, the wait applies again. */
+const WARM_MS = 300
 
 function labelOf(el: HTMLElement): string | null {
   const aria = el.getAttribute('aria-label') || el.getAttribute('title')
@@ -56,14 +69,17 @@ function labelOf(el: HTMLElement): string | null {
   // rather than a word. An FKS letter chip says «N» — which is a full explanation to somebody who
   // has learned the sheet and nothing at all to anybody else, which is the exact gap this bubble
   // exists to close. A button with a real word still opts out, because it has already answered.
-  if ((el.textContent ?? '').trim() !== '' && !el.hasAttribute('data-holdexplain')) return null
+  //
+  // `data-holdname` is the host's own «I show no word» (a bare panel door, see the header): its
+  // corner letter or count is no word, so the text is not read.
+  if ((el.textContent ?? '').trim() !== '' && !el.hasAttribute('data-holdexplain') && !el.hasAttribute('data-holdname')) return null
   return aria
 }
 
 function eligible(target: EventTarget | null): { el: HTMLElement; label: string } | null {
   if (!(target instanceof Element)) return null
   const el = target.closest<HTMLElement>('button, [role="button"]')
-  if (!el || el.closest('[data-holdaction]') || el.hasAttribute('aria-expanded')) return null
+  if (!el || el.closest('[data-holdaction]') || (el.hasAttribute('aria-expanded') && !el.hasAttribute('data-holdname'))) return null
   const label = labelOf(el)
   return label ? { el, label } : null
 }
@@ -80,16 +96,25 @@ export function showHoldBubble(el: HTMLElement, label: string): HTMLElement {
   b.textContent = label
   b.setAttribute('role', 'tooltip')
   document.body.appendChild(b)
+  placeHoldBubble(b, el)
+  return b
+}
+
+/** (Re)place bubble `b` at `el` – again after its content changed width (the ↶ caption's
+ *  «✓ gespeichert», `undoFlash.ts`). */
+export function placeHoldBubble(b: HTMLElement, el: HTMLElement): void {
   const r = el.getBoundingClientRect()
   // above the button, clamped into the viewport; below it when there is no room above
   // ⚠️ Measured AFTER `text-wrap: balance` has settled the line break, so `bw` is the pill's real
   // width and not the pre-wrap one — clamping on a stale width is what would push it off-screen.
+  // …and measured from the left edge: a re-place keeps the old `left`, and a fixed box that far
+  // right shrinks to the room left of it, so it would wrap a line it does not need to.
+  b.style.left = '0px'
   const bw = b.getBoundingClientRect().width
   const left = Math.max(8, Math.min(window.innerWidth - bw - 8, r.left + r.width / 2 - bw / 2))
   const top = r.top - b.offsetHeight - 8
   b.style.left = `${Math.round(left)}px`
   b.style.top = `${Math.round(top >= 6 ? top : r.bottom + 8)}px`
-  return b
 }
 
 /** Install the app-wide hold-tooltip listeners. Returns the uninstaller (for tests / HMR). */
@@ -111,27 +136,33 @@ export function installHoldTooltip(): () => void {
   // ── mouse hover, for the coded chips only ──
   let hoverTimer = 0
   let hoverEl: HTMLElement | null = null
+  let warmUntil = 0 // Date.now() before which the next hover skips HOVER_MS
   const cancelHover = () => {
     if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = 0 }
     hoverEl = null
+  }
+  /** the pointer left the hovered chip: its bubble goes, and the next chip is warm if it was up */
+  const leaveHover = () => {
+    if (bubble) warmUntil = Date.now() + WARM_MS
+    cancelHover()
+    dropBubble()
   }
   const onOver = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return
     const hit = eligible(e.target)
     // opt-in only: an icon-only button keeps its native tooltip, which is what the mouse already
     // expects everywhere else in the app. Widening this is a one-word change if it is wanted.
-    if (!hit || !hit.el.hasAttribute('data-holdexplain')) { if (hoverEl) { cancelHover(); dropBubble() } return }
+    if (!hit || !hit.el.hasAttribute('data-holdexplain')) { if (hoverEl) leaveHover(); return }
     if (hit.el === hoverEl) return
-    cancelHover()
-    dropBubble()
+    leaveHover()
     hoverEl = hit.el
+    if (Date.now() < warmUntil) { bubble = showHoldBubble(hit.el, hit.label); return }
     hoverTimer = window.setTimeout(() => { bubble = showHoldBubble(hit.el, hit.label) }, HOVER_MS)
   }
   const onOut = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse' || !hoverEl) return
     if (e.relatedTarget instanceof Node && hoverEl.contains(e.relatedTarget)) return
-    cancelHover()
-    dropBubble()
+    leaveHover()
   }
 
   const onDown = (e: PointerEvent) => {

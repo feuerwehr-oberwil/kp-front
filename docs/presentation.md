@@ -15,21 +15,25 @@ Rules that span modules live here; each module's header says what it owns.
 | `src/lib/checklistPick.ts` | the open Checkliste per Einsatz, readable and settable from outside the surface |
 | `src/workspace/usePresentation.ts` | the hook: the poll, presenting, following, pointing, drawing |
 | `src/lib/useZeigen.ts` | «Zeigen»: one-finger taps become rings, drags lines, two fingers still pan |
-| `src/components/Presentation.tsx` | the pill, the rings and lines (Karte, plan, form page), the edge arrows, the «Präsentieren» card |
+| `src/components/Presentation.tsx` | the pill, the rings and lines (Karte, plan, form page), the edge arrows |
 
 ## What the operator sees
 
-- **Start**: «Einsatz teilen» → card «Präsentieren» under the read link → «Starten». The card
-  is one title row – glyph · «Präsentieren» · the button – with its text under it across the
-  card (owner pick 6B, 14.11.2026; phone and tablet alike). Editors only (`canShareLink`). A presentation already running is shown on the card and can be taken
-  over («Übernehmen») – the old presenter's tablet may be the one that is gone, and «Starten»
-  must never be a dead end.
+- **Start**: the Einsatz card's fourth act «Präsentieren», beside «Teilen» (F15, 17.11.2026),
+  STARTS it at once – no sheet asking again (owner pick 29, `WorkspaceTopBar`); the pill's
+  «Beenden» is the way out. That act stands only while this device can start one and is not
+  already presenting (`canStart`), and for editors only (`canShareLink`). With another presenter
+  running it takes over – the old presenter's tablet may be the one that is gone, and the start
+  must never be a dead end. «Einsatz teilen» has no «Präsentieren» card any more (owner,
+  18.11.2026: «It's in its own button now»).
 - **Presenter pill** (bottom centre): «Du präsentierst · N folgen · avatars · Zeigen · Beenden».
   On a phone (owner pick 5B, 14.11.2026 – «Du präsentier» was cut on a 390px iPhone) the own
-  avatar goes and «Beenden» is the red ■ square (its name in `aria-label`/`title`); «Zeigen»
-  keeps its word, the followers' avatars stay. Both text lines ellipsize as the last resort, on
-  every pill.
-- **Everyone else**: «<Name> präsentiert · Folgen». The pill becomes «Folgst <Name> · Zeigen · ✕».
+  avatar goes and «Beenden» is a neutral TILE, the ■ over its word (a stop, not a delete – duck
+  sweep ELEM.11; a tile, not a bare ■ square, since the button sweep audit, owner pick 24,
+  17.11.2026); «Zeigen» keeps its word, the followers' avatars stay. Both text lines ellipsize as
+  the last resort, on every pill.
+- **Everyone else**: «<Name> präsentiert · Folgen». The pill becomes «Folgst <Name> · Zeigen · ✕
+  Verlassen» (the ✕ with its word – a phone stacks it like «Beenden»).
   Following mirrors (owner picks 06.11.2026, «follow ALL of these»):
   - the **surface**: the Karte, the Plan (the open plan; on the Tafel the page), the Checklisten,
     Atemschutz, Anwesenheit, Mittel and the Rapport;
@@ -67,7 +71,8 @@ Rules that span modules live here; each module's header says what it owns.
   once the finger is up. ⚠️ A mark STANDS (owner pick 09.11.2026, mock `nov09-zeigen-banner` A –
   they faded after four seconds before): until anybody joined taps the × on its name (`unmark`,
   off every screen), or the presenter switches «Zeigen» off, which takes every mark away
-  (`clear`). `lib/presentation · applyMarks` is the one place a room message changes them; at most
+  (`clear`). Esc switches it off as the chip does (UX pattern sweep 29.11.2026 – a mode in the Esc
+  stack, after whatever opened over it, before the surface's ladder). `lib/presentation · applyMarks` is the one place a room message changes them; at most
   twelve rings and twelve lines per person stand at once (a flood guard – the oldest goes), and a
   line whose finger never came up goes after 15 s. Nothing under either is selected, placed or
   drawn into the Einsatz; two fingers still pan
@@ -92,6 +97,12 @@ Rules that span modules live here; each module's header says what it owns.
   tool's pill, the selection bar, the coordinate read-out – by a measured lift (`usePillLift`, the
   phone row's `rowLift`). On a phone the chip row rises past the pill instead (it is an obstacle
   in `lib/floatRow · OBSTACLE_SEL`), and a link holder's name card takes the row's width.
+  ⚠️ A phone's sheets never cover it (F6, 17.11.2026): following opens the Verlauf and a detail
+  sheet by itself, and that is exactly when the pill has to say why. Over a detail sheet it rides
+  on the sheet's top edge (as the recording FAB), over the Verlauf drawer it stands on top
+  (`--z-present-over-sheet`, 08-toasts) – rendered at the body then (`PresentationPill · overVerlauf`):
+  `.app` is position: fixed, its own stacking context, so no z-index inside it clears the drawer. Coming back from the background switches «Zeigen» off
+  (`lib/useOnResume`, tactical-objects › «The armed tool's readout»).
 - **A link holder's name**: asked once per device when they first tap «Folgen» (empty = «Gast»),
   kept in `localStorage` (`kp-front-present-name`, a device flag). The server cleans it
   (`api/presentation · clean_link_name`: NFC; every Unicode control/format/private character –
@@ -189,7 +200,7 @@ needs no new infrastructure on the proxy, the service worker or the tests.
   On several workers a follower would not hear a presenter on another one; the fix then is
   Postgres `LISTEN/NOTIFY` behind the same functions.
 - **Offline or unreachable**: the device shows no presentation (no pill, no rings), queues
-  nothing, and its card says «Braucht Verbindung zum Server».
+  nothing, and the Einsatz card shows no «Präsentieren» act.
 - While a presentation runs, a third held request per tab: free over HTTP/2 (every deployment),
   3 of 6 connections over plain HTTP/1.1 (`lib/api · LONG_POLL_TIMEOUT_MS`). None otherwise.
 

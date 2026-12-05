@@ -10,7 +10,9 @@ import s from './Atemschutz.module.css'
 import { Overlays } from '../lib/ui'
 import { atemschutzDoctrine } from '../lib/deploymentConfig'
 import { fillTemplate } from '../lib/format'
+import { appConfig } from '../config/appConfig'
 import type { Trupp, TruppFields, TruppReading } from '../types'
+import { requestSafetyPick } from '../lib/safetyPick'
 import { registerAtemschutzViewHooks, az, firstBtn, lastBtn, iso, aktivTrupp, mount, typeGuest, pressureRow, kanalRow, pickAuftrag } from './AtemschutzView.setup'
 
 vi.mock('../lib/useIsPhone', async (original) => ({ ...await original<typeof import('../lib/useIsPhone')>(), useIsPhone: vi.fn(() => false) }))
@@ -155,6 +157,16 @@ describe('the board with Trupps that are not under Atemschutz', () => {
     expect(screen.queryByText(az.sectionPlain)).toBeNull()
     fireEvent.click(firstBtn(az.newTrupp))
     expect(screen.queryByRole('radiogroup', { name: az.kindLabel })).toBeNull()
+  })
+
+  // …but somebody in one of those hidden Trupps is still in a Trupp: the picker (and the tag scan
+  // beside it) must not offer them for an Atemschutz crew (Sol review 19.11.2026).
+  it('still counts the people of a hidden plain Trupp as taken', () => {
+    const upd = '2026-11-19T06:00:00.000Z'
+    const personnel = [{ id: 'pg', displayName: 'Gerber Ueli', active: true, updatedAt: upd }]
+    mount({ lite: { subtitle: 'Brand' }, trupps: [aktivTrupp(), { ...plainTrupp(), name: 'Gerber Ueli', leaderPersonId: 'pg' }], personnel })
+    fireEvent.click(firstBtn(az.newTrupp))
+    expect(screen.getByRole('option', { name: /Gerber Ueli/ })).toHaveProperty('disabled', true)
   })
 
   /* ⚠️ Changeable while EDITING since 04.09. A Verkehrstrupp that ends up going in under PA, and a
@@ -506,17 +518,23 @@ describe('the Trupp form on the main board’s phone layout', () => {
     expect(screen.queryByRole('listbox', { name: az.sectionTeam })).toBeNull()
   })
 
-  /* The flat column's order (08.09.): Art above the form, then Mannschaft → Auftrag/Ziel/
-   * Leitung → the folded Standard line last — the same order the tablet's right column runs. */
+  /* The flat column's order (08.09.): Art first, then Mannschaft → Auftrag/Ziel/Leitung → the
+   * folded Standard line last. The Art stood UNDER the Mannschaft until 16.11.2026 (owner: its lit
+   * «Unter Atemschutz» right under «Person suchen» read as a Trupp already formed – «i almost
+   * forgot to add people»). */
   it('runs Art → Mannschaft → Auftrag → Standard-Zeile, all on one flat screen', () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
     mount({ trupps: [aktivTrupp()] })
     fireEvent.click(firstBtn(az.newTrupp))
-    // the Art rides its own row above the fields it governs
-    expect(screen.getByRole('radiogroup', { name: az.kindLabel })).toBeTruthy()
-    // …and everything else stands in one column, in reading order
-    const txt = document.querySelector(`.${s.stack}`)?.textContent ?? ''
-    const order = [az.sectionTeam, az.auftragLabel, az.lineNoLabel, az.pressureLabel, az.funkkanalSection].map((t) => txt.indexOf(t))
+    // the Art is the column's first row, above the Mannschaft and its search
+    const stack = document.querySelector(`.${s.stack}`)!
+    expect(stack.firstElementChild?.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe(az.kindLabel)
+    expect(stack.children[1].querySelector(`.${s.team}`)).toBeTruthy()
+    // the keyboard rule hides every row but the Mannschaft by this class (Atemschutz.module.css)
+    expect([...stack.children].map((c) => c.classList.contains(s.searchHides))).toEqual([true, false, true])
+    // …and everything stands in one column, in reading order
+    const txt = stack.textContent ?? ''
+    const order = [az.kindAtemschutz, az.sectionTeam, az.auftragLabel, az.lineNoLabel, az.pressureLabel, az.funkkanalSection].map((t) => txt.indexOf(t))
     expect(order.every((n) => n >= 0)).toBe(true)
     expect([...order]).toEqual([...order].slice().sort((a, b) => a - b))
     // the Druck row opens the Druck sheet — the grid is never inline
@@ -554,11 +572,13 @@ describe('the Trupp form on the main board’s phone layout', () => {
     expect(document.querySelector(`.${s.stack}`)).toBeNull() // no phone column on a tablet
     // …the Art leads the RIGHT column as its own section (08.09.) — named for a screen reader
     // only since 27.09.2026 (the two tiles name themselves) — with the folded Standard row at
-    // the column's end, after the Leitung
+    // the column's end, after the Leitung. Only the phone moved it above the Mannschaft
+    // (owner 16.11.2026: «can stay on the right side, only on mobile»).
     expect(screen.getByRole('radiogroup', { name: az.kindLabel })).toBeTruthy()
     expect(screen.queryByText(az.kindLabel)).toBeNull()
     const body = document.querySelector(`.${s.modalBody}`)
     expect(body?.firstElementChild?.className).toContain(s.formCol)
+    expect(body?.firstElementChild?.querySelector(`.${s.team}`)).toBeTruthy()
     const right = body?.children[1]
     expect(right?.firstElementChild?.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe(az.kindLabel)
     expect(right?.lastElementChild?.textContent).toContain(az.funkkanalSection)
@@ -634,6 +654,35 @@ describe('the Reihenfolge menu', () => {
       plain('t3', 'Sanität', { auftrag: 'sanitaet' }),
     ] })
     expect(names()).toEqual(['Sanität', 'Verkehr', 'Ohne'])
+  })
+
+  // button sweep HEADS.1 + HEADS.3 (17.11.2026): the order wears ↑↓ – a lit funnel on this board
+  // read «Trupps are hidden» – and a re-sorted board says so under the head, with the way back
+  it('wears the sort glyph and says «Sortiert: Name» with «Wie gesetzt» as the way back', () => {
+    const onOrder = vi.fn()
+    mount({ order: 'name', onOrder, trupps: [plain('t1', 'Berta'), plain('t2', 'Anna')] })
+    const trigger = screen.getByRole('button', { name: az.orderLabel })
+    expect(trigger.querySelector('use')?.getAttribute('href')).toBe('#sort')
+    const F = appConfig.copy.filterStrip
+    expect(screen.getByText(F.sorted).parentElement!.textContent).toContain(az.orderName)
+    fireEvent.click(screen.getByRole('button', { name: az.orderManual }))
+    expect(onOrder).toHaveBeenCalledWith('manuell')
+    cleanup()
+    mount({ order: 'manuell', onOrder, trupps: [plain('t1', 'Berta'), plain('t2', 'Anna')] })
+    expect(screen.queryByText(F.sorted)).toBeNull()
+  })
+
+  // owner pick 2A (18.11.2026 evening, «Acts up»): every action stands in the head – the order sits
+  // beside «Trupps teilen», worded, and the «Sortiert:» strip comes right under the head
+  it('stands in the head beside «Trupps teilen», and the strip follows the head', () => {
+    vi.mocked(useIsPhone).mockReturnValue(false)
+    mount({ order: 'name', onOrder: vi.fn(), onShareLink: vi.fn(), trupps: [plain('t1', 'Berta'), plain('t2', 'Anna')] })
+    const trigger = screen.getByRole('button', { name: az.orderLabel })
+    const head = document.querySelector('header')!
+    expect(head.contains(trigger)).toBe(true)
+    expect(trigger.textContent).toBe(az.orderLabel)
+    expect(trigger.nextElementSibling?.textContent).toContain(az.shareLink)
+    expect(head.nextElementSibling?.textContent).toContain(appConfig.copy.filterStrip.sorted)
   })
 })
 
@@ -752,7 +801,7 @@ describe('the Reihenfolge menu', () => {
     expect(warn.textContent).toContain(fillTemplate(az.assignedConflict, { name: 'Steiner' }))
     fireEvent.click(screen.getByRole('button', { name: az.assignedTransfer }))
     // …out of THAT Trupp, naming the one being formed here so its Verlauf row can say where to
-    expect(transferOutOfTrupp).toHaveBeenCalledWith('tr2', 'p1', 'Steiner')
+    expect(transferOutOfTrupp).toHaveBeenCalledWith('tr2', ['p1'], 'Steiner')
   })
 
   /* ONE placeholder for every Auftrag (03.09.): «z. B. 2OG links» proposed a storey to a
@@ -764,5 +813,41 @@ describe('the Reihenfolge menu', () => {
     expect(ziel()).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: az.auftragLabels.anderes }))
     expect(ziel()).toBeTruthy()
+  })
+})
+
+/* ── The «Kein Sicherungstrupp bereit» row's «Bestimmen» (owner pick UX journeys M·16, 25.11.2026)
+ * The row stands on every surface; its pick is a request the board answers once it is in front
+ * (lib/safetyPick) – the ordinary edit to «Sichern» without a Notfall, the form for a new Trupp. */
+describe('a Sicherungstrupp picked from the Meldeleiste', () => {
+  it('turns a waiting crew «Sichern» once the board is in front, and answers the pick only once', async () => {
+    const waiting: Trupp = { ...aktivTrupp(), id: 'w', name: 'Graf Eva', status: 'angemeldet', entryTime: '', lastContactTime: '', auftrag: 'loeschen' }
+    requestSafetyPick({ kind: 'crew', id: 'w' })
+    const editTrupp = vi.fn()
+    mount({ trupps: [aktivTrupp(), waiting], editTrupp })
+    await waitFor(() => expect(editTrupp).toHaveBeenCalledOnce())
+    expect(editTrupp.mock.calls[0][0]).toBe('w')
+    expect((editTrupp.mock.calls[0][1] as TruppFields).auftrag).toBe('sichern')
+    // a board mounted later does not answer it again
+    cleanup()
+    mount({ trupps: [aktivTrupp(), waiting], editTrupp })
+    expect(editTrupp).toHaveBeenCalledOnce()
+  })
+
+  it('a crew that went out before the board answered gets the re-entry form, not a bare «Sichern»', async () => {
+    const out: Trupp = { ...aktivTrupp(), id: 'w', name: 'Graf Eva', status: 'raus', exitTime: iso(60_000), auftrag: 'loeschen' }
+    requestSafetyPick({ kind: 'crew', id: 'w' })
+    const editTrupp = vi.fn()
+    mount({ trupps: [aktivTrupp(), out], editTrupp })
+    await screen.findByRole('button', { name: az.reenterSubmit })
+    expect(within(screen.getByRole('group', { name: az.auftragLabel })).getByRole('button', { name: 'Sichern' }).getAttribute('aria-pressed')).toBe('true')
+    expect(editTrupp).not.toHaveBeenCalled()
+  })
+
+  it('opens the form on «Sichern» for a new Trupp', async () => {
+    requestSafetyPick({ kind: 'new' })
+    mount({ trupps: [aktivTrupp()] })
+    const sichern = await waitFor(() => within(screen.getByRole('group', { name: az.auftragLabel })).getByRole('button', { name: 'Sichern' }))
+    expect(sichern.getAttribute('aria-pressed')).toBe('true')
   })
 })

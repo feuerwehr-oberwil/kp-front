@@ -29,8 +29,16 @@ grant.
   (workspace `attachments`, «Ausweis Lenker») go to the report folder as «Beilage NN», never into
   the photo archive.
 - **Nothing remote is ever deleted or overwritten.** A new Rapport gets a new file
-  («Einsatzrapport v2.pdf»); a medium already filed is never sent again; a folder a person moved
-  keeps receiving (it is addressed by id).
+  («Einsatzrapport v2.pdf»): one more than the highest version ever TRIED, kept in
+  `remote_items.reportHigh` and written before the PUT – a try whose answer was lost may have
+  landed, so its number is never handed to a different Rapport (only the same content retries
+  under it). A medium already filed is never sent again; a folder a person moved keeps receiving
+  (it is addressed by id).
+- **A photo that arrives during the close is filed too.** The upload re-reads the lifecycle under
+  the incident lock after its bytes are stored, so either the close sees the photo or the upload
+  sees the close and owes a pass.
+- **Staging never files** (`config.external_delivery_allowed`): its database is a copy of prod's,
+  destinations included. `STAGING_EXTERNAL_DELIVERY=1` opens it for a deliberate test.
 - **No address in a folder name.** `{stichwort}` is the Einsatz title with the incident's own
   address cut out; `{kategorie}` never carries one.
 - **Nothing in the section is secret, but it is internal:** `GET /api/config` serves
@@ -107,8 +115,21 @@ destinations.
 - Outbox row per `(destination, incident)` – `incident_archive_deliveries`: `wanted` (bumped by
   each reason above), `state` (`pending|delivered|failed|paused`), `attempts`, `next_attempt_at`,
   `lease_owner`, `lease_until`, `last_error`, `failed_fingerprint`, `delivered_at`, `remote_items`
-  (`folders: {<rendered pattern>: {path, id}}`, `media: {<media id>: <drive item id>}`,
+  (`folderPatterns: {<pattern>: <original rendered key>}`, `folders: {<rendered key>: {path, id}}`, `media: {<media id>: <drive item id>}`,
   `counters: {photo, audio, beilage}`, `reports: [{sha, version, name, item, composedAt}]`).
+- A row from before 2026-11-17 keeps its original folder IDs. On its next delivery the worker
+  binds its rendered keys to the configured patterns. If several historical folders could
+  belong to the same pattern, the delivery shows an error for manual reconciliation, even
+  when the current title matches one of them exactly. The length cap applies to the rendered
+  folder name. A title such as «???» can disappear during cleanup and leave just the date.
+  An incoming dispatch category can exceed the editor's 100-character limit and hide a literal
+  suffix at the 120-character folder limit. When the photo and report patterns share a parent
+  and either could have produced the same key, the worker stops before contacting SharePoint.
+  Separate parents or distinct visible prefixes can identify the original destination. Once
+  recorded, a binding continues to use its folder ID.
+- The worker checks that the incident is still closed while reading the files due in a pass.
+  It releases the database lock before contacting SharePoint. A close that raced with an
+  earlier pass is processed using the outbox's existing `wanted` counter.
 - Worker: APScheduler job `incident_archive` every 30 s on the scheduler leader, registered
   unconditionally and idle while the module is off, no destination is enabled or the credentials
   are incomplete. Housekeeping, then claim one due row (`FOR UPDATE SKIP LOCKED`, 10-minute lease),
@@ -137,8 +158,49 @@ real Einsatz with no row yet (closed before the Ablage was on) it enqueues it. 4
 
 UI: `/admin` › Einsätze shows an **«Ablage»** column while the Ablage is on: per destination
 «abgelegt» / «ausstehend» / «pausiert» / «Fehler» with the error, the folders (copyable), «ohne
-Rapport-PDF», and «Erneut versuchen» on a Fehler; «beim Abschluss» for a running Einsatz, «Übung –
-wird nicht abgelegt», and «nicht abgelegt» + «Ablegen» for a closed one the Ablage has not seen.
+Rapport-PDF» when media were filed without a PDF, and «Erneut versuchen» on a Fehler. A completed
+pass with **zero filed reports and zero filed media** says «keine Dateien zum Ablegen» in a
+neutral tone, never «abgelegt» (even if a folder exists). `delivered` in the outbox means the
+pass owes no more files, not proof that a file was copied. With no delivery row, the column says
+«beim Abschluss» for a running Einsatz, «Übung – wird nicht abgelegt», or «nicht abgelegt» +
+«Ablegen» for a closed one the Ablage has not seen.
+
+## Recovering an older printed Rapport
+
+PDFs composed before the Ablage was enabled were not kept by it. «Ablegen» retries delivery;
+it does not recompose a Rapport or recover one from the print queue. If the original completed
+print job still exists (the queue is transient), an administrator can recover **one explicitly
+selected full Rapport**. Review its incident, print timestamp and contents first; a printed
+version is not necessarily the final Rapport.
+
+Run **inside the deployed backend environment, with that deployment's storage volume mounted**
+(from `backend/`). Both `DATABASE_URL` and `MEDIA_STORAGE_DIR` must be the running backend's
+values. **The target database connection alone is insufficient**: a local run would otherwise
+commit a key whose PDF exists only in local storage, unreadable by the deployed worker. Use a
+shell in the app container (for example `docker compose exec app sh`, or `railway ssh
+--environment <target> --service <app-service>`), then run:
+
+```bash
+uv run python -m app.admin_incident_archive recover-report <incident-id> --print-job <job-id>
+# Inspect the dry-run JSON: source job, original compose time, pages, reversal and SHA.
+uv run python -m app.admin_incident_archive recover-report <incident-id> --print-job <job-id> --apply
+# Verify with the first command again («unchanged»), then the normal delivery status.
+```
+
+The dry run writes nothing. Apply keeps the original printed page content, restoring reading
+order only when the PDF's own «n / total» footers prove a complete reversed sequence. It never
+uses today's printer setting or recomposes current incident data. Missing, mixed or duplicate
+page numbers are refused. The source print job remains untouched; the storage prefix records
+its id and `composed_at` keeps its original creation time. As the old payload was not retained,
+`content_sha` is a domain-separated hash of the source PDF bytes rather than a payload hash.
+
+Recovery requires an active destination and a closed, real Einsatz. It accepts only a completed
+`report` job of that Einsatz, never a capture report. An existing kept PDF, a previously filed
+PDF or an upload whose response is unconfirmed is protected; a concurrent compose also wins.
+Repeating the same recovery is a no-op only when the kept PDF is still readable in the mounted
+storage; otherwise the command reports the storage problem instead of claiming «unchanged».
+Apply only enqueues the normal retrying archive worker; it makes no SharePoint request itself
+and never overwrites an existing remote file.
 
 ## Setting it up
 

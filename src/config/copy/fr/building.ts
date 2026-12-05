@@ -66,11 +66,12 @@ export const buildingCopy: Localizable<Pick<Copy, 'building'>> = {
     storeyMaisonettes: '{p} ({m} duplex)',
     rooms: '{n} p.',
     roomsRange: '{a}–{b} p.',
+    // follows «Chauffage {e}» / «Eau chaude {e}» – a word here never repeats the label
     energy: {
       gas: 'gaz',
       oil: 'mazout',
       wood: 'bois',
-      district: 'chauffage à distance',
+      district: 'réseau de chaleur',
       air: 'pompe à chaleur (air)',
       geothermal: 'pompe à chaleur (sol)',
       water: 'pompe à chaleur (eau)',
@@ -107,6 +108,6 @@ export const buildingCopy: Localizable<Pick<Copy, 'building'>> = {
     readingsChip: 'Mesures gaz',
     readingsChipLabel: 'Afficher tous les points de mesure',
     readingsOnMap: 'Carte',
-    chipTitleShort: 'Bâtiment',
+    chipTitleShort: 'Info',
   },
 }

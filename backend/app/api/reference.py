@@ -1,13 +1,16 @@
 """Reference data (global): list, download, replace, fetch-trigger (deferred)."""
 
+import gzip
+import hashlib
 import json
 import re
+from collections import OrderedDict
 from urllib.parse import quote
 
 import anyio
 import httpx
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,12 +18,25 @@ from .. import plan_tiles, storage
 from ..auth.dependencies import CurrentAdmin, OptionalUser, UserOrAdmin
 from ..board_templates import board_template_problem
 from ..checklist_templates import template_problem
+from ..config import settings
 from ..database import get_db
-from ..models import ObjectSite, PlanAlignment, PlanAlignmentEvent, PlanRevision, ReferenceDataset
+from ..gzip_response import COMPRESS_LEVEL
+from ..models import ObjectSite, PlanAlignment, PlanAlignmentEvent, PlanRevision, ReferenceDataset, User
 from ..plan_floors import fit_publishable, load_floors
+from ..plan_manifest import PlanManifest, current_plan_manifest
 from ..plan_revision_info import revision_page_count
-from ..plans import TooLargeError, plans_pull_enabled, pull_one_plan, store_plan
+from ..plans import (
+    TooLargeError,
+    brief_lock_wait,
+    lock_object_plans,
+    plan_identity,
+    plan_target,
+    plans_pull_enabled,
+    pull_one_plan,
+    store_plan,
+)
 from ..schemas import ReferenceDatasetOut
+from .media import refuse_too_many_pixels
 
 router = APIRouter(prefix="/reference", tags=["reference"])
 
@@ -106,6 +122,12 @@ async def list_reference(_user: UserOrAdmin, db: AsyncSession = Depends(get_db))
     return list(rows)
 
 
+@router.get("/plans/manifest")
+async def plan_manifest(_user: UserOrAdmin, db: AsyncSession = Depends(get_db)) -> PlanManifest:
+    """List the current object-plan PDFs for offline download."""
+    return await current_plan_manifest(db)
+
+
 def _coords_bbox(node, acc: list[float]) -> None:
     """Expand `acc` = [minx, miny, maxx, maxy] over every [lon, lat] pair under a geometry's
     `coordinates` (any nesting: point → multipolygon)."""
@@ -136,6 +158,101 @@ def _overlaps(a: tuple, b: tuple) -> bool:
 def _load_geojson(storage_key: str) -> dict:
     """Blocking read + parse, meant to be run via `anyio.to_thread.run_sync`."""
     return json.loads(storage.get_bytes(storage_key))
+
+
+def _cropped_geojson(storage_key: str, qbox: tuple[float, float, float, float]) -> bytes | None:
+    """Read, parse, crop to `qbox` AND encode – the whole job, in one worker thread (hunt
+    24.11.2026, performance F6): the crop walks every coordinate of a region-wide layer and the
+    encode writes megabytes, and both ran on the event loop, stalling every other request. Bytes
+    as JSONResponse would render them; None when the file is no FeatureCollection."""
+    fc = _load_geojson(storage_key)
+    feats = fc.get("features") if isinstance(fc, dict) else None
+    if not isinstance(feats, list):
+        return None
+    kept = [f for f in feats if (bb := _feature_bbox(f)) is None or _overlaps(bb, qbox)]
+    return json.dumps({**fc, "features": kept}, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+
+
+type _Box = tuple[float, float, float, float]
+type _CropKey = tuple[str, _Box]
+
+
+def _gzipped_crop(storage_key: str, qbox: _Box) -> tuple[bytes, int] | None:
+    """`_cropped_geojson`, gzipped as the middleware would, plus the raw length – one thread hop."""
+    body = _cropped_geojson(storage_key, qbox)
+    return None if body is None else (gzip.compress(body, COMPRESS_LEVEL, mtime=0), len(body))
+
+
+class _CropCache:
+    """LRU of finished crops, `(storage_key, box) → (gzip body, raw length)`, capped by the gzip
+    bytes it holds. One per process, used by `_cached_crop` only. Never stale: a replaced layer is
+    written under a NEW storage key (`storage.new_key`), so its old crops just age out."""
+
+    def __init__(self, max_bytes: int) -> None:
+        self.max_bytes = max_bytes
+        self.size = 0
+        self._entries: OrderedDict[_CropKey, tuple[bytes, int]] = OrderedDict()
+
+    def get(self, key: _CropKey) -> tuple[bytes, int] | None:
+        hit = self._entries.get(key)
+        if hit is not None:
+            self._entries.move_to_end(key)
+        return hit
+
+    def put(self, key: _CropKey, crop: tuple[bytes, int]) -> None:
+        if len(crop[0]) > self.max_bytes:
+            return  # would only flush every other crop and then itself
+        self._entries[key] = crop
+        self.size += len(crop[0])
+        while self.size > self.max_bytes:
+            _, (dropped, _) = self._entries.popitem(last=False)
+            self.size -= len(dropped)
+
+    def clear(self) -> None:
+        self._entries.clear()
+        self.size = 0
+
+
+#: ~1.4 MB of gzip is one Einsatz area across the station's nine layers, so ~17 areas.
+_crop_cache = _CropCache(max_bytes=25 * 1024 * 1024)
+#: One lock per crop being cut: at alarm time every device warms the same layers for the same box
+#: at once (`useOfflinePrefetch`), and each cut parses megabytes while holding the GIL.
+_crop_locks: dict[_CropKey, anyio.Lock] = {}
+
+
+async def _cached_crop(storage_key: str, qbox: _Box) -> tuple[bytes, int] | None:
+    """The gzipped crop and its raw length: cut once per (stored bytes, box) and process, every
+    later request answered from `_crop_cache`. Requests that arrive during a cut wait for it.
+    None (not a FeatureCollection) is not kept; a failed read raises as `_cropped_geojson` does."""
+    key = (storage_key, qbox)
+    if (hit := _crop_cache.get(key)) is not None:
+        return hit
+    lock = _crop_locks.setdefault(key, anyio.Lock())
+    try:
+        async with lock:
+            if (hit := _crop_cache.get(key)) is None:
+                hit = await anyio.to_thread.run_sync(_gzipped_crop, storage_key, qbox)
+                if hit is not None:
+                    _crop_cache.put(key, hit)
+            return hit
+    finally:
+        # A release hands the lock straight to the next waiter, so it stays locked until the last.
+        # A cancelled waiter may resume after a newer lock took this key – leave that one alone.
+        if not lock.locked() and _crop_locks.get(key) is lock:
+            del _crop_locks[key]
+
+
+def _crop_etag(storage_key: str, qbox: _Box) -> str:
+    """Weak (the gzip and the plain answer are the same crop), and per build, so a deploy that
+    changes the cut never confirms a device's old copy."""
+    digest = hashlib.sha256(f"{settings.build['commit']}|{storage_key}|{qbox}".encode()).hexdigest()[:32]
+    return f'W/"{digest}"'
+
+
+def _etag_matches(if_none_match: str | None, etag: str) -> bool:
+    """Weak comparison (RFC 9110 §13.1.2) against every tag the client lists."""
+    opaque = etag.removeprefix("W/")
+    return any(tag.strip().removeprefix("W/") == opaque for tag in (if_none_match or "").split(","))
 
 
 #: The same two headers `api/branding · serve_branding` puts on an admin-uploaded asset, and
@@ -188,6 +305,7 @@ def _raw_bytes(storage_key: str) -> dict[str, str]:
 @router.get("/{dataset_id}")
 async def download_reference(
     dataset_id: str,
+    request: Request,
     _user: UserOrAdmin,
     bbox: str | None = Query(default=None, description="Crop geo: GeoJSON to west,south,east,north"),
     v: int | None = Query(default=None, ge=1, description="Exact pinned revision (plans)"),
@@ -219,23 +337,39 @@ async def download_reference(
         try:
             w, s, e, n = (float(v) for v in bbox.split(","))
             qbox = (min(w, e), min(s, n), max(w, e), max(s, n))
-            # Read AND parse in one thread hop: at tens of megabytes the json.loads costs as
-            # much as the read, and both would otherwise freeze the event loop for the whole
-            # request — every other tablet's polling stalls behind one bbox crop.
-            fc = await anyio.to_thread.run_sync(_load_geojson, ds.storage_key)
-            feats = fc.get("features") if isinstance(fc, dict) else None
-            if isinstance(feats, list):
-                kept = [f for f in feats if (bb := _feature_bbox(f)) is None or _overlaps(bb, qbox)]
-                cropped = JSONResponse({**fc, "features": kept}, media_type="application/geo+json")
-                cropped.headers[_RAW_BYTES_HEADER] = str(len(cropped.body))
-                return cropped
+            # The crop is a function of the stored bytes and the box, so its ETag is too: a
+            # device revalidating its copy gets a 304 before any cut or cache lookup.
+            # Vary on every variant, the 304 included: gzip and plain share the ETag.
+            headers = {
+                "ETag": _crop_etag(ds.storage_key, qbox),
+                "Cache-Control": _CURRENT_CACHE_CONTROL,
+                "Vary": "Accept-Encoding",
+            }
+            if _etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
+                return Response(status_code=304, headers=headers)
+            # Read, parse, crop, encode and gzip in ONE thread hop, once per layer and box
+            # (_cached_crop): at tens of megabytes each step would otherwise freeze the event
+            # loop – every other tablet's polling stalls behind one bbox crop.
+            crop = await _cached_crop(ds.storage_key, qbox)
+            if crop is not None:
+                gz, raw_len = crop
+                headers[_RAW_BYTES_HEADER] = str(raw_len)
+                if "gzip" in request.headers.get("accept-encoding", ""):
+                    # A set Content-Encoding makes the gzip middleware pass the body untouched.
+                    headers["Content-Encoding"] = "gzip"
+                    return Response(gz, media_type="application/geo+json", headers=headers)
+                body = await anyio.to_thread.run_sync(gzip.decompress, gz)
+                return Response(body, media_type="application/geo+json", headers=headers)
         except (ValueError, TypeError, OSError):
             pass  # malformed bbox / unreadable → fall through to the full file
     media_type = ds.content_type or None
+    headers = _download_headers(v is not None, media_type, _raw_bytes(ds.storage_key))
+    if ds.kind == "pdf" and (ds.object_id is not None or dataset_id.startswith("plan:")):
+        headers["X-Plan-Version"] = str(ds.current_version)
     return FileResponse(
         storage.local_path(ds.storage_key),
         media_type=media_type,
-        headers=_download_headers(v is not None, media_type, _raw_bytes(ds.storage_key)),
+        headers=headers,
     )
 
 
@@ -383,7 +517,36 @@ async def replace_reference(
     source_note: str | None = Form(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> ReferenceDataset:
-    ds = (await db.execute(select(ReferenceDataset).where(ReferenceDataset.id == dataset_id))).scalar_one_or_none()
+    """Replace one reference dataset's file. An Objektplan (``plan:…``) waits for its object at most
+    `plans.LOCK_WAIT_MS` – also on its first import, while a run's own insert of the row is not
+    visible yet and the generic path below would wait on its key."""
+    if dataset_id.startswith("plan:"):
+        async with brief_lock_wait(db):
+            return await _replace_reference(db, dataset_id, actor, file, title, source_note)
+    return await _replace_reference(db, dataset_id, actor, file, title, source_note)
+
+
+async def _replace_reference(
+    db: AsyncSession,
+    dataset_id: str,
+    actor: User | None,
+    file: UploadFile,
+    title: str | None,
+    source_note: str | None,
+) -> ReferenceDataset:
+    # The id `store_plan` writes for (object, module): lock 3 FIRST, then read – the object or its
+    # row may be a run's, not yet committed, and must not be taken for «no such plan». Any
+    # `plan:<uuid>:<module>` id takes the lock – also a legacy module label (`Plan:West`) that
+    # writes through the plain replace below – so two replaces can't both bump to one version.
+    canonical = plan_target(dataset_id)
+    identity = plan_identity(dataset_id)
+    if identity is not None:
+        await lock_object_plans(db, identity[0])
+    ds = (
+        await db.execute(
+            select(ReferenceDataset).where(ReferenceDataset.id == dataset_id).execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
     content_type = file.content_type or "application/octet-stream"
     cl_role = _checklist_role(dataset_id)
     # octet-stream is tolerated only for JSON-backed slots (geo:/symbols:/checklist templates),
@@ -409,10 +572,15 @@ async def replace_reference(
     if board:
         _validate_board_template(dataset_id, data)
     # An Objektplan replacement goes through the ONE plan write path (app/plans.py · store_plan):
-    # revision pinning, identical-bytes dedupe and the alignment job all live there, and this
-    # route must not fork a second, revision-less way of writing the same dataset.
-    if dataset_id.startswith("plan:") and ds is not None and ds.object_id is not None:
-        obj = await db.get(ObjectSite, ds.object_id)
+    # revision pinning, identical-bytes dedupe, the alignment job and lock 3 all live there, and
+    # this route must not fork a second, revision-less way of writing the same dataset – also not
+    # for a plan id whose row does not exist yet. A row that exists without an object (from before
+    # plans had one) stays what it was on main: a plain replace below, no revision, no job.
+    target = ((ds.object_id, ds.module) if ds.object_id else None) if ds is not None else canonical
+    if dataset_id.startswith("plan:") and target is not None:
+        obj = await db.get(ObjectSite, target[0], populate_existing=True)
+        if obj is None and ds is None:
+            raise HTTPException(status_code=404, detail="Objekt nicht gefunden")
         if obj is not None:
             if content_type not in ("application/pdf", "application/octet-stream"):
                 raise HTTPException(
@@ -421,7 +589,7 @@ async def replace_reference(
             return await store_plan(
                 db,
                 obj,
-                ds.module or dataset_id.split(":")[-1],
+                target[1] or dataset_id.split(":")[-1],
                 data,
                 title=title,
                 source_note=source_note,
@@ -449,7 +617,15 @@ async def replace_reference(
 
     key = storage.new_key("reference", f"-{dataset_id.replace(':', '_')}")
     storage.put_bytes(key, data)
-    storage.replaced_in_transaction(db, new_key=key, old_key=ds.storage_key if ds is not None else None)
+    if cl_role == "asset":  # a checklist diagram: decoded on every tablet that opens the checklist
+        await refuse_too_many_pixels(key)
+    old_key = ds.storage_key if ds is not None else None
+    if old_key and dataset_id.startswith("plan:"):
+        # a legacy plan row may still have revisions an Einsatz downloads by version: their bytes stay
+        pinned = select(PlanRevision.version).where(PlanRevision.storage_key == old_key).limit(1)
+        if (await db.execute(pinned)).first() is not None:
+            old_key = None
+    storage.replaced_in_transaction(db, new_key=key, old_key=old_key)
 
     if ds is None:
         ds = ReferenceDataset(id=dataset_id, kind=kind)
@@ -518,7 +694,8 @@ async def fetch_reference(dataset_id: str, _admin: CurrentAdmin, db: AsyncSessio
     """
     if dataset_id.startswith("plan:") and plans_pull_enabled():
         try:
-            result = await pull_one_plan(db, dataset_id)
+            async with brief_lock_wait(db):
+                result = await pull_one_plan(db, dataset_id)
         except ValueError as e:  # malformed index — refuse, exactly like the scheduled run
             raise HTTPException(status_code=502, detail=f"Objektplan-Index unbrauchbar: {e}") from e
         except (httpx.HTTPError, TooLargeError) as e:

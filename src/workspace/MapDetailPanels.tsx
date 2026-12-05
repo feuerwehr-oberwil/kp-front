@@ -4,19 +4,20 @@
 // selection and `detailSlotFree` (the slot holds exactly ONE thing — see its note there).
 
 import type { Dispatch, SetStateAction, RefObject } from 'react'
-import { ContextPanel } from '../components/ContextPanel'
+import { ContextPanel, type PatchPhase, type SymbolPatch } from '../components/ContextPanel'
 import { DrawEditor } from '../components/DrawEditor'
 import { ShapeEditor } from '../components/ShapeEditor'
+import { useHydrants } from '../components/karte/useKartePlace'
 import { appConfig } from '../config/appConfig'
 import { connectedLineLabel } from '../lib/connectedLines'
 import { fillTemplate, formatSymbolName, formatTime } from '../lib/format'
-import { polygonAreaM2, bboxSizeM, pathLengthM, haversineM, fmtDistance } from '../lib/geo'
-import { undoToast } from '../lib/ui'
-import { recordKey } from '../lib/undoKeys'
+import { polygonAreaM2, bboxSizeM, pathLengthM, haversineM, drawingExtent } from '../lib/geo'
 import { ergAdoptedRadii } from '../lib/ergAdopt'
 import { type GpsEnd, hasTraced, freshBefore, gpsLineName, fmtAway, onSiteAnchor, onSiteKnown } from '../lib/gpsReturn'
 import { wandBlock, wandBlockHint } from '../lib/grundriss'
 import { lineLabel } from '../lib/lineDecor'
+import { hydrantAt } from '../lib/karte/places'
+import { releasePoint } from '../lib/lineAttachments'
 import { autoNoteWPx } from '../lib/notes'
 import { canBeDone, offersDone, doneOf } from '../lib/objectDone'
 import { withResolvedPhotos } from '../lib/photoGeo'
@@ -25,11 +26,17 @@ import { SHAPE_MIN_M, SHAPE_MAX_M, SHAPE_DEFS, rotationRun, ROTATION_MAX_M, rota
 import { symbolControls, symbolTitleOptions, symbolFieldOptions, symbolPresetFieldKeys, vehicleOriginOptions } from '../lib/symbols'
 import { truppForLine, truppIsOut } from '../lib/truppLines'
 import type { useSymbols } from '../lib/useSymbols'
-import type { VehicleOverrides } from '../lib/useVehicleLayer'
+import { positionOverride, type VehicleOverrides, type VehiclePosition } from '../lib/useVehicleLayer'
 import { vehicleSymbolSvg } from '../lib/useVehiclePositions'
+import { useMinuteTick } from '../lib/minuteClock'
+import { personSubtitle } from '../lib/usePersonPositions'
 import type { TacticalObject } from '../lib/tacticalObjects'
-import type { Doc } from '../lib/workspace'
-import type { Entity, LngLat, TimelineEvent, Trupp, Drawing, NoteSize, Person, LineEndpoint, LineAttachment, LayerId, CaptionMode, MapTool } from '../types'
+import type { Doc, FahrzeugZeit } from '../lib/workspace'
+import { gpsTwin, relabel } from '../lib/gpsTwin'
+import { gpsDeviceOf, vehicleTimeRows } from '../lib/vehicleTimes'
+import { getDeploymentConfig } from '../lib/deploymentConfig'
+import { useLiveDrawing, useLiveEntity } from '../lib/liveGeometry'
+import type { Entity, LngLat, TimelineEvent, Trupp, Drawing, NoteSize, Person, LineEndpoint, LineAttachment, LayerDef, LayerId, CaptionMode, MapTool } from '../types'
 import type { WorkspaceMode } from './types'
 
 export interface MapDetailPanelsProps {
@@ -40,6 +47,8 @@ export interface MapDetailPanelsProps {
   commit: (updater: (d: Doc) => Doc, opts?: { gesture?: boolean }) => void
   setSelectedId: Dispatch<SetStateAction<string | null>>
   flyToMapVisible: (center: LngLat, zoom: number) => void
+  /** frame a set of points in the visible part of the map (a drawing's «Zentrieren») */
+  fitMapVisible: (pts: LngLat[]) => void
   deleteEntity: (id: string) => Promise<boolean>
   timeline: TimelineEvent[]
   sym: ReturnType<typeof useSymbols>
@@ -51,6 +60,9 @@ export interface MapDetailPanelsProps {
   emit: (op_type: string, payload?: Record<string, unknown>, opts?: { observed?: string }) => void
   patchEntity: (id: string, patch: Partial<Entity>) => void
   linkRosterFields: (prev: Entity, fields: Record<string, string>, opts?: { force?: boolean }) => void
+  /** ONE ↶ step over writes into several domains, each part keeping its own (lib/undoTimeline ·
+   *  group): a symbol edit and the Anwesenheit filing it causes */
+  undoGroup: () => () => void
   createCircle: (center: LngLat, radiusM: number) => string
   doc: Doc
   undockTeam: (entityId: string) => void
@@ -68,6 +80,16 @@ export interface MapDetailPanelsProps {
   readOnly: boolean
   stopPersonSharing: (entityId: string) => Promise<void>
   setVehicleOverrides: Dispatch<SetStateAction<VehicleOverrides>>
+  /** «Zurück auf GPS» – the hand position goes, as one ↶ step (useMapActions · resetVehicleGps) */
+  resetVehicleGps: (id: string, name: string) => void
+  /** a hand places a live vehicle (useMapActions · placeVehicle) */
+  placeVehicle: (id: string, pos: VehiclePosition) => void
+  /** a placed Fahrzeug goes and its GPS twin is held there instead (useMapActions · holdGpsInstead) */
+  holdGpsInstead: (symbolId: string, vehicleId: string, name: string) => void
+  /** …or it stays, a second vehicle, and the hint goes for good (useMapActions · keepGpsTwin) */
+  keepGpsTwin: (symbolId: string, name: string) => void
+  /** the Rapport's vehicle times – a vehicle's sheet reads its clocks (lib/vehicleTimes) */
+  fahrzeuge: FahrzeugZeit[] | undefined
   log: (icon: string, text: string, kind?: TimelineEvent['kind'], audioUrl?: string, entityId?: string, opts?: { rowId?: string; subjectId?: string }) => void
   assignTypedName: (name: string, role: AssignableRole, note?: string) => string | undefined
   drawings: Drawing[]
@@ -77,6 +99,10 @@ export interface MapDetailPanelsProps {
   notePlacedId: string | null
   setNotePanelId: Dispatch<SetStateAction<string | null>>
   noteTextLive: (id: string, v: string) => void
+  /** a Notiz's typed text is done: one ↶ step and its rows, none for a Notiz a ↶ took away;
+   *  `row: false` – the Notiz is being removed, and the removal's row says the text
+   *  (IncidentWorkspace) */
+  noteTextEnd: (id: string, v: string, opts?: { row?: boolean }) => void
   setNoteDefaults: Dispatch<SetStateAction<{ size: NoteSize; plain: boolean; color: string }>>
   selectedDrawing: Drawing | null
   patchDrawing: (patch: Partial<Drawing>) => void
@@ -97,6 +123,8 @@ export interface MapDetailPanelsProps {
   setSelectedDrawingId: Dispatch<SetStateAction<string | null>>
   setMode: Dispatch<SetStateAction<WorkspaceMode>>
   setPanel: Dispatch<SetStateAction<'layers' | null>>
+  /** «Zum Trupp»: the Atemschutz board, scrolled to that Trupp's card (IncidentWorkspace · showTrupp) */
+  showTrupp: (truppId: string) => void
   setGpsRouting: (drawing: Drawing, endpoint: 'start' | 'end', routing: 'direct' | 'trace') => void
   revertAll: (ends: readonly GpsEnd[]) => void
   gpsEndOf: (drawing: Drawing, endpoint: 'start' | 'end') => GpsEnd
@@ -107,21 +135,33 @@ export interface MapDetailPanelsProps {
   isVisible: (id: LayerId) => boolean
   toggleLayer: (id: LayerId) => void
   deleteDrawing: (id: string) => void
+  /** the Lage's layers – its Hydranten Ebene names the hydrant a free line end sits at (B2·49) */
+  layers: readonly LayerDef[]
 }
 
 export function MapDetailPanels({
-  detailSlotFree, tacticalLocked, tool, selected, commit, setSelectedId, flyToMapVisible, deleteEntity,
+  detailSlotFree, tacticalLocked, tool, selected: writtenSelected, commit, setSelectedId, flyToMapVisible, fitMapVisible, deleteEntity,
   timeline, sym, entityTypedAt, titleLiveRef, beginDrag,
-  setDocRaw, endDrag, emit, patchEntity, linkRosterFields, createCircle, doc, undockTeam, effTrupps,
+  setDocRaw, endDrag, emit, patchEntity, linkRosterFields, undoGroup, createCircle, doc, undockTeam, effTrupps,
   symbolCaptions, rosterNames, rosterRank, personStatus, rosterFieldHints, setEntityDone, commitEntityFields,
-  vehicleOverrides, canEditIncident, readOnly, stopPersonSharing, setVehicleOverrides, log,
+  vehicleOverrides, canEditIncident, readOnly, stopPersonSharing, setVehicleOverrides, resetVehicleGps, placeVehicle, holdGpsInstead, keepGpsTwin, fahrzeuge, log,
   assignTypedName, drawings, entities, focusDrawing, noteEntity, notePlacedId, setNotePanelId,
-  noteTextLive, setNoteDefaults, selectedDrawing, patchDrawing,
+  noteTextLive, noteTextEnd, setNoteDefaults, selectedDrawing: writtenSelectedDrawing, patchDrawing,
   selectedDrawingId, patchDrawingLabelLive, commitDrawingLabel,
   changeMapEnding, reverseDrawing, setDrawingWallRole, objects, syncLineNoToTrupp, pickablePersonnel, linkTruppLine,
-  unlinkLine, setSelectedDrawingId, setMode, setPanel, setGpsRouting, revertAll, gpsEndOf, releaseHere,
-  releaseOnSite, setDrawingAttachment, focusEntity, isVisible, toggleLayer, deleteDrawing,
+  unlinkLine, setSelectedDrawingId, setMode, setPanel, showTrupp, setGpsRouting, revertAll, gpsEndOf, releaseHere,
+  releaseOnSite, setDrawingAttachment, focusEntity, isVisible, toggleLayer, deleteDrawing, layers,
 }: MapDetailPanelsProps) {
+  // …with the geometry a Karte gesture is dragging (lib/liveGeometry): the drag writes the store
+  // only on release, and the editors' Länge / Fläche follow the finger as they always did
+  const selectedDrawing = useLiveDrawing(writtenSelectedDrawing)
+  const selected = useLiveEntity(writtenSelected)
+  // a selected shared dot's age («vor 7 min») ticks HERE, once a minute while its details show –
+  // not the whole workspace (perf sweep 2, 29.11.2026; lib/usePersonPositions · personSubtitle)
+  const fixAt = selected?.live ? selected.fixAt : undefined
+  const minuteNow = useMinuteTick(fixAt != null)
+  // the layer hydrants, fetched once a line is selected – for the editor's «Enden» row (B2·49)
+  const { hydrants } = useHydrants(layers, selectedDrawing?.kind === 'line')
   // a Rechteck's figures, for its panel — editable or read-only alike
   const shapeFigures = selected?.kind === 'shape' && selected.shape === 'square' ? (() => {
     // ⚠️ The box on the GROUND, from the two numbers the shape is stored with: `sizeM` is
@@ -138,6 +178,56 @@ export function MapDetailPanels({
   })() : {}
   /** a line's own anno on the sheet it was drawn on, when it was drawn on one */
   const sheetAnnoOf = (id: string) => objects.find((o) => o.id === id)?.sheet?.anno
+  /**
+   * The symbol panel's one write door (ContextPanel · onPatch). A typed name streams into the doc
+   * silently (snapshot once for undo, no per-keystroke audit event); every commit is ONE ↶ step
+   * together with the Anwesenheit filing it causes – a renamed vehicle re-files its Fahrer, a
+   * named roster field files its person (useRosterRoles · linkRosterFields).
+   */
+  const patchSelected = (ent: Entity, patch: SymbolPatch, phase: PatchPhase) => {
+    if (phase === 'typing') {
+      entityTypedAt.current.set(ent.id, Date.now())
+      if (!titleLiveRef.current) { titleLiveRef.current = true; beginDrag() }
+      // (relabel: a rename takes back «Sind zwei», lib/gpsTwin)
+      setDocRaw((d) => ({ ...d, entities: d.entities.map((e) => (e.id === ent.id ? relabel(e, patch.label ?? '') : e)) }))
+      return
+    }
+    const { label, fields, ...rest } = patch
+    const end = undoGroup()
+    try {
+      if (label !== undefined) {
+        // blur: fold the whole live edit into one undo step + a single audit event
+        if (titleLiveRef.current) { titleLiveRef.current = false; endDrag(); emit('entity.edit', { id: ent.id, patch: { label } }) }
+        else patchEntity(ent.id, { label })
+        // ⚠️ …and the Fahrer's Bemerkung is «Fahrer {Label}», so naming the vehicle AFTER
+        // naming its driver has to reach that person. A generic Fahrzeug is placed unlabelled
+        // and gets its Bezeichnung typed later, which makes «Fahrer» with nothing after it
+        // the NORMAL first state rather than an edge case.
+        linkRosterFields({ ...ent, label }, ent.fields ?? {}, { force: true })
+      }
+      // Symbol→Mittel and a Messpunkt's reading ride on the field commit (useMapActions)
+      if (fields) { commitEntityFields(ent, fields); linkRosterFields(ent, fields) }
+      if (Object.keys(rest).length) patchEntity(ent.id, rest)
+    } finally { end() }
+  }
+  /** …and a Notiz's: its text goes through the workspace's two Notiz doors, the ones the editor on
+   *  the map uses (`noteTextLive` / `noteTextEnd`), and each style edit is remembered as the NEXT
+   *  note's default too («D pur», 09.09.: the Notiz dock carries no style controls any more —
+   *  this is the stickiness). */
+  const patchNote = (note: Entity, patch: SymbolPatch, phase: PatchPhase) => {
+    if (phase === 'typing') { noteTextLive(note.id, patch.label ?? ''); return }
+    const { label, noteSize, ...rest } = patch
+    if (label !== undefined) noteTextEnd(note.id, label)
+    // setting a width in the panel is a hand-made decision too — it ends the auto-fit the S/M/L
+    // step keeps following the text, so it re-measures at the new font size
+    if ('noteSize' in patch) {
+      patchEntity(note.id, note.noteAutoW ? { noteSize, noteW: autoNoteWPx(note.label ?? '', noteSize) } : { noteSize })
+      setNoteDefaults((d) => ({ ...d, size: noteSize ?? 'm' }))
+    }
+    if (Object.keys(rest).length) patchEntity(note.id, rest)
+    if ('notePlain' in patch) setNoteDefaults((d) => ({ ...d, plain: !!patch.notePlain }))
+    if ('color' in patch) setNoteDefaults((d) => ({ ...d, color: patch.color ?? '' }))
+  }
   return (
     <>
       {/* `tool === 'select'`, matching the Plan (Whiteboard gates all four of its editors on
@@ -200,60 +290,29 @@ export function MapDetailPanels({
       {detailSlotFree && tool === 'select' && selected && selected.kind !== 'shape' && selected.kind !== 'note' && selected.kind !== 'team' && (
         <ContextPanel
           key={selected.id}
-          entity={selected.kind === 'photo' ? withResolvedPhotos([selected], timeline)[0] : selected}
+          entity={selected.kind === 'photo' ? withResolvedPhotos([selected], timeline)[0]
+            : fixAt != null ? { ...selected, subtitle: personSubtitle(fixAt, minuteNow) } : selected}
           readOnly={selected.live || tacticalLocked}
           svg={selected.symbolSvg ?? (selected.symbol === appConfig.symbols.vehicleName ? vehicleSymbolSvg(selected.label ?? '', selected.rotation ?? 0) : selected.symbol ? sym.byName[selected.symbol] : undefined)}
           onClose={() => setSelectedId(null)}
           onCenter={() => flyToMapVisible(selected.coord, 18.4)}
-          onTitleLive={(v) => {
-            // stream into the doc so the note-pill / label updates live, but silently —
-            // snapshot once for undo, no per-keystroke audit event
-            entityTypedAt.current.set(selected.id, Date.now())
-            if (!titleLiveRef.current) { titleLiveRef.current = true; beginDrag() }
-            setDocRaw((d) => ({ ...d, entities: d.entities.map((e) => (e.id === selected.id ? { ...e, label: v } : e)) }))
-          }}
-          onTitle={(v) => {
-            // blur: fold the whole live edit into one undo step + a single audit event
-            if (titleLiveRef.current) { titleLiveRef.current = false; endDrag(); emit('entity.edit', { id: selected.id, patch: { label: v } }) }
-            else patchEntity(selected.id, { label: v })
-            // ⚠️ …and the Fahrer's Bemerkung is «Fahrer {Label}», so naming the vehicle AFTER
-            // naming its driver has to reach that person. A generic Fahrzeug is placed unlabelled
-            // and gets its Bezeichnung typed later, which makes «Fahrer» with nothing after it
-            // the NORMAL first state rather than an edge case.
-            linkRosterFields({ ...selected, label: v }, selected.fields ?? {}, { force: true })
-          }}
-          // Symbol→Mittel: only where the station mapped at least one material to a symbol.
-          // No switch to find — a Wehr that has not configured it never gets an offer.
-          onFields={(fields) => { commitEntityFields(selected, fields); linkRosterFields(selected, fields) }}
+          subject={selected.live ? 'live' : selected.kind === 'symbol' ? 'symbol' : 'object'}
+          onPatch={(patch, phase) => patchSelected(selected, patch, phase)}
           onReadingAgain={selected.kind === 'symbol' && !selected.live ? () => commitEntityFields(selected, selected.fields ?? {}, true) : undefined}
-          onNotes={!selected.live ? (v) => patchEntity(selected.id, { notes: v || undefined }) : undefined}
-          onFloor={selected.kind === 'symbol' && !selected.live ? (f) => patchEntity(selected.id, { floor: f ?? undefined }) : undefined}
-          onFloorFrom={selected.kind === 'symbol' && !selected.live ? (f) => patchEntity(selected.id, { floor: undefined, floorFrom: f ?? undefined, floorTo: selected.floorTo ?? selected.floor }) : undefined}
-          onFloorTo={selected.kind === 'symbol' && !selected.live ? (f) => patchEntity(selected.id, { floor: undefined, floorFrom: selected.floorFrom ?? selected.floor, floorTo: f ?? undefined }) : undefined}
-          onSpread={selected.kind === 'symbol' && !selected.live ? (s) => patchEntity(selected.id, { spread: s ?? undefined }) : undefined}
-          onCount={selected.kind === 'symbol' && !selected.live ? (n) => patchEntity(selected.id, { count: n && n > 1 ? n : undefined }) : undefined}
-          onRotate={selected.kind === 'symbol' && !selected.live ? (deg) => patchEntity(selected.id, { rotation: deg ?? undefined }) : undefined}
-          // Karte only: the Schutzabstand rings are metric geometry, which the Plan cannot draw
-          // (lib/ergRings). 'small' is the default and is stored as absent, so a fresh placard
-          // syncs the same in both directions.
-          onErgRings={selected.kind === 'symbol' && !selected.live ? (mode) => patchEntity(selected.id, { ergRings: mode === 'small' ? undefined : mode }) : undefined}
-          ergCoord={selected.coord}
           // «Übernehmen» (Feldtest 07.09.): the ERG distance becomes a REAL Absperrkreis around
           // the symbol — createCircle selects it, so the operator lands on the editable cordon.
           // The derived preview rings go quiet for this placard: the real circle replaces them,
           // and two red rings at the same radius would read as a rendering bug.
           // A one-time action (docs/ui-conventions.md · One-time actions): the row's done state is
-          // read off the Karte (lib/ergAdopt), and the toast takes the circle back with the rings.
-          onAdoptRadius={selected.kind === 'symbol' && !selected.live && !tacticalLocked ? (radiusM) => {
-            const placard = selected, rings = selected.ergRings
-            const id = createCircle(placard.coord, radiusM)
-            patchEntity(placard.id, { ergRings: 'off' })
-            undoToast(fillTemplate(appConfig.copy.contextPanel.ergAdoptedToast, { r: fmtDistance(radiusM) }), () => {
-              deleteDrawing(id)
-              patchEntity(placard.id, { ergRings: rings })
-            }, [recordKey('objects', id), recordKey('objects', placard.id)])
-          } : undefined}
-          ergAdopted={selected.kind === 'symbol' ? ergAdoptedRadii(doc.drawings, selected.coord) : undefined}
+          // read off the Karte (lib/ergAdopt), and ↶ takes the circle back with the rings – no toast.
+          erg={{
+            coord: selected.coord,
+            adopted: selected.kind === 'symbol' ? ergAdoptedRadii(doc.drawings, selected.coord) : undefined,
+            onAdopt: selected.kind === 'symbol' && !selected.live && !tacticalLocked ? (radiusM) => {
+              createCircle(selected.coord, radiusM)
+              patchEntity(selected.id, { ergRings: 'off' })
+            } : undefined,
+          }}
           // Angedockte Gefahrentafel (lib/docking): name the host, offer the release — the drop
           // gesture that made the bond draws nothing, so this row is where it becomes visible.
           dockedToLabel={selected.dockedTo ? doc.entities.find((e) => e.id === selected.dockedTo)?.label || appConfig.copy.entities.fallbackObjectName : undefined}
@@ -275,10 +334,7 @@ export function MapDetailPanels({
               onRelease: tacticalLocked ? undefined : () => undockTeam(e.id),
             }]
           })}
-          onRotate2={selected.kind === 'symbol' && !selected.live ? (deg) => patchEntity(selected.id, { rotation2: deg ?? undefined }) : undefined}
-          onCaption={selected.kind === 'symbol' && !selected.live ? (m) => patchEntity(selected.id, { caption: m }) : undefined}
           captionDefault={symbolCaptions ?? 'auto'}
-          onAirflow={selected.kind === 'symbol' && !selected.live ? (extract) => patchEntity(selected.id, { extract: extract || undefined }) : undefined}
           controls={symbolControls(selected.symbol, sym.symbols.find((x) => x.name === selected.symbol)?.cat)}
           titleOptions={selected.kind === 'symbol' && !selected.live ? symbolTitleOptions(selected.symbol, sym.symbols.find((x) => x.name === selected.symbol)?.cat) : undefined}
           fieldOptions={selected.kind === 'symbol' && !selected.live ? symbolFieldOptions(selected.symbol, sym.symbols.find((x) => x.name === selected.symbol)?.cat, rosterNames) : undefined}
@@ -293,7 +349,9 @@ export function MapDetailPanels({
           onDone={canBeDone(selected.kind) && !selected.live && !tacticalLocked
             && (offersDone(selected.symbol, sym.symbols.find((x) => x.name === selected.symbol)?.cat) || !!doneOf(selected))
             ? (on) => setEntityDone(selected, on) : undefined}
-          hasOverride={vehicleOverrides[selected.id] != null}
+          // only a hand POSITION or heading is something GPS can take back – a Fahrer or a
+          // Herkunft alone is not (hunt 24.11.2026, frontend-state F4)
+          hasOverride={positionOverride(vehicleOverrides[selected.id]) != null}
           // Vehicles only. «GPS» undoes an operator's drag/rotate of a live symbol — a person
           // dot has neither (both are blocked in MapMarkers), so the button sat there
           // permanently disabled, a dead control inviting «what does this do?».
@@ -306,7 +364,7 @@ export function MapDetailPanels({
           // override (the next hydrate would put it back), and the Führungsansicht is hands-off
           // (RBAC audit 22.10.2026)
           onResetGps={selected.live && selected.kind !== 'person' && !tacticalLocked
-            ? () => setVehicleOverrides((m) => { const { [selected.id]: _drop, ...rest } = m; return rest })
+            ? () => resetVehicleGps(selected.id, selected.label ?? '')
             : undefined}
           // «Hier festhalten»: the Kroki is printed hours later, and a vehicle that has since
           // driven home takes its symbol with it — the picture then shows no TLF at an Einsatz
@@ -317,7 +375,7 @@ export function MapDetailPanels({
             && Array.isArray(selected.coord) && vehicleOverrides[selected.id]?.coord == null
             ? () => {
               const coord = selected.coord as LngLat
-              setVehicleOverrides((m) => ({ ...m, [selected.id]: { ...m[selected.id], coord } }))
+              placeVehicle(selected.id, { coord })
               log('truck', fillTemplate(appConfig.copy.contextPanel.logPinned, { name: selected.label ?? '' }), 'symbol', undefined, selected.id)
             }
             : undefined}
@@ -353,6 +411,28 @@ export function MapDetailPanels({
               })),
             }
             : undefined}
+          // «Ausgerückt 13:40 · Vor Ort 13:48» – a GPS vehicle by its device, a placed Fahrzeug by
+          // its Bezeichnung (lib/vehicleTimes; owner, batch-3 round #5, 25.11.2026: «Sheet only»)
+          vehicleTimes={selected.live && selected.kind === 'vehicle'
+            ? vehicleTimeRows({ name: selected.label, device: gpsDeviceOf(selected.id) }, getDeploymentConfig().fleet?.vehicles ?? [], fahrzeuge)
+            : selected.symbol === appConfig.symbols.vehicleName
+              ? vehicleTimeRows({ name: selected.label }, getDeploymentConfig().fleet?.vehicles ?? [], fahrzeuge)
+              : undefined}
+          // a placed Fahrzeug named like the GPS vehicle beside it: «Zwei Symbole = zwei
+          // Fahrzeuge?» and the way out (lib/gpsTwin, owner picks UX journeys B3·33/34)
+          gpsTwin={selected.symbol === appConfig.symbols.vehicleName ? (() => {
+            const twin = gpsTwin(selected, entities)
+            if (!twin) return undefined
+            const name = twin.vehicle.label ?? ''
+            return {
+              name,
+              distM: twin.distM,
+              ...(tacticalLocked || !canEditIncident ? null : {
+                onHold: () => holdGpsInstead(selected.id, twin.vehicle.id, name),
+                onKeep: () => keepGpsTwin(selected.id, name),
+              }),
+            }
+          })() : undefined}
           // each row says what tells the lines apart — «Linie · 42 m → Hydrant H-142» (K11)
           connectedLines={drawings.filter((d) => [d.startAttachment, d.endAttachment].some((a) => a?.target.kind === 'object' && a.target.id === selected.id)).map((d) => ({
             id: d.id,
@@ -378,25 +458,14 @@ export function MapDetailPanels({
           // full text is exactly the kind of thing an Einsatzleiter needs to read off the map
           readOnly={tacticalLocked}
           onClose={() => setNotePanelId(null)}
-          onTitleLive={(v) => noteTextLive(noteEntity.id, v)}
-          onTitle={(v) => {
-            if (titleLiveRef.current) { titleLiveRef.current = false; endDrag(); emit('entity.edit', { id: noteEntity.id, patch: { label: v } }) }
-            else patchEntity(noteEntity.id, { label: v })
+          subject="note"
+          onPatch={(patch, phase) => patchNote(noteEntity, patch, phase)}
+          // «Entfernen» ends the open typing here, as its own ↶ step without a Verlauf row, then removes
+          onDelete={() => {
+            setNotePanelId(null)
+            noteTextEnd(noteEntity.id, noteEntity.label ?? '', { row: false })
+            void deleteEntity(noteEntity.id)
           }}
-          onFields={(fields) => patchEntity(noteEntity.id, { fields })}
-          // setting a width in the panel is a hand-made decision too — it ends the auto-fit
-          // the S/M/L step keeps following the text, so it re-measures at the new font size
-          // …each style edit is remembered as the NEXT note's default too («D pur», 09.09.:
-          // the Notiz dock carries no style controls any more — this is the stickiness)
-          onNoteSize={(s) => {
-            patchEntity(noteEntity.id, noteEntity.noteAutoW
-              ? { noteSize: s, noteW: autoNoteWPx(noteEntity.label ?? '', s) }
-              : { noteSize: s })
-            setNoteDefaults((d) => ({ ...d, size: s ?? 'm' }))
-          }}
-          onNotePlain={(p) => { patchEntity(noteEntity.id, { notePlain: p || undefined }); setNoteDefaults((d) => ({ ...d, plain: p })) }}
-          onColor={(c) => { patchEntity(noteEntity.id, { color: c || undefined }); setNoteDefaults((d) => ({ ...d, color: c })) }}
-          onDelete={() => { setNotePanelId(null); deleteEntity(noteEntity.id) }}
         />
       )}
 
@@ -409,6 +478,7 @@ export function MapDetailPanels({
           // locked: the panel keeps the numbers (Länge, Höhenprofil, Fläche) and the
           // Verbindungen, and drops every control that would change the shape
           readOnly={tacticalLocked}
+          onCenter={() => fitMapVisible(drawingExtent(selectedDrawing))}
           areaM2={selectedDrawing.kind === 'circle' ? Math.PI * (selectedDrawing.radiusM ?? 0) ** 2
             : selectedDrawing.kind === 'area' && selectedDrawing.coords.length >= 3 ? polygonAreaM2(selectedDrawing.coords) : null}
           // a circle's box is its bounding square — the diameter each way
@@ -455,6 +525,8 @@ export function MapDetailPanels({
           // a Plan sketch is not an Abschnitt, so the Whiteboard passes no handlers.
           onAbschnittLeiter={selectedDrawing.kind === 'area' ? (name) => patchDrawing({ abschnittLeiter: name }) : undefined}
           onAbschnittAuftrag={selectedDrawing.kind === 'area' ? (auftrag) => patchDrawing({ abschnittAuftrag: auftrag }) : undefined}
+          // a plain person on the Leitung, no Trupp needed (types · Drawing.person) – Lage and Plan
+          onPerson={selectedDrawing.kind === 'line' && !selectedDrawing.role ? (person) => patchDrawing({ person }) : undefined}
           people={pickablePersonnel.map((p) => p.displayName)}
           // Flächen that carry Leiter or Auftrag, THIS one counted as if already assigned —
           // so the FKS hint (max 3–4) shows while the 5th is being set up, not one edit late
@@ -467,7 +539,13 @@ export function MapDetailPanels({
           usedLineNos={drawings.filter((d) => d.kind === 'line' && d.id !== selectedDrawing.id && d.lineNo != null).map((d) => d.lineNo!)}
           truppOnLine={truppForLine(selectedDrawing, effTrupps)?.name}
           truppOnLineOut={truppIsOut(truppForLine(selectedDrawing, effTrupps))}
-          onShowTrupp={() => { setSelectedDrawingId(null); setMode('atemschutz'); setPanel(null) }}
+          // the card is FOCUSED, as from the Plan's twin (Whiteboard · DrawEditor) – a bare mode
+          // switch left a long board unscrolled (ENT.2)
+          onShowTrupp={() => {
+            const t = truppForLine(selectedDrawing, effTrupps)
+            setSelectedDrawingId(null)
+            if (t) showTrupp(t.id); else { setMode('atemschutz'); setPanel(null) }
+          }}
           // «Art: Linie | Wand» – the Plan's row, same patch, same blocks (sweep 28.10.2026,
           // Lage ↔ Plan parity). The Wand TOOL and its snapping stay the Gebäude stack's.
           onWand={selectedDrawing.kind === 'line' ? (wand) => {
@@ -481,7 +559,9 @@ export function MapDetailPanels({
             const a = endpoint === 'start' ? selectedDrawing.startAttachment : selectedDrawing.endAttachment
             if (!a) return []
             const targetLine = drawings.find((x) => x.id === a.target.id)
-            const label = a.target.kind === 'object' ? entities.find((e) => e.id === a.target.id)?.label ?? a.target.id : targetLine ? lineLabel(targetLine) : appConfig.copy.drawingEditor.line
+            // an Ebene's point carries its own name («Hydrant 1234», lib/layerPoints)
+            const label = a.target.kind === 'layer' ? a.target.label
+              : a.target.kind === 'object' ? entities.find((e) => e.id === a.target.id)?.label ?? a.target.id : targetLine ? lineLabel(targetLine) : appConfig.copy.drawingEditor.line
             return [[endpoint, label]]
           }))}
           onRouting={tacticalLocked ? undefined : (endpoint, routing) => setGpsRouting(selectedDrawing, endpoint, routing)}
@@ -501,6 +581,12 @@ export function MapDetailPanels({
               onSite: onSiteKnown(a.gps),
             }]]
           }))}
+          // a FREE end drawn at a layer hydrant: «✓ Hydrant 2 m» in the «Enden» row (B2·49)
+          endHydrantM={selectedDrawing.kind !== 'line' ? undefined : Object.fromEntries((['start', 'end'] as const).flatMap((endpoint) => {
+            if (endpoint === 'start' ? selectedDrawing.startAttachment : selectedDrawing.endAttachment) return []
+            const m = hydrantAt(hydrants, endpoint === 'start' ? selectedDrawing.coords[0] : selectedDrawing.coords[selectedDrawing.coords.length - 1])
+            return m == null ? [] : [[endpoint, m]]
+          }))}
           onRevertGps={tacticalLocked ? undefined : (endpoint) => revertAll([gpsEndOf(selectedDrawing, endpoint)])}
           onDetachHere={tacticalLocked ? undefined : (endpoint) => releaseHere(selectedDrawing, endpoint)}
           onDetach={tacticalLocked ? undefined : (endpoint) => {
@@ -514,23 +600,27 @@ export function MapDetailPanels({
               else releaseHere(selectedDrawing, endpoint)
               return
             }
-            const fallback: LngLat = a.target.kind === 'object'
-              ? entities.find((e) => e.id === a.target.id)?.coord ?? (endpoint === 'start' ? selectedDrawing.coords[0] : selectedDrawing.coords[selectedDrawing.coords.length - 1])
-              : (() => { const target = drawings.find((d) => d.id === a.target.id); return target ? (a.target.endpoint === 'start' ? target.coords[0] : target.coords[target.coords.length - 1]) : (endpoint === 'start' ? selectedDrawing.coords[0] : selectedDrawing.coords[selectedDrawing.coords.length - 1]) })()
+            const fallback = releasePoint(a, endpoint === 'start' ? selectedDrawing.coords[0] : selectedDrawing.coords[selectedDrawing.coords.length - 1],
+              (id) => entities.find((e) => e.id === id)?.coord,
+              (id, ep) => { const target = drawings.find((d) => d.id === id); return target && (ep === 'start' ? target.coords[0] : target.coords[target.coords.length - 1]) })
             setDrawingAttachment(selectedDrawing.id, endpoint, undefined, fallback)
           }}
           onFocusAttachment={(endpoint) => {
             const a = endpoint === 'start' ? selectedDrawing.startAttachment : selectedDrawing.endAttachment
             if (!a) return
-            if (a.target.kind === 'object') focusEntity(a.target.id); else focusDrawing(a.target.id)
+            if (a.target.kind === 'object') focusEntity(a.target.id)
+            else if (a.target.kind === 'layer') flyToMapVisible(a.target.at, 18.4)
+            else focusDrawing(a.target.id)
           }}
           attachmentHidden={Object.fromEntries((['start', 'end'] as const).map((endpoint) => {
             const a = endpoint === 'start' ? selectedDrawing.startAttachment : selectedDrawing.endAttachment
+            if (a?.target.kind === 'layer') return [endpoint, !isVisible(a.target.layer)]
             const target = a?.target.kind === 'object' ? entities.find((e) => e.id === a.target.id) : null
             return [endpoint, !!target && !isVisible(target.layer)]
           }))}
           onRevealAttachment={(endpoint) => {
             const a = endpoint === 'start' ? selectedDrawing.startAttachment : selectedDrawing.endAttachment
+            if (a?.target.kind === 'layer') { if (!isVisible(a.target.layer)) toggleLayer(a.target.layer); return }
             const target = a?.target.kind === 'object' ? entities.find((e) => e.id === a.target.id) : null
             if (target && !isVisible(target.layer)) toggleLayer(target.layer)
           }}

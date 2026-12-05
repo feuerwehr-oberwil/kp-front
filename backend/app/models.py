@@ -247,13 +247,15 @@ class Incident(Base):
 
     @property
     def alarm_update(self) -> dict | None:
-        """The served half of `alarm_update_json` (schemas · IncidentMeta): only a PENDING
-        update with something left to decide – taken, hidden or empty is nothing to show."""
+        """The served half of `alarm_update_json` (schemas · IncidentMeta): a PENDING update with
+        something left to decide, or a HIDDEN one (every device folds it to a strip with «Zeigen»,
+        app/alarm_update · show) – taken, same or empty is nothing to show."""
         rec = self.alarm_update_json
-        if not isinstance(rec, dict) or rec.get("state") != "pending" or not rec.get("fields"):
+        if not isinstance(rec, dict) or rec.get("state") not in ("pending", "hidden") or not rec.get("fields"):
             return None
         alarm = rec["alarm"]
         return {
+            "state": rec["state"],
             "at": rec["at"],
             "title": alarm.get("title"),
             "lat": alarm.get("lat"),
@@ -789,7 +791,9 @@ class IncidentArchiveReport(Base):
     """The newest Rapport-PDF KP Front composed for an Einsatz – the copy the Einsatz-Ablage
     files (docs/incident-archive.md). Kept only while the Ablage is switched on; one row per
     Einsatz, replaced when a PDF of different content is composed. ``content_sha`` hashes the
-    payload without its print time, so printing the same Rapport twice is one version."""
+    payload without its print time, so printing the same Rapport twice is one version. An
+    explicitly recovered legacy print job instead hashes its source bytes in a separate domain
+    (admin_incident_archive); its storage prefix records the source job id."""
 
     __tablename__ = "incident_archive_reports"
 
@@ -1356,6 +1360,8 @@ class ConnectorState(Base):
 
     * ``roster_snapshot`` — the roster-snapshot poll (app/roster_snapshot_sync.py), written by
       the scheduled tick and by «Jetzt abrufen».
+    * ``webhook:<hash>`` — one row per outbound alarm webhook receiver (app/webhooks.py), named
+      by a hash of its URL so the token is not stored, written once its delivery has ended.
 
     ``detail`` carries the connector-specific numbers the UI shows beside the timestamps (the
     personnel sync's added/updated/deactivated, and the stale members a 'safe' level leaves
@@ -1368,6 +1374,7 @@ class ConnectorState(Base):
     __tablename__ = "connector_states"
 
     #: 'divera_alarms' | 'traccar' | 'divera_personnel' | 'roster_snapshot' (app/connector_state.py)
+    #: | 'webhook:<sha256(url)[:24]>' (app/webhooks.py · receiver_state_name)
     name: Mapped[str] = mapped_column(String(32), primary_key=True)
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: NEVER touched by a failed run, and never by a run that fetched nothing.

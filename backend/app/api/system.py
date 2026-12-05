@@ -5,7 +5,9 @@ DB liveness probe, row counts, media-storage + disk usage, and the env-derived
 integration flags (handy on the same screen).
 
 Resilience is the contract: this endpoint must NEVER 500. Each sub-section is computed
-defensively — a failing probe yields a null/error section while the rest still render.
+defensively — a failing probe yields a null/error section while the rest still render. Every
+guarded read runs in its own SAVEPOINT (`_guarded`): on Postgres a failed statement aborts the
+whole transaction, so a bare try/except would leave every later section reading a dead session.
 There is no new schema class; the response is a plain dict (docs/CONFIGURATION.md is the
 source of truth for the config document, not this status payload).
 """
@@ -14,7 +16,9 @@ import logging
 import os
 import shutil
 import uuid
+from collections.abc import Awaitable, Callable
 
+import anyio
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,23 +54,33 @@ def _version() -> dict:
     }
 
 
+async def _guarded[T](db: AsyncSession, what: str, read: Callable[[], Awaitable[T]]) -> T | None:
+    """Run one guarded read inside a SAVEPOINT; None (logged as `what`) when it fails.
+
+    The savepoint is what makes the guard real on Postgres: rolling it back undoes only the
+    failed statement, so the request's transaction stays usable for the sections after it.
+    """
+    try:
+        async with db.begin_nested():
+            return await read()
+    except Exception:
+        logger.warning("system: %s failed", what, exc_info=True)
+        return None
+
+
 async def _database_ok(db: AsyncSession) -> dict:
     """Trivial liveness probe; any failure → ok:false (never raises)."""
-    try:
-        await db.execute(text("SELECT 1"))
-        return {"ok": True}
-    except Exception:  # noqa: BLE001
-        logger.warning("system: SELECT 1 probe failed", exc_info=True)
-        return {"ok": False}
+    ok = await _guarded(db, "SELECT 1 probe", lambda: db.execute(text("SELECT 1")))
+    return {"ok": ok is not None}
 
 
 async def _count(db: AsyncSession, stmt) -> int | None:
     """Run a COUNT, returning None on failure so one bad query can't sink the section."""
-    try:
+
+    async def read() -> int:
         return int((await db.execute(stmt)).scalar_one())
-    except Exception:  # noqa: BLE001
-        logger.warning("system: count query failed", exc_info=True)
-        return None
+
+    return await _guarded(db, "count query", read)
 
 
 async def _counts(db: AsyncSession) -> dict:
@@ -88,7 +102,8 @@ async def _counts(db: AsyncSession) -> dict:
 def _storage() -> dict:
     """Walk the media dir summing file sizes + count, plus disk total/free.
 
-    Never reads file contents. A missing dir reports zeros for used/count but still
+    Blocking (the walk covers the tile cache too): call it on a worker thread, never on the
+    event loop. Never reads file contents. A missing dir reports zeros for used/count but still
     tries disk_usage on the nearest existing parent so the disk bar stays meaningful.
     """
     media_dir = os.path.abspath(settings.media_storage_dir)
@@ -153,14 +168,74 @@ def _polling_connector(cid: str, *, configured: bool, health: dict) -> dict:
     return {"id": cid, "direction": "in", "configured": configured, "state": state, "detail": None} | health
 
 
+async def _webhook_receivers(db: AsyncSession) -> list[dict]:
+    """One row per outbound webhook receiver (`alarms.webhooks`), in config order, with the last
+    delivery result app/webhooks.py recorded for it. No webhooks configured → no rows.
+
+    ⚠️ `detail` is the receiver's HOST, never the URL: a webhook URL may carry its token. `state`
+    follows the last ENDED delivery only — a process that died mid-retry left the previous result,
+    and `lastAttempt` says how old it is.
+
+    An address `urlsplit` refuses is never delivered to (`webhooks._notify` skips it), so it gets
+    its own `outbound_webhook_unreadable` row: failed, named by its 1-based `position` in the
+    list, and independent of any stored result.
+    """
+    from urllib.parse import urlsplit
+
+    from .. import connector_state
+    from ..alarms import get_alarms_config
+    from ..webhooks import receiver_host, receiver_state_name
+
+    # The `webhooks._notify` filter: http(s) only; None for an address `urlsplit` refuses.
+    entries: list[tuple[int, str | None]] = []
+    for position, address in enumerate((await get_alarms_config(db)).webhooks, start=1):
+        try:
+            if urlsplit(address).scheme in ("http", "https"):
+                entries.append((position, address))
+        except ValueError:
+            entries.append((position, None))
+    if not entries:
+        return []
+    health = await connector_state.states(db, tuple(receiver_state_name(u) for _, u in entries if u is not None))
+    rows: list[dict] = []
+    for position, url in entries:
+        if url is None:
+            rows.append(
+                {
+                    "id": "outbound_webhook_unreadable",
+                    "direction": "out",
+                    "configured": True,
+                    "state": "offline",
+                    "detail": None,
+                    "position": position,
+                    **_NO_HEALTH,
+                }
+            )
+            continue
+        last = health[receiver_state_name(url)]
+        state = "offline" if last["lastError"] else ("online" if last["lastSuccess"] else None)
+        rows.append(
+            {
+                "id": "outbound_webhook",
+                "direction": "out",
+                "configured": True,
+                "state": state,
+                "detail": receiver_host(url),
+            }
+            | last
+        )
+    return rows
+
+
 async def _connectors(db: AsyncSession) -> list[dict]:
     """Every consumer/producer this deployment talks to, read-only — one row each for the
     admin System card. Direction is from the backend's point of view: 'in' = something
     sends/fetches data into us (webhooks, QR capture, stats pull, print agent, the Divera and
     Traccar polls), 'out' = we push/call an external service (web push, STT).
 
-    The three POLLING connectors carry health as well as configuration: when they last tried,
-    when they last actually worked, and why they did not. That pair is the point — «Divera ist
+    The POLLING connectors carry health as well as configuration: when they last tried,
+    when they last actually worked, and why they did not — and so does each outbound webhook
+    receiver (`_webhook_receivers`), from its last delivery. That pair is the point — «Divera ist
     konfiguriert» is the same sentence on a station whose key was rotated two years ago, and
     the silent death is the failure this card exists for. The provider registry above still
     answers the other question (which provider serves which domain) and is not repeated here.
@@ -172,6 +247,7 @@ async def _connectors(db: AsyncSession) -> list[dict]:
     from .print_relay import relay_status
 
     await load_credentials(db)
+    # The row for its two secret COLUMNS, not the config document — `read_config` has neither.
     row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
     health = await connector_state.states(db)
 
@@ -238,6 +314,7 @@ async def _connectors(db: AsyncSession) -> list[dict]:
             "detail": None,
             **_NO_HEALTH,
         },
+        *await _webhook_receivers(db),
         {
             "id": "push",
             "direction": "out",
@@ -297,36 +374,31 @@ async def _setup(db: AsyncSession, counts: dict | None) -> dict:
     (they are mutually exclusive, and LV95 is the Swiss default this product is built for), and
     ``geocoder`` is done on EITHER field (the locality alone already keeps the search at home).
     """
-    from ..models import DeploymentConfig
+    from ..deployment_config import read_config
     from ..sharepoint_sync import sharepoint_status
 
-    row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
-    cfg = (row.config_json if row else None) or {}
-    identity = cfg.get("identity") or {}
-    map_cfg = cfg.get("map") or {}
-    view = map_cfg.get("defaultView") or {}
-    geocoder = map_cfg.get("geocoder") or {}
+    cfg = await read_config(db)
+    identity = cfg.identity
+    view = cfg.map.defaultView
+    geocoder = cfg.map.geocoder
     users = (counts or {}).get("users") or 0
     personnel_active = (counts or {}).get("personnel_active") or 0
-    try:
-        sharepoint_configured = bool((await sharepoint_status(db)).get("configured"))
-    except Exception:  # noqa: BLE001 — one unreadable connector must not sink the whole card
-        logger.warning("system: SharePoint setup row failed", exc_info=True)
-        sharepoint_configured = False
+    # One unreadable connector must not sink the whole card.
+    sharepoint = await _guarded(db, "SharePoint setup row", lambda: sharepoint_status(db))
+    sharepoint_configured = bool((sharepoint or {}).get("configured"))
 
     done = {
-        "name": bool((identity.get("appName") or "").strip()),
-        "map": _pair(view.get("center")) or _pair(view.get("centerLv95")),
-        "logo": bool((identity.get("assets") or {}).get("logo")),
+        "name": bool((identity.appName or "").strip()),
+        "map": _pair(view.center) or _pair(view.centerLv95),
+        "logo": bool(identity.assets.logo),
         "users": users > 1,
         "personnel": personnel_active > 0,
-        "fleet": len((cfg.get("fleet") or {}).get("vehicles") or []) > 0,
-        "geocoder": bool((geocoder.get("defaultLocality") or "").strip())
-        or bool((geocoder.get("bboxLv95") or "").strip()),
+        "fleet": len(cfg.fleet.vehicles) > 0,
+        "geocoder": bool((geocoder.defaultLocality or "").strip()) or bool((geocoder.bboxLv95 or "").strip()),
         "sharepoint": sharepoint_configured,
         "monitoring": bool(credential("healthcheck_ping_url").strip()),
     }
-    acknowledged = [k for k in ((cfg.get("setup") or {}).get("acknowledged") or []) if isinstance(k, str)]
+    acknowledged = list(cfg.setup.acknowledged)
     return {
         "rows": [{"id": key, "done": done[key]} for key in SETUP_ROWS],
         "acknowledged": acknowledged,
@@ -358,42 +430,27 @@ async def get_system(
     """
     try:
         version = _version()
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.warning("system: version section failed", exc_info=True)
         version = None
 
     database = await _database_ok(db)
+    counts = await _guarded(db, "counts section", lambda: _counts(db))
 
     try:
-        counts = await _counts(db)
-    except Exception:  # noqa: BLE001
-        logger.warning("system: counts section failed", exc_info=True)
-        counts = None
-
-    try:
-        storage = _storage()
-    except Exception:  # noqa: BLE001
+        storage = await anyio.to_thread.run_sync(_storage)
+    except Exception:
         logger.warning("system: storage section failed", exc_info=True)
         storage = None
 
-    try:
+    async def read_integrations() -> dict:
         await load_credentials(db)
-        integrations = provider_integrations().model_dump()
-    except Exception:  # noqa: BLE001
-        logger.warning("system: integrations section failed", exc_info=True)
-        integrations = None
+        return provider_integrations().model_dump()
 
-    try:
-        connectors = await _connectors(db)
-    except Exception:  # noqa: BLE001
-        logger.warning("system: connectors section failed", exc_info=True)
-        connectors = None
-
-    try:
-        setup = await _setup(db, counts)
-    except Exception:  # noqa: BLE001
-        logger.warning("system: setup section failed", exc_info=True)
-        setup = None
+    integrations = await _guarded(db, "integrations section", read_integrations)
+    connectors = await _guarded(db, "connectors section", lambda: _connectors(db))
+    setup = await _guarded(db, "setup section", lambda: _setup(db, counts))
+    login_locks = await _guarded(db, "login-lock section", lambda: _login_locks(db))
 
     return {
         "version": version,
@@ -413,6 +470,7 @@ async def get_system(
         # admin UI can now SET it (Anbindungen · Monitor). See scheduler · _heartbeat.
         "monitoring": {"heartbeatConfigured": bool(credential("healthcheck_ping_url").strip())},
         # Accounts whose PIN somebody is guessing at: new devices are refused for them right now
-        # (auth/pin_limiter · NewDeviceBudget). Empty on every ordinary day.
-        "loginLocks": await _login_locks(db),
+        # (auth/pin_limiter · NewDeviceBudget). Empty on every ordinary day; null when the read
+        # failed, so a failure never reads as «nobody is locked».
+        "loginLocks": login_locks,
     }

@@ -28,13 +28,10 @@ export const captureCopy = {
     // Schnellfilter neben der Suche: alle, die schon abgehakt sind – gekommen wie gegangen
     filterRecorded: 'Erfasste {n}',
     back: 'Zurück',
-    alarmedAt: 'Alarm {t}',
+    alarmedAt: 'Zeit Alarmierung {t}',
     saveFailed: 'Letzte Änderung nicht gespeichert – erneut versuchen',
     saveFailedOffline: 'Server nicht erreichbar – die letzte Änderung wurde nicht gespeichert.',
     retry: 'Erneut versuchen',
-    savedOk: 'Gespeichert',
-    undo: 'Rückgängig',
-    mittelSet: '{label}: neu {n} {unit}',
     mittelRemoved: '{label} entfernt',
     mittelExtra: 'Weitere erfasste Positionen',
     gerettete: 'Gerettete',
@@ -122,5 +119,39 @@ export const captureCopy = {
     // split, a three-week-old Einsatz sits directly below tonight's.
     groupCurrent: 'Aktuell',
     groupBacklog: 'Noch offen',
+    beilageRemoved: 'Beilage entfernt',
+    // one structured Rapportangaben statement, in the tablet's words (lib/report ·
+    // changedReportMetaLines), marked like every other poster row
+    logMetaStatement: '{statement} (QR)',
+  },
+  // admin/capturePdf · downloadSheetPdf: the Erfassungsblatt (field Einstellungen and /admin)
+  capturePdf: {
+    sheetHead: 'Erfassungsblatt Einsatz',
+    sheetIncident: 'Einsatz',
+    sheetAdresse: 'Adresse / Objekt',
+    sheetEigentuemer: 'Eigentümer / Verursacher',
+    sheetGerettete: 'Gerettet',
+    sheetZeiten: 'Alarmierungs- / Ausrückzeiten',
+    sheetPartner: 'Partnerorganisationen',
+    sheetPartnerOther: 'Weitere',
+    sheetRueckmeldung: 'Rückmeldung ELZ',
+    sheetZeit: 'Zeit',
+    sheetDate: 'Datum',
+    sheetAlarm: 'Alarmiert',
+    sheetEnde: 'Einsatzende',
+    sheetKontakt: 'Kontaktperson',
+    sheetKontaktTelefon: 'Telefon',
+    // ⚠️ The section names are the Einsatzrapport's (backend · app/report · L) – the sheet is
+    // its paper twin, and whoever transfers a filled-in sheet into the app reads both side by
+    // side. Instructions like «(abhaken, ggf. von–bis)» only existed here and turned the same
+    // rubric into two differently named ones.
+    sheetSignatures: 'Unterschriften',
+    sheetOrtDatum: 'Ort, Datum',
+    sheetName: 'Name',
+    sheetEl: 'Einsatzleiter',
+    sheetKdt: 'Kommandant',
+    sheetPersonen: 'Personal / Anwesenheit',
+    sheetMaterial: 'Material',
+    sheetNotizen: 'Kurzbericht / durchgeführte Arbeiten',
   },
 } as const

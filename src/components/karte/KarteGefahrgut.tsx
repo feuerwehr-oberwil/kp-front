@@ -9,6 +9,7 @@
 // The field is one iOS must not take for a contact form (lib/typingField) and is focused without
 // letting Safari move the page (lib/iosKeyboard · noPanTouchEnd).
 
+import { leaveOnEnter } from '../../lib/fieldKeys'
 import { useLayoutEffect, useRef } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { Icon } from '../../lib/icons'
@@ -23,13 +24,15 @@ import type { LngLat } from '../../types'
 import { KarteKeySheet } from './KarteKeySheet'
 import s from './Karte.module.css'
 
-export function KarteGefahrgut({ un, onUn, mode, onMode, center, onClose, phone = false, focusOnOpen = false }: {
+export function KarteGefahrgut({ un, onUn, mode, onMode, center, at, onClose, phone = false, focusOnOpen = false }: {
   un: string
   onUn: (v: string) => void
   mode: ErgRingMode
   onMode: (m: ErgRingMode) => void
   /** where the rings stand — null until the map is tapped (or a place is selected) */
   center: LngLat | null
+  /** the moment the rings are drawn for – the panel's «Tag/Nacht» reads the same one */
+  at: Date
   onClose: () => void
   /** the phone's slide-up instead of the tablet's card */
   phone?: boolean
@@ -51,7 +54,7 @@ export function KarteGefahrgut({ un, onUn, mode, onMode, center, onClose, phone 
           can be moved */}
       {un && mode !== 'off' && !!lookupErg(un)?.tih?.length && <div className={s.toolHint}><Icon id="pin" /><span>{center ? C.ergCenter : C.ergCenterFirst}</span></div>}
       {un && (
-        <UnHazardSection un={un} ringMode={mode} onRingMode={onMode} ergCoord={center ?? undefined} nameHero />
+        <UnHazardSection un={un} ringMode={mode} onRingMode={onMode} ergCoord={center ?? undefined} ergAt={at} nameHero />
       )}
     </>
   )
@@ -87,6 +90,8 @@ export function KarteGefahrgut({ un, onUn, mode, onMode, center, onClose, phone 
           {...typingFieldProps('number', 'karte-un')}
           id="karte-un" className={cx('ip-input', s.unField)} maxLength={4}
           placeholder={C.ergPlaceholder} value={un} onChange={(e) => digits(e.target.value)}
+          // the readout follows every digit, so Return only puts the keys down (lib/fieldKeys)
+          enterKeyHint="done" onKeyDown={leaveOnEnter}
         />
       </div>
       <div className="lc-body">{body}</div>

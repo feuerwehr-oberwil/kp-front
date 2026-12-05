@@ -1,13 +1,14 @@
 import { Icon } from '../lib/icons'
 import { cx } from '../lib/cx'
 import { appConfig } from '../config/appConfig'
-import { decodeKemler, lookupUN, substanceName, type UnHazardEntry } from '../lib/unHazard'
+import { decodeKemler, lookupUN, substanceName, unHazardVersion, type UnHazardEntry } from '../lib/unHazard'
 import { getLocaleId } from '../config/copy'
 import { ergVersionLabel, lookupErg, type ErgEntry } from '../lib/erg'
 import { useHazardData } from '../lib/useHazardData'
 import { ergDayNote, parseErgDistance, type ErgRingMode } from '../lib/ergRings'
 import { Segmented } from './Segmented'
 import { DoneChip } from './DoneChip'
+import { Button } from './Button'
 import { isErgAdopted } from '../lib/ergAdopt'
 
 /**
@@ -29,7 +30,7 @@ import { isErgAdopted } from '../lib/ergAdopt'
  * only a number (Gefahrnummer 33, ERG-Leitfaden 128) stays bare. The ERG distances keep their
  * key/value rows: each carries «Absperrkreis übernehmen», which a tile has no room for.
  */
-export function UnHazardSection({ un, ringMode, onRingMode, ergCoord, onAdoptRadius, adoptedRadii = [], nameHero = false }: {
+export function UnHazardSection({ un, ringMode, onRingMode, ergCoord, ergAt, onAdoptRadius, adoptedRadii = [], nameHero = false }: {
   un: string
   /** the substance's name as the card's hero line (lib/unHazard · substanceName) */
   nameHero?: boolean
@@ -38,6 +39,9 @@ export function UnHazardSection({ un, ringMode, onRingMode, ergCoord, onAdoptRad
   onRingMode?: (mode: ErgRingMode) => void
   /** where the rings stand, for the day/night note (lib/ergRings · ergDayNote) */
   ergCoord?: [number, number]
+  /** the moment the rings were drawn for, so the note and the ring cannot disagree (hunt
+   *  24.11.2026, karte F3) — absent ⇒ now */
+  ergAt?: Date
   /** «Absperrkreis übernehmen» beside each distance — absent ⇒ no button */
   onAdoptRadius?: (metres: number) => void
   /** the radii already standing as an Absperrkreis around this placard (lib/ergAdopt): their row
@@ -47,7 +51,7 @@ export function UnHazardSection({ un, ringMode, onRingMode, ergCoord, onAdoptRad
   // read per-render (not module-load) so the resolved locale is applied — see config/copy
   const C = appConfig.copy.contextPanel
   // repaint when the fetched hazard datasets land (lib/useHazardData)
-  useHazardData()
+  useHazardData({ un: true, erg: true })
   // live ADR hazard readout — derived from the current UN-Nr row, so it updates as you
   // type. Only present when this symbol carries a UN-Nr field with a value.
   const unValue = un.trim()
@@ -113,7 +117,8 @@ export function UnHazardSection({ un, ringMode, onRingMode, ergCoord, onAdoptRad
       {kemler?.reactsWithWater && (
         <p className="un-haz-water"><Icon id="warn" /> {C.unWater}</p>
       )}
-      {!unHit && <p className="un-haz-none">{C.unNoMatch}</p>}
+      {/* «not in the table» only once the table is here: while it loads, a valid number is no miss */}
+      {!unHit && unHazardVersion() > 0 && <p className="un-haz-none">{C.unNoMatch}</p>}
       {hazTiles.length > 0 && (
         <div className="un-haz-tiles">
           {hazTiles.map((t) => (
@@ -134,12 +139,13 @@ export function UnHazardSection({ un, ringMode, onRingMode, ergCoord, onAdoptRad
         <div className="un-erg">
           {erg.p && <p className="un-haz-water"><Icon id="warn" /> {C.ergPolymerization}</p>}
           {(erg.tih ?? []).map((row, i) => {
-            // «Absperrkreis übernehmen» beside each distance (Feldtest 07.09.): the value
+            // «Absperrkreis übernehmen» under each distance (Feldtest 07.09.): the value
             // becomes a real Absperrkreis around the symbol, one tap, no re-typing of
-            // «0.2 km». ⚠️ Its OWN 44px button with the Absperrkreis tool's ⊙ (23.09.2026),
-            // not a 12px underlined «Übernehmen» squeezed after the value — and not the
-            // whole row either: touching the number to read it would then drop a circle on
-            // the map. Icon-only, so the row keeps its width; the name is the hold-tooltip.
+            // «0.2 km». ⚠️ Its OWN button with the Absperrkreis tool's ⊙ (23.09.2026), not
+            // a 12px underlined «Übernehmen» squeezed after the value — and not the whole row
+            // either: touching the number to read it would then drop a circle on the map.
+            // THE button, glyph + verb, at the value's edge (owner, button sweep SHEETS.6,
+            // 17.11.2026 – it was an icon-only square whose word was only a hold-tooltip).
             const distRow = (label: string, value?: string) => {
               if (!value) return null
               const metres = parseErgDistance(value)
@@ -148,14 +154,9 @@ export function UnHazardSection({ un, ringMode, onRingMode, ergCoord, onAdoptRad
                   <span className="un-haz-k">{label}</span>
                   <span className="un-haz-v num">{value}</span>
                   {onAdoptRadius && metres != null && (isErgAdopted(adoptedRadii, metres)
-                    // «30 m ✓ gesetzt»: the short word beside the value (the row has the 44px button's room), the
-                    // full words as its name
-                    ? <DoneChip className="un-erg-done" title={C.ergAdopted}>{C.ergAdoptedShort}</DoneChip>
-                    : <button
-                      type="button" className="un-erg-adopt"
-                      aria-label={C.ergAdopt} title={C.ergAdopt}
-                      onClick={() => onAdoptRadius(metres)}
-                    ><Icon id="circle" /></button>
+                    // done, the same spot says so: «✓ Absperrkreis gesetzt»
+                    ? <DoneChip className="un-erg-done">{C.ergAdopted}</DoneChip>
+                    : <Button className="un-erg-adopt" icon={<Icon id="circle" />} onClick={() => onAdoptRadius(metres)}>{C.ergAdopt}</Button>
                   )}
                 </div>
               )
@@ -188,7 +189,7 @@ export function UnHazardSection({ un, ringMode, onRingMode, ergCoord, onAdoptRad
                   Sonnenuntergang 16:42» (B1, 08.10.2026 — it was a silent 07–19 h clock) */}
               <span className="un-haz-k">
                 {C.ergRingsLabel}
-                <span className="un-erg-day">{ergDayNote(new Date(), ergCoord)}</span>
+                <span className="un-erg-day">{ergDayNote(ergAt ?? new Date(), ergCoord)}</span>
               </span>
               {/* …and on a locked panel the answer alone, in the read-out recipe (RBAC audit
                   22.10.2026 — it was a live switch whose taps went nowhere) */}

@@ -111,6 +111,30 @@ async def test_create_read_and_revise(client, editor, on, obj):
     assert len((await client.get("/api/object-visits", params={"mine": 1})).json()) == 1
 
 
+async def test_a_visit_read_answers_every_key(client, editor, on, obj):
+    """The response models (app/object_visit_schemas.py) drop every key they do not name, without
+    an error: a list row keeps all its keys, and a visit passes its document's keys through."""
+    await login(client, editor)
+    vid = new_id("ov")
+    assert (await put(client, vid, visit_doc(vid, obj), None)).status_code == 200
+    visit = (await client.get(f"/api/object-visits/{vid}")).json()
+    assert sorted(visit) == sorted(
+        [
+            *visit_doc(vid, obj),
+            *("revision", "ready", "missing", "createdBy", "createdAt", "updatedAt", "updatedBy", "findings"),
+            *("url", "deliveries", "target_kind", "location", "completedAt", "lockedAt"),
+        ]
+    )
+    assert sorted(visit["location"]) == ["address", "label", "lat", "lng"]
+    row = (await client.get("/api/object-visits")).json()[0]
+    assert sorted(row) == sorted(
+        [
+            *("id", "objectId", "objectName", "target_kind", "location", "workRef", "lifecycle", "revision"),
+            *("ready", "visitedAt", "updatedAt", "by", "with", "findings", "checklist"),
+        ]
+    )
+
+
 async def test_same_op_id_twice_replays_the_first_answer(client, editor, on, obj):
     """The lost response: the device sends the same opId again and gets the STORED first answer —
     even after a newer revision exists — and no second revision is written."""
@@ -331,6 +355,82 @@ async def test_photo_refusals(client, editor, on, obj):
     assert files == []
 
 
+async def test_a_crafted_huge_png_is_refused_at_photo_upload(client, editor, on, obj):
+    """A 13000 × 13000 px PNG is 160 kB: the byte cap never sees it (app/image_safety)."""
+    from tests.image_fixtures import blank_png
+
+    await login(client, editor)
+    vid = new_id("ov")
+    await put(client, vid, visit_doc(vid, obj), None)
+    r = await upload(client, vid, new_id("ova"), blank_png(13000, 13000), ctype="image/png")
+    assert r.status_code == 413 and r.json()["code"] == "too_many_pixels"
+    files = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*") if p.is_file() and ".kp-backup" not in p.parts]
+    assert files == []
+
+
+async def test_a_photo_upload_cancelled_after_its_bytes_landed_leaves_no_file(
+    client, editor, on, obj, db_session, monkeypatch
+):
+    """The bytes are published at their key before any row or rollback hook owns them, and the
+    checks after that await: a request cancelled there (a shutdown) must take its file along."""
+    import asyncio
+    import threading
+
+    from app import image_safety
+
+    await login(client, editor)
+    vid = new_id("ov")
+    await put(client, vid, visit_doc(vid, obj), None)
+    checking, release = threading.Event(), threading.Event()
+
+    def stalled_check(_path: object) -> bool:
+        checking.set()
+        release.wait(5)
+        return True
+
+    monkeypatch.setattr(image_safety, "within_limits", stalled_check)
+    data = jpeg()
+
+    async def body():
+        yield data
+
+    upload_task = asyncio.ensure_future(
+        ov.store_attachment(
+            db_session,
+            vid,
+            new_id("ova"),
+            content_type="image/jpeg",
+            declared_sha256=sha(data),
+            chunks=body(),
+            actor=ov.Actor(id=editor.id, name=None),
+        )
+    )
+    try:
+        assert await asyncio.to_thread(checking.wait, 5), "the upload never reached its pixel check"
+        upload_task.cancel()
+    finally:
+        release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await upload_task
+    files = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*") if p.is_file() and ".kp-backup" not in p.parts]
+    assert files == []
+
+
+async def test_a_stored_photo_over_the_limit_gets_no_thumbnail_never_the_original(client, editor, on, obj):
+    """A photo stored before the limit: the thumbnail route answers like the Verlauf's (api/media),
+    and never sends the full picture to the phone."""
+    from tests.image_fixtures import blank_png
+
+    await login(client, editor)
+    vid, att = new_id("ov"), new_id("ova")
+    await put(client, vid, visit_doc(vid, obj), None)
+    assert (await upload(client, vid, att, jpeg())).status_code == 201
+    [stored] = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*.jpg") if ".kp-backup" not in p.parts]
+    stored.write_bytes(blank_png(13000, 13000))  # what an upload before the limit could leave
+    thumb = await client.get(f"/api/object-visits/{vid}/attachments/{att}", params={"thumb": 1})
+    assert thumb.status_code == 404
+
+
 async def test_photo_over_the_cap_is_refused(client, editor, on, obj, monkeypatch):
     from app import object_visits
 
@@ -527,6 +627,47 @@ async def test_organizer_key_gate(client, editor, on, db_session):
     await set_config(db_session, {"enabled": False})
     r = await client.get("/api/integrations/object-visits/catalogue", headers=bearer())
     assert r.status_code == 404 and r.json()["code"] == "object_visits_disabled"
+
+
+async def test_the_change_feed_answers_every_key(client, editor, on, obj, db_session):
+    """The response models (app/organizer_schemas.py) drop every key they do not name, without an
+    error: a feed item keeps all its keys, its delivery its own."""
+    await set_key(db_session)
+    await set_config(db_session, {"destinations": [DEST]})
+    await login(client, editor)
+    vid = new_id("ov")
+    assert (await put(client, vid, visit_doc(vid, obj), None)).status_code == 200
+    feed = (await client.get("/api/integrations/object-visits/changes", headers=bearer())).json()
+    assert sorted(feed) == ["items", "nextAfter"]
+    (item,) = feed["items"]
+    assert sorted(item) == sorted(
+        [
+            *("seq", "id", "objectId", "objectRefs", "objectName", "workRef", "revision", "lifecycle", "ready"),
+            *("visitedAt", "updatedAt", "by", "with", "findings", "proposals", "deliveries", "url"),
+            *("target_kind", "location"),
+        ]
+    )
+    assert sorted(item["by"]) == ["id", "name"]
+    assert sorted(item["location"]) == ["address", "label", "lat", "lng"]
+    assert [sorted(d) for d in item["deliveries"]] == [["at", "destination", "revision", "state"]]
+
+
+async def test_the_feed_passes_a_gone_objects_ref_snapshot_as_written(client, editor, on, db_session):
+    """Once its object is deleted, a feed item's ``objectRefs`` is the document's unchecked
+    snapshot: whatever it holds is sent as it is, and the feed still answers."""
+    await set_key(db_session)
+    gone = await make_object(db_session, name="Abgerissen", address="Weg 9")
+    await login(client, editor)
+    vid = new_id("ov")
+    doc = visit_doc(vid, gone)
+    doc["object"]["refs"] = ["legacy-id", {"source": "fwo", "id": "a", "note": "alt"}]
+    assert (await put(client, vid, doc, None)).status_code == 200
+    await db_session.delete(await db_session.get(ObjectSite, gone.id))
+    await db_session.commit()
+    assert (await put(client, vid, {**doc, "notes": "nachgetragen"}, 1)).status_code == 200
+    r = await client.get("/api/integrations/object-visits/changes", headers=bearer())
+    assert r.status_code == 200, r.text
+    assert r.json()["items"][0]["objectRefs"] == doc["object"]["refs"]
 
 
 async def test_organizer_object_upsert_resolution(client, on, db_session):
@@ -750,6 +891,58 @@ def test_report_text_says_nicht_geprüft_and_stamps():
         assert needle in text, needle
 
 
+def _photo_report(n: int, photo: bytes) -> bytes:
+    from app.object_visit_report import render_visit_pdf
+
+    ids = [f"ova{i:07d}" for i in range(n)]
+    doc = visit_doc(
+        "ov1234567-abcd",
+        ObjectSite(id=uuid.uuid4(), name="Objekt", address="Weg 1"),
+        photos=[{"id": i, "caption": "Bild"} for i in ids],
+    )
+    return render_visit_pdf(
+        doc, revision=1, stand=None, station="S", url="u", created_by="C", photos=dict.fromkeys(ids, photo)
+    )
+
+
+def test_a_visit_report_holds_one_decoded_photo_at_a_time():
+    """ReportLab decodes every placed photo to name it in the PDF and kept each raster until the
+    whole report was built (app/report/styles · _Picture): six photos held seven rasters."""
+    import tracemalloc
+
+    raster = 1400 * 1050 * 3  # a photo as the report prints it (_PHOTO_EDGE)
+    photo = jpeg(size=(1400, 1050))
+    _photo_report(1, photo)  # fonts and styles load once, outside the measurement
+    tracemalloc.start()
+    try:
+        _photo_report(6, photo)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 3 * raster, f"peak {peak / 2**20:.0f} MB for six photos of {raster / 2**20:.0f} MB each"
+
+
+def test_a_released_visit_photo_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the memory fix: the report is byte-for-byte the one ReportLab's own Image
+    flowable gives."""
+    import io
+
+    from reportlab import rl_config
+    from reportlab.platypus import Image as RLImage
+
+    from app import object_visit_report
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    photo = jpeg(size=(1200, 900))
+    ours = _photo_report(3, photo)
+    monkeypatch.setattr(
+        object_visit_report,
+        "_Picture",
+        lambda data, width, height: RLImage(io.BytesIO(data), width=width, height=height),
+    )
+    assert ours == _photo_report(3, photo)
+
+
 # --- the template validator ------------------------------------------------------------------
 
 
@@ -935,6 +1128,7 @@ async def test_the_sharepoint_pull_records_the_folder(db_session, monkeypatch):
     obj = await sharepoint_sync._object_for(db_session, folder_identity(folder), folder)
     assert obj.filing_folder == folder and obj.name == "Gemeindeverwaltung"
     obj.filing_folder = None
+    await db_session.flush()  # an object whose folder is empty in the database
     again = await sharepoint_sync._object_for(db_session, folder_identity(folder), folder)
     assert again.filing_folder == folder  # filled in where empty, nothing else touched
 
