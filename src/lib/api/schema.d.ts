@@ -10027,7 +10027,9 @@ export interface operations {
     create_incident_api_incidents_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-create-owner"?: string | null;
+            };
             path?: never;
             cookie?: {
                 access_token?: string | null;

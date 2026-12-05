@@ -233,7 +233,15 @@ async def _atemschutz_due(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.U
 
 
 @router.post("", response_model=IncidentFull, status_code=status.HTTP_201_CREATED)
-async def create_incident(body: IncidentCreate, user: CurrentEditor, db: AsyncSession = Depends(get_db)) -> Incident:
+async def create_incident(
+    body: IncidentCreate,
+    user: CurrentEditor,
+    db: AsyncSession = Depends(get_db),
+    x_create_owner: uuid.UUID | None = Header(default=None),
+) -> Incident:
+    # Other tabs share the session cookie. A queued create belongs to the original editor.
+    if x_create_owner is not None and x_create_owner != user.id:
+        raise HTTPException(status_code=403, detail="Eine andere Person ist angemeldet.")
     # The public demo is a single living incident everyone edits — block spawning new ones
     # server-side (the UI already hides the action). Editing the existing incident stays open.
     if await is_demo_deployment(db):

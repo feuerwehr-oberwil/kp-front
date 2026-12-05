@@ -52,7 +52,7 @@ export async function createOrKeep(body: IncidentCreate) {
   const withId = { ...body, id }
   const author = owner
   try {
-    if (navigator.onLine !== false || !author) return await apiPost<IncidentFull>('/api/incidents', withId)
+    if (navigator.onLine !== false || !author) return await apiPost<IncidentFull>('/api/incidents', withId, author ? { 'X-Create-Owner': author } : undefined)
   } catch (err) {
     if (!isUnverifiable(err) || !author) throw err
   }
@@ -81,7 +81,7 @@ async function publish(receipt: Receipt) {
   const author = owner
   if (!author || receipt.meta.created_by !== author) return
   try {
-    await apiPost<IncidentFull>('/api/incidents', receipt.body)
+    await apiPost<IncidentFull>('/api/incidents', receipt.body, { 'X-Create-Owner': author })
     if (author !== owner) return
     const id = receipt.meta.id
     if (await idbUpdate<Receipt[]>(key(author), rows => rows?.filter(r => r.meta.id !== id) ?? null)) {

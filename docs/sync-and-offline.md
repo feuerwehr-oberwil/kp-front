@@ -9,6 +9,11 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
 
 ## The model
 
+- An editor can open a manual Einsatz or Übung offline. The device saves the create request
+  and its UUID under that editor's account. On reconnect the server checks the editor and
+  the original request before acknowledging a retry. The existing workspace and journal
+  outboxes send their edits after this acknowledgement.
+
 - **A silent startup update stays one visual opening** (2026-10-26). Immediately before an
   automatic service-worker reload, `snailLaunch` saves its animation clock in a tab-local,
   one-shot `sessionStorage` stamp. `index.html` consumes it before paint (expires after 30 s),

@@ -1094,7 +1094,7 @@ What the surface shows offline:
   pool) answered less than 60 s ago, red «Keine Verbindung – Alarme kommen nicht an» once one
   fails (`lib/alarmPollHealth`); the lamp alone on a phone. A tap shows «Verbindung» and the
   «Alarm auf diesem Gerät» line above in a popover. Before the first answer it shows nothing.
-- **The bar's «Offline» chip** (a dot only on the phone) stands where the weather was and opens
+- **The bar's «Offline» chip** (a dot only on the phone) stays visible while the network link is down. The last weather reading for this map location shows its observation time. The chip opens
   **«Dieses Gerät»** scrolled to what the device holds (`KarteDeviceRows`, under the Alarm line;
   the «Keine Basiskarte» Meldung opens it the same way): Objektkatalog · Karte (this view) · Pläne (PDFs of the whole catalogue) ·
   Gebäuderegister · Gefahrgut · Adresssuche · Wetter/Fahrzeuge · Gerätespeicher (Pläne counts the

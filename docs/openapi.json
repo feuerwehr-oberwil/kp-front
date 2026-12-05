@@ -1690,6 +1690,23 @@
         "operationId": "create_incident_api_incidents_post",
         "parameters": [
           {
+            "name": "x-create-owner",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Create-Owner"
+            }
+          },
+          {
             "name": "access_token",
             "in": "cookie",
             "required": false,
