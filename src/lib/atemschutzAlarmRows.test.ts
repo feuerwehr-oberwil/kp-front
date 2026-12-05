@@ -16,8 +16,8 @@ describe('openAlarmLines', () => {
       row(alarmRowId('end', trupp, '', false)),
     ]
     expect(openAlarmLines(rows).get(trupp)).toEqual([
-      { turnus, notfall: false, id: `azal-${trupp}-${turnus}` },
-      { turnus, notfall: true, id: `azal-${trupp}-${turnus}-nf` },
+      { turnus, notfall: false, id: `azal-${trupp}-${turnus}`, at: undefined },
+      { turnus, notfall: true, id: `azal-${trupp}-${turnus}-nf`, at: undefined },
     ])
   })
 })

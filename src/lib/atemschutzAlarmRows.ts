@@ -2,7 +2,7 @@ import type { TimelineEvent } from '../types'
 
 // The Atemschutz-Alarm rows of the Verlauf, by id: the ONE grammar the writer mints
 // (truppActions/clock · logTruppAlarm) and the readers parse — the engine's recovery after a
-// reload (useAtemschutzAlarm · openLines) and the Verlauf's / Rapport's fold (verlauf · repeatRuns).
+// reload (useAtemschutzAlarm · recoverLines) and the Verlauf's / Rapport's fold (verlauf · repeatRuns).
 //
 //   open `azal-<trupp>-<turnus>`   end `azcl-<trupp>-<turnus>`   the Notfall line: the same + `-nf`
 //
@@ -18,13 +18,13 @@ export function alarmRowId(row: 'open' | 'end', trupp: string, turnus: string, n
   return `${row === 'open' ? 'azal' : 'azcl'}-${trupp}-${turnus}${notfall ? NF : ''}`
 }
 
-/** An alarm line the record opened and has not ended yet. */
-export interface OpenAlarmLine { turnus: string; notfall: boolean; id: string }
+/** An alarm line the record opened and has not ended yet; `at` is when its opening row was written. */
+export interface OpenAlarmLine { turnus: string; notfall: boolean; id: string; at?: string }
 
 /**
  * The alarm lines the record holds OPEN, per Trupp: an opening row without the end row of the
  * same turnus. What the engine recovers after a reload or a remount, when its own memory of the
- * lines it opened is gone (useAtemschutzAlarm · openLines).
+ * lines it opened is gone (useAtemschutzAlarm · recoverLines).
  */
 export function openAlarmLines(rows: readonly TimelineEvent[]): Map<string, OpenAlarmLine[]> {
   const ids = new Set(rows.map((r) => r.id))
@@ -37,7 +37,7 @@ export function openAlarmLines(rows: readonly TimelineEvent[]): Map<string, Open
     const notfall = rest.endsWith(NF)
     const turnus = notfall ? rest.slice(0, -NF.length) : rest
     if (ids.has(alarmRowId('end', trupp, turnus, notfall))) continue
-    open.set(trupp, [...(open.get(trupp) ?? []), { turnus, notfall, id: r.id }])
+    open.set(trupp, [...(open.get(trupp) ?? []), { turnus, notfall, id: r.id, at: r.at }])
   }
   return open
 }
