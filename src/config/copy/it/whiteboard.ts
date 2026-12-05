@@ -76,6 +76,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       undone: 'Scala annullata',
       promptBodyPhoto: 'Lunghezza reale della distanza rilevata, es. una porta (≈ 0,9 m):',
       promptWhyPhoto: 'Questa foto non ha ancora una scala – indicare prima una distanza nota',
+      needsCalibrationPhoto: 'Imposta la scala: tocca i due estremi di una distanza nota, es. la larghezza di una porta',
     },
     georef: {
       chipLinked: 'collegato',

@@ -76,6 +76,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       undone: 'Scale taken back',
       promptBodyPhoto: 'Real length of the captured distance, e.g. a door (≈ 0.9 m):',
       promptWhyPhoto: 'This photo has no scale yet – first enter a known distance',
+      needsCalibrationPhoto: 'Set scale: tap the two ends of a known distance, e.g. a door’s width',
     },
     georef: {
       chipLinked: 'linked',

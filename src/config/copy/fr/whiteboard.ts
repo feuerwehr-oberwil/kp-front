@@ -76,6 +76,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       undone: 'Échelle annulée',
       promptBodyPhoto: 'Longueur réelle de la distance relevée, p. ex. une porte (≈ 0,9 m) :',
       promptWhyPhoto: 'Cette photo n’a pas encore d’échelle – indiquer d’abord une distance connue',
+      needsCalibrationPhoto: 'Définir l’échelle : touchez les deux extrémités d’une distance connue, p. ex. la largeur d’une porte',
     },
     georef: {
       chipLinked: 'lié',
