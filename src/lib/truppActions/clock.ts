@@ -462,12 +462,14 @@ export function truppClockActions(deps: ClockDeps) {
    * one. Only `occurred_at` differs between observers, and the server keeps the first.
    *
    * `notfall`: the deadline passed UNDER a Notfall (useAtemschutzAlarm · prevClock) — the same line,
-   * as an alarm of its own under ids of its own (`…-nf`), so it never dedupes against the rows above.
+   * as an alarm of its own under ids and words of its own (`…-nf`, «Atemschutz-Alarm (Notfall)»), so it
+   * never dedupes against the rows above, nor folds into one of them in the Verlauf (repeatRuns).
    */
   const logTruppAlarm = (id: string, status: Trupp['status'], turnus = '', notfall = false) => {
     const tr = trupps.find((t) => t.id === id)
     const rowId = `azal-${id}-${turnus}${notfall ? '-nf' : ''}`
-    log('warn', fillTemplate(appConfig.copy.atemschutz.logAlarm, { name: tr ? truppLogName(tr) : '', status: appConfig.copy.atemschutz.status[status] ?? status }), 'team',
+    const az = appConfig.copy.atemschutz
+    log('warn', fillTemplate(notfall ? az.notfall.logAlarm : az.logAlarm, { name: tr ? truppLogName(tr) : '', status: az.status[status] ?? status }), 'team',
       undefined, undefined, { rowId, subjectId: id })
     emit('atemschutz.alarm', { id, status }, { observed: rowId })
   }
@@ -491,8 +493,10 @@ export function truppClockActions(deps: ClockDeps) {
     const last = tr?.readings?.filter((r) => r.kind !== 'crew' && !(notfall && (r.kind === 'notfall' || r.kind === 'notfallEnde'))).slice(-1)[0]?.kind
     // …and the Notfall line is credited to the FIRST report after its turnus, not the last one: a
     // Funkkontakt and a Druckmeldung synced in together, the Funkkontakt ended it
+    // (a legacy empty contact stamp: the clock counts from the entry)
+    const from = Date.parse(turnus || tr?.entryTime || '')
     const first = notfall
-      ? tr?.readings?.find((r) => (r.kind in az.alarmClearedBy || r.kind === 'alarm') && Date.parse(r.t) > Date.parse(turnus))?.kind
+      ? tr?.readings?.find((r) => (r.kind in az.alarmClearedBy || r.kind === 'alarm') && Date.parse(r.t) > from)?.kind
       : undefined
     // ⚠️ …unless the clock was RESTARTED by «Wieder öffnen» (D5, 25.09.2026): then nobody reached
     // the crew, and the last reading's «Funkkontakt» would put a radio call on paper that never
@@ -510,7 +514,7 @@ export function truppClockActions(deps: ClockDeps) {
     const by = notfall && cause === 'alarm' ? 'pressure' : cause
     const reason = restarted ? az.alarmClearedByReopen : (by && az.alarmClearedBy[by]) || az.alarmClearedOther
     const rowId = `azcl-${id}-${turnus}${notfall ? '-nf' : ''}`
-    log('radio', fillTemplate(az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',
+    log('radio', fillTemplate(notfall ? az.notfall.logAlarmCleared : az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',
       undefined, undefined, { rowId, subjectId: id })
     emit('atemschutz.alarm.cleared', { id }, { observed: rowId })
   }

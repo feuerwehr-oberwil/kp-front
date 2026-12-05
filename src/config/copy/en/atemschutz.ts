@@ -346,6 +346,8 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       noSafetySub: '{n} teams inside',
       noSafetyGo: 'To the teams',
       noSafetySubOne: '1 team inside',
+      logAlarm: 'SCBA alarm (emergency): team {name} – {status}',
+      logAlarmCleared: 'SCBA alarm (emergency) ended: team {name} – {reason}',
     },
     removeInsideTitle: 'Team {name} is inside – report it out first?',
     removeInsideMsg: 'Removing takes the team out of monitoring and out of every alarm. What is usually meant: the team is out.',

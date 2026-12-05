@@ -102,8 +102,9 @@ export function useAtemschutzAlarm({
    * try shared both and lost or moved main's lines on undo, replay and Austritt. Only reads
    * `alarmedFor` (same deadline already open → no second line). Same rules as main otherwise:
    * session memory, a crossing this session watched, owed while the writer is held. */
-  /** the contact clock's tier with the Notfall left out — main's own `sev` outside a Notfall */
-  const prevClock = useRef<Map<string, number>>(new Map())
+  /** the contact clock's tier with the Notfall left out — main's own `sev` outside a Notfall — and
+   *  when this session evaluated it (`at`, ms) */
+  const prevClock = useRef<Map<string, { sev: number; at: number }>>(new Map())
   /** the Notfall line this session WROTE: its turnus (the row id) and its clock start in ms
    *  (`lastContactTime || entryTime`, what the clock counts from — a legacy `''` contact included) */
   const nfOpen = useRef<Map<string, { turnus: string; since: number }>>(new Map())
@@ -183,7 +184,7 @@ export function useAtemschutzAlarm({
         owedFor.current.delete(t.id)
         settleNotfallLine(t, true)
         nfOwed.current.delete(t.id)
-        prevClock.current.set(t.id, 0)
+        prevClock.current.set(t.id, { sev: 0, at: now })
         prevSeverity.current.set(t.id, 0)
         prevReason.current.set(t.id, null)
         prevPressureAlert.current.delete(t.id)
@@ -246,11 +247,13 @@ export function useAtemschutzAlarm({
       const open = nfOpen.current.get(t.id)
       settleNotfallLine(t, clock.sev < 2 || (open !== undefined && since > open.since))
       if (clock.sev < 2) nfOwed.current.delete(t.id)
-      // …and it is the Notfall's only if the Notfall stood AT the deadline: a device that slept
-      // through a deadline passed before the Notfall leaves that line to the plain alarm
+      // …and it is the Notfall's only if the Notfall stood at the deadline, or at this session's
+      // last look at a clock still short of it (a shorter interval set under the Notfall): a device
+      // that slept through a deadline passed BEFORE the Notfall leaves that line to the plain alarm
       const deadline = since + (intervalMin * 60 + graceSec) * 1000
-      const clockCrossed = notfall && Date.parse(t.notfallAt ?? '') <= deadline
-        && prevClock.current.has(t.id) && clock.sev >= 2 && (prevClock.current.get(t.id) ?? 0) < 2
+      const prev = prevClock.current.get(t.id)
+      const clockCrossed = notfall && prev !== undefined && clock.sev >= 2 && prev.sev < 2
+        && Date.parse(t.notfallAt ?? '') <= Math.max(deadline, prev.at)
       if (!demo && (clockCrossed || (clock.sev >= 2 && nfOwed.current.get(t.id) === turnus)) && clock.reason === 'contact'
         && open?.turnus !== turnus && alarmedFor.current.get(t.id) !== turnus) {
         // open only what is WRITTEN: a session without a writer never ends a line nobody wrote
@@ -260,7 +263,7 @@ export function useAtemschutzAlarm({
           logAlarm(t.id, 'ueberfaellig', turnus, true)
         } else if (logHeld) nfOwed.current.set(t.id, turnus)
       }
-      prevClock.current.set(t.id, clock.sev)
+      prevClock.current.set(t.id, { sev: clock.sev, at: now })
       // opt-in early nudge: a soft one-shot pip the moment a Trupp crosses into the amber
       // «Kontakt fällig» lead (sev 0→1). Off by default; muted/demo suppress it like the alarm.
       if (cfg.contactDueChime && !muted && !demo && sev >= 1 && was < 1) chime()

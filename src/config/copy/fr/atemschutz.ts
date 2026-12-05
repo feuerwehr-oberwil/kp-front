@@ -334,6 +334,8 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
       noSafetySub: '{n} binômes à l’intérieur',
       noSafetyGo: 'Vers les binômes',
       noSafetySubOne: '1 binôme à l’intérieur',
+      logAlarm: 'Alarme ARI (urgence) : binôme {name} – {status}',
+      logAlarmCleared: 'Alarme ARI (urgence) terminée : binôme {name} – {reason}',
     },
     removeInsideTitle: 'Le binôme {name} est engagé – l’annoncer sorti d’abord ?',
     removeInsideMsg: 'Retirer enlève le binôme de la surveillance et de toute alarme. En général, on veut dire : le binôme est sorti.',
