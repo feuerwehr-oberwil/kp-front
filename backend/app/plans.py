@@ -686,13 +686,18 @@ def _module_of(dataset_id: str) -> str:
     return parts[2] if len(parts) == 3 else ""
 
 
-def plan_target(dataset_id: str) -> tuple[uuid.UUID, str] | None:
-    """(object id, module) when ``dataset_id`` is exactly the id `store_plan` writes for them – so a
-    write to it, even of a row that does not exist yet, belongs on the one plan write path."""
+def plan_identity(dataset_id: str) -> tuple[uuid.UUID, str] | None:
+    """Read an object plan's identity, including module labels already accepted by the upload and CLI."""
     object_id, module = _object_of(dataset_id), _module_of(dataset_id)
-    if object_id is None or not _MODULE_RE.match(module) or f"plan:{object_id}:{module}" != dataset_id:
+    if object_id is None or not module or f"plan:{object_id}:{module}" != dataset_id:
         return None
     return object_id, module
+
+
+def plan_target(dataset_id: str) -> tuple[uuid.UUID, str] | None:
+    """Recognize canonical ids with module slugs eligible for the reference route's plan write path."""
+    target = plan_identity(dataset_id)
+    return target if target and _MODULE_RE.match(target[1]) else None
 
 
 async def pull_one_plan(db: AsyncSession, dataset_id: str) -> dict[str, str]:

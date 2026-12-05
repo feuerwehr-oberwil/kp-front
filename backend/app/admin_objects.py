@@ -60,7 +60,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import storage
 from .admin_cli import add_push_args, admin_client, fail, require_push_target
 from .admin_manifest import template_hint
 from .building_facts import clean_measures
@@ -70,7 +69,7 @@ from .models import (
     ReferenceDataset,
 )
 from .object_visits import attach_refs
-from .plans import lock_object_plans, lock_plan_maintenance
+from .plans import lock_object_plans, lock_plan_maintenance, store_plan
 
 
 class PlanEntry(BaseModel):
@@ -498,34 +497,20 @@ async def _load(manifest_path: Path, objects: list[ObjectEntry]) -> WriteResult:
                 existing.remarks = clean_measures(o.remarks)
             if o.measuresSource is not None:
                 existing.measures_source = o.measuresSource.strip() or None
+            if o.refs or o.plans:
+                await db.flush()  # both writers need the object row in the database
             if o.refs:
-                await db.flush()
                 await attach_refs(db, oid, [(r.source, r.id) for r in o.refs])
 
             for p in o.plans:
-                ds_id = f"plan:{oid}:{p.module}"
-                src = _resolve(manifest_path, p)
-                data = src.read_bytes()
-                key = storage.new_key(f"plans/{oid}", f"-{p.module}.pdf")
-                storage.put_bytes(key, data)
-                ds = (
-                    await db.execute(select(ReferenceDataset).where(ReferenceDataset.id == ds_id))
-                ).scalar_one_or_none()
-                storage.replaced_in_transaction(db, new_key=key, old_key=ds.storage_key if ds is not None else None)
-                if ds is None:
-                    ds = ReferenceDataset(id=ds_id, object_id=oid, module=p.module, kind="pdf")
-                    db.add(ds)
-                else:
-                    ds.current_version += 1
-                ds.object_id = oid
-                ds.module = p.module
-                ds.kind = "pdf"
-                ds.title = p.title or ds.title or f"{o.name} – {p.module}"
-                ds.source_type = "uploaded"
-                ds.source_note = p.sourceNote if p.sourceNote is not None else ds.source_note
-                ds.storage_key = key
-                ds.content_type = "application/pdf"
-                ds.size_bytes = len(data)
+                await store_plan(
+                    db,
+                    existing,
+                    p.module,
+                    _resolve(manifest_path, p).read_bytes(),
+                    title=p.title,
+                    source_note=p.sourceNote,
+                )
                 res.plans_written += 1
             print(f"  {'+' if is_new else '~'} {o.name}  ({len(o.plans)} plan PDF(s))")
         await db.commit()

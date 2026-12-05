@@ -122,9 +122,8 @@ async def list_reference(_user: UserOrAdmin, db: AsyncSession = Depends(get_db))
 
 
 @router.get("/plans/manifest")
-async def plan_manifest(response: Response, _user: UserOrAdmin, db: AsyncSession = Depends(get_db)) -> PlanManifest:
+async def plan_manifest(_user: UserOrAdmin, db: AsyncSession = Depends(get_db)) -> PlanManifest:
     """List the current object-plan PDFs for offline download."""
-    response.headers["Cache-Control"] = "no-store"
     return await current_plan_manifest(db)
 
 
