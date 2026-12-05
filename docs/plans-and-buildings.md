@@ -263,7 +263,11 @@ Sketching a building on the floor stack during an Einsatz (27.10.2026, the owner
 ## Plan manifest – for the native app
 
 Signed-in clients fetch `GET /api/reference/plans/manifest` without caching. It lists one
-entry per object PDF with a current revision, sorted by filesystem-safe relative path. Use
-the supplied URL to download that exact version. Older revisions can still be downloaded
-with their pinned URLs. Legacy revisions can have a null SHA-256. A storage failure returns
-a server error, so clients must keep their previous inventory on a failed refresh.
+entry per current object PDF, sorted by filesystem-safe relative path. The URL downloads the
+current dataset file. Check its byte count and, when supplied, its SHA-256. A digest is available
+only when the current revision records one for the same storage key. Retry a failed check on
+the next sync. A replacement of equal size can pass the size check when the digest is null.
+
+If the database, a plan identity or a file cannot be read, the manifest returns 503. Keep the
+previous inventory on a failed refresh. A slash in a CLI module name (such as `West/OG`) can
+make its encoded download URL return 404. Keep the local file and retry on the next sync.

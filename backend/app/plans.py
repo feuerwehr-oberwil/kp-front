@@ -672,7 +672,7 @@ async def pull_plans(db: AsyncSession) -> dict[str, int | str]:
 
 def _object_of(dataset_id: str) -> uuid.UUID | None:
     """The local object id inside `plan:<object>:<module>`, or None if it isn't one."""
-    parts = dataset_id.split(":")
+    parts = dataset_id.split(":", 2)
     if len(parts) != 3 or parts[0] != "plan":
         return None
     try:
@@ -682,7 +682,7 @@ def _object_of(dataset_id: str) -> uuid.UUID | None:
 
 
 def _module_of(dataset_id: str) -> str:
-    parts = dataset_id.split(":")
+    parts = dataset_id.split(":", 2)
     return parts[2] if len(parts) == 3 else ""
 
 

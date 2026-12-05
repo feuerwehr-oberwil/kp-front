@@ -1,4 +1,4 @@
-"""Exercise the native inventory against real plan writes, pinned downloads and blob loss."""
+"""Exercise the native inventory against real plan writes, current downloads and blob loss."""
 
 import hashlib
 from datetime import datetime
@@ -26,7 +26,7 @@ def test_safe_path():
     assert plan_path(None, "Ort", "A", {"ort/a.pdf", "ort/a (2).pdf"}) == "Ort/A (3).pdf"
 
 
-async def test_inventory_across_replacement(client, db_session, viewer, monkeypatch, tmp_path):
+async def test_inventory_across_replacement(client, db_session, viewer, monkeypatch, tmp_path, caplog):
     assert (await client.get(URL)).status_code == 401
     monkeypatch.setattr(storage, "_ROOT", str(tmp_path))
     obj = ObjectSite(name="Werk", address="Weg 1")
@@ -36,7 +36,6 @@ async def test_inventory_across_replacement(client, db_session, viewer, monkeypa
     await store_plan(db_session, obj, "modul2", b"second", title="Plan")
     legacy = await db_session.get(PlanRevision, (first.id, 1))
     legacy.content_digest = None
-    db_session.add(ReferenceDataset(id="missing", module="modul3", object_id=obj.id, kind="pdf"))
     await db_session.commit()
 
     assert (await client.post("/api/auth/login", json={"user_id": str(viewer.id), "pin": "135790"})).is_success
@@ -59,18 +58,30 @@ async def test_inventory_across_replacement(client, db_session, viewer, monkeypa
     assert updated["sha256"] == hashlib.sha256(b"replacement").hexdigest()
     assert updated["size_bytes"] == len(b"replacement")
     assert (await client.get(updated["url"])).content == b"replacement"
-    assert (await client.get(original["url"])).content == b"first"
+    assert updated["url"] == original["url"]
 
     Path(storage.local_path(first.storage_key)).unlink()
     assert (await client.get(URL)).status_code == 503
+    assert first.id in caplog.text
 
 
-async def test_legacy_keys_and_missing_current_revision(client, admin_login, db_session, monkeypatch, tmp_path, caplog):
+async def test_colon_upload_and_legacy_identity(client, admin_login, db_session, monkeypatch, tmp_path):
     monkeypatch.setattr(storage, "_ROOT", str(tmp_path))
     obj = ObjectSite(name="Werk")
     db_session.add(obj)
     await db_session.flush()
-    ds = await store_plan(db_session, obj, "Übersicht 1", b"PDF")
+    await db_session.commit()
+    await admin_login(client)
+    pdf = b"%PDF-1.4 plan"
+    upload = await client.put(
+        f"/api/objects/{obj.id}/plans/Plan:West", files={"file": ("west.pdf", pdf, "application/pdf")}
+    )
+    assert upload.status_code == 200
+    (plan,) = (await client.get(URL)).json()["plans"]
+    assert plan["module"] == "Plan:West"
+    assert (await client.get(plan["url"])).content == pdf
+
+    ds = await db_session.get(ReferenceDataset, upload.json()["id"])
     ds.object_id = None
     ds.module = None
     db_session.add(ReferenceDataset(id="handbook", kind="pdf", storage_key="reference/book"))
@@ -78,13 +89,35 @@ async def test_legacy_keys_and_missing_current_revision(client, admin_login, db_
     db_session.add(PlanRevision(dataset_id="handbook", version=1, storage_key="reference/book"))
     await db_session.commit()
 
-    await admin_login(client)
     response = await client.get(URL)
     assert response.status_code == 200
     (plan,) = response.json()["plans"]
-    assert (plan["object_id"], plan["module"]) == (str(obj.id), "Übersicht 1")
+    assert (plan["object_id"], plan["module"]) == (str(obj.id), "Plan:West")
 
     ds.current_version += 1
     await db_session.commit()
+    (plan,) = (await client.get(URL)).json()["plans"]
+    assert (plan["version"], plan["sha256"], plan["size_bytes"]) == (2, None, len(pdf))
+    assert (await client.get(plan["url"])).content == pdf
+
+
+async def test_dataset_columns_take_precedence(client, admin_login, db_session, monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(storage, "_ROOT", str(tmp_path))
+    obj = ObjectSite(name="Werk")
+    db_session.add(obj)
+    await db_session.flush()
+    ds = ReferenceDataset(id="old-id", kind="pdf", object_id=obj.id, module="EG", storage_key="current")
+    db_session.add(ds)
+    await db_session.flush()
+    db_session.add(PlanRevision(dataset_id=ds.id, version=1, storage_key="old", content_digest="a" * 64))
+    (tmp_path / "current").write_bytes(b"current")
+    await db_session.commit()
+    await admin_login(client)
+    (plan,) = (await client.get(URL)).json()["plans"]
+    assert (plan["module"], plan["sha256"], plan["size_bytes"]) == ("EG", None, 7)
+    assert (await client.get(plan["url"])).content == b"current"
+
+    ds.module = None
+    await db_session.commit()
     assert (await client.get(URL)).status_code == 503
-    assert f"{ds.id} version 2" in caplog.text
+    assert ds.id in caplog.text

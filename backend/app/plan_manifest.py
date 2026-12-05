@@ -1,4 +1,4 @@
-"""Build the native app's offline PDF inventory from one snapshot of the current revisions."""
+"""Build the native app's offline PDF inventory from the current object-plan datasets."""
 
 import logging
 import os
@@ -11,7 +11,8 @@ from uuid import UUID
 import anyio
 from fastapi import HTTPException
 from pydantic import BaseModel
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import storage
@@ -69,49 +70,58 @@ def plan_path(address: str | None, name: str, title: str, used: set[str]) -> str
 
 
 async def current_plan_manifest(db: AsyncSession) -> PlanManifest:
-    """Load all current revisions together and verify their files before publishing the inventory."""
+    """Fail the entire inventory if any of its database reads fails."""
+    try:
+        return await _read_manifest(db)
+    except SQLAlchemyError as exc:
+        logger.exception("Cannot read plan inventory")
+        raise HTTPException(status_code=503, detail="Planspeicher nicht lesbar") from exc
+
+
+async def _read_manifest(db: AsyncSession) -> PlanManifest:
     rows = (
         await db.execute(
-            select(ReferenceDataset, PlanRevision, ObjectSite)
+            select(ReferenceDataset, PlanRevision.content_digest, ObjectSite)
             .outerjoin(
                 PlanRevision,
                 and_(
                     PlanRevision.dataset_id == ReferenceDataset.id,
                     PlanRevision.version == ReferenceDataset.current_version,
+                    PlanRevision.storage_key == ReferenceDataset.storage_key,
                 ),
             )
             .outerjoin(ObjectSite, ObjectSite.id == ReferenceDataset.object_id)
-            .where(ReferenceDataset.kind == "pdf", ReferenceDataset.id.startswith("plan:"))
+            .where(
+                ReferenceDataset.kind == "pdf",
+                or_(ReferenceDataset.object_id.is_not(None), ReferenceDataset.id.startswith("plan:")),
+            )
             .order_by(ReferenceDataset.id)
         )
     ).all()
 
-    # Older datasets carry their object and module only in the canonical id.
     entries = []
-    for dataset, revision, obj in rows:
-        target = plan_identity(dataset.id)
-        if target is None:
-            continue
-        object_id, module = target
-        if dataset.object_id is None:
-            obj = await db.get(ObjectSite, object_id)
-        entries.append((dataset, revision, obj, object_id, module))
+    for dataset, digest, obj in rows:
+        module = dataset.module
+        if dataset.object_id is None or not module:
+            legacy = plan_identity(dataset.id)
+            if legacy is not None:
+                if dataset.object_id is None:
+                    obj = await db.get(ObjectSite, legacy[0])
+                module = module or legacy[1]
+        if obj is None or not module:
+            logger.error("Cannot resolve plan identity for %s", dataset.id)
+            raise HTTPException(status_code=503, detail="Planspeicher nicht lesbar")
+        entries.append((dataset, digest, obj, module))
 
     def build() -> PlanManifest:
         used: set[str] = set()
         plans: list[ManifestPlan] = []
-        for dataset, revision, obj, object_id, module in entries:
+        for dataset, digest, obj, module in entries:
             try:
-                if revision is None:
-                    raise ValueError("Missing current revision")
-                if obj is None or obj.id != object_id or (dataset.module and dataset.module != module):
-                    raise ValueError("Inconsistent object or module")
-                if dataset.storage_key != revision.storage_key:
-                    raise ValueError("Inconsistent storage keys")
-                with open(storage.local_path(revision.storage_key), "rb") as blob:
+                if not dataset.storage_key:
+                    raise ValueError("Missing plan storage key")
+                with open(storage.local_path(dataset.storage_key), "rb") as blob:
                     size = os.fstat(blob.fileno()).st_size
-                if revision.size_bytes is not None and revision.size_bytes != size:
-                    raise ValueError("Plan size differs from its revision")
             except (OSError, ValueError) as exc:
                 logger.error("Cannot list %s version %s: %s", dataset.id, dataset.current_version, exc)
                 raise HTTPException(status_code=503, detail="Planspeicher nicht lesbar") from exc
@@ -126,13 +136,13 @@ async def current_plan_manifest(db: AsyncSession) -> PlanManifest:
                     object_address=obj.address,
                     module=module,
                     title=title,
-                    version=revision.version,
-                    sha256=revision.content_digest,
+                    version=dataset.current_version,
+                    sha256=digest,
                     size_bytes=size,
-                    content_type=revision.content_type,
+                    content_type=dataset.content_type or "application/pdf",
                     updated_at=dataset.updated_at,
                     path=path,
-                    url=f"/api/reference/{quote(dataset.id, safe=':')}?v={revision.version}",
+                    url=f"/api/reference/{quote(dataset.id, safe=':')}",
                 )
             )
         return PlanManifest(
