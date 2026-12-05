@@ -692,6 +692,80 @@ describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf',
     act(() => { vi.advanceTimersByTime(5 * 60_000) }) // …and its later deadline passes, same turnus
     expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0)]])
   })
+
+  // wiring Sol r2 S1: this device still counts 10 min, another device wrote the 5 min alarm; a
+  // Notfall comes, then a Funkkontakt. Main keeps the plain alarm open under the Notfall — so does
+  // the recovered line, until the tier leaves 2.
+  it('holds a line of an earlier turnus while the Trupp is still in alarm, and ends it by main\'s rules', () => {
+    vi.setSystemTime(T0 + 7 * 60_000)
+    const open = [row(`azal-t1-${iso(T0)}`)]
+    const { logAlarm, logAlarmCleared, show } = setup(trupp(), open, { intervalMin: 10 })
+    const notfallAt = iso(Date.now())
+    show(trupp({ notfallAt }), open, { intervalMin: 10 })
+    const reached = iso(Date.now())
+    show(trupp({ notfallAt, lastContactTime: reached }), open, { intervalMin: 10 })
+    act(() => { vi.advanceTimersByTime(60_000) })
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    const over = trupp({ lastContactTime: reached, readings: [{ t: iso(Date.now()), bar: 300, kind: 'notfallEnde' }] })
+    show(over, open, { intervalMin: 10 })
+    show(over, open, { intervalMin: 10 })
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), over]])
+    expect(logAlarm).not.toHaveBeenCalled()
+  })
+
+  // Sol r3 S1: the same during a replay – the Funkkontakt and the end of the Notfall both come
+  // before the writer is back; the end is main's own, off the Trupp as it stands then
+  it('holds it during a replay too, and the owed end is credited as main credits its own', () => {
+    vi.setSystemTime(T0 + 7 * 60_000)
+    const open = [row(`azal-t1-${iso(T0)}`)]
+    const held: Show = { log: 'held', intervalMin: 10 }
+    const { logAlarmCleared, show } = setup(trupp(), open, held)
+    const notfallAt = iso(Date.now())
+    show(trupp({ notfallAt }), open, held)
+    const contact = { t: iso(Date.now()), bar: 250, kind: 'contact' as const }
+    show(trupp({ notfallAt, lastContactTime: contact.t, readings: [contact] }), open, held)
+    const over = trupp({ lastContactTime: contact.t, readings: [contact, { t: iso(Date.now()), bar: 250, kind: 'notfallEnde' }] })
+    show(over, open, held)
+    show(over, open, { intervalMin: 10 })
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), over]])
+  })
+
+  // …but a plain line of a LATER turnus is a crossing since: the tier left 2 in between, and the
+  // earlier line is over even though the Trupp is overdue again — whether that row came with the
+  // reload or after the earlier line was held (Sol r1 S1)
+  it('ends a line of an earlier turnus at once when the record holds a later plain line', () => {
+    const t = overdue()
+    const earlier = iso(T0 - 20 * 60_000)
+    const both = [row(`azal-t1-${earlier}`), row(`azal-t1-${turnus}`)]
+    const { logAlarmCleared } = setup(t, both)
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', earlier, t]])
+    cleanup()
+    const late = setup(t, [row(`azal-t1-${earlier}`)])
+    expect(late.logAlarmCleared).not.toHaveBeenCalled()
+    late.show(t, both)
+    expect(late.logAlarmCleared.mock.calls).toEqual([['t1', earlier, t]])
+    // …and the later line is the session's alarm then, ended by its Funkkontakt
+    late.show(t, both)
+    const reached = trupp({ lastContactTime: iso(Date.now()) })
+    late.show(reached, both)
+    expect(late.logAlarmCleared.mock.calls).toEqual([['t1', earlier, t], ['t1', turnus, reached]])
+  })
+
+  // Sol r2 S1: the held line is A; B's row arrives late and stands BEFORE A in the Verlauf; the
+  // Trupp is still in its Notfall on contact C. A is over (B crossed since), B is held.
+  it('a later earlier-turnus line that arrives first in the Verlauf is held, the superseded one ends', () => {
+    const a = iso(T0 - 20 * 60_000)
+    const t = trupp({ notfallAt: iso(T0 - 5 * 60_000) })
+    const { logAlarmCleared, show } = setup(t, [row(`azal-t1-${a}`)])
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    const both = [row(`azal-t1-${turnus}`), row(`azal-t1-${a}`)]
+    show(t, both)
+    show(t, both)
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', a, t]])
+    const over = trupp({ readings: [{ t: iso(Date.now()), bar: 300, kind: 'notfallEnde' }] })
+    show(over, both)
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', a, t], ['t1', turnus, over]])
+  })
 })
 
 // Sol r1 S6: a longer interval ended the alarm during a replay, and a Funkkontakt came before the

@@ -599,8 +599,11 @@ ahead nor one that heard a shorter interval first makes another end a running al
 «Einstellung geändert» (a longer interval set while a device was away is not told from those: the
 line runs on and ends by its next cause); a line of an EARLIER turnus is over (a later report reset
 the clock) and ends at once, named by the first report after its turnus (or the reopen that
-replaced it); a line of a turnus the
-device has not heard of yet waits; a line another device ended meanwhile is let go. A line taken
+replaced it) – except a plain line while the Trupp is still in alarm (a Notfall or an Alarmdruck
+kept tier 2 through that report): main keeps its own line open then, so the session holds it as
+its alarm until the tier leaves 2, unless the record holds a plain line of a later turnus (a
+crossing since, so the tier left 2 in between); a line of a turnus the device has not heard of
+yet waits; a line another device ended meanwhile is let go. A line taken
 over never stops a row this device would write itself, and once it writes the opening row itself
 the line is its own. Only a session that writes the end does this, a replay after it ends. The
 workspace hands the engine the Verlauf as this device holds it (`IncidentWorkspace · alarmLog`,
