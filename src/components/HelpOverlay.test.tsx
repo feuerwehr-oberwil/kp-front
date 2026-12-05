@@ -170,6 +170,18 @@ describe('the help names the buttons by the app’s own words', () => {
     expect(text(section('ueberblick').filter((b) => b.kind === 'list' && b.only === 'phone'))).toContain(railPlans)
   })
 
+  // A Tafel photo page measures against a known length: the Massstab item names the photo page and
+  // the example the app's own first step gives («z. B. einer Türbreite»).
+  it.each(['de-CH', 'en', 'fr', 'it'])('%s – Massstab on a photo page', async (locale) => {
+    await applyLocale(locale)
+    const c = getCopy()
+    const scaleItem = section('plan').flatMap((b) => ('items' in b ? b.items : [])).find((i) => i.startsWith(`**${c.whiteboard.scale.tool}**`))
+    const [, example] = c.whiteboard.dockHints.scaleStep1Photo.split(', ')
+    expect(example).toBeTruthy()
+    expect(scaleItem).toContain(`**${c.tafel.photoTitle}**`)
+    expect(scaleItem).toContain(example)
+  })
+
   // The sections #938 did not touch, checked against the app in the same sweep: the Trupp form's
   // fields, the Anwesenheit's state word, the composer's «Pendenz» menu and paper-clip, the
   // Rapport's open points, the Gebäude sheet, «Nur ansehen» and the Verwaltung's path.
