@@ -28,14 +28,15 @@ const ready = async (url: string): Promise<boolean> => {
  * missing after that gets another round after a pause. A round also runs when the pages change,
  * on every `again` change (the caller's board: «the next board change»), on `online` and on
  * `controllerchange` (a worker that took over late). Only the newest `TAFEL_PAGE_MAX` distinct
- * renditions (`urls` oldest first) – the cache holds no more.
+ * renditions (`urls` oldest first; a picture on two pages counts where it was used last) – the
+ * cache holds no more.
  *
  * `on` only where the worker keeps media at all – editor and EL sessions; a viewer's media is
  * network-only by policy (public/sw-media-cache.js, docs/roles-and-access.md).
  */
 export function useTafelPhotoCache(urls: readonly string[], on: boolean, again?: unknown): void {
   const [round, setRound] = useState(0)
-  const key = [...new Set(urls)].slice(-TAFEL_PAGE_MAX).join('\n')
+  const key = urls.filter((u, i) => urls.lastIndexOf(u) === i).slice(-TAFEL_PAGE_MAX).join('\n')
   useEffect(() => {
     if (!on || !key || typeof caches === 'undefined') return
     let live = true

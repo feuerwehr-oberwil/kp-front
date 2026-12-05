@@ -41,7 +41,8 @@ export function TafelPageStrip({ pages, titles, current, templates, readOnly, on
   onRemove?: () => void
 }) {
   const T = appConfig.copy.tafel
-  const added = new Set(pages.map((p) => `${p.form.tpl.id}/${p.form.page.id}`))
+  // a photo page is no template page, whatever its ids (a station template may be «kp-foto» too)
+  const added = new Set(pages.filter((p) => !isPhotoPage(p)).map((p) => `${p.form.tpl.id}/${p.form.page.id}`))
   // just the pages, by their titles (owner, 10.10. evening: «they are just our templates that
   // could be done in any other way» — no template name heading them). A repeatable page stays on
   // offer after it is added (each tap a page of its own); any other is marked «schon da», and a

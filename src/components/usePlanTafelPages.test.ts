@@ -5,6 +5,8 @@ import { useReducer } from 'react'
 import { TAFEL_ID, findForms, formAnno, pageTitles } from '../lib/boardForm'
 import { createUndoTimeline } from '../lib/undoTimeline'
 import { newPhotoPage, photoSheetId } from '../lib/tafelPhoto'
+import { BUNDLED_TEMPLATES } from '../lib/boardTemplates'
+import type { BoardTemplate } from '../lib/boardTemplate'
 import { usePlanStacks } from '../workspace/usePlanStacks'
 import { usePlanTafelPages } from './usePlanTafelPages'
 import type { BoardAnno, BoardDoc } from '../types'
@@ -101,5 +103,16 @@ describe('a page act from a photo sheet', () => {
     f.setPageSel.mockClear()
     act(() => { f.h.result.current.merge(TAFEL_ID, formAnno(newPhotoPage({ row: 'j9' }, '2026-12-05T09:05:00.000Z'))) })
     expect(f.setPageSel).not.toHaveBeenCalled()
+  })
+
+  it('a station page with a photo page’s very ids («kp-foto» / «foto») is added, not mistaken for it', () => {
+    const FKS = BUNDLED_TEMPLATES[0]
+    const station: BoardTemplate = { ...FKS, id: 'kp-foto', pages: [{ ...FKS.pages[0], id: 'foto', title: 'Fotodoku', repeatable: false }] }
+    const photo = formAnno(newPhotoPage({ row: 'j0' }, '2026-12-05T09:00:00.000Z'))
+    const f = fixture({ [TAFEL_ID]: [photo] }, photoSheetId(photo.id))
+    act(() => { f.h.result.current.pages.addPage(station, station.pages[0]) })
+    const forms = findForms(f.store.board[TAFEL_ID])
+    expect(forms).toHaveLength(2)
+    expect(f.setPageSel).toHaveBeenCalledWith(forms[1].id)
   })
 })

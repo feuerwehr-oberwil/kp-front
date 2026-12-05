@@ -88,7 +88,8 @@ export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, re
   /** «+ Seite»: the page, pre-filled from what the Einsatz knows — or the page itself, when it is
    *  already on the Tafel (one of each; a second «Erste Führung» would only split the record) */
   const addPage = (tpl: BoardTemplate, p: TemplatePage) => {
-    const same = pages.filter((x) => x.form.tpl.id === tpl.id && x.form.page.id === p.id)
+    // never a photo page: a station template may be called «kp-foto» with a page «foto» too
+    const same = pages.filter((x) => !isPhotoPage(x) && x.form.tpl.id === tpl.id && x.form.page.id === p.id)
     // a page of its kind is there: go to it — unless the page may be added again (a second
     // Konzept, the next Rapport: owner, 10.10. evening), which makes a page of its own
     if (same.length && !p.repeatable) { setPageSel(same[0].id); return }

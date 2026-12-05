@@ -189,7 +189,9 @@ export const PHOTO_RETRY_MS = [2_000, 5_000, 15_000] as const
  * A photo page's rendition load and its retries (PhotoViewport). Online, a failed load is tried
  * again after a pause (`PHOTO_RETRY_MS`) – the rendition answers 503 while the server still renders
  * it – and only after the last try is it `broken`. Offline it is broken at once, until the network
- * comes back. `key` remounts the <img> for each try; a new src starts afresh.
+ * comes back (the <img> was gone meanwhile, so that is a fresh load). `key` remounts the <img> for
+ * each try, and for nothing else – a picture on screen stays when the network comes and goes; a
+ * new src starts afresh.
  */
 export function usePhotoLoad(src: string | null, online: boolean) {
   // the src whose load failed for good, and whether that was offline
@@ -210,5 +212,5 @@ export function usePhotoLoad(src: string | null, online: boolean) {
     else setWaiting({ src, n, pause })
   }, [src, online, n])
   const broken = !!src && failed?.src === src && !(failed.offline && online)
-  return { key: `${src}|${online}|${n}`, broken, offline: broken && failed?.offline === true, onError }
+  return { key: `${src}|${n}`, broken, offline: broken && failed?.offline === true, onError }
 }

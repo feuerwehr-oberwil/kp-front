@@ -245,8 +245,11 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
 - **On the board** a photo page has the full tool rail and Messen, but no Kartenverknüpfung, no
   Objekt chip and no «Massstab merken?»: a photo's scale is this picture's alone. The tools wait
   until the picture shows – again after each return to the page, and a tool armed by key too: ink
-  drawn on the placeholder sheet would land elsewhere on the photo. The strip (going to a page, «+ Seite», «Seite entfernen») works meanwhile. An online load that
-  fails is tried again three times (the server may still be rendering it).
+  drawn on the placeholder sheet would land elsewhere on the photo. The strip (going to a page,
+  «+ Seite», «Seite entfernen») works meanwhile. An online load that fails is tried again three
+  times (the server may still be rendering it); a picture on screen stays when the network comes
+  and goes. A photo page is never a template page: a station page with the same ids («kp-foto» /
+  «foto») is still offered and added as its own.
 - **Removing.** «Seite entfernen» stands at the end of the strip while a photo page is open (it
   has no header). It is a tombstone like any page; the ink stays on its sheet, so ↶ brings the
   page back with all of it. Adding a photo page – from any sheet, since the picture lands seconds

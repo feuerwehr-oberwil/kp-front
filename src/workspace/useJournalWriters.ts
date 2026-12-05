@@ -23,6 +23,7 @@ import { serverNowIso } from '../lib/serverClock'
 import { toast, undoToast } from '../lib/ui'
 import type { UndoTimeline } from '../lib/undoTimeline'
 import type { useJournal } from '../lib/useJournal'
+import { useLatest } from '../lib/useLatest'
 import { useReminders } from '../lib/useReminders'
 import { useVoiceMemo } from '../lib/useVoiceMemo'
 import type { Doc } from '../lib/workspace'
@@ -401,7 +402,10 @@ export function useJournalWriters({
    *  photo first, exactly like the quick photo's – a ONE-photo row, uploaded by the media queue
    *  (prepareUploadImage, offline-safe) – stamped at the pick, its own stamp: a Meldung opened
    *  while the picture is prepared keeps its composer and its time. The Tafel page then names the
-   *  row. */
-  const takeTafelPhoto = (file: File): Promise<string> => addPhotoRow([file], new Date().toISOString())
+   *  row – unless the board locked meanwhile (replay, the tab lock): then it resolves `null` and
+   *  no page is added. Read off the workspace, which stays mounted when the Plan does not. */
+  const lockedNow = useLatest(tacticalLocked || replayActive)
+  const takeTafelPhoto = (file: File): Promise<string | null> =>
+    addPhotoRow([file], new Date().toISOString()).then((row) => (lockedNow.current ? null : row))
   return { reminders, voice, startVoiceMemo, startQuickPhoto, focusEvent, reRaisePendenz, photoOnMap, placePhotos, showPhotoOnMap, addPlayerEntry, addJournal, photoInputRef, onQuickPhotoPicked, takeTafelPhoto }
 }

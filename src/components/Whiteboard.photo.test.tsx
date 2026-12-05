@@ -42,12 +42,11 @@ const addMenu = async () => { await act(async () => { fireEvent.click(screen.get
 
 /** the Plan as the workspace mounts it: one board store, the Tafel's photo sheets in the catalog
  *  (IncidentWorkspace · usePhotoPlanDocs), the port PlansSurface builds */
-function Plan({ take = async () => 'j-cam', start = TAFEL_ID, initial = {} }: { take?: (f: File) => Promise<string>; start?: string; initial?: BoardDoc }) {
+function Plan({ take = async () => 'j-cam', start = TAFEL_ID, initial = {}, src = `/api/media/${MEDIA}/page` }: { take?: (f: File) => Promise<string | null>; start?: string; initial?: BoardDoc; src?: string }) {
   const [board, setBoard] = useState<BoardDoc>(initial)
   const [scales, setScales] = useState<Record<string, PlanScale>>({})
   const [open, setOpen] = useState(start)
   const [hist, setHist] = useState<BoardHistory>({})
-  const [locked, setLocked] = useState(false)
   const plans = [tafelDoc, ...photoPlanDocs(board[TAFEL_ID] ?? [], 'Tafel')]
   const activeId = plans.some((p) => p.id === open) ? open : TAFEL_ID
   return (
@@ -55,10 +54,8 @@ function Plan({ take = async () => 'j-cam', start = TAFEL_ID, initial = {} }: { 
       <output data-testid="board">{JSON.stringify(board)}</output>
       {/* another device's Skizze stroke, merged into the store */}
       <button type="button" data-testid="remote-stroke" onClick={() => setBoard((b) => ({ ...b, [TAFEL_ID]: [...(b[TAFEL_ID] ?? []), REMOTE] }))} />
-      {/* the board locks (replay, another tab, the role) */}
-      <button type="button" data-testid="lock" onClick={() => setLocked(true)} />
       <Whiteboard
-        plans={plans} activeId={activeId} annos={board[activeId] ?? []} readOnly={locked}
+        plans={plans} activeId={activeId} annos={board[activeId] ?? []}
         onChange={(next) => setBoard((b) => ({ ...b, [activeId]: next }))}
         building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
         sym={sym} onRecent={() => {}} log={() => {}} hist={hist} setHist={setHist} focus={null}
@@ -67,7 +64,7 @@ function Plan({ take = async () => 'j-cam', start = TAFEL_ID, initial = {} }: { 
         tafelPhotos={{
           sheet: board[TAFEL_ID] ?? [], sheetNow: () => board[TAFEL_ID] ?? [],
           write: (fn) => setBoard((b) => ({ ...b, [TAFEL_ID]: fn(b[TAFEL_ID] ?? []) })),
-          open: setOpen, background: (p) => (p.row === 'j-lib' ? { src: `/api/media/${MEDIA}/page` } : { state: 'pending' }),
+          open: setOpen, background: (p) => (p.row === 'j-lib' ? { src } : { state: 'pending' }),
           take, uploaded: () => [],
         }}
       />
@@ -114,14 +111,11 @@ describe('a Tafel photo page, added through «+ Seite»', () => {
     expect(tafel.map((a) => a.kind)).toEqual(['draw', 'form'])
   })
 
-  it('a board that locked while the picture was prepared gets no page', async () => {
-    let done: (row: string) => void = () => {}
-    render(<Plan take={() => new Promise<string>((r) => { done = r })} />)
+  it('a board that locked while the picture was prepared (the take says `null`) gets no page', async () => {
+    render(<Plan take={async () => null} />)
     await addMenu()
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /Foto aus der Mediathek/ })) })
     await act(async () => { fireEvent.change(screen.getByTestId('tafel-photo-library'), { target: { files: [new File(['x'], 'p.jpg', { type: 'image/jpeg' })] } }) })
-    fireEvent.click(screen.getByTestId('lock'))
-    await act(async () => { done('j-lib') })
     expect(boardNow()[TAFEL_ID] ?? []).toEqual([])
   })
 })
@@ -207,6 +201,16 @@ describe('a Tafel photo page, open', () => {
     const first = container.querySelector('img')
     fireEvent.click(screen.getByRole('button', { name: 'Foto 2' }))
     expect(container.querySelector('img')).not.toBe(first)
+    expect(screen.queryByRole('button', { name: 'Notiz' })).toBeNull()
+    showPicture(container)
+    expect(screen.getByRole('button', { name: 'Notiz' })).toBeTruthy()
+  })
+
+  it('another picture for the same page (a new src): ink waits for it', () => {
+    const { container, rerender } = open()
+    showPicture(container)
+    expect(screen.getByRole('button', { name: 'Notiz' })).toBeTruthy()
+    rerender(<Plan start={sheet} initial={{ [TAFEL_ID]: [page] }} src="/api/media/other/page" />)
     expect(screen.queryByRole('button', { name: 'Notiz' })).toBeNull()
     showPicture(container)
     expect(screen.getByRole('button', { name: 'Notiz' })).toBeTruthy()

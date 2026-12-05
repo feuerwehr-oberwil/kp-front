@@ -56,6 +56,18 @@ describe('a photo page’s rendition is kept ready offline', () => {
     expect(fetch).toHaveBeenCalledTimes(TAFEL_PAGE_MAX)
   })
 
+  it('a picture on an old and on the newest page counts as the newest: warmed, past the cap', async () => {
+    const c = fakeCaches()
+    const fetch = vi.fn(async (url: string) => { c.stored.add(url); return new Response('') })
+    vi.stubGlobal('fetch', fetch)
+    const reused = '/api/media/again/page'
+    const others = Array.from({ length: TAFEL_PAGE_MAX }, (_, i) => `/api/media/m${i}/page`)
+    renderHook(() => useTafelPhotoCache([reused, ...others, reused], true))
+    await flush()
+    expect(fetch).toHaveBeenCalledWith(reused, expect.anything())
+    expect(fetch).not.toHaveBeenCalledWith(others[0], expect.anything())
+  })
+
   it('answered but not stored (the worker’s handshake was open): asked again after a pause', async () => {
     fakeCaches()
     const fetch = vi.fn(async () => new Response(''))

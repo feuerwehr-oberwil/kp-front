@@ -39,6 +39,14 @@ describe('a Tafel photo page’s picture', () => {
     expect(state()).toBeNull()
   })
 
+  it('a picture on screen stays when the network goes and comes back – no new <img> to wait for', () => {
+    const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
+    const shown = container.querySelector('img')
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(container.querySelector('img')).toBe(shown)
+  })
+
   it('online, a failed load is tried again (the server may still render it), and a later success shows it', () => {
     vi.useFakeTimers()
     try {
