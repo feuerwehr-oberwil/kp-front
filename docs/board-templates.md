@@ -210,6 +210,47 @@ written, and a tick on either side is the same tick.
   never dropped. The Verlauf rows it reads as before: a correction is one more Meldung there.
 - Every act's Verlauf row: [`verlauf-coverage.md`](verlauf-coverage.md).
 
+## Foto-Seiten (05.12.2026)
+
+A photo is a Tafel page: the escape plan in the stairwell, photographed and drawn on like the
+Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
+
+- **Adding.** «+ Seite» lists three photo items under the template pages: «Foto aufnehmen» (the
+  camera), «Foto aus der Mediathek» (the library, or a file on a desktop) and «Foto aus dem
+  Verlauf» (the Verlauf's UPLOADED pictures, as server thumbnails). Camera and library go the
+  quick photo's way: the picture becomes a ONE-photo Verlauf row first, uploaded by the media
+  queue, and the page names that row (`useJournalWriters · takeTafelPhoto`). Pages are numbered
+  like a repeatable page: «Foto», «Foto 2».
+- **The record.** A photo page is an ordinary `form` anno on `board['tafel']` whose snapshot has
+  ONE section `{ id: 'foto', type: 'photo', row, media? }` (template `kp-foto` v1). It names the
+  picture by its Verlauf row and, when known, its media id – never a URL. No new board kind, no
+  schema bump. The section type is parsed only in `lib/tafelPhoto`; the station template schema
+  cannot contain it.
+- **The ink** lives on a sheet of its own, `board['tafel:foto:<pageId>']`. Each live photo page
+  gets a synthetic plan document (`photoPlanDocs`: `photo`, `tafelPage`, no `imageUrl`), so
+  navigation, Verlauf rows, placed Trupps and the Präsentationsmodus find the sheet by id. Going
+  to a photo page in the strip opens its sheet; going to any other page opens the Tafel's.
+- **The picture** is only ever the server's rendition (`GET /api/media/{id}/page`, upright,
+  ≤ 2200 px), never the original and never a local camera file. While it is not on the server
+  the page says why: «Foto wird hochgeladen …», «Foto konnte nicht hochgeladen werden», «Foto
+  fehlt».
+- **Offline.** Editor and EL devices fetch every live page's rendition into the worker's
+  `tafel-pages` cache as soon as the page arrives (`useTafelPhotoCache`); readiness is what the
+  cache's `match` says, never a fetch's answer. A viewer's media is network-only: offline, a
+  picture it never fetched says «Foto nicht offline verfügbar» and loads again when the network
+  returns.
+- **On the board** a photo page has the full tool rail and Messen, but no Kartenverknüpfung, no
+  Objekt chip and no «Massstab merken?»: a photo's scale is this picture's alone.
+- **Removing.** «Seite entfernen» stands at the end of the strip while a photo page is open (it
+  has no header). It is a tombstone like any page; the ink stays on its sheet, so ↶ brings the
+  page back with all of it. Adding or removing from a photo sheet is ONE ↶ step on the Tafel's
+  stack, checkpointed from the live sheet (`usePlanTafelPages · tafelStep`).
+- **Paper.** «Drucken» on the Tafel leaves photo pages out (v1). The Rapport prints them – see
+  «The Rapport», below.
+- ⚠️ A build without photo pages keeps one like any page with a section it does not know
+  (`isUsableSection`): listed by its title, synced, never dropped. It keeps the ink sheet without
+  drawing it, so the ink never lands on that build's Skizze or Rapport.
+
 ## Printing a page
 
 «Drucken» in a page's header (next to the delete; also on a closed Einsatz) makes a PDF of that
@@ -252,6 +293,12 @@ Einsatz-Link session cannot print it (the pages carry names, like the Rapport).
 - **Header** labels (Einsatz, Adresse …) print in the report's language.
 - **The Skizze** prints as a blank-base plan page when it carries ink. That closes the old «the
   Tafel's ink never reaches paper» gap.
+- **Photo pages** print right after the Skizze, each a figure page («Tafel · Foto 2») with the
+  rendition and its sheet's ink (`planPages` entry `photo: { media }`; `photo: {}` while the
+  picture is not uploaded – the server prints «Seite «…» konnte nicht gedruckt werden.» in its
+  place). At most 20 print; the rest is one line (backend · `MAX_PHOTO_PAGES`). They are one
+  print-menu kind, «Fotos (n)», on by default (`tafelPicks · PHOTO_KIND`). An older build reads
+  them as an empty kind and leaves them out.
 - **Switch.** Each kind of page is its own entry in the print menu (owner, 09.11.2026, mock
   `nov09-fks-blaetter` B; `lib/tafelPicks`): «Erste Führung» first and «Rapport (Traktanden)»
   last, both always listed, any other kind («Konzept (2)») between them while it is on the

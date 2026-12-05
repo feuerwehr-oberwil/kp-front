@@ -300,6 +300,9 @@ Einsatzjournal and the Pendenzen (`lib/readingLog · readingsForReport` → `Rep
     TLF · Meier · Herkunft: Stützpunkt» (05.11.2026) – because a bare «Stützpunkt» beside a name
     reads as a place; a live GPS vehicle prints its name and the same «Herkunft: …». The Erste
     Führung «Mittel» table seeds a placed vehicle as «TLF (Stützpunkt)» (`boardSeed`).
+  - **A Tafel photo page is the Tafel's, not a «Plan»** (05.12.2026): it prints after the Skizze
+    under the print menu's «Fotos», never in «Pläne» (`report · annotatedPlans` skips `photo`
+    sheets). Details: [`board-templates.md`](board-templates.md) · «Foto-Seiten».
   - **One figure-page template** (`app/report · figure_pages`): heading, then the muted «Einsatz ·
     Stand …» line, picture, legend – for the Kroki, a plan sheet and a Gebäude page alike. A new
     kind of figure page joins that list; it does not get a layout block of its own. Orientation is
