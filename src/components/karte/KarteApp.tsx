@@ -201,7 +201,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const viewer = useViewerLayers()
   const { layers, updateLayers, objectsOn, underOn } = viewer
   const weather = useKarteWeather(true, karteRadarStore)
-  const liveWeather = useWeather(view.center)
+  const liveWeather = useWeather(view.center, true, true)
   const { liveVehicles } = useVehicleLayer({})
   const { deviceOpen, setDeviceOpen, coverage, uncached, noBasemap, setNoBasemap, onBasemapUnavailable } = useBasemapOffline({ online, mapRef, view, layers })
   const { loadOutlines, ringsNear, outlines } = useObjectOutlines(mapRef, objects)
@@ -745,7 +745,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               <Icon id="cloud-off" className={s.offCloud} />{!phone && C.offlineChip}
             </button>
           ) : null}
-          {!phone && liveWeather.data?.wind_dir_deg != null && <WeatherBadge weather={liveWeather.data} cached={!online} camera={camera} />}
+          {!phone && liveWeather.data?.wind_dir_deg != null && <WeatherBadge weather={liveWeather.data} cached={!online || !!liveWeather.error} camera={camera} />}
           {/* «Bereit für Alarme» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
               while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
           {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}
@@ -768,7 +768,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             MapControls · .phone-wx; owner, 01.12.2026: «add the weather in the top right corner») —
             on the map only, and never under the menu, the search or an open sheet */}
         {phoneWx && liveWeather.data && (
-          <div className="phone-wx" ref={readsStrip}><WeatherBadge weather={liveWeather.data} camera={camera} cached={!online} floating /></div>
+          <div className="phone-wx" ref={readsStrip}><WeatherBadge weather={liveWeather.data} camera={camera} cached={!online || !!liveWeather.error} floating /></div>
         )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}

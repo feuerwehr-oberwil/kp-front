@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { LngLat, WeatherData } from '../types'
 import { appConfig } from '../config/appConfig'
-import { apiGet } from './api'
+import { idbGet, idbSet } from './idb'
+import { apiGet, isUnverifiable } from './api'
 import { visibleInterval } from './visibleInterval'
 
 const POLL_MS = 10 * 60_000 // observations refresh ~every 10 min
@@ -19,7 +20,7 @@ export interface WeatherApi {
  * different ~1 km cell. Returns `{ data, error }`; `data` is null while loading / on error.
  * `enabled` false asks nothing and stays `{ null, null }` (a session the route refuses).
  */
-export function useWeather(center: LngLat, enabled = true): WeatherApi {
+export function useWeather(center: LngLat, enabled = true, keepHomeReading = false): WeatherApi {
   const [data, setData] = useState<WeatherData | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Round the key so a sub-km map jitter doesn't re-fire the effect every render.
@@ -29,13 +30,22 @@ export function useWeather(center: LngLat, enabled = true): WeatherApi {
   useEffect(() => {
     if (!enabled) return
     let alive = true
+    const path = `/api/weather?lat=${lat}&lng=${lng}`
     const poll = async () => {
       try {
-        const res = await apiGet<WeatherData>(`/api/weather?lat=${lat}&lng=${lng}`)
+        const res = await apiGet<WeatherData>(path)
         if (!alive) return
+        if (keepHomeReading) void idbSet('kp-front-home-weather', { path, data: res })
         setData(res)
         setError(null)
-      } catch {
+      } catch (err) {
+        if (keepHomeReading) {
+          const stored = isUnverifiable(err)
+            ? await idbGet<{ path: string; data: WeatherData }>('kp-front-home-weather')
+            : null
+          if (!alive) return
+          setData(stored?.path === path && stored.data.observed_at ? stored.data : null)
+        }
         if (!alive) return
         // one friendly localized string for EVERY failure mode (backend down, unconfigured,
         // no data for the point) — raw fetch/server error text never reaches the UI
@@ -48,7 +58,7 @@ export function useWeather(center: LngLat, enabled = true): WeatherApi {
       alive = false
       stop()
     }
-  }, [lat, lng, enabled])
+  }, [lat, lng, enabled, keepHomeReading])
 
   return useMemo(() => ({ data, error }), [data, error])
 }
