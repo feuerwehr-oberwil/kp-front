@@ -582,4 +582,6 @@ this device works a live Ernstfall. A device standing in an
 Meldeleiste with the Einsatz's name in front, and the tone (`ForeignAtemschutzMeldungen`), muted
 per Einsatz; its «Zum Trupp» mutes that Einsatz, switches to it and opens the board on the Trupp
 (`notifyTarget · handOverNotifyTarget`). An Übung's Trupps never do more than the list mark. Not on
-the Atemschutz-Link, and not on «Karte & Objekte» with no Einsatz open behind it.
+the Atemschutz-Link, and not on «Karte & Objekte» with no Einsatz open behind it. A replay
+(«Wiedergabe») on this device changes none of it: the other Einsatz's crews are inside now
+(`IncidentWorkspace · foreignLoud`).

@@ -1798,8 +1798,9 @@ function IncidentWorkspaceView({
   /* ANOTHER Einsatz's overdue / Notfall Trupps (FLOW.1, 13.11.2026; lib/foreignAlarm): the full
    * alarm only while this device is not working a live Ernstfall itself, and only a live
    * Ernstfall's — otherwise the red mark on its row in the Einsatz list is all. «Zum Trupp» mutes
-   * that Einsatz, switches to it and lands on the Trupp (notifyTarget · handOverNotifyTarget). */
-  const foreignLoud = useMemo(() => (replayActive ? [] : loudForeignAlarms(incidents, incidentMeta)), [incidents, incidentMeta, replayActive])
+   * that Einsatz, switches to it and lands on the Trupp (notifyTarget · handOverNotifyTarget).
+   * A replay changes nothing here: the other Einsatz's crews are inside now. */
+  const foreignLoud = useMemo(() => loudForeignAlarms(incidents, incidentMeta), [incidents, incidentMeta])
   const goToForeignTrupp = useCallback((inc: IncidentMeta, truppId: string) => {
     muteAtemschutzFor(inc.id)
     handOverNotifyTarget(`atemschutz:${truppId}`)
