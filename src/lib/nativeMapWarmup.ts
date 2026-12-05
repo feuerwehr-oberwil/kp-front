@@ -1,4 +1,6 @@
 // Keep the full station GeoJSON used by both native maps in the authenticated worker cache.
+import { useEffect } from 'react'
+import { isNativeApp } from './nativePlatform'
 import { referenceLayersFromConfig, subscribeDeploymentConfig } from './deploymentConfig'
 
 export function startNativeMapWarmup() {
@@ -37,4 +39,16 @@ export function startNativeMapWarmup() {
     sw?.removeEventListener('controllerchange', prepare)
     window.removeEventListener('online', prepare)
   }
+}
+
+/** Prepare the exit screen and station layers even when boot resumes an incident directly. */
+export function useNativeMapWarmup(account: string | null, loadKarte: () => Promise<unknown>) {
+  useEffect(() => {
+    if (!account || !isNativeApp()) return
+    const prepare = () => { if (navigator.onLine) void loadKarte().catch(() => {}) }
+    prepare()
+    window.addEventListener('online', prepare)
+    const stop = startNativeMapWarmup()
+    return () => { stop(); window.removeEventListener('online', prepare) }
+  }, [account, loadKarte])
 }

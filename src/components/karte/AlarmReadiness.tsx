@@ -14,6 +14,7 @@
 // alone. A tap shows the connection and the rows above («Mitteilungen») in a popover.
 
 import { useEffect, useState, type ReactNode } from 'react'
+import { useNativePlanPill } from '../../lib/useNativePlanPill'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { appConfig } from '../../config/appConfig'
 import { cx } from '../../lib/cx'
@@ -208,23 +209,7 @@ export function AlarmNudgeCard({ inIncident, phone }: { inIncident: boolean; pho
   )
 }
 
-// The browser precache excludes the native plan tools. A missing optional chunk must
-// leave the station map usable, even on its first visit in flight mode.
-function NativeReadiness({ phone }: { phone: boolean }) {
-  const [Pill, setPill] = useState<typeof ReadinessPill>(() => ReadinessPill)
-  useEffect(() => {
-    let mounted = true
-    const load = () => {
-      void import('./NativePlanPill').then(({ default: pill }) => {
-        if (mounted) setPill(() => pill)
-      }, () => {})
-    }
-    load()
-    window.addEventListener('online', load)
-    return () => { mounted = false; window.removeEventListener('online', load) }
-  }, [])
-  return <Pill phone={phone} />
-}
+const loadPlanPill = () => import('./NativePlanPill')
 
 /** The Karte head's readiness sign (owner pick UX journeys B3·6, 25.11.2026): a quiet pill after
  *  the weather – green «Bereit für Alarme» while the last alarm poll is under 60 s old, red «Keine
@@ -232,8 +217,8 @@ function NativeReadiness({ phone }: { phone: boolean }) {
  *  alone, the bar has no room for the words. Nothing before the first poll has answered. A tap
  *  opens the details: the connection, then «Alarm auf diesem Gerät» (the Mitteilungen). */
 export function AlarmReadyPill({ phone }: { phone: boolean }) {
-  if (isNativeApp()) return <NativeReadiness phone={phone} />
-  return <ReadinessPill phone={phone} />
+  const Pill = useNativePlanPill(isNativeApp(), loadPlanPill, ReadinessPill)
+  return <Pill phone={phone} />
 }
 
 export function ReadinessPill({ phone, offlineWord, children }: { phone: boolean; offlineWord?: string; children?: ReactNode }) {
