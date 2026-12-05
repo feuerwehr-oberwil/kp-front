@@ -1,7 +1,7 @@
-// Native File Transfer streams to one private cache slot. The folder adapter publishes verified bytes.
+// The native adapter streams each response to its own private cache file. The folder adapter publishes verified bytes.
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
-import { FileTransfer } from '@capacitor/file-transfer'
+import { newId } from '../../ids'
 import { linkSessionHeaders } from '../../linkMode'
 import type { Plan } from './diff'
 
@@ -11,41 +11,44 @@ interface PlanFolder {
   pick(): Promise<void>
   show(): Promise<void>
   size(options: { path: string }): Promise<{ bytes: number }>
-  install(options: { path: string }): Promise<void>
+  inventory(): Promise<{ paths: string[]; saf?: boolean }>
+  digest(options: { path: string }): Promise<{ hex: string }>
+  restore(options: { path: string }): Promise<void>
+  transfer(options: { slot: string; resource: string; linkMode?: string }): Promise<{ version: string; digest: string }>
+  install(options: { path: string; slot: string; recoverBackup?: boolean }): Promise<void>
   remove(options: { path: string; keepPath?: string }): Promise<void>
 }
 export const folder = registerPlugin<PlanFolder>('PlanFolder')
-const slot = { directory: Directory.Cache, path: 'kp-plan-copy.tmp' }
+const cacheSlot = () => ({ directory: Directory.Cache, path: newId('kp-plan-') + '.tmp' })
 
-/** File Transfer uses URLSession. On cold launch the WebView may already hold a valid login. */
+/** Copy WebView cookies to the native iOS session after the manifest request. */
 export async function prepareTransfers() {
   if (Capacitor.getPlatform() === 'ios') await folder.prepare()
 }
 
-export async function download(plan: Plan) {
-  const { uri } = await Filesystem.getUri(slot)
+export async function download(plan: Plan, recoverBackup = false) {
+  const slot = cacheSlot()
   try {
-    await FileTransfer.downloadFile({
-      url: new URL(plan.url, location.origin).href, path: uri, headers: linkSessionHeaders(), disableRedirects: true,
+    const url = new URL(plan.url, location.origin)
+    const result = await folder.transfer({
+      slot: slot.path, resource: url.pathname + url.search,
+      linkMode: linkSessionHeaders()['X-Incident-Link'],
     })
+    if (result.version !== String(plan.version)) throw new Error('version')
     if ((await Filesystem.stat(slot)).size !== plan.size_bytes) throw new Error('size')
-    if (plan.sha256 && plan.size_bytes <= 4 * 1024 * 1024) {
-      const { data } = await Filesystem.readFile(slot)
-      if (typeof data !== 'string') throw new Error('read')
-      const bytes = Uint8Array.from(atob(data), ch => ch.charCodeAt(0))
-      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-      if (Array.from(digest, n => n.toString(16).padStart(2, '0')).join('') !== plan.sha256.toLowerCase()) throw new Error('digest')
-    }
-    await folder.install({ path: plan.path })
+    if (plan.sha256 && result.digest !== plan.sha256.toLowerCase()) throw new Error('digest')
+    await folder.install({ path: plan.path, slot: slot.path, recoverBackup })
+    return result.digest
   } finally {
     await Filesystem.deleteFile(slot).catch(() => {})
   }
 }
 
 export async function writeStamp(path: string, data: string) {
+  const slot = cacheSlot()
   try {
     await Filesystem.writeFile({ ...slot, data, encoding: Encoding.UTF8 })
-    await folder.install({ path })
+    await folder.install({ path, slot: slot.path })
   } finally {
     await Filesystem.deleteFile(slot).catch(() => {})
   }

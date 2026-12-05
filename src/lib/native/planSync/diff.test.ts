@@ -1,6 +1,6 @@
 // The delete floor applies to the whole set, including renamed paths.
 import { expect, it } from 'vitest'
-import { diff, type Plan } from './diff'
+import { backups, diff, recovery, type Plan } from './diff'
 
 const plans: Plan[] = Array.from({ length: 10 }, (_, i) => ({
   dataset_id: String(i), path: 'House/' + i + '.pdf', version: 1, size_bytes: 5,
@@ -19,4 +19,23 @@ it('downloads moved and revised datasets, leaving a reused path in place', () =>
   expect(diff(plans, [...changed, ...plans.slice(3)])).toEqual({
     floor: false, downloads: changed, unchanged: plans.slice(3), deletes: [plans[0]],
   })
+})
+
+it('counts unindexed PDFs towards the delete floor', () => {
+  expect(diff(plans.slice(0, 3), plans.slice(0, 8), 10)).toMatchObject({ floor: true, deletes: [] })
+})
+
+it('recognises both crash points and leaves a separately indexed (alt) plan alone', () => {
+  const plan = plans[0]
+  const backup = plan.path.replace('.pdf', ' (alt).pdf')
+  expect(backups([plan], [backup])).toMatchObject([{ path: plan.path, backup, missing: true }])
+  expect(backups([plan], [backup, plan.path])).toMatchObject([{ missing: false }])
+  expect(backups([plan, { ...plans[1], path: backup }], [backup])).toEqual([])
+})
+
+it('only clears a backup before the manifest when the main PDF is verified', () => {
+  expect(recovery('old', 'old', null)).toBe('restore')
+  expect(recovery('old', 'old', 'old')).toBe('remove-backup')
+  expect(recovery('old', 'old', 'new')).toBe('verify-main')
+  expect(recovery('old', 'unrelated', 'old')).toBe('unowned')
 })

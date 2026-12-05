@@ -36,18 +36,29 @@ On Samsung, tap **Ordner wählen** and choose or create **Documents → Einsatzp
 storage. Android remembers the folder grant. If access is revoked, choose the folder again.
 **In Dateien zeigen** opens the system folder picker at the copy where the OS supports it.
 
-The copy runs on launch, on resume, every six hours in the foreground and on **Jetzt abgleichen**.
-Only one run writes at a time. A transfer first goes to app cache. The app verifies every byte
-count and checks SHA-256 when a digest exists for a file up to 4 MiB. The cap bounds the
-base64 and binary copies in WebView memory. Larger PDFs stream to disk without a size cap.
+The copy runs on launch, after sign-in, on resume, every six hours in the foreground and
+on **Jetzt abgleichen**. Each transfer uses its own cache file. Before publishing a PDF,
+the app checks the response's plan version, byte count and any manifest SHA-256 digest.
+Both platforms hash on disk in chunks, including files over 4 MiB.
 
-An empty manifest or a count below 90% of the indexed plan set stops the run before deletion.
-Changed files must finish before obsolete indexed paths can be removed. A complete run writes
+Android keeps the displaced PDF visible as `<name> (alt).pdf` during replacement. Before the
+next manifest request the app restores a missing main file from its indexed, digest-matched
+backup. If both copies exist, it checks the main file before cleaning up the backup.
+
+The copy stops if the manifest is empty or lists fewer than 90% of the larger of the indexed
+set and the PDF count on disk. A move releases the old path after the new file is verified.
+A plan whose destination still belongs to another plan waits for a later run. A complete run writes
 `_STAND YYYY-MM-DD HHMM.txt` with the plan count, bytes and server. The PDFs open in the system
 file manager with the app closed and the tablet offline.
 
 Tap the alarm pill for progress or a failure reason. **Bereit · offline ✓** requires a healthy
 alarm connection and a complete plan copy. A failed run retains the usual alarm wording.
+
+## Known limits
+
+Capacitor File Transfer on iOS allocates a session per transfer. The plan downloader uses
+a shared URLSession to read the version header. Revisit the plugin lifecycle if another
+feature starts using it.
 
 ## Release checklist
 

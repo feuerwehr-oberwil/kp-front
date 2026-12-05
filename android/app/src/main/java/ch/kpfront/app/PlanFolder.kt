@@ -12,6 +12,10 @@ import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.File
 import org.json.JSONObject
+import android.webkit.CookieManager
+import java.net.URL
+import java.net.HttpURLConnection
+import java.security.MessageDigest
 
 @CapacitorPlugin(name = "PlanFolder")
 class PlanFolder : Plugin() {
@@ -42,26 +46,54 @@ class PlanFolder : Plugin() {
     @PluginMethod fun show(call: PluginCall) = startActivityForResult(call, picker(), "shown")
     @ActivityCallback private fun shown(call: PluginCall?, result: ActivityResult) { call?.resolve() }
 
-    private fun child(parent: Uri, name: String): Uri? {
+    private data class Entry(val uri: Uri, val name: String, val type: String)
+
+    private fun entries(parent: Uri): List<Entry> {
         val children = Docs.buildChildDocumentsUriUsingTree(parent, Docs.getDocumentId(parent))
-        val columns = arrayOf(Docs.Document.COLUMN_DOCUMENT_ID, Docs.Document.COLUMN_DISPLAY_NAME)
-        requireNotNull(resolver.query(children, columns, null, null, null)).use { rows ->
-            while (rows.moveToNext()) {
-                if (rows.getString(1) == name) return Docs.buildDocumentUriUsingTree(parent, rows.getString(0))
+        val columns = arrayOf(Docs.Document.COLUMN_DOCUMENT_ID, Docs.Document.COLUMN_DISPLAY_NAME, Docs.Document.COLUMN_MIME_TYPE)
+        return requireNotNull(resolver.query(children, columns, null, null, null)).use { rows ->
+            buildList {
+                while (rows.moveToNext()) add(Entry(Docs.buildDocumentUriUsingTree(parent, rows.getString(0)), rows.getString(1), rows.getString(2)))
             }
         }
-        return null
+    }
+
+    private fun child(parent: Uri, name: String) = entries(parent).filter { it.name.equals(name, true) }.let {
+        check(it.size <= 1)
+        it.firstOrNull()?.uri
+    }
+    private fun checked(uri: Uri?, name: String): Uri {
+        requireNotNull(uri)
+        requireNotNull(resolver.query(uri, arrayOf(Docs.Document.COLUMN_DISPLAY_NAME), null, null, null)).use {
+            check(it.moveToFirst() && it.getString(0) == name)
+        }
+        return uri
+    }
+
+    private fun rootUri(): Uri = requireNotNull(grant()).let { Docs.buildDocumentUriUsingTree(it, Docs.getTreeDocumentId(it)) }
+
+    @PluginMethod fun inventory(call: PluginCall) {
+        try {
+            val paths = JSArray()
+            fun scan(parent: Uri, prefix: String) {
+                for (entry in entries(parent)) {
+                    if (entry.type == Docs.Document.MIME_TYPE_DIR) scan(entry.uri, prefix + entry.name + "/")
+                    else if (entry.name.endsWith(".pdf", true)) paths.put(prefix + entry.name)
+                }
+            }
+            scan(rootUri(), "")
+            call.resolve(JSObject().put("paths", paths).put("saf", true))
+        } catch (e: Exception) { call.reject("Inventory failed", e) }
     }
 
     private fun target(call: PluginCall, create: Boolean): Pair<Uri?, String> {
-        val tree = requireNotNull(grant())
-        val root = Docs.buildDocumentUriUsingTree(tree, Docs.getTreeDocumentId(tree))
+        val root = rootUri()
         val path = requireNotNull(call.getString("path"))
         if (Regex("""_STAND \d{4}-\d{2}-\d{2} \d{4}\.txt""").matches(path)) return root to path
         val parts = path.split('/')
         require(parts.size == 2 && parts.all { it.isNotEmpty() && !it.startsWith('.') } && path.endsWith(".pdf", true))
-        val parent = child(root, parts[0]) ?: if (create) requireNotNull(
-            Docs.createDocument(resolver, root, Docs.Document.MIME_TYPE_DIR, parts[0])
+        val parent = child(root, parts[0]) ?: if (create) checked(
+            Docs.createDocument(resolver, root, Docs.Document.MIME_TYPE_DIR, parts[0]), parts[0]
         ) else null
         return parent to parts[1]
     }
@@ -83,43 +115,107 @@ class PlanFolder : Plugin() {
     @PluginMethod fun remove(call: PluginCall) {
         try {
             val (parent, name) = target(call, false)
+            if (call.getString("keepPath")?.equals(call.getString("path"), true) == true) { call.resolve(); return }
             parent?.let { child(it, name) }?.let { check(Docs.deleteDocument(resolver, it)) }
             call.resolve()
         } catch (e: Exception) { call.reject("Remove failed", e) }
     }
 
-    // Recover a replacement interrupted between the two provider renames before trying again.
+    private fun backupName(name: String) = name.dropLast(4) + " (alt).pdf"
+    @PluginMethod fun restore(call: PluginCall) {
+        try {
+            val (dir, name) = target(call, false)
+            val parent = requireNotNull(dir)
+            check(child(parent, name) == null)
+            checked(Docs.renameDocument(resolver, requireNotNull(child(parent, backupName(name))), name), name)
+            call.resolve()
+        } catch (e: Exception) { call.reject("Restore failed", e) }
+    }
+
+    private fun slot(call: PluginCall): File {
+        val name = requireNotNull(call.getString("slot"))
+        require(Regex("""kp-plan-[a-z0-9-]+\.tmp""").matches(name))
+        return File(context.cacheDir, name)
+    }
+
+    private fun MessageDigest.hex() = digest().joinToString("") { "%02x".format(it) }
+    @PluginMethod fun digest(call: PluginCall) {
+        try {
+            val (parent, name) = target(call, false)
+            val uri = requireNotNull(child(requireNotNull(parent), name))
+            val digest = MessageDigest.getInstance("SHA-256")
+            requireNotNull(resolver.openInputStream(uri)).use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            call.resolve(JSObject().put("hex", digest.hex()))
+        } catch (e: Exception) { call.reject("Digest failed", e) }
+    }
+
+    @PluginMethod fun transfer(call: PluginCall) {
+        try {
+            val resource = requireNotNull(call.getString("resource"))
+            require(resource.startsWith("/api/reference/"))
+            val url = URL(URL(bridge.serverUrl), resource)
+            val connection = url.openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = 30000
+                connection.readTimeout = 60000
+                connection.instanceFollowRedirects = false
+                connection.useCaches = false
+                CookieManager.getInstance().getCookie(url.toString())?.let { connection.setRequestProperty("Cookie", it) }
+                call.getString("linkMode")?.let { connection.setRequestProperty("X-Incident-Link", it) }
+                check(connection.responseCode == 200)
+                val version = connection.getHeaderField("X-Plan-Version") ?: ""
+                val digest = MessageDigest.getInstance("SHA-256")
+                connection.inputStream.use { input -> slot(call).outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        digest.update(buffer, 0, count)
+                    }
+                } }
+                val hex = digest.hex()
+                call.resolve(JSObject().put("version", version).put("digest", hex))
+            } finally { connection.disconnect() }
+        } catch (e: Exception) { call.reject("Download failed", e) }
+    }
+
     @PluginMethod fun install(call: PluginCall) {
         try {
             val (dir, name) = target(call, true)
             val parent = requireNotNull(dir)
-            val backupName = ".kp-old-" + name
-            child(parent, backupName)?.let {
-                if (child(parent, name) == null) requireNotNull(Docs.renameDocument(resolver, it, name))
-                else check(Docs.deleteDocument(resolver, it))
-            }
-            val tempName = ".kp-plan-copy.tmp"
-            child(parent, tempName)?.let { check(Docs.deleteDocument(resolver, it)) }
-            val staged = requireNotNull(Docs.createDocument(resolver, parent, "application/octet-stream", tempName))
-            val slot = File(context.cacheDir, "kp-plan-copy.tmp")
+            val slot = slot(call)
+            val tempName = "." + slot.name
+            val staged = checked(Docs.createDocument(resolver, parent, "application/octet-stream", tempName), tempName)
             var published = false
             try {
                 slot.inputStream().use { input -> requireNotNull(resolver.openOutputStream(staged)).use { input.copyTo(it) } }
                 check(length(staged) == slot.length())
-                val backup = child(parent, name)?.let { requireNotNull(Docs.renameDocument(resolver, it, backupName)) }
-                try {
-                    requireNotNull(Docs.renameDocument(resolver, staged, name))
-                    check(child(parent, name) != null)
-                    published = true
-                } catch (e: Exception) {
-                    backup?.let { Docs.renameDocument(resolver, it, name) }
-                    throw e
+                val old = child(parent, name)
+                val backup = if (old != null && name.endsWith(".pdf", true)) {
+                    val alt = backupName(name)
+                    val leftover = child(parent, alt)
+                    if (leftover == null) checked(Docs.renameDocument(resolver, old, alt), alt)
+                    else {
+                        check(call.getBoolean("recoverBackup") == true)
+                        check(Docs.deleteDocument(resolver, old))
+                        leftover
+                    }
+                } else {
+                    old?.let { check(Docs.deleteDocument(resolver, it)) }
+                    null
                 }
+                checked(Docs.renameDocument(resolver, staged, name), name)
+                published = true
                 backup?.let { check(Docs.deleteDocument(resolver, it)) }
-            } catch (e: Exception) {
-                if (!published) runCatching { Docs.deleteDocument(resolver, staged) }
-                throw e
-            }
+            } finally { if (!published) runCatching { Docs.deleteDocument(resolver, staged) } }
             call.resolve()
         } catch (e: Exception) { call.reject("Install failed", e) }
     }

@@ -1,5 +1,6 @@
 // Expose only the shared plan directory. rename(2) replaces the old copy in one operation.
 import Capacitor
+import CryptoKit
 import UIKit
 import UniformTypeIdentifiers
 
@@ -13,7 +14,7 @@ class PlanBridgeController: CAPBridgeViewController {
 class PlanFolder: CAPPlugin, CAPBridgedPlugin {
     let identifier = "PlanFolder"
     let jsName = "PlanFolder"
-    let pluginMethods: [CAPPluginMethod] = ["root", "prepare", "show", "size", "install", "remove"].map {
+    let pluginMethods: [CAPPluginMethod] = ["root", "prepare", "show", "size", "inventory", "transfer", "install", "remove"].map {
         CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
     }
     private let files = FileManager.default
@@ -72,10 +73,64 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
         } catch { call.reject("Read failed") }
     }
 
+    @objc func inventory(_ call: CAPPluginCall) {
+        do {
+            if !files.fileExists(atPath: directory.path) { call.resolve(["paths": []]); return }
+            var paths: [String] = []
+            func scan(_ dir: URL) throws {
+                for file in try files.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]) {
+                    let info = try file.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                    if info.isSymbolicLink == true { continue }
+                    if info.isDirectory == true { try scan(file) }
+                    else if file.pathExtension.lowercased() == "pdf" { paths.append(String(file.path.dropFirst(directory.path.count + 1))) }
+                }
+            }
+            try scan(directory)
+            call.resolve(["paths": paths])
+        } catch { call.reject("Inventory failed") }
+    }
+
+    private func slot(_ call: CAPPluginCall) throws -> URL {
+        guard let name = call.getString("slot"), name.range(of: #"^kp-plan-[a-z0-9-]+\.tmp$"#, options: .regularExpression) != nil else {
+            throw CocoaError(.fileReadInvalidFileName)
+        }
+        return files.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(name)
+    }
+
+    private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+
+    @objc func transfer(_ call: CAPPluginCall) {
+        guard let resource = call.getString("resource"), resource.hasPrefix("/api/reference/"),
+              let base = bridge?.config.serverURL, let url = URL(string: resource, relativeTo: base)?.absoluteURL else {
+            call.reject("Invalid resource"); return
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue(call.getString("linkMode"), forHTTPHeaderField: "X-Incident-Link")
+        Task {
+            do {
+                let (file, response) = try await URLSession.shared.download(for: request, delegate: NoRedirect())
+                defer { try? files.removeItem(at: file) }
+                guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
+                let input = try FileHandle(forReadingFrom: file)
+                defer { try? input.close() }
+                var hash = SHA256()
+                while let bytes = try input.read(upToCount: 65536), !bytes.isEmpty { hash.update(data: bytes) }
+                let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
+                try files.moveItem(at: file, to: slot(call))
+                call.resolve(["version": http.value(forHTTPHeaderField: "X-Plan-Version") ?? "", "digest": digest])
+            } catch { call.reject("Download failed") }
+        }
+    }
+
     @objc func install(_ call: CAPPluginCall) {
         do {
             let url = try target(call)
-            let slot = files.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kp-plan-copy.tmp")
+            let slot = try self.slot(call)
             try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             guard rename(slot.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
             call.resolve()
