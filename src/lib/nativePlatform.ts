@@ -9,5 +9,5 @@ export function isNativeApp(): boolean {
 
 /** Called once at boot, outside the React render tree. */
 export async function bootNativeApp(): Promise<void> {
-  if (isNativeApp()) await import('./index')
+  if (isNativeApp()) await import('./native/index')
 }

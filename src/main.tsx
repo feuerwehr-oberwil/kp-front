@@ -30,7 +30,7 @@ import { purgeStaleTiles } from './lib/tilePurge'
 import { liftBootCover } from './lib/snailLaunch'
 import { apiBeacon } from './lib/api'
 import { GIT_SHA } from './lib/buildInfo'
-import { bootNativeApp } from './lib/native/platform'
+import { bootNativeApp } from './lib/nativePlatform'
 
 // zoom applies only to the map/plan, not the UI chrome (app feel, not a web page)
 lockChromeZoom()

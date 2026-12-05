@@ -17,7 +17,7 @@
 // because this downloads what it displays.
 
 import { apiGet } from './api'
-import { isNativeApp } from './native/platform'
+import { isNativeApp } from './nativePlatform'
 
 /** What the server hands back. Deliberately loose about `errors` — the entries are the
  *  server's shape, they travel verbatim into the file, and re-declaring them here would

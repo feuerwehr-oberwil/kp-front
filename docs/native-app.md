@@ -34,26 +34,40 @@ Open the app online first and allow the deployment's service worker to finish ca
 On iPad the WebView limits navigation to the app-bound domain so the worker can operate.
 Cold launch with the network off is a physical-device acceptance check.
 
-The shell enables iOS file sharing and opening documents in place. The planned PDF copy
-will appear under **Files → On My iPad → KP Front → Einsatzpläne** once populated.
-On Samsung the target is **Eigene Dateien → Interner Speicher → Documents → Einsatzpläne**.
-Plan sync and its status UI are follow-up work.
+The native app copies the manifest's PDFs into **Files → On My iPad → KP Front → Einsatzpläne**.
+On Samsung, tap **Ordner wählen** and choose or create **Documents → Einsatzpläne** under internal
+storage. Android remembers the folder grant. If access is revoked, choose the folder again.
+**In Dateien zeigen** opens the system folder picker at the copy where the OS supports it.
 
-For Android 11+, have the operator create or choose that subfolder once through
-`ACTION_OPEN_DOCUMENT_TREE`. Persist read/write access with `takePersistableUriPermission`.
-The returned tree URI grants access to this folder and its descendants. Use Android's
-document provider to create, replace and remove documents through their URIs. Download large
-files to app cache with File Transfer, verify them, then stream them into the selected
-tree through a small native adapter. Re-request the folder if the grant is revoked.
-The file opener can hand a PDF URI to a viewer. To show a folder, open the system picker
-at the tree URI using `EXTRA_INITIAL_URI`. This works within scoped storage and requires
-no all-files permission. [Android shared documents](https://developer.android.com/training/data-storage/shared/documents-files)
+The copy runs on launch, after sign-in, on resume, every six hours in the foreground and
+on **Jetzt abgleichen**. Each transfer uses its own cache file. Before publishing a PDF,
+the app checks the response's plan version, byte count and any manifest SHA-256 digest.
+Both platforms hash on disk in chunks, including files over 4 MiB.
+
+Android keeps the displaced PDF visible as `<name> (alt).pdf` during replacement. Before the
+next manifest request the app restores a missing main file from its indexed, digest-matched
+backup. If both copies exist, it checks the main file before cleaning up the backup.
+
+The copy stops if the manifest is empty or lists fewer than 90% of the larger of the indexed
+set and the PDF count on disk. A move releases the old path after the new file is verified.
+A plan whose destination still belongs to another plan waits for a later run. A complete run writes
+`_STAND YYYY-MM-DD HHMM.txt` with the plan count, bytes and server. The PDFs open in the system
+file manager with the app closed and the tablet offline.
+
+Tap the alarm pill for progress or a failure reason. **Bereit · offline ✓** requires a healthy
+alarm connection and a complete plan copy. A failed run retains the usual alarm wording.
+
+## Known limits
+
+Capacitor File Transfer on iOS allocates a session per transfer. The plan downloader uses
+a shared URLSession to read the version header. Revisit the plugin lifecycle if another
+feature starts using it.
 
 ## Release checklist
 
 - [ ] **Owner** – verify the target server and test a signed build on each tablet. Sign in
   online, restart and confirm the session survives. Close the app, enable airplane mode,
-  cold-launch it and open previously cached data. After plan sync ships, open a copied PDF
+  cold-launch it and open previously cached data. Open a copied PDF
   from Files or Eigene Dateien while the app is closed and the tablet is offline.
 - [ ] **App Review** – wait until the app copies plan PDFs before the first submission.
   A WebView alone risks rejection under guideline 4.2 (Minimum Functionality). Provide

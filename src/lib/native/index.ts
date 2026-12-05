@@ -1,2 +1,3 @@
-// Native-only boot entry. The plan sync registers its lifecycle listeners here.
+// Register tablet-only features once per WebView.
 import './downloadLinks'
+import './registerPlanSync'

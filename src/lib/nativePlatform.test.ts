@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // Verify boot uses the lazy entry only inside a native WebView.
 import { afterEach, expect, it, vi } from 'vitest'
-import { bootNativeApp } from './platform'
+import { bootNativeApp } from './nativePlatform'
 
 const loaded = vi.hoisted(() => vi.fn())
-vi.mock('./index', () => { loaded(); return {} })
+vi.mock('./native/index', () => { loaded(); return {} })
 afterEach(() => {
   loaded.mockClear()
   vi.unstubAllGlobals()

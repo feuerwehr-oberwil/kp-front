@@ -1,6 +1,6 @@
 import { apiRequestRaw, CONNECTOR_TIMEOUT_MS, throwResponseError } from './api'
 
-import { isNativeApp } from './native/platform'
+import { isNativeApp } from './nativePlatform'
 
 export type DownloadResult = 'saved' | 'cancelled' | 'failed'
 

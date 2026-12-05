@@ -1,4 +1,7 @@
 apply plugin: 'com.android.application'
+apply plugin: 'kotlin-android'
+
+kotlin { jvmToolchain(21) }
 
 android {
     namespace = "ch.kpfront.app"
