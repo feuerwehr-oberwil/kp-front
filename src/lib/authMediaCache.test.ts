@@ -153,6 +153,28 @@ describe('auth-aware service-worker media cache', () => {
     expect(h.fetchMock).toHaveBeenCalledOnce()
   })
 
+  it('asks for a 503 Tafel page again, keeps only the 200 in `tafel-pages`, and asks once for a 404', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = serviceWorkerHarness()
+      await h.message('tablet', { type: 'kp-media-auth', kind: 'user', userId: 'u', role: 'editor' })
+      h.fetchMock.mockResolvedValueOnce(new Response('Vorschaubild noch nicht bereit', { status: 503 }))
+      const ready = h.media('tablet', '/api/media/p1/page')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(await ready).toBe('network-1')
+      expect(h.fetchMock).toHaveBeenCalledTimes(2)
+      expect([...h.stores.get('tafel-pages')?.keys() ?? []]).toEqual(['https://kp.test/api/media/p1/page'])
+
+      h.fetchMock.mockClear()
+      h.fetchMock.mockResolvedValueOnce(new Response('no', { status: 404 }))
+      expect(await h.media('tablet', '/api/media/p2/page')).toBe('no')
+      expect(h.fetchMock).toHaveBeenCalledOnce()
+      expect([...h.stores.get('tafel-pages')?.keys() ?? []]).toEqual(['https://kp.test/api/media/p1/page'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('asks for a 503 Objektbesuch thumbnail again, through the browser\'s own cache, and only for the thumbnail', async () => {
     vi.useFakeTimers()
     try {
