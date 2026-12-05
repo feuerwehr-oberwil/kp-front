@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
 
 // Sweep 09.11.2026, UX.8: «Keine Alarme auf diesem Gerät» sits beside «Später» on the Karte
@@ -18,7 +18,7 @@ vi.mock('../../lib/push', () => ({
 }))
 vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
 vi.mock('../../lib/installPrompt', () => ({
-  isStandalone: () => true, getInstallPlatform: () => 'ios', onInstallStateChange: () => () => {},
+  isStandalone: vi.fn(() => true), getInstallPlatform: () => 'ios', onInstallStateChange: () => () => {},
 }))
 vi.mock('../InstallGuide', () => ({ InstallGuide: () => null }))
 
@@ -53,4 +53,20 @@ describe('«Bereit für Alarme» in the Karte head', () => {
     act(() => markAlarmPoll(false))
     expect(screen.getByRole('button', { name: A.pillDown })).toBeTruthy()
   })
+})
+
+it('marks a native installation ready even in browser display mode', async () => {
+  const { isStandalone } = await import('../../lib/installPrompt')
+  const { useAlarmReadiness } = await import('./useAlarmReadiness')
+  const actual = await vi.importActual<typeof import('../../lib/installPrompt')>('../../lib/installPrompt')
+  vi.mocked(isStandalone).mockImplementation(actual.isStandalone)
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  try {
+    const { result } = renderHook(useAlarmReadiness)
+    await vi.waitFor(() => expect(result.current.available).toBe(true))
+    expect(result.current.rows.find(row => row.key === 'installed')).toMatchObject({ state: 'ok', fix: null })
+  } finally {
+    vi.unstubAllGlobals()
+    vi.mocked(isStandalone).mockReturnValue(true)
+  }
 })
