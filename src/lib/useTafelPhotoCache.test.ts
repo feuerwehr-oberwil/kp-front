@@ -179,6 +179,18 @@ describe('a photo page’s rendition is kept ready offline', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('a board change while a page’s body is still arriving starts no second download', async () => {
+    fakeCaches()
+    // headers at once, then the body stalls
+    const fetch = vi.fn(async () => new Response(new ReadableStream({ start: () => {} })))
+    vi.stubGlobal('fetch', fetch)
+    const { rerender } = renderHook(({ again }) => useTafelPhotoCache([URL1], true, again), { initialProps: { again: 0 } })
+    await flush()
+    rerender({ again: 1 })
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('a page whose answer stalls holds up the later pages for a bounded time only', async () => {
     const c = fakeCaches()
     const URL2 = '/api/media/m2/page'

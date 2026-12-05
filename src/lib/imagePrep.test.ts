@@ -123,6 +123,13 @@ describe('a picture too large to decode on this device', () => {
     expect(await readExif(huge)).not.toBeNull()
   })
 
+  it('a header that cannot be read never fails the upload: decoded as before', async () => {
+    const file = aPhoto()
+    vi.spyOn(file, 'slice').mockImplementation(() => { throw new DOMException('gone', 'NotReadableError') })
+    await expect(prepareUploadImage(file)).resolves.toBeInstanceOf(Blob)
+    expect(createImageBitmap).toHaveBeenCalledTimes(1)
+  })
+
   it('a normal photo decodes as before', async () => {
     encoded = [5_000]
     const photo = new Blob([fixture('no-exif.jpg')], { type: 'image/jpeg' })

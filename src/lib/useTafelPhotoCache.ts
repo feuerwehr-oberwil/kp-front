@@ -36,8 +36,9 @@ const ready = async (url: string): Promise<boolean> => {
  * on `controllerchange` (a worker that took over late). Only the newest `TAFEL_PAGE_MAX` distinct
  * renditions (`urls` oldest first; a picture on two pages counts where it was used last) – the
  * cache holds no more. One request per rendition at a time: a round started while an earlier
- * round's fetch of a page is still open skips that page (and asks again after the pause), and a
- * fetch that stalls is given up after `FETCH_TIMEOUT_MS`, so it never holds up the later pages.
+ * round's fetch of a page is still open (its lookup, headers or body) skips that page and asks
+ * again after the pause, and a fetch that stalls is given up after `FETCH_TIMEOUT_MS`, so it never
+ * holds up the later pages.
  *
  * `on` only where the worker keeps media at all – editor and EL sessions; a viewer's media is
  * network-only by policy (public/sw-media-cache.js, docs/roles-and-access.md).
@@ -62,7 +63,9 @@ export function useTafelPhotoCache(urls: readonly string[], on: boolean, again?:
         inFlight.current.add(url)
         try {
           if (await ready(url)) continue
-          await fetch(url, { credentials: 'same-origin', signal: timeoutSignal(FETCH_TIMEOUT_MS) })
+          // the body read to its end: the claim holds until the download is over, not its headers
+          const res = await fetch(url, { credentials: 'same-origin', signal: timeoutSignal(FETCH_TIMEOUT_MS) })
+          await res.arrayBuffer()
           fetched = true
         } catch {
           // offline: `online` / the server answering again / the next board change asks again –

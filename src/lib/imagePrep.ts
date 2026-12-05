@@ -145,10 +145,15 @@ async function loadBitmap(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
   }
 }
 
-/** Whether `file`'s header claims more than MAX_DECODE_PIXELS. */
+/** Whether `file`'s header claims more than MAX_DECODE_PIXELS. Never throws: a header that
+ *  cannot be read says nothing, and the file takes the path it took before. */
 async function overDecodeLimit(file: Blob): Promise<boolean> {
-  const pixels = headerPixels(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()))
-  return pixels !== null && pixels > MAX_DECODE_PIXELS
+  try {
+    const pixels = headerPixels(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()))
+    return pixels !== null && pixels > MAX_DECODE_PIXELS
+  } catch {
+    return false
+  }
 }
 
 const u16be = (b: Uint8Array, at: number) => (b[at] << 8) | b[at + 1]
