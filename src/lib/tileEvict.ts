@@ -10,8 +10,6 @@
 // the only store holding purely derivative data — plan PDFs, reference geodata and incident
 // media are all station or incident records.
 
-import { deleteTiles, LEGACY_TILE_CACHES, tileTransaction, tileUrls } from './tileStore'
-
 /** How many tiles to drop per attempt. Big enough that one pass frees real space (≈ 15 MB at
  *  30 KB/tile, ≈ 45 MB of a retina screen's 2× tiles), small enough that an operator who prefetched an area doesn't lose all of it. */
 export const EVICT_BATCH = 500
@@ -34,32 +32,11 @@ export async function evictOldTiles(batch = EVICT_BATCH): Promise<number> {
   if (now - lastEvictAt < EVICT_MIN_GAP_MS) return 0 // rate-limited: reads as «nothing to evict»
   lastEvictAt = now
   try {
-    // Select and delete in one transaction: a tile claimed by an incident is no longer eligible.
-    let removed = 0
-    const committed = await tileTransaction('readwrite', store => {
-      const range = IDBKeyRange.bound(['station', -Infinity], ['station', Infinity])
-      const cursor = store.index('age').openKeyCursor(range)
-      cursor.onsuccess = () => {
-        const c = cursor.result
-        if (!c || removed >= batch) return
-        store.delete(c.primaryKey)
-        removed++
-        c.continue()
-      }
-    })
-    if (committed === null) removed = 0
-    if (removed >= batch) return removed
-    return removed + (await dropLegacyTiles() || await deleteTiles((await tileUrls('map'))?.slice(0, batch - removed) ?? []))
+    const { dropTileBatch } = await import('./tileEvictBatch')
+    return await dropTileBatch(batch)
   } catch {
     return 0 // eviction is a best-effort rescue; never let it become its own failure
   }
-}
-
-/** Delete the legacy map-tile cache; how many tiles it held (0 without one). */
-async function dropLegacyTiles(): Promise<number> {
-  if (typeof caches === 'undefined' || !(await caches.has(LEGACY_TILE_CACHES.map))) return 0
-  const held = (await (await caches.open(LEGACY_TILE_CACHES.map)).keys()).length
-  return (await caches.delete(LEGACY_TILE_CACHES.map)) ? held : 0
 }
 
 /**
