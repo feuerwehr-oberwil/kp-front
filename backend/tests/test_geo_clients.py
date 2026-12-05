@@ -323,6 +323,12 @@ async def test_search_degrades_to_empty_list_on_an_upstream_error(patch_httpx, m
     assert await geocode.search("Storchenweg 8") == []
 
 
+async def test_picker_reports_upstream_outage(client, viewer, patch_httpx):
+    await client.post("/api/auth/login", json={"user_id": str(viewer.id), "pin": "135790"})
+    patch_httpx(lambda _: httpx.Response(502))
+    assert (await client.get("/api/geocode/search?q=Bahnhofstrasse")).status_code == 503
+
+
 async def test_search_degrades_to_empty_list_on_malformed_json(patch_httpx, monkeypatch):
     monkeypatch.setattr(settings, "geocoder_default_locality", "", raising=False)
     monkeypatch.setattr(settings, "geocoder_bbox_lv95", "", raising=False)

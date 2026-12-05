@@ -26,7 +26,7 @@ export function useKarteSearch(objects: readonly StationObject[], center: LngLat
   useLayoutEffect(() => {
     if (phone && searchOpen) focusWithoutPan(sheetFieldRef.current)
   }, [phone, searchOpen])
-  const { state: addrState, list: addresses } = useAddressSearch(query.trim(), online)
+  const { state: addrState, list: addresses } = useAddressSearch(query.trim(), online, center)
   const hits = useMemo(() => searchObjects(objects, query, center), [objects, query, center])
   const nearest = useMemo(() => nearestObjects(objects, center), [objects, center])
   return {

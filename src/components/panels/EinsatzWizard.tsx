@@ -254,7 +254,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   const [menu, setMenu] = useState<'closed' | 'typing'>('closed')
   const online = useOnline()
   const addrOpen = menu !== 'closed'
-  const { state: addressState, list: hits } = useAddressSearch(addrOpen ? address.trim() : '', online)
+  const { state: addressState, list: hits } = useAddressSearch(addrOpen ? address.trim() : '', online, coord ?? nearCoord ?? null)
   const addrFailed = addressState === 'error'
   const closeMenu = () => setMenu('closed')
   // ⚠️ The menu has to CLOSE on an outside tap, the way Combo does. Nothing but picking a hit

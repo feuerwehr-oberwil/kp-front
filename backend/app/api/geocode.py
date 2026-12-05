@@ -1,14 +1,13 @@
 """Geocoder endpoint — address → ranked WGS84 suggestions for the intake autocomplete.
 
 Region-biased swisstopo search (see ..geocode). Auth required (editor or viewer).
-Returns an empty list (never an error) on no match / upstream failure so the wizard
-degrades to manual map-click placement.
+An empty list means no match. A 503 lets the picker consult its device register.
 """
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from ..auth.dependencies import CurrentUser
-from ..geocode import reverse, search
+from ..geocode import GeocoderUnavailableError, reverse, search
 from ..schemas import GeoHit
 
 router = APIRouter(prefix="/geocode", tags=["geocode"])
@@ -20,7 +19,10 @@ async def geocode_search(
     q: str = Query(min_length=1),
     limit: int = Query(default=6, ge=1, le=20),
 ) -> list[GeoHit]:
-    hits = await search(q, limit=limit)
+    try:
+        hits = await search(q, limit=limit, report_unavailable=True)
+    except GeocoderUnavailableError as e:
+        raise HTTPException(503, "Geocoder unavailable") from e
     return [GeoHit(label=h.label, lat=h.lat, lng=h.lng) for h in hits]
 
 
