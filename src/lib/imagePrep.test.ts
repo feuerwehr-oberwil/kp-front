@@ -105,6 +105,18 @@ describe('a picture too large to decode on this device', () => {
     expect(createImageBitmap).not.toHaveBeenCalled()
   })
 
+  // a camera's metadata (EXIF, XMP, an embedded preview) has no bound: 400 KB of APP2 segments
+  // before the frame header still find it
+  it('a JPEG whose frame header sits past 400 KB of metadata: no decode either', async () => {
+    const app2 = [0xff, 0xe2, 0xff, 0xff, ...new Array<number>(0xfffd).fill(0)]
+    const meta = Array.from({ length: 7 }, () => app2).flat()
+    const sof = [0xff, 0xc0, 0, 17, 8, 13_000 >> 8, 13_000 & 255, 13_000 >> 8, 13_000 & 255, 3]
+    const file = new Blob([new Uint8Array([0xff, 0xd8, ...meta, ...sof])], { type: 'image/jpeg' })
+    expect(file.size).toBeGreaterThan(400_000)
+    await expect(localThumb(file)).rejects.toThrow()
+    expect(createImageBitmap).not.toHaveBeenCalled()
+  })
+
   it('the upload keeps the original rather than decode it – the server says no', async () => {
     const huge = new Blob([png(13_000, 13_000), new Uint8Array(2_000_000)], { type: 'image/png' })
     expect(await prepareUploadImage(huge)).toBe(huge)

@@ -41,9 +41,12 @@ const THUMB_QUALITY = 0.7
 /** The most pixels a picture may have to be decoded here – the server's own budget for a full
  *  decode (backend/app/image_safety.py · MAX_PIXELS), ~256 MB as RGBA. */
 const MAX_DECODE_PIXELS = 64_000_000
-/** How much of a file is read for its pixel size – the header, and a JPEG's metadata before it
- *  (as lib/exif reads it). A header not found within is decoded as before. */
+/** How much of a PNG or WebP is read for its pixel size (their headers sit at the start). A JPEG
+ *  is walked segment by segment instead (`jpegPixels`): its metadata before the frame header has
+ *  no bound. A header not found is decoded as before. */
 const HEAD_BYTES = 256 * 1024
+/** At most this many JPEG segments are walked to the frame header. */
+const MAX_JPEG_SEGMENTS = 512
 
 /** The types the backend accepts as a photo (mirrors api/media · _ALLOWED_PHOTO). */
 const SERVER_OK = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -149,7 +152,8 @@ async function loadBitmap(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
  *  cannot be read says nothing, and the file takes the path it took before. */
 async function overDecodeLimit(file: Blob): Promise<boolean> {
   try {
-    const pixels = headerPixels(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()))
+    const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer())
+    const pixels = head[0] === 0xff && head[1] === 0xd8 ? await jpegPixels(file) : headerPixels(head)
     return pixels !== null && pixels > MAX_DECODE_PIXELS
   } catch {
     return false
@@ -161,9 +165,8 @@ const u32be = (b: Uint8Array, at: number) => ((b[at] << 24) >>> 0) + ((b[at + 1]
 const u24le = (b: Uint8Array, at: number) => b[at] | (b[at + 1] << 8) | (b[at + 2] << 16)
 const ascii = (b: Uint8Array, at: number, n: number) => String.fromCharCode(...b.subarray(at, at + n))
 
-/** Width × height as the file's header states it – PNG (IHDR), JPEG (the SOF segment) or WebP
- *  (VP8 / VP8L / VP8X) – or `null` when `head` does not say (another format such as HEIC, a
- *  header past `head`, a malformed file). Never throws. */
+/** Width × height as the header of a PNG (IHDR) or a WebP (VP8 / VP8L / VP8X) states it, or `null`
+ *  when `head` does not say (another format, a malformed file). Never throws. */
 function headerPixels(head: Uint8Array): number | null {
   const b = head
   if (b.length >= 24 && u32be(b, 0) === 0x89504e47 && ascii(b, 12, 4) === 'IHDR') return u32be(b, 16) * u32be(b, 20)
@@ -176,21 +179,27 @@ function headerPixels(head: Uint8Array): number | null {
       return ((bits & 0x3fff) + 1) * (Math.floor(bits / 0x4000) % 0x4000 + 1)
     }
     if (chunk === 'VP8 ') return ((b[26] | (b[27] << 8)) & 0x3fff) * ((b[28] | (b[29] << 8)) & 0x3fff)
-    return null
   }
-  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null
-  // JPEG: walk the segments to the first SOFn (C0–CF, except DHT C4, JPG C8 and DAC CC)
+  return null
+}
+
+/** Width × height of a JPEG as its first SOFn segment (C0–CF, except DHT C4, JPG C8 and DAC CC)
+ *  states it, or `null` when it is not found. Walks the segments by their lengths and reads only
+ *  each segment's first 9 bytes, so metadata of any size before the frame header is skipped
+ *  without being read. */
+async function jpegPixels(file: Blob): Promise<number | null> {
   let at = 2
-  while (at + 9 <= b.length) {
-    if (b[at] !== 0xff) return null
-    const marker = b[at + 1]
+  for (let n = 0; n < MAX_JPEG_SEGMENTS && at + 9 <= file.size; n++) {
+    const b = new Uint8Array(await file.slice(at, at + 9).arrayBuffer())
+    if (b[0] !== 0xff) return null
+    const marker = b[1]
     if (marker === 0xff) { at += 1; continue } // fill byte
     if ((marker >= 0xd0 && marker <= 0xd9) || marker === 0x01) { at += 2; continue } // no length
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return u16be(b, at + 5) * u16be(b, at + 7)
+      return u16be(b, 5) * u16be(b, 7)
     }
     if (marker === 0xda) return null // the scan began without a frame header
-    at += 2 + u16be(b, at + 2)
+    at += 2 + u16be(b, 2)
   }
   return null
 }
