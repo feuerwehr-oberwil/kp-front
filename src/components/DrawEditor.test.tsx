@@ -196,7 +196,10 @@ describe('Messung on an already drawn line', () => {
     const props = { ...base, lengthM: 2000, profileCoords: [[7.5, 47.5], [7.5265, 47.5]] as [number, number][],
       waterRelay: { lineId: 'd1', onChange: noop } }
     const { rerender } = render(<DrawEditor {...props} drawing={{ kind: 'line', hose: '75', relay: { pumps: [{ atM: 1900 }] } }} />)
-    await screen.findByText(/^Pumpe 1:/)
+    const warning = await screen.findByText(/^Pumpe 1:/)
+    // the reveal scroll runs in a passive effect, a task AFTER the warning is drawn: count only once
+    // it landed, or under load it lands after the count and reads as a scroll on the clear
+    await waitFor(() => expect(scroll.mock.contexts[scroll.mock.contexts.length - 1]).toBe(warning.closest('p')))
     const calls = scroll.mock.calls.length
     // the pump dragged back towards the source: it gets water again
     rerender(<DrawEditor {...props} drawing={{ kind: 'line', hose: '75', relay: { pumps: [{ atM: 300 }] } }} />)
