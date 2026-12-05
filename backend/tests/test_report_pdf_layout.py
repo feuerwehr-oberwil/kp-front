@@ -1398,7 +1398,13 @@ def _legend_payload(*pages: tuple[float, list[str]]) -> ReportPayload:
                     "label": f"Tafel · Skizze {n + 1}",
                     "blankAspect": aspect,
                     "annos": [
-                        {"kind": "symbol", "x": 0.2 + 0.15 * i, "y": 0.5, "symbolSvg": _RED_SQUARE, "caption": c}
+                        {
+                            "kind": "symbol",
+                            "x": 0.1 + 0.1 * (i % 8),
+                            "y": 0.2 + 0.1 * (i // 8),
+                            "symbolSvg": _RED_SQUARE,
+                            "caption": c,
+                        }
                         for i, c in enumerate(captions)
                     ],
                 }
@@ -1413,12 +1419,22 @@ def test_a_wrapping_legend_stays_on_its_pictures_sheet():
     columns on a portrait sheet. The legend measured one line per row, so the picture took the room and the last rows printed on a sheet
     of their own, away from the discs they explain."""
     caption = "Atemschutz-Sammelplatz beim Haupteingang Nord, Zufahrt über Hauptstrasse, Wasserbezug ab Hydrant H12 Ost"
-    assert len(caption) == 104
     doc = pdfium.PdfDocument(compose_report_pdf(_legend_payload((1.414, [caption] * 4)), {}))
     texts = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
     sheet = next(i for i, t in enumerate(texts) if "Tafel · Skizze 1" in t)
     assert [i for i, t in enumerate(texts) if "Hydrant" in t] == [sheet]
     assert sheet == len(doc) - 1  # nothing after the picture's sheet
+
+
+def test_a_dense_wrapping_legend_leaves_the_picture_half_its_sheet():
+    """Forty wrapping captions claim more than the whole sheet. The picture keeps half the room
+    and the legend runs on to the next sheet – it never gets a height of zero or below."""
+    caption = "Atemschutz-Sammelplatz beim Haupteingang Nord, Zufahrt über Hauptstrasse, Wasserbezug ab Hydrant H12 Ost"
+    doc = pdfium.PdfDocument(compose_report_pdf(_legend_payload((1.414, [caption] * 40)), {}))
+    page = doc[1]
+    (picture,) = [o for o in page.get_objects() if o.type == pdfium_c.FPDF_PAGEOBJ_IMAGE]
+    _, bottom, _, top = picture.get_bounds()
+    assert top - bottom > page.get_height() / 3
 
 
 def test_a_legend_that_does_not_wrap_prints_the_same_pdf(monkeypatch):

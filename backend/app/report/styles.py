@@ -883,13 +883,17 @@ def _legend_text_w(width: float) -> float:
     return (width - _LEGEND_COL_GAP) / 2 - _LEGEND_NUM_W
 
 
-def _legend_height(lines: list[str], width: float, st: dict[str, ParagraphStyle]) -> float:
+def _legend_height(lines: list[str], width: float, room: float, st: dict[str, ParagraphStyle]) -> float:
     """The room a legend claims BELOW its picture, so the picture is sized to what is left over
     instead of pushing the block onto a second sheet. Two columns, hence half the rows.
 
     A row whose longer text wraps adds the extra lines it wraps to, measured the way
     `_legend_table` lays them out: four long symbol captions once pushed their last rows onto a
     sheet of their own. A legend with no wrapping row claims exactly what it always did.
+
+    `room` is the height picture and legend share. The wrapped lines claim at most what leaves
+    the picture half of it: a dense legend of long captions would otherwise leave the picture no
+    height at all, and the rest of such a legend continues on the next sheet.
     """
     if not lines:
         return 0.0
@@ -901,7 +905,8 @@ def _legend_height(lines: list[str], width: float, st: dict[str, ParagraphStyle]
         max(0.0, max(Paragraph(_esc_sub(t), st["cell"]).wrap(text_w, 1e6)[1] for t in lines[i::half]) - one_line)
         for i in range(half)
     )
-    return 5 * mm + half * 4.6 * mm + extra
+    base = 5 * mm + half * 4.6 * mm
+    return base + min(extra, max(0.0, room / 2 - base))
 
 
 def _legend_table(lines: list[str], width: float, st: dict[str, ParagraphStyle]) -> Table:
