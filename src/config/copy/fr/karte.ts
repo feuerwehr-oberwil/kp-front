@@ -22,8 +22,8 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     searchNoObject: 'Aucun objet trouvé.',
     searchNoAddress: 'Aucune adresse trouvée.',
     searchMinChars: 'Adresses dès 3 caractères.',
-    searchOffline: 'La recherche d’adresses exige le réseau. Les objets restent trouvables.',
-    searchFailed: 'Recherche d’adresses momentanément indisponible.',
+    searchOffline: 'Hors ligne – seuls les objets sur cet appareil sont disponibles. Les adresses nécessitent le réseau.',
+    searchFailed: 'Recherche d’adresses indisponible. Les objets proviennent de cet appareil.',
     searchHint: 'Nom, adresse ou mot-clé – p. ex. «Schulhaus».',
     searchFoot: 'Coordonnées parfois imprécises – la liste fait foi.',
     addressKind: 'Adresse',
@@ -237,5 +237,6 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       area: 'Carte · secteur d’intervention',
       areaCount: '{n} sur {m} tuiles · {mb} Mo · état au {t}',
     },
+    deviceObjects: 'Objets sur cet appareil',
   },
 }

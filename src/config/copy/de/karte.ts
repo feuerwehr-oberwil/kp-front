@@ -33,8 +33,8 @@ export const karteCopy = {
     searchNoObject: 'Kein Objekt gefunden.',
     searchNoAddress: 'Keine Adresse gefunden.',
     searchMinChars: 'Adressen ab 3 Zeichen.',
-    searchOffline: 'Adresssuche braucht Netz. Objekte werden trotzdem gefunden.',
-    searchFailed: 'Adresssuche gerade nicht erreichbar.',
+    searchOffline: 'Ohne Netz – nur Objekte auf diesem Gerät. Adressen nur mit Netz.',
+    searchFailed: 'Adresssuche nicht erreichbar. Die Objekte kommen von diesem Gerät.',
     searchHint: 'Name, Adresse oder Stichwort – z. B. «Schulhaus».',
     searchFoot: 'Koordinaten teils ungenau – Liste ist massgebend.',
     addressKind: 'Adresse',
@@ -280,5 +280,6 @@ export const karteCopy = {
       area: 'Karte · Einsatzgebiet',
       areaCount: '{n} von {m} Kacheln · {mb} MB · Stand {t}',
     },
+    deviceObjects: 'Objekte auf diesem Gerät',
   },
 }

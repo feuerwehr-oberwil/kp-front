@@ -120,7 +120,7 @@ export const intakeCopy = {
     objectsGroup: 'Objekte',
     addressGroup: 'Adressen',
     // the address search's own states (LISTS.1) – the Karte search's words
-    addressOffline: 'Adresssuche braucht Netz. Objekte werden trotzdem gefunden.',
+    addressOffline: 'Ohne Netz – nur Objekte auf diesem Gerät. Adressen nur mit Netz.',
     addressFailed: 'Adresssuche gerade nicht erreichbar.',
     undoTakeFailed: 'Alarm nicht zurückgenommen – der Einsatz bleibt offen',
     // a row another device saved arrived just before «Rückgängig» (App · undoTake)
