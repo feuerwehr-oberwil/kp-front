@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { TAFEL_PAGE_CACHE, TAFEL_PAGE_MAX, useTafelPhotoCache } from './useTafelPhotoCache'
 import { noteAnswered, noteUnreached, resetConnectivityForTests } from './connectivity'
@@ -138,6 +138,47 @@ describe('a photo page’s rendition is kept ready offline', () => {
     await act(async () => { noteAnswered() }) // another request got through (api · rawFetch)
     await flush()
     expect(c.stored.has(URL1)).toBe(true)
+  })
+
+  it('a board change while a page is still on its way asks it once, not again', async () => {
+    const c = fakeCaches()
+    let answer = () => {}
+    const fetch = vi.fn((url: string) => new Promise<Response>((res) => {
+      answer = () => { c.stored.add(url); res(new Response('')) }
+    }))
+    vi.stubGlobal('fetch', fetch)
+    const { rerender } = renderHook(({ again }) => useTafelPhotoCache([URL1], true, again), { initialProps: { again: 0 } })
+    await flush()
+    rerender({ again: 1 }) // a Skizze stroke while the rendition is slow
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    await act(async () => { answer() })
+    await flush()
+    expect(c.stored.has(URL1)).toBe(true)
+  })
+
+  it('a page whose answer stalls holds up the later pages for a bounded time only', async () => {
+    const c = fakeCaches()
+    const URL2 = '/api/media/m2/page'
+    const fetch = vi.fn((url: string, init?: RequestInit) => new Promise<Response>((res, rej) => {
+      if (url === URL1) { init?.signal?.addEventListener('abort', () => rej(new DOMException('timed out', 'TimeoutError'))); return }
+      c.stored.add(url)
+      res(new Response(''))
+    }))
+    vi.stubGlobal('fetch', fetch)
+    // the platform's timeout signal runs on a timer the fake clock does not drive
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const ctrl = new AbortController()
+      setTimeout(() => ctrl.abort(), ms)
+      return ctrl.signal
+    })
+    onTestFinished(() => timeout.mockRestore())
+    renderHook(() => useTafelPhotoCache([URL1, URL2], true))
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    await flush()
+    expect(c.stored.has(URL2)).toBe(true)
   })
 
   it('a viewer session keeps nothing: no fetch at all', async () => {

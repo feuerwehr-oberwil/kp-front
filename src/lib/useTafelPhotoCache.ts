@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { timeoutSignal } from './api'
 import { isOnline, onReachable } from './connectivity'
 
 /** The service worker's cache of photo-page renditions (public/sw-media-cache.js): owner-scoped
@@ -12,6 +13,8 @@ export const TAFEL_PAGE_MAX = 40
 
 /** a page fetched but not stored is asked again after this pause */
 const RETRY_MS = 30_000
+/** how long one page's fetch may take before the round goes on to the next page */
+const FETCH_TIMEOUT_MS = 30_000
 
 const ready = async (url: string): Promise<boolean> => {
   const cache = await caches.open(TAFEL_PAGE_CACHE)
@@ -32,13 +35,17 @@ const ready = async (url: string): Promise<boolean> => {
  * board change»), on `online`, on the server answering again (lib/connectivity · onReachable) and
  * on `controllerchange` (a worker that took over late). Only the newest `TAFEL_PAGE_MAX` distinct
  * renditions (`urls` oldest first; a picture on two pages counts where it was used last) – the
- * cache holds no more.
+ * cache holds no more. One request per rendition at a time: a round started while an earlier
+ * round's fetch of a page is still open skips that page (and asks again after the pause), and a
+ * fetch that stalls is given up after `FETCH_TIMEOUT_MS`, so it never holds up the later pages.
  *
  * `on` only where the worker keeps media at all – editor and EL sessions; a viewer's media is
  * network-only by policy (public/sw-media-cache.js, docs/roles-and-access.md).
  */
 export function useTafelPhotoCache(urls: readonly string[], on: boolean, again?: unknown): void {
   const [round, setRound] = useState(0)
+  // the renditions a fetch is open for, across rounds (a board change restarts the round, not the fetch)
+  const inFlight = useRef(new Set<string>())
   const key = urls.filter((u, i) => urls.lastIndexOf(u) === i).slice(-TAFEL_PAGE_MAX).join('\n')
   useEffect(() => {
     if (!on || !key || typeof caches === 'undefined') return
@@ -50,9 +57,15 @@ export function useTafelPhotoCache(urls: readonly string[], on: boolean, again?:
       let missing = false
       for (const url of list) {
         if (!live) return
+        if (inFlight.current.has(url)) { missing = true; continue }
         try {
           if (await ready(url)) continue
-          await fetch(url, { credentials: 'same-origin' })
+          inFlight.current.add(url)
+          try {
+            await fetch(url, { credentials: 'same-origin', signal: timeoutSignal(FETCH_TIMEOUT_MS) })
+          } finally {
+            inFlight.current.delete(url)
+          }
           fetched = true
         } catch {
           // offline: `online` / the server answering again / the next board change asks again –
