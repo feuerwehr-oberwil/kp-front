@@ -153,6 +153,33 @@ describe('auth-aware service-worker media cache', () => {
     expect(h.fetchMock).toHaveBeenCalledOnce()
   })
 
+  it('asks for a 503 Objektbesuch thumbnail again, through the browser\'s own cache, and only for the thumbnail', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = serviceWorkerHarness()
+      const thumb = '/api/object-visits/ov1/attachments/ova1?thumb=1'
+      h.fetchMock.mockResolvedValueOnce(new Response('busy', { status: 503 }))
+      const ready = h.media('phone', thumb)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(await ready).toBe('network-1')
+      expect(h.fetchMock).toHaveBeenCalledTimes(2)
+      // the answer is immutable: the browser's HTTP cache keeps it, this worker never does
+      expect(h.fetchMock.mock.lastCall?.[1]?.cache).toBeUndefined()
+      expect(h.stores.has('incident-media')).toBe(false)
+
+      h.fetchMock.mockClear()
+      h.fetchMock.mockResolvedValueOnce(new Response('no', { status: 404 }))
+      expect(await h.media('phone', thumb)).toBe('no')
+      expect(h.fetchMock).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+    // the photo itself passes by this worker untouched
+    const h = serviceWorkerHarness()
+    await h.message('phone', { type: 'kp-media-auth', kind: 'user', userId: 'u', role: 'editor' })
+    expect(await h.reference('phone', '/api/object-visits/ov1/attachments/ova1')).toEqual({ stopped: false, response: undefined })
+  })
+
   it('reads every transcription state live, even with an older cached draft', async () => {
     const h = serviceWorkerHarness()
     await h.message('tablet', { type: 'kp-media-auth', kind: 'user', userId: 'u', role: 'el' })

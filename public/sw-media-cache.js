@@ -185,10 +185,30 @@ async function kpHandleMedia(event) {
   }
 }
 
+// An Objektbesuch thumbnail renders behind the same gate as the media thumbnail (api/object_visits
+// · attachment_response) and gets the same retry. It stays out of this worker's caches; the
+// browser's own HTTP cache keeps it as before (its answer is immutable).
+const KP_VISIT_ATTACHMENT = /^\/api\/object-visits\/[^/]+\/attachments\/[^/]+$/
+
+async function kpFetchVisitThumb(request) {
+  let response = await fetch(request)
+  for (const pause of KP_THUMB_RETRY_MS) {
+    if (response.status !== 503) break
+    await new Promise((resolve) => setTimeout(resolve, pause))
+    response = await fetch(request)
+  }
+  return response
+}
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin) return
+  if (KP_VISIT_ATTACHMENT.test(url.pathname) && url.searchParams.get('thumb') === '1') {
+    event.stopImmediatePropagation()
+    event.respondWith(kpFetchVisitThumb(event.request))
+    return
+  }
 
   const auth = kpMediaClients.get(event.clientId)
   if (url.pathname.startsWith('/api/reference/') &&
