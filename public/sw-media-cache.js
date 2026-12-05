@@ -1,13 +1,19 @@
 // Auth-aware incident-media cache. Imported before Workbox registers its routes, so this
 // listener owns /api/media/* and stops Workbox from installing a second, auth-blind route.
-// Only editor and EL sessions may keep originals and thumbnails offline. A viewer’s incident
-// window can close or shorten between reads; the server authorizes each one.
+// Only editor and EL sessions may keep originals, thumbnails and Tafel pages offline. A viewer’s
+// incident window can close or shorten between reads; the server authorizes each one.
 // Reference caches belong to real account clients only. A link or unknown client must ask the
 // server, past BOTH Workbox and the browser's HTTP cache: a cached station register/plan must
 // never bypass the link's incident scope. Account reference reads keep Workbox's offline cache.
 // A worker's memory disappears on idle termination, without controllerchange. Unknown clients
 // re-announce their CURRENT context on request; Workbox's async plugins await that handshake.
 const KP_MEDIA_CACHE = 'incident-media'
+// The Tafel photo pages' renditions (`/api/media/<id>/page`, docs/board-templates.md › Foto-Seiten)
+// in a small cache of their own: the 200 thumbnails of a fat Einsatz must not push out a page the
+// device has to hold offline (lib/useTafelPhotoCache checks it with `match`). Owner-scoped and
+// purged exactly like `incident-media`.
+const KP_TAFEL_PAGE_CACHE = 'tafel-pages'
+const KP_TAFEL_PAGE_MAX_ENTRIES = 40
 const KP_MEDIA_OWNER_CACHE = 'kp-media-cache-owner'
 // Station reference data (symbols + geojson), cached by Workbox (vite.config · reference-data).
 // Not owner-scoped, so an EXPLICIT denial has to purge it here too — otherwise a revoked device
@@ -77,7 +83,7 @@ async function kpSetMediaOwner(userId) {
   const previous = await kpReadMediaOwner()
   if (previous !== userId) {
     // This also retires auth-blind entries left by releases before ownership existed.
-    await caches.delete(KP_MEDIA_CACHE)
+    await Promise.all([caches.delete(KP_MEDIA_CACHE), caches.delete(KP_TAFEL_PAGE_CACHE)])
     const cache = await caches.open(KP_MEDIA_OWNER_CACHE)
     await cache.put(KP_MEDIA_OWNER_URL, new Response(userId))
   }
@@ -86,6 +92,7 @@ async function kpSetMediaOwner(userId) {
 async function kpClearOnDenial() {
   await Promise.all([
     caches.delete(KP_MEDIA_CACHE),
+    caches.delete(KP_TAFEL_PAGE_CACHE),
     caches.delete(KP_MEDIA_OWNER_CACHE),
     caches.delete(KP_REFERENCE_CACHE),
     caches.delete(KP_REFERENCE_PLAN_CACHE),
@@ -121,7 +128,7 @@ self.addEventListener('message', (event) => {
   }
 })
 
-async function kpStoreMedia(cache, request, response) {
+async function kpStoreMedia(cache, request, response, maxEntries) {
   const copy = response.clone()
   const headers = new Headers(copy.headers)
   headers.set('x-kp-cached-at', String(Date.now()))
@@ -131,7 +138,7 @@ async function kpStoreMedia(cache, request, response) {
     headers,
   }))
   const keys = await cache.keys()
-  await Promise.all(keys.slice(0, Math.max(0, keys.length - KP_MEDIA_MAX_ENTRIES)).map((key) => cache.delete(key)))
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - maxEntries)).map((key) => cache.delete(key)))
 }
 
 // A thumbnail answers 503 while its render waits behind others (api/media · ensure_thumbnail).
@@ -150,11 +157,11 @@ async function kpFetchMedia(request) {
   return response
 }
 
-async function kpNetworkMedia(request, cache) {
+async function kpNetworkMedia(request, cache, maxEntries) {
   const response = await kpFetchMedia(request)
   if (cache && response.status === 200) {
     // A full device can still display the online response.
-    await kpStoreMedia(cache, request, response).catch(() => {})
+    await kpStoreMedia(cache, request, response, maxEntries).catch(() => {})
   }
   return response
 }
@@ -169,7 +176,9 @@ async function kpHandleMedia(event) {
   // Range responses are request-specific and must not be confused with the complete object.
   if (event.request.headers.has('range')) return kpNetworkMedia(event.request, null)
 
-  const cache = await caches.open(KP_MEDIA_CACHE).catch(() => null)
+  const page = new URL(event.request.url).pathname.endsWith('/page')
+  const cache = await caches.open(page ? KP_TAFEL_PAGE_CACHE : KP_MEDIA_CACHE).catch(() => null)
+  const maxEntries = page ? KP_TAFEL_PAGE_MAX_ENTRIES : KP_MEDIA_MAX_ENTRIES
   const cached = await cache?.match(event.request).catch(() => null)
   if (cached) {
     const storedAt = Number(cached.headers.get('x-kp-cached-at'))
@@ -177,7 +186,7 @@ async function kpHandleMedia(event) {
   }
 
   try {
-    return await kpNetworkMedia(event.request, cache)
+    return await kpNetworkMedia(event.request, cache, maxEntries)
   } catch (error) {
     // Preserve the old offline promise even after max-age; refresh it when signal returns.
     if (cached) return cached
@@ -207,6 +216,6 @@ self.addEventListener('fetch', (event) => {
 
   event.stopImmediatePropagation()
   // Subroutes such as transcription return mutable JSON, including status while a job runs.
-  const immutable = /^\/api\/media\/[^/]+(?:\/thumb)?$/.test(url.pathname)
+  const immutable = /^\/api\/media\/[^/]+(?:\/thumb|\/page)?$/.test(url.pathname)
   event.respondWith(immutable ? kpHandleMedia(event) : fetch(event.request, { cache: 'no-store' }))
 })

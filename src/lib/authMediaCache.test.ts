@@ -227,6 +227,38 @@ describe('auth-aware service-worker media cache', () => {
     expect(h.stores.has('kp-media-cache-owner')).toBe(false)
   })
 
+  it('keeps Tafel page renditions in their own bounded cache, out of reach of the thumbnails', async () => {
+    const h = serviceWorkerHarness()
+    await h.message('tablet', { type: 'kp-media-auth', kind: 'user', role: 'editor', userId: 'user-a' })
+    expect(await h.media('tablet', '/api/media/p0/page')).toBe('network-1')
+    for (let i = 0; i < 200; i++) await h.media('tablet', `/api/media/m${i}/thumb`)
+    // 200 thumbnails later the page still answers offline, from `tafel-pages`
+    h.fetchMock.mockRejectedValue(new TypeError('offline'))
+    expect(await h.media('tablet', '/api/media/p0/page')).toBe('network-1')
+    expect([...h.stores.get('incident-media')?.keys() ?? []].some((url) => url.endsWith('/page'))).toBe(false)
+
+    h.fetchMock.mockReset()
+    h.fetchMock.mockImplementation(async () => new Response('page', { status: 200 }))
+    for (let i = 1; i <= 40; i++) await h.media('tablet', `/api/media/p${i}/page`)
+    const pages = [...h.stores.get('tafel-pages')?.keys() ?? []]
+    expect(pages).toHaveLength(40) // the oldest went out
+    expect(pages).not.toContain('https://kp.test/api/media/p0/page')
+  })
+
+  it('purges the Tafel pages with the media on a user change and on denial', async () => {
+    const h = serviceWorkerHarness()
+    await h.message('tablet', { type: 'kp-media-auth', kind: 'user', role: 'editor', userId: 'user-a' })
+    await h.media('tablet', '/api/media/p1/page')
+    expect(h.stores.has('tafel-pages')).toBe(true)
+    await h.message('tablet', { type: 'kp-media-auth', kind: 'user', role: 'editor', userId: 'user-b' })
+    expect(h.stores.has('tafel-pages')).toBe(false)
+
+    await h.media('tablet', '/api/media/p1/page')
+    expect(h.stores.has('tafel-pages')).toBe(true)
+    await h.message('tablet', { type: 'kp-media-auth', kind: 'logged-out' })
+    expect(h.stores.has('tafel-pages')).toBe(false)
+  })
+
   it('lets the server authorize every link/unknown reference read instead of a cached account answer', async () => {
     const h = serviceWorkerHarness()
     h.stores.set('reference-data', new Map([['https://kp.test/api/reference/objects', new Response('whole station register')]]))
