@@ -45,7 +45,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       scaleStep1: 'Tocca un estremo della scala',
       scaleStep2: 'Tocca l’altro estremo',
       scaleStep3: 'Inserisci la lunghezza reale',
-      scaleStep1Photo: 'Tocca un estremo di una distanza nota, es. una porta',
+      scaleStep1Photo: 'Tocca un estremo di una distanza nota, es. la larghezza di una porta',
     },
     scale: {
       tool: 'Scala',

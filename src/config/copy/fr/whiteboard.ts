@@ -45,7 +45,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       scaleStep1: 'Touchez une extrémité de l’échelle',
       scaleStep2: 'Touchez l’autre extrémité',
       scaleStep3: 'Saisissez la longueur réelle',
-      scaleStep1Photo: 'Touchez une extrémité d’une distance connue, p. ex. une porte',
+      scaleStep1Photo: 'Touchez une extrémité d’une distance connue, p. ex. la largeur d’une porte',
     },
     scale: {
       tool: 'Échelle',

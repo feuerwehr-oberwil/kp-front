@@ -51,8 +51,8 @@ export const whiteboardCopy = {
       scaleStep1: 'Ein Ende des Massstabs antippen',
       scaleStep2: 'Das andere Ende antippen',
       scaleStep3: 'Die reale Länge eingeben',
-      /** a Tafel photo page (lib/tafelPhoto): its scale is a known length on the photo, a door */
-      scaleStep1Photo: 'Ein Ende einer bekannten Strecke antippen, z. B. einer Türe',
+      /** a Tafel photo page (lib/tafelPhoto): its scale is a known length on the photo, a door's width */
+      scaleStep1Photo: 'Ein Ende einer bekannten Strecke antippen, z. B. einer Türbreite',
     },
     // Plan-Massstab (calibrate against a printed scale bar so plan lines read in metres)
     scale: {
