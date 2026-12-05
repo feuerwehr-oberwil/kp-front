@@ -5,6 +5,10 @@ import { useEffect, useState } from 'react'
  *  shared media cache trimming a fat Einsatz's thumbnails never pushes a page out. */
 export const TAFEL_PAGE_CACHE = 'tafel-pages'
 
+/** how many renditions the worker keeps (public/sw-media-cache.js · KP_TAFEL_PAGE_MAX_ENTRIES –
+ *  keep the two equal): warming more would evict one just warmed, round after round */
+export const TAFEL_PAGE_MAX = 40
+
 /** a page fetched but not stored is asked again after this pause */
 const RETRY_MS = 30_000
 
@@ -23,14 +27,15 @@ const ready = async (url: string): Promise<boolean> => {
  * is matched; a missing one is fetched through the worker and matched again, and one still
  * missing after that gets another round after a pause. A round also runs when the pages change,
  * on every `again` change (the caller's board: «the next board change»), on `online` and on
- * `controllerchange` (a worker that took over late).
+ * `controllerchange` (a worker that took over late). Only the newest `TAFEL_PAGE_MAX` distinct
+ * renditions (`urls` oldest first) – the cache holds no more.
  *
  * `on` only where the worker keeps media at all – editor and EL sessions; a viewer's media is
  * network-only by policy (public/sw-media-cache.js, docs/roles-and-access.md).
  */
 export function useTafelPhotoCache(urls: readonly string[], on: boolean, again?: unknown): void {
   const [round, setRound] = useState(0)
-  const key = urls.join('\n')
+  const key = [...new Set(urls)].slice(-TAFEL_PAGE_MAX).join('\n')
   useEffect(() => {
     if (!on || !key || typeof caches === 'undefined') return
     let live = true

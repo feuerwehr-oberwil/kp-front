@@ -65,6 +65,11 @@ describe('the Tafel’s photo pages on paper', () => {
     expect(tafelKindPrints(fotos)).toBe(true)
   })
 
+  it('never share a kind with a station page, whatever its id', () => {
+    const station = formAnno(newFormPage({ ...FKS, id: 'stn' }, { ...FKS.pages[0], id: 'kp-foto' }, {}, '2026-12-05T08:30:00.000Z'))
+    expect(tafelPrintKinds([station, uploaded]).map((k) => [k.id, k.count])).toEqual(expect.arrayContaining([['kp-foto', 1], [PHOTO_KIND, 1]]))
+  })
+
   it('print as figure pages with their ink, named by media id – never as a form', () => {
     const out = build()
     expect(out.boardPages.map((p) => p.title)).toEqual(['Erste Führung'])

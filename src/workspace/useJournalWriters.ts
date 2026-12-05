@@ -142,11 +142,14 @@ export function useJournalWriters({
   // quick-add a journal entry (text and/or voice memo), optionally pinned to the
   // current view so the row becomes a clickable, located marker. Hands back the row's id – the
   // id it WILL have when the save waits for a picture's position (a Tafel photo page names it).
-  const addJournal = (d: JournalDraft, geoSettled = false, rowId: string = newRowId('j')): string => {
+  // `photoAt`: a picture's row stamped at its OWN pick (the Tafel's photo page), not a composer
+  // save – it neither reads the composer's open time nor closes the composer the user may have
+  // opened while the picture was being prepared.
+  const addJournal = (d: JournalDraft, geoSettled = false, { rowId = newRowId('j'), photoAt }: { rowId?: string; photoAt?: string } = {}): string => {
     // a save pressed the instant a picture was picked waits (a few ms, at most
     // PHOTO_GEO_WAIT_MS) for its position to be read — it used to go out without it
     const geoWait = geoSettled ? null : photoGeoSettled(d.photoUrls ?? [])
-    if (geoWait) { void geoWait.then(() => addJournal(d, true, rowId)); return rowId }
+    if (geoWait) { void geoWait.then(() => addJournal(d, true, { rowId, photoAt })); return rowId }
     const onPlan = mode === 'plans'
     // ⚠️ No coordinate. «An aktueller Kartenmitte anheften» is gone (14.08.): it wrote the
     // centre of whatever happened to be on screen — neither where the author stood nor where
@@ -212,7 +215,7 @@ export function useJournalWriters({
       // nothing here has to be swapped later the way a photo's blob: URL is
       files: d.files,
       // an imported memo lands at its confirmed recording start; everything else at composer-open
-      at: (imported ? d.audioMeta?.startedAt : undefined) ?? composerOpenedAtRef.current ?? undefined,
+      at: (imported ? d.audioMeta?.startedAt : undefined) ?? photoAt ?? composerOpenedAtRef.current ?? undefined,
       surface: onPlan ? 'plan' : 'map', planId: onPlan ? activePlanId : undefined,
     }, rowId)
     // A picture without an EXIF position may still be getting the DEVICE's (lib/devicePosition
@@ -251,8 +254,10 @@ export function useJournalWriters({
     // Verlauf's own «Eintrag» button — and there it is already open behind the composer, so it
     // is a no-op. From the phone's FAB or a checklist deep link it yanked the operator off the
     // map they were working on, for a save the composer closing has already confirmed.
-    setComposerOpen(false)
-    setNoteOn(null)
+    if (!photoAt) {
+      setComposerOpen(false)
+      setNoteOn(null)
+    }
     const C = appConfig.copy.journal
     // ⚠️ The composer closing IS the confirmation (toast diet call 1, 17.11.2026: «Eintrag
     // erfasst» after every Meldung was an echo; an offline Eintrag is queued and the head chip
@@ -378,11 +383,11 @@ export function useJournalWriters({
    *  row – its chips read the session thumbnail the moment they render (lib/mediaUrl · thumbUrl),
    *  and a chip pointed at the camera file is the decode that killed the tab. …and where each was
    *  taken, off the ORIGINAL file before the upload re-encodes it (lib/photoGeo) — the row is
-   *  written with it, so it waits for both. Resolves with the row's id. */
-  const addPhotoRow = (files: readonly File[]): Promise<string> => {
+   *  written with it, so it waits for both. Resolves with the row's id. `photoAt`: see addJournal. */
+  const addPhotoRow = (files: readonly File[], photoAt?: string): Promise<string> => {
     const urls = files.map((f) => URL.createObjectURL(f))
     return Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
-      .then(() => addJournal({ text: '', photoUrls: urls }))
+      .then(() => addJournal({ text: '', photoUrls: urls }, false, { photoAt }))
   }
   const onQuickPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])]
@@ -394,10 +399,9 @@ export function useJournalWriters({
   }
   /** «+ Seite › Foto aufnehmen / aus der Mediathek» (lib/tafelPhoto): the picture is a Verlauf
    *  photo first, exactly like the quick photo's – a ONE-photo row, uploaded by the media queue
-   *  (prepareUploadImage, offline-safe) – stamped now; the Tafel page then names the row. */
-  const takeTafelPhoto = (file: File): Promise<string> => {
-    composerOpenedAtRef.current = new Date().toISOString()
-    return addPhotoRow([file])
-  }
+   *  (prepareUploadImage, offline-safe) – stamped at the pick, its own stamp: a Meldung opened
+   *  while the picture is prepared keeps its composer and its time. The Tafel page then names the
+   *  row. */
+  const takeTafelPhoto = (file: File): Promise<string> => addPhotoRow([file], new Date().toISOString())
   return { reminders, voice, startVoiceMemo, startQuickPhoto, focusEvent, reRaisePendenz, photoOnMap, placePhotos, showPhotoOnMap, addPlayerEntry, addJournal, photoInputRef, onQuickPhotoPicked, takeTafelPhoto }
 }

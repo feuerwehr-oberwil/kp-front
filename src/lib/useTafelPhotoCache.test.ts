@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { TAFEL_PAGE_CACHE, useTafelPhotoCache } from './useTafelPhotoCache'
+import { TAFEL_PAGE_CACHE, TAFEL_PAGE_MAX, useTafelPhotoCache } from './useTafelPhotoCache'
 
 const URL1 = '/api/media/m1/page'
 
@@ -35,6 +35,25 @@ describe('a photo page’s rendition is kept ready offline', () => {
     await act(async () => { vi.advanceTimersByTime(60_000) })
     await flush()
     expect(fetch).toHaveBeenCalledTimes(1) // ready: never asked again
+  })
+
+  it('more pages than the worker keeps: the newest it can hold, warmed once – no round evicts another', async () => {
+    const c = fakeCaches()
+    // the worker's own trim: the oldest entry goes when one more is stored
+    const fetch = vi.fn(async (url: string) => {
+      c.stored.add(url)
+      if (c.stored.size > TAFEL_PAGE_MAX) c.stored.delete(c.stored.values().next().value ?? '')
+      return new Response('')
+    })
+    vi.stubGlobal('fetch', fetch)
+    const urls = Array.from({ length: TAFEL_PAGE_MAX + 1 }, (_, i) => `/api/media/m${i}/page`)
+    const { rerender } = renderHook(({ again }) => useTafelPhotoCache(urls, true, again), { initialProps: { again: 0 } })
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(TAFEL_PAGE_MAX)
+    expect(fetch).not.toHaveBeenCalledWith(urls[0], expect.anything())
+    rerender({ again: 1 }) // the next board change
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(TAFEL_PAGE_MAX)
   })
 
   it('answered but not stored (the worker’s handshake was open): asked again after a pause', async () => {

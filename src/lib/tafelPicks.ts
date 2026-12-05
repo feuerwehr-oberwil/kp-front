@@ -2,7 +2,7 @@ import { appConfig } from '../config/appConfig'
 import { findForms, formHasContent, type BoardFormData } from './boardForm'
 import { labelText } from './boardTemplate'
 import { problemRegister, problemView, type ProblemSource } from './problemLink'
-import { PHOTO_TPL, isPhotoPage } from './tafelPhoto'
+import { isPhotoPage } from './tafelPhoto'
 import type { BoardAnno } from '../types'
 
 // Which of the Tafel's pages go into the Rapport PDF (owner, 09.11.2026 – mock nov09-fks-blaetter,
@@ -17,9 +17,9 @@ import type { BoardAnno } from '../types'
 // They never pass `pageFilled` – an older build, which knows no photo section, reads them as an
 // empty kind and leaves them out of its Rapport, which is accepted.
 
-/** The print kind of the Tafel's photo pages – their template's id, so no station page id can
- *  collide with it. */
-export const PHOTO_KIND = PHOTO_TPL.id
+/** The print kind of the Tafel's photo pages – outside the page id syntax (`[a-z0-9-]`,
+ *  lib/boardTemplate), so no station page, «kp-foto» included, can share its checkbox. */
+export const PHOTO_KIND = ':fotos'
 
 /** The FKS template's page ids that have a fixed place in the menu, present or not. */
 export const EF_PAGE_ID = 'ef'

@@ -25,6 +25,7 @@ import { newId } from '../lib/ids'
 import { Palette } from './Palette'
 import { FloorPage } from './FloorPage'
 import { usePlanPaperMm } from './usePlanPaper'
+import { useLatest } from '../lib/useLatest'
 import { useEndSelectionOnArm, usePruneSelection } from '../lib/pruneSelection'
 import { paperMaxScale, type PageSize } from '../lib/planTiles'
 import { prefetchPlanTiles } from '../lib/planTilePrefetch'
@@ -548,8 +549,11 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const sheetReadOnly = readOnlyProp || active?.viewer === true || selectOnly
   // A photo page takes ink only once its picture is on the board (docs/board-templates.md ·
   // Foto-Seiten): drawn on the placeholder sheet, a mark would land elsewhere on the photo. The
-  // strip – going to a page, «+ Seite», «Seite entfernen» – keeps `sheetReadOnly`.
+  // strip – going to a page, «+ Seite», «Seite entfernen» – keeps `sheetReadOnly`. Leaving the
+  // page forgets it (React's «adjust state while rendering»): back on it, its picture is a new
+  // <img> that has not loaded yet either.
   const [photoShown, setPhotoShown] = useState<string | null>(null)
+  if (photoShown !== null && photoShown !== activeId) setPhotoShown(null)
   const photoWaiting = !!active?.photo && photoShown !== active.id
   const readOnly = sheetReadOnly || photoWaiting
   // ── the Tafel's pages (10.10.2026): «Skizze» (this very sheet) plus the template pages added
@@ -1218,6 +1222,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const commit = (next: BoardAnno[]) => boardDoc.commit(withForms(next))
 
   // ── a Tafel page: added, written on, printed, removed — components/usePlanTafelPages ─────────
+  const lockedNow = useLatest(sheetReadOnly)
   const { addPage, addPhotoPage, editPage, viewOf, printPages, printing, removePage } = usePlanTafelPages({
     onTafel, pages, titles, page, setPageSel, readOnly: sheetReadOnly, tafel, incidentId, add, patchCommit, annos: annosAll, commit: boardDoc.commit, emit, log, onStepLabel,
     photoSheet, photos: tafelPhotos, setHist, onCheckpoint, onStepEnd,
@@ -1226,7 +1231,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
    *  (the quick photo's path), then the page that names that row */
   const takePhotoPage = (file: File) => {
     if (!tafelPhotos || sheetReadOnly) return
-    void tafelPhotos.take(file).then((row) => addPhotoPage({ row }))
+    // the board may have locked (replay, another tab, the role) while the picture was prepared
+    void tafelPhotos.take(file).then((row) => { if (!lockedNow.current) addPhotoPage({ row }) })
   }
   // expose fit-to-view (the phone top bar's Fit button calls it; tablet/desktop use the view bar)
   useEffect(() => { if (fitRef) fitRef.current = () => applyView(1, { x: 0, y: 0 }); return () => { if (fitRef) fitRef.current = null } })
@@ -1282,7 +1288,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // (the palette's Rauch/Rechteck/Pfeil forms). Omitting 'shape' left its overlay off the
   // Plan, so arming a shape froze the surface: the tap placed nothing and, with no overlay,
   // the board couldn't pan either. placeNode already handles 'shape'.
-  const creating = tool === 'line' || tool === 'area' || tool === 'circle' || tool === 'text' || tool === 'symbol' || tool === 'shape' || tool === 'resource' || tool === 'scale' || tool === 'measure'
+  // …but none on a photo page before its picture is there (`photoWaiting`): a tool armed by key or
+  // on another sheet would place its mark on the placeholder
+  const creating = !photoWaiting && (tool === 'line' || tool === 'area' || tool === 'circle' || tool === 'text' || tool === 'symbol' || tool === 'shape' || tool === 'resource' || tool === 'scale' || tool === 'measure')
   /** a two-point shape (Rotation) is armed: each of its two taps may claim a symbol, and it does
    *  so by dwelling — press, hold until the ring closes, let go (lib/shapes · SHAPE_TWO_POINT) */
   const rotPlacing = tool === 'shape' && !!pendingShape && SHAPE_TWO_POINT[pendingShape] && !readOnly

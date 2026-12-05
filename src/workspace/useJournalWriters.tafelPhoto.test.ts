@@ -16,15 +16,23 @@ describe('«+ Seite › Foto aufnehmen / aus der Mediathek» (takeTafelPhoto)', 
       pushEvent: vi.fn(), emit: vi.fn(), log: vi.fn(), mode: 'plans' as const, timeline: [], running: true,
       undoHist: createUndoTimeline(), composerOpenedAtRef: { current: null as string | null }, stepLabelRef: { current: null },
       incidentView: { center: [7.6, 47.5] }, doc: { entities: [], drawings: [] }, building: null, player: null,
-      tacticalLocked: false, replayActive: false, activePlanId: 'tafel',
+      tacticalLocked: false, replayActive: false, activePlanId: 'tafel', setComposerOpen: vi.fn(), setNoteOn: vi.fn(),
     } satisfies Partial<Omit<UseJournalWritersInputs, 'incidentView'>> & { incidentView: { center: [number, number] } }
     const deps = new Proxy(given, {
       get: (t, k) => (k in t ? t[k as keyof typeof t] : (k === 'then' ? undefined : vi.fn())),
     }) as unknown as UseJournalWritersInputs
     const { result } = renderHook(() => useJournalWriters(deps))
-    const id = await result.current.takeTafelPhoto(new File(['x'], 'plan.jpg', { type: 'image/jpeg' }))
+    const before = new Date().toISOString()
+    const taking = result.current.takeTafelPhoto(new File(['x'], 'plan.jpg', { type: 'image/jpeg' }))
+    // a Meldung opened while the picture is being prepared
+    given.composerOpenedAtRef.current = '2099-01-01T00:00:00.000Z'
+    const id = await taking
     expect(given.pushEvent).toHaveBeenCalledOnce()
     expect(given.pushEvent).toHaveBeenCalledWith(expect.objectContaining({ photoUrls: ['blob:tafel-1'] }), id)
-    expect(given.composerOpenedAtRef.current).not.toBeNull()
+    // the row keeps the tap's time, and the Meldung its composer
+    const at: unknown = given.pushEvent.mock.lastCall?.[0]?.at
+    expect(typeof at === 'string' && at >= before && at < '2099').toBe(true)
+    expect(given.setComposerOpen).not.toHaveBeenCalled()
+    expect(given.setNoteOn).not.toHaveBeenCalled()
   })
 })

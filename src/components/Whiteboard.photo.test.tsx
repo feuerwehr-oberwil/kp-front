@@ -36,6 +36,8 @@ const showPicture = (c: HTMLElement) => {
   Object.defineProperties(img, { naturalWidth: { value: 1200 }, naturalHeight: { value: 900 } })
   fireEvent.load(img)
 }
+/** the keyboard-shortcut layer's handle on the board (useMapActions · toolPlan) */
+const keys: Parameters<typeof Whiteboard>[0]['keysRef'] = { current: null }
 const addMenu = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Seite hinzufügen' })) }) }
 
 /** the Plan as the workspace mounts it: one board store, the Tafel's photo sheets in the catalog
@@ -45,6 +47,7 @@ function Plan({ take = async () => 'j-cam', start = TAFEL_ID, initial = {} }: { 
   const [scales, setScales] = useState<Record<string, PlanScale>>({})
   const [open, setOpen] = useState(start)
   const [hist, setHist] = useState<BoardHistory>({})
+  const [locked, setLocked] = useState(false)
   const plans = [tafelDoc, ...photoPlanDocs(board[TAFEL_ID] ?? [], 'Tafel')]
   const activeId = plans.some((p) => p.id === open) ? open : TAFEL_ID
   return (
@@ -52,12 +55,14 @@ function Plan({ take = async () => 'j-cam', start = TAFEL_ID, initial = {} }: { 
       <output data-testid="board">{JSON.stringify(board)}</output>
       {/* another device's Skizze stroke, merged into the store */}
       <button type="button" data-testid="remote-stroke" onClick={() => setBoard((b) => ({ ...b, [TAFEL_ID]: [...(b[TAFEL_ID] ?? []), REMOTE] }))} />
+      {/* the board locks (replay, another tab, the role) */}
+      <button type="button" data-testid="lock" onClick={() => setLocked(true)} />
       <Whiteboard
-        plans={plans} activeId={activeId} annos={board[activeId] ?? []}
+        plans={plans} activeId={activeId} annos={board[activeId] ?? []} readOnly={locked}
         onChange={(next) => setBoard((b) => ({ ...b, [activeId]: next }))}
         building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
         sym={sym} onRecent={() => {}} log={() => {}} hist={hist} setHist={setHist} focus={null}
-        incidentId="inc-photo" tafel={{ seed: () => ({}) }} planScale={scales}
+        keysRef={keys} incidentId="inc-photo" tafel={{ seed: () => ({}) }} planScale={scales}
         onCalibrate={(planId, sc) => { setScales((m) => ({ ...m, [planId]: sc })); return () => true }}
         tafelPhotos={{
           sheet: board[TAFEL_ID] ?? [], sheetNow: () => board[TAFEL_ID] ?? [],
@@ -107,6 +112,17 @@ describe('a Tafel photo page, added through «+ Seite»', () => {
     await act(async () => { done('j-lib') })
     const tafel = boardNow()[TAFEL_ID]
     expect(tafel.map((a) => a.kind)).toEqual(['draw', 'form'])
+  })
+
+  it('a board that locked while the picture was prepared gets no page', async () => {
+    let done: (row: string) => void = () => {}
+    render(<Plan take={() => new Promise<string>((r) => { done = r })} />)
+    await addMenu()
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /Foto aus der Mediathek/ })) })
+    await act(async () => { fireEvent.change(screen.getByTestId('tafel-photo-library'), { target: { files: [new File(['x'], 'p.jpg', { type: 'image/jpeg' })] } }) })
+    fireEvent.click(screen.getByTestId('lock'))
+    await act(async () => { done('j-lib') })
+    expect(boardNow()[TAFEL_ID] ?? []).toEqual([])
   })
 })
 
@@ -194,5 +210,18 @@ describe('a Tafel photo page, open', () => {
     expect(screen.queryByRole('button', { name: 'Notiz' })).toBeNull()
     showPicture(container)
     expect(screen.getByRole('button', { name: 'Notiz' })).toBeTruthy()
+  })
+
+  it('back on a page shown before, ink waits for its new <img> – a tool armed by key too', () => {
+    const { container } = open()
+    showPicture(container)
+    fireEvent.keyDown(window, { key: 'PageUp' })
+    fireEvent.keyDown(window, { key: 'PageDown' })
+    expect(screen.queryByRole('button', { name: 'Notiz' })).toBeNull()
+    act(() => { keys?.current?.pickTool('note') })
+    expect(container.querySelector('.wb-ink')).toBeNull()
+    showPicture(container)
+    tapAt(ink(container), 200, 200)
+    expect(boardNow()[sheet]?.map((a) => a.kind)).toEqual(['text'])
   })
 })

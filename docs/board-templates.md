@@ -219,8 +219,10 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   camera), «Foto aus der Mediathek» (the library, or a file on a desktop) and «Foto aus dem
   Verlauf» (the Verlauf's UPLOADED pictures, as server thumbnails). Camera and library go the
   quick photo's way: the picture becomes a ONE-photo Verlauf row first, uploaded by the media
-  queue, and the page names that row (`useJournalWriters · takeTafelPhoto`). Pages are numbered
-  like a repeatable page: «Foto», «Foto 2».
+  queue, and the page names that row (`useJournalWriters · takeTafelPhoto`). The row is stamped
+  at the pick and leaves the composer alone: a Meldung opened while the picture is prepared keeps
+  its time and stays open. A board that locked meanwhile (replay, another tab) gets no page.
+  Pages are numbered like a repeatable page: «Foto», «Foto 2».
 - **The record.** A photo page is an ordinary `form` anno on `board['tafel']` whose snapshot has
   ONE section `{ id: 'foto', type: 'photo', row, media? }` (template `kp-foto` v1). It names the
   picture by its Verlauf row and, when known, its media id – never a URL. No new board kind, no
@@ -236,13 +238,14 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   fehlt».
 - **Offline.** Editor and EL devices fetch every live page's rendition into the worker's
   `tafel-pages` cache as soon as the page arrives (`useTafelPhotoCache`); readiness is what the
-  cache's `match` says, never a fetch's answer. A viewer's media is network-only: offline, a
+  cache's `match` says, never a fetch's answer. The cache keeps 40: past that, only the newest 40
+  pages are warmed, so no round evicts a page the last one warmed. A viewer's media is network-only: offline, a
   picture it never fetched says «Foto nicht offline verfügbar» and loads again when the network
   returns.
 - **On the board** a photo page has the full tool rail and Messen, but no Kartenverknüpfung, no
   Objekt chip and no «Massstab merken?»: a photo's scale is this picture's alone. The tools wait
-  until the picture shows: ink drawn on the placeholder sheet would land elsewhere on the photo.
-  The strip (going to a page, «+ Seite», «Seite entfernen») works meanwhile. An online load that
+  until the picture shows – again after each return to the page, and a tool armed by key too: ink
+  drawn on the placeholder sheet would land elsewhere on the photo. The strip (going to a page, «+ Seite», «Seite entfernen») works meanwhile. An online load that
   fails is tried again three times (the server may still be rendering it).
 - **Removing.** «Seite entfernen» stands at the end of the strip while a photo page is open (it
   has no header). It is a tombstone like any page; the ink stays on its sheet, so ↶ brings the
