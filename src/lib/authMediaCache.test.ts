@@ -202,6 +202,22 @@ describe('auth-aware service-worker media cache', () => {
     expect(await h.reference('phone', '/api/object-visits/ov1/attachments/ova1')).toEqual({ stopped: false, response: undefined })
   })
 
+  it('asks for a 503 Objektbesuch view again, through the browser\'s own cache', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = serviceWorkerHarness()
+      h.fetchMock.mockResolvedValueOnce(new Response('busy', { status: 503 }))
+      const ready = h.media('phone', '/api/object-visits/ov1/attachments/ova1/view')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(await ready).toBe('network-1')
+      expect(h.fetchMock).toHaveBeenCalledTimes(2)
+      expect(h.fetchMock.mock.lastCall?.[1]?.cache).toBeUndefined()
+      expect(h.stores.has('incident-media')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('reads every transcription state live, even with an older cached draft', async () => {
     const h = serviceWorkerHarness()
     await h.message('tablet', { type: 'kp-media-auth', kind: 'user', userId: 'u', role: 'el' })
