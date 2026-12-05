@@ -27,8 +27,9 @@ interface Props {
   incidentId: string
   /** incident start (ISO) — slider domain start */
   startedAt: string
-  /** reconstructed workspace at the playhead → App renders this instead of live `doc` */
-  onState: (ws: Saved | null) => void
+  /** reconstructed workspace at the playhead → App renders this instead of live `doc`; `at` is
+   *  the instant it was folded for (the replayed Trupps board counts its clocks against it) */
+  onState: (ws: Saved | null, at: number) => void
   /** interpolated vehicle positions at the playhead (empty when no samples) */
   onVehicles: (v: VehicleAt[]) => void
   /** leave replay → back to live */
@@ -196,7 +197,7 @@ export function ReplayBar({ incidentId, startedAt, onState, onVehicles, onExit, 
   useEffect(() => {
     if (!bundle) return
     let alive = true
-    void stateAt(bundle, tMs).then((ws) => { if (alive) onState(ws) })
+    void stateAt(bundle, tMs).then((ws) => { if (alive) onState(ws, tMs) })
     onVehicles(vehiclesAt(bundle.samples, tMs))
     return () => { alive = false }
   }, [bundle, tMs, onState, onVehicles])

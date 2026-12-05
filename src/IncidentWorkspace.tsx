@@ -357,7 +357,7 @@ function IncidentWorkspaceView({
   useViewportPan()
   // …and the field you are actually typing in stays above it (one listener for the whole app)
   useScrollFocusIntoView()
-  const { active: replayActive, setActive: setReplayActive, ws: replayWs, onState: onReplayState, onVehicles: onReplayVehicles, exit: exitReplay, entities: replayEntities, board: replayBoard, building: replayBuilding } = useReplay()
+  const { active: replayActive, setActive: setReplayActive, ws: replayWs, at: replayAt, onState: onReplayState, onVehicles: onReplayVehicles, exit: exitReplay, entities: replayEntities, board: replayBoard, building: replayBuilding } = useReplay()
   // Seed all state slices once from this incident's workspace (the component is keyed
   // by incident id upstream, so this runs exactly once per incident). The blob passes the
   // sanitize/version gate first — a stale or malformed cached blob must never crash the open.
@@ -3155,6 +3155,8 @@ function IncidentWorkspaceView({
       redoLabel={redoLabel}
       // a closed Einsatz is a record, not a situation: every clock stands at the Einsatzende
       frozenAt={azFrozenAt}
+      // …and a replayed board counts against the replayed instant, never today's clock
+      replayAt={replayAt}
     />
   )
   const atemschutzBoard = <SaveStatusNow store={saveStatus}>{atemschutzBoardAt}</SaveStatusNow>

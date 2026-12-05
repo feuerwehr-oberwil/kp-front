@@ -14,8 +14,11 @@ export interface Replay {
   active: boolean
   setActive: Dispatch<SetStateAction<boolean>>
   ws: Saved | null
+  /** the instant `ws` was folded for (epoch ms) — set with it, so the two never disagree;
+   *  absent until the first fold and outside a replay */
+  at: number | undefined
   vehicles: VehicleAt[]
-  onState: (ws: Saved | null) => void
+  onState: (ws: Saved | null, at: number) => void
   onVehicles: (v: VehicleAt[]) => void
   /** leave replay and clear the reconstructed view */
   exit: () => void
@@ -30,11 +33,12 @@ export interface Replay {
 export function useReplay(): Replay {
   const [active, setActive] = useState(false)
   const [ws, setWs] = useState<Saved | null>(null)
+  const [at, setAt] = useState<number>()
   const [vehicles, setVehicles] = useState<VehicleAt[]>([])
 
-  const onState = useCallback((next: Saved | null) => setWs(next), [])
+  const onState = useCallback((next: Saved | null, t: number) => { setWs(next); setAt(t) }, [])
   const onVehicles = useCallback((v: VehicleAt[]) => setVehicles(v), [])
-  const exit = useCallback(() => { setActive(false); setWs(null); setVehicles([]) }, [])
+  const exit = useCallback(() => { setActive(false); setWs(null); setAt(undefined); setVehicles([]) }, [])
 
   // reconstructed entities/drawings during replay: the past blob's tactical layer plus
   // interpolated vehicle glyphs, named like the live map named them (VehicleAt · name).
@@ -55,5 +59,5 @@ export function useReplay(): Replay {
   const board = useMemo(() => (active ? normalizeBoard(ws?.board) : null), [active, ws])
   const building = active ? (ws?.building ?? null) : null
 
-  return { active, setActive, ws, vehicles, onState, onVehicles, exit, entities, board, building }
+  return { active, setActive, ws, at, vehicles, onState, onVehicles, exit, entities, board, building }
 }

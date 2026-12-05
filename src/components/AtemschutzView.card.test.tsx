@@ -439,6 +439,43 @@ describe('an abgeschlossener Einsatz (frozenAt)', () => {
   })
 })
 
+/* A Wiedergabe shows the past's Trupps, so it reads the past's clock too (full sweep 05.12.2026):
+ * against today's clock a crew that was in contact at the replayed moment wore a red card. */
+describe('a replayed board (replayAt)', () => {
+  // in contact an hour ago by the wall clock — overdue on a live board
+  const contact = Date.now() - 60 * 60_000
+  const trupp = { ...aktivTrupp(), entryTime: new Date(contact - 60_000).toISOString(), lastContactTime: new Date(contact).toISOString() }
+  const board = (over: Partial<Parameters<typeof AtemschutzView>[0]>) =>
+    <AtemschutzView {...propsFor({ trupps: [trupp], intervalMin: 5, graceSec: 60, ...over })} />
+  const tone = () => (document.querySelector(`.${s.trowCrit}`) ? 'crit' : document.querySelector(`.${s.trowWarn}`) ? 'warn' : 'ok')
+
+  it('counts against the replayed instant and moves with it', () => {
+    // one minute after the contact: green, and the clock says so
+    const { rerender } = render(board({ replayAt: contact + 60_000 }))
+    expect(tone()).toBe('ok')
+    expect(document.querySelector(`.${s.trowClockVal}`)!.textContent).toBe('1:00')
+    // the scrubber moves past the interval and its Nachfrist: the card turns red then, not before
+    rerender(board({ replayAt: contact + 5 * 60_000 }))
+    expect(tone()).toBe('warn')
+    rerender(board({ replayAt: contact + 6 * 60_000 }))
+    expect(tone()).toBe('crit')
+  })
+
+  it('a closed Einsatz replayed before its Einsatzende shows that instant, running; from it on the record', () => {
+    const closedAt = contact + 30 * 60_000
+    const { rerender } = render(board({ frozenAt: closedAt, replayAt: contact + 60_000 }))
+    expect(tone()).toBe('ok')
+    expect(document.querySelector(`.${s.surfaceFrozen}`)).toBeNull()
+    rerender(board({ frozenAt: closedAt, replayAt: contact + 6 * 60_000 }))
+    expect(tone()).toBe('crit')
+    // past the close: the frozen record, its clock at the Einsatzende
+    rerender(board({ frozenAt: closedAt, replayAt: closedAt + 60 * 60_000 }))
+    expect(tone()).toBe('ok')
+    expect(document.querySelector(`.${s.surfaceFrozen}`)).toBeTruthy()
+    expect(document.querySelector(`.${s.trowClockVal}`)!.textContent).toBe('30:00')
+  })
+})
+
 /* ⚠️ Field report, 04.09.: opening a Trupp on the phone moved the toggle's chevron from the right
  * edge of the row to the LEFT edge of the card head, «to make room for the ⋯» — and the pixel the
  * thumb had just pressed became the ⋯, whose menu carries «Entfernen». One control drawn twice has

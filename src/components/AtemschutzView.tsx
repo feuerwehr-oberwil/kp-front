@@ -210,7 +210,7 @@ export function AtemschutzView({
   trupps: allTrupps, truppColors, canEdit, personnel, attendance, muted, onToggleMuted, audioBlocked = false, onUnlockAudio, onAddGuest, order = 'manuell', onOrder, onMove, createTrupp, placeTrupp, placeTargets, markerOptions, adoptMarker, focusTruppOnPlan, recordContact, recordPressure, setTruppStatus, editTrupp, transferOutOfTrupp, keepInOneTrupp, designateSafety, reactivateTrupp, deleteTrupp, restoreTrupp, removedTrupps: allRemovedTrupps = [], leitungOptions, showTruppLine, truppsWithLine, lineNoOf, unlinkTruppLine, dockedAt,
   intervalMin: intervalOverride, graceSec: graceOverride,
   defaultFunkkanal = atemschutzDoctrine().defaultFunkkanal,
-  focus, createRequest, onShareLink, shareLinkActive = false, lite, frozenAt, triggerNotfall, endNotfall, placeOf,
+  focus, createRequest, onShareLink, shareLinkActive = false, lite, frozenAt: closedAt, replayAt, triggerNotfall, endNotfall, placeOf,
   zielPickOn, onPickZiel,
   onUndo, onRedo, canUndo = false, canRedo = false, undoLabel, redoLabel,
   syncStatus, lastSyncedAt, clockSkewMs,
@@ -363,6 +363,9 @@ export function AtemschutzView({
    *  abgeschlossener Einsatz (IncidentWorkspace). Absent while the Einsatz is open, which is the
    *  only state in which a Trupp's time is still passing. */
   frozenAt?: number
+  /** The replayed instant (epoch ms) while a Wiedergabe shows this board: every clock and tier
+   *  reads it instead of the running clock. Absent outside a replay. */
+  replayAt?: number
   /** The incident's sync lifecycle (useIncidentSync), rendered in the board's OWN header
    *  (safety review 01.09.): the surface a life depends on must say itself whether what it
    *  shows is saved and current — offline or a failing sync has to be visible without the
@@ -540,7 +543,13 @@ export function AtemschutzView({
    * crew «seit 14:12 im Einsatz» — a number about nothing. Frozen, every clock on the board reads
    * what it read when the Einsatz ended, which is what the paper says too. The clock is a stopped
    * one (`stoppedClock`): there is nothing left to count. */
-  const clock = useMemo(() => (frozenAt != null ? stoppedClock(frozenAt) : liveBoardClock), [frozenAt])
+  /* ⚠️ …and a REPLAYED board stands at the replayed instant (`replayAt`, full sweep 05.12.2026),
+   * moving with the scrubber: it counted against today's clock, so a crew in contact at that
+   * moment wore a red card. Before the Einsatzende the Einsatz was still running at that instant,
+   * so a closed Einsatz's replay shows its tiers there; from the Einsatzende on it is the record. */
+  const frozenAt = closedAt != null && (replayAt == null || replayAt >= closedAt) ? closedAt : undefined
+  const stopAt = frozenAt ?? replayAt
+  const clock = useMemo(() => (stopAt != null ? stoppedClock(stopAt) : liveBoardClock), [stopAt])
   const { intervalMin, graceSec } = contactRules(intervalOverride, graceOverride)
   // ⚠️ The doctrine and the language can change under a mounted board: the config answer lands
   // after the boot (a cached copy refreshed, a link page's session answer), and so can a slow
@@ -563,7 +572,7 @@ export function AtemschutzView({
     if (everyTick) return n
     const rules = contactRules(intervalOverride, graceOverride)
     return boardTickKey(trupps, boardAt(trupps, n, rules.intervalMin, rules.graceSec, rules.doctrine, frozenAt != null), n)
-  }, frozenAt == null && (everyTick || trupps.some(truppClockRuns)))
+  }, stopAt == null && (everyTick || trupps.some(truppClockRuns)))
 
   /* …and its TIER, once, from the same fold the tone and the TopBar chip use (lib · truppAlarm).
    * ⚠️ The card, the row, the header badge and the sort all read THIS — not the contact clock.
