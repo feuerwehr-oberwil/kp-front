@@ -362,10 +362,13 @@ async def download_reference(
         except (ValueError, TypeError, OSError):
             pass  # malformed bbox / unreadable → fall through to the full file
     media_type = ds.content_type or None
+    headers = _download_headers(v is not None, media_type, _raw_bytes(ds.storage_key))
+    if ds.kind == "pdf" and (ds.object_id is not None or dataset_id.startswith("plan:")):
+        headers["X-Plan-Version"] = str(ds.current_version)
     return FileResponse(
         storage.local_path(ds.storage_key),
         media_type=media_type,
-        headers=_download_headers(v is not None, media_type, _raw_bytes(ds.storage_key)),
+        headers=headers,
     )
 
 

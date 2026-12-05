@@ -50,15 +50,18 @@ async def test_inventory_across_replacement(client, db_session, viewer, monkeypa
     assert original["sha256"] is None
     assert (await client.get(original["url"])).content == b"first"
 
-    await store_plan(db_session, obj, "modul1", b"replacement")
+    await store_plan(db_session, obj, "modul1", b"newer")
     await db_session.commit()
     updated = (await client.get(URL)).json()["plans"][1]
     assert updated["module"] == "modul1"
     assert updated["version"] == 2
-    assert updated["sha256"] == hashlib.sha256(b"replacement").hexdigest()
-    assert updated["size_bytes"] == len(b"replacement")
-    assert (await client.get(updated["url"])).content == b"replacement"
+    assert updated["sha256"] == hashlib.sha256(b"newer").hexdigest()
+    assert updated["size_bytes"] == len(b"newer")
+    download = await client.get(original["url"])
+    assert download.content == b"newer"
     assert updated["url"] == original["url"]
+    assert original["version"] == 1
+    assert download.headers["X-Plan-Version"] == str(updated["version"])
 
     Path(storage.local_path(first.storage_key)).unlink()
     assert (await client.get(URL)).status_code == 503

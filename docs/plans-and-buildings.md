@@ -264,9 +264,10 @@ Sketching a building on the floor stack during an Einsatz (27.10.2026, the owner
 
 Signed-in clients fetch `GET /api/reference/plans/manifest` without caching. It lists one
 entry per current object PDF, sorted by filesystem-safe relative path. The URL downloads the
-current dataset file. Check its byte count and, when supplied, its SHA-256. A digest is available
+current dataset file. Match its `X-Plan-Version` header to the manifest version, then check its
+byte count and, when supplied, its SHA-256. A digest is available
 only when the current revision records one for the same storage key. Retry a failed check on
-the next sync. A replacement of equal size can pass the size check when the digest is null.
+the next sync, keeping the previous local file.
 
 If the database, a plan identity or a file cannot be read, the manifest returns 503. Keep the
 previous inventory on a failed refresh. A slash in a CLI module name (such as `West/OG`) can
