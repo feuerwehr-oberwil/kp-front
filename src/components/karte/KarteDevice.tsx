@@ -31,7 +31,8 @@ export function LampDot({ lamp, className }: { lamp: Lamp; className?: string })
  *  (lib/karte/availability · planLamp; a tiled sheet opened online never stores its PDF). */
 async function heldPlanCount(objects: readonly StationObject[]): Promise<{ held: number; total: number } | null> {
   const plans = objects.flatMap((o) => o.plans)
-  if (!cacheProbeable()) return null
+  // the native plan folder answers without a service worker (lib/native/planSync)
+  if (!cacheProbeable() && !isNativeApp()) return null
   const held = await heldPlanPages(plans)
   return { held: plans.filter((p) => planLamp({ ...held[planKey(p)], meta: null }) !== 'online').length, total: plans.length }
 }

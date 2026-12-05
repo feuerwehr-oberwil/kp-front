@@ -57,13 +57,16 @@ export async function readPlan(dataset: string, version: number | null) {
     date: plan.updated_at ?? journal.value.status.last }
 }
 
-/** Dataset ids this folder's index holds, any version: `readPlan` opens the newest copy when the
- *  pinned one is missing. Null = no folder chosen or no index yet. Feeds the offline lamps. */
+/** Dataset ids this folder's index holds AND whose file is still in the folder (someone can move
+ *  or delete a PDF in «Dateien»), any version: `readPlan` opens the newest copy when the pinned
+ *  one is missing. Null = no folder chosen or no index yet. Feeds the offline lamps. */
 export async function heldDatasets(): Promise<ReadonlySet<string> | null> {
   const { id } = await folder.root()
   if (!id) return null
   const journal = await idbRead<Journal>('native-plan-copy:' + id)
-  return journal.ok && journal.value ? new Set(journal.value.installed.map(row => row.dataset_id)) : null
+  if (!journal.ok || !journal.value) return null
+  const present = new Set((await folder.inventory()).paths.map(pathKey))
+  return new Set(journal.value.installed.filter(row => present.has(pathKey(row.path))).map(row => row.dataset_id))
 }
 
 let busy: Promise<void> | undefined

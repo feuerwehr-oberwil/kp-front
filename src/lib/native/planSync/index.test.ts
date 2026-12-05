@@ -8,7 +8,7 @@ const io = vi.hoisted(() => ({
 vi.mock('../../api', () => ({ apiGet: io.api }))
 vi.mock('../../idb', () => ({ idbRead: io.read, idbSet: io.save }))
 vi.mock('./files', () => ({ download: io.download, prepareTransfers: vi.fn(), folder: io.folder, writeStamp: io.stamp }))
-import { snapshot, sync } from './index'
+import { heldDatasets, snapshot, sync } from './index'
 
 beforeEach(() => { vi.clearAllMocks() })
 
@@ -164,4 +164,14 @@ it('continues restoring missing files after one failure and deletes nothing befo
   expect(io.folder.restore.mock.calls).toEqual(plans.slice(0, 2).map(({ path }) => [{ path }]))
   expect(io.api).toHaveBeenCalledOnce()
   expect(io.folder.remove).not.toHaveBeenCalled()
+})
+
+it('counts a plan as held only while its file is still in the folder', async () => {
+  const row = (id: string, path: string) => ({ dataset_id: id, version: 1, size_bytes: 3, path })
+  io.folder.root.mockResolvedValue({ id: 'docs' })
+  io.read.mockResolvedValue({ ok: true, value: { installed: [row('a', 'H/A.pdf'), row('b', 'H/B.pdf')], stamp: '', status: snapshot() } })
+  io.folder.inventory.mockResolvedValue({ paths: ['h/a.pdf'] })
+  expect([...(await heldDatasets())!]).toEqual(['a'])
+  io.folder.root.mockResolvedValue({ id: null })
+  expect(await heldDatasets()).toBeNull()
 })
