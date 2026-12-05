@@ -482,8 +482,8 @@ reworded.
   Druckmeldung / Austritt») once the clock is reset or the crew is out — under row ids of its own,
   `azal-/azcl-<trupp>-<turnus>-nf`, and in words of its own, so it never dedupes against the alarm
   lines outside a Notfall, which stay as they were, nor folds into one of them (`verlauf ·
-  repeatRuns`). It is the Notfall's only if the Notfall stood at the deadline (or at the last look
-  at a clock still short of it); its end names the first report after its turnus. An Alarmdruck
+  repeatRuns`). It is the Notfall's only if the Notfall stood at the deadline; its end names the
+  first report after its turnus. An Alarmdruck
   still hides it; a deadline already open as an alarm before the Notfall writes no second line; a
   replay owes it like the other lines; a session without a writer neither opens nor ends it. A
   device that learns of the Notfall only after the deadline writes the plain line instead (the

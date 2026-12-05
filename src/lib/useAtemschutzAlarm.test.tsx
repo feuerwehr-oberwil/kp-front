@@ -517,13 +517,14 @@ describe('AtemschutzAlarmHost · the contact deadline under a Notfall writes its
     expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0)]])
   })
 
-  it('a shorter interval set under the Notfall is a crossing it watched', () => {
-    const { logAlarm, show, wait } = setup(trupp())
-    wait(3 * 60_000 + 30_000)
+  // Sol r3: joined overdue, Notfall, Funkkontakt B, ↶ B — the turnus is A again, whose deadline
+  // passed BEFORE the Notfall: not its line
+  it('↶ back to a deadline that passed before the Notfall writes nothing', () => {
+    const { logAlarm, show } = setup(trupp({ lastContactTime: iso(T0 - 10 * 60_000) }))
     const notfallAt = iso(Date.now())
-    show(trupp({ notfallAt }))
-    wait(30_000)
-    show(trupp({ notfallAt }), { intervalMin: 2 }) // its deadline (T0 + 3:00) predates the Notfall
-    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0), true]])
+    show(trupp({ lastContactTime: iso(T0 - 10 * 60_000), notfallAt }))
+    show(trupp({ lastContactTime: iso(Date.now()), notfallAt }))
+    show(trupp({ lastContactTime: iso(T0 - 10 * 60_000), notfallAt }))
+    expect(logAlarm).not.toHaveBeenCalled()
   })
 })
