@@ -39,9 +39,34 @@ describe('a Tafel photo page’s picture', () => {
     expect(state()).toBeNull()
   })
 
-  it('online and still failing: «konnte nicht geladen werden»', () => {
-    const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
-    fireEvent.error(container.querySelector('img')!)
-    expect(state()).toBe('Foto konnte nicht geladen werden')
+  it('online, a failed load is tried again (the server may still render it), and a later success shows it', () => {
+    vi.useFakeTimers()
+    try {
+      const onAspect = vi.fn()
+      const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={onAspect} />)
+      const first = container.querySelector('img')!
+      fireEvent.error(first)
+      expect(state()).toBeNull()
+      act(() => { vi.advanceTimersByTime(2_000) })
+      const again = container.querySelector('img')!
+      expect(again).not.toBe(first)
+      Object.defineProperties(again, { naturalWidth: { value: 1000 }, naturalHeight: { value: 500 } })
+      fireEvent.load(again)
+      expect(onAspect).toHaveBeenCalledWith(0.5)
+      expect(state()).toBeNull()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('online and failing on every try: «konnte nicht geladen werden»', () => {
+    vi.useFakeTimers()
+    try {
+      const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
+      for (const pause of [2_000, 5_000, 15_000]) {
+        fireEvent.error(container.querySelector('img')!)
+        act(() => { vi.advanceTimersByTime(pause) })
+      }
+      fireEvent.error(container.querySelector('img')!)
+      expect(state()).toBe('Foto konnte nicht geladen werden')
+    } finally { vi.useRealTimers() }
   })
 })

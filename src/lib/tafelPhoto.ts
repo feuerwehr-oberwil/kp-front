@@ -181,3 +181,34 @@ export function uploadedPhotos(rows: readonly TimelineEvent[]): { row: string; m
   }
   return out.sort((a, b) => b.at.localeCompare(a.at)).map(({ at: _at, ...p }) => p)
 }
+
+/** the pauses before each new try of a rendition load that failed online */
+export const PHOTO_RETRY_MS = [2_000, 5_000, 15_000] as const
+
+/**
+ * A photo page's rendition load and its retries (PhotoViewport). Online, a failed load is tried
+ * again after a pause (`PHOTO_RETRY_MS`) – the rendition answers 503 while the server still renders
+ * it – and only after the last try is it `broken`. Offline it is broken at once, until the network
+ * comes back. `key` remounts the <img> for each try; a new src starts afresh.
+ */
+export function usePhotoLoad(src: string | null, online: boolean) {
+  // the src whose load failed for good, and whether that was offline
+  const [failed, setFailed] = useState<{ src: string; offline: boolean } | null>(null)
+  // the tries a src has had online, and the pause before the next one
+  const [tries, setTries] = useState<{ src: string; n: number } | null>(null)
+  const [waiting, setWaiting] = useState<{ src: string; n: number; pause: number } | null>(null)
+  const n = tries?.src === src ? tries.n : 0
+  useEffect(() => {
+    if (!waiting) return
+    const t = setTimeout(() => setTries({ src: waiting.src, n: waiting.n + 1 }), waiting.pause)
+    return () => clearTimeout(t)
+  }, [waiting])
+  const onError = useCallback(() => {
+    if (!src) return
+    const pause = online && n < PHOTO_RETRY_MS.length ? PHOTO_RETRY_MS[n] : null
+    if (pause === null) setFailed({ src, offline: !online })
+    else setWaiting({ src, n, pause })
+  }, [src, online, n])
+  const broken = !!src && failed?.src === src && !(failed.offline && online)
+  return { key: `${src}|${online}|${n}`, broken, offline: broken && failed?.offline === true, onError }
+}

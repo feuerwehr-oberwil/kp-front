@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
-import type { BoardDoc, PlanDocument } from '../types'
+import type { BoardAnno, BoardDoc, PlanDocument } from '../types'
 import type { PlanScale } from '../lib/planScale'
 import type { SymbolsApi } from '../lib/useSymbols'
 import type { BoardHistory } from './useBoardDoc'
@@ -28,6 +28,15 @@ afterEach(() => { cleanup(); resetTafelPageMemory() })
 const tafelDoc: PlanDocument = { id: TAFEL_ID, code: 'Tafel', title: 'Leeres Blatt', subtitle: '', imageUrl: '', orientation: 'landscape' }
 const sym: SymbolsApi = { ready: false, error: false, reload: () => {}, order: [], symbols: [], byName: {} }
 const MEDIA = '0b5c7e1a-1111-4aaa-8bbb-000000000001'
+const REMOTE: BoardAnno = { id: 's-remote', kind: 'draw', pts: [[0.1, 0.1], [0.2, 0.2]] }
+/** the rendition has loaded: what lets a photo page take ink (jsdom loads no image) */
+const showPicture = (c: HTMLElement) => {
+  const img = c.querySelector('img')
+  if (!img) throw new Error('no picture on the board')
+  Object.defineProperties(img, { naturalWidth: { value: 1200 }, naturalHeight: { value: 900 } })
+  fireEvent.load(img)
+}
+const addMenu = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Seite hinzufügen' })) }) }
 
 /** the Plan as the workspace mounts it: one board store, the Tafel's photo sheets in the catalog
  *  (IncidentWorkspace · usePhotoPlanDocs), the port PlansSurface builds */
@@ -41,6 +50,8 @@ function Plan({ take = async () => 'j-cam', start = TAFEL_ID, initial = {} }: { 
   return (
     <>
       <output data-testid="board">{JSON.stringify(board)}</output>
+      {/* another device's Skizze stroke, merged into the store */}
+      <button type="button" data-testid="remote-stroke" onClick={() => setBoard((b) => ({ ...b, [TAFEL_ID]: [...(b[TAFEL_ID] ?? []), REMOTE] }))} />
       <Whiteboard
         plans={plans} activeId={activeId} annos={board[activeId] ?? []}
         onChange={(next) => setBoard((b) => ({ ...b, [activeId]: next }))}
@@ -85,6 +96,18 @@ describe('a Tafel photo page, added through «+ Seite»', () => {
     await act(async () => { fireEvent.change(screen.getByTestId('tafel-photo-camera'), { target: { files: [file] } }) })
     expect(findForms(boardNow()[TAFEL_ID]).map((a) => a.form.page.sections)).toEqual([[{ id: 'foto', type: 'photo', row: 'j-cam' }]])
   })
+
+  it('a stroke another device merged while the picture was prepared stays on the Tafel', async () => {
+    let done: (row: string) => void = () => {}
+    render(<Plan take={() => new Promise<string>((r) => { done = r })} />)
+    await addMenu()
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /Foto aus der Mediathek/ })) })
+    await act(async () => { fireEvent.change(screen.getByTestId('tafel-photo-library'), { target: { files: [new File(['x'], 'p.jpg', { type: 'image/jpeg' })] } }) })
+    fireEvent.click(screen.getByTestId('remote-stroke'))
+    await act(async () => { done('j-lib') })
+    const tafel = boardNow()[TAFEL_ID]
+    expect(tafel.map((a) => a.kind)).toEqual(['draw', 'form'])
+  })
 })
 
 describe('a Tafel photo page, open', () => {
@@ -106,6 +129,7 @@ describe('a Tafel photo page, open', () => {
   it('is the board over its picture: the rendition, the tools, no form, no Objekt / Karte / Massstab chip', () => {
     const { container } = open()
     expect(container.querySelector('img')?.getAttribute('src')).toBe(`/api/media/${MEDIA}/page`)
+    showPicture(container)
     expect(screen.getByRole('button', { name: 'Linie' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Objekt, Karte und Massstab/ })).toBeNull()
     expect(container.querySelector('[aria-pressed="true"].useg-btn')?.textContent).toBe('Foto')
@@ -113,6 +137,7 @@ describe('a Tafel photo page, open', () => {
 
   it('takes ink on its own sheet, never on the Skizze', () => {
     const { container } = open()
+    showPicture(container)
     fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
     tapAt(ink(container), 200, 200)
     const b = boardNow()
@@ -131,6 +156,7 @@ describe('a Tafel photo page, open', () => {
 
   it('Messen asks for the Massstab first, and a Massstab is never offered station-wide', () => {
     const { container } = open()
+    showPicture(container)
     fireEvent.click(screen.getByRole('button', { name: 'Messen' }))
     tapAt(ink(container), 100, 100); tapAt(ink(container), 300, 100)
     expect(screen.getByRole('dialog', { name: 'Massstab festlegen' })).toBeTruthy()
@@ -138,5 +164,35 @@ describe('a Tafel photo page, open', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
     expect(screen.getByRole('button', { name: 'Messen' }).getAttribute('aria-pressed')).toBe('true') // calibrated: measuring
     expect(screen.queryByText('Massstab merken?')).toBeNull()
+  })
+
+  it('takes no ink before its picture shows – the strip still goes, adds and removes', () => {
+    const { container } = open()
+    // no create tool, no surface to draw on
+    expect(screen.queryByRole('button', { name: 'Notiz' })).toBeNull()
+    expect(container.querySelector('.wb-ink')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Seite entfernen' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Seite hinzufügen' })).toBeTruthy()
+  })
+
+  it('a template page added here goes onto the Tafel, never onto the photo’s sheet', async () => {
+    open()
+    await addMenu()
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /^Erste Führung/ })) })
+    const b = boardNow()
+    expect(findForms(b[TAFEL_ID]).map((a) => a.form.page.id)).toEqual(['foto', 'ef'])
+    expect(b[sheet] ?? []).toEqual([])
+  })
+
+  it('a second page of the same picture is measured afresh: its own <img>, ink waits for it', () => {
+    const twin = formAnno(newPhotoPage({ row: 'j-lib', media: MEDIA }, '2026-12-05T09:01:00.000Z'))
+    const { container } = render(<Plan start={sheet} initial={{ [TAFEL_ID]: [page, twin] }} />)
+    showPicture(container)
+    const first = container.querySelector('img')
+    fireEvent.click(screen.getByRole('button', { name: 'Foto 2' }))
+    expect(container.querySelector('img')).not.toBe(first)
+    expect(screen.queryByRole('button', { name: 'Notiz' })).toBeNull()
+    showPicture(container)
+    expect(screen.getByRole('button', { name: 'Notiz' })).toBeTruthy()
   })
 })

@@ -21,6 +21,7 @@ function fixture(board: BoardDoc, open: string) {
   const undoHist = createUndoTimeline()
   const add = vi.fn()
   const emit = vi.fn()
+  const setPageSel = vi.fn()
   const h = renderHook(() => {
     const [, rerender] = useReducer((n: number) => n + 1, 0)
     const setBoard = (u: BoardDoc | ((b: BoardDoc) => BoardDoc)) => {
@@ -35,7 +36,7 @@ function fixture(board: BoardDoc, open: string) {
     })
     const tafel = store.board[TAFEL_ID] ?? []
     const pages = usePlanTafelPages({
-      onTafel: true, pages: findForms(tafel), titles: pageTitles(tafel), page: open, setPageSel: () => {}, readOnly: false,
+      onTafel: true, pages: findForms(tafel), titles: pageTitles(tafel), page: open, setPageSel, readOnly: false,
       tafel: { seed: () => ({}) }, add, patchCommit: vi.fn(), annos: store.board[open] ?? [], commit: vi.fn(), emit, log: () => {},
       onStepLabel: stacks.onPlanStepLabel, photoSheet: true,
       photos: {
@@ -47,7 +48,7 @@ function fixture(board: BoardDoc, open: string) {
     })
     return { pages, merge: (planId: string, a: BoardAnno) => setBoard((b) => ({ ...b, [planId]: [...(b[planId] ?? []), a] })) }
   })
-  return { store, undoHist, add, emit, h }
+  return { store, undoHist, add, emit, setPageSel, h }
 }
 
 describe('a page act from a photo sheet', () => {
@@ -85,5 +86,20 @@ describe('a page act from a photo sheet', () => {
     act(() => { f.undoHist.undo() })
     expect(findForms(f.store.board[TAFEL_ID]).map((a) => a.id)).toEqual([page.id])
     expect(f.store.board[sheet].map((a) => a.id)).toEqual(['i1', 'i2'])
+  })
+
+  it('↷ bringing back a photo page this device added lands on it; another device’s page never moves it', () => {
+    const first = formAnno(newPhotoPage({ row: 'j0' }, '2026-12-05T09:00:00.000Z'))
+    const sheet = photoSheetId(first.id)
+    const f = fixture({ [TAFEL_ID]: [first], [sheet]: [] }, sheet)
+    act(() => { f.h.result.current.pages.addPhotoPage({ row: 'j1' }) })
+    const added = findForms(f.store.board[TAFEL_ID])[1].id
+    act(() => { f.undoHist.undo() })
+    f.setPageSel.mockClear()
+    act(() => { f.undoHist.redo() })
+    expect(f.setPageSel).toHaveBeenCalledWith(added)
+    f.setPageSel.mockClear()
+    act(() => { f.h.result.current.merge(TAFEL_ID, formAnno(newPhotoPage({ row: 'j9' }, '2026-12-05T09:05:00.000Z'))) })
+    expect(f.setPageSel).not.toHaveBeenCalled()
   })
 })

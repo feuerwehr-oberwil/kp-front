@@ -240,11 +240,16 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   picture it never fetched says «Foto nicht offline verfügbar» and loads again when the network
   returns.
 - **On the board** a photo page has the full tool rail and Messen, but no Kartenverknüpfung, no
-  Objekt chip and no «Massstab merken?»: a photo's scale is this picture's alone.
+  Objekt chip and no «Massstab merken?»: a photo's scale is this picture's alone. The tools wait
+  until the picture shows: ink drawn on the placeholder sheet would land elsewhere on the photo.
+  The strip (going to a page, «+ Seite», «Seite entfernen») works meanwhile. An online load that
+  fails is tried again three times (the server may still be rendering it).
 - **Removing.** «Seite entfernen» stands at the end of the strip while a photo page is open (it
   has no header). It is a tombstone like any page; the ink stays on its sheet, so ↶ brings the
-  page back with all of it. Adding or removing from a photo sheet is ONE ↶ step on the Tafel's
-  stack, checkpointed from the live sheet (`usePlanTafelPages · tafelStep`).
+  page back with all of it. Adding a photo page – from any sheet, since the picture lands seconds
+  after the tap – and any page act from a photo sheet is ONE ↶ step on the Tafel's stack,
+  checkpointed from the live sheet (`usePlanTafelPages · tafelStep`). When ↶ / ↷ brings back a
+  photo page this device added or removed, the device lands on it.
 - **Paper.** «Drucken» on the Tafel leaves photo pages out (v1). The Rapport prints them – see
   «The Rapport», below.
 - ⚠️ A build without photo pages keeps one like any page with a section it does not know

@@ -16,7 +16,7 @@ import type { BoardAnno } from '../types'
 import { fillTemplate } from '../lib/format'
 import { toast } from '../lib/ui'
 import { serverNow, serverNowIso } from '../lib/serverClock'
-import { TAFEL_ID, formAnno, formDelta, newFormPage, type BoardFormData, type FormAnno } from '../lib/boardForm'
+import { TAFEL_ID, findForms, formAnno, formDelta, newFormPage, type BoardFormData, type FormAnno } from '../lib/boardForm'
 import { labelText, type BoardTemplate, type TemplatePage } from '../lib/boardTemplate'
 import { SKIZZE, stepPage } from '../lib/tafelPages'
 import { hasProblems, problemView, splitProblemEdit } from '../lib/problemLink'
@@ -80,6 +80,11 @@ export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, re
     photos.write(fn)
     onStepEnd?.()
   }
+  /** a page onto `board['tafel']` from where the open sheet's own `add` cannot reach it */
+  const tafelAdd = (a: FormAnno) => {
+    tafelStep((sheet) => [...sheet, a])
+    emit('board.add', { id: a.id, anno: a, planId: TAFEL_ID })
+  }
   /** «+ Seite»: the page, pre-filled from what the Einsatz knows — or the page itself, when it is
    *  already on the Tafel (one of each; a second «Erste Führung» would only split the record) */
   const addPage = (tpl: BoardTemplate, p: TemplatePage) => {
@@ -92,22 +97,25 @@ export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, re
     const title = same.length ? `${labelText(p.title)} ${same.length + 1}` : labelText(p.title)
     const line = fillTemplate(TP().pageAdded, { page: title })
     onStepLabel?.(line)
-    add(a)
+    // from a photo sheet the board's own `add` writes the photo's ink sheet, not the Tafel
+    if (photoSheet) tafelAdd(a)
+    else add(a)
     log('doc', line, { subjectId: a.id })
     setPageSel(a.id)
   }
   /** «+ Seite › Foto …»: a photo page naming `photo` (lib/tafelPhoto), numbered like a repeatable
-   *  page («Foto 2»), opened on its own sheet – from the Skizze, a form page or a photo sheet */
+   *  page («Foto 2»), opened on its own sheet – from the Skizze, a form page or a photo sheet.
+   *  ⚠️ Always onto the LIVE Tafel (`tafelAdd`): a camera or library pick lands seconds after the
+   *  tap (thumbnail, position, maybe the position ask), and a write from that tap's render would
+   *  drop every stroke and page merged in between. */
   const addPhotoPage = (photo: TafelPhotoRef) => {
-    if (readOnly || !tafel) return
+    if (readOnly || !tafel || !photos) return
     const a = formAnno(newPhotoPage(photo, serverNowIso()))
-    const n = pages.filter(isPhotoPage).length
+    const n = findForms(photos.sheetNow()).filter(isPhotoPage).length
     const line = fillTemplate(TP().pageAdded, { page: n ? `${TP().photoTitle} ${n + 1}` : TP().photoTitle })
     onStepLabel?.(line)
-    if (photoSheet) {
-      tafelStep((sheet) => [...sheet, a])
-      emit('board.add', { id: a.id, anno: a, planId: TAFEL_ID })
-    } else add(a)
+    tafelAdd(a)
+    acted.current.add(a.id)
     log('doc', line, { subjectId: a.id })
     setPageSel(a.id)
   }
@@ -185,16 +193,29 @@ export function usePlanTafelPages({ onTafel, pages, titles, page, setPageSel, re
       tafelStep((sheet) => sheet.map((x) => (x.id === a.id ? { ...x, ...gone } : x)))
       emit('board.edit', { id: a.id, ...audit, planId: TAFEL_ID })
     } else patchCommit(a.id, gone, audit)
+    if (isPhotoPage(a)) acted.current.add(a.id)
     log('trash', line, { subjectId: a.id })
     removedPage.current = a.id
     setPageSel(SKIZZE)
   }
-  // …and when ↶ brings it back, the operator lands on it again rather than hunting the strip
+  // …and when ↶ brings it back, the operator lands on it again rather than hunting the strip.
+  // A PHOTO page this device added or removed lands the same way every time ↶ / ↷ brings it back,
+  // whichever sheet is open: that step is restored off the open board (usePlanStacks ·
+  // planStepAt), where the board's onRestore never hears of it. Another device's pages never move
+  // this one – they are not in `acted`.
   const removedPage = useRef<string | null>(null)
+  const acted = useRef(new Set<string>())
+  const shown = useRef<ReadonlySet<string>>(new Set())
   useEffect(() => {
+    const now = new Set(pages.map((p) => p.id))
     const back = removedPage.current
-    if (back && pages.some((p) => p.id === back)) { removedPage.current = null; setPageSel(back) }
-  }, [pages, setPageSel])
+    if (back && now.has(back)) { removedPage.current = null; setPageSel(back); return }
+    // off the Tafel the strip has no pages: coming back is not a page coming back
+    if (!onTafel) return
+    const photoBack = [...acted.current].find((id) => now.has(id) && !shown.current.has(id))
+    shown.current = now
+    if (photoBack) setPageSel(photoBack)
+  }, [pages, setPageSel, onTafel])
   // PageUp / PageDown walk the strip while no field has the keyboard (no swipe: that pans)
   useEffect(() => {
     if (!onTafel) return

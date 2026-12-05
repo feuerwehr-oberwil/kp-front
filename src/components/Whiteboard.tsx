@@ -545,7 +545,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const activeSheet = sheetOfGeorefKey(activeGeorefKey)
   // A viewer-only plan (e.g. PV/documentation PDF) is read-only regardless of role: plain
   // pan/zoom, no drawing tools or annotation surface. Folds into the existing readOnly gates.
-  const readOnly = readOnlyProp || active?.viewer === true || selectOnly
+  const sheetReadOnly = readOnlyProp || active?.viewer === true || selectOnly
+  // A photo page takes ink only once its picture is on the board (docs/board-templates.md ·
+  // Foto-Seiten): drawn on the placeholder sheet, a mark would land elsewhere on the photo. The
+  // strip – going to a page, «+ Seite», «Seite entfernen» – keeps `sheetReadOnly`.
+  const [photoShown, setPhotoShown] = useState<string | null>(null)
+  const photoWaiting = !!active?.photo && photoShown !== active.id
+  const readOnly = sheetReadOnly || photoWaiting
   // ── the Tafel's pages (10.10.2026): «Skizze» (this very sheet) plus the template pages added
   // to the Einsatz. Which one THIS device looks at is device-local (lib/tafelPages); a page that
   // went away (↶, another device) falls back to the Skizze by construction.
@@ -1213,13 +1219,13 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
   // ── a Tafel page: added, written on, printed, removed — components/usePlanTafelPages ─────────
   const { addPage, addPhotoPage, editPage, viewOf, printPages, printing, removePage } = usePlanTafelPages({
-    onTafel, pages, titles, page, setPageSel, readOnly, tafel, incidentId, add, patchCommit, annos: annosAll, commit: boardDoc.commit, emit, log, onStepLabel,
+    onTafel, pages, titles, page, setPageSel, readOnly: sheetReadOnly, tafel, incidentId, add, patchCommit, annos: annosAll, commit: boardDoc.commit, emit, log, onStepLabel,
     photoSheet, photos: tafelPhotos, setHist, onCheckpoint, onStepEnd,
   })
   /** «+ Seite › Foto aufnehmen / aus der Mediathek»: the picture becomes its Verlauf row first
    *  (the quick photo's path), then the page that names that row */
   const takePhotoPage = (file: File) => {
-    if (!tafelPhotos || readOnly) return
+    if (!tafelPhotos || sheetReadOnly) return
     void tafelPhotos.take(file).then((row) => addPhotoPage({ row }))
   }
   // expose fit-to-view (the phone top bar's Fit button calls it; tablet/desktop use the view bar)
@@ -2690,7 +2696,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // show a plain, natively-scrolling multi-page PDF viewer — no tools, no stitched pan/zoom board.
   // the Tafel's page strip, on the Skizze and on every page alike
   const strip = onTafel ? (
-    <TafelPageStrip pages={pages} titles={titles} current={page} templates={templates} readOnly={readOnly} onPick={setPageSel} onAdd={addPage}
+    <TafelPageStrip pages={pages} titles={titles} current={page} templates={templates} readOnly={sheetReadOnly} onPick={setPageSel} onAdd={addPage}
       photo={tafelPhotos && { file: takePhotoPage, verlauf: () => setPhotoPicker(true) }}
       onRemove={photoSheet ? () => removePage(page) : undefined} />
   ) : null
@@ -2943,7 +2949,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
                 pin={incidentPos} onPick={onSelectBuilding} />
             ) : active.photo ? (
               // a Tafel photo page: its picture under the ink, measured like a PDF sheet
-              tafelPhotos && <PhotoViewport bg={tafelPhotos.background(active.photo)} onAspect={takeAspect} />
+              tafelPhotos && <PhotoViewport key={active.id} bg={tafelPhotos.background(active.photo)}
+                onAspect={(r) => { takeAspect(r); setPhotoShown(active.id) }} />
             ) : blank ? (
               // the hint teaches the tools — a board that cannot be written on has none to teach, and
               // it steps aside the moment the first line or circle is being laid (sweep E.2)
