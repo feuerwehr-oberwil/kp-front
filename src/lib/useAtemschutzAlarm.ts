@@ -104,8 +104,9 @@ export function useAtemschutzAlarm({
    * session memory, a crossing this session watched, owed while the writer is held. */
   /** the contact clock's tier with the Notfall left out — main's own `sev` outside a Notfall */
   const prevClock = useRef<Map<string, number>>(new Map())
-  /** the turnus of the Notfall line this session opened */
-  const nfOpen = useRef<Map<string, string>>(new Map())
+  /** the Notfall line this session WROTE: its turnus (the row id) and its clock start in ms
+   *  (`lastContactTime || entryTime`, what the clock counts from — a legacy `''` contact included) */
+  const nfOpen = useRef<Map<string, { turnus: string; since: number }>>(new Map())
   /** a Notfall-line crossing seen while the writer was held, by turnus */
   const nfOwed = useRef<Map<string, string>>(new Map())
   /** the Trupp at the first evaluation that found the open Notfall line ended while the writer was
@@ -163,7 +164,7 @@ export function useAtemschutzAlarm({
     }
     /** End the open Notfall line when `ended` — or keep it while the writer is held (see nfEndSeen) */
     const settleNotfallLine = (t: Trupp, ended: boolean) => {
-      const turnus = nfOpen.current.get(t.id)
+      const turnus = nfOpen.current.get(t.id)?.turnus
       if (turnus === undefined || !ended) { nfEndSeen.current.delete(t.id); return }
       if (!nfEndSeen.current.has(t.id)) nfEndSeen.current.set(t.id, t)
       if (!demo && !logAlarmCleared && logHeld) return
@@ -238,19 +239,26 @@ export function useAtemschutzAlarm({
       // the Notfall line (see prevClock): the contact clock as it would stand without the Notfall —
       // an Alarmdruck still answers first and hides «Überfällig», with or without one (owner, 05.12.)
       const clock = notfall ? truppAlarm({ status: t.status }, l, intervalMin, graceSec, { alarmBar, alarmBarRueckzug }) : { sev, reason }
-      // it ends when the clock leaves tier 2, or a LATER contact is the turnus now (an end held
-      // through a replay while that turnus ran overdue again); an older one is a ↶, not an end
-      const nfTurnus = nfOpen.current.get(t.id)
-      settleNotfallLine(t, clock.sev < 2 || (nfTurnus !== undefined && Date.parse(turnus) > Date.parse(nfTurnus)))
+      // it ends when the clock leaves tier 2, or the clock now counts from a LATER contact (an end
+      // held through a replay while that turnus ran overdue again, or a Druckmeldung at the
+      // Alarmdruck that keeps tier 2); an earlier one is a ↶, not an end
+      const since = Date.parse(t.lastContactTime || t.entryTime || '')
+      const open = nfOpen.current.get(t.id)
+      settleNotfallLine(t, clock.sev < 2 || (open !== undefined && since > open.since))
       if (clock.sev < 2) nfOwed.current.delete(t.id)
-      const clockCrossed = notfall && prevClock.current.has(t.id) && clock.sev >= 2 && (prevClock.current.get(t.id) ?? 0) < 2
+      // …and it is the Notfall's only if the Notfall stood AT the deadline: a device that slept
+      // through a deadline passed before the Notfall leaves that line to the plain alarm
+      const deadline = since + (intervalMin * 60 + graceSec) * 1000
+      const clockCrossed = notfall && Date.parse(t.notfallAt ?? '') <= deadline
+        && prevClock.current.has(t.id) && clock.sev >= 2 && (prevClock.current.get(t.id) ?? 0) < 2
       if (!demo && (clockCrossed || (clock.sev >= 2 && nfOwed.current.get(t.id) === turnus)) && clock.reason === 'contact'
-        && nfOpen.current.get(t.id) !== turnus && alarmedFor.current.get(t.id) !== turnus) {
-        if (logAlarm || !logHeld) {
+        && open?.turnus !== turnus && alarmedFor.current.get(t.id) !== turnus) {
+        // open only what is WRITTEN: a session without a writer never ends a line nobody wrote
+        if (logAlarm) {
           nfOwed.current.delete(t.id)
-          nfOpen.current.set(t.id, turnus)
-          logAlarm?.(t.id, 'ueberfaellig', turnus, true)
-        } else nfOwed.current.set(t.id, turnus)
+          nfOpen.current.set(t.id, { turnus, since })
+          logAlarm(t.id, 'ueberfaellig', turnus, true)
+        } else if (logHeld) nfOwed.current.set(t.id, turnus)
       }
       prevClock.current.set(t.id, clock.sev)
       // opt-in early nudge: a soft one-shot pip the moment a Trupp crosses into the amber

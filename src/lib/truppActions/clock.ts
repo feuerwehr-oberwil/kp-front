@@ -489,6 +489,11 @@ export function truppClockActions(deps: ClockDeps) {
     const az = appConfig.copy.atemschutz
     // the last MEASURED or lifecycle row — a crew row says nothing about how the alarm ended
     const last = tr?.readings?.filter((r) => r.kind !== 'crew' && !(notfall && (r.kind === 'notfall' || r.kind === 'notfallEnde'))).slice(-1)[0]?.kind
+    // …and the Notfall line is credited to the FIRST report after its turnus, not the last one: a
+    // Funkkontakt and a Druckmeldung synced in together, the Funkkontakt ended it
+    const first = notfall
+      ? tr?.readings?.find((r) => (r.kind in az.alarmClearedBy || r.kind === 'alarm') && Date.parse(r.t) > Date.parse(turnus))?.kind
+      : undefined
     // ⚠️ …unless the clock was RESTARTED by «Wieder öffnen» (D5, 25.09.2026): then nobody reached
     // the crew, and the last reading's «Funkkontakt» would put a radio call on paper that never
     // happened. The restart says what it was.
@@ -501,7 +506,8 @@ export function truppClockActions(deps: ClockDeps) {
     // wrong cause: nothing is written.
     if (restarted && tr!.contactBeforeRestart != null && tr!.contactBeforeRestart !== turnus) return
     // …a reading AT the Alarmdruck is a Druckmeldung too (the Notfall line's clock runs past it)
-    const by = notfall && last === 'alarm' ? 'pressure' : last
+    const cause = first ?? last
+    const by = notfall && cause === 'alarm' ? 'pressure' : cause
     const reason = restarted ? az.alarmClearedByReopen : (by && az.alarmClearedBy[by]) || az.alarmClearedOther
     const rowId = `azcl-${id}-${turnus}${notfall ? '-nf' : ''}`
     log('radio', fillTemplate(az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',

@@ -1169,6 +1169,14 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     pa.recordPressure('T1', appConfig.atemschutz.alarmBar)
     pa.logTruppAlarmCleared('T1', turnus, p.state.trupps[0], true)
     expect(ended[ended.length - 1]?.text).toBe('Atemschutz-Alarm beendet: Trupp Fabich Mischa – Druckmeldung')
+    // …and a Funkkontakt and a later Druckmeldung synced in together: the FIRST one ended it
+    const both: { text: string; id?: string }[] = []
+    rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [
+      { t: turnus, bar: 280, kind: 'contact' },
+      { t: '2026-07-06T10:07:00Z', bar: 250, kind: 'contact' },
+      { t: '2026-07-06T10:08:00Z', bar: 240, kind: 'pressure' },
+    ] }), both).actions.logTruppAlarmCleared('T1', turnus, undefined, true)
+    expect(both[0].text).toBe('Atemschutz-Alarm beendet: Trupp Fabich Mischa – Funkkontakt')
   })
 })
 

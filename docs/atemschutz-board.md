@@ -480,10 +480,12 @@ reworded.
   writes «Überfällig» for it as an alarm of its OWN (`useAtemschutzAlarm · prevClock`), with its
   own end («… beendet – Funkkontakt / Druckmeldung / Austritt») once the clock is reset or the crew
   is out — under row ids of its own, `azal-/azcl-<trupp>-<turnus>-nf`, so it never dedupes against
-  the alarm lines outside a Notfall, which stay as they were. An Alarmdruck still hides it; a
-  deadline already open as an alarm before the Notfall writes no second line; a replay owes it
-  like the other lines. A device that learns of the Notfall only after the deadline writes the
-  plain line instead (the record may then carry both). A NEW Notfall re-arms a bell
+  the alarm lines outside a Notfall, which stay as they were. It is the Notfall's only if the
+  Notfall stood at the deadline; its end names the first report after its turnus. An Alarmdruck
+  still hides it; a deadline already open as an alarm before the Notfall writes no second line; a
+  replay owes it like the other lines; a session without a writer neither opens nor ends it. A
+  device that learns of the Notfall only after the deadline writes the plain line instead (the
+  record may then carry both). A NEW Notfall re-arms a bell
   muted earlier in the Einsatz (`useAtemschutzMute · arm`) — and so does an ended one that ↶
   brings back with its original trigger (`lib/notfall · freshNotfallKeys`); on the server the end
   releases that Notfall's crossing key (and a raise its end key), so the re-raise is pushed at
