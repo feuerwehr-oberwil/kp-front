@@ -112,6 +112,47 @@ describe('auth-aware service-worker media cache', () => {
     await expect(h.media('tablet')).rejects.toThrow('offline')
   })
 
+  it('asks for a 503 thumbnail again, later each time, and gives up after three more tries', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = serviceWorkerHarness()
+      await h.message('tablet', { type: 'kp-media-auth', kind: 'user', userId: 'u', role: 'editor' })
+      const busy = () => new Response('Vorschaubild noch nicht bereit', { status: 503 })
+      h.fetchMock.mockResolvedValueOnce(busy()).mockResolvedValueOnce(busy())
+      const ready = h.media('tablet', '/api/media/m1/thumb')
+      // never a tight loop: each try waits its full pause (1 s, then 2 s)
+      await vi.advanceTimersByTimeAsync(999)
+      expect(h.fetchMock).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(h.fetchMock).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(1999)
+      expect(h.fetchMock).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await ready).toBe('network-1')
+      expect(h.fetchMock).toHaveBeenCalledTimes(3)
+
+      h.fetchMock.mockClear()
+      h.fetchMock.mockImplementation(async () => busy())
+      const stalled = h.media('tablet', '/api/media/m2/thumb')
+      await vi.runAllTimersAsync()
+      expect(await stalled).toBe('Vorschaubild noch nicht bereit')
+      expect(h.fetchMock).toHaveBeenCalledTimes(4) // bounded: never forever
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    ['a thumbnail that is not 503', '/api/media/m1/thumb', 404],
+    ['an original that is 503', '/api/media/m1', 503],
+  ])('asks only once for %s', async (_case, path, status) => {
+    const h = serviceWorkerHarness()
+    await h.message('tablet', { type: 'kp-media-auth', kind: 'user', userId: 'u', role: 'editor' })
+    h.fetchMock.mockResolvedValueOnce(new Response('no', { status }))
+    expect(await h.media('tablet', path)).toBe('no')
+    expect(h.fetchMock).toHaveBeenCalledOnce()
+  })
+
   it('reads every transcription state live, even with an older cached draft', async () => {
     const h = serviceWorkerHarness()
     await h.message('tablet', { type: 'kp-media-auth', kind: 'user', userId: 'u', role: 'el' })

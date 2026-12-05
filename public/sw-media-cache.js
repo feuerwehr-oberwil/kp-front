@@ -134,8 +134,24 @@ async function kpStoreMedia(cache, request, response) {
   await Promise.all(keys.slice(0, Math.max(0, keys.length - KP_MEDIA_MAX_ENTRIES)).map((key) => cache.delete(key)))
 }
 
+// A thumbnail answers 503 while its render waits behind others (api/media · ensure_thumbnail).
+// It is asked again after each of these pauses – never more often, never for another status –
+// so the chip fills in instead of staying empty until the next view asks.
+const KP_THUMB_RETRY_MS = [1000, 2000, 4000]
+
+async function kpFetchMedia(request) {
+  let response = await fetch(request, { cache: 'no-store' })
+  if (!new URL(request.url).pathname.endsWith('/thumb')) return response
+  for (const pause of KP_THUMB_RETRY_MS) {
+    if (response.status !== 503) break
+    await new Promise((resolve) => setTimeout(resolve, pause))
+    response = await fetch(request, { cache: 'no-store' })
+  }
+  return response
+}
+
 async function kpNetworkMedia(request, cache) {
-  const response = await fetch(request, { cache: 'no-store' })
+  const response = await kpFetchMedia(request)
   if (cache && response.status === 200) {
     // A full device can still display the online response.
     await kpStoreMedia(cache, request, response).catch(() => {})
