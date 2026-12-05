@@ -28,4 +28,12 @@ describe('device address lookup', () => {
     ]
     expect(matchAddresses(towns, 'Hauptstrasse 10', 1, [7.55, 47.516])[0]?.label).toContain('Oberwil')
   })
+
+  it('puts the exact house number before a nearer letter suffix', () => {
+    const near: typeof rows = [
+      ['Allmend', '88a', '4104', 'Oberwil', 47.5150, 7.55],
+      ['Allmend', '88', '4104', 'Oberwil', 47.5153, 7.55],
+    ]
+    expect(matchAddresses(near, 'Allmend 88', 2, [7.55, 47.515]).map(h => h.label)).toEqual(['Allmend 88, 4104 Oberwil', 'Allmend 88a, 4104 Oberwil'])
+  })
 })

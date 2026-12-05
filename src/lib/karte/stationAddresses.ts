@@ -29,20 +29,21 @@ export async function loadAddresses() {
 }
 
 const normalize = (s: string) => fold(s.normalize('NFC')).replace(/([aou])e/g, '$1').replace(/strasse\b/g, 'str')
-const words = (s: string) => normalize(s).match(/\d+(?:[./-]\d+)+[a-z]*|[^\s,./-]+/g) ?? []
+const words = (s: string): string[] => normalize(s).match(/\d+(?:[./-]\d+)+[a-z]*|[^\s,./-]+/g) ?? []
 
-/** Rank matching addresses before truncation. A house number can omit its letter suffix. */
+/** Rank matching addresses before truncation: an exact house number first («10» before «10a»,
+ *  which the query may omit), then distance to `center`. */
 export function matchAddresses(rows: Address[], query: string, limit = 6, center: LngLat | null = null): GeoHit[] {
   const tokens = words(query)
   if (!tokens.length) return []
-  const hits: { hit: GeoHit; distance: number }[] = []
+  const hits: { hit: GeoHit; distance: number; exact: boolean }[] = []
   for (const [street, nr, postal, place, lat, lng] of rows) {
     const fields = words(`${street} ${postal} ${place}`)
     const number = normalize(nr)
     if (tokens.every(t => number === t || (/^\d+$/.test(t) && number.replace(/[a-z]+$/, '') === t)
       || fields.some(w => /^\d/.test(t) ? w === t : w.startsWith(t)))) {
-      hits.push({ hit: { label: `${street} ${nr}, ${postal} ${place}`, lat, lng }, distance: center ? haversineM(center, [lng, lat]) : 0 })
+      hits.push({ hit: { label: `${street} ${nr}, ${postal} ${place}`, lat, lng }, distance: center ? haversineM(center, [lng, lat]) : 0, exact: tokens.includes(number) })
     }
   }
-  return hits.sort((a, b) => a.distance - b.distance).slice(0, limit).map(result => result.hit)
+  return hits.sort((a, b) => Number(b.exact) - Number(a.exact) || a.distance - b.distance).slice(0, limit).map(result => result.hit)
 }
