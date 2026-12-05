@@ -29,6 +29,7 @@ from ..deployment_config import config_row
 from ..models import DeploymentConfig
 from ..schemas import DeploymentConfigIn, DeploymentConfigOut, stored_config_for_write
 from .config import _projection, _version, refused_as_input
+from .media import refuse_too_many_pixels
 
 router = APIRouter(prefix="/branding", tags=["branding"])
 
@@ -194,6 +195,9 @@ async def upload_branding(
     row.updated_by = actor.id if actor else None
     await db.flush()
     storage.put_bytes(key, data)
+    # every tablet decodes the logo on its login screen and the Rapport prints it: a picture over
+    # the pixel limit is 413, its blob deleted and the document rolled back with the request
+    await refuse_too_many_pixels(key)
     # ⚠️ WITH the version. Without it the response carries `version: None`, ConfigContext keeps
     # the hash it read BEFORE the upload (`safe.version ?? versionRef.current`), and the admin's
     # next keystroke PUTs a stale If-Match — 409 «Die Konfiguration wurde inzwischen an anderer
