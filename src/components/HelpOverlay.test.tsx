@@ -170,6 +170,16 @@ describe('the help names the buttons by the app’s own words', () => {
     expect(text(section('ueberblick').filter((b) => b.kind === 'list' && b.only === 'phone'))).toContain(railPlans)
   })
 
+  // A Tafel photo page has no printed scale: the Massstab item names its page and the known length
+  // by the example the app's own first step gives («z. B. einer Türbreite»).
+  it.each(['de-CH', 'en', 'fr', 'it'])('%s – Massstab on a photo page', async (locale) => {
+    await applyLocale(locale)
+    const c = getCopy()
+    const example = c.whiteboard.dockHints.scaleStep1Photo.split(', ').at(-1) ?? ''
+    expect(text(section('plan'))).toContain(`**${c.tafel.photoTitle}**`)
+    expect(text(section('plan'))).toContain(example)
+  })
+
   // The sections #938 did not touch, checked against the app in the same sweep: the Trupp form's
   // fields, the Anwesenheit's state word, the composer's «Pendenz» menu and paper-clip, the
   // Rapport's open points, the Gebäude sheet, «Nur ansehen» and the Verwaltung's path.
