@@ -183,13 +183,14 @@ describe('the help names the buttons by the app’s own words', () => {
   })
 
   // A Tafel photo page (#964): one Plan item says how to add one – the three «+ Seite» entries by
-  // the strip's own words –, where it prints and how it goes away again.
+  // the strip's own words –, the Rapport's print-menu tick that prints it, and how it goes away again.
   it.each(['de-CH', 'en', 'fr', 'it'])('%s – the Tafel photo pages', async (locale) => {
     await applyLocale(locale)
-    const T = getCopy().tafel
+    const c = getCopy()
+    const T = c.tafel
     const items = section('plan').flatMap((b) => ('items' in b ? b.items : [])).filter((i) => i.includes(`**${T.photoTake}**`))
     expect(items).toHaveLength(1)
-    for (const word of [`+ ${T.addPage}`, T.photoLibrary, T.photoVerlauf, T.photoKind, T.removePage]) expect(items[0]).toContain(`**${word}**`)
+    for (const word of [`+ ${T.addPage}`, T.photoLibrary, T.photoVerlauf, c.preflight.printMenu, T.photoKind, T.removePage]) expect(items[0]).toContain(`**${word}**`)
   })
 
   // The sections #938 did not touch, checked against the app in the same sweep: the Trupp form's
