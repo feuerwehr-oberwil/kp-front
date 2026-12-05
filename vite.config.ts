@@ -182,11 +182,9 @@ function outsideFieldPrecache(): { plugin: Plugin; isExcluded: (url: string) => 
       const byFile = new Map(chunks.map((c) => [c.fileName, c]))
       const admin = chunks.find((c) => c.facadeModuleId?.replaceAll('\\', '/').endsWith('/src/admin/AdminApp.tsx'))
       if (!admin) throw new Error('kp-admin-outside-precache: no chunk for src/admin/AdminApp.tsx — did it move? Fix the path here.')
-      // Stop at native-only modules, including downloads reached lazily from browser code.
-      // The bundler can fold a native entry into another chunk without preserving its facade.
-      const native = chunks.filter(c => c.moduleIds.some(id =>
-        /\/src\/(?:lib\/native\/|components\/karte\/NativePlanPill\.tsx$)/.test(id.replaceAll('\\', '/')),
-      ))
+      // Native-only chunks (src/lib/native, ~17 KB gzip) stay PRECACHED on purpose (06.12.2026):
+      // a build that takes over offline – a cold start after a background update – must find its
+      // own plan-folder reader, or the app's plans fail offline. scripts/check-sourcemaps pins it.
       /** every file (chunk, its CSS, its assets) reachable from `from`, never walking into `stop` */
       const reach = (from: Rollup.OutputChunk[], stop: Rollup.OutputChunk[] = []) => {
         const seen = new Set<string>()
@@ -204,8 +202,8 @@ function outsideFieldPrecache(): { plugin: Plugin; isExcluded: (url: string) => 
         }
         return seen
       }
-      const field = reach(chunks.filter((c) => c.isEntry), [admin, ...native])
-      for (const f of reach([admin, ...native])) if (!field.has(f)) excluded.add(f)
+      const field = reach(chunks.filter((c) => c.isEntry), [admin])
+      for (const f of reach([admin])) if (!field.has(f)) excluded.add(f)
     },
   }
   return { plugin, isExcluded: (url) => excluded.has(url) }

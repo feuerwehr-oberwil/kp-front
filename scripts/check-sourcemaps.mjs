@@ -61,7 +61,10 @@ if (!existsSync(swPath)) {
     const sources = JSON.parse(readFileSync(join(dist, map), 'utf8')).sources
     if (sources.some(name => /\/(?:@capacitor\/|src\/lib\/native\/|NativePlanPill\.tsx)/.test(name))) {
       const chunk = map.slice(0, -4)
-      if (precached.includes(chunk) || entries.includes(chunk)) fail(`native code in browser entry or precache: ${chunk}`)
+      // never in the entry (browsers load nothing native at boot); always precached, so a build
+      // that takes over offline finds its plan-folder reader (vite.config · outsideFieldPrecache)
+      if (entries.includes(chunk)) fail(`native code in the browser entry: ${chunk}`)
+      if (!precached.includes(chunk)) fail(`native chunk not precached (offline after an update): ${chunk}`)
     }
   }
   const leaked = precached.filter((url) => /\.map($|\?)/.test(url))
