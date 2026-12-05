@@ -257,6 +257,14 @@ export function usePhotoLoad(src: string | null, online: boolean) {
   return { key: `${src}|${cur.n}|${cur.round}`, broken, offline: broken && cur.failed === 'offline', onError, onLoad }
 }
 
+/** The photo page a restore of the Tafel's sheet brings back: live in `to`, not in `from` (the
+ *  sheet as it stood). The page a device lands on after its own ↶ / ↷ while the Plan is closed
+ *  (workspace/usePlanStacks · planStepAt). */
+export function photoPageBack(from: readonly BoardAnno[], to: readonly BoardAnno[]): string | undefined {
+  const live = new Set(findForms(from).map((a) => a.id))
+  return findForms(to).find((a) => isPhotoPage(a) && !live.has(a.id))?.id
+}
+
 /** `board` without the sheets of REMOVED photo pages (`live`: the live pages' sheets,
  *  photoPlanDocs). Their ink stays in the store, for ↶; nothing on them is offered – a Leitung in
  *  a Trupp's quick-picks. The same object when there is nothing to leave out. */
@@ -265,6 +273,11 @@ export function withoutGonePhotoSheets(board: BoardDoc, live: readonly PlanDocum
   if (!gone.length) return board
   return Object.fromEntries(Object.entries(board).filter(([id]) => !gone.includes(id)))
 }
+
+/** `withoutGonePhotoSheets`, the live pages read off the board's own Tafel – for a reader that has
+ *  no plan catalog (lib/truppActions/lines: «Leitung zeigen»). */
+export const withoutRemovedPhotoSheets = (board: BoardDoc): BoardDoc =>
+  Object.keys(board).some(isPhotoSheet) ? withoutGonePhotoSheets(board, photoPlanDocs(board[TAFEL_ID] ?? [], TAFEL_ID)) : board
 
 /** Whether a Trupp can be PLACED on this sheet from the Atemschutz: a photo page only once its
  *  picture is on the server – on an uploading, failed or missing one the Trupp would stand at the

@@ -222,7 +222,8 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   queue, and the page names that row (`useJournalWriters · takeTafelPhoto`). The row is stamped
   at the pick and leaves the composer alone: a Meldung opened while the picture is prepared keeps
   its time and stays open. A board that locked meanwhile (replay, another tab) gets no page.
-  Pages are numbered like a repeatable page: «Foto», «Foto 2».
+  Pages are numbered like a repeatable page: «Foto», «Foto 2» – apart from a station page of the
+  same name (`pageTitles`).
 - **The record.** A photo page is an ordinary `form` anno on `board['tafel']` whose snapshot has
   ONE section `{ id: 'foto', type: 'photo', row, media? }` (template `kp-foto` v1). It names the
   picture by its Verlauf row and, when known, its media id – never a URL. No new board kind, no
@@ -244,7 +245,9 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   picture it never fetched says «Foto nicht offline verfügbar» and loads again when the network
   returns.
 - **On the board** a photo page has the full tool rail and Messen, but no Kartenverknüpfung, no
-  Objekt chip and no «Massstab merken?»: a photo's scale is this picture's alone. The tools wait
+  Objekt chip and no «Massstab merken?»: a photo's scale is this picture's alone. The station's
+  default scale is the plans', never a photo's: Messen asks for the scale, with a door as the
+  example (`usePlanMeasure`, `PlanScalePrompt`). The tools wait
   until the picture shows – again after each return to the page, and a tool armed by key too: ink
   drawn on the placeholder sheet would land elsewhere on the photo. The strip (going to a page,
   «+ Seite», «Seite entfernen») works meanwhile. An online load that fails is tried again three
@@ -256,8 +259,9 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   page back with all of it. Adding a photo page – from any sheet, since the picture lands seconds
   after the tap – and any page act from a photo sheet is ONE ↶ step on the Tafel's stack,
   checkpointed from the live sheet (`usePlanTafelPages · tafelStep`). When ↶ / ↷ brings back a
-  photo page this device added or removed, the device lands on it. A removed page's Leitung is
-  no longer offered in a Trupp's quick-picks.
+  photo page this device added or removed, the device lands on it – with the Plan closed too
+  (`usePlanStacks · planStepAt`). A removed page's Leitung is
+  no longer offered in a Trupp's quick-picks, nor shown by «Leitung zeigen».
 - **Atemschutz.** «Platzieren» offers a photo page («Tafel · Foto 2») once its picture is on the
   server – not while it uploads, failed or is missing.
 - **Paper.** «Drucken» on the Tafel leaves photo pages out (v1). The Rapport prints them – see

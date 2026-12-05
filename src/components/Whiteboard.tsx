@@ -3877,7 +3877,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
       {/* Maßstab — metre-entry popover after the two reference taps: a clean −/+ stepper */}
       {calPrompt && (
-        <PlanScalePrompt refMInput={refMInput} setRefMInput={setRefMInput} why={calPrompt.why}
+        <PlanScalePrompt refMInput={refMInput} setRefMInput={setRefMInput} why={calPrompt.why} photo={!!active.photo}
           onCommit={commitCalibration} onClose={closeCalPrompt} />
       )}
 

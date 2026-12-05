@@ -21,6 +21,7 @@ from app.api import media as media_mod
 from app.api.report import resolve_photo_pages
 from app.models import Incident, Media
 from app.report import ReportPayload, compose_report_pdf
+from app.report.labels import L
 from app.report.schema import MAX_PHOTO_PAGES
 
 RED_LINE = {"kind": "draw", "pts": [[0.1, 0.5], [0.9, 0.5]], "color": "#ff0000", "width": 14}
@@ -104,6 +105,15 @@ def test_more_than_the_maximum_prints_the_maximum_and_one_line(monkeypatch):
     assert f"Tafel · Foto {MAX_PHOTO_PAGES}" in text
     assert "5 weitere Foto-Seiten nicht gedruckt (max. 20)." in text
     assert f"Tafel · Foto {MAX_PHOTO_PAGES + 1}" not in text  # the line is no page of its own
+
+
+def test_the_omitted_line_is_a_label(monkeypatch):
+    # sweep 03.12.2026, sign-off 8 block 14: the line is one of the Rapport's labels, not compose's own
+    monkeypatch.setitem(L, "photoPagesOmitted", "Ohne {n} von mehr als {max} Foto-Seiten.")
+    n = MAX_PHOTO_PAGES + 1
+    pages = [{"label": f"Tafel · Foto {i}", "photo": {"media": f"m{i}"}} for i in range(1, n + 1)]
+    pdf = compose_report_pdf(_payload(*pages), {}, {}, {f"m{i}": _jpeg(8, 6) for i in range(1, n + 1)})
+    assert f"Ohne 1 von mehr als {MAX_PHOTO_PAGES} Foto-Seiten." in _text(pdf)
 
 
 def test_a_pending_or_missing_picture_prints_the_placeholder():

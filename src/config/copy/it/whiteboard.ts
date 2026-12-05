@@ -73,6 +73,7 @@ export const whiteboardCopy: Localizable<Pick<Copy, 'incidents' | 'entities' | '
       promptWhy: 'Questo piano non ha ancora una scala – indicare prima una distanza nota',
       /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
       undone: 'Scala annullata',
+      promptBodyPhoto: 'Lunghezza reale della distanza rilevata, es. una porta (≈ 0,9 m):',
     },
     georef: {
       chipLinked: 'collegato',

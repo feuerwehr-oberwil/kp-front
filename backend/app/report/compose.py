@@ -69,10 +69,6 @@ from .tafel import _tafel_story
 logger = logging.getLogger(__name__)
 
 
-#: The one line for the Tafel photo pages past MAX_PHOTO_PAGES.
-_PHOTO_PAGES_OMITTED = "{n} weitere Foto-Seiten nicht gedruckt (max. {max})."
-
-
 #: heading, caption, picture, landscape, legend – one figure page of the Anhang (see `figure_pages`)
 _FigurePage = tuple[str, str | None, bytes | None, bool, list[str]]
 
@@ -723,7 +719,7 @@ def compose_report_pdf(
             if photo_no == MAX_PHOTO_PAGES + 1:
                 omitted = sum(1 for p in payload.planPages if p.photo is not None) - MAX_PHOTO_PAGES
                 figure_pages.append(
-                    (_PHOTO_PAGES_OMITTED.format(n=omitted, max=MAX_PHOTO_PAGES), None, None, False, [])
+                    (L["photoPagesOmitted"].format(n=omitted, max=MAX_PHOTO_PAGES), None, None, False, [])
                 )
             if photo_no > MAX_PHOTO_PAGES:
                 continue

@@ -825,6 +825,7 @@ function IncidentWorkspaceView({
     planStepLabelRef: planStepLabel, stepLabelRef: stepLabel, planStepLinkRef: planStepLink,
     // the act's one store step, laid before the sheet's write lands
     takeIntoStore: (label) => compound.takeIntoStore(() => { stepLabel.current = label; commit((d) => d) }),
+    incidentId: incidentMeta.id, setActivePlanId,
   })
   const { planHistory, setPlanHistory, planFit, planKeys } = planStacks
   // always-fresh keydown dispatcher — assigned every render (below, once all handlers exist) so
