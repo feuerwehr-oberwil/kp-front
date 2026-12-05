@@ -75,6 +75,10 @@ const ObjectVisitsApp = lazy(() => import('./components/objectVisits/ObjectVisit
 const loadKarte = () => import('./components/karte/KarteApp')
 const KarteApp = lazy(loadKarte)
 
+/** Native-only chunks stay outside the browser precache. Warm the optional readiness
+ *  control too, so the station map's first offline visit can show plan status. */
+const loadNativeKarte = () => Promise.all([loadKarte(), import('./components/karte/NativePlanPill')])
+
 // ---------------------------------------------------------------------------------
 // Incident root: owns the incident list, the active selection, and the per-incident
 // WorkspaceSync. The workspace below is keyed by incident id so switching remounts it,
@@ -131,7 +135,7 @@ function IncidentApp() {
   const rosterUserId = user && !linkScoped ? user.id : null
   useEffect(() => { if (rosterUserId) void loadRoster().catch(() => {}) }, [rosterUserId])
 
-  useNativeMapWarmup(rosterUserId, loadKarte)
+  useNativeMapWarmup(rosterUserId, loadNativeKarte)
 
   // Objektbesuche: what a save point could not send (offline, a lapsed session) goes up on its
   // own — at every start and every reconnect, whether or not anybody opens that visit again.
