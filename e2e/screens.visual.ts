@@ -1,7 +1,8 @@
-import type { Page } from '@playwright/test'
+import { request as apiRequest, type Page } from '@playwright/test'
 import { expect, test } from './helpers'
 import type { Prefs } from '../src/lib/prefs'
 import type { RosterEntry } from '../src/lib/auth'
+import { seedIncident, signIn } from './perf/harness'
 import { closeFrozen, frozenContext, mapDrawn, openIncident, openKarte, PHONE, retireIncident, settled, SHOT, startClock, TABLET, type Surface } from './visual/harness'
 
 // Screenshot regression tests — a handful of frozen states, compared pixel by pixel against the
@@ -153,3 +154,37 @@ for (const login of LOGINS) {
     await closeFrozen(context)
   })
 }
+
+/** The Atemschutz-Link Tafel on a phone while the link is gone and nothing waits to be sent: its
+ *  own sync line says «Offline · 19:05», never «✓ 19:05» (sweep 03.12.2026, the Einsatz card's
+ *  rule). The station mints the link; a fresh context opens it as the person it was handed to.
+ *  Synced first, so no save is in flight; then every /api request fails, as in
+ *  `einsatz-menu-offline-phone`. */
+test('trupps-link-offline-phone', async ({ browser, baseURL }) => {
+  if (!baseURL) throw new Error('the visual project sets baseURL')
+  const station = await apiRequest.newContext({ baseURL })
+  await signIn(station)
+  const seeded = await seedIncident(station, 'Brand Mehrfamilienhaus Hauptstrasse', SHOT)
+  const minted = await station.post(`/api/incidents/${seeded.id}/atemschutz-link`)
+  if (!minted.ok()) throw new Error(`mint the Atemschutz-Link: HTTP ${minted.status()}`)
+  const { token } = await minted.json() as { token: string }
+  await station.dispose()
+  const context = await frozenContext(browser, baseURL, PHONE)
+  const page = await context.newPage()
+  try {
+    await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])
+    await startClock(page)
+    await page.goto(`/l/${token}`)
+    await page.locator('.az-syncline .az-sync-quiet').waitFor({ timeout: 60_000 })
+    await settled(page)
+    await page.route('**/api/**', (route) => route.abort('internetdisconnected'))
+    await context.setOffline(true)
+    // the network's «Offline», not a failed save's «… auf diesem Gerät gespeichert»
+    await expect(page.locator('.az-syncline .ip-offline-chip')).toHaveAttribute('title', 'Offline · Synchronisiert um 19:05')
+    await settled(page)
+    await expect(page).toHaveScreenshot('trupps-link-offline-phone.png')
+  } finally {
+    await closeFrozen(context)
+    await retireIncident(baseURL, seeded.id)
+  }
+})
