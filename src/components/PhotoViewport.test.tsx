@@ -39,6 +39,18 @@ describe('a Tafel photo page’s picture', () => {
     expect(state()).toBeNull()
   })
 
+  it('once it has loaded after an offline failure, the next loss of network keeps it', () => {
+    resetConnectivityForTests(false)
+    const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
+    fireEvent.error(container.querySelector('img')!)
+    act(() => { window.dispatchEvent(new Event('online')) })
+    const shown = container.querySelector('img')!
+    fireEvent.load(shown)
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    expect(container.querySelector('img')).toBe(shown)
+    expect(state()).toBeNull()
+  })
+
   it('a picture on screen stays when the network goes and comes back – no new <img> to wait for', () => {
     const { container } = render(<PhotoViewport bg={{ src: SRC }} onAspect={() => {}} />)
     const shown = container.querySelector('img')

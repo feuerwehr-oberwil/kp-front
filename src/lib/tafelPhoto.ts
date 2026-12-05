@@ -4,7 +4,7 @@ import { TAFEL_ID, findForms, pageTitles, type BoardFormData, type FormAnno } fr
 import { isTemplatePage } from './boardTemplate'
 import { jsonEqual } from './jsonEqual'
 import { rowPhotos } from './verlauf'
-import type { BoardAnno, PlanDocument, TafelPhotoRef, TimelineEvent } from '../types'
+import type { BoardAnno, BoardDoc, PlanDocument, TafelPhotoRef, TimelineEvent } from '../types'
 
 /**
  * A PHOTO becomes a Tafel page (sweep 03.12.2026, finding 16, docs/board-templates.md ·
@@ -191,7 +191,7 @@ export const PHOTO_RETRY_MS = [2_000, 5_000, 15_000] as const
  * it – and only after the last try is it `broken`. Offline it is broken at once, until the network
  * comes back (the <img> was gone meanwhile, so that is a fresh load). `key` remounts the <img> for
  * each try, and for nothing else – a picture on screen stays when the network comes and goes; a
- * new src starts afresh.
+ * new src starts afresh. `onLoad`: the picture is there – an earlier failure is over.
  */
 export function usePhotoLoad(src: string | null, online: boolean) {
   // the src whose load failed for good, and whether that was offline
@@ -211,6 +211,22 @@ export function usePhotoLoad(src: string | null, online: boolean) {
     if (pause === null) setFailed({ src, offline: !online })
     else setWaiting({ src, n, pause })
   }, [src, online, n])
+  const onLoad = useCallback(() => setFailed(null), [])
   const broken = !!src && failed?.src === src && !(failed.offline && online)
-  return { key: `${src}|${n}`, broken, offline: broken && failed?.offline === true, onError }
+  return { key: `${src}|${n}`, broken, offline: broken && failed?.offline === true, onError, onLoad }
 }
+
+/** `board` without the sheets of REMOVED photo pages (`live`: the live pages' sheets,
+ *  photoPlanDocs). Their ink stays in the store, for ↶; nothing on them is offered – a Leitung in
+ *  a Trupp's quick-picks. The same object when there is nothing to leave out. */
+export function withoutGonePhotoSheets(board: BoardDoc, live: readonly PlanDocument[]): BoardDoc {
+  const gone = Object.keys(board).filter((id) => isPhotoSheet(id) && !live.some((d) => d.id === id))
+  if (!gone.length) return board
+  return Object.fromEntries(Object.entries(board).filter(([id]) => !gone.includes(id)))
+}
+
+/** Whether a Trupp can be PLACED on this sheet from the Atemschutz: a photo page only once its
+ *  picture is on the server – on an uploading, failed or missing one the Trupp would stand at the
+ *  middle of a picture nobody can see yet. Every other sheet: yes. */
+export const placeableSheet = (doc: PlanDocument, background: (photo: TafelPhotoRef) => PhotoBackground): boolean =>
+  !doc.photo || 'src' in background(doc.photo)

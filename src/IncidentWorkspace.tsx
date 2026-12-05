@@ -147,7 +147,7 @@ import { rosterWithGuests } from './lib/guests'
 import type { Item } from './lib/checklists'
 import { warmTemplates } from './lib/checklists'
 import { TAFEL_ID, findForms } from './lib/boardForm'
-import { isPhotoSheet, photoPageSrc, uploadedPhotos, usePhotoPlanDocs } from './lib/tafelPhoto'
+import { isPhotoSheet, photoPageSrc, placeableSheet, uploadedPhotos, usePhotoPlanDocs, withoutGonePhotoSheets } from './lib/tafelPhoto'
 import { useTafelPhotoCache } from './lib/useTafelPhotoCache'
 import { hasProblems, type TickWrite } from './lib/problemLink'
 import { primeKeyboard } from './lib/keyboardPrime'
@@ -2591,6 +2591,9 @@ function IncidentWorkspaceView({
     setMode('atemschutz'); setPanel(null)
     setTruppCreate({ nonce: Date.now(), adoptMarkerId: markerId })
   }
+  // the Tafel photo pages a Trupp can be placed on (lib/tafelPhoto · placeableSheet), as a key: the
+  // targets below change when they do, not on every render
+  const placeablePhotos = photoDocs.filter((p) => placeableSheet(p, photoBackground)).map((p) => p.id).join('\n')
   // where a Trupp can actually go: always the Lage map (outdoor teams), plus the Gebäude
   // floor-stack ONLY once it's been created from the Umrisse (building != null), plus Modul 6
   // ONLY if this object has that plan. ≥1 target always — the picker adapts (1 → place
@@ -2603,8 +2606,9 @@ function IncidentWorkspaceView({
     // left out on purpose: a `viewer` sheet carries no annotation surface, and the Umrisse picker
     // (isSelectOnlySurface) is where a Gebäude is CHOSEN — the Gebäude itself is in `planDocs` the
     // moment it exists, and that is the one to stand on.
-    ...planDocs.filter((p) => !p.viewer && !isSelectOnlySurface(p)).map((p) => ({ id: p.id, label: p.code })),
-  ], [planDocs])
+    // A Tafel photo page only once its picture is on the server (`placeablePhotos`).
+    ...planDocs.filter((p) => !p.viewer && !isSelectOnlySurface(p) && (!p.photo || placeablePhotos.split('\n').includes(p.id))).map((p) => ({ id: p.id, label: p.code })),
+  ], [planDocs, placeablePhotos])
   // one placement dispatcher for the AtemschutzView picker: Lage target → map, else plan
   const placeTrupp = (id: string, targetId?: string) =>
     targetId === LAGE_TARGET ? placeTruppOnMap(id) : placeTruppOnPlan(id, targetId)
@@ -2612,7 +2616,8 @@ function IncidentWorkspaceView({
   // rather than a memo: the «taken by» read has to ignore the Trupp currently being edited.
   const truppLeitungOptions = (exceptTruppId?: string) => leitungOptions(
     drawings.filter((d) => d.kind === 'line'),
-    Object.values(board).flat().filter((a) => a.kind === 'draw'),
+    // not a removed photo page's hose: its ink stays for ↶, but there is nothing to show
+    Object.values(withoutGonePhotoSheets(board, photoDocs)).flat().filter((a) => a.kind === 'draw'),
     effTrupps, exceptTruppId,
   )
   // The Trupp symbols that already stand somewhere, for the placement picker. A function, like

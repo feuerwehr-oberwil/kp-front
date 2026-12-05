@@ -56,6 +56,25 @@ describe('a photo page’s rendition is kept ready offline', () => {
     expect(fetch).toHaveBeenCalledTimes(TAFEL_PAGE_MAX)
   })
 
+  it('a page pushed out by this round’s own write is asked again', async () => {
+    const c = fakeCaches()
+    const fetch = vi.fn(async (url: string) => {
+      c.stored.add(url)
+      if (c.stored.size > TAFEL_PAGE_MAX) c.stored.delete(c.stored.values().next().value ?? '')
+      return new Response('')
+    })
+    vi.stubGlobal('fetch', fetch)
+    const all = Array.from({ length: TAFEL_PAGE_MAX }, (_, i) => `/api/media/m${i}/page`)
+    for (const u of all) c.stored.add(u) // warmed before; then the second-oldest page went
+    const now = [all[0], ...all.slice(2), '/api/media/new/page']
+    renderHook(() => useTafelPhotoCache(now, true))
+    await flush()
+    expect(c.stored.has(all[0])).toBe(false) // the new page's write pushed the oldest out
+    await act(async () => { vi.advanceTimersByTime(30_000) })
+    await flush()
+    expect(now.every((u) => c.stored.has(u))).toBe(true)
+  })
+
   it('a picture on an old and on the newest page counts as the newest: warmed, past the cap', async () => {
     const c = fakeCaches()
     const fetch = vi.fn(async (url: string) => { c.stored.add(url); return new Response('') })

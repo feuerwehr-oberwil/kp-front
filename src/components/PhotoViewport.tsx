@@ -28,7 +28,7 @@ export function PhotoViewport({ bg, onAspect }: { bg: PhotoBackground; onAspect:
     <>
       {src && !load.broken && (
         <img key={load.key} className={s.photo} src={src} alt="" draggable={false}
-          onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth > 0) onAspect(i.naturalHeight / i.naturalWidth) }}
+          onLoad={(e) => { load.onLoad(); const i = e.currentTarget; if (i.naturalWidth > 0) onAspect(i.naturalHeight / i.naturalWidth) }}
           onError={load.onError} />
       )}
       {words && <div className="wb-blank-hint" data-testid="tafel-photo-state">{words}</div>}

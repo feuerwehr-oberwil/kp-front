@@ -6,7 +6,7 @@ import { annotatedPlans } from './report'
 import { buildDirectReportPayload } from './reportPdfDirect'
 import { PHOTO_KIND, tafelKindPrints, tafelPrintKinds } from './tafelPicks'
 import { tafelPrintPayload } from './tafelPrint'
-import { newPhotoPage, photoPlanDocs, photoSheetId } from './tafelPhoto'
+import { newPhotoPage, photoPlanDocs, photoSheetId, placeableSheet, withoutGonePhotoSheets } from './tafelPhoto'
 import { railPlanTiles } from './useObjectPlans'
 import { liveTargets } from './verlauf'
 import { planDocuments } from '../data/demoIncident'
@@ -48,6 +48,21 @@ describe('a photo page’s sheet is found by id, never listed as a plan', () => 
     expect(placedTrupps(objects, docs, []).map((p) => p.where)).toEqual(['Tafel · Foto'])
     const gone = { ...uploaded, form: { ...uploaded.form, removedAt: 9_000 } }
     expect(placedTrupps(objects, [...planDocuments, ...photoPlanDocs([ef, gone], 'Tafel')], [])).toEqual([])
+  })
+})
+
+describe('the Atemschutz’ picks', () => {
+  it('a removed page’s sheet offers nothing (its ink stays for ↶); a board without one is the same object', () => {
+    const goneSheet = photoSheetId('gone')
+    const withGone: BoardDoc = { ...board, [goneSheet]: [{ id: 'h1', kind: 'draw', pts: [[0.1, 0.1], [0.3, 0.3]], lineNo: 3 }] }
+    expect(Object.keys(withoutGonePhotoSheets(withGone, docs))).toEqual(Object.keys(board))
+    expect(withoutGonePhotoSheets(board, docs)).toBe(board)
+  })
+
+  it('a Trupp is placed on a photo page only once its picture is on the server', () => {
+    const background = (p: { row: string }) => (p.row === 'j1' ? { src: `/api/media/${MEDIA}/page` } : { state: 'pending' as const })
+    const [up, pend] = photoPlanDocs(tafel, 'Tafel')
+    expect([placeableSheet(up, background), placeableSheet(pend, background), placeableSheet(planDocuments[0], background)]).toEqual([true, false, true])
   })
 })
 

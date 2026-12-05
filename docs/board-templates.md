@@ -255,7 +255,10 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   page back with all of it. Adding a photo page – from any sheet, since the picture lands seconds
   after the tap – and any page act from a photo sheet is ONE ↶ step on the Tafel's stack,
   checkpointed from the live sheet (`usePlanTafelPages · tafelStep`). When ↶ / ↷ brings back a
-  photo page this device added or removed, the device lands on it.
+  photo page this device added or removed, the device lands on it. A removed page's Leitung is
+  no longer offered in a Trupp's quick-picks.
+- **Atemschutz.** «Platzieren» offers a photo page («Tafel · Foto 2») once its picture is on the
+  server – not while it uploads, failed or is missing.
 - **Paper.** «Drucken» on the Tafel leaves photo pages out (v1). The Rapport prints them – see
   «The Rapport», below.
 - ⚠️ A build without photo pages keeps one like any page with a section it does not know

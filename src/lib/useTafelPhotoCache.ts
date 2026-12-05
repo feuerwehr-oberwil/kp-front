@@ -24,8 +24,9 @@ const ready = async (url: string): Promise<boolean> => {
  *
  * ⚠️ Readiness is what the cache's `match` says, never what a fetch answered: the worker answers
  * 200 without storing while its auth handshake is open or when a cache write fails. So each URL
- * is matched; a missing one is fetched through the worker and matched again, and one still
- * missing after that gets another round after a pause. A round also runs when the pages change,
+ * is matched; a missing one is fetched through the worker, then the whole set is matched again
+ * (a write may push out a page found there earlier), and one still missing after that gets
+ * another round after a pause. A round also runs when the pages change,
  * on every `again` change (the caller's board: «the next board change»), on `online` and on
  * `controllerchange` (a worker that took over late). Only the newest `TAFEL_PAGE_MAX` distinct
  * renditions (`urls` oldest first; a picture on two pages counts where it was used last) – the
@@ -42,19 +43,28 @@ export function useTafelPhotoCache(urls: readonly string[], on: boolean, again?:
     let live = true
     let later: ReturnType<typeof setTimeout> | undefined
     void (async () => {
-      let missing = false
-      for (const url of key.split('\n')) {
+      const list = key.split('\n')
+      let fetched = false
+      for (const url of list) {
         if (!live) return
         try {
           if (await ready(url)) continue
           await fetch(url, { credentials: 'same-origin' })
-          // answered is not stored: only the cache says the page is ready
-          if (!(await ready(url))) missing = true
+          fetched = true
         } catch {
           // offline, or no cache here: `online` / the next board change asks again
         }
       }
-      // fetched but not stored (the worker's handshake was open, its write failed): once more soon
+      // answered is not stored: only the cache says a page is ready – and asked after ALL the
+      // writes, since a write may have pushed out a page this round found there earlier
+      let missing = false
+      try {
+        for (const url of list) if (fetched && live && !(await ready(url))) missing = true
+      } catch {
+        return
+      }
+      // fetched but not stored (the worker's handshake was open, its write failed, or a page went
+      // out to make room for another): once more soon
       if (missing && live) later = setTimeout(() => setRound((r) => r + 1), RETRY_MS)
     })()
     return () => { live = false; clearTimeout(later) }
