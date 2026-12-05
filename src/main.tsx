@@ -30,6 +30,7 @@ import { purgeStaleTiles } from './lib/tilePurge'
 import { liftBootCover } from './lib/snailLaunch'
 import { apiBeacon } from './lib/api'
 import { GIT_SHA } from './lib/buildInfo'
+import { bootNativeApp } from './lib/native/platform'
 
 // zoom applies only to the map/plan, not the UI chrome (app feel, not a web page)
 lockChromeZoom()
@@ -58,6 +59,7 @@ void requestPersistentStorage()
 // UpdateBanner announces that it will activate on the next full app start. swUpdate also polls
 // every five minutes so always-on tablets that never reload still discover a fresh deploy.
 initServiceWorker()
+void bootNativeApp()
 
 // "Als App installieren": capture Chromium's beforeinstallprompt BEFORE React mounts (it can
 // fire early and is lost if nothing listens) — the InstallGuide then offers one-tap install.

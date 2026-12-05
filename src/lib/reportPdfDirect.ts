@@ -900,9 +900,9 @@ export async function readyDirectReportPayload(args: DirectReportArgs): Promise<
   return buildDirectReportPayload(args)
 }
 
-export async function downloadDirectReportPdf(args: DirectReportArgs): Promise<void> {
+export async function downloadDirectReportPdf(args: DirectReportArgs) {
   const payload = await readyDirectReportPayload(args)
   const { incident, draft } = args
   const name = reportFilenameHint({ title: incident.title, address: incident.address, startedAt: draft.meta.startedAt ?? incident.started_at })
-  await downloadReportPdf(incident.id, payload, name, args.transport)
+  return downloadReportPdf(incident.id, payload, name, args.transport)
 }

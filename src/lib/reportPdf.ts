@@ -24,7 +24,7 @@ export async function downloadReportPdf(
   payload: unknown,
   filenameHint: string,
   transport?: ReportTransport,
-): Promise<void> {
+) {
   const form = new FormData()
   form.append('payload', JSON.stringify(payload))
   const filename = `Einsatzrapport_${filenameHint || 'Einsatz'}.pdf`
@@ -41,7 +41,7 @@ export async function downloadReportPdf(
     body: form,
   })
   if (!res.ok) throw new Error(`Rapport-PDF fehlgeschlagen (${res.status})`)
-  downloadBlob(await res.blob(), filename)
+  return downloadBlob(await res.blob(), filename)
 }
 
 /** One part of a filename: letters (umlauts included), digits, space, - and _ survive, every run
