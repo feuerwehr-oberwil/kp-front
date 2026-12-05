@@ -681,9 +681,8 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     dialog opens EMPTY – only a length typed earlier in the session is offered – and, when
     «Massstab» was lit by Messen itself, first says why («Dieser Plan hat noch keinen Massstab …»);
     a calibration goes on to «Strecke», and «Massstab kalibriert» carries «Rückgängig», which
-    restores what the plan had (C9). A Tafel photo page has no printed bar: its steps, the «why»
-    and the dialog name a known length, a door ([`board-templates.md`](board-templates.md) ›
-    «Foto-Seiten»); the help says so under «Massstab». On a phone the pieces stand on ONE baseline,
+    restores what the plan had (C9). A Tafel photo page: [`board-templates.md`](board-templates.md#foto-seiten-05122026) ›
+    «Foto-Seiten». On a phone the pieces stand on ONE baseline,
     `--float-bottom` (15-mobile): `--float-gap` (8px) above the highest bar (nav bar · Rapport tab
     strip · tool bar · a tool's option dock), 8px from the screen's edge and from
     each other. The FAB is a `--line-h` square in the bars' corner (round until 16.11.2026, owner:
