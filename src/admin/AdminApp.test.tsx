@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyLocale } from '../config/copy'
 import { loadAdminCopy } from '../config/copy/admin'
@@ -24,11 +24,13 @@ describe('AdminApp and a language that lands late', () => {
   it('re-renders the open gate and its title in the station language', async () => {
     render(<AdminApp />)
     expect(await screen.findByText('Verwaltung entsperren')).toBeTruthy()
-    expect(document.title).toBe('KP Front — Verwaltung')
+    // the title is set in a passive effect, a task AFTER the gate is drawn: under load it lands
+    // after a plain read, so wait for it
+    await waitFor(() => expect(document.title).toBe('KP Front — Verwaltung'))
 
     await applyLocale('fr')
 
     expect(await screen.findByText('Déverrouiller l\'administration')).toBeTruthy()
-    expect(document.title).toBe('KP Front — Administration')
+    await waitFor(() => expect(document.title).toBe('KP Front — Administration'))
   })
 })
