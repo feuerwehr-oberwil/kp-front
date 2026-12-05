@@ -260,7 +260,7 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   checkpointed from the live sheet (`usePlanTafelPages · tafelStep`). When ↶ / ↷ brings back a
   photo page this device added or removed, the device lands on it – with the Plan closed too
   (`usePlanStacks · planStepAt`). A removed page's Leitung is
-  no longer offered in a Trupp's quick-picks.
+  no longer offered in a Trupp's quick-picks, nor shown by «Leitung zeigen».
 - **Atemschutz.** «Platzieren» offers a photo page («Tafel · Foto 2») once its picture is on the
   server – not while it uploads, failed or is missing.
 - **Paper.** «Drucken» on the Tafel leaves photo pages out (v1). The Rapport prints them – see

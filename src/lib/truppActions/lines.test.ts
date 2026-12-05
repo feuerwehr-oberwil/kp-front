@@ -6,6 +6,8 @@ import { objectAttachment } from '../lineAttachments'
 import { createUndoTimeline } from '../undoTimeline'
 import { truppFieldsOf } from '../atemschutz'
 import { replayEmits } from '../replay.test-utils'
+import { formAnno, TAFEL_ID } from '../boardForm'
+import { newPhotoPage, photoSheetId } from '../tafelPhoto'
 
 vi.mock('../ui', async (load) => ({ ...await load<typeof import('../ui')>(), confirmDialog: vi.fn(async () => false) }))
 
@@ -170,5 +172,21 @@ describe('a Trupp ⇄ Leitung link', () => {
     expect(f.crew()).toMatchObject({ lineNo: 2 })
     expect(f.crew()?.lineId).toBeUndefined()
     expect(f.line()?.truppId).toBeUndefined()
+  })
+})
+
+// sweep 03.12.2026, sign-off 8 block 14: a Tafel photo page taken off the Tafel keeps its ink for ↶,
+// but its Leitung is nowhere anybody can be shown
+describe('«Leitung zeigen» and a removed Tafel photo page', () => {
+  it('offers and shows the Leitung on a live photo page, not on a removed one', () => {
+    const page = formAnno(newPhotoPage({ row: 'j1' }, '2026-12-05T10:00:00.000Z'))
+    const leitung: BoardAnno = { id: 'L1', kind: 'draw', pts: [[0.2, 0.2, 0], [0.4, 0.4, 0]], truppId: 'C' }
+    const on = (tafel: BoardAnno[]) => fixture([{ ...crew, lineId: 'L1' }], [], undefined, { board: { [TAFEL_ID]: tafel, [photoSheetId(page.id)]: [leitung] } }).useActions()
+    const live = on([page])
+    expect(live.truppsWithLine().has('C')).toBe(true)
+    expect(live.showTruppLine('C')).toBe(true)
+    const removed = on([{ ...page, form: { ...page.form, removedAt: Date.now() } }])
+    expect(removed.truppsWithLine().has('C')).toBe(false)
+    expect(removed.showTruppLine('C')).toBe(false)
   })
 })

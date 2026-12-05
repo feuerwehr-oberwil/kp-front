@@ -7,6 +7,7 @@ import { truppLogName } from '../atemschutz'
 import { isOutTrupp, type TruppActionCore, type TruppActionDeps } from './core'
 import type { TruppPlacementActions } from './placement'
 import { refuse } from '../meldungenRefusal'
+import { withoutRemovedPhotoSheets } from '../tafelPhoto'
 
 // The Trupp LINES family — a Trupp and its Leitung: link / unlink from every door (form, line
 // editor, marker menu, magnet), the number kept in sync, and the reads the card shows (which
@@ -57,14 +58,15 @@ export function truppLineActions(deps: LineDeps) {
    * Looks on the Lage first (that is where a Druckleitung is usually drawn), then across the
    * plans; resolution is the normal one, so a Trupp matched by NUMBER alone jumps just as well as
    * one that was explicitly picked. Returns false when nothing is drawn yet, so the caller can
-   * keep the affordance off rather than offering a dead button.
+   * keep the affordance off rather than offering a dead button. A Tafel photo page taken off the
+   * Tafel is no place to jump to: its sheet is skipped (lib/tafelPhoto · withoutRemovedPhotoSheets).
    */
   const showTruppLine = (id: string): boolean => {
     const tr = trupps.find((t) => t.id === id)
     if (!tr) return false
     const onMap = drawings.find((d) => d.kind === 'line' && truppForLine(d, [tr])?.id === tr.id)
     if (onMap) { setMode('map'); setPanel(null); focusMapDrawing(onMap.id); return true }
-    for (const [planId, annos] of Object.entries(board)) {
+    for (const [planId, annos] of Object.entries(withoutRemovedPhotoSheets(board))) {
       const anno = annos.find((a) => a.kind === 'draw' && truppForLine(a, [tr])?.id === tr.id)
       if (!anno) continue
       const [x, y, floor] = anno.pts?.[0] ?? [0.5, 0.5, anno.floor ?? 0]
@@ -99,9 +101,9 @@ export function truppLineActions(deps: LineDeps) {
   }
 
   /** Which Trupps have a drawn Leitung to jump to — drives the card chip's affordance, so it is
-   *  a button exactly when there is somewhere to go. */
+   *  a button exactly when there is somewhere to go (as `showTruppLine`: not a removed photo page). */
   const truppsWithLine = (): Set<string> => {
-    const lines = [...docLines(), ...Object.values(board).flat().filter((a) => a.kind === 'draw')]
+    const lines = [...docLines(), ...Object.values(withoutRemovedPhotoSheets(board)).flat().filter((a) => a.kind === 'draw')]
     const out = new Set<string>()
     for (const t of trupps) if (lines.some((l) => truppForLine(l, [t])?.id === t.id)) out.add(t.id)
     return out
