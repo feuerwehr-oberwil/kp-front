@@ -280,14 +280,16 @@ export function useAtemschutzAlarm({
           adopted.current.add(line.id)
           if (line.notfall) nfOpen.current.set(t.id, { turnus, since: from(turnus) })
           else alarmedFor.current.set(t.id, turnus)
-        } else if (logAlarmCleared && from(line.turnus) < from(turnus)) {
+        } else if (from(line.turnus) < from(turnus)) {
           // ⚠️ main's plain alarm ends only when the tier leaves 2 (wiring Sol r2 S1: a Funkkontakt
-          // under a Notfall): held as the session's alarm until then, unless `crossedSince`
+          // under a Notfall): held as the session's alarm until then, unless `crossedSince` — during
+          // a replay too, so an end owed by it is credited as main's own (closeAlarm)
           if (!line.notfall && sev >= 2 && mine === undefined && !crossedSince(line.turnus)) {
             adopted.current.add(line.id)
             alarmedFor.current.set(t.id, line.turnus)
             continue
           }
+          if (!logAlarmCleared) continue
           endedLines.current.add(line.id)
           const seen = endedAfter(t, line.turnus)
           if (line.notfall) logAlarmCleared(t.id, line.turnus, seen, true)

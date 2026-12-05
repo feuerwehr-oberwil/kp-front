@@ -713,6 +713,23 @@ describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf',
     expect(logAlarm).not.toHaveBeenCalled()
   })
 
+  // Sol r3 S1: the same during a replay – the Funkkontakt and the end of the Notfall both come
+  // before the writer is back; the end is main's own, off the Trupp as it stands then
+  it('holds it during a replay too, and the owed end is credited as main credits its own', () => {
+    vi.setSystemTime(T0 + 7 * 60_000)
+    const open = [row(`azal-t1-${iso(T0)}`)]
+    const held: Show = { log: 'held', intervalMin: 10 }
+    const { logAlarmCleared, show } = setup(trupp(), open, held)
+    const notfallAt = iso(Date.now())
+    show(trupp({ notfallAt }), open, held)
+    const contact = { t: iso(Date.now()), bar: 250, kind: 'contact' as const }
+    show(trupp({ notfallAt, lastContactTime: contact.t, readings: [contact] }), open, held)
+    const over = trupp({ lastContactTime: contact.t, readings: [contact, { t: iso(Date.now()), bar: 250, kind: 'notfallEnde' }] })
+    show(over, open, held)
+    show(over, open, { intervalMin: 10 })
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), over]])
+  })
+
   // …but a plain line of a LATER turnus is a crossing since: the tier left 2 in between, and the
   // earlier line is over even though the Trupp is overdue again — whether that row came with the
   // reload or after the earlier line was held (Sol r1 S1)
