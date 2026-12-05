@@ -15,4 +15,17 @@ describe('device address lookup', () => {
     expect(matchAddresses(rows, query)).toEqual([{ label: address + ', 1234 Dorf', lat: 46, lng: 7 }])
   })
   it('keeps numeric boundaries', () => expect(matchAddresses(rows, 'mühle 9')).toEqual([]))
+  it('keeps Bahnhofstrasse 18.1 whole', () => {
+    const decimal: typeof rows = [['Bahnhofstrasse', '18.1', '4104', 'Oberwil', 47, 7]]
+    for (const number of ['1', '18', '18.2']) expect(matchAddresses(decimal, `Bahnhofstrasse ${number}`)).toEqual([])
+    expect(matchAddresses(decimal, 'Bahnhofstrasse 18.1')).toHaveLength(1)
+  })
+
+  it('ranks Hauptstrasse 10 nearest Oberwil before applying the limit', () => {
+    const towns: typeof rows = [
+      ['Hauptstrasse', '10', '4106', 'Therwil', 47.50, 7.55],
+      ['Hauptstrasse', '10', '4104', 'Oberwil', 47.515, 7.55],
+    ]
+    expect(matchAddresses(towns, 'Hauptstrasse 10', 1, [7.55, 47.516])[0]?.label).toContain('Oberwil')
+  })
 })

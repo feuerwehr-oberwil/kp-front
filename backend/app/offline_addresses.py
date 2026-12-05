@@ -18,6 +18,7 @@ from urllib.parse import unquote, urlsplit
 
 import httpx
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import storage
@@ -31,6 +32,10 @@ from .swiss_projection import address_coordinates
 ID = "addresses"
 ROOT = "https://data.geo.admin.ch/ch.swisstopo.amtliches-gebaeudeadressverzeichnis/"
 URL = ROOT + "amtliches-gebaeudeadressverzeichnis_ch/amtliches-gebaeudeadressverzeichnis_ch_2056.csv.zip"
+MAX_DOWNLOAD_BYTES = 400_000_000
+MAX_CSV_BYTES = 1_000_000_000
+MAX_ROWS = 100_000
+type Address = tuple[str, str, str, str, float, float]
 type Box = tuple[float, float, float, float]
 
 
@@ -74,11 +79,15 @@ async def area(db: AsyncSession) -> tuple[set[str], Box | None]:
     return set(), bbox_of([(w, s), (e, n)], 350) if math.isfinite(w) else None
 
 
-def read_register(path: Path, municipalities: set[str], box: Box | None) -> list[tuple]:
+def read_register(path: Path, municipalities: set[str], box: Box | None) -> list[Address]:
     """Stream national CSV rows and retain existing addresses inside the selected area."""
-    rows = []
+    rows: list[Address] = []
+    if path.stat().st_size > MAX_DOWNLOAD_BYTES:
+        raise ValueError("Register archive exceeds size limit")
     with zipfile.ZipFile(path) as archive:
         (name,) = [n for n in archive.namelist() if n.lower().endswith(".csv")]
+        if archive.getinfo(name).file_size > MAX_CSV_BYTES:
+            raise ValueError("Register CSV exceeds size limit")
         with archive.open(name) as file:
             for row in csv.DictReader(io.TextIOWrapper(file, encoding="utf-8-sig"), delimiter=";"):
                 if row["ADR_STATUS"] != "real" or (municipalities and row["COM_FOSNR"] not in municipalities):
@@ -92,21 +101,37 @@ def read_register(path: Path, municipalities: set[str], box: Box | None) -> list
                 lat, lng = address_coordinates(east, north)
                 if not municipalities and not (box and box[0] <= lat <= box[2] and box[1] <= lng <= box[3]):
                     continue
+                if len(rows) >= MAX_ROWS:
+                    raise ValueError("Station register exceeds row limit")
                 postal, _, place = row["ZIP_LABEL"].partition(" ")
                 rows.append((row["STN_LABEL"], row["ADR_NUMBER"], postal, place, round(lat, 7), round(lng, 7)))
     return sorted(rows)
 
 
 def _download(path: Path) -> None:
-    with httpx.stream("GET", URL, timeout=120, follow_redirects=True) as response, path.open("wb") as out:
-        response.raise_for_status()
-        for chunk in response.iter_bytes():
-            out.write(chunk)
+    url = httpx.URL(URL)
+    for _ in range(6):
+        if url.scheme != "https" or url.host != "data.geo.admin.ch" or url.port is not None or url.userinfo:
+            raise ValueError("Unexpected register download origin")
+        with httpx.stream("GET", url, timeout=120, headers={"Accept-Encoding": "identity"}) as response:
+            if response.has_redirect_location:
+                url = url.join(response.headers["location"])
+                continue
+            response.raise_for_status()
+            size = 0
+            with path.open("wb") as out:
+                for chunk in response.iter_raw():
+                    size += len(chunk)
+                    if size > MAX_DOWNLOAD_BYTES:
+                        raise ValueError("Register archive exceeds size limit")
+                    out.write(chunk)
+            return
+    raise ValueError("Too many register redirects")
 
 
 async def refresh(db: AsyncSession, path: Path | None = None, *, force: bool = False) -> None:
     """Atomically replace the reference blob after a complete register import."""
-    row = await db.get(ReferenceDataset, ID, with_for_update=True)
+    row = await db.get(ReferenceDataset, ID)
     now = datetime.now(UTC)
     if row and not force and now - row.updated_at.replace(tzinfo=UTC) < timedelta(days=7):
         return
@@ -118,12 +143,28 @@ async def refresh(db: AsyncSession, path: Path | None = None, *, force: bool = F
             path = Path(folder) / "register.zip"
             await asyncio.to_thread(_download, path)
         rows = await asyncio.to_thread(read_register, path, municipalities, box)
+    if not rows:
+        raise ValueError("Station register contains no addresses")
     body = json.dumps(
         {"generatedAt": now.isoformat(), "rows": rows}, ensure_ascii=False, separators=(",", ":")
     ).encode()
+    # Concurrent first imports must have a row to lock before either writes a blob.
     if row is None:
-        row = ReferenceDataset(id=ID, kind="addresses", source_type="register", current_version=0)
-        db.add(row)
+        await db.execute(
+            insert(ReferenceDataset)
+            .values(id=ID, kind="addresses", source_type="register", current_version=0)
+            .on_conflict_do_nothing(index_elements=["id"])
+        )
+    row = (
+        await db.scalars(
+            select(ReferenceDataset)
+            .where(ReferenceDataset.id == ID)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+    if row.current_version and row.updated_at.replace(tzinfo=UTC) >= now:
+        return
     key = storage.new_key("reference", ".json")
     await storage.aput_bytes(key, body)
     storage.replaced_in_transaction(db, new_key=key, old_key=row.storage_key)

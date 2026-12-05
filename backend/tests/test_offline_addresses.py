@@ -2,6 +2,7 @@
 
 import zipfile
 
+import httpx
 import pytest
 
 from app import offline_addresses as register
@@ -58,3 +59,56 @@ async def test_refresh_and_conditional_download(client, viewer, db_session, tmp_
     conditional = await client.get(url, headers={"If-None-Match": response.headers["ETag"]})
     assert conditional.status_code == 304
     assert conditional.content == b""
+
+
+@pytest.mark.parametrize(
+    ("limit", "value"), [("MAX_ROWS", 0), ("MAX_CSV_BYTES", 1), ("MAX_DOWNLOAD_BYTES", 1), (None, None)]
+)
+async def test_failed_refresh_preserves_published_blob(db_session, tmp_path, monkeypatch, archive, limit, value):
+    monkeypatch.setattr(storage, "_ROOT", str(tmp_path))
+    config = DeploymentConfig(id=1, config_json={"map": {"serviceArea": {"municipalities": [13]}}})
+    config = await db_session.merge(config)
+    await db_session.commit()
+    await register.refresh(db_session, archive)
+    row = await db_session.get(register.ReferenceDataset, register.ID)
+    key, version = row.storage_key, row.current_version
+    original = storage.get_bytes(key)
+    if limit:
+        monkeypatch.setattr(register, limit, value)
+    else:
+        config.config_json = {"map": {"serviceArea": {"municipalities": [99]}}}
+        await db_session.commit()
+    with pytest.raises(ValueError):
+        await register.refresh(db_session, archive, force=True)
+    await db_session.refresh(row)
+    assert (row.storage_key, row.current_version, storage.get_bytes(row.storage_key)) == (key, version, original)
+
+
+@pytest.mark.parametrize("target", ["http://data.geo.admin.ch/register.zip", "https://other.invalid/register.zip"])
+def test_download_checks_redirect_before_request(tmp_path, monkeypatch, target):
+    seen = []
+
+    def respond(request):
+        seen.append(str(request.url))
+        return httpx.Response(302, headers={"Location": target})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        monkeypatch.setattr(httpx, "stream", client.stream)
+        with pytest.raises(ValueError, match="origin"):
+            register._download(tmp_path / "download.zip")
+    assert seen == [register.URL]
+
+
+def test_download_stops_at_byte_limit(tmp_path, monkeypatch):
+    def respond(request):
+        if str(request.url) == register.URL:
+            return httpx.Response(302, headers={"Location": "/register.zip"})
+        return httpx.Response(200, stream=httpx.ByteStream(b"oversize"))
+
+    path = tmp_path / "download.zip"
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        monkeypatch.setattr(httpx, "stream", client.stream)
+        monkeypatch.setattr(register, "MAX_DOWNLOAD_BYTES", 3)
+        with pytest.raises(ValueError, match="size limit"):
+            register._download(path)
+    assert path.stat().st_size == 0

@@ -101,6 +101,23 @@ describe('the one list under the address field', () => {
     expect(warning()).toBeNull()
   })
 
+  it('retries a missing register on the next search after the cooldown', async () => {
+    vi.mocked(loadAddresses).mockClear().mockRejectedValueOnce(new ApiError(404, 'missing')).mockResolvedValueOnce({
+      generatedAt: '2026-12-06', rows: [['Mühleweg', '12', '9999', 'Musterdorf', 47, 8]],
+    })
+    render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: 'Grenzweg' } })
+    await screen.findByRole('button', { name: /Grenzweg 3/ })
+    expect(loadAddresses).toHaveBeenCalledTimes(1)
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000)
+    try {
+      vi.mocked(geocodeSearch).mockRejectedValueOnce(new ApiError(503, 'unavailable'))
+      fireEvent.change(field(), { target: { value: 'Muehle 12' } })
+      expect(await screen.findByRole('button', { name: /Mühleweg 12/ })).toBeTruthy()
+      expect(loadAddresses).toHaveBeenCalledTimes(2)
+    } finally { later.mockRestore() }
+  })
+
   it('keeps the station catalogue closed after an access refusal', async () => {
     vi.mocked(storedStationObjects).mockClear()
     vi.mocked(listObjects).mockRejectedValueOnce(new ApiError(403, 'forbidden'))

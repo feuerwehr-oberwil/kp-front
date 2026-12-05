@@ -12,8 +12,8 @@ unbiased (national) — a fresh/public deployment behaves neutrally.
 
 `geocode()` returns the single best match (used on manual create and Divera take when
 coords are missing); `locate()` is the strict twin for station OBJECTS (exact street + number in
-the brigade's area, never a fuzzy neighbour — see its block below); `search()` returns a ranked list for the intake autocomplete. Both
-return empty/None on no match or upstream failure (caller falls back to map-click). A miss is
+the brigade's area, never a fuzzy neighbour — see its block below). The intake picker uses
+`search(report_unavailable=True)` to distinguish an outage from a genuine miss. A miss is
 retried once with a typo-corrected street name (see street_dictionary) when a bbox is set.
 """
 
@@ -174,7 +174,7 @@ def _parse(results: list[dict]) -> list[GeoHit]:
 async def _upstream(text: str, bbox: str, limit: int) -> list[dict]:
     """The two-pass SearchServer query for one search text: region first, then national fill.
 
-    Raises httpx/ValueError – `search` turns that into an empty answer.
+    Raises httpx/ValueError when the upstream service cannot answer.
     """
     base = {
         "type": "locations",
@@ -218,8 +218,12 @@ async def _upstream(text: str, bbox: str, limit: int) -> list[dict]:
     return results
 
 
-async def search(address: str, limit: int = 6) -> list[GeoHit]:
-    """Region-biased address search → ranked hits (best first). Empty on failure.
+class GeocoderUnavailableError(Exception):
+    """The live address register could not answer the picker."""
+
+
+async def search(address: str, limit: int = 6, *, report_unavailable: bool = False) -> list[GeoHit]:
+    """Region-biased address search, best hit first. Optionally report an upstream outage.
 
     A query that finds nothing is retried once with its street token corrected against the
     region's street dictionary («haupstrasse 12» → «Hauptstrasse 12»), when exactly one known
@@ -230,6 +234,8 @@ async def search(address: str, limit: int = 6) -> list[GeoHit]:
     if not address or not address.strip():
         return []
     if not _GEOCODER_OK:
+        if report_unavailable:
+            raise GeocoderUnavailableError
         logger.warning("Geocoder URL is not a valid https endpoint; skipping geocode")
         return []
     default_locality, bbox = await _resolve_bias()
@@ -242,6 +248,8 @@ async def search(address: str, limit: int = 6) -> list[GeoHit]:
             results = await _upstream(_bias(fixed, default_locality), bbox, limit)
     except (httpx.HTTPError, ValueError) as e:
         logger.warning("Geocode failed for %r: %s", address, e)
+        if report_unavailable:
+            raise GeocoderUnavailableError from e
         return []
     return _home_first(_shares_a_word(_parse(results), query), default_locality)[:limit]
 

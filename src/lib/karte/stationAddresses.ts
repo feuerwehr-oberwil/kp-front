@@ -1,6 +1,8 @@
 // Compact rows from the official building address register, stored once per station origin.
 import { ApiError, apiGet, isUnverifiable } from '../api'
 import { idbGet, readThrough } from '../idb'
+import type { LngLat } from '../../types'
+import { haversineM } from '../geo'
 import { fold } from '../search'
 import type { GeoHit } from '../incidents'
 
@@ -26,19 +28,21 @@ export async function loadAddresses() {
   })).value
 }
 
-const words = (s: string) => fold(s.normalize('NFC')).replace(/([aou])e/g, '$1').replace(/strasse\b/g, 'str').split(/[\s,.-]+/).filter(Boolean)
+const normalize = (s: string) => fold(s.normalize('NFC')).replace(/([aou])e/g, '$1').replace(/strasse\b/g, 'str')
+const words = (s: string) => normalize(s).match(/\d+(?:[./-]\d+)+[a-z]*|[^\s,./-]+/g) ?? []
 
-/** Match word prefixes and complete numeric parts (12 includes 12a, never 120). */
-export function matchAddresses(rows: Address[], query: string, limit = 6): GeoHit[] {
+/** Rank matching addresses before truncation. A house number can omit its letter suffix. */
+export function matchAddresses(rows: Address[], query: string, limit = 6, center: LngLat | null = null): GeoHit[] {
   const tokens = words(query)
-  const hits: GeoHit[] = []
-  if (!tokens.length) return hits
+  if (!tokens.length) return []
+  const hits: { hit: GeoHit; distance: number }[] = []
   for (const [street, nr, postal, place, lat, lng] of rows) {
-    const fields = words(`${street} ${nr} ${postal} ${place}`)
-    if (tokens.every(t => fields.some(w => w.startsWith(t) && (!/^\d+$/.test(t) || !/\d/.test(w[t.length] ?? ''))))) {
-      hits.push({ label: `${street} ${nr}, ${postal} ${place}`, lat, lng })
-      if (hits.length === limit) break
+    const fields = words(`${street} ${postal} ${place}`)
+    const number = normalize(nr)
+    if (tokens.every(t => number === t || (/^\d+$/.test(t) && number.replace(/[a-z]+$/, '') === t)
+      || fields.some(w => /^\d/.test(t) ? w === t : w.startsWith(t)))) {
+      hits.push({ hit: { label: `${street} ${nr}, ${postal} ${place}`, lat, lng }, distance: center ? haversineM(center, [lng, lat]) : 0 })
     }
   }
-  return hits
+  return hits.sort((a, b) => a.distance - b.distance).slice(0, limit).map(result => result.hit)
 }
