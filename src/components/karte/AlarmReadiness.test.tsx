@@ -70,3 +70,20 @@ it('marks a native installation ready even in browser display mode', async () =>
     vi.mocked(isStandalone).mockReturnValue(true)
   }
 })
+
+it('keeps the alarm indicator usable when the first native plan chunk is unavailable', async () => {
+  const attempted = vi.fn()
+  vi.doMock('./NativePlanPill', () => { attempted(); throw new TypeError('offline') })
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  try {
+    const { AlarmReadyPill } = await import('./AlarmReadiness')
+    const { markAlarmPoll } = await import('../../lib/alarmPollHealth')
+    act(() => markAlarmPoll(false))
+    render(<AlarmReadyPill phone />)
+    await vi.waitFor(() => expect(attempted).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: A.pillDown })).toBeTruthy()
+  } finally {
+    vi.doUnmock('./NativePlanPill')
+    vi.unstubAllGlobals()
+  }
+})
