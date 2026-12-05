@@ -23,6 +23,7 @@ from ..database import get_db
 from ..gzip_response import COMPRESS_LEVEL
 from ..models import ObjectSite, PlanAlignment, PlanAlignmentEvent, PlanRevision, ReferenceDataset, User
 from ..plan_floors import fit_publishable, load_floors
+from ..plan_manifest import PlanManifest, current_plan_manifest
 from ..plan_revision_info import revision_page_count
 from ..plans import (
     TooLargeError,
@@ -118,6 +119,13 @@ async def list_reference(_user: UserOrAdmin, db: AsyncSession = Depends(get_db))
         )
     ).scalars()
     return list(rows)
+
+
+@router.get("/plans/manifest")
+async def plan_manifest(response: Response, _user: UserOrAdmin, db: AsyncSession = Depends(get_db)) -> PlanManifest:
+    """List the current object-plan PDFs for offline download."""
+    response.headers["Cache-Control"] = "no-store"
+    return await current_plan_manifest(db)
 
 
 def _coords_bbox(node, acc: list[float]) -> None:

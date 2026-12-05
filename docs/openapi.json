@@ -8380,6 +8380,72 @@
         }
       }
     },
+    "/api/reference/plans/manifest": {
+      "get": {
+        "tags": [
+          "reference"
+        ],
+        "summary": "Plan Manifest",
+        "description": "List the current object-plan PDFs for offline download.",
+        "operationId": "plan_manifest_api_reference_plans_manifest_get",
+        "parameters": [
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "admin_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Admin Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanManifest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reference/{dataset_id}": {
       "get": {
         "tags": [
@@ -20636,6 +20702,95 @@
         ],
         "title": "LoginRequest"
       },
+      "ManifestPlan": {
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "object_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Object Id"
+          },
+          "object_name": {
+            "type": "string",
+            "title": "Object Name"
+          },
+          "object_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Address"
+          },
+          "module": {
+            "type": "string",
+            "title": "Module"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "object_id",
+          "object_name",
+          "object_address",
+          "module",
+          "title",
+          "version",
+          "sha256",
+          "size_bytes",
+          "content_type",
+          "updated_at",
+          "path",
+          "url"
+        ],
+        "title": "ManifestPlan"
+      },
       "MapConfig": {
         "properties": {
           "defaultView": {
@@ -24310,6 +24465,38 @@
         ],
         "title": "PlaceHitOut",
         "description": "One register address for the «Lage korrigieren» picker."
+      },
+      "PlanManifest": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/ManifestPlan"
+            },
+            "type": "array",
+            "title": "Plans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "count",
+          "total_bytes",
+          "plans"
+        ],
+        "title": "PlanManifest"
       },
       "PlanPoint": {
         "properties": {

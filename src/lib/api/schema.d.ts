@@ -2534,6 +2534,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reference/plans/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plan Manifest
+         * @description List the current object-plan PDFs for offline download.
+         */
+        get: operations["plan_manifest_api_reference_plans_manifest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reference/{dataset_id}": {
         parameters: {
             query?: never;
@@ -6247,6 +6267,41 @@ export interface components {
             /** Pin */
             pin: string;
         };
+        /** ManifestPlan */
+        ManifestPlan: {
+            /** Dataset Id */
+            dataset_id: string;
+            /**
+             * Object Id
+             * Format: uuid
+             */
+            object_id: string;
+            /** Object Name */
+            object_name: string;
+            /** Object Address */
+            object_address: string | null;
+            /** Module */
+            module: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+            /** Sha256 */
+            sha256: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Path */
+            path: string;
+            /** Url */
+            url: string;
+        };
         /** MapConfig */
         MapConfig: {
             defaultView?: components["schemas"]["MapDefaultView"];
@@ -7540,6 +7595,20 @@ export interface components {
             lat: number;
             /** Lng */
             lng: number;
+        };
+        /** PlanManifest */
+        PlanManifest: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Count */
+            count: number;
+            /** Total Bytes */
+            total_bytes: number;
+            /** Plans */
+            plans: components["schemas"]["ManifestPlan"][];
         };
         /**
          * PlanPoint
@@ -13511,6 +13580,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReferenceDatasetOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_manifest_api_reference_plans_manifest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanManifest"];
                 };
             };
             /** @description Validation Error */

@@ -259,3 +259,11 @@ Sketching a building on the floor stack during an Einsatz (27.10.2026, the owner
   Tafel's page strip stands); a reader in its own overlay (Objektbesuch) keeps it at its foot. Its last button is «Öffnen in …» (the `external`
   glyph): the system share sheet with the file, a download where files cannot be shared
   (`lib/pdfShare`, from the bytes the reader already holds). Zoom stays gestures only.
+
+## Plan manifest – for the native app
+
+Signed-in clients fetch `GET /api/reference/plans/manifest` without caching. It lists one
+entry per object PDF with a current revision, sorted by filesystem-safe relative path. Use
+the supplied URL to download that exact version. Older revisions can still be downloaded
+with their pinned URLs. Legacy revisions can have a null SHA-256. A storage failure returns
+a server error, so clients must keep their previous inventory on a failed refresh.
