@@ -56,6 +56,20 @@ describe('placeTruppOnPlan — the Verlauf row names the plan the chip went onto
   })
 })
 
+// …and the other door onto a plan: adopting a chip already standing on plan B while plan A is
+// open wrote A into the row as well.
+describe('adoptTruppMarker — the Verlauf row names the plan the chip stands on', () => {
+  it.each([
+    ['another plan', 'plan-b'],
+    ['the open plan', 'plan-a'],
+  ])('%s', async (_case, chipPlan) => {
+    const chip = { id: 'c1', sheet: { planId: chipPlan, anno: { id: 'c1', kind: 'resource' } } } as unknown as TacticalObject
+    const p = placement([trupp], [chip], 'plan-a')
+    expect(await p.actions.adoptTruppMarker('T1', 'c1')).toBe(true)
+    expect(p.planRows).toEqual([expect.objectContaining({ planId: chipPlan })])
+  })
+})
+
 describe('placement — the chip/marker time is server time', () => {
   const serverHHMM = () => formatTime(new Date(S0))
 

@@ -17,13 +17,10 @@ import type { TruppColorActions } from './colors'
 // deployment's time (lib/serverClock), like the clock family's stamps.
 
 type PlacementDeps = Pick<TruppActionDeps, 'trupps' | 'drawings' | 'objects' | 'board' | 'setBoard' | 'setDocRaw'
-  | 'building' | 'log' | 'emit' | 'setMode' | 'setActivePlanId' | 'setPanel' | 'setPlanFocus' | 'mapCenter' | 'focusMapEntity' | 'liveTrupps'>
+  | 'building' | 'log' | 'logPlan' | 'emit' | 'setMode' | 'setActivePlanId' | 'setPanel' | 'setPlanFocus' | 'mapCenter' | 'focusMapEntity' | 'liveTrupps'>
   & Pick<TruppActionCore, 'updateTrupp'>
   & Pick<TruppColorActions, 'teamColor'>
   & {
-    /** a plan row; `planId` names the plan it is about – without it the row lands on the plan
-     *  that is OPEN (IncidentWorkspace · logPlan), which a placement onto another plan is not */
-    logPlan: (icon: string, text: string, extra?: NonNullable<Parameters<TruppActionDeps['logPlan']>[2]> & { planId?: string }) => void
     /** the clock's own transition — the «einrücken?» ask after a placement runs it (askTruppEntry) */
     setTruppStatus: (id: string, status: Trupp['status']) => void
     /** the lines family: a marker and the hose coupled to it are one fact, so adopting a marker
@@ -226,9 +223,10 @@ export function truppPlacementActions(deps: PlacementDeps) {
       : { annoId: join.site.annoId, planId: join.site.planId, entityId: undefined })
 
     // the same line placing a Trupp writes: what happened IS that this Trupp now stands there,
-    // and a second vocabulary for it would only make the Verlauf harder to read
+    // and a second vocabulary for it would only make the Verlauf harder to read. A plan row names
+    // the plan the chip stands on, which need not be the open one.
     if (join.site.kind === 'map') log('flag', fillTemplate(appConfig.copy.atemschutz.logPlacedMap, { name: truppLogName(tr, 'leader') }), 'team', undefined, join.site.entityId)
-    else logPlan('flag', fillTemplate(appConfig.copy.atemschutz.logPlaced, { name: truppLogName(tr, 'leader') }), { kind: 'team', annoId: join.site.annoId })
+    else logPlan('flag', fillTemplate(appConfig.copy.atemschutz.logPlaced, { name: truppLogName(tr, 'leader') }), { kind: 'team', annoId: join.site.annoId, planId: join.site.planId })
     emit('atemschutz.place', { id: truppId, ...(join.site.kind === 'map' ? { entityId: join.site.entityId } : { annoId: join.site.annoId, planId: join.site.planId }) })
     // …and a Leitung that already ends on this symbol becomes this Trupp's — the third way into
     // the same automatic join (15.09.): the hose was coupled to a marker nobody stood on yet, so
