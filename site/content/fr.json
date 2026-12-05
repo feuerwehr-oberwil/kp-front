@@ -2,9 +2,9 @@
   "notice": "Cette traduction n’a pas encore été relue par un sapeur-pompier francophone. Les <a href=\"#kontakt\">suggestions et corrections</a> sont les bienvenues. La démo est en allemand.",
   "meta": {
     "title": "KP Front – Conduite d’intervention numérique pour les sapeurs-pompiers",
-    "description": "KP Front est le poste de commandement numérique sur les lieux : carte, plans, binômes, journal et rapport – hors ligne et open source.",
+    "description": "KP Front est le poste de commandement numérique sur les lieux : carte, plans, équipes, journal et rapport – hors ligne et open source.",
     "ogTitle": "KP Front – Conduite d’intervention numérique pour les sapeurs-pompiers",
-    "ogDescription": "Le poste de commandement numérique sur les lieux : carte, plans, binômes, journal et rapport – hors ligne et open source.",
+    "ogDescription": "Le poste de commandement numérique sur les lieux : carte, plans, équipes, journal et rapport – hors ligne et open source.",
     "imageAlt": "KP Front avec carte de situation numérique et signes conventionnels pour la conduite d’intervention."
   },
   "schema": {
@@ -64,7 +64,7 @@
   "hero": {
     "eyebrow": "Open source&nbsp;· gratuit&nbsp;· Suisse",
     "h1": "La conduite d’intervention numérique pour les sapeurs-pompiers.",
-    "lede": "KP Front est le poste de commandement numérique sur les lieux :\n      <strong>carte, plans, binômes, journal et rapport</strong> dans une seule application – sur tablette, ordinateur portable et téléphone.",
+    "lede": "KP Front est le poste de commandement numérique sur les lieux :\n      <strong>carte, plans, équipes, journal et rapport</strong> dans une seule application – sur tablette, ordinateur portable et téléphone.",
     "cta": "Ouvrir la démo",
     "ctaSelf": "L’exploiter soi-même",
     "ctaNote": "Sans inscription – dans la démo, il y a le feu à Musterdorf (interface en allemand)",
@@ -107,7 +107,7 @@
           "Temps depuis le contact et pression estimée pour chaque équipe",
           "Urgence PR tout en haut, immédiatement, sur tous les appareils",
           "Équipes avec ou sans appareil respiratoire, avec leur mission",
-          "Lien ARI : qui surveille scanne un code QR et tient la surveillance ARI sur son propre téléphone – sans compte"
+          "Lien PR : qui surveille scanne un code QR et tient la surveillance PR sur son propre téléphone – sans compte"
         ],
         "alt": "Équipes sur téléphone : pression et temps depuis le dernier contact pour chaque équipe"
       },
