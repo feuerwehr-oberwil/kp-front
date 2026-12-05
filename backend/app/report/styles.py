@@ -883,6 +883,15 @@ def _legend_text_w(width: float) -> float:
     return (width - _LEGEND_COL_GAP) / 2 - _LEGEND_NUM_W
 
 
+def _caption_extra(caption: str, width: float, st: dict[str, ParagraphStyle]) -> float:
+    """The height a figure page's caption wraps to beyond its first line. The room a figure page
+    holds above its picture fits ONE caption line, so the caller takes every further line off the
+    picture – or the legend's last rows land on a sheet of their own. One line (or a blank caption,
+    which wraps to none) returns 0.0."""
+    one_line = Paragraph("x", st["muted"]).wrap(width, 1e6)[1]
+    return max(0.0, Paragraph(_esc(caption), st["muted"]).wrap(width, 1e6)[1] - one_line)
+
+
 def _legend_height(lines: list[str], width: float, room: float, st: dict[str, ParagraphStyle]) -> float:
     """The room a legend claims BELOW its picture, so the picture is sized to what is left over
     instead of pushing the block onto a second sheet. Two columns, hence half the rows.
