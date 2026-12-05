@@ -600,8 +600,10 @@ another end it as «Einstellung geändert»; a line of an EARLIER turnus is over
 the clock) and ends at once, named by the first report after its turnus (or the reopen that
 replaced it); a line of a turnus the
 device has not heard of yet waits; a line another device ended meanwhile is let go. A line taken
-over never stops a row this device would write itself. Only a session that writes the end does this, a replay after it
-ends. The ids are derived, so every device that ends a line writes the same row. A Trupp taken off
+over never stops a row this device would write itself, and once it writes the opening row itself
+the line is its own. Only a session that writes the end does this, a replay after it ends. The
+workspace hands the engine the Verlauf as this device holds it (`IncidentWorkspace · alarmLog`,
+pinned by `IncidentWorkspace.harness.alarmLines.test.tsx`). The ids are derived, so every device that ends a line writes the same row. A Trupp taken off
 the board («Entfernen») leaves the engine's input and its line stays open: the «Trupp … entfernt»
 row beside it is its end on the record, and ↶ or «Entfernte Trupps» brings the Trupp back with
 its alarm still running, to end by its cause. The engine writes nothing off a Trupp merely being
