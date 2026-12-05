@@ -3189,17 +3189,18 @@ function IncidentWorkspaceView({
    * ⚠️ What must NOT go is the Atemschutz alarm (lead decision, 16.10.2026: silence on a
    * breathing-apparatus timer is the one failure we can't have at 3am). So the SAME alarm host
    * runs (tone, vibration via the OS notification, the Verlauf rows), and the SAME rows stand in
-   * the Meldeleiste over the surface in front: overdue / Alarmdruck / Rückzug per Trupp, and the
-   * Notfall. Their «Zum Trupp» brings this Einsatz back, on the Atemschutz board at that card.
-   * The reminder clock keeps running too. AFTER every hook, like the link shell below. */
+   * the Meldeleiste over the surface in front: overdue / Alarmdruck / Rückzug per Trupp, the
+   * Notfall and «Kein Sicherungstrupp bereit». Their «Zum Trupp» (the safety row's pick) brings
+   * this Einsatz back, on the Atemschutz board (at that card). The reminder clock keeps running
+   * too. AFTER every hook, like the link shell below. */
   if (covered) {
-    const goToTrupp = (id: string) => {
-      // the alarm is about the live board: a replay ends first (WorkspaceMeldungen · toLiveTrupp)
+    // the alarm is about the live board: a replay ends first (WorkspaceMeldungen · toLiveBoard)
+    const toBoard = () => {
       if (replayActive) exitReplay()
       onUncover?.()
       setMode('atemschutz'); setPanel(null)
-      setTruppFocus({ id, nonce: Date.now() })
     }
+    const goToTrupp = (id: string) => { toBoard(); setTruppFocus({ id, nonce: Date.now() }) }
     return (
       <>
         <AtemschutzAlarmHost trupps={alarmTrupps} muted={atemschutzMuted} active={azAlarmActive}
@@ -3228,6 +3229,7 @@ function IncidentWorkspaceView({
             live={replayActive}
           />
         )}
+        {azAlarmActive && <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps} onGoToBoard={toBoard} />}
       </>
     )
   }

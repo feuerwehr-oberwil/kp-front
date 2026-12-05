@@ -116,6 +116,23 @@ const STATES: State[] = [
     // the menu scrolls inside itself: the new row is its last
     await page.getByRole('menuitem', { name: 'Karte herunterladen (GeoJSON)' }).scrollIntoViewIfNeeded()
   } },
+  // «Karte & Objekte» opened in front of the running Einsatz: «Kein Sicherungstrupp bereit» stands
+  // over it like the alarm (sweep follow-up 05.12.2026). No station objects, no registers – the
+  // outside world stays out of the shot, as in openKarte.
+  { name: 'safety-cover-phone', device: PHONE, surface: 'map', then: async (page) => {
+    const context = page.context()
+    await context.route('**/api/reference/objects', (route) => route.fulfill({ json: { generatedAt: new Date(SHOT).toISOString(), objects: [] } }))
+    for (const set of ['houses', 'underground']) await context.route(`**/api/reference/${set}*`, (route) => route.fulfill({ json: { enabled: false } }))
+    await mapDrawn(page)
+    await page.locator('.ip-switch-btn').click()
+    await page.getByRole('button', { name: /Einsatz verlassen/ }).click()
+    // the home asks this unnamed device for its name once (lib/deviceName) – answered «Später»
+    const naming = page.getByRole('dialog', { name: 'Name dieses Geräts' })
+    await naming.getByRole('button', { name: 'Später' }).click()
+    await naming.waitFor({ state: 'detached' })
+    await page.locator('.ml-row', { hasText: 'Kein Sicherungstrupp bereit' }).waitFor()
+    await mapDrawn(page)
+  } },
 ]
 
 for (const state of STATES) {

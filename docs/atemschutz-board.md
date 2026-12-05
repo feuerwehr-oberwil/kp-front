@@ -538,10 +538,11 @@ open — also while «Karte & Objekte» or the Objektbesuche stand in front of i
 stays mounted there with `covered` (App): no screen, no keys, but the same `AtemschutzAlarmHost`
 (tone, OS notification with its sound and vibration, the Verlauf rows), the same live poll that
 ends an alarm with a Funkkontakt from another device, and the same `AtemschutzAlarmMeldungen` /
-`AtemschutzNotfallMeldungen` rows over the surface in front, whose «Zum Trupp» brings the Einsatz
-back on this board at that card. Until then the Objektbesuche over an Einsatz unmounted it and
+`AtemschutzNotfallMeldungen` / `SafetyMissingMeldung` («Kein Sicherungstrupp bereit») rows over
+the surface in front, whose «Zum Trupp» (the safety row's pick) brings the Einsatz back on this
+board (at that card). Until then the Objektbesuche over an Einsatz unmounted it and
 the alarm went silent. Details: docs/karte-objekte.md · «Home»; pinned by
-`IncidentWorkspace.harness.lifecycle.test.tsx` · (k).
+`IncidentWorkspace.harness.lifecycle.test.tsx` · (k); CI Visual `safety-cover-phone`.
 
 ## The alarm during a replay (full sweep 03.12.2026)
 

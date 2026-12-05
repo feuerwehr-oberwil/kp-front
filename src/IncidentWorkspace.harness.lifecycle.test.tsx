@@ -302,6 +302,28 @@ describe('(k) covered by «Karte & Objekte» / the Objektbesuche', () => {
     tone.mockRestore()
   })
 
+  // «Kein Sicherungstrupp bereit» is a safety warning like the alarm: it stands over the cover too,
+  // and its pick brings the Einsatz back on the board that answers it
+  it('«Kein Sicherungstrupp bereit» stands over the cover, and a pick comes back to the board', async () => {
+    const m = meta()
+    const now = new Date().toISOString()
+    const inside = { id: 'tr-i', name: 'Tst Ida', status: 'aktiv', entryPressureBar: 300, entryTime: now, lastContactTime: now }
+    const sync = new WorkspaceSync(m.id)
+    const ws = { entities: [truck], trupps: [inside] } as unknown as Saved
+    const onUncover = vi.fn()
+    const tree = (covered: boolean) => <><Meldeleiste />{workspaceTree(m, { sync, workspace: ws, covered, onUncover }).tree}</>
+    const { rerender } = render(tree(true))
+    await settle(60)
+    const nf = appConfig.copy.atemschutz.notfall
+    expect([...document.querySelectorAll('.ml-title')].map((t) => t.textContent)).toContain(nf.noSafetyHint)
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.atemschutz.safetyPick }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: appConfig.copy.atemschutz.safetyPickNew }))
+    expect(onUncover).toHaveBeenCalledTimes(1)
+    rerender(tree(false))
+    await settle(60)
+    expect(mode()).toBe('atemschutz')
+  })
+
   it('a covered Einsatz with nobody under air stays silent, and its keys are not live', async () => {
     const { Alarm } = await import('./lib/alarm')
     const tone = vi.spyOn(Alarm.prototype, 'set')
