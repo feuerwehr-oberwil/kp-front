@@ -1128,6 +1128,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/media/{media_id}/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Media Page
+         * @description The picture of a Tafel photo page: an upright JPEG at most `PAGE_EDGE` px on its long side.
+         *     Photos only, like the thumbnail; a photo that cannot be rendered is a 404 («Kein
+         *     Vorschaubild»), never the original; a render that takes too long is a 503.
+         */
+        get: operations["get_media_page_api_media__media_id__page_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/{incident_id}/media.zip": {
         parameters: {
             query?: never;
@@ -10914,6 +10936,39 @@ export interface operations {
         };
     };
     get_media_thumb_api_media__media_id__thumb_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_media_page_api_media__media_id__page_get: {
         parameters: {
             query?: never;
             header?: never;

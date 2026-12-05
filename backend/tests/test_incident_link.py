@@ -984,6 +984,21 @@ async def test_a_link_cannot_read_media_from_another_incident(client, link_key, 
     assert b"not-a-real-photo" not in r.content
 
 
+async def test_a_link_cannot_read_a_tafel_page_rendition(client, link_key, incident, db_session):
+    """`/api/media/{id}/page` is on no link allowlist (an Einsatz-Link session has no Tafel
+    pages): another Einsatz's picture is refused, never rendered."""
+    other = Incident(title="Anderer Einsatz", source="manual", status="offen")
+    db_session.add(other)
+    await db_session.commit()
+    await db_session.refresh(other)
+    theirs = await _media_on(db_session, other.id)
+
+    await _open_link(client)
+    r = await client.get(f"/api/media/{theirs.id}/page")
+    assert r.status_code == 403
+    assert b"not-a-real-photo" not in r.content
+
+
 async def test_a_link_session_receives_the_carto_basemap_key(client, link_key, incident, monkeypatch):
     """The regression this gate could introduce, and the reason it is not `actor is not None`.
 
