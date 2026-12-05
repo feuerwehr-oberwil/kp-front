@@ -307,6 +307,21 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
     } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
   })
 
+  // the pill's own aria-label replaces its children's names, so the «Offline» chip is silent to a
+  // screen reader unless the label says it too (sweep follow-up 05.12.2026, item 6)
+  it('says «Offline» in the pill\'s name whenever the chip shows it', () => {
+    const name = () => pill().getAttribute('aria-label') ?? ''
+    try {
+      renderShut({ syncStatus: 'offline' })
+      expect(name()).toContain(cp.offlineShort)
+      cleanup()
+      renderShut({})
+      expect(name()).not.toContain(cp.offlineShort)
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      expect(name()).toContain(cp.offlineShort)
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
   it('dots the shut pill while another running Einsatz has a Trupp at the alarm tier', () => {
     const other = { ...active, id: 'inc-2', title: 'BMA Gewerbestrasse', atemschutz_due: [{ id: 't1', name: 'Trupp 1', reason: 'contact' }] } as unknown as IncidentMeta
     renderShut({ incidents: [active, other] })
