@@ -590,6 +590,22 @@ SETTING that ends it – a longer Funkkontakt-Intervall or Nachfrist, while the 
 and its clock still runs from the alarm's own contact – is named as such, «Einstellung geändert»
 (`useAtemschutzAlarm · endedBySetting`), never as a Funkkontakt nobody made.
 
+The engine's memory of the lines it opened is session state, so after a reload or a remount it
+recovers them from the Verlauf (`useAtemschutzAlarm · openLines`, `atemschutzAlarmRows ·
+openAlarmLines`): an opening row without its end row. A line of the turnus the clock still runs
+from is the session's alarm again and ends by the same rules; a line of an EARLIER turnus is over (a
+later report reset the clock) and ends at once, named by what ended it; a line of a turnus the
+device has not heard of yet waits. Only a session that writes the end does this, a replay after it
+ends. The ids are derived, so every device that ends a line writes the same row. A Trupp taken off
+the board («Entfernen») leaves the engine's input and its line stays open: the «Trupp … entfernt»
+row beside it is its end on the record, and ↶ or «Entfernte Trupps» brings the Trupp back with
+its alarm still running, to end by its cause. The engine writes nothing off a Trupp merely being
+absent from the list.
+
+One deadline is one line for a reader: where two devices wrote the plain and the Notfall line of
+the same turnus, the Verlauf and the Rapport show the Notfall one (`atemschutzAlarmRows ·
+alarmTwinRows`, read in `verlauf · repeatRuns`).
+
 ## Another Einsatz's alarm (FLOW.1, 13.11.2026)
 
 The incident list carries each running Einsatz's Trupps at the alarm tier (`IncidentMeta ·

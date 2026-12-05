@@ -5,7 +5,7 @@ import { AtemschutzAlarmHost } from './useAtemschutzAlarm'
 import { notify } from './alarm'
 import * as deploymentConfig from './deploymentConfig'
 import type { AtemschutzAlarmState } from './atemschutz'
-import type { Trupp } from '../types'
+import type { TimelineEvent, Trupp } from '../types'
 
 // Only `notify` is faked — the tone side (Alarm, chime) is real and inert in jsdom, where there
 // is no Web Audio at all.
@@ -552,5 +552,67 @@ describe('AtemschutzAlarmHost · the contact deadline under a Notfall writes its
     show(trupp({ lastContactTime: iso(Date.now()), notfallAt }))
     show(trupp({ lastContactTime: iso(T0 - 10 * 60_000), notfallAt }))
     expect(logAlarm).not.toHaveBeenCalled()
+  })
+})
+
+// ⚠️ After a reload or a remount the engine had forgotten which lines it opened, and their end was
+// never written (#960 review S4/S6). The record knows them: an opening row without its end row.
+describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf', () => {
+  const iso = (ms: number) => new Date(ms).toISOString()
+  const row = (id: string): TimelineEvent => ({ id, t: '', at: iso(T0), icon: 'warn', text: '', kind: 'team', subjectId: 't1' })
+  type Show = { log?: 'write' | 'held' }
+  const setup = (first: Trupp, journal: TimelineEvent[], opts: Show = {}) => {
+    const logAlarm = vi.fn()
+    const logAlarmCleared = vi.fn()
+    const el = (t: Trupp, rows: TimelineEvent[], { log = 'write' }: Show) => (
+      <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={log === 'write' ? logAlarm : undefined}
+        logAlarmCleared={log === 'write' ? logAlarmCleared : undefined} logHeld={log === 'held'} journal={rows}
+        intervalMin={5} graceSec={60} onState={() => {}} />
+    )
+    const r = render(el(first, journal, opts))
+    act(() => { vi.advanceTimersByTime(1000) })
+    const show = (t: Trupp, rows = journal, o: Show = {}) => { r.rerender(el(t, rows, o)); act(() => { vi.advanceTimersByTime(1000) }) }
+    return { logAlarm, logAlarmCleared, show }
+  }
+  // the Trupp ran overdue on contact T0 before the reload
+  const overdue = (over: Partial<Trupp> = {}) => trupp({ lastContactTime: iso(T0 - 10 * 60_000), ...over })
+  const turnus = iso(T0 - 10 * 60_000)
+
+  it('ends the line the record holds open for the turnus the clock still runs from', () => {
+    const { logAlarm, logAlarmCleared, show } = setup(overdue(), [row(`azal-t1-${turnus}`)])
+    expect(logAlarm).not.toHaveBeenCalled()
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    const reached = trupp({ lastContactTime: iso(Date.now()) })
+    show(reached)
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', turnus, reached]])
+    // …once: the end row is still on its way into the Verlauf
+    show(reached)
+    expect(logAlarmCleared).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends a line of an EARLIER turnus at once — a later report reset the clock while nobody watched', () => {
+    const reached = trupp()
+    const { logAlarmCleared } = setup(reached, [row(`azal-t1-${turnus}`), row(`azal-t1-${turnus}-nf`)])
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', turnus, reached], ['t1', turnus, reached, true]])
+  })
+
+  it('the Notfall line too, by its own rules', () => {
+    const notfallAt = iso(T0 - 5 * 60_000)
+    const { logAlarmCleared, show } = setup(overdue({ notfallAt }), [row(`azal-t1-${turnus}-nf`)])
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    show(overdue({ notfallAt, status: 'raus', exitTime: iso(Date.now()) }))
+    expect(logAlarmCleared.mock.calls.map((c) => [c[1], c[3]])).toEqual([[turnus, true]])
+  })
+
+  it('leaves alone a line that has its end, one of a turnus this device has not heard of yet, and waits out a replay', () => {
+    const later = iso(T0 + 60_000)
+    const { logAlarmCleared, show } = setup(trupp(), [row(`azal-t1-${turnus}`), row(`azcl-t1-${turnus}`), row(`azal-t1-${later}`)])
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    const held = setup(trupp(), [row(`azal-t1-${turnus}`)], { log: 'held' })
+    expect(held.logAlarmCleared).not.toHaveBeenCalled()
+    held.show(trupp())
+    expect(held.logAlarmCleared.mock.calls).toEqual([['t1', turnus, trupp()]])
+    show(trupp())
+    expect(logAlarmCleared).not.toHaveBeenCalled()
   })
 })

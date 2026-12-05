@@ -5,7 +5,8 @@ import { Alarm, chime, notify } from './alarm'
 import { fillTemplate, formatTime } from './format'
 import { atemschutzDoctrine, isDemoMode } from './deploymentConfig'
 import { serverNow } from './serverClock'
-import type { Trupp } from '../types'
+import { alarmRowId, openAlarmLines } from './atemschutzAlarmRows'
+import type { TimelineEvent, Trupp } from '../types'
 
 const SILENT: AtemschutzAlarmState = { peak: 0, urgent: null, severities: {} }
 
@@ -43,7 +44,7 @@ const ALARM_RENOTIFY_MS = 30_000
  * is never muted: the board, the count badge and the NavRail dot stay as loud as they were.
  */
 export function useAtemschutzAlarm({
-  trupps, muted, active, logAlarm, logAlarmCleared, logHeld = false,
+  trupps, muted, active, logAlarm, logAlarmCleared, logHeld = false, journal,
   intervalMin = cfg.contactIntervalMin, graceSec = cfg.contactGraceSec,
 }: {
   trupps: Trupp[]
@@ -66,6 +67,9 @@ export function useAtemschutzAlarm({
   /** the two writers are absent only FOR NOW — a replay of a running Einsatz on a device that
    *  writes the Trupps: the lines it would write are owed and written once they are back */
   logHeld?: boolean
+  /** the Verlauf as this device holds it — the alarm lines it holds OPEN are what the engine
+   *  recovers after a reload or a remount (see `openLines`). Absent: session memory alone. */
+  journal?: readonly TimelineEvent[]
   /** per-incident Funkkontakt-Intervall (min) + Nachfrist (sec); default = appConfig doctrine */
   intervalMin?: number
   graceSec?: number
@@ -108,7 +112,8 @@ export function useAtemschutzAlarm({
    * own maps here and its own row ids (`…-nf`), so nothing in the lines above changes — the first
    * try shared both and lost or moved main's lines on undo, replay and Austritt. Only reads
    * `alarmedFor` (same deadline already open → no second line). Same rules as main otherwise:
-   * session memory, a crossing this session watched, owed while the writer is held. */
+   * a crossing this session watched, owed while the writer is held, recovered from the record
+   * after a reload (`openLines`). */
   /** the contact clock's tier with the Notfall left out — main's own `sev` outside a Notfall */
   const prevClock = useRef<Map<string, number>>(new Map())
   /** the Notfall line this session WROTE: its turnus (the row id) and its clock start in ms
@@ -119,6 +124,15 @@ export function useAtemschutzAlarm({
   /** the Trupp at the first evaluation that found the open Notfall line ended while the writer was
    *  held — the deferred end is credited to THAT cause, not to a reading that came after it */
   const nfEndSeen = useRef<Map<string, Trupp>>(new Map())
+  /* ⚠️ THE OPEN LINES OUTLIVE THE SESSION (full sweep 05.12.2026). `alarmedFor` and `nfOpen` are
+   * session memory: after a reload or a remount the engine had forgotten the lines it opened, and
+   * their end was never written. The record knows them — an opening row without its end row
+   * (atemschutzAlarmRows · openAlarmLines) — so every evaluation of a Trupp takes over its open
+   * lines (`recoverLines`). Ids are derived: every device that ends one writes the same row. */
+  const openLines = useMemo(() => openAlarmLines(journal ?? []), [journal])
+  /** the lines (by opening row id) this session ended — never taken over again while their end row
+   *  is still on its way into `journal` */
+  const endedLines = useRef<Set<string>>(new Set())
 
   // per-second tick — only while monitoring is active AND at least one Trupp is actually in the
   // field. With no Trupp inside there is no contact clock to advance, so we skip the tick entirely
@@ -167,6 +181,7 @@ export function useAtemschutzAlarm({
       // first evaluation once the writer is back, off the Trupp as it stands then
       if (turnus === undefined || (!demo && !logAlarmCleared && logHeld)) return
       alarmedFor.current.delete(t.id)
+      endedLines.current.add(alarmRowId('open', t.id, turnus, false))
       if (demo) return
       if (endedBySetting(t, turnus)) logAlarmCleared?.(t.id, turnus, t, false, true)
       else logAlarmCleared?.(t.id, turnus, t)
@@ -180,11 +195,40 @@ export function useAtemschutzAlarm({
       const seen = nfEndSeen.current.get(t.id) ?? t
       nfOpen.current.delete(t.id)
       nfEndSeen.current.delete(t.id)
+      endedLines.current.add(alarmRowId('open', t.id, turnus, true))
       if (demo) return
       if (endedBySetting(seen, turnus)) logAlarmCleared?.(t.id, turnus, seen, true, true)
       else logAlarmCleared?.(t.id, turnus, seen, true)
     }
+    /** Take over the Trupp's lines the record holds open (see `openLines`). One of the turnus its
+     *  clock runs from now is this session's alarm from here on, and ends by the rules below (a
+     *  Funkkontakt, a Druckmeldung, the Austritt, a setting). One of an EARLIER turnus is over — a
+     *  later report reset the clock — and ends now, named by what ended it. One of a LATER turnus
+     *  than this device knows waits for the Trupp to catch up. Only a session that writes the end
+     *  (now, or after its replay); a Trupp taken off the board is not evaluated, so its line ends
+     *  with the removal row and runs on if ↶ brings it back. */
+    const recoverLines = (t: Trupp) => {
+      if (demo || (!logAlarmCleared && !logHeld)) return
+      const turnus = t.lastContactTime ?? t.entryTime ?? ''
+      // what the clock counts from (a legacy `''` contact stamp: the entry)
+      const from = (stamp: string) => Date.parse(stamp || t.entryTime || '')
+      for (const line of openLines.get(t.id) ?? []) {
+        if (endedLines.current.has(line.id)) continue
+        const mine = line.notfall ? nfOpen.current.get(t.id)?.turnus : alarmedFor.current.get(t.id)
+        if (mine === line.turnus) continue
+        if (line.turnus === turnus) {
+          if (mine !== undefined) continue
+          if (line.notfall) nfOpen.current.set(t.id, { turnus, since: from(turnus) })
+          else alarmedFor.current.set(t.id, turnus)
+        } else if (logAlarmCleared && from(line.turnus) < from(turnus)) {
+          endedLines.current.add(line.id)
+          if (line.notfall) logAlarmCleared(t.id, line.turnus, t, true)
+          else logAlarmCleared(t.id, line.turnus, t)
+        }
+      }
+    }
     for (const t of trupps) {
+      recoverLines(t)
       const l = deriveTruppLive(t, now, intervalMin, graceSec)
       // a Trupp in a Notfall is never «out» for the alarm, whatever its status says (F1)
       if ((l.status ?? t.status) === 'raus' && !truppInNotfall(t)) {
@@ -326,7 +370,7 @@ export function useAtemschutzAlarm({
     // Only ÜBERFÄLLIG (tier 2) makes a sound — the amber "Kontakt fällig" lead stays silent (and
     // board-only), so the tone/wake-lock don't nag before a Trupp is actually overdue.
     alarm.current.set(peak >= 2 ? 2 : 0)
-  }, [trupps, now, muted, active, logAlarm, logAlarmCleared, logHeld, intervalMin, graceSec, az, demo, alarmBar, alarmBarRueckzug])
+  }, [trupps, now, muted, active, logAlarm, logAlarmCleared, logHeld, openLines, intervalMin, graceSec, az, demo, alarmBar, alarmBarRueckzug])
 
   useEffect(() => () => alarm.current?.stop(), [])
 
