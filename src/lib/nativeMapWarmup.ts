@@ -48,7 +48,22 @@ export function useNativeMapWarmup(account: string | null, loadKarte: () => Prom
     const prepare = () => { if (navigator.onLine) void loadKarte().catch(() => {}) }
     prepare()
     window.addEventListener('online', prepare)
+    const abort = new AbortController()
+    let running = false
+    const syncArea = () => {
+      if (running) return
+      running = true
+      void import('./native/basemapSync').then(m => m.syncBasemap(abort.signal))
+        .catch(() => {}).finally(() => { running = false })
+    }
+    syncArea()
+    window.addEventListener('kp-native-sync', syncArea)
     const stop = startNativeMapWarmup()
-    return () => { stop(); window.removeEventListener('online', prepare) }
+    return () => {
+      abort.abort()
+      stop()
+      window.removeEventListener('kp-native-sync', syncArea)
+      window.removeEventListener('online', prepare)
+    }
   }, [account, loadKarte])
 }

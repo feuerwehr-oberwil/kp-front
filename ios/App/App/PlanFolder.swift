@@ -1,12 +1,14 @@
 // Expose only the shared plan directory. rename(2) replaces the old copy in one operation.
 import Capacitor
 import CryptoKit
+import Network
 import UIKit
 import UniformTypeIdentifiers
 
 class PlanBridgeController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(PlanFolder())
+        bridge?.registerPluginInstance(AreaNetwork())
     }
 }
 
@@ -168,5 +170,21 @@ class PlanFolder: CAPPlugin, CAPBridgedPlugin {
         } catch let e as NSError where e.domain == NSCocoaErrorDomain && [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(e.code) {
             call.resolve()
         } catch { call.reject("Remove failed") }
+    }
+}
+
+// Read the active path when the station area sync asks. Low Data Mode also pauses downloads.
+@objc(AreaNetwork)
+class AreaNetwork: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "AreaNetwork"
+    let jsName = "AreaNetwork"
+    let pluginMethods = [CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise)]
+    @objc func status(_ call: CAPPluginCall) {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { path in
+            monitor.cancel()
+            call.resolve(["unmetered": path.status == .satisfied && !path.isExpensive && !path.isConstrained])
+        }
+        monitor.start(queue: DispatchQueue.global(qos: .utility))
     }
 }

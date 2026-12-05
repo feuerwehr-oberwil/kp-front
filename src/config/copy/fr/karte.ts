@@ -234,6 +234,8 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       file: 'Fichier non vérifié',
       storage: 'Stockage indisponible',
       folderError: 'Ouverture du dossier impossible',
+      area: 'Carte · secteur d’intervention',
+      areaCount: '{n} sur {m} tuiles · {mb} Mo · état au {t}',
     },
   },
 }

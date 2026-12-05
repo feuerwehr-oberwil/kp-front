@@ -10,5 +10,9 @@ onAccountKnown(() => {
   if (snapshot().phase === 'running') void sync().then(() => { if (snapshot().phase === 'failed') void sync() })
   else void sync()
 })
-void App.addListener('resume', () => void sync())
-visibleInterval(() => void sync(), 6 * 60 * 60 * 1000, { leading: false })
+function scheduledSync() {
+  void sync()
+  window.dispatchEvent(new Event('kp-native-sync'))
+}
+void App.addListener('resume', scheduledSync)
+visibleInterval(scheduledSync, 6 * 60 * 60 * 1000, { leading: false })

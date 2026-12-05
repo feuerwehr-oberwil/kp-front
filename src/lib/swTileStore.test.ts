@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearTiles, hasTile, readTile, tileUrls } from './tileStore'
+import { storeStationTile } from './native/stationTileStore'
 import { seedTiles } from './tileStore.test-utils'
 
 // public/sw-tile-store.js run against fake-indexeddb, read back through the page's lib/tileStore –
@@ -47,11 +48,11 @@ function worker({ allowed = true, legacy = {} as Record<string, string[]>, legac
   new Function('self', 'caches', 'fetch', source)(self, cacheStorage, fetchMock)
 
   /** One fetch through the worker: its body, or null when the worker let it pass. */
-  async function get(url: string): Promise<string | null> {
+  async function get(url: string, init?: RequestInit): Promise<string | null> {
     let response: Promise<Response> | undefined
     const waits: Promise<unknown>[] = []
     handlers.get('fetch')!({
-      request: new Request(url),
+      request: new Request(url, init),
       clientId: 'tablet',
       stopImmediatePropagation: () => {},
       respondWith: (p: Promise<Response>) => { response = p },
@@ -88,6 +89,17 @@ describe('sw-tile-store', () => {
     expect(w.fetchMock.mock.calls[0][1]).toEqual({ cache: 'no-cache' })
     expect(await hasTile(MAP(1))).toBe(true)
     expect(await tileUrls('map')).toEqual([MAP(1)])
+  })
+
+  it('leaves the bulk response for the native writer, then serves its exact URL offline', async () => {
+    const w = worker()
+    const url = MAP(1) + '?key=current'
+    expect(await w.get(url, { cache: 'no-store', credentials: 'omit', redirect: 'error' })).toBe('net-1')
+    expect(await tileUrls('map')).toEqual([])
+    await storeStationTile(url, new Blob(['station'], { type: 'image/png' }), Date.now())
+    w.goOffline()
+    expect(await w.get(url)).toBe('station')
+    await expect(w.get(MAP(1))).rejects.toThrow('Load failed')
   })
 
   it('lets everything else pass to Workbox', async () => {

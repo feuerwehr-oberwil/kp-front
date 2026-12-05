@@ -21,6 +21,7 @@
 // worker controlling the page (a dev server, a first visit) nothing is served from the device
 // once the network is gone, so every cache-backed thing reads «nur online» — never a guess.
 
+import { isNativeApp } from '../nativePlatform'
 import type { LngLat } from '../../types'
 import { tileRequestUrl, tilesForBounds, type LngLatBounds } from '../offlineTiles'
 import { referenceUrl } from '../api/reference'
@@ -300,7 +301,8 @@ async function storedTiles(kind: TileKind, key: (u: URL) => string): Promise<Set
   const urls = await storedUrls(kind)
   if (!urls) return null
   const out = new Set<string>()
-  for (const url of [...urls, ...legacy]) {
+  const station = kind === 'map' && isNativeApp() ? await storedUrls('station') : []
+  for (const url of [...urls, ...legacy, ...station ?? []]) {
     try { out.add(key(new URL(url))) } catch { /* not a URL — skip */ }
   }
   return out

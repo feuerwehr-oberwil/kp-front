@@ -5,7 +5,7 @@
 
 export type TileKind = 'map' | 'plan' | 'manifest'
 
-interface TileRecord { kind: TileKind; at: number; type: string; body: Blob }
+interface TileRecord { kind: TileKind | 'station'; at: number; type: string; body: Blob }
 
 const DB = 'kp-tiles'
 const STORE = 'tiles'
@@ -32,7 +32,7 @@ function tileDb(): Promise<IDBDatabase | null> {
 
 /** One transaction: the request's result once it commits (undefined without one), or null when
  *  the store cannot be opened or the transaction fails. */
-async function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined | null> {
+export async function tileTransaction<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined | null> {
   const db = await tileDb()
   if (!db) return null
   return new Promise((resolve) => {
@@ -49,40 +49,40 @@ async function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => I
   })
 }
 
-const ofKind = (kind: TileKind) => IDBKeyRange.bound([kind, -Infinity], [kind, Infinity])
+const ofKind = (kind: TileKind | 'station') => IDBKeyRange.bound([kind, -Infinity], [kind, Infinity])
 /** Records are keyed by the worker's absolute request URL. */
 const absolute = (url: string) => new URL(url, location.href).href
 
 /** Every stored URL of a kind, oldest first; null when the store cannot be read. */
-export async function tileUrls(kind: TileKind): Promise<string[] | null> {
-  const keys = await run('readonly', (store) => store.index('age').getAllKeys(ofKind(kind)))
+export async function tileUrls(kind: TileKind | 'station'): Promise<string[] | null> {
+  const keys = await tileTransaction('readonly', (store) => store.index('age').getAllKeys(ofKind(kind)))
   return keys ? keys.map(String) : null
 }
 
 export async function hasTile(url: string): Promise<boolean> {
-  return (await run('readonly', (store) => store.getKey(absolute(url)))) != null
+  return (await tileTransaction('readonly', (store) => store.getKey(absolute(url)))) != null
 }
 
 /** The stored body of `url`, or null. */
 export async function readTile(url: string): Promise<Blob | null> {
-  const rec = await run<TileRecord | undefined>('readonly', (store) => store.get(absolute(url)))
+  const rec = await tileTransaction<TileRecord | undefined>('readonly', (store) => store.get(absolute(url)))
   return rec?.body ?? null
 }
 
 /** Delete these URLs; how many went (0 when the store cannot be written). */
 export async function deleteTiles(urls: readonly string[]): Promise<number> {
   if (!urls.length) return 0
-  const done = await run('readwrite', (store) => { for (const url of urls) store.delete(url) })
+  const done = await tileTransaction('readwrite', (store) => { for (const url of urls) store.delete(url) })
   return done === null ? 0 : urls.length
 }
 
 export async function countTiles(kind: TileKind): Promise<number> {
-  return (await run('readonly', (store) => store.index('age').count(ofKind(kind)))) ?? 0
+  return (await tileTransaction('readonly', (store) => store.index('age').count(ofKind(kind)))) ?? 0
 }
 
 /** Drop every stored tile (admin · Offline-Cache leeren); false when that failed. */
 export async function clearTiles(): Promise<boolean> {
-  return (await run('readwrite', (store) => store.clear())) !== null
+  return (await tileTransaction('readwrite', (store) => store.clear())) !== null
 }
 
 /** The Cache Storage caches tiles lived in before 08.11.2026 – read and dropped like the store

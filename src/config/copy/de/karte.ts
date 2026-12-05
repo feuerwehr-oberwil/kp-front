@@ -277,6 +277,8 @@ export const karteCopy = {
       file: 'Datei nicht bestätigt',
       storage: 'Speicher nicht verfügbar',
       folderError: 'Ordner konnte nicht geöffnet werden',
+      area: 'Karte · Einsatzgebiet',
+      areaCount: '{n} von {m} Kacheln · {mb} MB · Stand {t}',
     },
   },
 }
