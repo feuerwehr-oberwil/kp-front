@@ -14,6 +14,7 @@ import { noteOwnContact, recentOwnContact } from '../contactEcho'
 import { onAtemschutzLink } from '../linkMode'
 import { refuse } from '../meldungenRefusal'
 import { auftragText, withDetails, type TruppActionCore, type TruppActionDeps } from './core'
+import { alarmRowId } from '../atemschutzAlarmRows'
 
 // The Trupp CLOCK family — the safety-critical rules: Funkkontakt, Druckmeldung, the lifecycle
 // transitions that start, reset or stop the contact clock (setTruppStatus), the Notfall, and the
@@ -467,7 +468,7 @@ export function truppClockActions(deps: ClockDeps) {
    */
   const logTruppAlarm = (id: string, status: Trupp['status'], turnus = '', notfall = false) => {
     const tr = trupps.find((t) => t.id === id)
-    const rowId = `azal-${id}-${turnus}${notfall ? '-nf' : ''}`
+    const rowId = alarmRowId('open', id, turnus, notfall)
     const az = appConfig.copy.atemschutz
     log('warn', fillTemplate(notfall ? az.notfall.logAlarm : az.logAlarm, { name: tr ? truppLogName(tr) : '', status: az.status[status] ?? status }), 'team',
       undefined, undefined, { rowId, subjectId: id })
@@ -513,7 +514,7 @@ export function truppClockActions(deps: ClockDeps) {
     const cause = first ?? last
     const by = notfall && cause === 'alarm' ? 'pressure' : cause
     const reason = restarted ? az.alarmClearedByReopen : (by && az.alarmClearedBy[by]) || az.alarmClearedOther
-    const rowId = `azcl-${id}-${turnus}${notfall ? '-nf' : ''}`
+    const rowId = alarmRowId('end', id, turnus, notfall)
     log('radio', fillTemplate(notfall ? az.notfall.logAlarmCleared : az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',
       undefined, undefined, { rowId, subjectId: id })
     emit('atemschutz.alarm.cleared', { id }, { observed: rowId })

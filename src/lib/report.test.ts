@@ -259,6 +259,21 @@ describe('report journal rows', () => {
     expect(journalRows(events, plans).map((r) => r.id)).toEqual(['set', 'setU', 'setR'])
   })
 
+  // one deadline, one alarm line on paper too (lib/verlauf · repeatRuns): the plain row another
+  // device wrote before it heard of the Notfall prints as the Notfall one
+  it('prints the plain Atemschutz-Alarm and its Notfall twin as ONE line', () => {
+    const alarm = (id: string, m: number, text: string): TimelineEvent =>
+      ({ id, t: `11:0${m}`, at: `2026-12-05T10:0${m}:00.000Z`, icon: 'warn', text, kind: 'team', subjectId: 'T1' })
+    const turnus = '2026-12-05T10:00:00.000Z'
+    const events = [
+      alarm(`azal-T1-${turnus}`, 6, 'Atemschutz-Alarm: Trupp Fabich – Überfällig'),
+      alarm(`azal-T1-${turnus}-nf`, 6, 'Atemschutz-Alarm (Notfall): Trupp Fabich – Überfällig'),
+      alarm(`azcl-T1-${turnus}`, 9, 'Atemschutz-Alarm beendet: Trupp Fabich – Funkkontakt'),
+      alarm(`azcl-T1-${turnus}-nf`, 9, 'Atemschutz-Alarm (Notfall) beendet: Trupp Fabich – Funkkontakt'),
+    ]
+    expect(journalRows(events, plans).map((r) => r.id)).toEqual([`azal-T1-${turnus}-nf`, `azcl-T1-${turnus}-nf`])
+  })
+
   it('names the Bereich each row actually came from', () => {
     const at = (n: number) => `2026-08-08T2${n}:00:00.000Z`
     const events: TimelineEvent[] = [

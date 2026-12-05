@@ -486,8 +486,9 @@ reworded.
   first report after its turnus. An Alarmdruck
   still hides it; a deadline already open as an alarm before the Notfall writes no second line; a
   replay owes it like the other lines; a session without a writer neither opens nor ends it. A
-  device that learns of the Notfall only after the deadline writes the plain line instead (the
-  record may then carry both). A NEW Notfall re-arms a bell
+  device that learns of the Notfall only after the deadline writes the plain line instead: the
+  record then carries both, and the Verlauf and the Rapport show them as ONE line, the Notfall one
+  (its end too – `atemschutzAlarmRows · alarmTwinRows`, read in `verlauf · repeatRuns`). A NEW Notfall re-arms a bell
   muted earlier in the Einsatz (`useAtemschutzMute · arm`) — and so does an ended one that ↶
   brings back with its original trigger (`lib/notfall · freshNotfallKeys`); on the server the end
   releases that Notfall's crossing key (and a raise its end key), so the re-raise is pushed at
