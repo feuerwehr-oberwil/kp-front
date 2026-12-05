@@ -4,6 +4,8 @@ import { IconSprite } from './lib/icons'
 import { demoSeedRebase } from './lib/workspace'
 import { appConfig } from './config/appConfig'
 import { isDemoMode, objectVisitsConfig, getDeploymentConfig } from './lib/deploymentConfig'
+import { startNativeMapWarmup } from './lib/nativeMapWarmup'
+import { isNativeApp } from './lib/nativePlatform'
 import { isOvPath, leaveAppEntries, navigateTo, OV_BASE, ovHref, showsObjectVisits, useOvRoute } from './objectVisits/route'
 import { isKartePath, KARTE_BASE, useKarteRoute } from './lib/karte/route'
 import { appScreen, bootPlan } from './lib/karte/home'
@@ -71,7 +73,8 @@ import { bootList, offlineLine, offlineLineUntimed } from './lib/bootWait'
 const ObjectVisitsApp = lazy(() => import('./components/objectVisits/ObjectVisitsApp'))
 // «Karte & Objekte» (/karte…, docs/karte-objekte.md): the station reference viewer outside an
 // Einsatz — its own lazy chunk too — and, with no Einsatz open, home itself (lib/karte/home).
-const KarteApp = lazy(() => import('./components/karte/KarteApp'))
+const loadKarte = () => import('./components/karte/KarteApp')
+const KarteApp = lazy(loadKarte)
 
 // ---------------------------------------------------------------------------------
 // Incident root: owns the incident list, the active selection, and the per-incident
@@ -128,6 +131,16 @@ function IncidentApp() {
   // that cache (usePersonnel · loadRoster). A link session may not list the roster (403).
   const rosterUserId = user && !linkScoped ? user.id : null
   useEffect(() => { if (rosterUserId) void loadRoster().catch(() => {}) }, [rosterUserId])
+
+  useEffect(() => {
+    if (!rosterUserId || !isNativeApp()) return
+    // A device can boot directly into an Einsatz. Load its exit screen on the first connection.
+    const prepare = () => { if (navigator.onLine) void loadKarte().catch(() => {}) }
+    prepare()
+    window.addEventListener('online', prepare)
+    const stop = startNativeMapWarmup()
+    return () => { stop(); window.removeEventListener('online', prepare) }
+  }, [rosterUserId])
 
   // Objektbesuche: what a save point could not send (offline, a lapsed session) goes up on its
   // own — at every start and every reconnect, whether or not anybody opens that visit again.

@@ -499,6 +499,17 @@ export default defineConfig(({ mode }) => {
               handler: 'NetworkOnly',
             },
             {
+              // Full station layers must survive the churn of incident bbox slices and checklists.
+              urlPattern: /\/api\/reference\/geo:[^/?]+(?:\?v=\d+)?$/,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'station-geodata',
+                plugins: [referenceSessionPlugin],
+                cacheableResponse: { statuses: [200] },
+                expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              },
+            },
+            {
               // Reference datasets (symbols + geojson) — keep fresh when online, usable offline.
               urlPattern: /\/api\/reference\/.*/,
               handler: 'StaleWhileRevalidate',

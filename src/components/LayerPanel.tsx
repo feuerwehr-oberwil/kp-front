@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef } from 'react'
 import type { LayerDef } from '../types'
+import { isNativeApp } from '../lib/nativePlatform'
 import { bulkFetchAllowed } from '../lib/offlineTiles'
 import { useNetworkLink } from '../lib/useOnline'
 import { Icon } from '../lib/icons'
@@ -267,7 +268,8 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
             {rows.map((l) => {
               const { loading, note } = loadRow(l)
               // the download's state outranks the reason: it is the line that is changing
-              const sub = note?.sub ?? standardWhy(l)
+              const liveRaster = isNativeApp() && !!l.tiles?.length
+              const sub = liveRaster ? appConfig.copy.offline.onlineOnly : note?.sub ?? standardWhy(l)
               return (
               <Fragment key={l.id}>
                 {/* a real <button> so the toggle is keyboard-operable + focusable; the inline
@@ -276,6 +278,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                   type="button"
                   className={`lrow ${l.visible ? '' : 'off'}`}
                   style={{ appearance: 'none', WebkitAppearance: 'none', border: 'none', width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit' }}
+                  disabled={liveRaster && !online}
                   aria-pressed={l.visible}
                   /* …and what it is doing is part of what the row announces — the status line
                      itself is NOT a live region: at one update per 120 ms it would read the

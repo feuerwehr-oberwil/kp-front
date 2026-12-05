@@ -10,6 +10,7 @@ import { offlineRadiusM as stationOfflineRadiusM } from '../lib/deploymentConfig
 import { LABEL_WARM_BYTES, labelWarmUrls } from '../lib/basemapLabels'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { isStorageDegraded } from '../lib/idb'
+import { isNativeApp } from '../lib/nativePlatform'
 import { isStandalone } from '../lib/installPrompt'
 import { OFFLINE_RASTER_MAX_ZOOM, bulkFetchAllowed, fillTileTemplate, predownloadArea, tileRequestUrl, tilesForBounds } from '../lib/offlineTiles'
 import { useNightTheme } from '../lib/useNightTheme'
@@ -55,7 +56,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
   // append the incident bbox to a reference/geo: URL so render + offline cache pull the SAME
   // cropped slice (non-geo URLs pass through unchanged).
   const withGeoBbox = useCallback(
-    (url: string) => (url.includes('/api/reference/geo:') ? `${url}${url.includes('?') ? '&' : '?'}${geoBbox}` : url),
+    (url: string) => (!isNativeApp() && url.includes('/api/reference/geo:') ? `${url}${url.includes('?') ? '&' : '?'}${geoBbox}` : url),
     [geoBbox],
   )
   // Online: render the FULL region-wide geodata (e.g. all PV-Anlagen across town), not just the
@@ -85,7 +86,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
     const [templates, ...otherBases] = bases.flatMap(l => [l.tiles, l.nightTiles])
       .filter((group): group is string[] => !!group?.length && group.every(bulkFetchAllowed))
     if (!templates) return false
-    const rasterOverlays = [...otherBases, ...layers.flatMap(l => !l.base && l.tiles?.length ? [l.tiles] : [])]
+    const rasterOverlays = [...otherBases, ...layers.flatMap(l => !isNativeApp() && !l.base && l.tiles?.length ? [l.tiles] : [])]
     const bounds = incidentBounds
     // warm: per-object plan PDFs and the geojson overlays cropped to the box. NOT the symbol
     // library — it is a bundled asset (Workbox precaches every .json in the build) and the app
@@ -262,7 +263,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       // tile; vector layers use the incident crop. These are exact URLs from the warm pass.
       references: [
         ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
-        ...layers.filter((l) => !l.base && l.tiles?.length).map((l) => {
+        ...layers.filter((l) => !isNativeApp() && !l.base && l.tiles?.length).map((l) => {
           const templates = l.tiles as string[]
           return tileRequestUrl(templates, z, x, y)
         }),
