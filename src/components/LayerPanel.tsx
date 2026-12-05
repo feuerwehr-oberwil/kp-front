@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef } from 'react'
 import type { LayerDef } from '../types'
 import { bulkFetchAllowed } from '../lib/offlineTiles'
-import { useOnline } from '../lib/useOnline'
+import { useNetworkLink } from '../lib/useOnline'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { Chip } from './Chip'
@@ -126,7 +126,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
   const standardWhy = (l: LayerDef) => category && l.autoActivate?.includes(category)
     ? fillTemplate(L.standardFor, { kategorie: appConfig.copy.intake.kategorienLabels[category] ?? category })
     : null
-  const online = useOnline()
+  const online = useNetworkLink()
   const bases = layers.filter((l) => l.base)
   // What the map on screen is made of, credited: every VISIBLE layer's attribution, split at its
   // commas so «© OpenStreetMap-Mitwirkende» from two layers is named once. On a phone this is

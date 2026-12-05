@@ -5,7 +5,7 @@ import type { LayerData } from '../lib/layerData'
 import { circlePolygon } from '../lib/geo'
 import { vis, lineFeat } from '../lib/mapView'
 import { OFFLINE_RASTER_MAX_ZOOM, bulkFetchAllowed } from '../lib/offlineTiles'
-import { useOnline } from '../lib/useOnline'
+import { useNetworkLink } from '../lib/useOnline'
 import { useNightTheme } from '../lib/useNightTheme'
 import { hatchImageId } from '../lib/draw'
 import { POINT_ICON_SIZE_STOPS } from '../lib/mapImages'
@@ -133,7 +133,7 @@ interface Props {
  * overlays (zones / circles). Pure MapLibre source/layer config driven by `layers`.
  */
 export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Props) {
-  const online = useOnline() && navigator.onLine !== false
+  const online = useNetworkLink()
   const baseLayers = layers.filter((l) => l.base)
   const fallback = !online && baseLayers.some(b => isVisible(b.id) && b.tiles?.some(t => !bulkFetchAllowed(t)))
   const night = useNightTheme()
