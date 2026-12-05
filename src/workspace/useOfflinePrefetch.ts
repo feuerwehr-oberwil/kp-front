@@ -7,12 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { MapRef } from 'react-map-gl/maplibre'
 import { appConfig } from '../config/appConfig'
 import { offlineRadiusM as stationOfflineRadiusM } from '../lib/deploymentConfig'
-import { cartoRasterTiles } from '../lib/carto'
 import { LABEL_WARM_BYTES, labelWarmUrls } from '../lib/basemapLabels'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { isStorageDegraded } from '../lib/idb'
 import { isStandalone } from '../lib/installPrompt'
-import { bulkFetchAllowed, fillTileTemplate, predownloadArea, tileRequestUrl, tilesForBounds } from '../lib/offlineTiles'
+import { OFFLINE_RASTER_MAX_ZOOM, bulkFetchAllowed, fillTileTemplate, predownloadArea, tileRequestUrl, tilesForBounds } from '../lib/offlineTiles'
 import { useNightTheme } from '../lib/useNightTheme'
 import { WARM_BYTES, estimateStorage, fittedTileCap, prefetchFit, tileBytesFor } from '../lib/storageBudget'
 import { confirmDialog, toast } from '../lib/ui'
@@ -80,18 +79,19 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
   const downloadOffline = useCallback(async ({ quiet = false } = {}): Promise<boolean> => {
     const map = mapRef.current?.getMap()
     if (!map) return false
-    const base = layers.find((l) => l.base && l.visible)
-    // OSM's own servers may be viewed but not bulk-fetched (offlineTiles · bulkFetchAllowed):
-    // with OSM as base, Carto is warmed instead — the same OSM data, from a host that allows it.
-    const active = activeBaseTiles(base, night)
-    const templates = active?.every(bulkFetchAllowed) ? active : cartoRasterTiles('rastertiles/voyager', ['a'])
-    const rasterOverlays = layers.filter((l) => !l.base && l.tiles?.length).map((l) => l.tiles as string[])
+    // Store all selectable offline bases, including the dark raster. The device may
+    // switch theme or the operator may switch to aerial imagery after losing signal.
+    const bases = layers.filter(l => l.base && l.tiles?.length && l.tiles.every(bulkFetchAllowed))
+    const [templates, ...otherBases] = bases.flatMap(l => [l.tiles, l.nightTiles])
+      .filter((group): group is string[] => !!group?.length && group.every(bulkFetchAllowed))
+    if (!templates) return false
+    const rasterOverlays = [...otherBases, ...layers.flatMap(l => !l.base && l.tiles?.length ? [l.tiles] : [])]
     const bounds = incidentBounds
     // warm: per-object plan PDFs and the geojson overlays cropped to the box. NOT the symbol
     // library — it is a bundled asset (Workbox precaches every .json in the build) and the app
     // stopped reading the backend's copy of it entirely (lib/useSymbols · 01.09.).
     // …and the street names over an unlabelled base: a handful of z14 vector tiles + the glyphs
-    const labelUrls = base?.labels ? labelWarmUrls(bounds) : []
+    const labelUrls = bases.some(l => l.labels) ? labelWarmUrls(bounds) : []
     const warmUrls = [
       ...Object.values(backendPlans),
       ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
@@ -102,7 +102,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
     // record. Predict the cost and, when it won't fit, offer the reduced download instead of
     // silently starting a doomed one. An unknown budget is never treated as a full one.
     const HARD_CAP = 1200
-    const coverageTileCount = Math.min(tilesForBounds(bounds, 14, 17).length, HARD_CAP)
+    const coverageTileCount = Math.min(tilesForBounds(bounds, 14, OFFLINE_RASTER_MAX_ZOOM).length, HARD_CAP)
     const rasterSourceCount = 1 + rasterOverlays.length
     const tileCount = coverageTileCount * rasterSourceCount
     // a retina base costs ~3× per tile (lib/storageBudget · tileBytesFor): the mean over the stack
@@ -150,7 +150,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
         bounds,
         minZoom: 14,
         // z17 (building-level), not 18: z18 ~4× the tiles and OOMs an iPad mid-download
-        maxZoom: 17,
+        maxZoom: OFFLINE_RASTER_MAX_ZOOM,
         cap,
         warmUrls,
         signal: ctrl.signal,
@@ -197,7 +197,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
         setOfflineProgress(null)
       }
     }
-  }, [layers, backendPlans, incidentBounds, withGeoBbox, mapRef, night])
+  }, [layers, backendPlans, incidentBounds, withGeoBbox, mapRef])
   // «Weiterladen» / «Nochmals» re-runs the same download. Through a ref because the action rides
   // on a toast that outlives the render it was made in, and the callback cannot name itself.
   const downloadOfflineRef = useRef(downloadOffline)
@@ -237,7 +237,8 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
   // Cache to report REAL offline presence (not a guess) for the runtime-cached resources.
   const offlineProbeUrls = useMemo(() => {
     const base = layers.find((l) => l.base && l.visible)
-    const tpls = activeBaseTiles(base, night) ?? []
+    const prepared = base?.tiles?.every(bulkFetchAllowed) ? base : layers.find(l => l.id === 'base-carto')
+    const tpls = activeBaseTiles(prepared, night) ?? []
     // The incident-centre tile under the URL MapLibre requests (offlineTiles · tileRequestUrl) –
     // the only one the worker serves; a copy under another host is no offline map.
     let tiles: string[] = []

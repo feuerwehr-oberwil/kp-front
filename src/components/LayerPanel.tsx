@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useRef } from 'react'
 import type { LayerDef } from '../types'
+import { bulkFetchAllowed } from '../lib/offlineTiles'
+import { useOnline } from '../lib/useOnline'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { Chip } from './Chip'
@@ -124,6 +126,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
   const standardWhy = (l: LayerDef) => category && l.autoActivate?.includes(category)
     ? fillTemplate(L.standardFor, { kategorie: appConfig.copy.intake.kategorienLabels[category] ?? category })
     : null
+  const online = useOnline()
   const bases = layers.filter((l) => l.base)
   // What the map on screen is made of, credited: every VISIBLE layer's attribution, split at its
   // commas so «© OpenStreetMap-Mitwirkende» from two layers is named once. On a phone this is
@@ -241,11 +244,13 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                   role="radio"
                   aria-checked={b.visible}
                   /* the full name stays reachable for anyone who doesn't know the short one */
+                  disabled={!online && b.tiles?.some(t => !bulkFetchAllowed(t))}
                   title={b.label}
                   onClick={() => onToggle(b.id)}
                 >
                   <span className="lbase-ic"><Icon id={b.icon} /></span>
                   <span className="lbase-t">{b.shortLabel ?? b.label}</span>
+                  {b.tiles?.some(t => !bulkFetchAllowed(t)) && <small>{appConfig.copy.offline.onlineOnly}</small>}
                 </button>
               ))}
             </div>

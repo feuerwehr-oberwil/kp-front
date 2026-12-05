@@ -143,6 +143,18 @@ class PlanFolder : Plugin() {
     }
 
     private fun MessageDigest.hex() = digest().joinToString("") { "%02x".format(it) }
+    // Snapshot a SAF document for bounded reads through the Filesystem bridge.
+    @PluginMethod fun snapshot(call: PluginCall) {
+        try {
+            val (parent, name) = target(call, false)
+            val uri = requireNotNull(child(requireNotNull(parent), name))
+            requireNotNull(resolver.openInputStream(uri)).use { input ->
+                slot(call).outputStream().use { output -> input.copyTo(output) }
+            }
+            call.resolve()
+        } catch (e: Exception) { call.reject("Read failed", e) }
+    }
+
     @PluginMethod fun digest(call: PluginCall) {
         try {
             val (parent, name) = target(call, false)

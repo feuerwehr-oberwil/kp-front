@@ -2,7 +2,7 @@
 import { apiGet } from '../../api'
 import { idbRead, idbSet } from '../../idb'
 import { backupPath, backups, diff, pathKey, type Installed, type Plan } from './diff'
-import { download, folder, prepareTransfers, writeStamp } from './files'
+import { download, folder, readInstalled, prepareTransfers, writeStamp } from './files'
 
 type Phase = 'pending' | 'folder' | 'running' | 'complete' | 'failed'
 type Reason = 'manifest' | 'short' | 'file' | 'storage'
@@ -42,6 +42,19 @@ async function matches(plan: Plan, digest?: string | null) {
   const { bytes } = await folder.size({ path: plan.path })
   if (bytes !== plan.size_bytes) return false
   return !digest || (await folder.digest({ path: plan.path })).hex === digest.toLowerCase()
+}
+
+/** Resolve only this folder's installed revision. A moved file can have two journal rows. */
+export async function readPlan(dataset: string, version: number | null) {
+  const { id } = await folder.root()
+  if (!id) return null
+  const journal = await idbRead<Journal>('native-plan-copy:' + id)
+  if (!journal.ok || !journal.value) return null
+  const rows = journal.value.installed.filter(row => row.dataset_id === dataset)
+  const plan = rows.find(row => row.version === version) ?? rows.sort((a, b) => b.version - a.version)[0]
+  if (!plan) return null
+  return { bytes: await readInstalled(plan), version: plan.version,
+    date: plan.updated_at ?? journal.value.status.last }
 }
 
 let busy: Promise<void> | undefined
@@ -93,6 +106,8 @@ async function run() {
       const expected = hasBackup ? plan.sha256 ?? journal.installed.find(old => old.path === plan.path)?.digest : null
       if (!await matches(plan, expected).catch(() => false)) downloads.push(plan)
       else {
+        const old = journal.installed.find(row => row.path === plan.path)
+        if (old && plan.updated_at) old.updated_at = plan.updated_at
         if (hasBackup) cleanup.add(alt)
         verified.set(plan.dataset_id, plan.path)
         publish({ count: status.count + 1, bytes: status.bytes + plan.size_bytes })
@@ -118,7 +133,7 @@ async function run() {
         }
       } catch { failed = true; continue }
       journal.installed = journal.installed.filter(old => old.path !== plan.path)
-      journal.installed.push({ dataset_id: plan.dataset_id, path: plan.path, version: plan.version, size_bytes: plan.size_bytes, digest })
+      journal.installed.push({ dataset_id: plan.dataset_id, path: plan.path, version: plan.version, size_bytes: plan.size_bytes, updated_at: plan.updated_at, digest })
       publish({ count: status.count + 1, bytes: status.bytes + plan.size_bytes })
       await save()
       verified.set(plan.dataset_id, plan.path)

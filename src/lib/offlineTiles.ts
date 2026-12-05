@@ -5,6 +5,8 @@
 
 import { eitherSignal, timeoutSignal } from './api'
 
+export const OFFLINE_RASTER_MAX_ZOOM = 17
+
 export interface LngLatBounds {
   west: number
   south: number
@@ -144,7 +146,7 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
   // Default to z17 (building-level): z18 roughly QUADRUPLES the tile count of the whole stack,
   // and pushing that many through the SW into Cache Storage OOMs an iPad. z17 keeps the scene
   // legible at a fraction of the bytes.
-  const maxZ = opts.maxZoom ?? 17
+  const maxZ = opts.maxZoom ?? OFFLINE_RASTER_MAX_ZOOM
   const cap = opts.cap ?? 1500
   const tiles = tilesForBounds(opts.bounds, minZ, maxZ)
   const capped = tiles.length > cap

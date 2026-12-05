@@ -1,5 +1,6 @@
 // Compare the server manifest to the last installed revisions. Only indexed paths may be removed.
 export interface Installed {
+  updated_at?: string
   digest?: string
   dataset_id: string
   version: number

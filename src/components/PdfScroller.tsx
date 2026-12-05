@@ -1,7 +1,7 @@
 import { ShellLoader } from './ShellLoader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../config/appConfig'
-import { PdfFailDetail, usePdfLoad } from './PdfViewport'
+import { PdfFailDetail, PdfStand, usePdfLoad } from './PdfViewport'
 import { loadDoc, loadDocTimed, pdfWorkerUrl } from '../lib/pdfRaster'
 import { activeJump, pdfJumps, type PdfJump } from '../lib/pdfJumps'
 import { sharePdf } from '../lib/pdfShare'
@@ -442,6 +442,7 @@ export function PdfScroller({ url, bare = false, fileName, row }: {
   )
   return (
     <div ref={rootRef} className={`${s.reader}${bare ? ` ${s.bare}` : ''}${strip && place === 'foot' ? ` ${s.withStrip}` : ''}`}>
+      {status === 'ready' && <PdfStand url={url} />}
       <div ref={wrapRef} className={s.scroller} onDoubleClick={onDoubleClick}>
         {status !== 'ready' && (
           <div className={s.hint}>

@@ -3,7 +3,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { newId } from '../../ids'
 import { linkSessionHeaders } from '../../linkMode'
-import type { Plan } from './diff'
+import type { Installed, Plan } from './diff'
 
 interface PlanFolder {
   root(): Promise<{ id: string | null }>
@@ -14,6 +14,7 @@ interface PlanFolder {
   inventory(): Promise<{ paths: string[]; saf?: boolean }>
   digest(options: { path: string }): Promise<{ hex: string }>
   restore(options: { path: string }): Promise<void>
+  snapshot(options: { path: string; slot: string }): Promise<void>
   transfer(options: { slot: string; resource: string; linkMode?: string }): Promise<{ version: string; digest: string }>
   install(options: { path: string; slot: string; preserveExisting?: boolean }): Promise<void>
   remove(options: { path: string; keepPath?: string }): Promise<void>
@@ -41,6 +42,33 @@ export async function download(plan: Plan, preserveExisting = false) {
     return result.digest
   } finally {
     await Filesystem.deleteFile(slot).catch(() => {})
+  }
+}
+
+/** Read a stable PDF in bounded bridge messages, including in a remote-origin WebView. */
+export async function readInstalled(plan: Installed) {
+  const slot = Capacitor.getPlatform() === 'android' ? cacheSlot() : null
+  const source = slot ?? { directory: Directory.Documents, path: 'Einsatzpläne/' + plan.path }
+  try {
+    if (slot) await folder.snapshot({ path: plan.path, slot: slot.path })
+    if ((await Filesystem.stat(source)).size !== plan.size_bytes) throw new Error('size')
+    const bytes = new Uint8Array(plan.size_bytes)
+    const chunk = 512 * 1024
+    for (let offset = 0; offset < bytes.length; offset += chunk) {
+      const length = Math.min(chunk, bytes.length - offset)
+      const { data } = await Filesystem.readFile({ ...source, offset, length })
+      if (typeof data !== 'string') throw new Error('encoding')
+      const binary = atob(data)
+      if (binary.length !== length) throw new Error('short read')
+      for (let i = 0; i < length; i++) bytes[offset + i] = binary.charCodeAt(i)
+    }
+    if (plan.digest) {
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+      if (Array.from(hash, b => b.toString(16).padStart(2, '0')).join('') !== plan.digest) throw new Error('digest')
+    }
+    return bytes
+  } finally {
+    if (slot) await Filesystem.deleteFile(slot).catch(() => {})
   }
 }
 

@@ -4,6 +4,8 @@ import type { LayerDef, LayerId, PreparedMapOverlay } from '../types'
 import type { LayerData } from '../lib/layerData'
 import { circlePolygon } from '../lib/geo'
 import { vis, lineFeat } from '../lib/mapView'
+import { OFFLINE_RASTER_MAX_ZOOM, bulkFetchAllowed } from '../lib/offlineTiles'
+import { useOnline } from '../lib/useOnline'
 import { useNightTheme } from '../lib/useNightTheme'
 import { hatchImageId } from '../lib/draw'
 import { POINT_ICON_SIZE_STOPS } from '../lib/mapImages'
@@ -131,7 +133,9 @@ interface Props {
  * overlays (zones / circles). Pure MapLibre source/layer config driven by `layers`.
  */
 export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Props) {
+  const online = useOnline()
   const baseLayers = layers.filter((l) => l.base)
+  const fallback = !online && baseLayers.some(b => isVisible(b.id) && b.tiles?.some(t => !bulkFetchAllowed(t)))
   const night = useNightTheme()
   /* The GeoJSON overlays (Leitungskataster) are fetched by the app, not by MapLibre: the Ebenen
      row has to be able to say how far a multi-megabyte Leitungen file has got (lib/layerData),
@@ -153,7 +157,8 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
           instead (satellite + already-dark bases are left untouched). */}
       {baseLayers.map((b) => {
         const hasNight = !!b.nightTiles // a purpose-built dark raster beats dimming
-        const visible = isVisible(b.id)
+        const visible = fallback ? b.id === 'base-carto' : isVisible(b.id)
+        const maxzoom = online ? b.maxzoom : Math.min(b.maxzoom ?? OFFLINE_RASTER_MAX_ZOOM, OFFLINE_RASTER_MAX_ZOOM)
         // a base WITH a dark variant renders BOTH rasters as STABLE sources and just toggles
         // their visibility on theme change — NEVER remounting the base source. Re-keying it
         // (the old approach) made react-map-gl re-add the base layer ON TOP of the drawings,
@@ -163,12 +168,12 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
         // pinned below the drawings via a styledata re-order (keepBaseBelowDrawings).
         const dim = night && !b.dark && !hasNight && b.icon !== 'sat' // dim only when there's no dark swap
         return (
-          <Fragment key={b.id}>
-            <Source id={`s-${b.id}`} type="raster" tiles={b.tiles} tileSize={256} maxzoom={b.maxzoom} attribution={b.attribution}>
+          <Fragment key={`${b.id}-${maxzoom}`}>
+            <Source id={`s-${b.id}`} type="raster" tiles={b.tiles} tileSize={256} maxzoom={maxzoom} attribution={b.attribution}>
               <Layer id={`l-${b.id}`} type="raster" layout={vis(visible && !(night && hasNight))} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...(dim ? NIGHT_BASE_PAINT : {}), ...(b.dark ? DARK_BASE_PAINT : {}) }} />
             </Source>
             {hasNight && (
-              <Source id={`s-${b.id}-night`} type="raster" tiles={b.nightTiles} tileSize={256} maxzoom={b.maxzoom} attribution={b.attribution}>
+              <Source id={`s-${b.id}-night`} type="raster" tiles={b.nightTiles} tileSize={256} maxzoom={maxzoom} attribution={b.attribution}>
                 <Layer id={`l-${b.id}-night`} type="raster" layout={vis(visible && night)} paint={{ 'raster-opacity': (b.opacity ?? 100) / 100, ...DARK_BASE_PAINT }} />
               </Source>
             )}
