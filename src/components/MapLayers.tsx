@@ -4,6 +4,7 @@ import type { LayerDef, LayerId, PreparedMapOverlay } from '../types'
 import type { LayerData } from '../lib/layerData'
 import { circlePolygon } from '../lib/geo'
 import { vis, lineFeat } from '../lib/mapView'
+import { isNativeApp } from '../lib/nativePlatform'
 import { OFFLINE_RASTER_MAX_ZOOM, bulkFetchAllowed } from '../lib/offlineTiles'
 import { useNetworkLink } from '../lib/useOnline'
 import { useNightTheme } from '../lib/useNightTheme'
@@ -202,7 +203,7 @@ export function MapLayers({ layers, preparedOverlays, isVisible, mapReady }: Pro
       {/* overlay raster layers (e.g. canton WMS) — above base, below zones/markers */}
       {layers.filter((l) => !l.base && l.tiles).map((o) => (
         <Source key={o.id} id={`s-${o.id}`} type="raster" tiles={o.tiles} tileSize={256} maxzoom={o.maxzoom} attribution={o.attribution}>
-          <Layer id={`l-${o.id}`} type="raster" layout={vis(isVisible(o.id))} paint={{ 'raster-opacity': (o.opacity ?? 100) / 100 }} />
+          <Layer id={`l-${o.id}`} type="raster" layout={vis(isVisible(o.id) && (online || !isNativeApp()))} paint={{ 'raster-opacity': (o.opacity ?? 100) / 100 }} />
         </Source>
       ))}
 
