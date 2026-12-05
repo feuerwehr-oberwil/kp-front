@@ -18,8 +18,8 @@ export function alarmRowId(row: 'open' | 'end', trupp: string, turnus: string, n
   return `${row === 'open' ? 'azal' : 'azcl'}-${trupp}-${turnus}${notfall ? NF : ''}`
 }
 
-/** An alarm line the record opened and has not ended yet; `at` is when its opening row was written. */
-export interface OpenAlarmLine { turnus: string; notfall: boolean; id: string; at?: string }
+/** An alarm line the record opened and has not ended yet. */
+export interface OpenAlarmLine { turnus: string; notfall: boolean; id: string }
 
 /**
  * The alarm lines the record holds OPEN, per Trupp: an opening row without the end row of the
@@ -37,7 +37,7 @@ export function openAlarmLines(rows: readonly TimelineEvent[]): Map<string, Open
     const notfall = rest.endsWith(NF)
     const turnus = notfall ? rest.slice(0, -NF.length) : rest
     if (ids.has(alarmRowId('end', trupp, turnus, notfall))) continue
-    open.set(trupp, [...(open.get(trupp) ?? []), { turnus, notfall, id: r.id, at: r.at }])
+    open.set(trupp, [...(open.get(trupp) ?? []), { turnus, notfall, id: r.id }])
   }
   return open
 }
