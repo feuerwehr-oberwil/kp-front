@@ -594,9 +594,10 @@ The engine's memory of the lines it opened is session state, so after a reload o
 recovers them from the Verlauf (`useAtemschutzAlarm · recoverLines`, `atemschutzAlarmRows ·
 openAlarmLines`): an opening row without its end row. A line of the turnus the clock still runs
 from is the session's alarm again and ends by the same rules – taken over only once the deadline
-has passed on this device too, the crew is out, or the row was written well before the deadline as
-it stands now (a longer interval moved it), so a device whose clock ran a second ahead never makes
-another end it as «Einstellung geändert»; a line of an EARLIER turnus is over (a later report reset
+has passed on this device too or the crew is out, so neither a device whose clock ran a second
+ahead nor one that heard a shorter interval first makes another end a running alarm as
+«Einstellung geändert» (a longer interval set while a device was away is not told from those: the
+line runs on and ends by its next cause); a line of an EARLIER turnus is over (a later report reset
 the clock) and ends at once, named by the first report after its turnus (or the reopen that
 replaced it); a line of a turnus the
 device has not heard of yet waits; a line another device ended meanwhile is let go. A line taken

@@ -617,8 +617,10 @@ describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf',
   })
 
   // Sol r1 S1: another device's clock ran a second ahead and its row arrived before this device's
-  // own tick reached the deadline — taken over then, it would end at once as «Einstellung geändert»
-  it('takes over a line of the current turnus only once the deadline passed here too, or a setting moved it', () => {
+  // own tick reached the deadline — taken over then, it would end at once as «Einstellung geändert».
+  // Wiring Sol r1 S1: the same for a row written under a SHORTER interval this device has not heard
+  // of yet — its own longer one would end a running alarm.
+  it('takes over a line of the current turnus only once the deadline passed here too', () => {
     const at = (ms: number) => ({ ...row(`azal-t1-${iso(T0)}`), at: iso(ms) })
     const early = setup(trupp(), [at(T0 + 6 * 60_000)])
     early.show(trupp(), [at(T0 + 6 * 60_000)], { log: 'write' })
@@ -628,17 +630,15 @@ describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf',
     const reached = trupp({ lastContactTime: iso(Date.now()) })
     early.show(reached, [at(T0 + 6 * 60_000)])
     expect(early.logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), reached]])
-    // …and a row written minutes before the deadline as it stands now: a longer interval ended it
+    // …and a row written minutes before the deadline as it stands HERE (device A went to 5 min,
+    // this device still counts 10): the alarm still runs, nothing ends it
     cleanup()
     vi.setSystemTime(T0 + 7 * 60_000)
-    const moved = setup(trupp(), [at(T0 + 6 * 60_000)])
-    moved.show(trupp(), [at(T0 + 6 * 60_000)])
-    expect(moved.logAlarmCleared).not.toHaveBeenCalled() // overdue at 5 min: still running
-    const longer = render(<AtemschutzAlarmHost trupps={[trupp()]} muted active logAlarm={() => {}} logAlarmCleared={moved.logAlarmCleared}
-      journal={[at(T0 + 6 * 60_000)]} intervalMin={10} graceSec={60} onState={() => {}} />)
-    act(() => { vi.advanceTimersByTime(1000) })
-    expect(moved.logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), trupp(), false, true]])
-    longer.unmount()
+    const stale = setup(trupp(), [at(T0 + 6 * 60_000)], { intervalMin: 10 })
+    stale.show(trupp(), [at(T0 + 6 * 60_000)], { intervalMin: 10 })
+    expect(stale.logAlarmCleared).not.toHaveBeenCalled()
+    stale.show(trupp(), [at(T0 + 6 * 60_000)]) // the 5 min arrive: the same alarm, still running
+    expect(stale.logAlarmCleared).not.toHaveBeenCalled()
   })
 
   // Sol r1 S5: a Funkkontakt ended it, a Druckmeldung came after, then the reload

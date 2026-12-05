@@ -22,12 +22,6 @@ function sameSeverities(a: Record<string, number>, b: Record<string, number>): b
  *  rather than name a Funkkontakt nobody made (useTruppActions · logTruppAlarmCleared · `setting`). */
 const endedBySetting = (t: Trupp, turnus: string) => truppInField(t) && (t.lastContactTime ?? t.entryTime ?? '') === turnus
 
-/** How far before the deadline as it stands now an opening row must have been written to prove that
- *  a setting moved the deadline — not a device whose clock ran a second ahead of this one (both count
- *  in the deployment's time, lib/serverClock). A smaller move is taken over once the new deadline
- *  has passed here too, as the running alarm it is again. */
-const SETTING_MARGIN_MS = 10_000
-
 /** The Trupp as it stood when the clock of `turnus` was reset, so a line ended late (recovered after
  *  a reload) is credited to what ended it, not to the latest reading: the reopen's restart if it
  *  replaced that very turnus (nothing came between them), else its readings up to the first report
@@ -260,12 +254,13 @@ export function useAtemschutzAlarm({
         if (mine === line.turnus) continue
         if (line.turnus === turnus) {
           if (mine !== undefined) continue
-          // ⚠️ only on evidence that it is this clock's alarm: the deadline has passed here too, the
-          // crew is out, or the row was written well before the deadline as it stands now (a longer
-          // interval moved it). A row from a device whose clock ran ahead waits for this one — taken
-          // over a second early, it would end at once as «Einstellung geändert» (Sol r1 S1).
+          // ⚠️ only on evidence that it is this clock's alarm: the deadline has passed here too, or the
+          // crew is out. Before that it waits: a row from a device whose clock ran ahead (Sol r1 S1),
+          // or one that heard a SHORTER interval first, would end at once as «Einstellung geändert»
+          // while the alarm still runs (wiring Sol r1 S1). A longer interval set while this device
+          // was away is not told from those: the line runs on and ends by its next cause.
           const deadline = from(turnus) + (intervalMin * 60 + graceSec) * 1000
-          if (truppInField(t) && now < deadline && !(deadline - Date.parse(line.at ?? '') > SETTING_MARGIN_MS)) continue
+          if (truppInField(t) && now < deadline) continue
           adopted.current.add(line.id)
           if (line.notfall) nfOpen.current.set(t.id, { turnus, since: from(turnus) })
           else alarmedFor.current.set(t.id, turnus)
