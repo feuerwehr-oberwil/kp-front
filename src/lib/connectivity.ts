@@ -66,6 +66,7 @@ export function onReachable(listener: () => void): () => void {
 
 /** A fresh, successful answer from our own server (api · rawFetch). */
 export function noteAnswered(): void {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return
   const recovered = unreached || !online
   unreached = false
   setOnline(true)

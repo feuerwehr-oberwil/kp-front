@@ -13,6 +13,7 @@
  * ends, its dirty cache is the handover copy; a late acknowledgement or denial must leave
  * the new engine’s cache, view and retry state alone.
  */
+import { localIncident } from './localIncidents'
 import { ApiError, isDenial, isUnverifiable } from '../api'
 import { idbDel, idbGet, idbKeys, idbRead, idbSet, idbUpdate, type IdbRead } from '../idb'
 import { serverNow } from '../serverClock'
@@ -1156,6 +1157,10 @@ export class WorkspaceSync {
       this.inheritedDirty = cached.dirty ? cached.workspace : undefined
       this.entry = cached
       this.setStatus(cached.dirty ? 'pending' : 'synced')
+    }
+    if (!cacheDenied && localIncident(this.incidentId)?.created_by === cacheOwner && !parkBlocked && read.ok) {
+      this.setStatus('pending')
+      return { workspace: cached?.workspace ?? null, rev: cached?.baseRev ?? 0, fromCache: true }
     }
     const request = getWorkspace(this.incidentId)
     // The boot stopped waiting (storedFirst): serve what the silence fallback below would serve,

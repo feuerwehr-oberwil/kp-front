@@ -563,7 +563,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // ── which objects carry their name tag (lib/karte/labels) ─────────────────────────────────
   const selId = selObj?.id ?? null
   // a phone's weather chip, top right under the bar (below): on the bare map only
-  const phoneWx = phone && online && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && liveWeather.data?.wind_dir_deg != null
+  const phoneWx = phone && onMapSurface && !sheetOpen && !searchOpen && !tool && !panelShown && liveWeather.data?.wind_dir_deg != null
   // the chip arrives with its fetch, after the first pass: it is chrome the tags keep clear of
   const covered = `${!!panelSel}|${sheetShut}|${tool}|${searchOpen}|${sheetOpen}|${!!openDoc}|${onLibrary}|${railShown}|${phoneWx}`
   const { measureRef, fits, tagged } = useTagPlacement({ mapRef, rootRef, view, objects, selId, objectsOn, covered, phone, catOff })
@@ -744,7 +744,8 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
               <Icon id="cloud-off" className={s.offCloud} />{!phone && C.offlineChip}
             </button>
-          ) : !phone && liveWeather.data?.wind_dir_deg != null && <WeatherBadge weather={liveWeather.data} camera={camera} />}
+          ) : null}
+          {!phone && liveWeather.data?.wind_dir_deg != null && <WeatherBadge weather={liveWeather.data} cached={!online} camera={camera} />}
           {/* «Bereit für Alarme» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
               while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
           {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}
@@ -767,7 +768,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             MapControls · .phone-wx; owner, 01.12.2026: «add the weather in the top right corner») —
             on the map only, and never under the menu, the search or an open sheet */}
         {phoneWx && liveWeather.data && (
-          <div className="phone-wx" ref={readsStrip}><WeatherBadge weather={liveWeather.data} camera={camera} floating /></div>
+          <div className="phone-wx" ref={readsStrip}><WeatherBadge weather={liveWeather.data} camera={camera} cached={!online} floating /></div>
         )}
         {/* a phone's Checkliste: the bar holds the library's field, so the chip is a strip under it,
             where the «Einsätze» sheet hangs — and the sheet lists the same Einsatz */}

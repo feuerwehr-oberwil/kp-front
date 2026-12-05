@@ -403,13 +403,14 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
 /** The tappable wind/weather readout + its detail popover. Lives in the TopBar on
  *  desktop/tablet; on phones App floats it in the top-right .phone-wx read-out
  *  instead (the bar is too narrow — it clipped at the screen edge). */
-export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }: { weather: WeatherData; onOpenMeteo?: () => void
+export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, cached = false }: { cached?: boolean; weather: WeatherData; onOpenMeteo?: () => void
   /** the host's Karte camera (lib/liveBearing · useMapBearing) – the arrow turns with the map */
   camera: LiveValue<MapCamera>
   /** the phone's .phone-wx: the chip IS the visible control (no cluster around it since hill
    *  climb r6), so the popover hangs Popover's own 8px under the chip. In the bar (default) it
    *  hangs BAR_POP_OFFSET under the chip, 8px under the bar's edge. */
   floating?: boolean }) {
+  const observed = cached ? parseWeatherTime(weather.observed_at) : null
   const cond = condition(weather.weather_code)
   // turns with the finger while the Karte is being rotated, not only once it is let go
   const liveBearing = useMapBearing(camera)
@@ -427,6 +428,7 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }:
           <button className="tb-weather"
             title={`${cond ? `${cond.label} · ` : ''}${fillTemplate(appConfig.copy.weather.windTitle, { dir: fromLabel(weather.wind_dir_deg), deg: Math.round(weather.wind_dir_deg) })}${appConfig.copy.weather.detailsHint}`}
             aria-label={appConfig.copy.weather.label}>
+            {observed && <span>{fillTemplate(appConfig.copy.checklists.manualUpdated, { date: formatTime(observed) })}</span>}
             {cond && <span className="tb-weather-cond" aria-hidden><Icon id={cond.icon} /></span>}
             {weather.temp_c != null && <b className="tb-weather-temp">{Math.round(weather.temp_c)}°</b>}
             {/* arrow points DOWNWIND (where the wind/smoke is going); follows the map rotation */}

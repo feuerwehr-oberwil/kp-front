@@ -6,6 +6,7 @@ import { ensureSessionConfig, hasStationConfig, isDemoMode, loadDeploymentConfig
 import { notifyAccountKnown } from './accountKnown'
 import { USER_CACHE } from './userCache'
 import { syncMediaCacheAuth } from './authMediaCache'
+import { setCreateOwner } from './api/localIncidents'
 import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceSync'
 import { linkPageOwnsSession } from './linkMode'
 import { forgetPushRegistration } from './push'
@@ -128,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    *  effect: App mounts INSIDE this provider, so its own effects (opening the boot Einsatz off
    *  the cache) run before ours would, and would read against a stale owner. */
   const adoptUser = useCallback((u: AuthUser | null) => {
+    setCreateOwner(u?.role === 'editor' && !u.link_scoped ? u.id : null)
     setWorkspaceCacheOwner(u?.id ?? null)
     setUser(u)
   }, [])

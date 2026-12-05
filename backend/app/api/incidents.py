@@ -5,6 +5,7 @@ rule, the shared workspace save – is `app/incident_service`; the per-incident 
 (view-, Einsatz- and Atemschutz-Link) live next to their secrets in `api/incident_link`.
 """
 
+import hashlib
 import json
 import logging
 import uuid
@@ -22,7 +23,7 @@ from sqlalchemy.orm import defer
 
 from .. import alarm_update, audit, incident_archive, live_wait, storage
 from ..alarm_validation import validate_trupp
-from ..alarms import is_demo_deployment
+from ..alarms import is_demo_deployment, lock_alarm_identity
 from ..auth.dependencies import (
     CurrentAtemschutzWriter,
     CurrentEditor,
@@ -50,7 +51,7 @@ from ..incident_service import (
     resolved_lifecycle,
     workspace_revision_conflict,
 )
-from ..models import INCIDENT_ACTIVE_STATUSES, Incident, lifecycle_open
+from ..models import INCIDENT_ACTIVE_STATUSES, Incident, IncidentEvent, lifecycle_open
 from ..push import due_trupps
 from ..schemas import (
     AlarmUpdateAccept,
@@ -239,12 +240,30 @@ async def create_incident(body: IncidentCreate, user: CurrentEditor, db: AsyncSe
         raise HTTPException(status_code=403, detail="In der Demo können keine neuen Einsätze erstellt werden.")
     if (body.lat is None) != (body.lng is None):
         raise HTTPException(status_code=422, detail="lat und lng müssen beide oder keine gesetzt sein")
+    # The immutable receipt survives later edits and server-side geocoding.
+    receipt = {}
+    if body.id is not None:
+        encoded = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        receipt["request_hash"] = hashlib.sha256(encoded.encode()).hexdigest()
+        await lock_alarm_identity(db, "manual-create", str(body.id))
+        existing = await db.get(Incident, body.id)
+        if existing is not None:
+            original = await db.scalar(
+                select(IncidentEvent.payload_json).where(
+                    IncidentEvent.incident_id == body.id,
+                    IncidentEvent.seq == 1,
+                )
+            )
+            if existing.created_by == user.id and original and original.get("request_hash") == receipt["request_hash"]:
+                return existing
+            raise HTTPException(status_code=409, detail="Einsatz-ID bereits vergeben.")
     # Geocode the address via swisstopo when coords are missing (map-click is the fallback).
     if body.lat is None and body.address:
         coords = await geocode(body.address)
         if coords:
             body.lat, body.lng = coords
     inc = Incident(
+        id=body.id,
         title=body.title,
         type=body.type,
         priority=body.priority,
@@ -274,7 +293,7 @@ async def create_incident(body: IncidentCreate, user: CurrentEditor, db: AsyncSe
         op_type="incident.create",
         source="status",
         user_id=user.id,
-        payload={"title": inc.title, "source": inc.source},
+        payload={"title": inc.title, "source": inc.source, **receipt},
     )
     from ..webhooks import notify_incident_created
 

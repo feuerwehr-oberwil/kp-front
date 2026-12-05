@@ -3,6 +3,7 @@
 // ApiError on any non-2xx so callers can branch on status (401 unauth, 429
 // cooldown, …). Reused by every later phase — keep it generic.
 
+import { flushCreates, waitingForCreate } from './api/localIncidents'
 import { appConfig } from '../config/appConfig'
 import { isFreshSampleSource, noteServerTime } from './serverClock'
 import { noteAnswered, noteUnreached } from './connectivity'
@@ -263,6 +264,12 @@ export function eitherSignal(a?: AbortSignal, b?: AbortSignal | null): AbortSign
  * must not carry it.
  */
 async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
+  if (waitingForCreate(path)) {
+    // Join the create on reconnect before an outbox sends its first write. Keepalive
+    // requests during teardown stay best effort; the durable outbox holds the edit.
+    if (init?.method && !init.keepalive && navigator.onLine !== false) await flushCreates()
+    if (waitingForCreate(path)) throw networkError(null)
+  }
   const sentAt = Date.now()
   const res = await fetch(`${BASE}${path}`, {
     credentials: 'include',

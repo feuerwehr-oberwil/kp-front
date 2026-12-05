@@ -5968,6 +5968,8 @@ export interface components {
             lat?: number | null;
             /** Lng */
             lng?: number | null;
+            /** Id */
+            id?: string | null;
             /** Title */
             title: string;
             /** Started At */
