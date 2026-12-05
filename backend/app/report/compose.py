@@ -50,6 +50,7 @@ from .styles import (
     _LABEL,
     _URGENT,
     _WRITE,
+    _caption_extra,
     _collapse_breaks,
     _esc,
     _fit_image,
@@ -708,8 +709,6 @@ def compose_report_pdf(
     if kroki_png:
         figure_pages.append((L["kroki"], payload.krokiCaption, kroki_png, opt.krokiLandscape, kroki_legend))
     photo_no = 0
-    #: indices into figure_pages of the photo pages – their caption is measured (below)
-    photo_figures: set[int] = set()
     for pp in payload.planPages:
         # A Tafel photo page (docs/board-templates.md › Foto-Seiten): its rendition + the ink, as a
         # JPEG – never skipped in silence (a pending or missing picture prints «Seite fehlt»), and
@@ -723,7 +722,6 @@ def compose_report_pdf(
                 )
             if photo_no > MAX_PHOTO_PAGES:
                 continue
-            photo_figures.add(len(figure_pages))
             figure_pages.append(_photo_figure_page(pp, photo_pages.get(pp.photo.media or "")))
             continue
         pdf_bytes = plan_pdfs.get(pp.url or "")
@@ -756,7 +754,7 @@ def compose_report_pdf(
         # the shape its author gave it, and the page that wastes least of it is the right one.
         figure_pages.append((pp.label, pp.caption, b.getvalue(), rendered.width >= rendered.height, plan_legend))
 
-    for fig_no, (heading, caption, data, is_landscape, legend) in enumerate(figure_pages):
+    for heading, caption, data, is_landscape, legend in figure_pages:
         story.append(NextPageTemplate("landscape" if is_landscape else "portrait"))
         story.append(PageBreak())
         story.extend(head(heading))
@@ -766,11 +764,10 @@ def compose_report_pdf(
             story.append(Paragraph(_esc(caption), st["muted"]))
         mw = land_inner_w if is_landscape else inner_w
         mh = (land_inner_h if is_landscape else (ph - 2 * margin)) - 22 * mm
-        # A photo page's caption carries its «Erstellt …» stamp and may wrap: the 22 mm hold ONE
-        # line, so every further line comes off the picture, or the picture and its ink would
-        # land on a sheet of their own. (Only photo pages: every other figure page prints as on main.)
-        if caption and fig_no in photo_figures:
-            mh -= Paragraph(_esc(caption), st["muted"]).wrap(mw, mh)[1] - Paragraph("x", st["muted"]).wrap(mw, mh)[1]
+        # the 22 mm hold ONE caption line: a caption that wraps (a photo page's «Erstellt …» stamp,
+        # a long Einsatz title) takes its further lines off the picture, not off the legend
+        if caption:
+            mh -= _caption_extra(caption, mw, st)
         # the legend claims its room first, so the picture is sized to what is left and the words
         # stay on the SAME sheet as the discs they explain — never squeezed under a block that
         # then overflows onto a second sheet

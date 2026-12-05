@@ -1386,8 +1386,9 @@ _RED_SQUARE = (
 )
 
 
-def _legend_payload(*pages: tuple[float, list[str]]) -> ReportPayload:
-    """Blank Skizze pages (height / width, symbol captions): every caption is a numbered legend line."""
+def _legend_payload(*pages: tuple[float, list[str]], caption: str | None = None) -> ReportPayload:
+    """Blank Skizze pages (height / width, symbol captions): every caption is a numbered legend line.
+    `caption` is the muted line under each page's heading."""
     return ReportPayload.model_validate(
         {
             "incident": {"title": "Legende", "id": "p"},
@@ -1396,6 +1397,7 @@ def _legend_payload(*pages: tuple[float, list[str]]) -> ReportPayload:
             "planPages": [
                 {
                     "label": f"Tafel · Skizze {n + 1}",
+                    "caption": caption,
                     "blankAspect": aspect,
                     "annos": [
                         {
@@ -1458,4 +1460,51 @@ def test_a_legend_that_does_not_wrap_prints_the_same_pdf(monkeypatch):
     monkeypatch.setattr(
         compose, "_legend_height", lambda lines, *_: (5 * mm + ((len(lines) + 1) // 2) * 4.6 * mm) if lines else 0.0
     )
+    assert ours == compose_report_pdf(payload, {})
+
+
+_LONG_PAGE_CAPTION = (
+    "Brand Mehrfamilienhaus, Hauptstrasse 12, Oberwil · Stand 05.12.2026 03:14 · gezeichnet von Gruppenführer "
+    "Keller nach Rückmeldung Atemschutztrupp 2 aus dem 3. Obergeschoss, Treppenhaus rauchfrei, Lift ausser Betrieb"
+)
+
+
+def test_a_wrapping_page_caption_keeps_the_legend_on_its_pictures_sheet():
+    """A plan or Kroki page's caption wraps under its heading. The 22 mm above the picture hold one
+    caption line, so the further lines pushed the last legend rows onto a sheet of their own –
+    Tafel photo pages already measured their caption; now every figure page does."""
+    rows = [f"Abschnitt {i + 1}" for i in range(20)]  # enough that the picture fills the height
+    for aspect in (1.414, 0.707):
+        payload = _legend_payload((aspect, rows), caption=_LONG_PAGE_CAPTION)
+        doc = pdfium.PdfDocument(compose_report_pdf(payload, {}))
+        texts = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+        sheet = next(i for i, t in enumerate(texts) if "Tafel · Skizze 1" in t)
+        assert [i for i, t in enumerate(texts) if "Abschnitt 20" in t] == [sheet], aspect
+        assert sheet == len(doc) - 1, aspect  # nothing after the picture's sheet
+
+
+def test_a_page_caption_that_does_not_wrap_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the caption measure: a figure page whose caption fits on one line prints
+    byte-for-byte as before, when only Tafel photo pages measured their caption – the Kroki and
+    plan pages, landscape and portrait, with and without a legend."""
+    from reportlab import rl_config
+
+    from app.report import compose
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    caption = "Brand MFH · 05.12.2026 03:14"
+    plans = _legend_payload((1.414, ["Melder 3. OG", "Fahrer Keller", "O₂ 20,4"]), (0.707, []), caption=caption)
+    payload = ReportPayload.model_validate(
+        {
+            **plans.model_dump(),
+            # a real Kroki page with no network: an unknown tile host prints the grey base
+            "kroki": {
+                "tiles": "https://tiles.invalid/{z}/{x}/{y}.png",
+                "entities": [{"coord": [7.55, 47.51], "symbol": "VKF Feuer"}],
+            },
+            "krokiCaption": caption,
+        }
+    )
+    ours = compose_report_pdf(payload, {})
+    monkeypatch.setattr(compose, "_caption_extra", lambda *_: 0.0)
     assert ours == compose_report_pdf(payload, {})
