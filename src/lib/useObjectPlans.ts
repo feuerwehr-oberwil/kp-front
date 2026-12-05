@@ -52,8 +52,12 @@ export const objectPlanGeorefKey = (objectId: string, planId: string) => `object
  * Which DOCUMENT the tile addresses follows the active plan, so the rail highlights it either way:
  * the stack, unless there is none yet or the operator deliberately stepped back onto the picker
  * (the «Anderes Gebäude wählen» chip, or an older Verlauf row jumping to `osm`).
+ *
+ * A Tafel photo page's sheet (lib/tafelPhoto, `photo` set) is never a tile: it is a page of the
+ * Tafel, reached through the Tafel's tile and its page strip.
  */
-export function railPlanTiles(docs: PlanDocument[], activePlanId: string): PlanDocument[] {
+export function railPlanTiles(all: PlanDocument[], activePlanId: string): PlanDocument[] {
+  const docs = all.some((p) => p.photo) ? all.filter((p) => !p.photo) : all
   const pick = docs.find((p) => p.id === BUILDING_PICK_ID)
   const stack = docs.find((p) => p.floorStack)
   const base = stack && !(pick && activePlanId === BUILDING_PICK_ID) ? stack : pick
