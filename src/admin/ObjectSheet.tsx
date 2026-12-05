@@ -1,4 +1,4 @@
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { Sheet } from '../lib/overlays'
 import type { ObjectWithPlans } from '../lib/incidents'
 import { ObjectEditor } from './ObjectEditor'

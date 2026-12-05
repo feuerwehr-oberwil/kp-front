@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { deleteIncident, listIncidents, type IncidentMeta } from '../lib/incidents'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { ConfirmCard } from '../lib/overlays/ConfirmCard'
 import { Card, CopyChip, EmptyState, StatusBadge, Table, fmtDateTime } from './ui'
 import { fillTemplate } from '../lib/format'

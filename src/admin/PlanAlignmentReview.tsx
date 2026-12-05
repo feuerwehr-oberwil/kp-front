@@ -6,7 +6,7 @@
 // Rules for this area: docs/plans-and-buildings.md.
 
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { ApiError } from '../lib/api'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'

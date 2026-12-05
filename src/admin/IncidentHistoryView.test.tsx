@@ -12,7 +12,7 @@ vi.mock('../lib/api', () => ({ apiGet, apiPost }))
 apiGet.mockRejectedValue(new Error('403'))
 
 import { IncidentHistoryView } from './IncidentHistoryView'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 
 const C = appConfig.copy.admin.incidentHistory

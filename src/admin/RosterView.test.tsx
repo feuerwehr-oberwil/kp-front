@@ -49,7 +49,7 @@ vi.mock('../lib/api', async () => {
 
 import { RosterView } from './RosterView'
 import { ConfigProvider } from './ConfigContext'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { ApiError } from '../lib/api'
 import { clearAllDrafts } from '../lib/draftKeep'

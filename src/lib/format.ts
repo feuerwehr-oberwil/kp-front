@@ -54,8 +54,8 @@ export function initials(name: string): string {
 // keeps the English role name. Read from the copy catalogue inside the call, so the
 // deployment locale applies (module-level capture would freeze it — docs/copy-and-wording.md).
 export function roleLabel(role: string): string {
-  const C = appConfig.copy.admin.members
-  return role === 'editor' ? C.roleEditor : role === 'el' ? C.roleEl : C.roleViewer
+  const C = appConfig.copy.roles
+  return role === 'editor' ? C.editor : role === 'el' ? C.el : C.viewer
 }
 
 /** A symbol's display label: the active locale's `copy.symbolNames` entry, else the raw library

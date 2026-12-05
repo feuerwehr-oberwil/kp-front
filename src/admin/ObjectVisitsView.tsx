@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, apiGet, apiPut } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { fold } from '../lib/search'
 import { downloadUrl } from '../lib/download'
@@ -23,7 +23,8 @@ import {
 import { DEFAULT_DESTINATION, DEFAULT_LOCATION_FOLDER, destinationValid, previewFolder, previewLocationFolder } from '../objectVisits/folders'
 import { personName, type DeliveryRow, type NotifyState, type VisitFiling, type VisitSummary, type VisitTemplate } from '../objectVisits/types'
 import { getPath, useConfig, type ConfigCtx } from './ConfigContext'
-import { NUMBER_GUARDS, TEXT_MAX_LENGTH, fitsText, tooLongNote } from './configGuards'
+import { NUMBER_GUARDS, TEXT_MAX_LENGTH, fitsText } from './configGuards'
+import { tooLongNote } from './tooLongNote'
 import { useStoredRows } from './useStoredRows'
 import { apiErrorText } from './apiErrors'
 import {
@@ -395,7 +396,7 @@ function DeliveriesCard() {
               <td className="adm-mono">{r.destination}</td>
               <td className="adm-num">{`${r.deliveredRevision ?? '–'} / ${r.wantedRevision ?? '–'}`}</td>
               <td>
-                <StatusBadge label="" state={T.deliveryStates[r.state] ?? r.state}
+                <StatusBadge label="" state={appConfig.copy.objectVisits.deliveryStates[r.state] ?? r.state}
                   tone={r.state === 'delivered' ? 'on' : r.state === 'failed' ? 'err' : r.state === 'paused' ? 'off' : 'warn'} />
               </td>
               <td className="adm-num">{r.attempts}</td>
@@ -481,7 +482,7 @@ function FilingCell({ filings }: { filings: VisitFiling[] }) {
     <span className="adm-ov-filing">
       {filings.map((f) => (
         <span key={f.destination} className="adm-ov-filing-row">
-          <StatusBadge label="" state={T.deliveryStates[f.state] ?? f.state} tone={filingTone(f.state)} />
+          <StatusBadge label="" state={appConfig.copy.objectVisits.deliveryStates[f.state] ?? f.state} tone={filingTone(f.state)} />
           {f.folder && <CopyChip value={f.folder} display={shortFolder(f.folder)} />}
           {f.error && <span className="adm-ov-err">{f.error}</span>}
         </span>

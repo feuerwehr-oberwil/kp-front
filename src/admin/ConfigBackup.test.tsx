@@ -27,7 +27,7 @@ const { downloadBlob } = vi.hoisted(() => ({ downloadBlob: vi.fn() }))
 vi.mock('../lib/download', () => ({ downloadBlob }))
 
 import { ConfigBackup } from './ConfigBackup'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.backup
 

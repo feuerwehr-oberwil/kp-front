@@ -209,5 +209,6 @@ export const objectVisitsCopy: Localizable<Pick<Copy, 'objectVisits'>> = {
     storageWait: 'La mémoire de l’appareil n’a pas pu être lue. Pour éviter un second brouillon, aucune nouvelle visite n’est créée maintenant.',
     sendOffline: 'Hors ligne – sera synchronisé dès qu’il y a du réseau',
     listClosed: 'Clôturée – plus de nouvelles visites',
+    deliveryStates: { pending: 'en attente', delivered: 'classé', failed: 'erreur', paused: 'en pause' },
   },
 }

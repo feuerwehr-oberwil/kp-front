@@ -1,4 +1,4 @@
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { signedIndex } from './floorPack'
 import type { AlignmentListItem, MarkerWarning } from './planAlignmentApi'

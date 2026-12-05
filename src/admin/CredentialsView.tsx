@@ -33,7 +33,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { apiDelete, apiGet, apiPut } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import {
   Card, ConfirmButton, CopyChip, EmptyState, ResultChip, SettingRow, SettingsGroup, SettingsNote,
   SettingsSheet, StatusBadge, fmtDateTime, useSecret,

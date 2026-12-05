@@ -21,7 +21,7 @@ vi.mock('../lib/api', () => ({ apiGet, apiPut, ApiError }))
 
 import { ConfigProvider } from './ConfigContext'
 import { AlarmsSection } from './ConfigSections'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.alarms
 // ⚠️ carries the two fields this form does NOT show. They are read by nothing today, but the CLI

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { forwardRef, type ReactNode } from 'react'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { clearAllDrafts } from '../lib/draftKeep'
 import type { ObjectWithPlans } from '../lib/incidents'
 

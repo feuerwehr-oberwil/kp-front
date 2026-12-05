@@ -1,4 +1,4 @@
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { useConfig, getPath } from './ConfigContext'
 import type { DeploymentMittelItem, DeploymentMittelSource } from '../lib/deploymentConfig'
 import { Card, EmptyState, Table } from './ui'

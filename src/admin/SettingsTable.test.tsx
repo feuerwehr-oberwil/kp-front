@@ -28,7 +28,7 @@ import {
 } from './ConfigSections'
 import { InfoTip } from './InfoTip'
 import { standardNote } from './ui'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 
 const C = appConfig.copy.admin.common

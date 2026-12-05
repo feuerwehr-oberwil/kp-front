@@ -20,7 +20,7 @@ import { ObjectCategoriesCard } from './ObjectCategoriesCard'
 import { ProposalFieldsEditor } from './ObjectVisitsView'
 import { TEXT_MAX_LENGTH } from './configGuards'
 import { REPORT_LINK_TOKENS } from '../lib/reportLinks'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import type { DeploymentConfig } from '../lib/deploymentConfig'
 
 const STATION = {

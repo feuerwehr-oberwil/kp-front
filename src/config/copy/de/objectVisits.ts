@@ -211,5 +211,7 @@ export const objectVisitsCopy = {
     storageWait: 'Der Gerätespeicher konnte nicht gelesen werden. Damit kein zweiter Entwurf entsteht, wird jetzt kein neuer Besuch angelegt.',
     sendOffline: 'Offline – wird mit Netz synchronisiert',
     listClosed: 'Abgelaufen – keine neuen Besuche',
+    // a filing's state, on the visit's status sheet and in /admin › Objektbesuche
+    deliveryStates: { pending: 'wartet', delivered: 'abgelegt', failed: 'Fehler', paused: 'pausiert' },
   },
 } as const

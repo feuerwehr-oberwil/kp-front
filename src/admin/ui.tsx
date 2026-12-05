@@ -5,7 +5,7 @@ import { Icon } from '../lib/icons'
 import { Menu } from '../lib/overlays'
 import { InfoTip } from './InfoTip'
 import { useCellLabels } from './useCellLabels'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate, localeDate, localeDateTime } from '../lib/format'
 import { apiErrorText } from './apiErrors'
 

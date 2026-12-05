@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { jsPDF } from 'jspdf'
 import { downloadPosterPdf, downloadSheetPdf } from './capturePdf'
+import { appConfig } from './adminAppConfig'
 
 const OBERWIL_LIKE = {
   stationName: 'Feuerwehr Musterdorf',
@@ -130,7 +131,7 @@ describe('downloadPosterPdf', () => {
       }
     }
     try {
-      await downloadPosterPdf('https://front.example.org/e/8Yq2rL4mZt7xVb1nKp3sWd', 'Feuerwehr Musterdorf')
+      await downloadPosterPdf('https://front.example.org/e/8Yq2rL4mZt7xVb1nKp3sWd', 'Feuerwehr Musterdorf', appConfig.copy.admin.erfassung)
     } finally {
       api.save = orig
     }

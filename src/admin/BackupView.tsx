@@ -2,7 +2,7 @@ import { useConfig } from './ConfigContext'
 import { Card, EmptyState, SettingsNote, SettingsSheet } from './ui'
 import { ConfigBackup } from './ConfigBackup'
 import { ConfigHistory } from './ConfigHistory'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 // System › Sicherung. Reuses the loaded config document from ConfigContext as the export
 // source; an import re-seeds every Station page through applyServerConfig.

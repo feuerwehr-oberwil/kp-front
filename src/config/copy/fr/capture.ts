@@ -3,7 +3,7 @@
 
 import type { Copy, Localizable } from '../index'
 
-export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
+export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
   capture: {
     title: 'Saisir l’intervention',
     invalid: 'Lien invalide ou saisie désactivée.',
@@ -100,5 +100,30 @@ export const captureCopy: Localizable<Pick<Copy, 'capture'>> = {
     groupBacklog: 'Encore ouvert',
     beilageRemoved: 'Annexe retirée',
     logMetaStatement: '{statement} (QR)',
+  },
+  capturePdf: {
+    sheetHead: 'Feuille de saisie d’intervention',
+    sheetIncident: 'Intervention',
+    sheetAdresse: 'Adresse / objet',
+    sheetEigentuemer: 'Propriétaire / responsable',
+    sheetGerettete: 'Sauvés',
+    sheetZeiten: 'Heures d’alarme / de départ',
+    sheetPartner: 'Organisations partenaires',
+    sheetPartnerOther: 'Autres',
+    sheetRueckmeldung: 'Retour à la centrale',
+    sheetZeit: 'Heure',
+    sheetDate: 'Date',
+    sheetAlarm: 'Alarme',
+    sheetEnde: 'Fin d’intervention',
+    sheetKontakt: 'Personne de contact',
+    sheetKontaktTelefon: 'Téléphone',
+    sheetSignatures: 'Signatures',
+    sheetOrtDatum: 'Lieu, date',
+    sheetName: 'Nom',
+    sheetEl: 'Chef d’intervention',
+    sheetKdt: 'Commandant',
+    sheetPersonen: 'Personnel / présences',
+    sheetMaterial: 'Matériel',
+    sheetNotizen: 'Description brève / travaux effectués',
   },
 }

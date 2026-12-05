@@ -16,8 +16,13 @@
 //     applyLocale() after the deployment config loads. It is set in the admin config editor
 //     (Station › Identität › Sprache), not per device.
 //
+//   • The /admin texts are NOT in `Copy`: they are a part of their own (./admin.ts), imported
+//     by the admin only, so the field app's start files and precache never carry them. The
+//     admin awaits `loadAdminCopy()` (built on `localizePart` below) and reads them through its
+//     own `appConfig` view (src/admin/adminAppConfig.ts).
+//
 // To add a language: create ./xx.ts exporting `Localizable<Copy>`, register it in LOCALES,
-// and add it to AVAILABLE_LOCALES below. Nothing else changes.
+// and add it to AVAILABLE_LOCALES below; and its admin part in ./admin.ts. Nothing else changes.
 
 import { de, type Copy } from './de'
 
@@ -101,6 +106,9 @@ function resolveLocaleId(deploymentLocale?: string | null): string {
 // see the boot sequence) — the getter is therefore correct by the time anything renders.
 let activeId = resolveLocaleId()
 let active: Copy = de
+/** The registry key of the catalogue actually shown ('de' after a fallback) – `localizePart`
+ *  follows it, so a part never shows another language than the rest of the screen. */
+let shownKey = normalizeKey(DEFAULT_LOCALE)
 
 /** Re-resolve and rebuild the active catalogue from the deployment locale. Awaited once at
  *  boot (main.tsx) after the deployment config loads; German (and any already-loaded
@@ -125,10 +133,24 @@ export async function applyLocale(deploymentLocale?: string | null): Promise<voi
   if (activeId !== requested) return
   const changed = catalogue !== active
   active = catalogue
+  shownKey = normalizeKey(language)
   if (typeof document !== 'undefined') document.documentElement.lang = language
   if (!changed) return
   copyGeneration++
   copyListeners.forEach((l) => l())
+}
+
+/** A catalogue part outside `Copy` (the admin's texts, ./admin.ts) in the language the app
+ *  shows: its overlay for that language deep-merged over its German `base`. Same fallback as
+ *  applyLocale – German when the language has no overlay or its chunk cannot load. */
+export async function localizePart<T>(base: T, loaders: Record<string, () => Promise<Localizable<T>>>): Promise<T> {
+  const load = loaders[shownKey]
+  if (!load) return base
+  try {
+    return deepMerge(base, await load())
+  } catch {
+    return base
+  }
 }
 
 const copyListeners = new Set<() => void>()

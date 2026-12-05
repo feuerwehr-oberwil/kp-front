@@ -1,6 +1,7 @@
 // German copy · the /admin deployment editor.
-// One slice of the canonical `de` catalogue, assembled in ../de.ts — read the rules at the
-// top of that file before adding or renaming a key here.
+// The German base of the admin part (../admin.ts), outside `Copy`: only /admin imports it, so
+// the field app never carries it. The rules at the top of ../de.ts apply all the same — read
+// them before adding or renaming a key here. Its overlays are ../en/admin.ts, ….
 
 export const adminCopy = {
   admin: {
@@ -79,7 +80,6 @@ export const adminCopy = {
       colAttempts: 'Versuche',
       colNext: 'Nächster Versuch',
       colError: 'Fehler',
-      deliveryStates: { pending: 'wartet', delivered: 'abgelegt', failed: 'Fehler', paused: 'pausiert' },
       retry: 'Erneut versuchen',
       retryAll: 'Alle Fehler erneut versuchen',
       retried: 'Wird erneut versucht',
@@ -409,33 +409,6 @@ export const adminCopy = {
       posterHint: 'Kein Login, keine App. Alles wird sofort gespeichert.',
       posterFoot: 'Material, Zeiten und Kurzbericht trägt die Einsatzleitung nach.',
       failed: 'Aktion fehlgeschlagen',
-      sheetHead: 'Erfassungsblatt Einsatz',
-      sheetIncident: 'Einsatz',
-      sheetAdresse: 'Adresse / Objekt',
-      sheetEigentuemer: 'Eigentümer / Verursacher',
-      sheetGerettete: 'Gerettet',
-      sheetZeiten: 'Alarmierungs- / Ausrückzeiten',
-      sheetPartner: 'Partnerorganisationen',
-      sheetPartnerOther: 'Weitere',
-      sheetRueckmeldung: 'Rückmeldung ELZ',
-      sheetZeit: 'Zeit',
-      sheetDate: 'Datum',
-      sheetAlarm: 'Alarmiert',
-      sheetEnde: 'Einsatzende',
-      sheetKontakt: 'Kontaktperson',
-      sheetKontaktTelefon: 'Telefon',
-      // ⚠️ The section names are the Einsatzrapport's (backend · app/report · L) – the sheet is
-      // its paper twin, and whoever transfers a filled-in sheet into the app reads both side by
-      // side. Instructions like «(abhaken, ggf. von–bis)» only existed here and turned the same
-      // rubric into two differently named ones.
-      sheetSignatures: 'Unterschriften',
-      sheetOrtDatum: 'Ort, Datum',
-      sheetName: 'Name',
-      sheetEl: 'Einsatzleiter',
-      sheetKdt: 'Kommandant',
-      sheetPersonen: 'Personal / Anwesenheit',
-      sheetMaterial: 'Material',
-      sheetNotizen: 'Kurzbericht / durchgeführte Arbeiten',
       hint: 'Der Link gilt für laufende und noch nicht rapportierte Einsätze; rapportierte verschwinden nach wenigen Stunden (Standard 12 h, alarms.captureWindowHours). Kein Zugriff auf Karte, Verwaltung oder archivierte Einsätze.',
       // The link IS the poster's secret — whoever sends it around hands out the whole Wache's
       // access. It says so here, because this is exactly where the link is offered for copying.
@@ -1188,9 +1161,6 @@ export const adminCopy = {
       displayName: 'Anzeigename',
       displayNamePlaceholder: 'z. B. Muster Felix',
       role: 'Rolle',
-      roleViewer: 'Betrachter',
-      roleEditor: 'Bearbeiter',
-      roleEl: 'Einsatzleiter',
       elViewDefault: 'Führungsansicht',
       elViewDefaultHint: 'Taktik gesperrt, Verlauf & Details aktiv – auf jedem Gerät dieser Anmeldung',
       colorLabel: 'Farbe',

@@ -1,5 +1,5 @@
 import { Icon } from '../lib/icons'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 /** The three incident roles — deployment admin is NOT one (that is the ADMIN_SECRET session).
  *  `el` (07.09.2026) is the Einsatzleiter function: reads everything, edits ONLY the record
@@ -34,10 +34,11 @@ export interface RoleChoiceProps {
  */
 export function RoleChoice({ value, onChange, label, hint, locked }: RoleChoiceProps) {
   const C = appConfig.copy.admin.members
+  const R = appConfig.copy.roles
   const roles: { role: MemberRole; title: string; means: string }[] = [
-    { role: 'editor', title: C.roleEditor, means: C.roleEditorMeans },
-    { role: 'el', title: C.roleEl, means: C.roleElMeans },
-    { role: 'viewer', title: C.roleViewer, means: C.roleViewerMeans },
+    { role: 'editor', title: R.editor, means: C.roleEditorMeans },
+    { role: 'el', title: R.el, means: C.roleElMeans },
+    { role: 'viewer', title: R.viewer, means: C.roleViewerMeans },
   ]
 
   return (
