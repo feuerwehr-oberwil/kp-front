@@ -22,9 +22,13 @@ export function diff(local: Installed[], plans: Plan[]) {
     else downloads.push(plan)
   }
   const deletes = local.filter(p => !paths.has(p.path))
+  // Only plans the manifest no longer lists count against the floor. A moved plan's old path
+  // always goes – the run removes it only after every download succeeded.
+  const active = new Set(plans.map(p => p.dataset_id))
+  const retired = new Set(deletes.filter(p => !active.has(p.dataset_id)).map(p => p.dataset_id)).size
   const indexed = new Set(local.map(p => p.dataset_id)).size
-  const floor = deletes.length > Math.max(3, indexed * 0.1)
-  return { floor, unchanged, downloads, deletes: floor ? [] : deletes }
+  const floor = retired > Math.max(3, indexed * 0.1)
+  return { floor, unchanged, downloads, deletes: floor ? deletes.filter(p => active.has(p.dataset_id)) : deletes }
 }
 
 /** Android displaces an indexed PDF to a visible sibling during replacement. */

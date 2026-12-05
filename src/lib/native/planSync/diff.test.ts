@@ -1,4 +1,4 @@
-// The delete floor applies to the whole set, including renamed paths.
+// The delete floor counts retired plans; a moved plan's old path is never held back by it.
 import { expect, it } from 'vitest'
 import { backups, diff, pathKey, type Plan } from './diff'
 
@@ -10,7 +10,12 @@ const plans: Plan[] = Array.from({ length: 10 }, (_, i) => ({
 it('allows three removals on a small index and counts indexed datasets once', () => {
   expect(diff(plans, plans.slice(3)).deletes).toEqual(plans.slice(0, 3))
   const moved = plans.slice(0, 4).map(p => ({ ...p, path: 'Old/' + p.path }))
-  expect(diff([...plans, ...moved], plans)).toMatchObject({ floor: true, deletes: [] })
+  expect(diff([...plans, ...moved], plans)).toMatchObject({ floor: false, deletes: moved })
+})
+
+it('holds back retirements past the allowance but still clears moved paths', () => {
+  const moved = { ...plans[9], path: 'Old/9.pdf' }
+  expect(diff([...plans, moved], plans.slice(4))).toMatchObject({ floor: true, deletes: [moved] })
 })
 
 it('downloads moved and revised datasets, leaving a reused path in place', () => {
