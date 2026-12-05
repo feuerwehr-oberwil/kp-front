@@ -5,7 +5,8 @@ import { seedTiles } from '../tileStore.test-utils'
 import { tileUrls } from '../tileStore'
 import { areaSnapshot } from '../stationRasterStatus'
 import { emptyArea, extendArea, margin, planArea } from './basemapArea'
-import { copyArea } from './basemapSync'
+import { adoptSessionConfig } from '../deploymentConfig'
+import { copyArea, syncBasemap } from './basemapSync'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -39,4 +40,41 @@ it('resumes missing tiles, rekeys the station, preserves incident-owned tiles', 
   expect(areaSnapshot()).toMatchObject({ count: 2, total: 2, bytes: 10 })
   expect(await tileUrls('station')).toEqual([air, next])
   expect(await tileUrls('map')).toEqual([incident])
+})
+
+it.each([1_000_000_000, 8_000_000_000])('preserves the storage floor on repeated passes (quota %i)', async quota => {
+  const reserve = Math.max(500_000_000, quota * 0.1)
+  let free = reserve + 5
+  vi.stubGlobal('navigator', { storage: { estimate: async () => ({ quota, usage: quota - free }) } })
+  vi.stubGlobal('fetch', async () => new Response('image', { headers: { 'content-type': 'image/png' } }))
+  const urls = ['one', 'two', 'three'].map(tile => quota + tile)
+  await copyArea(urls, async () => true)
+  expect(areaSnapshot().count).toBe(1)
+  free -= 5
+  await copyArea(urls, async () => true)
+  expect(areaSnapshot().count).toBe(1)
+})
+
+it('refreshes authenticated config on the next pass and counts only current CARTO URLs', async () => {
+  adoptSessionConfig({ integrations: { cartoBasemapKey: 'old' } })
+  vi.stubGlobal('navigator', { onLine: true, connection: { metered: false } })
+  let key = 'old'
+  const fetcher = vi.fn(async (url: string) => {
+    if (url.endsWith('/api/config')) return Response.json({
+      integrations: { cartoBasemapKey: key }, map: { serviceArea: { municipalities: [1] } },
+    })
+    if (url.includes('geometryFormat')) return Response.json({ feature: { coordinates: [7, 47] } })
+    if (url.includes('key=new')) return new Response(null, { status: 503 })
+    return new Response('image', { headers: { 'content-type': 'image/png' } })
+  })
+  vi.stubGlobal('fetch', fetcher)
+  const signal = new AbortController().signal
+  await syncBasemap(signal)
+  expect(areaSnapshot().count).toBeGreaterThan(0)
+  expect(areaSnapshot().count).toBe(areaSnapshot().total)
+  key = 'new'
+  await syncBasemap(signal)
+  expect(fetcher.mock.calls.some(([url]) => url.includes('key=new'))).toBe(true)
+  expect(await tileUrls('station')).not.toContainEqual(expect.stringContaining('key=old'))
+  expect(areaSnapshot().count).toBeLessThan(areaSnapshot().total)
 })

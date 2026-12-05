@@ -16,6 +16,7 @@ import { fillTemplate, formatTime, timeOfDay } from '../lib/format'
 import { newRowId, newId } from '../lib/ids'
 import type { IncidentMeta } from '../lib/incidents'
 import { composeJournalText } from '../lib/journalEntry'
+import type { JournalFile } from '../lib/mediaQueue'
 import { mintLocalThumb } from '../lib/mediaUrl'
 import { type PhotoPlacement, photoGeoLate, photoPlacement, rowPhotoGeo, photoMarker, photoGeoSettled, rowGeoFor, rememberPhotoGeo } from '../lib/photoGeo'
 import { bareText } from '../lib/reminders'
@@ -63,10 +64,10 @@ export interface UseJournalWritersInputs {
   activePlanId: string
   /** queue picture `slot` of a row's list for upload (useRowMediaUpload) */
   uploadPhotoForRow: (rowId: string, localUrl: string, slot: number) => Promise<void>
-  queueFile: (rowId: string, file: File, url: string, slot: number) => Promise<void>
-  uploadAudioForRow: (rowId: string, localUrl: string) => Promise<void>
   setComposerOpen: Dispatch<SetStateAction<boolean>>
   setNoteOn: Dispatch<SetStateAction<{ id: string; text: string } | null>>
+  queueFiles: (rowId: string, files: JournalFile[]) => Promise<boolean>
+  uploadAudioForRow: (rowId: string, localUrl: string) => Promise<void>
   player: { row: TimelineEvent; seekSec?: number } | null
   timeline: TimelineEvent[]
   running: boolean
@@ -78,7 +79,7 @@ export function useJournalWriters({
   building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
   focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef, commit, emit,
   log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef, activePlanId,
-  uploadPhotoForRow, uploadAudioForRow, queueFile, setComposerOpen, setNoteOn, player, timeline, running,
+  uploadPhotoForRow, uploadAudioForRow, queueFiles, setComposerOpen, setNoteOn, player, timeline, running,
   undoHist, journal,
 }: UseJournalWritersInputs) {
   // navigate from a Verlauf row back to wherever the event happened, then close
@@ -147,11 +148,12 @@ export function useJournalWriters({
   // `photoAt`: a picture's row stamped at its OWN pick (the Tafel's photo page), not a composer
   // save – it neither reads the composer's open time nor closes the composer the user may have
   // opened while the picture was being prepared.
-  const addJournal = (d: JournalDraft, geoSettled = false, { rowId = newRowId('j'), photoAt }: { rowId?: string; photoAt?: string } = {}): string => {
+  const addJournal = async (d: JournalDraft, photoAt?: string): Promise<string> => {
     // a save pressed the instant a picture was picked waits (a few ms, at most
     // PHOTO_GEO_WAIT_MS) for its position to be read — it used to go out without it
-    const geoWait = geoSettled ? null : photoGeoSettled(d.photoUrls ?? [])
-    if (geoWait) { void geoWait.then(() => addJournal(d, true, { rowId, photoAt })); return rowId }
+    const rowId = newRowId('j')
+    const geoWait = photoGeoSettled(d.photoUrls ?? [])
+    if (geoWait) await geoWait
     const onPlan = mode === 'plans'
     // ⚠️ No coordinate. «An aktueller Kartenmitte anheften» is gone (14.08.): it wrote the
     // centre of whatever happened to be on screen — neither where the author stood nor where
@@ -205,6 +207,10 @@ export function useJournalWriters({
         }
         : undefined
     const files = d.files?.map(file => ({ file, url: URL.createObjectURL(file) }))
+    if (files?.length && !await queueFiles(rowId, files)) {
+      for (const { url } of files) URL.revokeObjectURL(url)
+      throw new Error('Journal document storage failed')
+    }
     pushEvent({
       // «Wer» and «Art» are composed INTO the text (lib/journalEntry): `text` is the record —
       // Verlauf, Rapport and the hash chain all read this one string, and a row whose meaning
@@ -240,7 +246,6 @@ export function useJournalWriters({
     }
     // one queued upload per picture, with its place in the row; each swaps ITS OWN blob: URL for
     // the server URL when it lands
-    files?.forEach(({ file, url }, slot) => { void queueFile(rowId, file, url, slot) })
     photoUrls.forEach((url, slot) => { void uploadPhotoForRow(rowId, url, slot) })
     // an imported memo's audioUrl is already the server URL (uploaded during save) — only a
     // session blob: URL (in-app recording) still needs the upload/queue path
@@ -252,14 +257,6 @@ export function useJournalWriters({
     // …and only a row that will actually ring asks for the OS permission — on this submit gesture,
     // which is the only moment a browser grants it.
     if (d.dueAt) void ensureNotifyPermission()
-    // Leave the Verlauf as it was. Forcing it open is right for exactly one entry point — the
-    // Verlauf's own «Eintrag» button — and there it is already open behind the composer, so it
-    // is a no-op. From the phone's FAB or a checklist deep link it yanked the operator off the
-    // map they were working on, for a save the composer closing has already confirmed.
-    if (!photoAt) {
-      setComposerOpen(false)
-      setNoteOn(null)
-    }
     const C = appConfig.copy.journal
     // ⚠️ The composer closing IS the confirmation (toast diet call 1, 17.11.2026: «Eintrag
     // erfasst» after every Meldung was an echo; an offline Eintrag is queued and the head chip
@@ -389,7 +386,7 @@ export function useJournalWriters({
   const addPhotoRow = (files: readonly File[], photoAt?: string): Promise<string> => {
     const urls = files.map((f) => URL.createObjectURL(f))
     return Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
-      .then(() => addJournal({ text: '', photoUrls: urls }, false, { photoAt }))
+      .then(() => addJournal({ text: '', photoUrls: urls }, photoAt))
   }
   const onQuickPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])]
@@ -397,7 +394,7 @@ export function useJournalWriters({
     if (!files.length) return
     // The row is stamped at the gesture (composerOpenedAt), so the moment it appears does not
     // move its time.
-    void addPhotoRow(files)
+    void addPhotoRow(files).then(() => { setComposerOpen(false); setNoteOn(null) })
   }
   /** «+ Seite › Foto aufnehmen / aus der Mediathek» (lib/tafelPhoto): the picture is a Verlauf
    *  photo first, exactly like the quick photo's – a ONE-photo row, uploaded by the media queue

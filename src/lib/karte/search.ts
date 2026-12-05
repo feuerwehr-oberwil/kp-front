@@ -46,6 +46,11 @@ export interface ObjectHit {
 const KIND_ORDER: Record<StationObject['kind'], number> = { einsatzobjekt: 0, objekt: 1 }
 
 function rankToken(tok: string, names: string[], others: string[]): number | null {
+  if (/^\d+$/.test(tok)) {
+    const number = new RegExp(`(?:^|[^0-9])${tok}(?![0-9])`)
+    if (names.some(n => number.test(n))) return 2
+    return others.some(o => number.test(o)) ? 3 : null
+  }
   if (names.some(n => n.startsWith(tok))) return 1
   if (names.some(n => words(n).some(w => w.startsWith(tok)))) return 2
   if (others.some((o) => o.startsWith(tok) || words(o).some((w) => w.startsWith(tok)))) return 3
@@ -71,6 +76,7 @@ export function searchObjects(objects: readonly StationObject[], query: string, 
   const phrases = spellings(query)
   if (!phrases[0]) return []
   const tokens = words(query).map(spellings)
+  const hasNumber = tokens.some(([word]) => /^\d+$/.test(word))
   const hits: ObjectHit[] = []
   for (const obj of objects) {
     const names = spellings(obj.name)
@@ -83,7 +89,7 @@ export function searchObjects(objects: readonly StationObject[], query: string, 
       return null
     }
     // the whole query as one phrase first («schloss mu»), then token by token
-    let rank = rankWord(phrases)
+    let rank = tokens.length > 1 && hasNumber ? null : rankWord(phrases)
     if (rank == null && tokens.length > 1) {
       const ranks = tokens.map(rankWord)
       if (ranks.every((r) => r != null)) rank = Math.max(...(ranks as number[]))

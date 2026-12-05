@@ -25,7 +25,7 @@ import s from './Karte.module.css'
 
 export type AddrState = 'idle' | 'short' | 'loading' | 'ok' | 'offline' | 'error'
 
-export function KarteSearch({ query, hits, nearest, addresses, addrState, objectsNote, onPickObject, onPickAddress, inSheet = false }: {
+export function KarteSearch({ query, hits, nearest, addresses, addrState, objectsNote, fromDevice, onPickObject, onPickAddress, inSheet = false }: {
   query: string
   hits: ObjectHit[]
   /** shown while nothing is typed: the objects nearest the map centre */
@@ -34,6 +34,7 @@ export function KarteSearch({ query, hits, nearest, addresses, addrState, object
   addrState: AddrState
   /** why there are no station objects to search at all (catalogue failed / never loaded) */
   objectsNote?: string | null
+  fromDevice?: boolean
   onPickObject: (id: string) => void
   onPickAddress: (hit: GeoHit) => void
   /** inside the phone's search sheet: no frame of its own */
@@ -53,7 +54,7 @@ export function KarteSearch({ query, hits, nearest, addresses, addrState, object
   )
   return (
     <div className={inSheet ? s.resultsIn : s.results} role="listbox" aria-label={C.searchObjects}>
-      <div className={s.grp}>{C.searchObjects}</div>
+      <div className={s.grp}>{fromDevice ? C.deviceObjects : C.searchObjects}</div>
       {objectsNote ? (
         <div className="form-warn form-warn-amber form-warn-compact" role="status"><Icon id="warn" /><span className="form-warn-text">{objectsNote}</span></div>
       ) : !q ? (

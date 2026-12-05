@@ -3,10 +3,10 @@ import { layers } from '../../data/demoIncident'
 import { apiGet, eitherSignal, timeoutSignal } from '../api'
 import { loadStationObjects } from '../api/stationReference'
 import { keyCartoTileTemplates, retinaCartoTileTemplates } from '../carto'
-import { ensureSessionConfig, getDeploymentConfig, referenceLayersFromConfig } from '../deploymentConfig'
+import { loadDeploymentConfig, getDeploymentConfig, referenceLayersFromConfig } from '../deploymentConfig'
 import { idbRead, idbSet } from '../idb'
 import { pruneStationTiles, stationTile, storeStationTile } from './stationTileStore'
-import { estimateStorage, PREFETCH_BUDGET_SHARE } from '../storageBudget'
+import { estimateStorage } from '../storageBudget'
 import { publishArea } from '../stationRasterStatus'
 import { canDownloadArea } from './areaNetwork'
 import { emptyArea, extendArea, margin, planArea } from './basemapArea'
@@ -55,7 +55,9 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
   publishArea({ ...status })
   await pruneStationTiles(wanted)
   const budget = await estimateStorage()
-  const byteLimit = Math.min(240_000_000, budget ? status.bytes + budget.free * PREFETCH_BUDGET_SHARE : Infinity)
+  // Reserve growth before yielding to a concurrent writer.
+  const reserve = budget ? Math.max(500_000_000, budget.quota * 0.1) : 0
+  let remaining = Math.min(240_000_000 - status.bytes, budget ? budget.free - reserve : Infinity)
   let index = 0
   let stopped = false
   async function work() {
@@ -68,7 +70,9 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
         if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) continue
         const body = await res.blob()
         const at = Date.now()
-        if (status.bytes + body.size - item.bytes > byteLimit) { stopped = true; break }
+        const growth = Math.max(0, body.size - item.bytes)
+        if (growth > remaining) { stopped = true; break }
+        remaining -= growth
         if (!body.size || !await storeStationTile(item.url, body, at)) { stopped = true; break }
         if (!item.bytes) status.count++
         status.bytes += body.size - item.bytes
@@ -86,7 +90,7 @@ export async function syncBasemap(signal: AbortSignal) {
   const cached = await idbRead<LngLatBounds>(key)
   let bounds = cached.ok ? cached.value : null
   if (await canDownloadArea()) {
-    await ensureSessionConfig()
+    await loadDeploymentConfig()
     bounds = await stationBounds(signal)
     if (signal.aborted) return
     await idbSet(key, bounds)

@@ -492,3 +492,10 @@ describe('objectPicklistSub – the picker row never shows a «—» placeholder
     expect(objectPicklistSub({ name: 'Bienenstrasse 28 (EH)', address: 'Bienenstrasse 28' }, 'Keine Pläne')).toBe('Keine Pläne')
   })
 })
+
+it('matches a street prefix but requires the complete house number', () => {
+  const objects = [SCHLOSS, obj({ id: '90', name: 'Depot', address: 'Schlossgasse 90' })]
+  for (const query of ['Schlossgasse 9', 'Schlossg 9', '9']) {
+    expect(searchObjects(objects, query).map(hit => hit.obj.id)).toEqual([SCHLOSS.id])
+  }
+})

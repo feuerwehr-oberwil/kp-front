@@ -2429,10 +2429,7 @@ function IncidentWorkspaceView({
     building, setJournalOpen, setMode, setPanel, setActivePlanId, setPlanFocus, flyToMapVisible,
     focusEntity, incidentMeta, incidentView, doc, tacticalLocked, replayActive, stepLabelRef: stepLabel, commit, emit,
     log, setSelectedDrawingId, setSelectedId, mode, pushEvent, composerOpenedAtRef: composerOpenedAt, activePlanId,
-    queueFile: async (rowId, file, url, slot) => {
-      await media.enqueue(rowId, 'file', file, file.name, serverNowIso(), url, undefined, undefined, slot)
-      void media.flush()
-    },
+    queueFiles: (rowId, files) => media.enqueueFiles(rowId, files, serverNowIso()),
     uploadPhotoForRow, uploadAudioForRow, setComposerOpen, setNoteOn, player, timeline, running, undoHist, journal,
   })
   // …and the Tafel's «Aufträge / Pendenzen» page, a view on those same Wiedervorlagen

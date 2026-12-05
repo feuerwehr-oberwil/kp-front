@@ -9,6 +9,7 @@ import {
   clearIncidentMedia,
   clearUploadedMedia,
   enqueueMedia,
+  enqueueJournalFiles,
   flushMediaQueue,
   isMediaQueueDurable,
   isReceipt,
@@ -667,4 +668,19 @@ describe('mediaQueue · no answer at all', () => {
     // unlimited early tries: 121 (every poll); one early try per capture: 7; one a minute: 14
     expect(upload).toHaveBeenCalledTimes(14)
   })
+})
+
+it('commits every document together and leaves a refused draft out of the upload queue', async () => {
+  const files = ['one', 'two'].map(name => ({ file: new File([name], name), url: 'blob:' + name }))
+  const write = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+    throw new DOMException('No space', 'QuotaExceededError')
+  })
+  expect(await enqueueJournalFiles(INC, 'first', files, '', 'editor')).toBe(false)
+  expect(await listMediaQueue(INC)).toEqual([])
+  write.mockRestore()
+  expect(await enqueueJournalFiles(INC, 'retry', files, '', 'editor')).toBe(true)
+  __resetMediaQueueForTests()
+  expect((await listMediaQueue(INC)).map(i => [i.rowId, i.owner, i.filename, i.slot])).toEqual([
+    ['retry', 'editor', 'one', 0], ['retry', 'editor', 'two', 1],
+  ])
 })

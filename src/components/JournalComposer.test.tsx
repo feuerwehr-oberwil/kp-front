@@ -955,6 +955,22 @@ describe('JournalComposer · what did not attach is said at the attach row', () 
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Lüfter gestellt', files: [pdf] })
   })
 
+  it('retains the draft and its file for retry after a refused save', async () => {
+    const onSubmit = vi.fn().mockRejectedValueOnce(new Error('quota')).mockResolvedValueOnce(undefined)
+    const onClose = vi.fn()
+    setup({ onSubmit, onClose })
+    const pdf = new File(['document'], 'Plan.pdf', { type: 'application/pdf' })
+    pick(pdf)
+    await screen.findByText(/Plan\.pdf/)
+    type('Draft')
+    send()
+    await screen.findByText(appConfig.copy.capture.saveFailed)
+    expect(onClose).not.toHaveBeenCalled()
+    send()
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(onSubmit.mock.calls[1][0]).toMatchObject({ text: 'Draft', files: [pdf] })
+  })
+
   it('a refused pick is said inline, and the next pick clears it', async () => {
     const { Overlays } = await import('../lib/ui')
     setup()

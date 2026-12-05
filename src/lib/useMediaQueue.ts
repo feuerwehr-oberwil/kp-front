@@ -17,6 +17,8 @@ import { uploadMedia } from './incidents'
 import { forgetLocalThumb, localFileDownloads, mintLocalThumb } from './mediaUrl'
 import {
   enqueueMedia,
+  enqueueJournalFiles,
+  type JournalFile,
   mediaQueueId,
   flushMediaQueue,
   isMediaQueueDurable,
@@ -93,6 +95,7 @@ export interface MediaQueueApi {
   replayReceipts: () => Promise<void>
   /** persist a capture before its upload (journal media and Beilagen alike).
    *  Resolves false when it could only be held in memory (see mediaQueue · enqueueMedia). */
+  enqueueFiles: (rowId: string, files: JournalFile[], createdAt: string) => Promise<boolean>
   enqueue: (rowId: string, kind: MediaKind, blob: Blob, filename: string, createdAt: string, localUrl?: string, target?: MediaTarget, uploadId?: string, slot?: number) => Promise<boolean>
   /** attempt to upload everything queued for this incident (best-effort, never throws) */
   flush: (options?: { retry?: boolean }) => Promise<void>
@@ -260,6 +263,16 @@ export function useMediaQueue({ incidentId, owner = null, readOnly, onUploaded, 
     return stored
   }, [incidentId, owner, refresh])
 
+  const enqueueFiles = useCallback(async (rowId: string, files: JournalFile[], createdAt: string) => {
+    if (!await enqueueJournalFiles(incidentId, rowId, files, createdAt, owner?.key)) return false
+    for (const { url } of files) {
+      localFileDownloads.add(url)
+      restoredUrls.current.set(mediaQueueId(rowId, 'file', url), url)
+    }
+    void refresh()
+    return true
+  }, [incidentId, owner, refresh])
+
   const statusOf = useCallback((rowId: string): MediaStatus | undefined => {
     // a row can carry both photo and audio; surface the more urgent state. A receipt is
     // uploaded — nothing for the row to wait for.
@@ -276,6 +289,6 @@ export function useMediaQueue({ incidentId, owner = null, readOnly, onUploaded, 
   // the queue, and a watcher repeating its stale copy would only contradict it.
   const syncStatus: SyncStatus = readOnly ? 'synced' : mediaSyncStatus(items, durable)
   const getStatus = useCallback((): SyncStatus => (readOnly ? 'synced' : status.current), [readOnly])
-  return useMemo(() => ({ statusOf, pendingCount, receiptCount, replayReceipts, enqueue, flush, syncStatus, getStatus }),
-    [statusOf, pendingCount, receiptCount, replayReceipts, enqueue, flush, syncStatus, getStatus])
+  return useMemo(() => ({ statusOf, pendingCount, receiptCount, replayReceipts, enqueue, enqueueFiles, flush, syncStatus, getStatus }),
+    [statusOf, pendingCount, receiptCount, replayReceipts, enqueue, enqueueFiles, flush, syncStatus, getStatus])
 }

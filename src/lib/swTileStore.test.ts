@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearTiles, hasTile, readTile, tileUrls } from './tileStore'
-import { storeStationTile } from './native/stationTileStore'
+import { predownloadArea } from './offlineTiles'
+import { pruneStationTiles, storeStationTile } from './native/stationTileStore'
 import { seedTiles } from './tileStore.test-utils'
 
 // public/sw-tile-store.js run against fake-indexeddb, read back through the page's lib/tileStore –
@@ -100,6 +101,17 @@ describe('sw-tile-store', () => {
     w.goOffline()
     expect(await w.get(url)).toBe('station')
     await expect(w.get(MAP(1))).rejects.toThrow('Load failed')
+  })
+
+  it('claims a station hit for an explicit incident prefetch before station pruning', async () => {
+    const w = worker()
+    await storeStationTile(MAP(1), new Blob(['station']), Date.now())
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => new Response(await w.get(url, init)))
+    const bounds = { west: 7, east: 7, south: 47, north: 47 }
+    expect(await predownloadArea({ templates: [MAP(1)], bounds, minZoom: 0, maxZoom: 0 })).toMatchObject({ fetched: 1 })
+    await pruneStationTiles(new Set())
+    expect(await tileUrls('map')).toEqual([MAP(1)])
+    expect(w.fetchMock).not.toHaveBeenCalled()
   })
 
   it('lets everything else pass to Workbox', async () => {

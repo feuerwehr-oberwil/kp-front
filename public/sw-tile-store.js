@@ -149,6 +149,10 @@ async function kpWriteTile(url, kind, response, epoch, kept = false) {
 /** The stored copy of `url` (or the legacy cache's), and whether it is past its kind's maxAge. */
 async function kpReadTile(event, url, kind, epoch) {
   const rec = await kpTileTx('readonly', (store) => store.get(url))
+  // Explicit incident prefetch (offlineTiles): claim a station hit before reporting success.
+  if (rec?.kind === 'station' && kind === 'map' && event.request.cache === 'reload') {
+    if (!await kpPutTiles('map', [{ ...rec, url }], epoch)) throw new Error('Tile storage failed')
+  }
   if (rec && (rec.kind === kind || (kind === 'map' && rec.kind === 'station'))) {
     return {
       response: new Response(rec.body, { headers: { 'content-type': rec.type } }),

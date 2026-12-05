@@ -230,6 +230,23 @@ export async function enqueueMedia(
   })
 }
 
+export interface JournalFile { file: File; url: string }
+
+/** Commit all documents of one draft together. On failure the composer still owns the files. */
+export function enqueueJournalFiles(incidentId: string, rowId: string, files: JournalFile[], createdAt: string, owner?: string) {
+  return laneFor(incidentId).edit(async () => {
+    const { items, known } = await readQueue(incidentId)
+    if (!known) return false
+    const captures = files.map(({ file, url }, slot): MediaCapture => ({
+      id: mediaQueueId(rowId, 'file', url), incidentId, rowId, owner, kind: 'file', filename: file.name,
+      blob: file, localUrl: url, slot, createdAt, attempts: 0, status: 'pending', rev: newId('mq'),
+    }))
+    if (!await writeQueue(incidentId, [...items, ...captures])) return false
+    unstored.delete(incidentId)
+    return true
+  })
+}
+
 /** A login can recover a legacy capture. A stamped capture waits for the identity that filed it. */
 function readable(item: MediaQueueItem, owner?: JournalOwner | null) {
   return owner === undefined || (item.owner ? item.owner === owner?.key : (owner?.adoptsLegacy ?? true))

@@ -25,3 +25,12 @@ describe('KarteSearch · no catalogue', () => {
     expect(screen.getByText(C.searchNoObject)).toBeTruthy()
   })
 })
+
+it.each([true, false])('labels only the cached object group (sheet: %s)', inSheet => {
+  render(<KarteSearch inSheet={inSheet} fromDevice query="Schloss" hits={[]} nearest={[]}
+    addresses={[{ label: 'Schlossgasse 9', lat: 47, lng: 7 }]} addrState="ok"
+    onPickObject={() => {}} onPickAddress={() => {}} />)
+  expect(screen.getByText(C.deviceObjects)).toBeTruthy()
+  expect(screen.getByText(C.searchAddresses)).toBeTruthy()
+  expect(screen.getByText('Schlossgasse 9')).toBeTruthy()
+})

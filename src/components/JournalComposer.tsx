@@ -151,7 +151,7 @@ function dayLabel(day: string): string {
 // the entire picture is the one from back then. The row still records its surface; that is
 // addJournal's business, not this sheet's.
 export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, vocab = NONE, timeline = NONE, noteOn, onClearNote, openPendenzen = NONE, onLinkPendenz, quietTerms }: {
-  onSubmit: (d: JournalDraft) => void
+  onSubmit: (d: JournalDraft) => void | Promise<void>
   onClose: () => void
   /** opened from a Pendenz row: everything written here becomes a Meldung ON that item rather
    *  than a free-standing entry. Deliberately the ORDINARY composer — a Meldung then gets
@@ -621,6 +621,23 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const pickedDocuments = () => files.length ? files.map(({ file, name, contentType }) =>
     file.type === contentType && file.name === name ? file : new File([file], name, { type: contentType })) : undefined
 
+  const [savingFiles, setSavingFiles] = useState(false)
+  const fileDraft = async (draft: JournalDraft) => {
+    if (draft.files?.length) setSavingFiles(true)
+    try {
+      const saved = onSubmit(draft)
+      if (saved) await saved
+      filedRef.current = true
+      clearDraft(draftKey); clearDraft(restKey)
+      onClose()
+    } catch {
+      sayAttach(appConfig.copy.capture.saveFailed)
+      setUploading(false)
+    } finally {
+      setSavingFiles(false)
+    }
+  }
+
   // Upload during save (2026-07-15 decision): the row is only created once the server URL
   // exists — an imported memo never enters the offline IndexedDB queue, so offline is an
   // explicit refusal and a failed upload keeps the composer open for a retry.
@@ -640,12 +657,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
         : new File([imported.file], imported.name, { type: imported.contentType })
       const { url } = await uploadAudio(blob, imported.name)
       if (!alive.current) return // closed mid-upload — cancelled, no row
-      // ⚠️ HERE, not in `submit`. The draft used to be dropped before the upload was even
-      // attempted, so a failed one left the sheet standing over an already-emptied store and the
-      // next stray backdrop touch took the sentence with it.
-      filedRef.current = true
-      clearDraft(draftKey); clearDraft(restKey) // filed — the next open starts empty
-      onSubmit({
+      await fileDraft({
         text: text.trim(), photoUrls: photos.length ? photos : undefined,
         entryType: writtenType,
         // …and the same three facts the typed entry carries. An imported memo used to drop them
@@ -689,7 +701,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     ? startConfirmed && importStartAt != null && !uploading
     : text.trim().length > 0 || clip != null || photos.length > 0 || files.length > 0
   const submit = () => {
-    if (!canSend || uploading || locating) return
+    if (!canSend || savingFiles || uploading || locating) return
     sayAttach(null) // this attempt answers for itself
     if (imported) { void submitImported(); return } // …which clears the draft once the upload lands
     submitRow()
@@ -704,9 +716,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       void geoWait.then(() => { if (!alive.current) return; setLocating(false); submitRow(true) })
       return
     }
-    filedRef.current = true
-    clearDraft(draftKey); clearDraft(restKey) // filed — the next open starts empty
-    onSubmit({
+    void fileDraft({
       text: text.trim(), audioUrl: clip?.url, secs: clip?.secs, photoUrls: photos.length ? photos : undefined,
       files: pickedDocuments(),
       entryType: writtenType,
@@ -770,7 +780,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     // the height has to be capped against the keyboard instead (see 10-journal.css).
     // `is-kb` is the same fact as a class: on a PHONE it shortens the field so the whole sheet
     // still fits in what the keyboard leaves (see 15-mobile.css).
-    <Overlay open onClose={onClose} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
+    <Overlay open onClose={() => { if (!savingFiles) onClose() }} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
       ariaLabel={C.composerTitle} initialFocus={textRef} grab
       // the lift is the keyboard LESS iOS's pan (keyboardMargin · --vv-foot, 30.09.2026), the cap
       // (--jc-kb) the whole keyboard — so the sheet stands on the keys and never outgrows the band
@@ -808,7 +818,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           {/* ⚠️ It CLOSES — see the draftKey note above. It used to discard the draft as well,
               which made it the one ✕ in the app that destroyed work. */}
           <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog}
-            onClick={onClose}><Icon id="close" /></button>
+            disabled={savingFiles} onClick={onClose}><Icon id="close" /></button>
         </div>
 
         {/* ⚠️ ONE scroller under the head (scroll sweep 15.11.2026 #6): the frame used to be the
@@ -1081,7 +1091,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           {/* `aria-disabled` while it waits on input (ui-conventions · F2, duck sweep ELEM.4): the tap
               points at what is missing – an imported memo's start time, else the text – instead of
               being swallowed. Only a save in flight (upload, position) is natively disabled. */}
-          <Button variant="primary" block aria-disabled={!canSend} disabled={uploading || locating}
+          <Button variant="primary" block aria-disabled={!canSend} disabled={savingFiles || uploading || locating}
             onClick={canSend ? submit : () => (imported
               ? pointAtField(importStartRef.current)
               : pointAtField(textRef.current, { focus: textRef.current }))}
