@@ -235,8 +235,8 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   0, and the journal's idempotency-by-id silently dropped the second device's row. Ids
   already stored keep their old shape (never rewrite them); a reader that needs to know
   what wrote a row reads the tag (`isPlayerRowId`), never a parsed timestamp. Deliberately
-  DERIVED ids (`ght-<markerId>`, `vp-…`, `azal-`/`azcl-`) stay deterministic — two devices
-  must mint the same one ([Observed facts get derived ids](#observed-facts-get-derived-ids)).
+  DERIVED ids (`ght-<markerId>`, `vp-…`, `azal-`/`azcl-`, their `…-nf`) stay deterministic — two
+  devices must mint the same one ([Observed facts get derived ids](#observed-facts-get-derived-ids)).
   Offline-friendly, no DB roundtrip; `crypto.randomUUID()` is a lint error.
 - **Incident records are append-only where it matters.** Verlauf is the human operational journal
   plus selected meaningful system events; audit/events record committed domain actions. Don't add
@@ -466,8 +466,9 @@ expires after two minutes and never covers the Rapport.
   alarm clock (the one observation still on the devices: it is about the device's own Tafel,
   not the outside world). A row or event such an engine writes must carry an id every device
   computes identically from the fact itself, so the server's idempotency keeps one: Verlauf
-  rows `azal-`/`azcl-<trupp>-<turnus>` (alarm), and the audit event beside an observed row
-  `observedEventId(rowId, actor)` with a payload free of anything device-local. The server's
+  rows `azal-`/`azcl-<trupp>-<turnus>` (alarm) and `azal-`/`azcl-<trupp>-<turnus>-nf` (the
+  deadline that passed under a Notfall), built in one place (`lib/atemschutzAlarmRows`), and the
+  audit event beside an observed row `observedEventId(rowId, actor)` with a payload free of anything device-local. The server's
   own observers derive theirs the same way (`vps-<n>-<zone>-gps-<device>`, `wx:<incident>:<observed_at>`,
   `wxd-<observed_at>`), so a restart or a second worker converges.
   Audit ids are ACTOR-scoped (the server binds a `client_id` to its author; two accounts each

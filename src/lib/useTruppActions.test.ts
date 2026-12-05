@@ -1106,6 +1106,19 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     }
   })
 
+  // a longer Funkkontakt-Intervall ended it (useAtemschutzAlarm · endedBySetting): nobody reached
+  // the crew, so the row names the setting — for the plain alarm and for the Notfall line alike
+  it('names the SETTING when a setting ended the alarm, not a report that never came', () => {
+    const rows: { text: string; id?: string }[] = []
+    const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [{ t: '2026-07-06T10:00:00Z', bar: 300, kind: 'entry' }] }), rows)
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, true)
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, true, true)
+    expect(rows.map((r) => r.text)).toEqual([
+      'Atemschutz-Alarm beendet: Trupp Fabich Mischa – Einstellung geändert',
+      'Atemschutz-Alarm (Notfall) beendet: Trupp Fabich Mischa – Einstellung geändert',
+    ])
+  })
+
   // D5
   it('names the REOPEN when «Wieder öffnen» restarted the clock — no Funkkontakt that never happened', () => {
     const rows: { text: string; id?: string }[] = []

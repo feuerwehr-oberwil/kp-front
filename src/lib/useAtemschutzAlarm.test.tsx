@@ -5,7 +5,7 @@ import { AtemschutzAlarmHost } from './useAtemschutzAlarm'
 import { notify } from './alarm'
 import * as deploymentConfig from './deploymentConfig'
 import type { AtemschutzAlarmState } from './atemschutz'
-import type { Trupp } from '../types'
+import type { TimelineEvent, Trupp } from '../types'
 
 // Only `notify` is faked — the tone side (Alarm, chime) is real and inert in jsdom, where there
 // is no Web Audio at all.
@@ -298,6 +298,23 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
     expect(logAlarmCleared).toHaveBeenCalledTimes(1)
   })
 
+  // a longer Funkkontakt-Intervall moves the deadline past the clock: nobody reached the crew, and
+  // the end row must not name a report (useTruppActions · logTruppAlarmCleared · `setting`)
+  it('an alarm a longer interval ends is ended by the setting, not by a report', () => {
+    const logAlarm = vi.fn()
+    const logAlarmCleared = vi.fn()
+    const el = (intervalMin: number) => (
+      <AtemschutzAlarmHost trupps={[trupp()]} muted active logAlarm={logAlarm} logAlarmCleared={logAlarmCleared}
+        intervalMin={intervalMin} graceSec={60} onState={() => {}} />
+    )
+    const { rerender } = render(el(5))
+    act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+    rerender(el(10))
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), trupp(), false, true]])
+  })
+
   it('closes nothing it never opened — a Trupp that simply comes out writes no alarm row', () => {
     const logAlarm = vi.fn()
     const logAlarmCleared = vi.fn()
@@ -496,6 +513,15 @@ describe('AtemschutzAlarmHost · the contact deadline under a Notfall writes its
     expect(logAlarmCleared.mock.calls).toEqual([['t1', '', low, true]])
   })
 
+  it('a longer interval that ends it is named as the setting, not as a report', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, logAlarmCleared, show, wait } = setup(trupp({ notfallAt }))
+    wait(PAST)
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+    show(trupp({ notfallAt }), { intervalMin: 10 })
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), trupp({ notfallAt }), true, true]])
+  })
+
   it('an Alarmdruck still hides «Überfällig» (owner, 05.12.2026)', () => {
     const { logAlarm, wait } = setup(trupp({ notfallAt: iso(T0 + 60_000), lastPressureBar: 90 }))
     wait(PAST)
@@ -527,4 +553,181 @@ describe('AtemschutzAlarmHost · the contact deadline under a Notfall writes its
     show(trupp({ lastContactTime: iso(T0 - 10 * 60_000), notfallAt }))
     expect(logAlarm).not.toHaveBeenCalled()
   })
+})
+
+// ⚠️ After a reload or a remount the engine had forgotten which lines it opened, and their end was
+// never written (#960 review S4/S6). The record knows them: an opening row without its end row.
+describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf', () => {
+  const iso = (ms: number) => new Date(ms).toISOString()
+  const row = (id: string): TimelineEvent => ({ id, t: '', at: iso(T0), icon: 'warn', text: '', kind: 'team', subjectId: 't1' })
+  type Show = { log?: 'write' | 'held'; intervalMin?: number }
+  const setup = (first: Trupp, journal: TimelineEvent[], opts: Show = {}) => {
+    const logAlarm = vi.fn()
+    const logAlarmCleared = vi.fn()
+    const el = (t: Trupp, rows: TimelineEvent[], { log = 'write', intervalMin = 5 }: Show) => (
+      <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={log === 'write' ? logAlarm : undefined}
+        logAlarmCleared={log === 'write' ? logAlarmCleared : undefined} logHeld={log === 'held'} journal={rows}
+        intervalMin={intervalMin} graceSec={60} onState={() => {}} />
+    )
+    const r = render(el(first, journal, opts))
+    act(() => { vi.advanceTimersByTime(1000) })
+    const show = (t: Trupp, rows = journal, o: Show = {}) => { r.rerender(el(t, rows, o)); act(() => { vi.advanceTimersByTime(1000) }) }
+    return { logAlarm, logAlarmCleared, show }
+  }
+  // the Trupp ran overdue on contact T0 before the reload
+  const overdue = (over: Partial<Trupp> = {}) => trupp({ lastContactTime: iso(T0 - 10 * 60_000), ...over })
+  const turnus = iso(T0 - 10 * 60_000)
+
+  it('ends the line the record holds open for the turnus the clock still runs from', () => {
+    const { logAlarm, logAlarmCleared, show } = setup(overdue(), [row(`azal-t1-${turnus}`)])
+    expect(logAlarm).not.toHaveBeenCalled()
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    const reached = trupp({ lastContactTime: iso(Date.now()) })
+    show(reached)
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', turnus, reached]])
+    // …once: the end row is still on its way into the Verlauf
+    show(reached)
+    expect(logAlarmCleared).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends a line of an EARLIER turnus at once — a later report reset the clock while nobody watched', () => {
+    const reached = trupp()
+    const { logAlarmCleared } = setup(reached, [row(`azal-t1-${turnus}`), row(`azal-t1-${turnus}-nf`)])
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', turnus, reached], ['t1', turnus, reached, true]])
+  })
+
+  it('the Notfall line too, by its own rules', () => {
+    const notfallAt = iso(T0 - 5 * 60_000)
+    const { logAlarmCleared, show } = setup(overdue({ notfallAt }), [row(`azal-t1-${turnus}-nf`)])
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    show(overdue({ notfallAt, status: 'raus', exitTime: iso(Date.now()) }))
+    expect(logAlarmCleared.mock.calls.map((c) => [c[1], c[3]])).toEqual([[turnus, true]])
+  })
+
+  it('leaves alone a line that has its end, one of a turnus this device has not heard of yet, and waits out a replay', () => {
+    const later = iso(T0 + 60_000)
+    const { logAlarmCleared, show } = setup(trupp(), [row(`azal-t1-${turnus}`), row(`azcl-t1-${turnus}`), row(`azal-t1-${later}`)])
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+    const held = setup(trupp(), [row(`azal-t1-${turnus}`)], { log: 'held' })
+    expect(held.logAlarmCleared).not.toHaveBeenCalled()
+    held.show(trupp())
+    expect(held.logAlarmCleared.mock.calls).toEqual([['t1', turnus, trupp()]])
+    show(trupp())
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+  })
+
+  // Sol r1 S1: another device's clock ran a second ahead and its row arrived before this device's
+  // own tick reached the deadline — taken over then, it would end at once as «Einstellung geändert».
+  // Wiring Sol r1 S1: the same for a row written under a SHORTER interval this device has not heard
+  // of yet — its own longer one would end a running alarm.
+  it('takes over a line of the current turnus only once the deadline passed here too', () => {
+    const at = (ms: number) => ({ ...row(`azal-t1-${iso(T0)}`), at: iso(ms) })
+    const early = setup(trupp(), [at(T0 + 6 * 60_000)])
+    early.show(trupp(), [at(T0 + 6 * 60_000)], { log: 'write' })
+    expect(early.logAlarmCleared).not.toHaveBeenCalled()
+    act(() => { vi.advanceTimersByTime(6 * 60_000) }) // the deadline passes here: the alarm runs on
+    expect(early.logAlarmCleared).not.toHaveBeenCalled()
+    const reached = trupp({ lastContactTime: iso(Date.now()) })
+    early.show(reached, [at(T0 + 6 * 60_000)])
+    expect(early.logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), reached]])
+    // …and a row written minutes before the deadline as it stands HERE (device A went to 5 min,
+    // this device still counts 10): the alarm still runs, nothing ends it
+    cleanup()
+    vi.setSystemTime(T0 + 7 * 60_000)
+    const stale = setup(trupp(), [at(T0 + 6 * 60_000)], { intervalMin: 10 })
+    stale.show(trupp(), [at(T0 + 6 * 60_000)], { intervalMin: 10 })
+    expect(stale.logAlarmCleared).not.toHaveBeenCalled()
+    stale.show(trupp(), [at(T0 + 6 * 60_000)]) // the 5 min arrive: the same alarm, still running
+    expect(stale.logAlarmCleared).not.toHaveBeenCalled()
+  })
+
+  // Sol r1 S5: a Funkkontakt ended it, a Druckmeldung came after, then the reload
+  it('credits a line of an earlier turnus to the first report after it, not the latest one', () => {
+    const contact = { t: iso(T0 - 2 * 60_000), bar: 250, kind: 'contact' as const }
+    const pressure = { t: iso(T0), bar: 200, kind: 'pressure' as const }
+    const { logAlarmCleared } = setup(trupp({ readings: [contact, pressure] }), [row(`azal-t1-${turnus}`)])
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', turnus, trupp({ readings: [contact] })]])
+  })
+
+  // Sol r1 S7: the end row of a line taken over here arrives from another device
+  it('lets a taken-over line go once another device wrote its end', () => {
+    const open = row(`azal-t1-${turnus}`)
+    const { logAlarmCleared, show } = setup(overdue(), [open])
+    show(overdue(), [open, row(`azcl-t1-${turnus}`)])
+    show(trupp({ lastContactTime: iso(Date.now()) }), [open, row(`azcl-t1-${turnus}`)])
+    expect(logAlarmCleared).not.toHaveBeenCalled()
+  })
+
+  // Sol r2 S5: the reopen restarted the clock of that very turnus, a Funkkontakt came after, then the
+  // reload — the restart ended it
+  it('credits a line of an earlier turnus to the reopen that replaced it', () => {
+    const r = iso(T0 - 60_000)
+    const t = trupp({ contactRestartedAt: r, contactBeforeRestart: turnus })
+    const { logAlarmCleared } = setup(t, [row(`azal-t1-${turnus}`)])
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', turnus, { ...t, lastContactTime: r }]])
+  })
+
+  // Sol r2 S2: a line taken over from another device never stops the Notfall line this device saw
+  // cross (and owes after its replay)
+  it('a taken-over plain line does not stop the Notfall line this device owes', () => {
+    const notfallAt = iso(T0 + 60_000)
+    const { logAlarm, show } = setup(trupp({ notfallAt }), [], { log: 'held' })
+    act(() => { vi.advanceTimersByTime(6 * 60_000) }) // the deadline passes under the Notfall, held
+    show(trupp({ notfallAt }), [row(`azal-t1-${iso(T0)}`)], { log: 'held' }) // another device's plain row
+    show(trupp({ notfallAt }), [row(`azal-t1-${iso(T0)}`)])
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0), true]])
+  })
+
+  // Sol r3 S2: another device's opening row arrives on the tick this device crosses itself — the
+  // line is this session's own then, and it still stops a Notfall line of the same turnus
+  it('a line this device opens on the tick it takes it over is its own', () => {
+    const open = { ...row(`azal-t1-${iso(T0)}`), at: iso(T0 + 6 * 60_000) }
+    const { logAlarm, show } = setup(trupp(), [])
+    act(() => { vi.advanceTimersByTime(6 * 60_000 - 2000) }) // a second before the deadline
+    show(trupp(), [open]) // the row arrives, and the next tick reaches the deadline here too
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0)]])
+    const notfallAt = iso(Date.now())
+    show(trupp({ notfallAt }), [open], { intervalMin: 10 }) // a longer interval under the Notfall…
+    act(() => { vi.advanceTimersByTime(5 * 60_000) }) // …and its later deadline passes, same turnus
+    expect(logAlarm.mock.calls).toEqual([['t1', 'ueberfaellig', iso(T0)]])
+  })
+})
+
+// Sol r1 S6: a longer interval ended the alarm during a replay, and a Funkkontakt came before the
+// writer was back — the deferred end still names the setting
+it('an alarm a setting ended during a replay keeps that cause until its end is written', () => {
+  const logAlarmCleared = vi.fn()
+  const el = (t: Trupp, intervalMin: number, writer: boolean) => (
+    <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={() => {}} logAlarmCleared={writer ? logAlarmCleared : undefined}
+      logHeld={!writer} intervalMin={intervalMin} graceSec={60} onState={() => {}} />
+  )
+  const { rerender } = render(el(trupp(), 5, true))
+  act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
+  rerender(el(trupp(), 10, false))
+  act(() => { vi.advanceTimersByTime(1000) })
+  const reached = trupp({ lastContactTime: new Date(Date.now()).toISOString() })
+  rerender(el(reached, 10, true))
+  act(() => { vi.advanceTimersByTime(1000) })
+  expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), reached, false, true]])
+})
+
+// Sol r2 S6: a Notfall raised during the replay lifts the tier, not the contact deadline
+it('a setting end held by a replay survives a Notfall raised meanwhile', () => {
+  const logAlarmCleared = vi.fn()
+  const el = (t: Trupp, intervalMin: number, writer: boolean) => (
+    <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={() => {}} logAlarmCleared={writer ? logAlarmCleared : undefined}
+      logHeld={!writer} intervalMin={intervalMin} graceSec={60} onState={() => {}} />
+  )
+  const { rerender } = render(el(trupp(), 5, true))
+  act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
+  rerender(el(trupp(), 10, false))
+  act(() => { vi.advanceTimersByTime(1000) })
+  const notfallAt = new Date(Date.now()).toISOString()
+  rerender(el(trupp({ notfallAt }), 10, false))
+  act(() => { vi.advanceTimersByTime(1000) })
+  const reached = trupp({ lastContactTime: new Date(Date.now()).toISOString() })
+  rerender(el(reached, 10, true))
+  act(() => { vi.advanceTimersByTime(1000) })
+  expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), reached, false, true]])
 })

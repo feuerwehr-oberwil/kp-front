@@ -14,6 +14,7 @@ import { noteOwnContact, recentOwnContact } from '../contactEcho'
 import { onAtemschutzLink } from '../linkMode'
 import { refuse } from '../meldungenRefusal'
 import { auftragText, withDetails, type TruppActionCore, type TruppActionDeps } from './core'
+import { alarmRowId } from '../atemschutzAlarmRows'
 
 // The Trupp CLOCK family — the safety-critical rules: Funkkontakt, Druckmeldung, the lifecycle
 // transitions that start, reset or stop the contact clock (setTruppStatus), the Notfall, and the
@@ -467,7 +468,7 @@ export function truppClockActions(deps: ClockDeps) {
    */
   const logTruppAlarm = (id: string, status: Trupp['status'], turnus = '', notfall = false) => {
     const tr = trupps.find((t) => t.id === id)
-    const rowId = `azal-${id}-${turnus}${notfall ? '-nf' : ''}`
+    const rowId = alarmRowId('open', id, turnus, notfall)
     const az = appConfig.copy.atemschutz
     log('warn', fillTemplate(notfall ? az.notfall.logAlarm : az.logAlarm, { name: tr ? truppLogName(tr) : '', status: az.status[status] ?? status }), 'team',
       undefined, undefined, { rowId, subjectId: id })
@@ -477,8 +478,10 @@ export function truppClockActions(deps: ClockDeps) {
    *  readings the printed Druckprotokoll shows — so the row can never claim a Funkkontakt where
    *  the record holds a Druckmeldung. Idempotent the same way, on the same turnus. `notfall` ends
    *  the Notfall line (see logTruppAlarm) and reads past the Notfall's own readings: «Raus» under a
-   *  Notfall writes `exit` and then `notfallEnde`, and the end is the Austritt. */
-  const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp, notfall = false) => {
+   *  Notfall writes `exit` and then `notfallEnde`, and the end is the Austritt.
+   *  `setting`: no report ended it — a setting moved the deadline past the clock (the engine knows
+   *  that, useAtemschutzAlarm · endedBySetting), and the row says so instead of naming a reading. */
+  const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp, notfall = false, setting = false) => {
     // ⚠️ THE TRUPP THE ALARM ENGINE SAW, not this hook's state (F1, 26.09.2026). The engine runs on
     // the Tafel with the reopen's clock restart already laid over it (IncidentWorkspace
     // `alarmTrupps`, derived from the reopen ROW), while the restart is written into `trupps` by
@@ -512,8 +515,9 @@ export function truppClockActions(deps: ClockDeps) {
     // …a reading AT the Alarmdruck is a Druckmeldung too (the Notfall line's clock runs past it)
     const cause = first ?? last
     const by = notfall && cause === 'alarm' ? 'pressure' : cause
-    const reason = restarted ? az.alarmClearedByReopen : (by && az.alarmClearedBy[by]) || az.alarmClearedOther
-    const rowId = `azcl-${id}-${turnus}${notfall ? '-nf' : ''}`
+    const reason = restarted ? az.alarmClearedByReopen
+      : setting ? az.alarmClearedBySetting : (by && az.alarmClearedBy[by]) || az.alarmClearedOther
+    const rowId = alarmRowId('end', id, turnus, notfall)
     log('radio', fillTemplate(notfall ? az.notfall.logAlarmCleared : az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',
       undefined, undefined, { rowId, subjectId: id })
     emit('atemschutz.alarm.cleared', { id }, { observed: rowId })

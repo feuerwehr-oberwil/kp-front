@@ -2530,9 +2530,11 @@ function IncidentWorkspaceView({
   // session that writes the Trupps records the crossing in the Verlauf (RBAC audit V1, 22.10.2026).
   // The FU or the Atemschutz-Link writes that row, once per turnus, for everybody.
   // …and a replay holds this device's writers back only for now: what the alarm would write is
-  // owed until it ends (useAtemschutzAlarm · logHeld) — never for a device that cannot write anyway
-  const alarmLog = canEditTrupps ? { logAlarm: logTruppAlarm, logAlarmCleared: logTruppAlarmCleared }
-    : replayActive && canEndAzAlarm ? { logHeld: true } : {}
+  // owed until it ends (useAtemschutzAlarm · logHeld) — never for a device that cannot write anyway.
+  // `journal`: the alarm lines the Verlauf holds open, which a writing session ends after a reload
+  // (useAtemschutzAlarm · recoverLines)
+  const alarmLog = canEditTrupps ? { logAlarm: logTruppAlarm, logAlarmCleared: logTruppAlarmCleared, journal: journal.rows }
+    : replayActive && canEndAzAlarm ? { logHeld: true, journal: journal.rows } : {}
   /** a due Wiedervorlage rings (tone + OS notification) only for the sessions that can tick it
    *  off – editor and el (owner, 22.10.2026); viewers and every link see the due row silently */
   const remindersAlert = isEditor || isEl

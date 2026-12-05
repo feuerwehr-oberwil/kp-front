@@ -486,8 +486,9 @@ reworded.
   first report after its turnus. An Alarmdruck
   still hides it; a deadline already open as an alarm before the Notfall writes no second line; a
   replay owes it like the other lines; a session without a writer neither opens nor ends it. A
-  device that learns of the Notfall only after the deadline writes the plain line instead (the
-  record may then carry both). A NEW Notfall re-arms a bell
+  device that learns of the Notfall only after the deadline writes the plain line instead: the
+  record then carries both, and the Verlauf and the Rapport show them as ONE line, the Notfall one
+  (its end too – `atemschutzAlarmRows · alarmTwinRows`, read in `verlauf · repeatRuns`). A NEW Notfall re-arms a bell
   muted earlier in the Einsatz (`useAtemschutzMute · arm`) — and so does an ended one that ↶
   brings back with its original trigger (`lib/notfall · freshNotfallKeys`); on the server the end
   releases that Notfall's crossing key (and a raise its end key), so the re-raise is pushed at
@@ -579,6 +580,39 @@ replay of a CLOSED Einsatz stays silent, like every closed view. Pinned by
 On a phone the row's instruction wraps to a second line instead of «…» (`subLines`). On a phone
 held sideways the strip's cap is one short row, so the row goes compact: glyph, title and
 «Zum Trupp» on one line, no instruction (08-toasts · the compact alarm row).
+
+## The alarm lines in the record (full sweep 05.12.2026)
+
+Every alarm line is a pair of rows under derived ids, «Atemschutz-Alarm: Trupp … – Überfällig» and
+«… beendet – <reason>» (`atemschutzAlarmRows`; the Notfall line the same with `-nf`). The end names
+what ended it, read off the Trupp's own readings (`truppActions/clock · logTruppAlarmCleared`). A
+SETTING that ends it – a longer Funkkontakt-Intervall or Nachfrist, while the Trupp is still inside
+and its clock still runs from the alarm's own contact – is named as such, «Einstellung geändert»
+(`useAtemschutzAlarm · endedBySetting`), never as a Funkkontakt nobody made.
+
+The engine's memory of the lines it opened is session state, so after a reload or a remount it
+recovers them from the Verlauf (`useAtemschutzAlarm · recoverLines`, `atemschutzAlarmRows ·
+openAlarmLines`): an opening row without its end row. A line of the turnus the clock still runs
+from is the session's alarm again and ends by the same rules – taken over only once the deadline
+has passed on this device too or the crew is out, so neither a device whose clock ran a second
+ahead nor one that heard a shorter interval first makes another end a running alarm as
+«Einstellung geändert» (a longer interval set while a device was away is not told from those: the
+line runs on and ends by its next cause); a line of an EARLIER turnus is over (a later report reset
+the clock) and ends at once, named by the first report after its turnus (or the reopen that
+replaced it); a line of a turnus the
+device has not heard of yet waits; a line another device ended meanwhile is let go. A line taken
+over never stops a row this device would write itself, and once it writes the opening row itself
+the line is its own. Only a session that writes the end does this, a replay after it ends. The
+workspace hands the engine the Verlauf as this device holds it (`IncidentWorkspace · alarmLog`,
+pinned by `IncidentWorkspace.harness.alarmLines.test.tsx`). The ids are derived, so every device that ends a line writes the same row. A Trupp taken off
+the board («Entfernen») leaves the engine's input and its line stays open: the «Trupp … entfernt»
+row beside it is its end on the record, and ↶ or «Entfernte Trupps» brings the Trupp back with
+its alarm still running, to end by its cause. The engine writes nothing off a Trupp merely being
+absent from the list.
+
+One deadline is one line for a reader: where two devices wrote the plain and the Notfall line of
+the same turnus, the Verlauf and the Rapport show the Notfall one (`atemschutzAlarmRows ·
+alarmTwinRows`, read in `verlauf · repeatRuns`).
 
 ## Another Einsatz's alarm (FLOW.1, 13.11.2026)
 
