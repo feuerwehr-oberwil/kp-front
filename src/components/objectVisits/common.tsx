@@ -1,6 +1,6 @@
 // Small shared pieces of the Objektbesuche surface: the head, a section eyebrow, dates, photos.
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Icon } from '../../lib/icons'
 import { IconButton } from '../Button'
 import { appConfig } from '../../config/appConfig'
@@ -47,12 +47,19 @@ export function Section({ title, count, aside, children }: { title: string; coun
   )
 }
 
+/** A photo tile: the picture (ovFormat · usePhotoUrl), else a photo icon. `pending` = not yet on
+ *  the server – the upload badge; once it is, a picture the device has no thumbnail of shows the
+ *  server's. */
 export function Thumb({ visitId, attId, alt, pending }: { visitId: string; attId: string; alt: string; pending?: boolean }) {
-  const { url } = usePhotoUrl(visitId, attId)
+  const { url } = usePhotoUrl(visitId, attId, { uploaded: !pending })
+  // a server thumbnail that cannot load (offline, refused) leaves the placeholder, not a broken img
+  const [failed, setFailed] = useState<string | null>(null)
   const C = appConfig.copy.objectVisits
   return (
     <span className={s.thumb}>
-      {url && <img src={url} alt={alt} loading="lazy" />}
+      {url && failed !== url
+        ? <img src={url} alt={alt} loading="lazy" onError={() => setFailed(url)} />
+        : <Icon id="photo" className={s.thumbEmpty} />}
       {pending && (
         <span className={s.thumbBadge} title={C.photoPending} aria-label={C.photoPending}><Icon id="upload" /></span>
       )}
