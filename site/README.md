@@ -63,11 +63,11 @@ Decided deliberately, not accidental:
   setting sends them to `/fr/` is worse than a switcher they can see.
 - **The screenshots stay German, on every language version.** They come from a real
   instance; staged images would be a claim. The other language pages say so in one line.
-- **The app's languages are stated in exactly three places, apart from the website's:** the FAQ
-  «In welchen Sprachen ist KP Front verfügbar?», `product.inLanguage`
-  (`config.json`, → `SoftwareApplication.inLanguage`) and `llms.txt` («Product facts»), which
-  `build.mjs` does not touch. Whoever ships another app language updates all three, the FAQ in
-  all five texts. The website's languages go on `WebSite`/`WebPage`.
+- **The app's languages are stated in exactly four places, apart from the website's:** the FAQ
+  «In welchen Sprachen ist KP Front verfügbar?», the «Betrieb» chapter (`betrieb.p`),
+  `product.inLanguage` (`config.json`, → `SoftwareApplication.inLanguage`) and `llms.txt`
+  («Product facts»), which `build.mjs` does not touch. Whoever ships another app language updates
+  all four, the FAQ and `betrieb.p` in all five texts. The website's languages go on `WebSite`/`WebPage`.
 - **A translation that no fire-service person of that language has read says so at the top
   of the page** (`notice` in `fr.json`, `it.json` and `rm.json`). That line disappears once someone has
   proofread it – it is not decoration.
@@ -88,6 +88,10 @@ The builder embeds `theme.js` in the page head, including the single-file hand-o
 change to the shared runtime, run `node site/build.mjs` in **both** repositories and commit any
 pages it changes – `node site/build.mjs --check` in CI flags stale ones.
 KP Front lists it as a Knip entry because the builder reads it as text rather than importing it.
+
+The «Lernen» clip strip is KP Front's own: its styles are a `<style>` block in
+`index.template.html`, not in `landing.css`, which stays identical with KP Rück. Move them into
+`landing.css` (in both repositories) once KP Rück gets a strip too.
 
 The lightbox works in both pages too: a picture inside a `.shot-zoom` button opens enlarged,
 and the styles are in `landing.css`. Its script is the section from `// Lightbox` to the end of

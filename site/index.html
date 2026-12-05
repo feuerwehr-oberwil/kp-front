@@ -114,7 +114,7 @@
         "Einsatzjournal (Verlauf), das nur ergänzt und nie umgeschrieben wird",
         "Schichtplanung für lange Einsätze mit Übersicht über die Deckung",
         "Einsatzrapport als PDF, aus den Einsatzdaten vorausgefüllt",
-        "Zeitreise: den Einsatz für die Nachbesprechung nochmals abspielen"
+        "Wiedergabe: den Einsatz für die Nachbesprechung nochmals abspielen"
       ],
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web browser",
@@ -236,7 +236,7 @@
         "height": 937
       },
       "inLanguage": "de-CH",
-      "dateModified": "2026-12-04",
+      "dateModified": "2026-12-05",
       "isPartOf": {
         "@id": "https://kp-front.ch/#website"
       },
@@ -320,7 +320,7 @@
           "name": "Funktioniert KP Front ohne Internetverbindung?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Ja. KP Front ist grundsätzlich offline nutzbar. Karten und weitere benötigte Daten werden lokal gespeichert. Die Karten und Pläne rund um den Einsatz lädt die App selbst, kurz nachdem er geöffnet wurde – und die Bereitschaftsprüfung zeigt vor dem Einsatz, ob die benötigten Daten auf dem Gerät sind. Wetter- und andere zeitabhängige externe Daten entsprechen offline dem Stand der letzten Aktualisierung. Mehrere Geräte können über eine bestehende Netzwerkverbindung synchronisiert werden, bei Bedarf auch innerhalb eines eigenen lokalen Netzes ohne Internetzugang. Nach einem Unterbruch wird abgeglichen, sobald wieder eine Verbindung besteht; was in der Zwischenzeit erfasst wurde, bleibt erhalten."
+            "text": "Ja. KP Front ist grundsätzlich offline nutzbar. Karten und weitere benötigte Daten werden lokal gespeichert. Die Karten und Pläne rund um den Einsatz lädt die App selbst, kurz nachdem er geöffnet wurde – und Einstellungen › Dieses Gerät, die Bereitschaftsprüfung, zeigt vor dem Einsatz, ob die benötigten Daten auf dem Gerät sind. Wetter- und andere zeitabhängige externe Daten entsprechen offline dem Stand der letzten Aktualisierung. Mehrere Geräte können über eine bestehende Netzwerkverbindung synchronisiert werden, bei Bedarf auch innerhalb eines eigenen lokalen Netzes ohne Internetzugang. Nach einem Unterbruch wird abgeglichen, sobald wieder eine Verbindung besteht; was in der Zwischenzeit erfasst wurde, bleibt erhalten."
           }
         },
         {
@@ -363,6 +363,23 @@
 <link rel="preload" href="fonts/sora.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/spline-sans-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="landing.css">
+<style>
+  .clip-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 28px; }
+  .clip { display: block; color: var(--ink); text-decoration: none; }
+  .clip-still { position: relative; display: block; overflow: hidden; border-radius: var(--r-surface);
+    outline: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent); outline-offset: -.75px; }
+  .clip-still img { display: block; width: 100%; height: auto; }
+  .clip-play { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+    border-radius: 50%; background: rgba(20, 23, 27, .78); display: flex; align-items: center; justify-content: center; }
+  .clip-play .ico { width: 22px; height: 22px; fill: #fff; margin-left: 3px; }
+  .clip-dur { position: absolute; right: 8px; bottom: 8px; padding: 5px 7px; border-radius: 5px;
+    background: rgba(20, 23, 27, .8); color: #fff; font: 600 12px/1 var(--mono); }
+  .clip-n { display: block; margin-top: 12px; font: 600 12.5px/1 var(--mono); color: var(--red-text); }
+  .clip h3 { margin-top: 6px; font-size: 1.02rem; font-weight: 700; }
+  .clip:hover h3 { text-decoration: underline; }
+  @media (max-width: 860px) { .clip-row { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { .clip-row { grid-template-columns: 1fr; } }
+</style>
 
 <a class="skip" href="#main">Zum Inhalt springen</a>
 
@@ -489,6 +506,7 @@
           <li>Taktische Zeichen nach FKS – mit Geschoss, Entwicklung und Notizen</li>
           <li>Wassertransport: Druckverlauf und Pumpen entlang der Leitung</li>
           <li>Gebäude-Info und Sofortmassnahmen zum Objekt</li>
+          <li>Gefahrentafel mit UN-Nummer setzen – hat der Stoff einen ERG-Schutzabstand, steht er als Radius auf der Karte, als Planungshilfe, Tag oder Nacht nach dem Sonnenstand am Ort</li>
         </ul>
       </div>
       <div class="chap-img">
@@ -521,6 +539,7 @@
           <li>Kontaktuhr und geschätzter Druck pro Trupp</li>
           <li>Atemschutznotfall sofort zuoberst, auf allen Geräten</li>
           <li>Trupps mit oder ohne Atemschutz, mit Auftrag</li>
+          <li>Atemschutz-Link: wer überwacht, scannt einen QR-Code und führt die Atemschutzüberwachung auf dem eigenen Handy – ohne Konto</li>
         </ul>
       </div>
       <div class="chap-img">
@@ -539,11 +558,11 @@
       <div class="chap-txt">
         <p class="chap-was">Objektplan im Ordner</p>
         <h2>Ein Plan zum Draufzeichnen.</h2>
-        <p>Einsatzplan öffnen, drauf zeichnen, Trupps platzieren, massstabsgetreu messen – mit denselben Werkzeugen wie auf der Karte. Im Geschossstapel seht ihr, welcher Trupp auf welchem Stock arbeitet.</p>
+        <p>Einsatzplan öffnen, drauf zeichnen, Trupps platzieren, massstabsgetreu messen – mit denselben Werkzeugen wie auf der Karte. Im Geschoss-Stapel – ein Plan pro Geschoss – seht ihr, welcher Trupp auf welchem Stock arbeitet.</p>
         <ul class="checks">
           <li>Objekt- und Einsatzpläne der eigenen Feuerwehr</li>
           <li>Georeferenziert: was auf der Karte steht, steht auch auf dem Plan</li>
-          <li>Geschossstapel mit Trupps pro Stock</li>
+          <li>Geschoss-Stapel mit Trupps pro Stock</li>
         </ul>
       </div>
       <div class="chap-img">
@@ -594,11 +613,12 @@
       <div class="chap-txt">
         <p class="chap-was">Rapport am Tag danach</p>
         <h2>Der Rapport beim Einrücken.</h2>
-        <p>Lage, Mannschaft, Material und Verlauf fliessen direkt in den Rapport: kontrollieren, ergänzen, als PDF drucken. Für die Nachbesprechung spielt die Zeitreise die ganze Nacht nochmals ab.</p>
+        <p>Lage, Mannschaft, Material und Verlauf fliessen direkt in den Rapport: kontrollieren, ergänzen, als PDF drucken. Für die Nachbesprechung spielt die Wiedergabe – die Zeitreise durch den Einsatz – die ganze Nacht nochmals ab.</p>
         <ul class="checks">
           <li>Einsatzrapport als fixfertiges PDF</li>
-          <li>Abschlussprüfung zeigt, was noch fehlt</li>
-          <li>Zeitreise: den Einsatz Minute für Minute nachspielen</li>
+          <li>Kontrolle – die Prüfung vor dem Abschluss: zeigt, was noch offen ist</li>
+          <li>Wiedergabe: den Einsatz Minute für Minute nachspielen</li>
+          <li>Statistik-Schnittstelle: ohne Übungen und ohne Alarme, die nie jemand von der Führungsunterstützung geöffnet hat – für die Jahresstatistik und den Abgleich mit WinFAP</li>
         </ul>
       </div>
       <div class="chap-img">
@@ -624,11 +644,37 @@
     </section>
   </div>
 
+  <section class="wrap" id="lernen">
+    <div class="sec-head">
+      <p class="eyebrow">Lernen</p>
+      <h2>Die App in Clips.</h2>
+      <p>65 kurze Clips, zusammen 108 Minuten: jeder Handgriff einmal vorgezeigt – für die Übung, oder um nach sechs Monaten nachzuschauen.</p>
+    </div>
+    <div class="clip-row">
+      <a class="clip" href="https://lernen.kp-front.ch/?app=front&amp;clip=startseite-intro" target="_blank" rel="noopener">
+        <span class="clip-still"><img src="shots/clips/startseite-intro.webp" alt="" width="800" height="556" loading="lazy" decoding="async"><span class="clip-play"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></span><span class="clip-dur">1:43</span></span>
+        <span class="clip-n">Clip 1.1</span>
+        <h3>Bevor es losgeht</h3>
+      </a>
+      <a class="clip" href="https://lernen.kp-front.ch/?app=front&amp;clip=startseite-ueberblick" target="_blank" rel="noopener">
+        <span class="clip-still"><img src="shots/clips/startseite-ueberblick.webp" alt="" width="800" height="556" loading="lazy" decoding="async"><span class="clip-play"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></span><span class="clip-dur">2:46</span></span>
+        <span class="clip-n">Clip 1.2</span>
+        <h3>Der Überblick</h3>
+      </a>
+      <a class="clip" href="https://lernen.kp-front.ch/?app=front&amp;clip=startseite-gefahrgut" target="_blank" rel="noopener">
+        <span class="clip-still"><img src="shots/clips/startseite-gefahrgut.webp" alt="" width="800" height="556" loading="lazy" decoding="async"><span class="clip-play"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-play"/></svg></span><span class="clip-dur">1:40</span></span>
+        <span class="clip-n">Clip 1.11</span>
+        <h3>Gefahrgut</h3>
+      </a>
+    </div>
+    <p class="own-link"><a href="https://lernen.kp-front.ch/?app=front" target="_blank" rel="noopener">Alle Clips auf lernen.kp-front.ch →</a></p>
+  </section>
+
   <section class="wrap" id="betrieb">
     <div class="sec-head">
       <p class="eyebrow">Betrieb</p>
       <h2>Eure Daten bleiben bei euch.</h2>
-      <p>KP Front ist Open Source. Jede Feuerwehr betreibt ihre eigene Installation – es gibt keinen zentralen Server, und nichts geht automatisch an uns.</p>
+      <p>KP Front ist Open Source. Jede Feuerwehr betreibt ihre eigene Installation – es gibt keinen zentralen Server, und nichts geht automatisch an uns. Die App spricht Deutsch, Französisch, Italienisch und Englisch.</p>
     </div>
     <div class="own">
       <div class="own-card">
@@ -672,7 +718,7 @@
             <li>Ebenen: Hydranten, Leitungskataster, kantonale Kartendienste</li>
             <li><strong>Gefahrgut-Nachschlagewerk</strong>: UN-Nummern, Stoffinformationen sowie Hinweise zu Absperr- und Schutzdistanzen, direkt im Einsatz verfügbar</li>
             <li>Wetter- und Windinformationen als Unterstützung für die Lagebeurteilung, dazu das Niederschlagsradar von MeteoSchweiz als Ebene</li>
-            <li>Objektpläne als Whiteboard und Geschossstapel</li>
+            <li>Objektpläne als Whiteboard und Geschoss-Stapel</li>
             <li><strong>Karte &amp; Objekte</strong>: ohne Einsatz die Karte der eigenen Feuerwehr – Objekte, Gefahren, Hydranten und Objektpläne nachschlagen</li>
             <li><strong>Tafel mit FKS-Seiten</strong>: freie Skizze, Erste Führung und Handbuch-Blätter – im Rapport gedruckt wie das Original</li>
             <li><strong>Gebäude-Info</strong>: Angaben aus dem Gebäuderegister – Gas, Heizöl, PV – und die Sofortmassnahmen zum Objekt</li>
@@ -685,8 +731,8 @@
           <summary><span>Mannschaft &amp; Mittel<span class="peek">Atemschutzüberwachung · Anwesenheit · Zeitplan · Standort teilen · Material</span></span></summary>
           <ul class="flist">
             <li><strong>Atemschutzüberwachung</strong>: Druck, geschätzter Druck, Kontaktuhr, Alarme</li>
-            <li><strong>Atemschutznotfall</strong>: ein Trupp in Not steht auf allen Geräten sofort rot zuoberst – mit Notfalluhr und Sicherungstrupp</li>
-            <li><strong>Trupps mit oder ohne Atemschutz</strong>: Mannschaft, Auftrag und Führungsperson – auf Karte, Plan und im Geschossstapel, mit eigener Truppfarbe, überall dieselbe</li>
+            <li><strong>Atemschutznotfall</strong>: ein Trupp in Not steht auf allen Geräten sofort rot zuoberst – mit Notfalluhr «seit Notfall» und Sicherungstrupp</li>
+            <li><strong>Trupps mit oder ohne Atemschutz</strong>: Mannschaft, Auftrag und Führungsperson – auf Karte, Plan und im Geschoss-Stapel, mit eigener Truppfarbe, überall dieselbe</li>
             <li>Anwesenheit mit Ankunftszeiten und Dienstgraden</li>
             <li>Anrückend: wer auf den Divera-Alarm zugesagt hat, direkt über der Anwesenheit</li>
             <li><strong>Zeitplan</strong>: Verfügbarkeiten und Schichten pro Person planen, Deckung
@@ -702,18 +748,18 @@
           </ul>
         </details>
         <details>
-          <summary><span>Dokumentation<span class="peek">Verlauf · Zeitreise · Rapport als PDF · Stationsdrucker</span></span></summary>
+          <summary><span>Dokumentation<span class="peek">Verlauf · Wiedergabe · Rapport als PDF · Stationsdrucker</span></span></summary>
           <ul class="flist">
             <li><strong>Verlauf</strong>, der nur ergänzt und nie umgeschrieben wird</li>
             <li>Sprachnotizen mit Transkription, Fotos, Erinnerungen</li>
-            <li><strong>Zeitreise</strong>: den Einsatz Minute für Minute nachspielen, Wartezeiten
+            <li><strong>Wiedergabe</strong> – die Zeitreise durch den Einsatz: den Einsatz Minute für Minute nachspielen, Wartezeiten
             übersprungen – für die Nachbesprechung</li>
             <li>Einsatzrapport als fixfertiges PDF mit Personal, Material, Zeiten, Journal, Kroki,
             Fotos und Atemschutzüberwachung</li>
             <li>Rapport und Zeitplan direkt auf dem <strong>Stationsdrucker</strong> im Magazin ausdrucken <span class="opt">optional</span></li>
             <li><strong>Auswertung</strong> für die Nachbesprechung: Kennzahlen und Zeitachse auf einem eigenen Blatt am Schluss des Rapports</li>
             <li>Fotos als Beilagen zum Rapport</li>
-            <li><strong>Abschlussprüfung</strong>: vor dem Abschluss zeigt KP Front, welche Angaben oder Klärungen im Rapport noch fehlen</li>
+            <li><strong>Kontrolle</strong> – die Abschlussprüfung: vor dem Abschluss zeigt KP Front, welche Angaben oder Klärungen im Rapport noch fehlen</li>
             <li>Partnerorganisationen mit Bemerkung im Rapport</li>
             <li>Erfassungsblatt für alle, die etwas beitragen, per QR-Code</li>
             <li>Alarm- und Einsatzzeiten aus dem Ablauf statt aus dem Gedächtnis</li>
@@ -722,7 +768,7 @@
         <details>
           <summary><span>Betrieb<span class="peek">Offline-fähig · mehrere Geräte · Rollen · Alarmierung · Microsoft-Anmeldung</span></span></summary>
           <ul class="flist">
-            <li><strong>Offline-fähig</strong> als installierbare App – die Bereitschaftsprüfung zeigt vor dem Einsatz, ob die benötigten Daten auf dem Gerät sind</li>
+            <li><strong>Offline-fähig</strong> als installierbare App – «Einstellungen › Dieses Gerät», die Bereitschaftsprüfung, zeigt vor dem Einsatz, ob die benötigten Daten auf dem Gerät sind</li>
             <li>Mehrere verbundene Geräte arbeiten auf demselben Stand – nach einem Verbindungsunterbruch werden Änderungen wieder abgeglichen</li>
             <li>Drei Rollen: Führungsunterstützung bearbeitet alles, der Einsatzleiter führt die Dokumentation und liest die Lage mit, Betrachter lesen nur mit</li>
             <li>Tag-/Nachtmodus, Symbolgrösse, grosse Bedienflächen fürs Tablet</li>
@@ -785,8 +831,8 @@
         <details>
           <summary><span>Funktioniert KP Front ohne Internetverbindung?</span></summary>
           <p>Ja. KP Front ist grundsätzlich offline nutzbar. Karten und weitere benötigte Daten werden lokal gespeichert.
-          Die Karten und Pläne rund um den Einsatz lädt die App selbst, kurz nachdem er geöffnet wurde – und die
-          <strong>Bereitschaftsprüfung</strong> zeigt vor dem Einsatz, ob die benötigten Daten auf dem Gerät sind.
+          Die Karten und Pläne rund um den Einsatz lädt die App selbst, kurz nachdem er geöffnet wurde – und
+          <strong>Einstellungen › Dieses Gerät</strong>, die Bereitschaftsprüfung, zeigt vor dem Einsatz, ob die benötigten Daten auf dem Gerät sind.
           Wetter- und andere zeitabhängige externe Daten entsprechen offline dem Stand der letzten Aktualisierung.
           Mehrere Geräte können über eine bestehende Netzwerkverbindung synchronisiert werden, bei Bedarf auch
           innerhalb eines eigenen lokalen Netzes ohne Internetzugang. Nach einem Unterbruch wird abgeglichen, sobald

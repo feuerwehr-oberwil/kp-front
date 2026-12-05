@@ -17,7 +17,7 @@
       "Journal d’intervention qui ne fait que s’allonger et ne se réécrit jamais",
       "Plan de relève pour les longues interventions, avec vue de la couverture",
       "Rapport d’intervention en PDF, prérempli à partir des données de l’intervention",
-      "Rejouer : repasser l’intervention pour le débriefing"
+      "Relecture : repasser l’intervention pour le débriefing"
     ],
     "audience": [
       "Corps de sapeurs-pompiers"
@@ -94,7 +94,8 @@
         "li": [
           "Signes conventionnels selon la CSSP – avec étage, propagation et notes",
           "Transport d’eau : pression le long de la conduite et emplacement des pompes",
-          "Infos sur le bâtiment et mesures immédiates pour l’objet"
+          "Infos sur le bâtiment et mesures immédiates pour l’objet",
+          "Poser une plaque de danger avec son numéro ONU – si la matière a une distance de protection ERG, elle apparaît en rayon sur la carte, comme aide à la planification, jour ou nuit selon le soleil sur place"
         ],
         "alt": "Carte de situation avec le signe feu sélectionné : étage, propagation et notes dans le panneau de détail"
       },
@@ -105,7 +106,8 @@
         "li": [
           "Temps depuis le contact et pression estimée pour chaque équipe",
           "Urgence PR tout en haut, immédiatement, sur tous les appareils",
-          "Équipes avec ou sans appareil respiratoire, avec leur mission"
+          "Équipes avec ou sans appareil respiratoire, avec leur mission",
+          "Lien ARI : qui surveille scanne un code QR et tient la surveillance ARI sur son propre téléphone – sans compte"
         ],
         "alt": "Équipes sur téléphone : pression et temps depuis le dernier contact pour chaque équipe"
       },
@@ -134,11 +136,12 @@
       {
         "was": "Rapport le lendemain",
         "h2": "Le rapport au retour à la caserne.",
-        "p": "Situation, effectif, matériel et journal alimentent directement le rapport : vérifier, compléter, imprimer en PDF. Pour le débriefing, la fonction Rejouer repasse toute la nuit.",
+        "p": "Situation, effectif, matériel et journal alimentent directement le rapport : vérifier, compléter, imprimer en PDF. Pour le débriefing, la relecture – le voyage dans le temps à travers l’intervention – repasse toute la nuit.",
         "li": [
           "Rapport d’intervention en PDF prêt à l’emploi",
-          "Le contrôle final montre ce qui manque encore",
-          "Rejouer : l’intervention minute par minute"
+          "Contrôle – la vérification avant la clôture : montre ce qui reste ouvert",
+          "Relecture : l’intervention minute par minute",
+          "Interface statistique : sans exercices ni alarmes que personne de l’aide à la conduite n’a jamais ouvertes – pour la statistique annuelle et la comparaison avec WinFAP"
         ],
         "alt": "Rapport d’intervention : données déjà reprises, résumé et chef d’intervention à compléter"
       }
@@ -146,7 +149,7 @@
   },
   "betrieb": {
     "eyebrow": "Exploitation",
-    "p": "KP Front est open source. Chaque corps exploite sa propre installation – il n’y a pas de serveur central, et rien ne nous est envoyé automatiquement.",
+    "p": "KP Front est open source. Chaque corps exploite sa propre installation – il n’y a pas de serveur central, et rien ne nous est envoyé automatiquement. L’application parle allemand, français, italien et anglais.",
     "cards": [
       {
         "h3": "Gratuit",
@@ -184,7 +187,7 @@
           "Couches : bornes hydrantes, cadastre des conduites, services cartographiques cantonaux",
           "<strong>Répertoire des matières dangereuses</strong>&nbsp;: numéros ONU, informations sur les substances et indications concernant les distances d’isolation et de protection, disponibles directement pendant l’intervention",
           "Informations météorologiques et données sur le vent pour soutenir l’appréciation de la situation, ainsi que le radar de précipitations de MétéoSuisse comme couche",
-          "Plans d’objet comme tableau blanc et étages superposés",
+          "Plans d’objet comme tableau blanc et pile d’étages",
           "<strong>Carte &amp; objets</strong> : hors intervention, la carte de votre propre corps – consulter objets, dangers, hydrantes et plans d’objet",
           "<strong>Tableau avec pages CSSP</strong>&nbsp;: croquis libre, Première Conduite et feuilles du manuel – imprimés dans le rapport comme l’original",
           "<strong>Info bâtiment</strong>&nbsp;: données du registre des bâtiments – gaz, mazout, photovoltaïque – et mesures immédiates pour l’objet",
@@ -198,8 +201,8 @@
         "peek": "Surveillance PR · présences · plan de relève · partage de position · matériel",
         "items": [
           "<strong>Surveillance PR</strong> : pression, pression estimée, temps depuis le dernier contact, alarmes",
-          "<strong>Urgence PR</strong>&nbsp;: une équipe en détresse apparaît aussitôt en rouge, tout en haut, sur tous les appareils – avec chrono d’urgence et équipe de sécurité",
-          "<strong>Équipes avec ou sans protection respiratoire</strong>&nbsp;: effectif, mission et chef d’équipe – sur la carte, sur le plan et dans les étages, avec leur propre couleur, la même partout",
+          "<strong>Urgence PR</strong>&nbsp;: une équipe en détresse apparaît aussitôt en rouge, tout en haut, sur tous les appareils – avec chrono d’urgence «&nbsp;depuis l’urgence&nbsp;» et équipe de sécurité",
+          "<strong>Équipes avec ou sans protection respiratoire</strong>&nbsp;: effectif, mission et chef d’équipe – sur la carte, sur le plan et dans la pile d’étages, avec leur propre couleur, la même partout",
           "Présences avec heures d’arrivée et grades",
           "En route&nbsp;: qui a confirmé l’alarme Divera, directement au-dessus des présences",
           "<strong>Plan de relève</strong> : planifier les disponibilités et les tours par\n            personne, visualiser la couverture sur toute l’intervention et imprimer les\n            formulaires de conduite",
@@ -213,16 +216,16 @@
       },
       {
         "h3": "Documentation",
-        "peek": "Journal · Rejouer · rapport en PDF · imprimante de la caserne",
+        "peek": "Journal · Relecture · rapport en PDF · imprimante de la caserne",
         "items": [
           "<strong>Un journal</strong> qui ne fait que s’allonger et ne se réécrit jamais",
           "Notes vocales avec transcription, photos, rappels",
-          "<strong>Rejouer</strong> : repasser l’intervention minute par minute, attentes sautées –\n            pour le débriefing",
+          "<strong>Relecture</strong> – le voyage dans le temps à travers l’intervention : repasser l’intervention minute par minute, attentes sautées –\n            pour le débriefing",
           "Rapport d’intervention prêt au format PDF, avec effectif, matériel, horaires, journal,\n            croquis, photos et surveillance PR",
           "Imprimer le rapport et le plan horaire directement sur l’<strong>imprimante de la caserne</strong> <span class=\"opt\">facultatif</span>",
           "<strong>Analyse</strong> pour le débriefing&nbsp;: chiffres clés et ligne du temps sur une feuille à part, à la fin du rapport",
           "Photos en annexe au rapport",
-          "<strong>Contrôle final</strong>&nbsp;: avant la clôture, KP Front indique quelles informations ou clarifications manquent encore dans le rapport",
+          "<strong>Contrôle</strong> – le contrôle final&nbsp;: avant la clôture, KP Front indique quelles informations ou clarifications manquent encore dans le rapport",
           "Organisations partenaires avec leur remarque dans le rapport",
           "Feuille de saisie par code QR, pour tous ceux qui ont quelque chose à apporter",
           "Heures d’alarme et d’intervention tirées du déroulement, pas de la mémoire"
@@ -232,7 +235,7 @@
         "h3": "Exploitation",
         "peek": "Hors ligne · plusieurs appareils · rôles · alarme · connexion Microsoft",
         "items": [
-          "<strong>Fonctionne hors ligne</strong> comme application installable – le contrôle de disponibilité indique avant l’intervention si les données nécessaires sont sur l’appareil",
+          "<strong>Fonctionne hors ligne</strong> comme application installable – «&nbsp;Réglages › Cet appareil&nbsp;», le contrôle de disponibilité, indique avant l’intervention si les données nécessaires sont sur l’appareil",
           "Plusieurs appareils connectés travaillent sur le même état – après une interruption de connexion, les modifications sont à nouveau synchronisées",
           "Trois rôles : l’aide à la conduite modifie tout, le chef d’intervention tient la documentation et suit la situation, les observateurs lisent seulement",
           "Mode jour/nuit, taille des symboles, grandes zones tactiles pour la tablette",
@@ -284,7 +287,7 @@
       },
       {
         "q": "KP Front fonctionne-t-il sans connexion Internet ?",
-        "a": "Oui. KP Front est en principe utilisable hors ligne. Les cartes et les autres données nécessaires sont\n          enregistrées localement. L’application charge d’elle-même les cartes et les plans autour d’une intervention,\n          peu après son ouverture – et le <strong>contrôle de disponibilité</strong> indique avant l’intervention si\n          les données nécessaires sont sur l’appareil. Hors ligne, les données météo et les autres données externes\n          dépendant du temps correspondent à l’état de la dernière mise à jour. Plusieurs appareils peuvent être\n          synchronisés via une connexion réseau existante, au besoin aussi au sein d’un réseau local propre, sans accès\n          à Internet. Après une coupure, les modifications sont synchronisées dès qu’une connexion est de nouveau\n          disponible ; ce qui a été saisi entre-temps est conservé."
+        "a": "Oui. KP Front est en principe utilisable hors ligne. Les cartes et les autres données nécessaires sont\n          enregistrées localement. L’application charge d’elle-même les cartes et les plans autour d’une intervention,\n          peu après son ouverture – et <strong>Réglages › Cet appareil</strong>, le contrôle de disponibilité, indique avant l’intervention si\n          les données nécessaires sont sur l’appareil. Hors ligne, les données météo et les autres données externes\n          dépendant du temps correspondent à l’état de la dernière mise à jour. Plusieurs appareils peuvent être\n          synchronisés via une connexion réseau existante, au besoin aussi au sein d’un réseau local propre, sans accès\n          à Internet. Après une coupure, les modifications sont synchronisées dès qu’une connexion est de nouveau\n          disponible ; ce qui a été saisi entre-temps est conservé."
       },
       {
         "q": "Peut-on l’adapter à nos procédures ?",
@@ -357,5 +360,14 @@
     },
     "security": "Sécurité",
     "privacy": "Protection des données"
+  },
+  "clips": {
+    "eyebrow": "Apprendre",
+    "h2": "L’application en clips.",
+    "p": "65 clips courts, 108 minutes en tout, commentés en allemand : chaque geste montré une fois – pour l’exercice, ou pour revoir après six mois.",
+    "link": "Tous les clips sur lernen.kp-front.ch",
+    "intro": "Avant de commencer",
+    "ueberblick": "Vue d’ensemble",
+    "gefahrgut": "Matières dangereuses"
   }
 }

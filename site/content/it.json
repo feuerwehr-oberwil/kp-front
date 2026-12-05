@@ -17,7 +17,7 @@
       "Diario d’intervento che viene solo integrato e mai riscritto",
       "Piano turni per interventi lunghi, con vista sulla copertura",
       "Rapporto d’intervento in PDF, precompilato con i dati dell’intervento",
-      "Viaggio nel tempo: riprodurre l’intervento per il debriefing"
+      "Riproduzione: riprodurre l’intervento per il debriefing"
     ],
     "audience": [
       "Corpi pompieri"
@@ -94,7 +94,8 @@
         "li": [
           "Segni convenzionali secondo la CSP – con piano, propagazione e note",
           "Trasporto d’acqua: pressione lungo la condotta e posizione delle pompe",
-          "Informazioni sull’edificio e misure immediate per l’oggetto"
+          "Informazioni sull’edificio e misure immediate per l’oggetto",
+          "Posare una targa di pericolo con il suo numero ONU – se la sostanza ha una distanza di protezione ERG, appare come raggio sulla mappa, come aiuto alla pianificazione, giorno o notte secondo il sole sul posto"
         ],
         "alt": "Carta della situazione con il simbolo fuoco selezionato: piano, propagazione e note nel pannello dei dettagli"
       },
@@ -105,7 +106,8 @@
         "li": [
           "Tempo dal contatto e pressione stimata per ogni squadra",
           "Emergenza protezione respiratoria subito in cima, su tutti i dispositivi",
-          "Squadre con o senza protezione respiratoria, con il loro compito"
+          "Squadre con o senza protezione respiratoria, con il loro compito",
+          "Link APR: chi sorveglia scansiona un codice QR e gestisce la sorveglianza APR sul proprio telefono – senza account"
         ],
         "alt": "Squadre sul telefono: pressione e tempo dall’ultimo contatto per ogni squadra"
       },
@@ -134,11 +136,12 @@
       {
         "was": "Rapporto il giorno dopo",
         "h2": "Il rapporto al rientro.",
-        "p": "Situazione, personale, materiale e diario confluiscono direttamente nel rapporto: controllare, completare, stampare come PDF. Per il debriefing il viaggio nel tempo riproduce tutta la notte.",
+        "p": "Situazione, personale, materiale e diario confluiscono direttamente nel rapporto: controllare, completare, stampare come PDF. Per il debriefing la riproduzione – il viaggio nel tempo attraverso l’intervento – ripercorre tutta la notte.",
         "li": [
           "Rapporto d’intervento come PDF pronto",
-          "Il controllo finale mostra cosa manca ancora",
-          "Viaggio nel tempo: l’intervento minuto per minuto"
+          "Controlli – la verifica prima della chiusura: mostrano cosa è ancora aperto",
+          "Riproduzione: l’intervento minuto per minuto",
+          "Interfaccia statistica: senza esercitazioni né allarmi che nessuno dell’aiuto alla condotta ha mai aperto – per la statistica annuale e il confronto con WinFAP"
         ],
         "alt": "Rapporto d’intervento: dati già ripresi, rapporto breve e capo intervento da completare"
       }
@@ -146,7 +149,7 @@
   },
   "betrieb": {
     "eyebrow": "Funzionamento",
-    "p": "KP Front è open source. Ogni corpo gestisce la propria installazione – non c’è un server centrale, e niente ci viene inviato automaticamente.",
+    "p": "KP Front è open source. Ogni corpo gestisce la propria installazione – non c’è un server centrale, e niente ci viene inviato automaticamente. L’app parla tedesco, francese, italiano e inglese.",
     "cards": [
       {
         "h3": "Gratuito",
@@ -184,7 +187,7 @@
           "Livelli: idranti, catasto delle condotte, servizi cartografici cantonali",
           "<strong>Prontuario delle sostanze pericolose</strong>: numeri ONU, informazioni sulle sostanze e indicazioni sulle distanze di isolamento e protezione, disponibili direttamente durante l’intervento",
           "Informazioni meteorologiche e sul vento a supporto della valutazione della situazione, più il radar delle precipitazioni di MeteoSvizzera come livello",
-          "Piani d’oggetto come lavagna e piani sovrapposti",
+          "Piani d’oggetto come lavagna e pila dei piani",
           "<strong>Carta &amp; oggetti</strong>: senza intervento, la carta del proprio corpo – consultare oggetti, pericoli, idranti e piani d’oggetto",
           "<strong>Lavagna con pagine CSP</strong>: schizzo libero, Prima coordinazione e fogli del manuale – stampati nel rapporto come l’originale",
           "<strong>Info edificio</strong>: dati del registro degli edifici – gas, olio combustibile, fotovoltaico – e misure immediate per l’oggetto",
@@ -198,8 +201,8 @@
         "peek": "Sorveglianza protezione respiratoria · presenze · piano turni · condivisione posizione · materiale",
         "items": [
           "<strong>Sorveglianza della protezione respiratoria</strong>: pressione, pressione stimata, tempo dall’ultimo contatto, allarmi",
-          "<strong>Emergenza protezione respiratoria</strong>: una squadra in difficoltà appare subito in rosso, in cima, su tutti i dispositivi – con cronometro d’emergenza e squadra di sicurezza",
-          "<strong>Squadre con o senza protezione respiratoria</strong>: personale, incarico e caposquadra – sulla carta, sul piano e nei piani sovrapposti, con il proprio colore di squadra, lo stesso ovunque",
+          "<strong>Emergenza protezione respiratoria</strong>: una squadra in difficoltà appare subito in rosso, in cima, su tutti i dispositivi – con cronometro d’emergenza «dall’emergenza» e squadra di sicurezza",
+          "<strong>Squadre con o senza protezione respiratoria</strong>: personale, incarico e caposquadra – sulla carta, sul piano e nella pila dei piani, con il proprio colore di squadra, lo stesso ovunque",
           "Presenze con orari di arrivo e gradi",
           "In arrivo: chi ha confermato l’allarme Divera, direttamente sopra le presenze",
           "<strong>Piano turni</strong>: pianificare disponibilità e turni per persona,\n            visualizzare la copertura dell’intero intervento e stampare i formulari di condotta",
@@ -213,16 +216,16 @@
       },
       {
         "h3": "Documentazione",
-        "peek": "Diario · viaggio nel tempo · rapporto in PDF · stampante della caserma",
+        "peek": "Diario · riproduzione · rapporto in PDF · stampante della caserma",
         "items": [
           "Un <strong>diario</strong> che viene solo integrato e mai riscritto",
           "Note vocali con trascrizione, foto, promemoria",
-          "<strong>Viaggio nel tempo</strong>: riprodurre l’intervento minuto per minuto, con le\n            attese saltate – per il debriefing",
+          "<strong>Riproduzione</strong> – il viaggio nel tempo attraverso l’intervento: riprodurre l’intervento minuto per minuto, con le\n            attese saltate – per il debriefing",
           "Rapporto d’intervento pronto in PDF, con personale, materiale, orari, diario, croquis,\n            foto e sorveglianza della protezione respiratoria",
           "Stampare rapporto e piano orario direttamente sulla <strong>stampante della caserma</strong> <span class=\"opt\">opzionale</span>",
           "<strong>Analisi</strong> per il debriefing: cifre chiave e linea del tempo su un foglio a parte, alla fine del rapporto",
           "Foto come allegati al rapporto",
-          "<strong>Controllo finale</strong>: prima della chiusura, KP Front mostra quali informazioni o chiarimenti mancano ancora nel rapporto",
+          "<strong>Controlli</strong> – il controllo finale: prima della chiusura, KP Front mostra quali informazioni o chiarimenti mancano ancora nel rapporto",
           "Organizzazioni partner con la loro osservazione nel rapporto",
           "Scheda di rilevamento via codice QR per tutti quelli che hanno qualcosa da aggiungere",
           "Orari di allarme e d’intervento dallo svolgimento invece che dalla memoria"
@@ -232,7 +235,7 @@
         "h3": "Funzionamento",
         "peek": "Offline · più dispositivi · ruoli · allarme · accesso Microsoft",
         "items": [
-          "<strong>Funziona offline</strong> come app installabile – la verifica di prontezza indica prima dell’intervento se i dati necessari sono sul dispositivo",
+          "<strong>Funziona offline</strong> come app installabile – «Impostazioni › Questo dispositivo», la verifica di prontezza, indica prima dell’intervento se i dati necessari sono sul dispositivo",
           "Più dispositivi collegati lavorano sullo stesso stato – dopo un’interruzione della connessione, le modifiche vengono nuovamente sincronizzate",
           "Tre ruoli: l’aiuto alla condotta modifica tutto, il capo intervento tiene la documentazione e segue la situazione, gli osservatori leggono soltanto",
           "Modalità giorno/notte, dimensione dei simboli e grandi superfici di comando per il tablet",
@@ -284,7 +287,7 @@
       },
       {
         "q": "KP Front funziona senza connessione a Internet?",
-        "a": "Sì. KP Front è in linea di principio utilizzabile offline. Le mappe e gli altri dati necessari vengono\n          salvati localmente. L’app carica da sé le mappe e i piani attorno a un intervento, poco dopo che è stato\n          aperto – e la <strong>verifica di prontezza</strong> indica prima dell’intervento se i dati necessari sono\n          sul dispositivo. Offline, i dati meteo e gli altri dati esterni legati al tempo corrispondono allo stato\n          dell’ultimo aggiornamento. Più dispositivi possono essere sincronizzati tramite una connessione di rete\n          esistente, se necessario anche all’interno di una propria rete locale senza accesso a Internet. Dopo\n          un’interruzione le modifiche vengono sincronizzate appena la connessione è di nuovo disponibile; quanto è\n          stato registrato nel frattempo viene conservato."
+        "a": "Sì. KP Front è in linea di principio utilizzabile offline. Le mappe e gli altri dati necessari vengono\n          salvati localmente. L’app carica da sé le mappe e i piani attorno a un intervento, poco dopo che è stato\n          aperto – e <strong>Impostazioni › Questo dispositivo</strong>, la verifica di prontezza, indica prima dell’intervento se i dati necessari sono\n          sul dispositivo. Offline, i dati meteo e gli altri dati esterni legati al tempo corrispondono allo stato\n          dell’ultimo aggiornamento. Più dispositivi possono essere sincronizzati tramite una connessione di rete\n          esistente, se necessario anche all’interno di una propria rete locale senza accesso a Internet. Dopo\n          un’interruzione le modifiche vengono sincronizzate appena la connessione è di nuovo disponibile; quanto è\n          stato registrato nel frattempo viene conservato."
       },
       {
         "q": "Possiamo adattarlo ai nostri processi?",
@@ -357,5 +360,14 @@
     },
     "security": "Sicurezza",
     "privacy": "Protezione dei dati"
+  },
+  "clips": {
+    "eyebrow": "Imparare",
+    "h2": "L’app in clip.",
+    "p": "65 clip brevi, 108 minuti in tutto, commentate in tedesco: ogni gesto mostrato una volta – per l’esercitazione, o per rivederlo dopo sei mesi.",
+    "link": "Tutte le clip su lernen.kp-front.ch",
+    "intro": "Prima di iniziare",
+    "ueberblick": "La panoramica",
+    "gefahrgut": "Merci pericolose"
   }
 }
