@@ -93,6 +93,20 @@ describe('usePhotoUrl · the full sheet of a picture the device holds', () => {
     expect(made).toEqual([])
   })
 
+  it('keeps the open picture when the upload is acknowledged after the original was released', async () => {
+    const normal = png(4000, 3000)
+    local.att = att({ blob: normal, thumb })
+    URL.createObjectURL = vi.fn(() => 'blob:full')
+    URL.revokeObjectURL = vi.fn()
+    const { result, rerender } = renderHook(({ uploaded }) => usePhotoUrl('ov1', 'ova1', { full: true, uploaded }), { initialProps: { uploaded: false } })
+    await waitFor(() => expect(result.current.url).toBe('blob:full'))
+    local.att = att({ blob: null, thumb }) // outbox · releaseSettled
+    rerender({ uploaded: true })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(result.current).toEqual({ url: 'blob:full', fallback: null, local: true })
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+  })
+
   it('opens a picture under the limit full size from the device, as before', async () => {
     const normal = png(4000, 3000)
     const { state, made } = await tile(att({ blob: normal, thumb: null }), { full: true, uploaded: true })

@@ -63,33 +63,38 @@ export interface PhotoUrl {
  * same picture – else its placeholder (`tooLarge`). A photo whose full bytes were released after
  * the server acknowledged them (outbox · releaseSettled) shows the server's full picture when it
  * can be fetched and falls back to the thumbnail on this device (`fallback`, for the img's
- * onError). Object URLs are revoked when the tile goes.
+ * onError). Object URLs are revoked when the tile goes. The device's store is read once per photo:
+ * `uploaded` only picks the server's thumbnail for a photo that waits for it, so an upload landing
+ * while the sheet is open never swaps the picture on screen.
  */
 export function usePhotoUrl(visitId: string, attId: string, { full = false, remote = true, uploaded = false } = {}): PhotoUrl {
-  const [state, setState] = useState<PhotoUrl>({ url: null, fallback: null, local: false })
+  // `awaitsServer`: the device holds a picture it cannot show (no thumbnail / over the limit)
+  const [state, setState] = useState<{ photo: PhotoUrl; awaitsServer: boolean }>({ photo: { url: null, fallback: null, local: false }, awaitsServer: false })
   useEffect(() => {
     let alive = true
     const made: string[] = []
     const mk = (b: Blob) => { const u = URL.createObjectURL(b); made.push(u); return u }
-    const serverThumb = remote && uploaded ? attachmentUrl(visitId, attId, true) : null
+    const show = (photo: PhotoUrl, awaitsServer = false) => setState({ photo, awaitsServer })
     void (async () => {
       const r = await readAttachment(attId)
       const a = r.ok ? r.value : null
       const tooLarge = full && a?.blob ? await overDecodeLimit(a.blob) : false
       if (!alive) return
-      if (tooLarge) setState({ url: serverThumb, fallback: null, local: !serverThumb, tooLarge })
-      else if (full && a?.blob) setState({ url: mk(a.blob), fallback: null, local: true })
-      else if (full && a?.thumb) setState({ url: remote ? attachmentUrl(visitId, attId) : mk(a.thumb), fallback: remote ? mk(a.thumb) : null, local: !remote })
-      else if (!full && a?.thumb) setState({ url: mk(a.thumb), fallback: null, local: true })
-      else if (!full && a?.blob) setState({ url: serverThumb, fallback: null, local: !serverThumb })
-      else if (remote) setState({ url: attachmentUrl(visitId, attId, !full), fallback: null, local: false })
+      if (tooLarge) show({ url: null, fallback: null, local: true, tooLarge }, true)
+      else if (full && a?.blob) show({ url: mk(a.blob), fallback: null, local: true })
+      else if (full && a?.thumb) show({ url: remote ? attachmentUrl(visitId, attId) : mk(a.thumb), fallback: remote ? mk(a.thumb) : null, local: !remote })
+      else if (!full && a?.thumb) show({ url: mk(a.thumb), fallback: null, local: true })
+      else if (!full && a?.blob) show({ url: null, fallback: null, local: true }, true)
+      else if (remote) show({ url: attachmentUrl(visitId, attId, !full), fallback: null, local: false })
     })()
     return () => {
       alive = false
       for (const u of made) URL.revokeObjectURL(u)
     }
-  }, [visitId, attId, full, remote, uploaded])
-  return state
+  }, [visitId, attId, full, remote])
+  return state.awaitsServer && remote && uploaded
+    ? { ...state.photo, url: attachmentUrl(visitId, attId, true), local: false }
+    : state.photo
 }
 
 
