@@ -414,7 +414,7 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, c
   const cond = condition(weather.weather_code)
   // turns with the finger while the Karte is being rotated, not only once it is let go
   const liveBearing = useMapBearing(camera)
-  if (weather.wind_dir_deg == null) return null
+  if (weather.wind_dir_deg == null || (cached && !observed)) return null
   return (
     <div className="tb-weather-wrap">
       <Popover

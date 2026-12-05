@@ -739,7 +739,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
               aria-label={defuseAutofill(C.searchPlaceholder)}
             />
           )}
-          {/* offline: the chip stands where the weather was and opens «Dieses Gerät» at its Offline part */}
+          {/* Keep the offline control beside the last dated reading. */}
           {!online ? (
             <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
               <Icon id="cloud-off" className={s.offCloud} />{!phone && C.offlineChip}

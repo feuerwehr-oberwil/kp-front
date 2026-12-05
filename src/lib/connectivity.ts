@@ -25,7 +25,7 @@
  * A WLAN that routes nowhere, a backend restart, or a reload while offline never fires `online`.
  * So the fetch wrapper reports what it saw (`lib/connectivity`). Any FRESH successful answer
  * (`serverClock · isFreshSampleSource`, never a service-worker cache hit) turns `useOnline` back
- * on. Only the `offline` event turns it off: a failed request never does, so it cannot flap. The
+ * on while the browser reports a link. Only the `offline` event turns it off: a failed request never does, so it cannot flap. The
  * first answer after a failure to reach the server (status 0 or 502/503/504, or an `offline`
  * event) fires `onReachable`, and the workspace and audit outboxes flush on it as on `online`.
  * A flush REQUESTED while an outbox attempt is in flight gets one more attempt if that attempt
