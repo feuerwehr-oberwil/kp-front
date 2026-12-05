@@ -891,9 +891,10 @@ def _legend_height(lines: list[str], width: float, room: float, st: dict[str, Pa
     `_legend_table` lays them out: four long symbol captions once pushed their last rows onto a
     sheet of their own. A legend with no wrapping row claims exactly what it always did.
 
-    `room` is the height picture and legend share. The wrapped lines claim at most what leaves
-    the picture half of it: a dense legend of long captions would otherwise leave the picture no
-    height at all, and the rest of such a legend continues on the next sheet.
+    `room` is the height picture and legend share. A legend with wrapping rows claims at most
+    three quarters of it: a dense legend of long captions would otherwise leave the picture no
+    height at all. The picture keeps a quarter, and the rest of such a legend continues on the
+    next sheet.
     """
     if not lines:
         return 0.0
@@ -906,7 +907,7 @@ def _legend_height(lines: list[str], width: float, room: float, st: dict[str, Pa
         for i in range(half)
     )
     base = 5 * mm + half * 4.6 * mm
-    return base + min(extra, max(0.0, room / 2 - base))
+    return min(base + extra, room * 3 / 4) if extra else base
 
 
 def _legend_table(lines: list[str], width: float, st: dict[str, ParagraphStyle]) -> Table:
