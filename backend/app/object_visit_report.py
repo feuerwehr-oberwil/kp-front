@@ -28,7 +28,6 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (
-    Image,
     LayoutError,
     Paragraph,
     SimpleDocTemplate,
@@ -40,6 +39,7 @@ from reportlab.platypus import (
 from .checklist_templates import visit_items
 from .geo_util import wgs84_to_lv95
 from .image_safety import upright_thumbnail
+from .report.styles import _Picture
 
 logger = logging.getLogger("kpfront.objectvisits")
 
@@ -143,9 +143,10 @@ def downscale_photo(data: bytes) -> bytes | None:
         return None
 
 
-def _photo_flowable(data: bytes | None, max_w: float, max_h: float) -> Image | None:
+def _photo_flowable(data: bytes | None, max_w: float, max_h: float) -> _Picture | None:
     """Upright, downscaled, re-encoded — or None for bytes PIL cannot read or that are over the
-    pixel limit (app/image_safety)."""
+    pixel limit (app/image_safety). A `_Picture` holds its decoded raster only while it is drawn,
+    so a report with many photos peaks at one raster, not their sum."""
     if not data:
         return None
     try:
@@ -159,8 +160,7 @@ def _photo_flowable(data: bytes | None, max_w: float, max_h: float) -> Image | N
     if width <= 0 or height <= 0:
         return None
     scale = min(max_w / width, max_h / height)
-    buf.seek(0)
-    return Image(buf, width=width * scale, height=height * scale)
+    return _Picture(buf.getvalue(), width=width * scale, height=height * scale)
 
 
 def _placeholder(text: str, width: float, height: float, st: dict[str, ParagraphStyle]) -> Table:

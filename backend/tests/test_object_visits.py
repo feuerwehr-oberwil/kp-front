@@ -891,6 +891,58 @@ def test_report_text_says_nicht_geprüft_and_stamps():
         assert needle in text, needle
 
 
+def _photo_report(n: int, photo: bytes) -> bytes:
+    from app.object_visit_report import render_visit_pdf
+
+    ids = [f"ova{i:07d}" for i in range(n)]
+    doc = visit_doc(
+        "ov1234567-abcd",
+        ObjectSite(id=uuid.uuid4(), name="Objekt", address="Weg 1"),
+        photos=[{"id": i, "caption": "Bild"} for i in ids],
+    )
+    return render_visit_pdf(
+        doc, revision=1, stand=None, station="S", url="u", created_by="C", photos=dict.fromkeys(ids, photo)
+    )
+
+
+def test_a_visit_report_holds_one_decoded_photo_at_a_time():
+    """ReportLab decodes every placed photo to name it in the PDF and kept each raster until the
+    whole report was built (app/report/styles · _Picture): six photos held seven rasters."""
+    import tracemalloc
+
+    raster = 1400 * 1050 * 3  # a photo as the report prints it (_PHOTO_EDGE)
+    photo = jpeg(size=(1400, 1050))
+    _photo_report(1, photo)  # fonts and styles load once, outside the measurement
+    tracemalloc.start()
+    try:
+        _photo_report(6, photo)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 3 * raster, f"peak {peak / 2**20:.0f} MB for six photos of {raster / 2**20:.0f} MB each"
+
+
+def test_a_released_visit_photo_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the memory fix: the report is byte-for-byte the one ReportLab's own Image
+    flowable gives."""
+    import io
+
+    from reportlab import rl_config
+    from reportlab.platypus import Image as RLImage
+
+    from app import object_visit_report
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    photo = jpeg(size=(1200, 900))
+    ours = _photo_report(3, photo)
+    monkeypatch.setattr(
+        object_visit_report,
+        "_Picture",
+        lambda data, width, height: RLImage(io.BytesIO(data), width=width, height=height),
+    )
+    assert ours == _photo_report(3, photo)
+
+
 # --- the template validator ------------------------------------------------------------------
 
 

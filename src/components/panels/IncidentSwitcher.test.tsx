@@ -322,6 +322,22 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
     } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
   })
 
+  // the same for the two other chips: each word in the name exactly while its chip shows
+  it('says «Speicher voll» and the sync-error word in the pill\'s name whenever their chip shows', () => {
+    const name = () => pill().getAttribute('aria-label') ?? ''
+    renderShut({ syncStatus: 'storage' })
+    expect(name()).toContain(cp.storageShort)
+    expect(name()).not.toContain(cp.errorShort)
+    cleanup()
+    renderShut({ syncStatus: 'error' })
+    expect(name()).toContain(cp.errorShort)
+    expect(name()).not.toContain(cp.storageShort)
+    cleanup()
+    renderShut({ syncStatus: 'pending' })
+    expect(name()).not.toContain(cp.storageShort)
+    expect(name()).not.toContain(cp.errorShort)
+  })
+
   it('dots the shut pill while another running Einsatz has a Trupp at the alarm tier', () => {
     const other = { ...active, id: 'inc-2', title: 'BMA Gewerbestrasse', atemschutz_due: [{ id: 't1', name: 'Trupp 1', reason: 'contact' }] } as unknown as IncidentMeta
     renderShut({ incidents: [active, other] })

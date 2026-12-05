@@ -325,9 +325,9 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
           draws no mark for it any more */}
       <button ref={triggerRef} className={`ip-switch-btn${twoLine ? ' ip-switch-two' : ''}`} data-sync={active ? syncStatus : undefined} onClick={() => { setClosedOpen(false); setOpen((v) => !v) }}
         // what the pill says, then the Einsatz's own name where that is not it. This label hides the
-        // children's names, so it repeats the «Offline» chip itself
+        // children's names, so it repeats the word of the chip that shows (storage, offline, error)
         aria-label={active
-          ? [headName, headName === active.title.trim() ? '' : active.title, active.is_exercise ? appConfig.copy.exerciseBadge : '', closed ? C.title : '', shown === 'offline' ? cp.offlineShort : '', viewOnlyMark ? cp.viewOnly : '', twoLine && uhr ? `${U.label} ${uhr}` : '', dotWord].filter(Boolean).join(', ')
+          ? [headName, headName === active.title.trim() ? '' : active.title, active.is_exercise ? appConfig.copy.exerciseBadge : '', closed ? C.title : '', shown === 'storage' ? cp.storageShort : shown === 'offline' ? cp.offlineShort : shown === 'error' ? cp.errorShort : '', viewOnlyMark ? cp.viewOnly : '', twoLine && uhr ? `${U.label} ${uhr}` : '', dotWord].filter(Boolean).join(', ')
           : [cp.noIncident, dotWord].filter(Boolean).join(', ')}
         aria-expanded={open && !sheetOpen}>
         {twoLine ? (
