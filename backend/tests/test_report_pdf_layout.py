@@ -1379,3 +1379,60 @@ def test_a_released_photo_prints_the_same_pdf(monkeypatch):
         styles, "_Picture", lambda data, width, height: RLImage(io.BytesIO(data), width=width, height=height)
     )
     assert ours == compose_report_pdf(_beilagen_payload(4), figs)
+
+
+_RED_SQUARE = (
+    '<svg viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" fill="#e8392b"/></svg>'
+)
+
+
+def _legend_payload(*pages: tuple[float, list[str]]) -> ReportPayload:
+    """Blank Skizze pages (height / width, symbol captions): every caption is a numbered legend line."""
+    return ReportPayload.model_validate(
+        {
+            "incident": {"title": "Legende", "id": "p"},
+            "generatedAt": "23.10.2026 09:00",
+            "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+            "planPages": [
+                {
+                    "label": f"Tafel · Skizze {n + 1}",
+                    "blankAspect": aspect,
+                    "annos": [
+                        {"kind": "symbol", "x": 0.2 + 0.15 * i, "y": 0.5, "symbolSvg": _RED_SQUARE, "caption": c}
+                        for i, c in enumerate(captions)
+                    ],
+                }
+                for n, (aspect, captions) in enumerate(pages)
+            ],
+        }
+    )
+
+
+def test_a_wrapping_legend_stays_on_its_pictures_sheet():
+    """Four symbol captions of 104 characters wrap to three lines in the legend's half-width
+    columns on a portrait sheet. The legend measured one line per row, so the picture took the room and the last rows printed on a sheet
+    of their own, away from the discs they explain."""
+    caption = "Atemschutz-Sammelplatz beim Haupteingang Nord, Zufahrt über Hauptstrasse, Wasserbezug ab Hydrant H12 Ost"
+    assert len(caption) == 104
+    doc = pdfium.PdfDocument(compose_report_pdf(_legend_payload((1.414, [caption] * 4)), {}))
+    texts = [doc[i].get_textpage().get_text_range() for i in range(len(doc))]
+    sheet = next(i for i, t in enumerate(texts) if "Tafel · Skizze 1" in t)
+    assert [i for i, t in enumerate(texts) if "Hydrant" in t] == [sheet]
+    assert sheet == len(doc) - 1  # nothing after the picture's sheet
+
+
+def test_a_legend_that_does_not_wrap_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the wrap measure: with no wrapping row the PDF is byte-for-byte the one
+    the one-line-per-row measure gave – landscape and portrait, odd and even line counts."""
+    from reportlab import rl_config
+    from reportlab.lib.units import mm
+
+    from app.report import compose
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    payload = _legend_payload((1.414, ["Melder 3. OG", "Fahrer Keller", "O₂ 20,4"]), (0.707, ["Brandherd"] * 4))
+    ours = compose_report_pdf(payload, {})
+    monkeypatch.setattr(
+        compose, "_legend_height", lambda lines, *_: (5 * mm + ((len(lines) + 1) // 2) * 4.6 * mm) if lines else 0.0
+    )
+    assert ours == compose_report_pdf(payload, {})

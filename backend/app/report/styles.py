@@ -874,10 +874,34 @@ class _Picture(Image):
 # from one sheet to the next reads the same thing the same way.
 
 
-def _legend_height(lines: list[str]) -> float:
+#: the number column and the gap between the two columns of `_legend_table`
+_LEGEND_NUM_W, _LEGEND_COL_GAP = 7 * mm, 6 * mm
+
+
+def _legend_text_w(width: float) -> float:
+    """The width one legend text cell wraps to – shared by the table and its measure."""
+    return (width - _LEGEND_COL_GAP) / 2 - _LEGEND_NUM_W
+
+
+def _legend_height(lines: list[str], width: float, st: dict[str, ParagraphStyle]) -> float:
     """The room a legend claims BELOW its picture, so the picture is sized to what is left over
-    instead of pushing the block onto a second sheet. Two columns, hence half the rows."""
-    return (5 * mm + ((len(lines) + 1) // 2) * 4.6 * mm) if lines else 0.0
+    instead of pushing the block onto a second sheet. Two columns, hence half the rows.
+
+    A row whose longer text wraps adds the extra lines it wraps to, measured the way
+    `_legend_table` lays them out: four long symbol captions once pushed their last rows onto a
+    sheet of their own. A legend with no wrapping row claims exactly what it always did.
+    """
+    if not lines:
+        return 0.0
+    text_w = _legend_text_w(width)
+    one_line = Paragraph("x", st["cell"]).wrap(text_w, 1e6)[1]
+    half = (len(lines) + 1) // 2
+    # row i holds lines i and i + half (`_legend_table`)
+    extra = sum(
+        max(0.0, max(Paragraph(_esc_sub(t), st["cell"]).wrap(text_w, 1e6)[1] for t in lines[i::half]) - one_line)
+        for i in range(half)
+    )
+    return 5 * mm + half * 4.6 * mm + extra
 
 
 def _legend_table(lines: list[str], width: float, st: dict[str, ParagraphStyle]) -> Table:
@@ -893,8 +917,7 @@ def _legend_table(lines: list[str], width: float, st: dict[str, ParagraphStyle])
     """
     half = (len(lines) + 1) // 2
     left, right = lines[:half], lines[half:]
-    num_w, col_gap = 7 * mm, 6 * mm
-    text_w = (width - col_gap) / 2 - num_w
+    num_w, text_w = _LEGEND_NUM_W, _legend_text_w(width)
     rows = [
         [
             Paragraph(f"<b>{i + 1}</b>", st["cell"]),
