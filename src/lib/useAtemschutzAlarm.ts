@@ -242,21 +242,16 @@ export function useAtemschutzAlarm({
       const turnus = t.lastContactTime ?? t.entryTime ?? ''
       // what the clock counts from (a legacy `''` contact stamp: the entry)
       const from = (stamp: string) => Date.parse(stamp || t.entryTime || '')
-      // a line taken over here is over once another device wrote its end (let go, no row), or once
-      // a later report reset its clock (ended now, as an earlier line below — whichever arrived
-      // first, the record or the report)
+      // a line taken over here whose end another device has written meanwhile is over: let it go.
+      // Otherwise it ends by the session's own rules — a Druckmeldung at the Alarmdruck that keeps
+      // tier 2 leaves it open, as it leaves a line this session opened.
       for (const notfall of [false, true]) {
         const mine = notfall ? nfOpen.current.get(t.id)?.turnus : alarmedFor.current.get(t.id)
         const id = mine === undefined ? '' : alarmRowId('open', t.id, mine, notfall)
-        if (mine === undefined || !adopted.current.has(id)) continue
-        const endedElsewhere = record.ids.has(alarmRowId('end', t.id, mine, notfall))
-        if (!endedElsewhere && !(logAlarmCleared && from(mine) < from(turnus))) continue
+        if (mine === undefined || !adopted.current.has(id) || !record.ids.has(alarmRowId('end', t.id, mine, notfall))) continue
         adopted.current.delete(id)
         endedLines.current.add(id)
         if (notfall) { nfOpen.current.delete(t.id); nfEndSeen.current.delete(t.id) } else { alarmedFor.current.delete(t.id); heldSetting.current.delete(t.id) }
-        if (endedElsewhere) continue
-        if (notfall) logAlarmCleared?.(t.id, mine, endedAfter(t, mine), true)
-        else logAlarmCleared?.(t.id, mine, endedAfter(t, mine))
       }
       for (const line of record.open.get(t.id) ?? []) {
         if (endedLines.current.has(line.id)) continue

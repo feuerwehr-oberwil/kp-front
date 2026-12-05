@@ -658,17 +658,6 @@ describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf',
     expect(logAlarmCleared).not.toHaveBeenCalled()
   })
 
-  // Sol r2 S3: the clock was reset by a Druckmeldung at the Alarmdruck (tier 2 stays): the line ends
-  // whether the record arrived before the reading or after it
-  it('ends a taken-over line once a later report reset its clock, at tier 2 too', () => {
-    const open = row(`azal-t1-${turnus}`)
-    const { logAlarmCleared, show } = setup(overdue(), [open])
-    const p = { t: iso(Date.now()), bar: 90, kind: 'alarm' as const }
-    const low = overdue({ lastContactTime: p.t, lastPressureTime: p.t, lastPressureBar: 90, readings: [p] })
-    show(low)
-    expect(logAlarmCleared.mock.calls).toEqual([['t1', turnus, low]])
-  })
-
   // Sol r2 S5: the reopen restarted the clock of that very turnus, a Funkkontakt came after, then the
   // reload — the restart ended it
   it('credits a line of an earlier turnus to the reopen that replaced it', () => {
