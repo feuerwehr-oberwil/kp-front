@@ -77,7 +77,7 @@ export function AnswersPage({ id, from }: { id: string; from?: OvFrom }) {
         </div>
       </div>
       {photo && (
-        <PhotoSheet visitId={doc.id} photo={photo} preparing={false} stored={null} items={checklistItems(doc.checklist)} readOnly
+        <PhotoSheet visitId={doc.id} photo={photo} uploaded={!pending.has(photo.id)} preparing={false} stored={null} items={checklistItems(doc.checklist)} readOnly
           onCaption={noop} onItem={noop} onRemove={noop} onAnother={noop} onClose={() => setPhotoId(null)} />
       )}
     </>

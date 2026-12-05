@@ -18,10 +18,12 @@ import { usePhotoUrl } from './ovFormat'
 import { ListCard, ListRow } from '../ListRow'
 import s from './ObjectVisits.module.css'
 
-export function PhotoSheet({ visitId, photo, preparing, stored, items, readOnly, onCaption, onItem, onRemove, onAnother, onClose }: {
+export function PhotoSheet({ visitId, photo, uploaded, preparing, stored, items, readOnly, onCaption, onItem, onRemove, onAnother, onClose }: {
   visitId: string
   /** null while the camera's file is being prepared */
   photo: VisitPhoto | null
+  /** the photo is on the server (not pending) – a picture too large for this device shows its thumbnail */
+  uploaded: boolean
   preparing: boolean
   /** true = the photo is in IndexedDB; false = only in this window; null = not known (an older photo) */
   stored: boolean | null
@@ -51,7 +53,7 @@ export function PhotoSheet({ visitId, photo, preparing, stored, items, readOnly,
     >
       {preparing || !photo
         ? <div className={s.preview}><div className={s.loadingLine}><LoadingStatus>{C.photoPreparing}</LoadingStatus></div></div>
-        : <PhotoPreview visitId={visitId} attId={photo.id} alt={photo.caption} />}
+        : <PhotoPreview visitId={visitId} attId={photo.id} alt={photo.caption} uploaded={uploaded} />}
       {photo && (readOnly
         ? (photo.caption && <p className={s.sumText} style={{ color: 'var(--ink)' }}>{photo.caption}</p>)
         : (
@@ -93,11 +95,15 @@ export function PhotoSheet({ visitId, photo, preparing, stored, items, readOnly,
   )
 }
 
-function PhotoPreview({ visitId, attId, alt }: { visitId: string; attId: string; alt: string }) {
-  const { url, fallback } = usePhotoUrl(visitId, attId, { full: true })
+function PhotoPreview({ visitId, attId, alt, uploaded }: { visitId: string; attId: string; alt: string; uploaded: boolean }) {
+  const { url, fallback, tooLarge } = usePhotoUrl(visitId, attId, { full: true, uploaded })
   // offline, the full picture of a released photo cannot load: the thumbnail on the device stands in
   const [failed, setFailed] = useState<string | null>(null)
   const src = failed === url && fallback ? fallback : url
+  // a picture too large to decode here, with no server thumbnail (yet, or it cannot load): say so
+  if (tooLarge && (!url || failed === url)) {
+    return <div className={`${s.preview} ${s.previewNote}`}><Icon id="photo" /><span>{appConfig.copy.objectVisits.photoTooLarge}</span></div>
+  }
   return <div className={s.preview}>{src && <img src={src} alt={alt} onError={() => setFailed(url)} />}</div>
 }
 

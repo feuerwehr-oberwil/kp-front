@@ -566,6 +566,7 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
         <PhotoSheet
           visitId={id}
           photo={photo}
+          uploaded={!!photo && !pending.has(photo.id)}
           preparing={photoSheet.preparing}
           stored={photoSheet.stored}
           items={sheetItems}

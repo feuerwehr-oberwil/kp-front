@@ -63,3 +63,31 @@ describe('usePhotoUrl · a tile without a thumbnail on the device', () => {
     expect(made).toEqual([thumb])
   })
 })
+
+// Sweep 03.12.2026 (block 16): the full sheet decoded the original even when its header names
+// more pixels than lib/imagePrep decodes – the iPhone crash class #961 closed for the uploads.
+describe('usePhotoUrl · the full sheet of a picture the device holds', () => {
+  const u32 = (n: number) => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff]
+  const png = (w: number, h: number) => new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ...u32(13), 0x49, 0x48, 0x44, 0x52, ...u32(w), ...u32(h), 8, 6, 0, 0, 0])], { type: 'image/png' })
+  const huge = png(13_000, 13_000)
+
+  it('never decodes a picture over the limit – a placeholder until the server has it', async () => {
+    const { state, made } = await tile(att({ blob: huge, thumb: null }), { full: true })
+    expect(state).toEqual({ url: null, fallback: null, local: true, tooLarge: true })
+    expect(made).toEqual([])
+  })
+
+  it('shows the server’s thumbnail of a picture over the limit once it is uploaded – never the original', async () => {
+    const { state, made } = await tile(att({ blob: huge, thumb: null }), { full: true, uploaded: true })
+    expect(state).toEqual({ url: attachmentUrl('ov1', 'ova1', true), fallback: null, local: false, tooLarge: true })
+    expect(made).toEqual([])
+  })
+
+  it('opens a picture under the limit full size from the device, as before', async () => {
+    const normal = png(4000, 3000)
+    const { state, made } = await tile(att({ blob: normal, thumb: null }), { full: true, uploaded: true })
+    expect(state).toEqual({ url: 'blob:1', fallback: null, local: true })
+    expect(made).toEqual([normal])
+  })
+})

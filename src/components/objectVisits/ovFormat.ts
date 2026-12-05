@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate, fmtWhen, formatTime, unitLabel, formatLocale } from '../../lib/format'
 import { attachmentUrl } from '../../objectVisits/api'
+import { overDecodeLimit } from '../../lib/imagePrep'
 import { readAttachment } from '../../objectVisits/store'
 import type { DeliveryState, SyncState } from '../../objectVisits/status'
 import type { Answer, Lifecycle, VisitConflict, VisitDoc, VisitSummary } from '../../objectVisits/types'
@@ -48,6 +49,8 @@ export interface PhotoUrl {
   /** the device's thumbnail, for the img's onError when the server's full picture cannot load */
   fallback: string | null
   local: boolean
+  /** the sheet's picture is too large to decode here (lib/imagePrep · overDecodeLimit) */
+  tooLarge?: true
 }
 
 /**
@@ -55,7 +58,9 @@ export interface PhotoUrl {
  * offline included — else the server's. A tile never shows the full blob in place of a missing
  * thumbnail: a picture too large to thumbnail (lib/imagePrep · overDecodeLimit) is too large to
  * decode there too, so the tile keeps its empty placeholder (`url` null) until the photo is
- * `uploaded`, then shows the server's thumbnail. A photo whose full bytes were released after
+ * `uploaded`, then shows the server's thumbnail. The sheet (`full`) never decodes a picture over
+ * the limit either: it shows the server's thumbnail once `uploaded` – the server's original is the
+ * same picture – else its placeholder (`tooLarge`). A photo whose full bytes were released after
  * the server acknowledged them (outbox · releaseSettled) shows the server's full picture when it
  * can be fetched and falls back to the thumbnail on this device (`fallback`, for the img's
  * onError). Object URLs are revoked when the tile goes.
@@ -70,8 +75,10 @@ export function usePhotoUrl(visitId: string, attId: string, { full = false, remo
     void (async () => {
       const r = await readAttachment(attId)
       const a = r.ok ? r.value : null
+      const tooLarge = full && a?.blob ? await overDecodeLimit(a.blob) : false
       if (!alive) return
-      if (full && a?.blob) setState({ url: mk(a.blob), fallback: null, local: true })
+      if (tooLarge) setState({ url: serverThumb, fallback: null, local: !serverThumb, tooLarge })
+      else if (full && a?.blob) setState({ url: mk(a.blob), fallback: null, local: true })
       else if (full && a?.thumb) setState({ url: remote ? attachmentUrl(visitId, attId) : mk(a.thumb), fallback: remote ? mk(a.thumb) : null, local: !remote })
       else if (!full && a?.thumb) setState({ url: mk(a.thumb), fallback: null, local: true })
       else if (!full && a?.blob) setState({ url: serverThumb, fallback: null, local: !serverThumb })
