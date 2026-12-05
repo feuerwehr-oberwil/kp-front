@@ -475,7 +475,15 @@ reworded.
   claiming the SAME crossing key the 30 s sweep uses, so the sweep is the fallback and never a
   second push; «Notfall beendet» is pushed once into the same tray entry. Not for an Übung or the
   demo. The überfällig/Alarmdruck
-  row never names a Trupp in a Notfall (one emergency, one row). A NEW Notfall re-arms a bell
+  row never names a Trupp in a Notfall (one emergency, one row). The contact clock runs on under
+  the Notfall all the same, and its deadline passing there is a fact of the record: the engine
+  writes «Überfällig» for it as an alarm of its OWN (`useAtemschutzAlarm · prevClock`), with its
+  own end («… beendet – Funkkontakt / Druckmeldung / Austritt») once the clock is reset or the crew
+  is out — under row ids of its own, `azal-/azcl-<trupp>-<turnus>-nf`, so it never dedupes against
+  the alarm lines outside a Notfall, which stay as they were. An Alarmdruck still hides it; a
+  deadline already open as an alarm before the Notfall writes no second line; a replay owes it
+  like the other lines. A device that learns of the Notfall only after the deadline writes the
+  plain line instead (the record may then carry both). A NEW Notfall re-arms a bell
   muted earlier in the Einsatz (`useAtemschutzMute · arm`) — and so does an ended one that ↶
   brings back with its original trigger (`lib/notfall · freshNotfallKeys`); on the server the end
   releases that Notfall's crossing key (and a raise its end key), so the re-raise is pushed at
