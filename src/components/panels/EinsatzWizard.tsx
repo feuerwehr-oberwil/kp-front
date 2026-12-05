@@ -1,3 +1,4 @@
+import { useAddressSearch } from '../../lib/karte/useAddressSearch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../lib/icons'
 import { LoadingStatus, ShellLoader } from '../ShellLoader'
@@ -251,12 +252,10 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // so is the «Aus Plänen» button (owner, 15.11.2026: «the map and current location are enough») –
   // an object is found by typing its name or address, like everywhere else.
   const [menu, setMenu] = useState<'closed' | 'typing'>('closed')
-  const [hits, setHits] = useState<GeoHit[]>([])
-  const [addrLoading, setAddrLoading] = useState(false)
-  // the lookup FAILED (an answer that was not a list) – said apart from «no address» (LISTS.1)
-  const [addrFailed, setAddrFailed] = useState(false)
   const online = useOnline()
   const addrOpen = menu !== 'closed'
+  const { state: addressState, list: hits } = useAddressSearch(addrOpen ? address.trim() : '', online)
+  const addrFailed = addressState === 'error'
   const closeMenu = () => setMenu('closed')
   // ⚠️ The menu has to CLOSE on an outside tap, the way Combo does. Nothing but picking a hit
   // ever closed it, so in edit mode — where the field is prefilled — merely tapping in to fix a
@@ -362,19 +361,6 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       .catch(() => {})
   }
 
-  // debounced swisstopo autocomplete on the address field (skip while a hit is locked in)
-  useEffect(() => {
-    const q = address.trim()
-    if (!online || !addrOpen || q.length < 3) { setHits([]); setAddrLoading(false); setAddrFailed(false); return }
-    let active = true
-    setAddrLoading(true)
-    const t = setTimeout(() => {
-      geocodeSearch(q).then((r) => { if (active) { setHits(r); setAddrFailed(false); setAddrLoading(false) } })
-        .catch(() => { if (active) { setHits([]); setAddrFailed(true); setAddrLoading(false) } })
-    }, 300)
-    return () => { active = false; clearTimeout(t) }
-  }, [address, addrOpen, online])
-
   const typed = address.trim()
   const shownObjects = useMemo(() => typed.length < 2 ? [] : pickerObjects(objects, typed, coord ?? nearCoord),
     [objects, typed, coord, nearCoord])
@@ -402,7 +388,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
 
   const pickHit = (h: GeoHit) => {
     newPlace()
-    setLookupAddress(null); setAddress(h.label); setCoord([h.lng, h.lat]); closeMenu(); setHits([])
+    setLookupAddress(null); setAddress(h.label); setCoord([h.lng, h.lat]); closeMenu()
   }
   const pickObject = (o: ObjectWithPlans) => {
     newPlace()
@@ -521,15 +507,15 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
           address», a failed lookup is not either – the objects above still work without both */}
       {objects?.source === 'device' && ((online && !addrFailed) || typed.length < 3) && <div className="ip-ac-note">{appConfig.copy.karte.deviceObjects}</div>}
       {typed.length >= 3 && (
-        !online || addrFailed || addrLoading || !hits.length ? (
-          <ListGroup label={ix.addressGroup} bare>
-            {!online ? <div className="ip-ac-note"><Icon id="cloud-off" /> {ix.addressOffline}</div>
+        !hits.length ? (
+          <ListGroup label={addressState === 'device' ? appConfig.copy.karte.deviceAddresses : ix.addressGroup} bare>
+            {addressState === 'offline' ? <div className="ip-ac-note"><Icon id="cloud-off" /> {ix.addressOffline}</div>
               : addrFailed ? <div className="form-warn form-warn-amber form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{objects?.source === 'device' ? appConfig.copy.karte.searchFailed : ix.addressFailed}</span></div>
-              : addrLoading ? <div className="ip-ac-note"><LoadingStatus>{ix.addressSearching}</LoadingStatus></div>
+              : addressState === 'loading' ? <div className="ip-ac-note"><LoadingStatus>{ix.addressSearching}</LoadingStatus></div>
               : <p className="no-hits">{fillTemplate(appConfig.copy.noHits, { q: typed })}</p>}
           </ListGroup>
         ) : (
-          <ListGroup label={ix.addressGroup}>
+          <ListGroup label={addressState === 'device' ? appConfig.copy.karte.deviceAddresses : ix.addressGroup}>
             {hits.map((h, i) => {
               const [street, place] = splitAddress(h.label)
               return <ListRow key={`${h.label}:${i}`} onClick={() => pickHit(h)} chevron={false} lead={<Icon id="pin" />} title={street} sub={place} />

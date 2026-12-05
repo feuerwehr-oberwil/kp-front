@@ -2,7 +2,7 @@
 //
 // The catalogue is ONE payload on the device (lib/api/stationReference), so objects are found
 // client-side — offline too — by name, address and alias, the way the PlanPicker filters its list.
-// Addresses come second, from the existing geocoder (`/api/geocode/search`), and only online.
+// Addresses come second, from the existing geocoder (`/api/geocode/search`), or the device register offline.
 //
 // Ranking, best first (3am: the thing they typed the NAME of is the thing they mean):
 //   1. the name starts with the query      «Schloss» → Schloss Musterdorf

@@ -364,6 +364,10 @@ async def download_reference(
             pass  # malformed bbox / unreadable → fall through to the full file
     media_type = ds.content_type or None
     headers = _download_headers(v is not None, media_type, _raw_bytes(ds.storage_key))
+    if ds.kind == "addresses" and ds.source_digest:
+        headers.update({"ETag": f'W/"{ds.source_digest}"', "Vary": "Accept-Encoding"})
+        if _etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
+            return Response(status_code=304, headers=headers)
     if ds.kind == "pdf" and (ds.object_id is not None or dataset_id.startswith("plan:")):
         headers["X-Plan-Version"] = str(ds.current_version)
     return FileResponse(

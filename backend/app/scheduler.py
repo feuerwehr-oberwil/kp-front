@@ -819,6 +819,7 @@ async def _heartbeat() -> None:
 
 def _start_scheduler_jobs() -> None:
     global _scheduler
+    from .offline_addresses import run as refresh_addresses
     from .plans import plans_pull_enabled
 
     if _scheduler is not None:
@@ -831,6 +832,16 @@ def _start_scheduler_jobs() -> None:
     reset_state()
     jobs: list[str] = []
     _scheduler = demo_sleep.QuietScheduler()
+    _scheduler.add_job(
+        refresh_addresses,
+        "interval",
+        hours=24,
+        next_run_time=datetime.now(UTC) + timedelta(minutes=5),
+        id="offline-addresses",
+        max_instances=1,
+        coalesce=True,
+    )
+    jobs.append("station addresses (daily check, weekly refresh)")
     # ⚠️ EVERY CREDENTIAL-DRIVEN JOB BELOW IS REGISTERED UNCONDITIONALLY, and each no-ops on a
     # tick where its credential is missing. They used to be gated here, at boot, off `settings`
     # — which is exactly why none of these integrations could be connected from a browser: the
