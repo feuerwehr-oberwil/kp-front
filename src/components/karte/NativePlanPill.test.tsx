@@ -10,6 +10,7 @@ vi.mock('../../lib/native/planSync', () => {
 })
 vi.mock('../../lib/native/planSync/files', () => ({ folder: {} }))
 vi.mock('../../lib/alarmPollHealth', () => ({ useAlarmPollHealth: mocks.alarm }))
+import { publishArea } from '../../lib/stationRasterStatus'
 import { AlarmReadyPill } from './AlarmReadiness'
 const c = appConfig.copy.karte
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -26,6 +27,7 @@ it.each([
   ['failed', 'ready', c.device.alarm.pillReady], ['running', 'ready', c.device.alarm.pillReady],
   ['folder', 'ready', c.device.alarm.pillReady],
 ])('shows the wording for %s and %s', async (phase, alarm, word) => {
+  publishArea({ count: 1, total: 1, bytes: 32, last: 0 })
   vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
   mocks.alarm.mockReturnValue({ state: alarm, okAt: null })
   mocks.snapshot.mockReturnValue({ phase, last: 0, count: 0, total: 1, bytes: 0, reason: 'file' })

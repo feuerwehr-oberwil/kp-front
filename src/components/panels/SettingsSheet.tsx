@@ -12,6 +12,7 @@ import { Slider } from '../Slider'
 import { Button } from '../Button'
 import { ShellLoader } from '../ShellLoader'
 import { compareText } from '../../lib/format'
+import { StationRasterRow } from '../karte/StationRasterRow'
 import { AlarmReadinessRows } from '../karte/AlarmReadiness'
 import { useAlarmReadiness } from '../karte/useAlarmReadiness'
 import { readinessSummary } from '../../lib/alarmReadiness'
@@ -349,6 +350,7 @@ function DeviceSection({ readiness, focus }: { readiness?: ReactNode; focus?: 'o
         {/* «Alarm auf diesem Gerät» (3am sweep §1, 23.10.2026): would a «Neuer Einsatz» wake this
             device? One line that opens (sweep 28.10.2026, 17A) */}
         <AlarmReadinessRows className="set-alarm" />
+        {isNativeApp() && <ListCard><StationRasterRow /></ListCard>}
         {isNativeApp() && <ListRow title={appConfig.copy.incidentSwitcher.appVersion} sub={[GIT_SHA, BUILD_TIME].filter(Boolean).join(' · ')} />}
         {readiness && (
           <OfflineStateContext.Provider value={report}>
