@@ -283,6 +283,8 @@ async def store_plan(
         # revision or alignment job ever hangs off a plan with no object (and so no lock 3)
         ds.object_id = ds.object_id or obj.id
         ds.module = ds.module or module
+        # a legacy slot may have held JSON once; the plan manifest lists only `kind == "pdf"`
+        ds.kind = "pdf"
         ds.title = title or ds.title or f"{obj.name} – {module}"
         ds.source_note = source_note if source_note is not None else ds.source_note
         ds.source_type = source_type

@@ -102,12 +102,15 @@ async def _read_manifest(db: AsyncSession) -> PlanManifest:
     entries = []
     for dataset, digest, obj in rows:
         module = dataset.module
-        if dataset.object_id is None or not module:
-            legacy = plan_identity(dataset.id)
-            if legacy is not None:
-                if dataset.object_id is None:
-                    obj = await db.get(ObjectSite, legacy[0])
-                module = module or legacy[1]
+        legacy = plan_identity(dataset.id)
+        if dataset.object_id is None:
+            # no object column and no `plan:<object uuid>:<module>` id: a standalone PDF that only
+            # looks like a plan (e.g. `plan:muster:modul1`), not an object plan – not in scope
+            if legacy is None:
+                continue
+            obj = await db.get(ObjectSite, legacy[0])
+        if not module and legacy is not None:
+            module = legacy[1]
         if obj is None or not module:
             logger.error("Cannot resolve plan identity for %s", dataset.id)
             raise HTTPException(status_code=503, detail="Planspeicher nicht lesbar")

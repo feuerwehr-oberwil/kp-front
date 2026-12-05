@@ -29,6 +29,7 @@ from ..plans import (
     TooLargeError,
     brief_lock_wait,
     lock_object_plans,
+    plan_identity,
     plan_target,
     plans_pull_enabled,
     pull_one_plan,
@@ -534,10 +535,13 @@ async def _replace_reference(
     source_note: str | None,
 ) -> ReferenceDataset:
     # The id `store_plan` writes for (object, module): lock 3 FIRST, then read – the object or its
-    # row may be a run's, not yet committed, and must not be taken for «no such plan».
+    # row may be a run's, not yet committed, and must not be taken for «no such plan». Any
+    # `plan:<uuid>:<module>` id takes the lock – also a legacy module label (`Plan:West`) that
+    # writes through the plain replace below – so two replaces can't both bump to one version.
     canonical = plan_target(dataset_id)
-    if canonical is not None:
-        await lock_object_plans(db, canonical[0])
+    identity = plan_identity(dataset_id)
+    if identity is not None:
+        await lock_object_plans(db, identity[0])
     ds = (
         await db.execute(
             select(ReferenceDataset).where(ReferenceDataset.id == dataset_id).execution_options(populate_existing=True)

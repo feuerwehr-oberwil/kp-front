@@ -124,3 +124,21 @@ async def test_dataset_columns_take_precedence(client, admin_login, db_session, 
     await db_session.commit()
     assert (await client.get(URL)).status_code == 503
     assert ds.id in caplog.text
+
+
+async def test_plan_lookalikes_and_reused_slots(client, admin_login, db_session, monkeypatch, tmp_path):
+    monkeypatch.setattr(storage, "_ROOT", str(tmp_path))
+    obj = ObjectSite(name="Werk")
+    db_session.add(obj)
+    await db_session.flush()
+    # a standalone PDF under a plan-like id is no object plan: out of scope, not a 503 for everyone
+    db_session.add(ReferenceDataset(id="plan:muster:modul1", kind="pdf", storage_key="muster"))
+    # a slot that once held JSON becomes a listed PDF again when a plan is stored into it
+    db_session.add(ReferenceDataset(id=f"plan:{obj.id}:modul1", kind="geojson", storage_key="old"))
+    await db_session.flush()
+    await store_plan(db_session, obj, "modul1", b"%PDF plan")
+    await db_session.commit()
+    await admin_login(client)
+    response = await client.get(URL)
+    assert response.status_code == 200
+    assert [p["dataset_id"] for p in response.json()["plans"]] == [f"plan:{obj.id}:modul1"]
