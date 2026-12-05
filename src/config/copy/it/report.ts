@@ -359,6 +359,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     attachmentsJournalPhoto: 'Foto',
     attachmentsJournalPrints: 'Diario {t} · stampata nel diario d’intervento',
     attachmentsJournalAt: 'Diario {t}',
+    geojsonExport: 'Scaricare la mappa (GeoJSON)',
+    geojsonStand: 'Stato di questo dispositivo – incluse le modifiche non ancora inviate',
   },
   printRelay: {
     send: 'Stampa',

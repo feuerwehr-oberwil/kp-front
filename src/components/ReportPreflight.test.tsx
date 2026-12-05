@@ -321,3 +321,50 @@ describe('ReportPreflight · opening the Rapport', () => {
     for (const spy of Object.values(writes)) expect(spy).not.toHaveBeenCalled()
   })
 })
+
+// Sweep 03.12.2026 block 31: the PDF ▾ menu's «Karte herunterladen (GeoJSON)» saves the Karte
+// this device shows as a .geojson file (lib/lageGeojson) – no server involved
+describe('ReportPreflight · the Karte as GeoJSON', () => {
+  it('downloads the Lage as a FeatureCollection named after the Einsatz', async () => {
+    const blobs: Blob[] = []
+    const mint = vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { if (b instanceof Blob) blobs.push(b); return 'blob:geojson' })
+    const saved: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download) })
+    const fire = { id: 'f1', kind: 'symbol' as const, layer: 'taktisch', coord: [7.55, 47.51] as [number, number], symbol: 'VKF Feuer' }
+    render(
+      <ReportPreflight
+        incident={{ ...incident, id: 'geojson-1' }} reportMeta={{}} events={[]} mapContentCount={1}
+        scene={{ entities: [fire], drawings: [], layers: [], byName: {}, center: [7.55, 47.51], view: { center: [7.55, 47.51], zoom: 17 } }}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={0} mittelCount={0} onSaveMeta={() => {}}
+      />,
+    )
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: P.geojsonExport })) })
+    click.mockRestore()
+    mint.mockRestore()
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatch(/^Karte_.*Brand_klein\.geojson$/)
+    expect(blobs[0].type).toBe('application/geo+json')
+    const fc = JSON.parse(await blobs[0].text())
+    expect(fc.type).toBe('FeatureCollection')
+    expect(fc.features).toMatchObject([{ id: 'f1', geometry: { type: 'Point', coordinates: [7.55, 47.51] } }])
+    expect(fc.metadata.einsatzId).toBe('geojson-1')
+  })
+
+  it('stays off during a Wiedergabe – the scene is the past, not this device\'s Stand', async () => {
+    const mint = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:geojson')
+    render(
+      <ReportPreflight
+        incident={{ ...incident, id: 'geojson-2' }} reportMeta={{}} events={[]} mapContentCount={0}
+        scene={{ entities: [], drawings: [], layers: [], byName: {}, center: [7.55, 47.51], view: { center: [7.55, 47.51], zoom: 17 }, replay: true }}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={0} mittelCount={0} onSaveMeta={() => {}}
+      />,
+    )
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.printMenu })) })
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: P.geojsonExport })) })
+    expect(mint).not.toHaveBeenCalled()
+    mint.mockRestore()
+  })
+})

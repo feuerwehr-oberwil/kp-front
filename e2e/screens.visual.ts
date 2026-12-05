@@ -109,6 +109,13 @@ const STATES: State[] = [
     await mapDrawn(page)
   } },
   { name: 'karte-home-phone-bare', device: PHONE, surface: 'karte', prefs: { railLabels: 'off', railLabelsChosen: true }, then: mapDrawn },
+  // the PDF ▾ menu open: its last row «Karte herunterladen (GeoJSON)» (full sweep 03.12.2026)
+  { name: 'rapport-pdf-menu-tablet', device: TABLET, surface: 'rapport', then: async (page) => {
+    await rapportOpen(page)
+    await page.getByRole('button', { name: 'Weitere Druckoptionen' }).click()
+    // the menu scrolls inside itself: the new row is its last
+    await page.getByRole('menuitem', { name: 'Karte herunterladen (GeoJSON)' }).scrollIntoViewIfNeeded()
+  } },
 ]
 
 for (const state of STATES) {

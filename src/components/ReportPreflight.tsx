@@ -23,6 +23,7 @@ import { serverNowIso } from '../lib/serverClock'
 import type { SignSubmit } from './SignatureSheet'
 import { warmTemplates, warmTemplatesNow, type ChecklistState, type ChecklistTemplate } from '../lib/checklists'
 import { downloadUrl } from '../lib/download'
+import { downloadLageGeojson } from '../lib/lageGeojson'
 import { thumbUrl } from '../lib/mediaUrl'
 import { geretteteFromLage, geretteteOffer } from '../lib/gerettete'
 import { rowPhotos } from '../lib/verlauf'
@@ -305,6 +306,9 @@ export function ReportPreflight({
     /** the map's Beschriftungen setting — the printed Kroki carries the same labels the
      *  screen it was framed on did (an Einsatzleiter symbol prints its name) */
     captionMode?: CaptionMode
+    /** the entities / drawings are a Wiedergabe's past, not this device's Stand – the GeoJSON
+     *  row stays off: its file says «Stand dieses Geräts» */
+    replay?: boolean
   }
   /** what every sheet DRAWS — its own annos plus the Karte's objects projected onto it
    *  (lib/useObjectStore · board). Server-rendered as the annotated Objektplan pages. */
@@ -1390,6 +1394,20 @@ export function ReportPreflight({
                     label: P.archiveZip,
                     disabled: !hasStoredMedia,
                     onClick: () => { downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
+                  },
+                  // the Karte as GeoJSON for Zivilschutz, Polizei, Kanton (lib/lageGeojson): built on
+                  // this device from what the Karte shows now – the live Lage, not the Kroki's Stand –
+                  // so it works offline. An empty Karte is an empty FeatureCollection, still a valid file.
+                  // Off during a Wiedergabe: the scene then holds the past, and the file would call it the Stand.
+                  {
+                    label: P.geojsonExport,
+                    disabled: !scene || !!scene.replay,
+                    onClick: () => {
+                      if (scene) downloadLageGeojson({
+                        ...scene, exportedAt: serverNowIso(),
+                        incident: { ...incident, startedAt: reportMeta.startedAt ?? incident.started_at },
+                      })
+                    },
                   },
                 ]}
               />
