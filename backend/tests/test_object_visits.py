@@ -368,6 +368,54 @@ async def test_a_crafted_huge_png_is_refused_at_photo_upload(client, editor, on,
     assert files == []
 
 
+async def test_a_photo_upload_cancelled_after_its_bytes_landed_leaves_no_file(
+    client, editor, on, obj, db_session, monkeypatch
+):
+    """The bytes are published at their key before any row or rollback hook owns them, and the
+    checks after that await: a request cancelled there (a shutdown) must take its file along."""
+    import asyncio
+    import threading
+
+    from app import image_safety
+
+    await login(client, editor)
+    vid = new_id("ov")
+    await put(client, vid, visit_doc(vid, obj), None)
+    checking, release = threading.Event(), threading.Event()
+
+    def stalled_check(_path: object) -> bool:
+        checking.set()
+        release.wait(5)
+        return True
+
+    monkeypatch.setattr(image_safety, "within_limits", stalled_check)
+    data = jpeg()
+
+    async def body():
+        yield data
+
+    upload_task = asyncio.ensure_future(
+        ov.store_attachment(
+            db_session,
+            vid,
+            new_id("ova"),
+            content_type="image/jpeg",
+            declared_sha256=sha(data),
+            chunks=body(),
+            actor=ov.Actor(id=editor.id, name=None),
+        )
+    )
+    try:
+        assert await asyncio.to_thread(checking.wait, 5), "the upload never reached its pixel check"
+        upload_task.cancel()
+    finally:
+        release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await upload_task
+    files = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*") if p.is_file() and ".kp-backup" not in p.parts]
+    assert files == []
+
+
 async def test_a_stored_photo_over_the_limit_gets_no_thumbnail_never_the_original(client, editor, on, obj):
     """A photo stored before the limit: the thumbnail route answers like the Verlauf's (api/media),
     and never sends the full picture to the phone."""
