@@ -31,26 +31,29 @@ Open the app online first and allow the deployment's service worker to finish ca
 On iPad the WebView limits navigation to the app-bound domain so the worker can operate.
 Cold launch with the network off is a physical-device acceptance check.
 
-The shell enables iOS file sharing and opening documents in place. The planned PDF copy
-will appear under **Files → On My iPad → KP Front → Einsatzpläne** once populated.
-On Samsung the target is **Eigene Dateien → Interner Speicher → Documents → Einsatzpläne**.
-Plan sync and its status UI are follow-up work.
+The native app copies the manifest's PDFs into **Files → On My iPad → KP Front → Einsatzpläne**.
+On Samsung, tap **Ordner wählen** and choose or create **Documents → Einsatzpläne** under internal
+storage. Android remembers the folder grant. If access is revoked, choose the folder again.
+**In Dateien zeigen** opens the system folder picker at the copy where the OS supports it.
 
-For Android 11+, have the operator create or choose that subfolder once through
-`ACTION_OPEN_DOCUMENT_TREE`. Persist read/write access with `takePersistableUriPermission`.
-The returned tree URI grants access to this folder and its descendants. Use Android's
-document provider to create, replace and remove documents through their URIs. Download large
-files to app cache with File Transfer, verify them, then stream them into the selected
-tree through a small native adapter. Re-request the folder if the grant is revoked.
-The file opener can hand a PDF URI to a viewer. To show a folder, open the system picker
-at the tree URI using `EXTRA_INITIAL_URI`. This works within scoped storage and requires
-no all-files permission. [Android shared documents](https://developer.android.com/training/data-storage/shared/documents-files)
+The copy runs on launch, on resume, every six hours in the foreground and on **Jetzt abgleichen**.
+Only one run writes at a time. A transfer first goes to app cache. The app verifies every byte
+count and checks SHA-256 when a digest exists for a file up to 4 MiB. The cap bounds the
+base64 and binary copies in WebView memory. Larger PDFs stream to disk without a size cap.
+
+An empty manifest or a count below 90% of the indexed plan set stops the run before deletion.
+Changed files must finish before obsolete indexed paths can be removed. A complete run writes
+`_STAND YYYY-MM-DD HHMM.txt` with the plan count, bytes and server. The PDFs open in the system
+file manager with the app closed and the tablet offline.
+
+Tap the alarm pill for progress or a failure reason. **Bereit · offline ✓** requires a healthy
+alarm connection and a complete plan copy. A failed run retains the usual alarm wording.
 
 ## Release checklist
 
 - [ ] **Owner** – verify the target server and test a signed build on each tablet. Sign in
   online, restart and confirm the session survives. Close the app, enable airplane mode,
-  cold-launch it and open previously cached data. After plan sync ships, open a copied PDF
+  cold-launch it and open previously cached data. Open a copied PDF
   from Files or Eigene Dateien while the app is closed and the tablet is offline.
 - [ ] **Owner, iPad** – enrol in the Apple Developer Program, register `ch.kpfront.app`,
   configure signing in Xcode and create the App Store Connect record. Increment the build

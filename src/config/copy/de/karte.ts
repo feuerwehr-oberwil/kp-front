@@ -261,5 +261,22 @@ export const karteCopy = {
     // the running chip while it says a live Einsatz's Atemschutz alarm (round 2b, 13.11.2026): its
     // accessible name; the chip shows «⚠ <title> · 2 Alarme» (atemschutz.overdueBadge)
     alarmChipOpen: 'Atemschutz-Alarm in {t}: {names} – zum Trupp',
+    planCopy: {
+      ready: 'Bereit · offline ✓',
+      heading: 'OHNE NETZ VERFÜGBAR',
+      plans: 'Pläne',
+      complete: 'alle {n} Pläne · Stand {t}',
+      running: '{n} von {m} · lädt',
+      failed: 'Abgleich unvollständig – {r}',
+      setup: 'Einmal einrichten: Ordner für die Pläne wählen',
+      pick: 'Ordner wählen',
+      sync: 'Jetzt abgleichen',
+      show: 'In Dateien zeigen',
+      manifest: 'Planliste nicht verfügbar',
+      short: 'Planliste zu kurz',
+      file: 'Datei nicht bestätigt',
+      storage: 'Speicher nicht verfügbar',
+      folderError: 'Ordner konnte nicht geöffnet werden',
+    },
   },
 }

@@ -13,7 +13,8 @@
 // Verbindung – Alarme kommen nicht an» when it fails (lib/alarmPollHealth); a phone shows the dot
 // alone. A tap shows the connection and the rows above («Mitteilungen») in a popover.
 
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { isNativeApp } from '../../lib/native/platform'
 import { appConfig } from '../../config/appConfig'
 import { cx } from '../../lib/cx'
 import { fillTemplate, formatTime } from '../../lib/format'
@@ -207,17 +208,24 @@ export function AlarmNudgeCard({ inIncident, phone }: { inIncident: boolean; pho
   )
 }
 
+const NativePill = lazy(() => import('./NativePlanPill'))
+
 /** The Karte head's readiness sign (owner pick UX journeys B3·6, 25.11.2026): a quiet pill after
  *  the weather – green «Bereit für Alarme» while the last alarm poll is under 60 s old, red «Keine
  *  Verbindung – Alarme kommen nicht an» once it fails (lib/alarmPollHealth). `phone`: the dot
  *  alone, the bar has no room for the words. Nothing before the first poll has answered. A tap
  *  opens the details: the connection, then «Alarm auf diesem Gerät» (the Mitteilungen). */
 export function AlarmReadyPill({ phone }: { phone: boolean }) {
+  if (isNativeApp()) return <Suspense fallback={<ReadinessPill phone={phone} />}><NativePill phone={phone} /></Suspense>
+  return <ReadinessPill phone={phone} />
+}
+
+export function ReadinessPill({ phone, offlineWord, children }: { phone: boolean; offlineWord?: string; children?: ReactNode }) {
   const A = appConfig.copy.karte.device.alarm
   const { state, okAt } = useAlarmPollHealth()
   if (state == null) return null
   const ready = state === 'ready'
-  const word = ready ? A.pillReady : A.pillDown
+  const word = ready ? offlineWord ?? A.pillReady : A.pillDown
   const at = (t: number) => formatTime(new Date(t), true)
   // down: no answer since the last good one – or none at all since this page started
   const sub = okAt == null ? A.connectionNever
@@ -242,6 +250,7 @@ export function AlarmReadyPill({ phone }: { phone: boolean }) {
           title={A.connection} sub={<>{sub}<span className="sr-only"> · {A.state[ready ? 'ok' : 'red']}</span></>} />
       </ListCard>
       <AlarmReadinessRows />
+      {children}
     </Popover>
   )
 }

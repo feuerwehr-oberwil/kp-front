@@ -489,6 +489,11 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
+              // A stale plan manifest could remove PDFs from the tablet's public folder.
+              urlPattern: /\/api\/reference\/plans\/manifest(?:\?|$)/,
+              handler: 'NetworkOnly',
+            },
+            {
               // Reference datasets (symbols + geojson) — keep fresh when online, usable offline.
               urlPattern: /\/api\/reference\/.*/,
               handler: 'StaleWhileRevalidate',
