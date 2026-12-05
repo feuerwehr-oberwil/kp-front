@@ -3,8 +3,9 @@
 // really holds for the viewer. The sheet opens scrolled to it from the bar's «Offline» chip and
 // from the «Keine Basiskarte» Meldung. Every row is PROBED when the sheet opens (lib/karte/availability) — the catalogue and
 // the register answers in IndexedDB, the plan PDFs and the base map in the service worker's
-// caches — and nothing reads «●» on a guess. No «ganze Station herunterladen»: that would be
-// several GB (owner, 16.10.2026); deliberate downloads of objects or areas come later.
+// caches, plus the native app's plan folder — and nothing reads «●» on a guess. No «ganze Station
+// herunterladen» in the browser: that would be several GB (owner, 16.10.2026); the native app
+// syncs every plan and the Einsatzgebiet's base map (lib/native).
 
 import { useEffect, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
@@ -12,6 +13,7 @@ import { cx } from '../../lib/cx'
 import { fmtFileSize } from '../../lib/format'
 import { fmtDay } from '../../lib/buildingCard'
 import { isStandalone } from '../../lib/installPrompt'
+import { isNativeApp } from '../../lib/nativePlatform'
 import { estimateStorage } from '../../lib/storageBudget'
 import { storedBuildingCount, storedStationObjects, type StationObject } from '../../lib/api/stationReference'
 import { cacheProbeable, deviceRows, planKey, planLamp, type DeviceFacts, type Lamp } from '../../lib/karte/availability'
@@ -78,7 +80,7 @@ export function KarteDeviceRows({ offline, objects, map }: {
         <ListCard><ListRow title={<span className={s.skeleton} style={{ display: 'block', width: '60%' }} />} /></ListCard>
       )}
       {!isStandalone() && <div className={cx(s.note, s.amber)}><span>{C.browserTab}</span></div>}
-      <div className={s.src}>{C.foot}</div>
+      <div className={s.src}>{isNativeApp() ? C.footNative : C.foot}</div>
     </div>
   )
 }

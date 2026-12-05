@@ -215,6 +215,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       storageLow: '{free} liberi · scarso',
       browserTab: 'In un browser il dispositivo può cancellare i dati salvati in qualsiasi momento. Installare l’app per l’uso offline.',
       foot: 'L’intero corpo non viene scaricato (diversi GB). Salvare oggetti o aree scelti per l’offline: più tardi.',
+      footNative: 'L’app tiene tutti i piani nella cartella dei piani e la carta del settore d’intervento su questo dispositivo e li aggiorna con la rete.',
       lampWord: { device: 'su questo dispositivo', part: 'in parte su questo dispositivo', online: 'solo con rete' },
     },
     alarmChipOpen: 'Allarme autoprotezione in {t}: {names} – alla squadra',

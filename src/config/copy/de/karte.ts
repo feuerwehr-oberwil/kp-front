@@ -256,6 +256,7 @@ export const karteCopy = {
       storageLow: '{free} frei · knapp',
       browserTab: 'Im Browser kann das Gerät Gespeichertes jederzeit löschen. Für offline die App installieren.',
       foot: 'Die ganze Station wird nicht heruntergeladen (mehrere GB). Gezielt Objekte oder Gebiete für offline speichern: später.',
+      footNative: 'Die App hält alle Pläne im Planordner und die Karte des Einsatzgebiets auf diesem Gerät und gleicht sie mit Netz ab.',
       lampWord: { device: 'auf diesem Gerät', part: 'teilweise auf diesem Gerät', online: 'nur mit Netz' },
     },
     // the running chip while it says a live Einsatz's Atemschutz alarm (round 2b, 13.11.2026): its

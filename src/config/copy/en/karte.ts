@@ -215,6 +215,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       storageLow: '{free} free · low',
       browserTab: 'In a browser the device may delete stored data at any time. Install the app for offline use.',
       foot: 'The whole station is not downloaded (several GB). Saving chosen objects or areas for offline: later.',
+      footNative: 'The app keeps all plans in the plan folder and the map of the service area on this device and updates them when online.',
       lampWord: { device: 'on this device', part: 'partly on this device', online: 'network only' },
     },
     alarmChipOpen: 'SCBA alarm in {t}: {names} – go to the team',
