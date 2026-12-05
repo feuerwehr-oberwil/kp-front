@@ -22,7 +22,7 @@ export function PhotoSheet({ visitId, photo, uploaded, preparing, stored, items,
   visitId: string
   /** null while the camera's file is being prepared */
   photo: VisitPhoto | null
-  /** the photo is on the server (not pending) – a picture too large for this device shows its thumbnail */
+  /** the server confirmed it holds the photo – a picture too large for this device shows its thumbnail */
   uploaded: boolean
   preparing: boolean
   /** true = the photo is in IndexedDB; false = only in this window; null = not known (an older photo) */

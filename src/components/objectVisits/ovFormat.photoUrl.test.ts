@@ -57,6 +57,15 @@ describe('usePhotoUrl · a tile without a thumbnail on the device', () => {
     expect(made).toEqual([])
   })
 
+  it('switches to the server’s thumbnail while open, when the upload lands', async () => {
+    local.att = att({ blob, thumb: null })
+    const { result, rerender } = renderHook(({ uploaded }) => usePhotoUrl('ov1', 'ova1', { uploaded }), { initialProps: { uploaded: false } })
+    await waitFor(() => expect(result.current.local).toBe(true))
+    expect(result.current.url).toBeNull()
+    rerender({ uploaded: true })
+    await waitFor(() => expect(result.current.url).toBe(attachmentUrl('ov1', 'ova1', true)))
+  })
+
   it('keeps the device’s thumbnail when it has one, uploaded or not', async () => {
     const { state, made } = await tile(att({ blob, thumb }), { uploaded: true })
     expect(state).toEqual({ url: 'blob:1', fallback: null, local: true })

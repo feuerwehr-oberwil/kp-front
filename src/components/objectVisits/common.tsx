@@ -48,10 +48,10 @@ export function Section({ title, count, aside, children }: { title: string; coun
 }
 
 /** A photo tile: the picture (ovFormat · usePhotoUrl), else a photo icon. `pending` = not yet on
- *  the server – the upload badge; once it is, a picture the device has no thumbnail of shows the
- *  server's. */
-export function Thumb({ visitId, attId, alt, pending }: { visitId: string; attId: string; alt: string; pending?: boolean }) {
-  const { url } = usePhotoUrl(visitId, attId, { uploaded: !pending })
+ *  the server – the upload badge; `uploaded` = the server confirmed it holds the photo – a picture
+ *  the device has no thumbnail of then shows the server's. */
+export function Thumb({ visitId, attId, alt, pending, uploaded }: { visitId: string; attId: string; alt: string; pending?: boolean; uploaded?: boolean }) {
+  const { url } = usePhotoUrl(visitId, attId, { uploaded })
   // a server thumbnail that cannot load (offline, refused) leaves the placeholder, not a broken img
   const [failed, setFailed] = useState<string | null>(null)
   const C = appConfig.copy.objectVisits

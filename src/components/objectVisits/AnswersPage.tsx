@@ -59,6 +59,8 @@ export function AnswersPage({ id, from }: { id: string; from?: OvFrom }) {
 
   // photos not yet on the server wear the upload badge, as on the visit page
   const pending = new Set(local ? (local.base ? pendingUploads(local) : doc.photos.map((p) => p.id)) : [])
+  // …and those the server confirmed it holds (not merely not pending: a refused photo is neither)
+  const uploaded = new Set(local?.uploaded)
   const photo = photoId ? doc.photos.find((p) => p.id === photoId) ?? null : null
   const when = `${fmtDate(doc.visitedAt)} ${fmtWhen(doc.visitedAt, { todayShort: true }).split(' ').pop()}`
   const empty = !doc.checklist && !doc.notes.trim() && doc.photos.length === 0 && doc.proposals.length === 0
@@ -69,15 +71,15 @@ export function AnswersPage({ id, from }: { id: string; from?: OvFrom }) {
       <div className={s.body}>
         <div className={s.col}>
           {empty && <p className={s.lead}>{C.answersNone}</p>}
-          <ChecklistSection doc={doc} readOnly pending={pending} title={C.checklistHead}
+          <ChecklistSection doc={doc} readOnly pending={pending} uploaded={uploaded} title={C.checklistHead}
             onEdit={noop} onTakePhoto={noop} onOpenPhoto={setPhotoId} />
           <NotesSection doc={doc} readOnly onEdit={noop} />
-          <PhotosSection doc={doc} readOnly pending={pending} onTakePhoto={noop} onOpenPhoto={setPhotoId} />
+          <PhotosSection doc={doc} readOnly pending={pending} uploaded={uploaded} onTakePhoto={noop} onOpenPhoto={setPhotoId} />
           <ProposalsSection doc={doc} readOnly onOpen={noop} onAdd={noop} />
         </div>
       </div>
       {photo && (
-        <PhotoSheet visitId={doc.id} photo={photo} uploaded={!pending.has(photo.id)} preparing={false} stored={null} items={checklistItems(doc.checklist)} readOnly
+        <PhotoSheet visitId={doc.id} photo={photo} uploaded={uploaded.has(photo.id)} preparing={false} stored={null} items={checklistItems(doc.checklist)} readOnly
           onCaption={noop} onItem={noop} onRemove={noop} onAnother={noop} onClose={() => setPhotoId(null)} />
       )}
     </>
