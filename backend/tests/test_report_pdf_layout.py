@@ -1313,3 +1313,69 @@ def test_the_journal_bereich_never_breaks_a_word():
     text = _all_text(pdf)
     assert "Einsatzjournal · 23.10.2026" in text
     assert "Sofortmassnahme" in text
+
+
+def _beilagen_payload(n: int) -> ReportPayload:
+    return ReportPayload.model_validate(
+        {
+            "incident": {"title": "Beilagen-Probe", "id": "p"},
+            "generatedAt": "05.12.2026 01:00",
+            "proof": {"statusLabel": "intakt", "count": 1, "head": "0"},
+            "attachments": [{"url": f"/api/media/a{i}"} for i in range(n)],
+        }
+    )
+
+
+def _jpeg(w: int, h: int, orientation: int = 1) -> bytes:
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    b = io.BytesIO()
+    Image.new("RGB", (w, h), (30, 60, 200)).save(b, "JPEG", exif=exif)
+    return b.getvalue()
+
+
+def test_a_rapport_holds_one_decoded_photo_at_a_time():
+    """ReportLab decodes every placed picture to name it in the PDF and kept each raster until the
+    whole Rapport was built: six Beilagen of a 50 MP photo peaked at 2.2 GB. Python's own
+    allocations show it: six 2000 × 1500 photos held seven rasters; now at most two at a time (the
+    raster and ReportLab's hash input)."""
+    import tracemalloc
+
+    photo = _jpeg(2000, 1500)
+    raster = 2000 * 1500 * 3
+    payload = _beilagen_payload(6)
+    compose_report_pdf(payload, {})  # fonts and styles load once, outside the measurement
+    tracemalloc.start()
+    try:
+        compose_report_pdf(payload, {f"photo:/api/media/a{i}": photo for i in range(6)})
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 3 * raster, f"peak {peak / 2**20:.0f} MB for six photos of {raster / 2**20:.0f} MB each"
+
+
+def test_a_released_photo_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the memory fix: the PDF is byte-for-byte the one ReportLab's own Image
+    flowable gives – a JPEG, a JPEG turned by its EXIF tag, a WebP, and a logo PNG with alpha."""
+    from reportlab import rl_config
+    from reportlab.platypus import Image as RLImage
+
+    from app.report import styles
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    rgba = io.BytesIO()
+    Image.new("RGBA", (400, 120), (200, 20, 20, 128)).save(rgba, "PNG")
+    webp = io.BytesIO()
+    Image.new("RGB", (1200, 800), (20, 160, 60)).save(webp, "WEBP")
+    figs = {
+        "logo": rgba.getvalue(),
+        "photo:/api/media/a0": _jpeg(1200, 900),
+        "photo:/api/media/a1": _jpeg(1200, 900, orientation=6),
+        "photo:/api/media/a2": _jpeg(900, 1200),
+        "photo:/api/media/a3": webp.getvalue(),
+    }
+    ours = compose_report_pdf(_beilagen_payload(4), figs)
+    monkeypatch.setattr(
+        styles, "_Picture", lambda data, width, height: RLImage(io.BytesIO(data), width=width, height=height)
+    )
+    assert ours == compose_report_pdf(_beilagen_payload(4), figs)

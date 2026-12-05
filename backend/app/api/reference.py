@@ -34,6 +34,7 @@ from ..plans import (
     store_plan,
 )
 from ..schemas import ReferenceDatasetOut
+from .media import refuse_too_many_pixels
 
 router = APIRouter(prefix="/reference", tags=["reference"])
 
@@ -602,6 +603,8 @@ async def _replace_reference(
 
     key = storage.new_key("reference", f"-{dataset_id.replace(':', '_')}")
     storage.put_bytes(key, data)
+    if cl_role == "asset":  # a checklist diagram: decoded on every tablet that opens the checklist
+        await refuse_too_many_pixels(key)
     old_key = ds.storage_key if ds is not None else None
     if old_key and dataset_id.startswith("plan:"):
         # a legacy plan row may still have revisions an Einsatz downloads by version: their bytes stay

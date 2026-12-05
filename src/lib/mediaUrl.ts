@@ -9,6 +9,8 @@
 // the tablets and on a desktop, which have several times the budget.
 //
 // The server renders and stores the small copy on first request (api/media · get_media_thumb).
+// A render that waits too long answers 503; the service worker asks again a few times
+// (public/sw-media-cache.js · kpFetchMedia).
 // A picture that has not reached the server yet gets a SESSION thumbnail instead (below).
 
 import { localThumb } from './imagePrep'
