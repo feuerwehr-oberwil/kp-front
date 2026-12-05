@@ -209,6 +209,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       hazmatSub: 'prêt',
       address: 'Recherche d’adresse',
       weather: 'Météo · véhicules',
+      addressCount: '{n} adresses · consultables hors ligne',
       onlineOnly: 'avec réseau seulement',
       storage: 'Mémoire de l’appareil',
       storageFree: '{free} libres',
@@ -238,6 +239,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       area: 'Carte · secteur d’intervention',
       areaCount: '{n} sur {m} tuiles · {mb} Mo · état au {t}',
     },
+    deviceAddresses: 'Adresses sur cet appareil',
     deviceObjects: 'Objets sur cet appareil',
   },
 }

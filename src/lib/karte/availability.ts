@@ -194,6 +194,7 @@ export function shareLamp(held: number, total: number): Lamp {
 export interface DeviceFacts {
   offline: boolean
   /** the catalogue as stored on the device; null = none stored */
+  addresses?: { count: number; generatedAt: string } | null
   catalogue: { count: number; generatedAt: string | null } | null
   /** the base tiles of this view: held / total; 'far' = too many to ask; null = cannot tell */
   map: { held: number; total: number } | 'far' | null
@@ -214,7 +215,7 @@ export interface DeviceCopy {
   plans: string; plansAll: string; plansPart: string; plansNone: string; plansEmpty: string; plansUnknown: string
   buildings: string; buildingsSome: string; buildingsOne: string; buildingsNone: string
   hazmat: string; hazmatSub: string
-  address: string; weather: string; onlineOnly: string
+  addressCount: string; address: string; weather: string; onlineOnly: string
   storage: string; storageFree: string; storageLow: string
 }
 
@@ -226,7 +227,7 @@ const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w
 /**
  * The rows of the «Auf diesem Gerät» sheet, in the mockup's order. Pure: the sheet probes, this
  * decides. Gebäuderegister is never «●» — only buildings already looked at are stored — and the
- * address search, weather and vehicles are always «nur online».
+ * addresses are available when the station register is held. Weather needs a connection.
  */
 export function deviceRows(f: DeviceFacts, C: DeviceCopy, fmt: { day: (iso: string) => string; size: (bytes: number) => string }): DeviceRow[] {
   const rows: DeviceRow[] = []
@@ -251,7 +252,9 @@ export function deviceRows(f: DeviceFacts, C: DeviceCopy, fmt: { day: (iso: stri
     : { key: 'buildings', lamp: 'online', title: C.buildings, sub: C.buildingsNone })
   // bundled with the app (precached), like the Offline-Bereitschaft's own Gefahrgut row
   rows.push({ key: 'hazmat', lamp: 'device', title: C.hazmat, sub: C.hazmatSub })
-  rows.push({ key: 'address', lamp: 'online', title: C.address, sub: C.onlineOnly })
+  rows.push(f.addresses?.count
+    ? { key: 'address', lamp: 'device', title: C.address, sub: [fill(C.addressCount, { n: f.addresses.count }), fill(C.catalogueStand, { d: fmt.day(f.addresses.generatedAt) })].join(' · ') }
+    : { key: 'address', lamp: 'online', title: C.address, sub: C.onlineOnly })
   rows.push({ key: 'weather', lamp: 'online', title: C.weather, sub: C.onlineOnly })
   if (f.storageFree != null) {
     const low = f.storageFree < STORAGE_LOW_BYTES

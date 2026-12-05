@@ -250,6 +250,7 @@ export const karteCopy = {
       hazmatSub: 'bereit',
       address: 'Adresssuche',
       weather: 'Wetter · Fahrzeuge',
+      addressCount: '{n} Adressen · suchbar ohne Netz',
       onlineOnly: 'nur mit Netz',
       storage: 'Gerätespeicher',
       storageFree: '{free} frei',
@@ -281,6 +282,7 @@ export const karteCopy = {
       area: 'Karte · Einsatzgebiet',
       areaCount: '{n} von {m} Kacheln · {mb} MB · Stand {t}',
     },
+    deviceAddresses: 'Adressen auf diesem Gerät',
     deviceObjects: 'Objekte auf diesem Gerät',
   },
 }

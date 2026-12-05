@@ -548,7 +548,10 @@ The rules that are easy to break:
 - **Search** finds objects on the device first — name, address, aliases, folded umlauts, every
   word of the query — ranked name before alias/address, plans before none, then distance (`lib/karte/search`). Objects without coordinates are found and marked «ungefähr»
   (their place on the map comes from geocoding the address). Addresses follow from
-  `/api/geocode/search`, online only, and say so offline. **With nothing typed** the search lists
+  `/api/geocode/search` online. Offline, the map and incident wizard match the station's address
+  register in IndexedDB. The backend refreshes `/api/reference/addresses` weekly from swisstopo
+  for the configured municipalities, otherwise for the station object and reference layer bounds
+  with a 350 m margin. Run `python -m app.offline_addresses [register.zip]` to refresh manually. **With nothing typed** the search lists
   the 30 objects nearest the map centre, nearest first, each with its distance, the hint lines
   under them (`nearestObjects`; owner, review round 11: «have more items to scroll through» — it
   was six featured Einsatzobjekte); objects without coordinates are found by typing. A row is
@@ -558,7 +561,7 @@ The rules that are easy to break:
   in the incident address field and in «Anderes Objekt» when the server is unreachable.
   The address field searches every stored object. The plan picker lists objects with plans
   and keeps the PDF revision from the catalogue. Browser tabs and the installed app each use
-  the catalogue available in their own storage. Free-address search still needs the geocoder.
+  the catalogue available in their own storage. Both search stored addresses when the live geocoder is unreachable.
 - **The address, never the kind word in its place** (review round 2). Plain objects are often
   named by their address with none stored; an object's address is the stored one, else
   its name when the name is street + number, else none (`lib/karte/places · objectAddress`). A
@@ -1157,8 +1160,7 @@ What the surface shows offline:
   symbol placement, the base soft past its last level there. Regression check, WebKit with the iPhone 13
   descriptor: `node e2e/karte-basemap-sharpness.mjs --base <app>` (red above 1.5 device px per
   tile px or on overzoom; its header says how it stands in for CARTO's keyed tiles).
-- **Search:** station objects are found on the device; the address search says it needs the
-  network. **Objektbesuche** say they need the network and name the catalogue's last visit.
+- **Search:** station objects are found on the device; free addresses come from the cached station register when available. **Objektbesuche** say they need the network and name the catalogue's last visit.
 - The catalogue shown from the device is replaced by the server's as soon as it answers again
   (`lib/connectivity · onReachable`, the `online` event), without touching the selection.
 
