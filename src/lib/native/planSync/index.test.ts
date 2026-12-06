@@ -1,6 +1,6 @@
 // Exercise the journal against a fake manifest, including retry after a partial transfer.
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { Plan } from './diff'
+import { backupPath, type Plan } from './diff'
 const io = vi.hoisted(() => ({
   api: vi.fn(), read: vi.fn(), save: vi.fn(), download: vi.fn(), stamp: vi.fn(),
   folder: { pick: vi.fn(), restore: vi.fn(), digest: vi.fn(), inventory: vi.fn().mockResolvedValue({ paths: [] }), root: vi.fn(), size: vi.fn(), remove: vi.fn() },
@@ -8,7 +8,7 @@ const io = vi.hoisted(() => ({
 vi.mock('../../api', () => ({ apiGet: io.api }))
 vi.mock('../../idb', () => ({ idbRead: io.read, idbSet: io.save }))
 vi.mock('./files', () => ({ download: io.download, prepareTransfers: vi.fn(), folder: io.folder, writeStamp: io.stamp }))
-import { choosePlanFolder, heldDatasets, pausePlans, snapshot, sync } from './index'
+import { choosePlanFolder, heldDatasets, pausePlans, plansUsable, snapshot, sync } from './index'
 
 beforeEach(() => { vi.clearAllMocks() })
 
@@ -110,7 +110,7 @@ it('offline, retired PDFs the delete floor kept do not push the count past the t
   const plan = (n: number): Plan => ({ dataset_id: 'p' + n, version: 1, size_bytes: 3, path: `H/${n}.pdf`, url: '/api/reference/p' + n, sha256: null })
   const kept = [1, 2, 3, 4].map(plan)
   const status = { ...snapshot(), phase: 'complete', count: 2, total: 2, bytes: 6 }
-  io.read.mockResolvedValue({ ok: true, value: { installed: kept, stamp: '', status } })
+  io.read.mockResolvedValue({ ok: true, value: { manifestIds: kept.slice(0, 2).map(p => p.dataset_id), installed: kept, stamp: '', status } })
   io.folder.root.mockResolvedValue({ id: 'docs' })
   io.folder.inventory.mockResolvedValue({ saf: true, paths: kept.map(p => p.path) })
   io.api.mockRejectedValue(new Error('offline'))
@@ -176,7 +176,7 @@ it('installs a revision but skips all removals when twenty indexed plans shrink 
   manifest[0] = { ...manifest[0], version: 2 }
   const installed = setupInventory(plans, manifest)
   await sync()
-  expect(snapshot()).toMatchObject({ phase: 'complete', skippedDeletes: true, count: 5 })
+  expect(snapshot()).toMatchObject({ phase: 'complete', skippedDeletes: true, count: 5, held: 5 })
   expect(installed()).toHaveLength(20)
   expect(installed()).toContainEqual(expect.objectContaining({ path: manifest[0].path, version: 2 }))
   expect(io.folder.remove).not.toHaveBeenCalled()
@@ -223,7 +223,7 @@ it('pauses at a committed file boundary and resumes the remaining files', async 
   const installed = setupInventory([], batch)
   io.download.mockImplementationOnce(async () => { pausePlans() })
   await sync()
-  expect(snapshot()).toMatchObject({ phase: 'paused', count: 1, installedBytes: 3 })
+  expect(snapshot()).toMatchObject({ phase: 'paused', count: 1, held: 1, installedBytes: 3 })
   expect(installed()).toHaveLength(1)
   expect(io.stamp).not.toHaveBeenCalled()
   io.folder.inventory.mockResolvedValue({ paths: [batch[0].path] })
@@ -246,4 +246,60 @@ it('serializes the picker with scheduled and manual syncs', async () => {
   expect(choosePlanFolder()).toBe(running)
   expect(io.folder.pick).toHaveBeenCalledOnce()
   await running
+})
+
+it('keeps a fully prepared folder ready while a routine sync verifies its files', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  const observations: boolean[] = []
+  io.folder.size.mockImplementationOnce(() => {
+    observations.push(snapshot().count === 0 && plansUsable(snapshot()))
+    return { bytes: 3 }
+  })
+  await sync()
+  expect(observations).toEqual([true])
+})
+
+it('offline, a retired PDF cannot mask a deleted current PDF', async () => {
+  setupInventory(plans, plans.slice(0, 5))
+  await sync()
+  expect(snapshot().skippedDeletes).toBe(true)
+  io.folder.inventory.mockResolvedValue({ paths: plans.slice(1).map(p => p.path) })
+  io.api.mockRejectedValueOnce(new Error('offline'))
+  await sync()
+  expect(plansUsable(snapshot())).toBe(false)
+  expect(snapshot()).toMatchObject({ held: 4, total: 5 })
+})
+
+it('a failed download of a missing plan leaves coverage incomplete', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch.slice(0, 1), batch)
+  io.download.mockRejectedValueOnce(new Error('transfer'))
+  await sync()
+  expect(snapshot()).toMatchObject({ phase: 'failed', held: 1, total: 2 })
+  expect(plansUsable(snapshot())).toBe(false)
+})
+
+it('a failed replacement of a present plan stops counting it – the installer may have moved it away', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  io.api.mockResolvedValue({ plans: [{ ...batch[0], version: 2 }, batch[1]], count: 2, total_bytes: 6 })
+  io.download.mockRejectedValueOnce(new Error('rename'))
+  await sync()
+  expect(snapshot()).toMatchObject({ phase: 'failed', held: 1, total: 2 })
+  expect(plansUsable(snapshot())).toBe(false)
+})
+
+it('offline, a backup restored before any digest check does not count as held', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [backupPath(batch[0].path), batch[1].path] })
+  io.api.mockRejectedValueOnce(new Error('offline'))
+  await sync()
+  expect(io.folder.restore).toHaveBeenCalledWith({ path: batch[0].path })
+  expect(snapshot()).toMatchObject({ held: 1, total: 2 })
+  expect(plansUsable(snapshot())).toBe(false)
 })
