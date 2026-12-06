@@ -12,7 +12,7 @@ vi.mock('../lib/photoGeo', async (load) => ({ ...await load<typeof import('../li
 /** the writer over inert stubs, on the Tafel; `given` is what it reads (mutable, then rerender) */
 function writers() {
   const given = {
-    pushEvent: vi.fn(), emit: vi.fn(), log: vi.fn(), mode: 'plans' as const, timeline: [], running: true,
+    uploadPhotoForRow: vi.fn(), pushEvent: vi.fn(), emit: vi.fn(), log: vi.fn(), mode: 'plans' as const, timeline: [], running: true,
     undoHist: createUndoTimeline(), composerOpenedAtRef: { current: null as string | null }, stepLabelRef: { current: null },
     incidentView: { center: [7.6, 47.5] }, doc: { entities: [], drawings: [] }, building: null, player: null,
     tacticalLocked: false, replayActive: false as boolean, activePlanId: 'tafel', setComposerOpen: vi.fn(), setNoteOn: vi.fn(),
@@ -40,6 +40,22 @@ describe('«+ Seite › Foto aufnehmen / aus der Mediathek» (takeTafelPhoto)', 
     expect(typeof at === 'string' && at >= before && at < '2099').toBe(true)
     expect(given.setComposerOpen).not.toHaveBeenCalled()
     expect(given.setNoteOn).not.toHaveBeenCalled()
+  })
+
+  it('hands the picked file to the queue and waits for its bytes before creating the page', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:offline')
+    const { given, hook: { result } } = writers()
+    let stored!: () => void
+    given.uploadPhotoForRow.mockReturnValue(new Promise<void>(resolve => { stored = resolve }))
+    const photo = new File(['photo'], 'plan.png', { type: 'image/png' })
+    const ready = vi.fn()
+    const taking = result.current.takeTafelPhoto(photo).then(ready)
+    await vi.waitFor(() => expect(given.uploadPhotoForRow).toHaveBeenCalled())
+    expect(given.uploadPhotoForRow).toHaveBeenCalledWith(expect.any(String), 'blob:offline', 0, photo)
+    expect(ready).not.toHaveBeenCalled()
+    stored()
+    await taking
+    expect(ready).toHaveBeenCalledWith(given.pushEvent.mock.lastCall?.[1])
   })
 
   it('resolves `null` – no page – when the board locked while the picture was prepared', async () => {

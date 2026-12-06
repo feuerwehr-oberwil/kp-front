@@ -63,7 +63,7 @@ export interface UseJournalWritersInputs {
   composerOpenedAtRef: RefObject<string | null>
   activePlanId: string
   /** queue picture `slot` of a row's list for upload (useRowMediaUpload) */
-  uploadPhotoForRow: (rowId: string, localUrl: string, slot: number) => Promise<void>
+  uploadPhotoForRow: (rowId: string, localUrl: string, slot: number, file?: File) => Promise<void>
   setComposerOpen: Dispatch<SetStateAction<boolean>>
   setNoteOn: Dispatch<SetStateAction<{ id: string; text: string } | null>>
   queueFiles: (rowId: string, files: JournalFile[]) => Promise<boolean>
@@ -148,7 +148,7 @@ export function useJournalWriters({
   // `photoAt`: a picture's row stamped at its OWN pick (the Tafel's photo page), not a composer
   // save – it neither reads the composer's open time nor closes the composer the user may have
   // opened while the picture was being prepared.
-  const addJournal = async (d: JournalDraft, photoAt?: string): Promise<string> => {
+  const addJournal = async (d: JournalDraft, photoAt?: string, picked?: readonly File[]): Promise<string> => {
     // a save pressed the instant a picture was picked waits (a few ms, at most
     // PHOTO_GEO_WAIT_MS) for its position to be read — it used to go out without it
     const rowId = newRowId('j')
@@ -246,7 +246,7 @@ export function useJournalWriters({
     }
     // one queued upload per picture, with its place in the row; each swaps ITS OWN blob: URL for
     // the server URL when it lands
-    photoUrls.forEach((url, slot) => { void uploadPhotoForRow(rowId, url, slot) })
+    const captures = photoUrls.map((url, slot) => uploadPhotoForRow(rowId, url, slot, picked?.[slot]))
     // an imported memo's audioUrl is already the server URL (uploaded during save) — only a
     // session blob: URL (in-app recording) still needs the upload/queue path
     if (d.audioUrl?.startsWith('blob:')) void uploadAudioForRow(rowId, d.audioUrl)
@@ -270,6 +270,8 @@ export function useJournalWriters({
         ...(placeable ? { action: { label: appConfig.copy.photoGeo.place, onClick: () => placePhotos({ id: rowId, photoUrls, photoGeo }) } } : {}),
       })
     }
+    // The Tafel opens the page as soon as this resolves. Its queued picture must be ready.
+    if (picked) await Promise.all(captures)
     return rowId
   }
 
@@ -386,7 +388,7 @@ export function useJournalWriters({
   const addPhotoRow = (files: readonly File[], photoAt?: string): Promise<string> => {
     const urls = files.map((f) => URL.createObjectURL(f))
     return Promise.all(files.flatMap((f, i) => [mintLocalThumb(urls[i], f), rememberPhotoGeo(urls[i], f)]))
-      .then(() => addJournal({ text: '', photoUrls: urls }, photoAt))
+      .then(() => addJournal({ text: '', photoUrls: urls }, photoAt, files))
   }
   const onQuickPhotoPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])]

@@ -94,7 +94,8 @@ export interface MediaCapture extends MediaQueueEntry { status: MediaStatus; blo
 /** Uploaded, link owed: the server has the bytes under `url`, its row (or Beilage) may not know yet
  *  (see the header). Retired by `retireMediaReceipts`. */
 export interface MediaReceipt extends MediaQueueEntry { status: 'uploaded'; url: string }
-export type MediaQueueItem = MediaCapture | MediaReceipt
+type UnreadableCapture = MediaQueueEntry & { status: 'failed'; blob: null }
+export type MediaQueueItem = MediaCapture | UnreadableCapture | MediaReceipt
 
 export const isReceipt = (item: MediaQueueItem): item is MediaReceipt => item.status === 'uploaded'
 
@@ -211,7 +212,7 @@ export async function enqueueMedia(
   incidentId: string,
   rowId: string,
   kind: MediaKind,
-  blob: Blob,
+  blob: Blob | null,
   filename: string,
   createdAt: string,
   localUrl?: string,
@@ -225,7 +226,9 @@ export async function enqueueMedia(
   return laneFor(incidentId).edit(async () => {
     const { items, known } = await readQueue(incidentId)
     const next = items.filter((i) => i.id !== id || i.owner !== owner)
-    next.push({ id, incidentId, ...(owner ? { owner } : {}), rowId, kind, blob, filename, createdAt, attempts: 0, status: 'pending', rev, ...(localUrl ? { localUrl } : {}), ...(target ? { target } : {}), ...(slot != null ? { slot } : {}) })
+    const entry = { id, incidentId, rowId, kind, filename, createdAt, attempts: 0, rev,
+      ...(owner ? { owner } : {}), ...(localUrl ? { localUrl } : {}), ...(target ? { target } : {}), ...(slot != null ? { slot } : {}) }
+    next.push(blob ? { ...entry, status: 'pending', blob } : { ...entry, status: 'failed', blob: null, lastError: 'Could not read captured media' })
     return storeQueue(incidentId, next, known)
   })
 }
@@ -369,7 +372,7 @@ export function flushMediaQueue(incidentId: string, upload: MediaUploader, { ret
         const misses = item.misses ?? 0
         const retryAt = Date.now() + retryDelay(networkDown ? attempts + misses : attempts)
         const { misses: _misses, ...rest } = item
-        settled.push({ item, next: { ...rest, attempts, status, retryAt, lastError: e instanceof Error ? e.message : String(e), ...(networkDown ? { misses: misses + 1 } : {}) } })
+        settled.push({ item, next: { ...rest, blob: item.blob, attempts, status, retryAt, lastError: e instanceof Error ? e.message : String(e), ...(networkDown ? { misses: misses + 1 } : {}) } })
       }
     }
     // Write back against the queue as it is NOW, not the snapshot above: whatever was captured

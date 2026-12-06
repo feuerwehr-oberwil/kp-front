@@ -98,7 +98,7 @@ export interface MediaQueueApi {
   /** persist a capture before its upload (journal media and Beilagen alike).
    *  Resolves false when it could only be held in memory (see mediaQueue · enqueueMedia). */
   enqueueFiles: (rowId: string, files: JournalFile[], createdAt: string) => Promise<boolean>
-  enqueue: (rowId: string, kind: MediaKind, blob: Blob, filename: string, createdAt: string, localUrl?: string, target?: MediaTarget, uploadId?: string, slot?: number) => Promise<boolean>
+  enqueue: (rowId: string, kind: MediaKind, blob: Blob | null, filename: string, createdAt: string, localUrl?: string, target?: MediaTarget, uploadId?: string, slot?: number) => Promise<boolean>
   /** attempt to upload everything queued for this incident (best-effort, never throws) */
   flush: (options?: { retry?: boolean }) => Promise<void>
   /** this queue's part of the shared sync status (mediaSyncStatus) */
@@ -255,7 +255,7 @@ export function useMediaQueue({ incidentId, owner = null, readOnly, onUploaded, 
     return () => clearTimeout(timer)
   }, [items, flush, readOnly, reconnected])
 
-  const enqueue = useCallback(async (rowId: string, kind: MediaKind, blob: Blob, filename: string, createdAt: string, localUrl?: string, target?: MediaTarget, uploadId?: string, slot?: number) => {
+  const enqueue = useCallback(async (rowId: string, kind: MediaKind, blob: Blob | null, filename: string, createdAt: string, localUrl?: string, target?: MediaTarget, uploadId?: string, slot?: number) => {
     if (kind === 'file' && localUrl) {
       localFileDownloads.add(localUrl)
       restoredUrls.current.set(mediaQueueId(rowId, kind, localUrl), localUrl)

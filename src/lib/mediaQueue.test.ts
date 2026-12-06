@@ -28,6 +28,7 @@ const blob = (s = 'x') => new Blob([s], { type: 'text/plain' })
 /** the entry as a capture (bytes aboard) — fails the test on a receipt */
 const capture = (item: MediaQueueItem): MediaCapture => {
   if (isReceipt(item)) throw new Error(`expected a capture, got the receipt for ${item.url}`)
+  if (!item.blob) throw new Error('expected captured bytes')
   return item
 }
 
@@ -52,6 +53,15 @@ describe('mediaQueue', () => {
     const q = await listMediaQueue(INC)
     expect(q).toHaveLength(1)
     expect(q[0]).toMatchObject({ id: mediaQueueId('e1', 'photo'), rowId: 'e1', kind: 'photo', status: 'pending', attempts: 0 })
+  })
+
+  it('retains a failed row across reload when the capture could not be read', async () => {
+    await enqueueMedia(INC, 'e1', 'photo', null, 'photo-e1', '2026-12-06T10:00:00Z')
+    __resetMediaQueueForTests()
+    const upload = vi.fn()
+    await flushMediaQueue(INC, upload, { retry: true })
+    expect(upload).not.toHaveBeenCalled()
+    expect(await listMediaQueue(INC)).toMatchObject([{ rowId: 'e1', status: 'failed', blob: null }])
   })
 
   it('keeps an attachment target through persistence and successful upload', async () => {
