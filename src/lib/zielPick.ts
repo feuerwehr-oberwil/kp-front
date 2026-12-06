@@ -30,7 +30,7 @@
 import { useSyncExternalStore } from 'react'
 import { keepDraft } from './draftKeep'
 import { doneName } from './objectDone'
-import type { SymbolProps, Trupp, TruppAuftrag } from '../types'
+import type { LngLat, SymbolProps, Trupp, TruppAuftrag } from '../types'
 
 /** the Trupp form as the board opened it (AtemschutzView · `form`) – what comes back after a pick */
 export type TruppFormOpen = {
@@ -74,6 +74,22 @@ const phase = (): ZielPickPhase => state.phase
 /** A «Karte» beside a Ziel was tapped: park the asker until a symbol answers or the pick is cancelled. */
 export function beginZielPick(asker: ZielAsker): void {
   set({ phase: 'picking', asker })
+}
+
+/** A canvas symbol has no DOM hit pad. Give it the same 44px target as a marker and resolve
+ * overlapping pads by distance to the centre. Only visible, loaded points are passed in. */
+export function nearestZielPoint<T extends { at: LngLat }>(tap: { x: number; y: number }, layers: T[][],
+  project: (coord: LngLat) => { x: number; y: number }): T | undefined {
+  let nearest: T | undefined
+  let distance = 22
+  for (const layer of layers) {
+    for (const point of layer) {
+      const px = project(point.at)
+      const d = Math.hypot(px.x - tap.x, px.y - tap.y)
+      if (d <= distance) { nearest = point; distance = d }
+    }
+  }
+  return nearest
 }
 
 /** A symbol was tapped while picking: its name goes into the parked Ziel, and the asker comes back. */

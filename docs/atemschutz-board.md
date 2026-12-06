@@ -274,8 +274,8 @@ good but we don't need the triangle thing. red and notfall is already enough»):
   beside the form's Ziel steps the form away to the surface the operator last stood on – the
   Karte, or the Plan they came from (the button then says «Plan») – with every bar hidden and one
   foot bar «Ziel für den Trupp · Symbol antippen · Abbrechen» (`ZielPickBar`). A tap on a tactical
-  symbol brings the form back with the symbol's name in the Ziel; any other marker is no pick, and
-  nothing on the surface moves meanwhile. ⚠️ TEXT ONLY (M5c): the Trupp is not docked or placed –
+  symbol brings the form back with its name in the Ziel. On the Karte, a named marker, a
+  labelled drawing or a visible symbol point from an Ebene can also answer the pick. ⚠️ TEXT ONLY (M5c): the Trupp is not docked or placed –
   that stays ⋯ › Platzieren. Every other field survives the trip through draftKeep; the store parks
   the form itself. Leaving for another surface mid-pick drops the pick (fields kept, as on any
   switch). The card's Auftrag sheet has the same «Karte», the same pick (owner, 18.11.2026: both
@@ -528,9 +528,8 @@ reworded.
   the Notfall's «Sicherungstrupp bestimmen» (`lib/safetyPick`; owner pick UX journeys M·16,
   25.11.2026 – it named the crews inside, which the reader had to map to cards). A pick brings the
   board forward, which answers it: a crew bereit or inside turns «Sichern» (an ordinary edit), a
-  crew that is out or a new one opens the form on «Sichern». A viewer gets «Zu den Trupps». On
-  every surface, the board and the
-  Atemschutz-Link included, no ✕, gone the moment one is ready or the last crew is out, and
+  crew that is out or a new one opens the form on «Sichern». A viewer gets «Zu den Trupps». The live phone board shows the warning on its amber Sicherungstrupp row. Other
+  surfaces, including the tablet grid and Atemschutz-Link, keep the banner. It has no ✕, gone the moment one is ready or the last crew is out, and
   silent while a Notfall runs (its banner is the one row about the Sicherungstrupp). Never a
   question (`atemschutz · safetyMissing`, `SafetyMissingMeldung`; FEEDBACK.1, 17.11.2026 – it was
   a toast at the Eintritt, which vanished and on the link never showed). A refused act on the

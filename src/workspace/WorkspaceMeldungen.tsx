@@ -23,6 +23,7 @@ import type { AuthUser } from '../lib/auth'
 import type { useGpsNotices, GpsEnd } from '../lib/gpsReturn'
 import { Icon } from '../lib/icons'
 import type { IncidentMeta } from '../lib/incidents'
+import { useIsPhone } from '../lib/useIsPhone'
 import { useSaveStatus, type SaveState, type SaveStatusStore } from '../lib/saveStatus'
 import type { useJournal } from '../lib/useJournal'
 import type { useReminders } from '../lib/useReminders'
@@ -109,6 +110,7 @@ export function WorkspaceMeldungen({
   const toLiveTrupp = (id: string) => { toLiveBoard(); setTruppFocus({ id, nonce: Date.now() }) }
   // the rows step aside for the board only where it is the LIVE one: a replayed board names
   // nobody's alarm now
+  const isPhone = useIsPhone()
   const onLiveBoard = mode === 'atemschutz' && !replayActive
   return (
     <>
@@ -175,9 +177,9 @@ export function WorkspaceMeldungen({
         />
       )}
 
-      {/* «Kein Sicherungstrupp bereit» – standing while a PA crew is inside uncovered, on every
-          surface, the board and the Link included (components/SafetyMissingMeldung, FEEDBACK.1) */}
-      {azAlarmActive && (
+      {/* «Kein Sicherungstrupp bereit» – standing while a PA crew is inside uncovered, except on the live
+          phone board, where the amber Sicherungstrupp row carries it. */}
+      {azAlarmActive && !(isPhone && onLiveBoard) && (
         <SafetyMissingMeldung trupps={trupps} canPick={canEditTrupps}
           onGoToBoard={onLiveBoard ? undefined : toLiveBoard} />
       )}

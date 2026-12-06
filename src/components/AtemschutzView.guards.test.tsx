@@ -12,6 +12,7 @@ import { Overlays } from '../lib/ui'
 import { fillTemplate } from '../lib/format'
 import type { Trupp, TruppReading } from '../types'
 import { noteOwnContact, resetOwnContacts } from '../lib/contactEcho'
+import { loadPrefs, savePrefs } from '../lib/prefs'
 import { fitPageHead } from '../lib/pageHeadFit'
 import { registerAtemschutzViewHooks, az, firstBtn, druckName, lastBtn, dz, iso, aktivTrupp, propsFor, mount, typeGuest, pressureRow, kanalRow, pickPressure, pickAuftrag } from './AtemschutzView.setup'
 
@@ -562,6 +563,19 @@ describe('the empty board, the SiTr chip, the held pinned row', () => {
     vi.mocked(useIsPhone).mockReturnValue(true)
     mount({ trupps: [] })
     expect(firstBtn(az.newTrupp).textContent).toContain(az.newTruppShort)
+  })
+
+  it('keeps accessible names on the four icon-only header actions', () => {
+    const previous = loadPrefs()
+    try {
+      savePrefs({ ...previous, railLabels: 'off', railLabelsChosen: true })
+      mount({ trupps: [{ ...aktivTrupp(), lastContactTime: iso(30 * 60_000) }], onShareLink: vi.fn() })
+      for (const tile of [s.newBtn, s.shareBtn, s.muteBtn, s.overdueBadge]) {
+        const button = document.querySelector(`button.${tile}`)!
+        expect(button.textContent).toBe('')
+        expect(button.getAttribute('aria-label')).toBeTruthy()
+      }
+    } finally { savePrefs(previous) }
   })
 
   // round 18.11.2026 #5 (owner: «Stack too. Primary difference should be color.»): the head's first

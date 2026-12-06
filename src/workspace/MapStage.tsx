@@ -27,7 +27,9 @@ import { useChangeTick } from '../lib/useChangeTick'
 import { useMapKeyboardBackstop } from '../lib/mapKeyboard'
 import { setMapSuppressedCaptions } from '../lib/mapCaptions'
 import { clearLiveGeometry, liveGeometry, patchDoc, showLiveGeometry } from '../lib/liveGeometry'
-import { answerZielPick, useZielPick, zielPicking } from '../lib/zielPick'
+import { magnetLayerPoints } from '../lib/layerPoints'
+import { layerDataSnapshot } from '../lib/layerData'
+import { answerZielPick, nearestZielPoint, useZielPick, zielPicking } from '../lib/zielPick'
 import { recordKey } from '../lib/undoKeys'
 import type { useCoordPicker } from '../lib/useCoordPicker'
 import type { useMapDrawing } from '../lib/useMapDrawing'
@@ -208,7 +210,7 @@ export function MapStage({
           // the ⚙ stays on a locked surface — it opens the note READ-ONLY (a long note is
           // truncated on the map, and reading it is not editing it)
           onNotePanel={(id) => {
-            if (tool === 'measure') return // the tap already landed as a measuring point (onSelect)
+            if (zielPick || tool === 'measure') return // the tap already landed as a measuring point (onSelect)
             setNotePanelId(id)
           }}
           trupps={effTrupps}
@@ -270,12 +272,20 @@ export function MapStage({
           // (Feldtest 09.09.). Drawings need no branch: `placing` already routes their taps to
           // the plain map click, which appends the tapped point.
           onSelect={(e) => {
-            // picking the Trupp form's Ziel: a symbol's name answers it, any other marker is no pick
-            if (zielPicking()) { if (e.kind === 'symbol') answerZielPick(e); return }
+            // Named markers (including vehicles and notes) and pack symbols can all name a Ziel.
+            if (zielPicking()) { if (e.label?.trim() || e.symbol) answerZielPick(e); return }
             if (tool === 'measure') { measure.setPath((d) => [...d, e.coord as LngLat]); return }
             setSelectedId(e.id); setSelectedDrawingId(null); setSelectedDrawIds([]); setSelectedEntityIds([])
           }}
-          onMapClick={onMapClick}
+          onMapClick={(at) => {
+            if (!zielPicking()) { onMapClick(at); return }
+            // Reference symbols are painted on the canvas and never fire a marker press.
+            const map = mapRef.current
+            if (!map) return
+            const layers = magnetLayerPoints(mapLayers, isVisible, layerDataSnapshot(), sym.byName)
+            const point = nearestZielPoint(map.project(at), layers, (coord) => map.project(coord))
+            if (point) answerZielPick(point)
+          }}
           drawings={drawings}
           drawingsVisible={isVisible(appConfig.defaults.drawingLayerId)}
           draft={draft}
@@ -332,7 +342,11 @@ export function MapStage({
           selectedDrawingId={selectedDrawingId}
           flashDrawingId={flashDrawingId}
           onSelectDrawing={(id, at) => {
-            if (zielPicking()) return // a line is no Ziel (lib/zielPick picks symbols)
+            if (zielPicking()) {
+              const drawing = drawings.find((d) => d.id === id)
+              if (drawing?.label?.trim()) answerZielPick(drawing)
+              return
+            }
             // remember WHERE it was tapped, paired with the id — the panel nudge anchors on it for
             // a drawing too big for its bounds to mean anything. Any other way into the selection
             // (Verlauf jump, a just-finished stroke) leaves a stale id here and is simply ignored.
