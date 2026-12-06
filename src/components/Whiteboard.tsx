@@ -2704,7 +2704,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // show a plain, natively-scrolling multi-page PDF viewer — no tools, no stitched pan/zoom board.
   // the Tafel's page strip, on the Skizze and on every page alike
   const strip = onTafel ? (
-    <TafelPageStrip pages={pages} titles={titles} current={page} templates={templates} readOnly={sheetReadOnly} onPick={setPageSel} onAdd={addPage}
+    <TafelPageStrip pages={pages} titles={titles} current={page} labelled={railLabels !== 'off'} templates={templates} readOnly={sheetReadOnly} onPick={setPageSel} onAdd={addPage}
       photo={tafelPhotos && { file: takePhotoPage, verlauf: () => setPhotoPicker(true) }}
       onRemove={photoSheet ? () => removePage(page) : undefined} />
   ) : null
@@ -3410,7 +3410,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
 
         {/* on a locked surface the rail can only arm Messen, so the only dock this can render
             there is the Messen one (its ✕ / Strecke↔Fläche / Leeren — all ephemeral) */}
-        {(!readOnly || tool === 'measure') && <WbToolDocks
+        {!calPrompt && (!readOnly || tool === 'measure') && <WbToolDocks
           tool={tool}
           lineMode={lineMode}
           areaMode={areaMode}

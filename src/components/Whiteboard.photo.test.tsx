@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import type { BoardAnno, BoardDoc, PlanDocument } from '../types'
 import type { PlanScale } from '../lib/planScale'
@@ -164,6 +164,19 @@ describe('a Tafel photo page, open', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toBe(`/api/media/${MEDIA}/page`)
   })
 
+  it('shows the calibration steps while tapping and hides them in the length dialog', () => {
+    const { container } = open()
+    showPicture(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Messen' }))
+    const hint = () => screen.queryByText(/2\. Das andere Ende antippen/)
+    expect(hint()).toBeTruthy()
+    tapAt(ink(container), 100, 100); tapAt(ink(container), 300, 100)
+    const dialog = screen.getByRole('dialog', { name: 'Massstab festlegen' })
+    expect(hint()).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    expect(hint()).toBeTruthy()
+  })
+
   it('Messen asks for the Massstab first, and a Massstab is never offered station-wide', () => {
     const { container } = open()
     showPicture(container)
@@ -176,13 +189,15 @@ describe('a Tafel photo page, open', () => {
     expect(screen.queryByText('Massstab merken?')).toBeNull()
   })
 
-  it('takes no ink before its picture shows – the strip still goes, adds and removes', () => {
+  it('removes an unloaded photo from the page menu', async () => {
     const { container } = open()
     // no create tool, no surface to draw on
     expect(screen.queryByRole('button', { name: 'Notiz' })).toBeNull()
     expect(container.querySelector('.wb-ink')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Seite entfernen' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Seite hinzufügen' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Seite entfernen' })).toBeNull()
+    await addMenu()
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Seite entfernen' })) })
+    expect(findForms(boardNow()[TAFEL_ID])).toEqual([])
   })
 
   it('a template page added here goes onto the Tafel, never onto the photo’s sheet', async () => {

@@ -26,7 +26,7 @@ replaces the bundled one.
 
 - **A new Tafel starts empty.** The strip shows «Skizze» and «+ Seite», and nothing else. No
   page is forced on anyone, and there are no «Womit beginnen?» cards.
-- **«+ Seite»** (on a phone just «+», labelled «Seite hinzufügen») lists the pages of the
+- **«+ Seite»** (just «+» when toolbar labels are off, always named «Seite hinzufügen») lists the pages of the
   station's set by their titles only — no template name heading them, no sheet numbers (the FKS
   numbers 8.1 … stay in the template's `source` and in this doc). A page that is already on the
   Tafel is marked «schon da», and tapping it goes to that page — unless the page is
@@ -256,8 +256,7 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   times (the server may still be rendering it), and once more when the network or the server
   comes back; a picture on screen stays when the network comes and goes. A photo page is never a template page: a station page with the same ids («kp-foto» /
   «foto») is still offered and added as its own.
-- **Removing.** «Seite entfernen» stands at the end of the strip while a photo page is open (it
-  has no header). It is a tombstone like any page; the ink stays on its sheet, so ↶ brings the
+- **Removing.** «Seite entfernen» is in the «+ Seite» menu while a photo page is open. It is a tombstone like any page; the ink stays on its sheet, so ↶ brings the
   page back with all of it. Adding a photo page – from any sheet, since the picture lands seconds
   after the tap – and any page act from a photo sheet is ONE ↶ step on the Tafel's stack,
   checkpointed from the live sheet (`usePlanTafelPages · tafelStep`). When ↶ / ↷ brings back a
