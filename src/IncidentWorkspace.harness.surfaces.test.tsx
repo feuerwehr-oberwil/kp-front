@@ -6,6 +6,7 @@ import { useState } from 'react'
 import type { BoardAnno, Entity, MittelEntry } from './types'
 import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, mount, key, mode, openPlan, boardIds, type WsProps } from './IncidentWorkspace.harness.setup'
 import { beginZielPick, endZielPick } from './lib/zielPick'
+import * as layerPoints from './lib/layerPoints'
 import { readDraft } from './lib/draftKeep'
 import { georefDispatch } from './lib/georefMode'
 import { appConfig } from './config/appConfig'
@@ -178,6 +179,32 @@ it('returns a named map note to the Trupp form as its Ziel', async () => {
   expect(readDraft(field, '')).toBe('Eingang West')
   expect(mode()).toBe('atemschutz')
   act(endZielPick)
+})
+
+it('fills Ziel with the hydrant tapped inside a drawn area', async () => {
+  const area = { id: 'zone', kind: 'area', label: 'Zone A', coords: [[7, 47], [8, 47], [8, 48], [7, 48]] }
+  await mount({ workspace: { entities: [], drawings: [area] } as unknown as WsProps['workspace'] })
+  const field = 'atemschutz:test:hydrant'
+  const layers = vi.spyOn(layerPoints, 'magnetLayerPoints').mockReturnValue([
+    [{ id: 'h1', layer: 'hydranten', label: 'Hydrant 17', at: [7.6, 47.5] }],
+  ])
+  try {
+    act(() => beginZielPick({ kind: 'form', form: { mode: 'create' }, field }))
+    const tap = { x: 100, y: 150 }
+    const { ref, onSelectDrawing } = lastMap() as ReturnType<typeof lastMap> & {
+      ref: { current: { project: () => typeof tap } | null }
+      onSelectDrawing: (id: string, at: typeof tap) => void
+    }
+    act(() => {
+      ref.current = { project: () => tap }
+      onSelectDrawing(area.id, tap)
+      ref.current = null
+    })
+    expect(readDraft(field, '')).toBe('Hydrant 17')
+  } finally {
+    layers.mockRestore()
+    act(endZielPick)
+  }
 })
 
 describe('(k) Koordinaten is a tool like any other', () => {

@@ -1609,7 +1609,7 @@ export function AtemschutzView({
   const headRef = useRef<HTMLElement>(null)
   usePageHeadFit(headRef, [
     focusMode, overdueCount > 0 && overdueCount, removedTrupps.length > 0, orderOffered, muted, audioBlocked,
-    shareLinkActive, shownSync, lastSyncedAt, skewLoud, canEdit,
+    headerWords, shareLinkActive, shownSync, lastSyncedAt, skewLoud, canEdit,
   ].join('|'))
 
   /* The Notfall's Sicherungstrupp doors, as the banner (every board) and the link page's foot
@@ -1806,7 +1806,7 @@ export function AtemschutzView({
           <Menu
             trigger={
               <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} data-more aria-label={az.restoreMenu} title={az.restoreMenu}>
-                <Icon id="archive" /><span className="fold-long">{az.restoreMenu}</span>
+                <Icon id="archive" />{headerWords && <span className="fold-long">{az.restoreMenu}</span>}
               </button>
             }
             popupClassName="rp-print-menu"
@@ -1853,7 +1853,7 @@ export function AtemschutzView({
           <Menu
             trigger={
               <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} aria-label={az.orderLabel} title={az.orderLabel}>
-                <Icon id="sort" /><span className="fold-long">{az.orderLabel}</span>
+                <Icon id="sort" />{headerWords && <span className="fold-long">{az.orderLabel}</span>}
               </button>
             }
             popupClassName="rp-print-menu"
@@ -1897,7 +1897,7 @@ export function AtemschutzView({
           <Menu
             trigger={
               <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} data-more-tile aria-label={az.headMoreWord} title={az.headMoreWord}>
-                <Icon id="more" /><span className="fold-long">{az.headMoreWord}</span>
+                <Icon id="more" />{headerWords && <span className="fold-long">{az.headMoreWord}</span>}
               </button>
             }
             popupClassName="rp-print-menu"

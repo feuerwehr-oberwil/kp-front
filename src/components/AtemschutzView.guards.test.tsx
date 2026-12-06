@@ -565,11 +565,18 @@ describe('the empty board, the SiTr chip, the held pinned row', () => {
     expect(firstBtn(az.newTrupp).textContent).toContain(az.newTruppShort)
   })
 
-  it('keeps accessible names on the four icon-only header actions', () => {
+  it('keeps accessible names on the icon-only header actions', () => {
     const previous = loadPrefs()
     try {
       savePrefs({ ...previous, railLabels: 'off', railLabelsChosen: true })
-      mount({ trupps: [{ ...aktivTrupp(), lastContactTime: iso(30 * 60_000) }], onShareLink: vi.fn() })
+      mount({
+        trupps: [{ ...aktivTrupp(), lastContactTime: iso(30 * 60_000) }, { ...aktivTrupp(), id: 'second' }],
+        removedTrupps: [{ ...aktivTrupp(), id: 'removed' }], onShareLink: vi.fn(), onOrder: vi.fn(),
+      })
+      const header = within(document.querySelector('header')!)
+      for (const name of [az.restoreMenu, az.orderLabel, az.headMoreWord]) {
+        expect(header.getByRole('button', { name }).textContent).toBe('')
+      }
       for (const tile of [s.newBtn, s.shareBtn, s.muteBtn, s.overdueBadge]) {
         const button = document.querySelector(`button.${tile}`)!
         expect(button.textContent).toBe('')

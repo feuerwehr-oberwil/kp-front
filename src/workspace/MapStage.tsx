@@ -166,6 +166,19 @@ export function MapStage({
   const { doc, commit, setDocRaw, beginDrag, endDrag } = store
   // the Trupp form's Ziel is being picked here (lib/zielPick): a symbol tap answers, nothing moves
   const zielPick = useZielPick() === 'picking'
+
+  // The canvas routes a tap inside a drawing to onSelectDrawing, even on a hydrant.
+  // Both canvas callbacks resolve the reference point before the enclosing drawing.
+  function pickCanvasZiel(tap?: { x: number; y: number }, drawingId?: string) {
+    const map = mapRef.current
+    if (map && tap) {
+      const layers = magnetLayerPoints(mapLayers, isVisible, layerDataSnapshot(), sym.byName)
+      const point = nearestZielPoint(tap, layers, (coord) => map.project(coord))
+      if (point) { answerZielPick(point); return }
+    }
+    const drawing = drawingId && drawings.find((d) => d.id === drawingId)
+    if (drawing && drawing.label?.trim()) answerZielPick(drawing)
+  }
   // seen on its own surface, and over the Plan while «Karte verknüpfen» splits the screen or
   // «Deckung prüfen» lays the plan on it (09-whiteboard.css) – both run with a georef plan set;
   // and needed behind a plan whose twins hide the captions the map hides
@@ -279,12 +292,7 @@ export function MapStage({
           }}
           onMapClick={(at) => {
             if (!zielPicking()) { onMapClick(at); return }
-            // Reference symbols are painted on the canvas and never fire a marker press.
-            const map = mapRef.current
-            if (!map) return
-            const layers = magnetLayerPoints(mapLayers, isVisible, layerDataSnapshot(), sym.byName)
-            const point = nearestZielPoint(map.project(at), layers, (coord) => map.project(coord))
-            if (point) answerZielPick(point)
+            pickCanvasZiel(mapRef.current?.project(at))
           }}
           drawings={drawings}
           drawingsVisible={isVisible(appConfig.defaults.drawingLayerId)}
@@ -342,11 +350,7 @@ export function MapStage({
           selectedDrawingId={selectedDrawingId}
           flashDrawingId={flashDrawingId}
           onSelectDrawing={(id, at) => {
-            if (zielPicking()) {
-              const drawing = drawings.find((d) => d.id === id)
-              if (drawing?.label?.trim()) answerZielPick(drawing)
-              return
-            }
+            if (zielPicking()) { pickCanvasZiel(at, id); return }
             // remember WHERE it was tapped, paired with the id — the panel nudge anchors on it for
             // a drawing too big for its bounds to mean anything. Any other way into the selection
             // (Verlauf jump, a just-finished stroke) leaves a stale id here and is simply ignored.
