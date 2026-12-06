@@ -110,7 +110,7 @@ it('offline, retired PDFs the delete floor kept do not push the count past the t
   const plan = (n: number): Plan => ({ dataset_id: 'p' + n, version: 1, size_bytes: 3, path: `H/${n}.pdf`, url: '/api/reference/p' + n, sha256: null })
   const kept = [1, 2, 3, 4].map(plan)
   const status = { ...snapshot(), phase: 'complete', count: 2, total: 2, bytes: 6 }
-  io.read.mockResolvedValue({ ok: true, value: { manifestIds: kept.slice(0, 2).map(p => p.dataset_id), installed: kept, stamp: '', status } })
+  io.read.mockResolvedValue({ ok: true, value: { required: kept.slice(0, 2).map(p => ({ id: p.dataset_id, version: p.version, path: p.path })), installed: kept, stamp: '', status } })
   io.folder.root.mockResolvedValue({ id: 'docs' })
   io.folder.inventory.mockResolvedValue({ saf: true, paths: kept.map(p => p.path) })
   io.api.mockRejectedValue(new Error('offline'))
@@ -302,4 +302,90 @@ it('offline, a backup restored before any digest check does not count as held', 
   expect(io.folder.restore).toHaveBeenCalledWith({ path: batch[0].path })
   expect(snapshot()).toMatchObject({ held: 1, total: 2 })
   expect(plansUsable(snapshot())).toBe(false)
+})
+
+it('a plan list that moves a plan to v2 does not count the v1 copy while v2 is still missing', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  io.api.mockResolvedValue({ plans: [{ ...batch[0], version: 2 }, batch[1]], count: 2, total_bytes: 6 })
+  const seen: boolean[] = []
+  io.download.mockImplementationOnce(async () => { seen.push(plansUsable(snapshot())); return 'digest' })
+  await sync()
+  expect(seen).toEqual([false])
+  expect(plansUsable(snapshot())).toBe(true)
+})
+
+it('a restored backup stays uncounted on the next offline run too, until a digest check', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [backupPath(batch[0].path), batch[1].path] })
+  io.api.mockRejectedValueOnce(new Error('offline'))
+  await sync()
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: batch.map(p => p.path) })
+  io.api.mockRejectedValueOnce(new Error('offline'))
+  await sync()
+  expect(snapshot()).toMatchObject({ held: 1, total: 2 })
+})
+
+it('another folder starts from no coverage, not from its cached count', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  const cached = { ...snapshot(), held: 2, total: 2, phase: 'complete' }
+  io.folder.root.mockResolvedValue({ id: 'other' })
+  io.read.mockResolvedValue({ ok: true, value: { installed: batch, stamp: '', status: cached } })
+  const seen: number[] = []
+  io.folder.inventory.mockImplementationOnce(async () => { seen.push(snapshot().held); return { saf: true, paths: [] } })
+  io.api.mockRejectedValueOnce(new Error('offline'))
+  await sync()
+  expect(seen).toEqual([0])
+})
+
+it('without any known digest a restored backup is fetched again, never cleared by its size', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  io.download.mockClear().mockResolvedValue('fresh')
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [backupPath(batch[0].path), batch[1].path] })
+  await sync()
+  expect(io.download.mock.calls.map(([p]) => p.dataset_id)).toEqual([batch[0].dataset_id])
+  expect(plansUsable(snapshot())).toBe(true)
+})
+
+it('no restore when the unverified mark cannot be saved first', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  io.folder.restore.mockClear()
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [backupPath(batch[0].path), batch[1].path] })
+  io.save.mockImplementationOnce(() => false)
+  io.api.mockRejectedValueOnce(new Error('offline'))
+  await sync()
+  expect(io.folder.restore).not.toHaveBeenCalled()
+})
+
+it('a copy that failed its check and could not be replaced stays uncounted offline', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  io.folder.size.mockResolvedValueOnce({ bytes: 99 })
+  io.download.mockRejectedValueOnce(new Error('transfer'))
+  await sync()
+  io.api.mockRejectedValueOnce(new Error('offline'))
+  await sync()
+  expect(snapshot()).toMatchObject({ held: 1, total: 2 })
+})
+
+it('shows the folder count before the backup restores run', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [batch[0].path, backupPath(batch[1].path)] })
+  const seen: number[] = []
+  io.folder.restore.mockImplementationOnce(async () => { seen.push(snapshot().held) })
+  io.api.mockRejectedValueOnce(new Error('offline'))
+  await sync()
+  expect(seen).toEqual([1])
 })
