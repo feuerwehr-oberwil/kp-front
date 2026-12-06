@@ -149,20 +149,6 @@ async function run() {
     publish({ ...journal.status, held: sameFolder ? status.held : 0, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
     const inventory = await folder.inventory()
     const present = new Set(inventory.paths.map(pathKey))
-    const siblings = backups(journal.installed, inventory.paths)
-    for (const item of siblings) {
-      if (!inventory.saf || !item.missing) continue
-      try {
-        await folder.restore({ path: item.path })
-        // the backup stays in `present`: the unchanged loop below verifies a restored PDF's digest;
-        // until then (also across offline runs – the journal keeps the flag) it does not count
-        present.add(pathKey(item.path))
-        for (const row of journal.installed) if (pathKey(row.path) === pathKey(item.path)) row.unverified = true
-      } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
-    }
-    const presentRows = journal.installed.filter(row => present.has(pathKey(row.path)))
-    const installedSizes = new Map(presentRows.map(row => [pathKey(row.path), row.size_bytes]))
-    let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
     // A completed older journal with exactly one row per plan IS its last manifest.
     if (!journal.required && journal.status.phase === 'complete') {
       const ids = new Set(journal.installed.map(row => row.dataset_id))
@@ -170,9 +156,28 @@ async function run() {
         journal.required = journal.installed.map(row => ({ id: row.dataset_id, version: row.version, path: row.path }))
       }
     }
+    // what the folder holds now, before the restores below take their time
     const held = covered(journal, present).size
     inventoried = true
-    publish({ held, installedBytes, count: held, bytes: installedBytes })
+    publish({ held, count: held })
+    const siblings = backups(journal.installed, inventory.paths)
+    for (const item of siblings) {
+      if (!inventory.saf || !item.missing) continue
+      // a restored PDF is unverified until the unchanged loop checks its digest – the flag is saved
+      // BEFORE the rename, so an interrupted run never counts it from its path alone
+      const rows = journal.installed.filter(row => pathKey(row.path) === pathKey(item.path))
+      rows.forEach(row => { row.unverified = true })
+      try { await save() } catch { rows.forEach(row => { delete row.unverified }); continue }
+      try {
+        await folder.restore({ path: item.path })
+        // the backup stays in `present`: the unchanged loop below verifies a restored PDF's digest
+        present.add(pathKey(item.path))
+      } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
+    }
+    const presentRows = journal.installed.filter(row => present.has(pathKey(row.path)))
+    const installedSizes = new Map(presentRows.map(row => [pathKey(row.path), row.size_bytes]))
+    let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
+    publish({ installedBytes, bytes: installedBytes })
     reason = 'manifest'
     const manifest = await apiGet<Manifest>('/api/reference/plans/manifest')
     if (!valid(manifest)) throw new Error('manifest')
@@ -191,10 +196,14 @@ async function run() {
       const hasBackup = inventory.saf && present.has(pathKey(alt)) && !indexedPaths.has(pathKey(alt))
       const old = journal.installed.find(row => row.path === plan.path)
       const expected = hasBackup || old?.unverified ? plan.sha256 ?? old?.digest : null
-      if (!await matches(plan, expected).catch(() => false)) {
+      // an unverified copy clears only on a KNOWN digest; without one it is fetched again
+      const ok = old?.unverified && !expected ? false : await matches(plan, expected).catch(() => false)
+      if (!ok) {
         downloads.push(plan)
         present.delete(pathKey(plan.path))
         if (heldIds.delete(plan.dataset_id)) publish({ held: heldIds.size })
+        // a rejected copy stays uncounted on later (offline) runs until it is verified or replaced
+        if (old && !old.unverified) { old.unverified = true; await save() }
       } else {
         if (old) delete old.unverified
         if (old && plan.updated_at) old.updated_at = plan.updated_at
