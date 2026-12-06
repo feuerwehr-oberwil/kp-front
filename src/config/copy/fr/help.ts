@@ -434,7 +434,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Un point en suspens n’a de lui-même **aucune échéance** – sur le lieu du sinistre, personne ne rappelle à l’heure. Qui en veut une la choisit dans le même menu sous **Point en suspens – rappel dans** : **10 min**, **30 min**, **60 min** ou **Heure …** avec jour et heure – dans le même sélecteur d’heure que partout (rouleaux, ou saisir l’heure), aujourd’hui ou l’un des prochains jours ; un moment déjà passé ne peut pas être repris. Un rappel fait aussi de l’entrée un point en suspens ; sur un **Message**, il fixe ou déplace plutôt le rappel de son point. Un rappel n’est donc plus une sorte de ligne à part, mais une entrée qui se signale en plus d’elle-même – avec type, photo et note vocale comme toute autre. Dans la liste, l’échéance figure comme heure à côté de la ligne.',
             'Sur le rapport, ils apparaissent comme **«Ordres / en-suspens»** avec Quoi, Qui, Donné et Fait ; ceux encore ouverts figurent comme **ouvert**. La section peut être décochée sous **Autres options d’impression** (le **▾** à côté du PDF). Sur le **tableau**, la même liste est une page «Ordres / en-suspens» – coché d’un côté, coché de l’autre.',
           ] },
-          { kind: 'note', text: '**Qui** n’est pas demandé : la phrase le nomme. «Werkhof Oberwil fournit du matériel de barrage» suffit – le nom mis en évidence arrive comme Qui sur le rapport.' },
+          { kind: 'note', text: 'La personne ou le service responsable est reconnu dans la description et inscrit sous **Qui** : le premier nom du texte que l’application connaît et met en évidence. Avec «Werkhof Oberwil fournit du matériel de barrage», par exemple, Werkhof Oberwil est repris – à condition qu’il soit saisi comme organisation partenaire.' },
         ],
       },
       {
@@ -545,7 +545,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'sub', text: 'Le classeur (Excel)' },
           { kind: 'list', items: [
             'Sous **Véhicules et matériel › Classeur**, les listes du corps forment un seul fichier Excel : le télécharger, le modifier dans Excel, Numbers ou LibreOffice, le réimporter. Huit feuilles – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (les feuilles portent ces noms dans le fichier).',
-            'Un **Aperçu** précède toujours l’écriture : feuille par feuille, ce qui serait nouveau, ce qui change, ce qui disparaît – et chaque ligne refusée avec sa feuille et son numéro. Rien n’est écrit avant la confirmation, et annuler n’écrit rien.',
+            'Un **Aperçu** précède toujours l’écriture : feuille par feuille, ce qui serait nouveau, ce qui change, ce qui disparaît – et chaque ligne refusée avec sa feuille et son numéro. Tant qu’une ligne est refusée, rien n’est importé, pas même les lignes correctes. Rien n’est écrit avant la confirmation, et annuler n’écrit rien.',
             'Réimporter le même fichier ne change absolument rien. Le téléchargement est donc aussi le modèle – et on peut le prendre sans risque juste pour regarder.',
           ] },
           { kind: 'note', text: '**Une feuille absente n’est pas une feuille vide.** Supprimer une feuille entière du fichier laisse cette liste inchangée. N’en supprimer que les lignes en gardant la ligne de titre la vide – c’est exactement ainsi qu’on vide une liste volontairement.' },

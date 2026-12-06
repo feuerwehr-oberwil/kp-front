@@ -434,7 +434,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Una pendenza di per sé **non ha scadenza** – sul luogo del sinistro nessuno si rifà vivo all’ora esatta. Chi ne vuole una la sceglie nello stesso menu sotto **Pendenza – ricorda tra**: **10 min**, **30 min**, **60 min** o **Ora …** con giorno e ora – nella stessa scelta dell’ora che ovunque (rulli, o digitare l’ora), oggi o in uno dei prossimi giorni; un momento già passato non si può applicare. Un promemoria fa della voce anche una pendenza; su una **Segnalazione** imposta o sposta invece il promemoria della sua pendenza. Un promemoria non è quindi più un tipo di riga a sé, ma una voce che in più si fa sentire da sola – con tipo, foto e nota vocale come ogni altra. Nell’elenco la scadenza sta come ora accanto alla riga.',
             'Sul rapporto compaiono come **«Ordini / pendenze»** con Cosa, Chi, Impartito ed Evaso; quelle ancora aperte compaiono come **aperto**. La sezione si può deselezionare in **Altre opzioni di stampa** (il **▾** accanto al PDF). Sulla **lavagna** lo stesso elenco è la pagina «Ordini / pendenze» – spuntato da una parte è spuntato anche dall’altra.',
           ] },
-          { kind: 'note', text: '**Chi** non viene chiesto: lo nomina la frase. «Werkhof Oberwil fornisce materiale di sbarramento» basta – il nome evidenziato finisce come Chi sul rapporto.' },
+          { kind: 'note', text: 'La persona o il servizio responsabile viene riconosciuto dalla descrizione e inserito sotto **Chi**: il primo nome nel testo che l’app conosce ed evidenzia. Con «Werkhof Oberwil fornisce materiale di sbarramento», per esempio, viene ripreso Werkhof Oberwil – purché sia registrato come organizzazione partner.' },
         ],
       },
       {
@@ -545,7 +545,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'sub', text: 'La cartella di lavoro (Excel)' },
           { kind: 'list', items: [
             'In **Veicoli e materiale › Cartella di lavoro** gli elenchi del corpo stanno in un unico file Excel: scaricarlo, modificarlo in Excel, Numbers o LibreOffice, ricaricarlo. Otto fogli – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (i fogli si chiamano come nel file, in tedesco).',
-            'Prima di scrivere arriva sempre un’**Anteprima**: foglio per foglio, che cosa sarebbe nuovo, che cosa cambia, che cosa scompare – e ogni riga rifiutata con foglio e numero di riga. Fino alla conferma non viene scritto nulla, e annullare non scrive nulla.',
+            'Prima di scrivere arriva sempre un’**Anteprima**: foglio per foglio, che cosa sarebbe nuovo, che cosa cambia, che cosa scompare – e ogni riga rifiutata con foglio e numero di riga. Finché una riga è rifiutata non viene importato nulla, nemmeno le righe corrette. Fino alla conferma non viene scritto nulla, e annullare non scrive nulla.',
             'Ricaricare lo stesso file non cambia proprio nulla. Il download è quindi anche il modello – e si può prendere senza rischi solo per guardarlo.',
           ] },
           { kind: 'note', text: '**Un foglio assente non è un foglio vuoto.** Togliere un intero foglio dal file lascia quell’elenco invariato. Cancellarne solo le righe lasciando la riga di intestazione lo svuota – ed è esattamente così che si svuota un elenco di proposito.' },
