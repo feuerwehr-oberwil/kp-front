@@ -236,17 +236,13 @@
    does) – a translucent --hover in place of the fill would show the card through it */
 .rz-count .step-input:focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 @media (hover: hover) { .rz-count .step-val-btn:hover:not(:disabled, :active) { background-image: linear-gradient(var(--hover), var(--hover)); } }
-/* the reset ✕ 8px after «+» – the GLYPH, not its box (hill climb r22, Opus 6, 05.11.2026). r17 put
-   the 44px box 8px after «+», but a frameless ✕ is its 8px glyph, centred in that box: it stood
-   26px off «+» and read as detached. Now the box starts at «+»'s edge (the stepper's 8px gap taken
-   back) and the glyph leans on its left side, 8px in (4px padding + the icon's own 4px), on every
-   width. The box stays the full 44px target (36 on the laptop, below). Frameless and dim as before, so it does not read as
-   a fourth key; a hover inks the glyph (grey, never red: ✕ clears) without the tile plate, which would stand off-centre
-   round a glyph that no longer sits in its middle. */
-/* Owner, 06.12.2026: the ✕ GLYPH ends on the form's right edge, under «Entfällt»'s edge – so it
-   leans on the box's right side now, and the icon's own 4px inset is taken back by the margin. */
-.rz-count .step-clear { margin-left: calc(-1 * var(--sp-2)); margin-right: -4px; justify-items: end; padding: 0; }
-@media (hover: hover) { .rz-count .step-clear:hover:not(:disabled) { background: transparent; } }
+/* The reset ✕ is a framed key like «−» / «+» (owner, 06.12.2026: «make it a proper (x) button»):
+   the same 44px frame (36 on the laptop, below), the ✕ centred in it, the stepper's own gap after
+   «+», and its frame ends on the form's right edge under «Entfällt». Disabled = faded like «−».
+   It used to be a frameless dim glyph (hill climb r22), which never lined up with that edge. */
+.rz-count .step-clear { border-width: 1px; border-style: solid; border-color: var(--border); border-radius: var(--r-sm); margin-left: 0;
+  background-color: transparent; color: var(--ink); }
+@media (hover: hover) { .rz-count .step-clear:hover:not(:disabled) { background: var(--surface); color: var(--ink); } }
 /* The ± are their frame, no plate (hill climb r14, 05.11.2026). `.step-btn`'s `--surface-2` is a
    .6 white: on a white sheet it is no plate at all, but on this card it stacked into a whiter one,
    and the disabled «−» (THE disabled dim, opacity only) thinned that plate into a pale tile with
@@ -256,7 +252,7 @@
 .rz-count .step-btn { background-color: transparent; }
 /* On the laptop the row is a 36px row (hill climb r26, Opus 5): «−», «+», the well and the ✕ box
    36 tall, the well 52 wide, as the laptop's Trupps tiles and editor rows
-   (#27 B, 44/36). The ✕ glyph stays 8px after «+» – its offset is the padding above, not the box.
+   (#27 B, 44/36). The framed ✕ is one of those 36px keys.
    Touch keeps the 44px targets. */
 @media (hover: hover) and (pointer: fine) {
   .rz-count { min-height: 36px; }
