@@ -30,9 +30,9 @@ def archive(tmp_path):
     with zipfile.ZipFile(path, "w") as z:
         z.writestr(
             "register.csv",
-            "\ufeffSTN_LABEL;ADR_NUMBER;ZIP_LABEL;COM_FOSNR;ADR_STATUS;ADR_EASTING;ADR_NORTHING\n"
-            "Birkenweg;12a;3000 Dorf;12;real;2600000;1200000\n"
-            "Talstrasse;90;4000 Stadt;13;real;2610000;1267000\n",
+            "\ufeffSTN_LABEL;ADR_NUMBER;ZIP_LABEL;COM_FOSNR;COM_CANTON;ADR_STATUS;ADR_EASTING;ADR_NORTHING\n"
+            "Birkenweg;12a;3000 Dorf;12;BE;real;2600000;1200000\n"
+            "Talstrasse;90;4000 Stadt;13;BS;real;2610000;1267000\n",
         )
     return path
 
@@ -41,7 +41,9 @@ async def test_station_extent(db_session, archive):
     db_session.add(ObjectSite(name="Station", lat=46.951, lng=7.439))
     await db_session.commit()
     municipalities, box = await register.area(db_session)
-    assert [r[0] for r in register.read_register(archive, municipalities, box)] == ["Birkenweg"]
+    rows, cantons = register.read_register(archive, municipalities, box)
+    assert [r[0] for r in rows] == ["Birkenweg"]
+    assert cantons == {"be"}
 
 
 async def test_refresh_and_conditional_download(client, viewer, db_session, tmp_path, monkeypatch, archive):
@@ -95,7 +97,7 @@ def test_download_checks_redirect_before_request(tmp_path, monkeypatch, target):
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
         monkeypatch.setattr(httpx, "stream", client.stream)
         with pytest.raises(ValueError, match="origin"):
-            register._download(tmp_path / "download.zip")
+            register.download(tmp_path / "download.zip")
     assert seen == [register.URL]
 
 
@@ -110,5 +112,5 @@ def test_download_stops_at_byte_limit(tmp_path, monkeypatch):
         monkeypatch.setattr(httpx, "stream", client.stream)
         monkeypatch.setattr(register, "MAX_DOWNLOAD_BYTES", 3)
         with pytest.raises(ValueError, match="size limit"):
-            register._download(path)
-    assert path.stat().st_size == 0
+            register.download(path)
+    assert not path.exists()  # only the .part file saw bytes

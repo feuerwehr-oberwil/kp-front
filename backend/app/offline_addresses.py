@@ -79,9 +79,11 @@ async def area(db: AsyncSession) -> tuple[set[str], Box | None]:
     return set(), bbox_of([(w, s), (e, n)], 350) if math.isfinite(w) else None
 
 
-def read_register(path: Path, municipalities: set[str], box: Box | None) -> list[Address]:
-    """Stream national CSV rows and retain existing addresses inside the selected area."""
+def read_register(path: Path, municipalities: set[str], box: Box | None) -> tuple[list[Address], set[str]]:
+    """Stream national CSV rows and retain existing addresses inside the selected area, plus the
+    cantons they lie in (the building register is downloaded per canton)."""
     rows: list[Address] = []
+    cantons: set[str] = set()
     if path.stat().st_size > MAX_DOWNLOAD_BYTES:
         raise ValueError("Register archive exceeds size limit")
     with zipfile.ZipFile(path) as archive:
@@ -103,28 +105,36 @@ def read_register(path: Path, municipalities: set[str], box: Box | None) -> list
                     continue
                 if len(rows) >= MAX_ROWS:
                     raise ValueError("Station register exceeds row limit")
+                cantons.add(row["COM_CANTON"].lower())
                 postal, _, place = row["ZIP_LABEL"].partition(" ")
                 rows.append((row["STN_LABEL"], row["ADR_NUMBER"], postal, place, round(lat, 7), round(lng, 7)))
-    return sorted(rows)
+    return sorted(rows), cantons
 
 
-def _download(path: Path) -> None:
-    url = httpx.URL(URL)
+#: The only origins a register download may reach, redirects included.
+HOSTS = {"data.geo.admin.ch", "public.madd.bfs.admin.ch"}
+
+
+def download(path: Path, url: str = URL) -> None:
+    """Stream one official archive to `path` (via a .part file), bounded in bytes and origin."""
+    target = httpx.URL(url)
+    partial = path.with_suffix(".part")
     for _ in range(6):
-        if url.scheme != "https" or url.host != "data.geo.admin.ch" or url.port is not None or url.userinfo:
+        if target.scheme != "https" or target.host not in HOSTS or target.port is not None or target.userinfo:
             raise ValueError("Unexpected register download origin")
-        with httpx.stream("GET", url, timeout=120, headers={"Accept-Encoding": "identity"}) as response:
+        with httpx.stream("GET", target, timeout=120, headers={"Accept-Encoding": "identity"}) as response:
             if response.has_redirect_location:
-                url = url.join(response.headers["location"])
+                target = target.join(response.headers["location"])
                 continue
             response.raise_for_status()
             size = 0
-            with path.open("wb") as out:
+            with partial.open("wb") as out:
                 for chunk in response.iter_raw():
                     size += len(chunk)
                     if size > MAX_DOWNLOAD_BYTES:
                         raise ValueError("Register archive exceeds size limit")
                     out.write(chunk)
+            partial.replace(path)
             return
     raise ValueError("Too many register redirects")
 
@@ -133,7 +143,12 @@ async def refresh(db: AsyncSession, path: Path | None = None, *, force: bool = F
     """Atomically replace the reference blob after a complete register import."""
     row = await db.get(ReferenceDataset, ID)
     now = datetime.now(UTC)
-    if row and not force and now - row.updated_at.replace(tzinfo=UTC) < timedelta(days=7):
+    if (
+        row
+        and row.source_note is not None
+        and not force
+        and now - row.updated_at.replace(tzinfo=UTC) < timedelta(days=7)
+    ):
         return
     municipalities, box = await area(db)
     if not municipalities and not box:
@@ -141,24 +156,40 @@ async def refresh(db: AsyncSession, path: Path | None = None, *, force: bool = F
     with tempfile.TemporaryDirectory() as folder:
         if path is None:
             path = Path(folder) / "register.zip"
-            await asyncio.to_thread(_download, path)
-        rows = await asyncio.to_thread(read_register, path, municipalities, box)
+            await asyncio.to_thread(download, path)
+        rows, cantons = await asyncio.to_thread(read_register, path, municipalities, box)
     if not rows:
         raise ValueError("Station register contains no addresses")
-    body = json.dumps(
-        {"generatedAt": now.isoformat(), "rows": rows}, ensure_ascii=False, separators=(",", ":")
+    await publish(
+        db, ID, row, {"generatedAt": now.isoformat(), "rows": rows}, len(rows), now, ",".join(sorted(cantons))
+    )
+
+
+async def publish(
+    db: AsyncSession,
+    dataset_id: str,
+    row: ReferenceDataset | None,
+    payload: dict,
+    count: int,
+    now: datetime,
+    note: str | None = None,
+) -> None:
+    """Replace one complete station register. The row lock is taken here, after the download,
+    never across it; a concurrent import that already published something newer wins."""
+    body = (
+        await asyncio.to_thread(json.dumps, payload, ensure_ascii=False, separators=(",", ":"), default=str)
     ).encode()
     # Concurrent first imports must have a row to lock before either writes a blob.
     if row is None:
         await db.execute(
             insert(ReferenceDataset)
-            .values(id=ID, kind="addresses", source_type="register", current_version=0)
+            .values(id=dataset_id, kind=dataset_id, source_type="register", current_version=0)
             .on_conflict_do_nothing(index_elements=["id"])
         )
     row = (
         await db.scalars(
             select(ReferenceDataset)
-            .where(ReferenceDataset.id == ID)
+            .where(ReferenceDataset.id == dataset_id)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
@@ -168,10 +199,11 @@ async def refresh(db: AsyncSession, path: Path | None = None, *, force: bool = F
     key = storage.new_key("reference", ".json")
     await storage.aput_bytes(key, body)
     storage.replaced_in_transaction(db, new_key=key, old_key=row.storage_key)
+    row.source_note = note
     row.storage_key = key
     row.content_type = "application/json"
     row.source_digest = hashlib.sha256(body).hexdigest()
-    row.feature_count = len(rows)
+    row.feature_count = count
     row.size_bytes = len(body)
     row.current_version += 1
     row.updated_at = now

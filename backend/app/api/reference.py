@@ -20,6 +20,7 @@ from ..board_templates import board_template_problem
 from ..checklist_templates import template_problem
 from ..config import settings
 from ..database import get_db
+from ..deployment_config import read_config
 from ..gzip_response import COMPRESS_LEVEL
 from ..models import ObjectSite, PlanAlignment, PlanAlignmentEvent, PlanRevision, ReferenceDataset, User
 from ..plan_floors import fit_publishable, load_floors
@@ -311,6 +312,8 @@ async def download_reference(
     v: int | None = Query(default=None, ge=1, description="Exact pinned revision (plans)"),
     db: AsyncSession = Depends(get_db),
 ):
+    if dataset_id == "gwr" and (await read_config(db)).map.buildingRegister is False:
+        raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
     ds = (await db.execute(select(ReferenceDataset).where(ReferenceDataset.id == dataset_id))).scalar_one_or_none()
     if ds is None or not ds.storage_key or not storage.exists(ds.storage_key):
         raise HTTPException(status_code=404, detail="Datensatz nicht gefunden")
@@ -364,7 +367,7 @@ async def download_reference(
             pass  # malformed bbox / unreadable → fall through to the full file
     media_type = ds.content_type or None
     headers = _download_headers(v is not None, media_type, _raw_bytes(ds.storage_key))
-    if ds.kind == "addresses" and ds.source_digest:
+    if ds.kind in {"addresses", "gwr"} and ds.source_digest:
         headers.update({"ETag": f'W/"{ds.source_digest}"', "Vary": "Accept-Encoding"})
         if _etag_matches(request.headers.get("if-none-match"), headers["ETag"]):
             return Response(status_code=304, headers=headers)

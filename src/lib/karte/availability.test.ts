@@ -220,6 +220,11 @@ describe('«Auf diesem Gerät» rows', () => {
     expect(r.storage).toMatchObject({ lamp: 'device', sub: '2100 MB frei' })
   })
 
+  it('counts distinct area buildings with their register date', () => {
+    expect(byKey({ ...base, areaBuildings: { count: 25, generatedAt: '2026-12-05' } }).buildings)
+      .toMatchObject({ lamp: 'device', sub: expect.stringMatching(/25 Gebäude · ohne Netz · Stand/) })
+  })
+
   it('addresses need a cached register; weather stays online and Gefahrgut is bundled', () => {
     const r = byKey(base)
     expect(r.address.lamp).toBe('online')

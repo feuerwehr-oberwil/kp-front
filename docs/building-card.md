@@ -138,6 +138,13 @@ result limit is high enough that the building is never cut. identify answers in 
   register's own labels in all four languages and are decoded per request). A clean answer is kept
   for a day; an answer with a failed source for two minutes, so a blip heals by itself. Concurrent
   requests for one key share one lookup (`building_facts.registers_cached`).
+- The weekly address refresh identifies the cantons in the configured area. The same job reads
+  their BFS bulk archives, joins dwellings and entrances by EGID, and uses the live GWR decoder.
+  BFE plants join on the same EGID. Signed-in browsers and native devices store the result from
+  `/api/reference/gwr` in IndexedDB. When a live lookup fails, a card can use this set even on a
+  first visit. A matching street and number within 60 m wins, then the nearest entrance.
+  `python -m app.offline_buildings` refreshes both registers. With `--folder DIR` it reuses the
+  address, canton and plant archives there.
 - Device: `lib/api/building.ts · buildingResilient` keeps the last answer per Einsatz in IndexedDB,
   stamped with the place it was asked for (`buildingWhere`: address + point), and serves it when
   the server cannot be asked, but only for the same place. A fresh answer in which a source failed

@@ -109,5 +109,6 @@ export const buildingCopy: Localizable<Pick<Copy, 'building'>> = {
     readingsChipLabel: 'Mostra tutti i punti di misura',
     readingsOnMap: 'Mappa',
     chipTitleShort: 'Info',
+    srcPvBulk: 'UFE · stato al {d}',
   },
 }

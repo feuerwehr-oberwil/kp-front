@@ -1107,8 +1107,8 @@ What the surface shows offline:
   the «Keine Basiskarte» Meldung opens it the same way): Objektkatalog · Karte (this view) · Pläne (PDFs of the whole catalogue) ·
   Gebäuderegister · Gefahrgut · Adresssuche · Wetter/Fahrzeuge · Gerätespeicher (Pläne counts the
   plans that open here, by the rule above), each with ● on
-  this device / ◐ partly / ○ only online AND the same in words. The Gebäuderegister is never ●: only
-  buildings already looked at are stored.
+  this device / ◐ partly / ○ only online AND the same in words. The Gebäuderegister shows ● with the count and source date of the area register.
+  Without it, ◐ counts previously viewed buildings.
 - **A plan is held when the reader that will open it has what it needs** (`availability ·
   planLamp`): ● its PDF, or every tile of its pyramid; ◐ no PDF but the underlay tiles of every
   page — the whole sheet opens, a deeper zoom says «Schärfere Ansicht nur mit Netz»; ○ neither.
