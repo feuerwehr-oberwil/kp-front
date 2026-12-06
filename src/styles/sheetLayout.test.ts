@@ -24,3 +24,10 @@ it('aligns the Gerettete stepper including its clear button to the row end', () 
   document.body.innerHTML = '<div class="rz-count"><span>Personen</span><span class="step"><button class="step-clear"></button></span></div>'
   expect(getComputedStyle(document.querySelector('.rz-count .step')!).justifySelf).toBe('end')
 })
+
+it('puts «Keine» under the Gerettete steppers at the row end, without the key-column inset', () => {
+  document.body.innerHTML = '<div class="rz-none rz-none-trail"><button class="ip-btn">Keine</button></div>'
+  const trail = getComputedStyle(document.querySelector('.rz-none-trail')!)
+  expect(trail.justifyContent).toBe('flex-end')
+  expect(trail.paddingLeft).toMatch(/^0(px)?$/)
+})
