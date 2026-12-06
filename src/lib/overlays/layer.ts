@@ -76,11 +76,21 @@ function onPop(e: PopStateEvent): void {
   // a walk is someone leaving (or our own clean-up), not the user's back
   if (isWalkPop(e) || !entryPushed || onEntry()) return
   entryPushed = false
-  closeTopBackLayer()
+  backStack[backStack.length - 1]?.close()
   scheduleSync()
 }
 // after objectVisits/route's own listener (imported above), which turns a FORWARD step around first
-if (typeof window !== 'undefined') window.addEventListener('popstate', onPop)
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', onPop)
+  // Android back reaches the newest sheet before the underlying surface can take it.
+  window.addEventListener('kp-native-back', event => {
+    const top = backStack[backStack.length - 1]
+    if (!top) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    top.close()
+  }, { capture: true })
+}
 
 /**
  * Is a layer open right now – a sheet, the composer, a dialog, a confirm, a menu, a popover, a
@@ -88,14 +98,6 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', onPop)
  */
 export function layerOpen(): boolean {
   return backStack.length > 0
-}
-
-/** Close the top registered layer directly when Capacitor owns the back gesture. */
-export function closeTopBackLayer(): boolean {
-  const top = backStack[backStack.length - 1]
-  if (!top) return false
-  top.close()
-  return true
 }
 
 /** Test seam – the stack is module state. */
