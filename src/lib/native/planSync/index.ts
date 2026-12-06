@@ -279,11 +279,11 @@ async function run() {
       if (deleted) {
         installedBytes -= installedSizes.get(pathKey(old.path)) ?? 0
         installedSizes.delete(pathKey(old.path))
+        removed++
         publish({ installedBytes })
       }
       journal.installed = journal.installed.filter(row => row !== old)
       await save()
-      if (deleted) removed++
     }
     if (!floor) {
       for (const path of cleanup) await folder.remove({ path })

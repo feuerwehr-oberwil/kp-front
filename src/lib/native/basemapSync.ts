@@ -26,7 +26,9 @@ async function stationBounds(signal: AbortSignal) {
       extendArea(bounds, [[part.west, part.south], [part.east, part.north]])
     }
   } else {
-    const { value } = await loadStationObjects()
+    // a cached catalogue cannot confirm the area: the check failed, the held tiles stay as they are
+    const { value, source } = await loadStationObjects()
+    if (source !== 'network') throw new Error('catalogue')
     for (const object of value.objects) extendArea(bounds, [object.lng, object.lat])
     for (const { geojson } of referenceLayersFromConfig()) {
       if (geojson?.startsWith('/api/reference/')) extendArea(bounds, await apiGet<unknown>(geojson, { signal }))
