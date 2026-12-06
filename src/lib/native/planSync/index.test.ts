@@ -106,6 +106,18 @@ it('offline, counts what the folder still holds, not the last run', async () => 
   expect(snapshot()).toMatchObject({ phase: 'failed', count: 1, total: 2, bytes: 3 })
 })
 
+it('offline, retired PDFs the delete floor kept do not push the count past the total', async () => {
+  const plan = (n: number): Plan => ({ dataset_id: 'p' + n, version: 1, size_bytes: 3, path: `H/${n}.pdf`, url: '/api/reference/p' + n, sha256: null })
+  const kept = [1, 2, 3, 4].map(plan)
+  const status = { ...snapshot(), phase: 'complete', count: 2, total: 2, bytes: 6 }
+  io.read.mockResolvedValue({ ok: true, value: { installed: kept, stamp: '', status } })
+  io.folder.root.mockResolvedValue({ id: 'docs' })
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: kept.map(p => p.path) })
+  io.api.mockRejectedValue(new Error('offline'))
+  await sync()
+  expect(snapshot()).toMatchObject({ count: 2, total: 2 })
+})
+
 function setupInventory(installed: Plan[], plans: Plan[]) {
   vi.stubGlobal('location', { origin: 'https://station.test' })
   let journal = { installed, stamp: '', status: snapshot() }

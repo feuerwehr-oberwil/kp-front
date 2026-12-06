@@ -7,6 +7,7 @@ import { openOfflineScreen, setupShownKey } from '../../lib/openOfflineScreen'
 import { AppMenuRows } from '../panels/AppMenuRows'
 import { OfflineHost } from './OfflineHost'
 import OfflineScreen from './OfflineScreen'
+import { publishArea } from '../../lib/stationRasterStatus'
 
 const data = vi.hoisted(() => ({ phase: 'running', pause: vi.fn(), sync: vi.fn(), pick: vi.fn() }))
 vi.mock('../../lib/native/planSync', () => {
@@ -72,4 +73,13 @@ it.each([false, true])('offers a replacement Android folder when idle (setup %s)
   await screen.findByText(c.offlineScreen.weather)
   fireEvent.click(screen.getByRole('button', { name: c.offlineScreen.repick }))
   expect(data.pick).toHaveBeenCalledOnce()
+})
+
+it('a fully cached map stays «vollständig» when its last refresh failed offline', async () => {
+  data.phase = 'running'
+  publishArea({ phase: 'failed', count: 10, total: 10, bytes: 1024, last: 0 })
+  render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+  await screen.findByText(c.offlineScreen.weather)
+  expect(screen.getByText(c.offlineScreen.complete)).toBeTruthy()
+  expect(screen.queryByText(c.offlineScreen.failed)).toBeNull()
 })

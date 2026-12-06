@@ -142,8 +142,9 @@ async function run() {
       .map(row => [pathKey(row.path), row.size_bytes]))
     let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
     // what the folder holds now – offline the manifest fails next, and the saved count must not
-    // still claim a PDF that was deleted in Files
-    publish({ installedBytes, count: installedSizes.size, bytes: installedBytes })
+    // still claim a PDF that was deleted in Files. Retired PDFs the delete floor keeps are on disk
+    // too, so the count stops at the last manifest's total.
+    publish({ installedBytes, count: Math.min(installedSizes.size, status.total || installedSizes.size), bytes: installedBytes })
     reason = 'manifest'
     const manifest = await apiGet<Manifest>('/api/reference/plans/manifest')
     if (!valid(manifest)) throw new Error('manifest')
