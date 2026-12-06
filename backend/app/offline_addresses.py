@@ -118,7 +118,11 @@ HOSTS = {"data.geo.admin.ch", "public.madd.bfs.admin.ch"}
 def download(path: Path, url: str = URL) -> None:
     """Stream one official archive to `path` (via a .part file), bounded in bytes and origin."""
     target = httpx.URL(url)
-    partial = path.with_suffix(".part")
+    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        _download_to(path, target, Path(folder) / "download.part")
+
+
+def _download_to(path: Path, target: httpx.URL, partial: Path) -> None:
     for _ in range(6):
         if target.scheme != "https" or target.host not in HOSTS or target.port is not None or target.userinfo:
             raise ValueError("Unexpected register download origin")
@@ -211,8 +215,10 @@ async def publish(
 
 
 async def run(path: Path | None = None, *, force: bool = False) -> None:
-    async with async_session_maker() as db:
-        await refresh(db, path, force=force)
+    with storage.register_import_guard() as acquired:
+        if acquired:
+            async with async_session_maker() as db:
+                await refresh(db, path, force=force)
 
 
 if __name__ == "__main__":

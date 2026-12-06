@@ -17,3 +17,15 @@ it('prefers a matching address inside the radius, else the nearest entrance', ()
   expect(at('Weg 3')?.egid).toBe('1')
   expect(pickBuilding(register, 48, 7, null, 'de')).toBeNull()
 })
+
+it('ignores a demolished Mühlegasse 5 in an older device register and marks absent PV data unknown', () => {
+  const gwr = { stand: '2026-12-05', floors: null, flats: null, year: null, period: null, heating: [], heating_date: null, hot_water: [], shelter: null, status: null }
+  const entrance: [number, number, string, string] = [47.51, 7.55, 'Mühlegasse 5', '4104 Oberwil']
+  const card = pickBuilding({
+    generatedAt: gwr.stand, plantsAt: null, maxDistance: 60, rows: {
+      '409424': { gwr: { ...gwr, heating: ['wood'], status: 'demolished' }, entrances: [entrance], plants: [] },
+      '245059863': { gwr: { ...gwr, heating: ['geothermal'] }, entrances: [entrance], plants: [] },
+    },
+  }, entrance[0], entrance[1], entrance[2], 'de')
+  expect(card).toMatchObject({ egid: '245059863', gwr: { heating: ['geothermal'] }, pv_status: 'error' })
+})

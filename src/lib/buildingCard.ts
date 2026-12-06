@@ -144,6 +144,8 @@ export function buildingChips(b: BuildingInfo | null): BuildingChip[] {
         facts.push({ key: `plant-${i}`, text: p.power_kw != null ? `${p.label} ${fmtKw(p.power_kw)}` : p.label, hazard: false })
       }
     }
+  } else if (b.areaRegister && b.pv_status === 'error') {
+    facts.push({ key: 'pv-unknown', text: C.pvUnknown, hazard: false })
   }
   if (g) {
     const lead: BuildingChip[] = []

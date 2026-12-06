@@ -6,7 +6,6 @@ import { geocodeSearch, type GeoHit } from '../incidents'
 import { onLinkPage } from '../linkMode'
 import { hasCachedUser } from '../userCache'
 import { loadAddresses, matchAddresses, storedAddresses } from './stationAddresses'
-import { loadBuildings } from './stationBuildings'
 
 type Answer = { query: string; online: boolean; state: 'ok' | 'device' | 'error' | 'offline'; list: GeoHit[] }
 
@@ -20,7 +19,6 @@ export function useAddressSearch(query: string, online: boolean, center: LngLat 
     async function read() {
       if (onLinkPage()) return null
       if (!online) return await hasCachedUser() ? storedAddresses() : null
-      void loadBuildings().catch(() => {})
       return loadAddresses()
     }
     const pending = read().catch((error: unknown) => {

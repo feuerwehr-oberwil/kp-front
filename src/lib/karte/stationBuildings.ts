@@ -27,9 +27,12 @@ export async function storedBuildings() {
   return valid(held) ? held : null
 }
 
+let pending: Promise<unknown> | undefined
+
 export async function loadBuildings() {
   if (getDeploymentConfig().map?.buildingRegister === false || onLinkPage()) return
-  await readThrough(key, () => apiGet<Register>('/api/reference/gwr', { revalidate: true }), { validate: valid })
+  pending ??= readThrough(key, () => apiGet<Register>('/api/reference/gwr', { revalidate: true }), { validate: valid }).finally(() => { pending = undefined })
+  await pending
 }
 
 const streetKey = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -39,6 +42,8 @@ export function pickBuilding(register: Register, lat: number, lng: number, addre
   const parts = new Set((address ?? '').split(',').map(streetKey).filter(Boolean))
   let best: { egid: string; entry: Entry; label: string; distance: number } | undefined
   search: for (const [egid, entry] of Object.entries(register.rows)) {
+    // Older device registers also contain records omitted by the current public layer.
+    if (entry.gwr.status && !['planned', 'approved', 'under_construction'].includes(entry.gwr.status)) continue
     for (const [y, x, street, locality] of entry.entrances) {
       const distance = haversineM([lng, lat], [x, y])
       if (distance > register.maxDistance) continue
@@ -50,7 +55,7 @@ export function pickBuilding(register: Register, lat: number, lng: number, addre
   if (!best) return null
   return {
     registers: 'on', gwr_status: 'ok', egid: best.egid, gwr: best.entry.gwr, address: best.label,
-    pv_status: 'ok', plants: best.entry.plants.map(({ labels, ...p }) => ({ ...p, label: labels[lang] ?? p.label })),
+    pv_status: register.plantsAt ? 'ok' : 'error', plants: best.entry.plants.map(({ labels, ...p }) => ({ ...p, label: labels[lang] ?? p.label })),
     registers_fetched_at: register.generatedAt, pv_kept_from: register.plantsAt, object: null, visit: null,
     areaRegister: true,
   }

@@ -113,4 +113,4 @@ def test_download_stops_at_byte_limit(tmp_path, monkeypatch):
         monkeypatch.setattr(register, "MAX_DOWNLOAD_BYTES", 3)
         with pytest.raises(ValueError, match="size limit"):
             register.download(path)
-    assert not path.exists()  # only the .part file saw bytes
+    assert list(tmp_path.iterdir()) == []  # the failed download also removed its private temporary file

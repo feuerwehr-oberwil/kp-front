@@ -123,5 +123,6 @@ export const buildingCopy = {
     // tile is ⚠ over the hazard words («Heizöl»), or (i) over this word; aria/title stay full
     chipTitleShort: 'Info',
     srcPvBulk: 'BFE · Stand {d}',
+    pvUnknown: 'PV unbekannt',
   },
 } as const

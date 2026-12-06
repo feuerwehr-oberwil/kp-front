@@ -6,6 +6,7 @@ import json
 import zipfile
 from pathlib import Path
 
+import httpx
 import pytest
 
 from app import offline_buildings, storage
@@ -77,3 +78,46 @@ async def test_weekly_job_and_download(archive, db_session, session_factory, mon
     await db_session.merge(DeploymentConfig(id=1, config_json={"map": {"buildingRegister": False}}))
     await db_session.commit()
     assert (await client.get(url)).status_code == 404
+
+
+def test_muehlegasse_5_keeps_existing_building(archive):
+    folder, _ = archive
+    rows = buildings(folder / "bl.zip", {"2771"}, None)
+    assert rows.keys() == {"245059863"}
+    assert rows["245059863"]["entrances"][0][2] == "Mühlegasse 5"
+    assert rows["245059863"]["gwr"]["heating"] == ["geothermal"]
+
+
+@pytest.mark.parametrize("failure", ["download", "category"])
+def test_unavailable_plants_preserve_gwr(archive, monkeypatch, failure):
+    folder, _ = archive
+    if failure == "download":
+        (folder / "plants.zip").unlink()
+
+        def fail(*args):
+            raise httpx.ConnectError("BFE unavailable")
+
+        monkeypatch.setattr(offline_buildings.addresses, "download", fail)
+    else:
+        with zipfile.ZipFile(folder / "plants.zip", "w") as z:
+            z.writestr("SubCategoryCatalogue.csv", "Catalogue_id,de,en,fr,it\n")
+            z.writestr("ElectricityProductionPlant.csv", "EGID,SubCategory\n390001,missing\n")
+    result = build(folder, {"bl"}, {"2761"}, None)
+    assert result["plantsAt"] is None
+    assert set(result["rows"]) == {"390001", "390002"}
+    assert all(not row["plants"] for row in result["rows"].values())
+
+
+def test_station_buildings_row_limit(archive, monkeypatch):
+    folder, _ = archive
+    monkeypatch.setattr(offline_buildings.addresses, "MAX_ROWS", 1)
+    with pytest.raises(ValueError, match="row limit"):
+        buildings(folder / "bl.zip", {"2761"}, None)
+
+
+async def test_overlapping_imports_skip_both_entrypoints(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "_ROOT", str(tmp_path))
+    with storage.register_import_guard() as acquired:
+        assert acquired
+        await offline_buildings.run(tmp_path)
+        await offline_buildings.addresses.run(tmp_path / "missing.zip")
