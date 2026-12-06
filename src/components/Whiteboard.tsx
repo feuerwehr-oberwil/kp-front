@@ -2609,7 +2609,9 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   const [buildingStreet, buildingTown] = splitAddress(buildingChipName)
   const buildingFactsName = buildingStreet || active.code
   const switchBuildingFace = () => onBuildingFace?.(stack ? 'pick' : 'stack')
-  useScreenBack(onBuildingFace && !stack && osm && building && !replay && !(georefArmed && !isPhone) ? switchBuildingFace : undefined)
+  // an armed symbol/shape dock owns Android Back (ToolDock · its ✕) until it is disarmed
+  const docked = (tool === 'symbol' && !!armed) || (!!pendingShape && tool === 'shape')
+  useScreenBack(onBuildingFace && !stack && osm && building && !replay && !docked && !(georefArmed && !isPhone) ? switchBuildingFace : undefined)
   const buildingChip = stackFacts ? (
     <button
       type="button"
