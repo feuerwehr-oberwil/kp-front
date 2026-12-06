@@ -1,13 +1,13 @@
 // Station-wide native raster copy. Reuse the plan scheduler and the renderer’s exact URL templates.
 import { layers } from '../../data/demoIncident'
-import { apiGet, eitherSignal, timeoutSignal } from '../api'
+import { apiGet, ApiError, eitherSignal, timeoutSignal } from '../api'
 import { loadStationObjects } from '../api/stationReference'
 import { keyCartoTileTemplates, retinaCartoTileTemplates } from '../carto'
 import { loadDeploymentConfig, getDeploymentConfig, referenceLayersFromConfig } from '../deploymentConfig'
 import { idbRead, idbSet } from '../idb'
 import { pruneStationTiles, stationTile, storeStationTile } from './stationTileStore'
 import { estimateStorage } from '../storageBudget'
-import { areaSnapshot, publishArea } from '../stationRasterStatus'
+import { areaSnapshot, publishArea, type AreaStatus } from '../stationRasterStatus'
 import { canDownloadArea } from './areaNetwork'
 import { emptyArea, extendArea, margin, planArea } from './basemapArea'
 import type { LngLatBounds } from '../offlineTiles'
@@ -36,8 +36,14 @@ async function stationBounds(signal: AbortSignal) {
   return municipalities.length ? bounds : margin(bounds)
 }
 
+const resultKey = 'native-station-raster-check'
+// Read again after async tile operations: the radio can change state mid-copy.
+const linkOffline = () => navigator.onLine === false
+
 /** Count committed records, then refresh only missing or expired images with three workers. */
 export async function copyArea(urls: string[], allow: () => Promise<boolean>, signal?: AbortSignal) {
+  const { checked, changed: lastChanged, loadedBytes: lastBytes, incomplete, lastSuccess } = areaSnapshot()
+  const previous = { checked, changed: lastChanged, loadedBytes: lastBytes, incomplete, lastSuccess }
   const now = Date.now()
   const wanted = new Set(urls)
   const pending: { url: string; bytes: number }[] = []
@@ -52,7 +58,16 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
     }
     if (!held || now - held.at >= 30 * 86400000) pending.push({ url, bytes: held?.bytes ?? 0 })
   }
-  publishArea({ ...status, phase: 'running' })
+  if (linkOffline()) {
+    if (!signal?.aborted) publishArea({ ...previous, ...status, phase: 'offline' })
+    return
+  }
+  let changed = 0
+  let loadedBytes = 0
+  const progress = () => publishArea({ ...previous, ...status, phase: 'running',
+    work: { items: pending.length, done: changed, total: pending.length } })
+  if (signal?.aborted) return
+  progress()
   await pruneStationTiles(wanted)
   const budget = await estimateStorage()
   // Reserve growth before yielding to a concurrent writer.
@@ -61,6 +76,7 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
   let index = 0
   let stopped = false
   let failed = false
+  let unreachable = false
   async function work() {
     while (!signal?.aborted && !stopped && index < pending.length) {
       if (!await allow()) { stopped = true; break }
@@ -70,6 +86,7 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
         const res = await fetch(item.url, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: eitherSignal(timeoutSignal(10000), signal) })
         if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) { failed = true; continue }
         const body = await res.blob()
+        loadedBytes += body.size
         const at = Date.now()
         const growth = Math.max(0, body.size - item.bytes)
         if (growth > remaining) { stopped = true; break }
@@ -78,19 +95,42 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
         if (!item.bytes) status.count++
         status.bytes += body.size - item.bytes
         status.last = at
-        if (index % 16 === 0) publishArea({ ...status, phase: 'running' })
-      } catch { failed = true }
+        changed++
+        if (!signal?.aborted && (pending.length < 16 || changed % 16 === 0)) progress()
+      } catch (error) {
+        if (error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')) { unreachable = true; stopped = true }
+        else failed = true
+      }
     }
   }
   await Promise.all([work(), work(), work()])
-  if (!signal?.aborted) publishArea({ ...status, phase: failed ? 'failed' : stopped ? 'partial' : 'complete' })
+  if (!signal?.aborted) {
+    const offline = unreachable || linkOffline()
+    const checked = Date.now()
+    const result = { checked, changed, loadedBytes, incomplete: failed || stopped || offline,
+      lastSuccess: failed || stopped || offline ? lastSuccess : checked }
+    publishArea({ ...status, ...result, phase: offline ? 'offline' : failed ? 'failed' : stopped ? 'partial' : 'complete' })
+    await idbSet(resultKey, result)
+  }
 }
 
 export async function syncBasemap(signal: AbortSignal) {
-  try { await refreshArea(signal) } catch (error) {
-    if (!signal.aborted) publishArea({ ...areaSnapshot(), phase: 'failed' })
+  const saved = await idbRead<Pick<AreaStatus, 'checked' | 'loadedBytes' | 'changed' | 'incomplete' | 'lastSuccess'>>(resultKey)
+  if (signal.aborted) return
+  const before = areaSnapshot()
+  publishArea({ ...before, ...(saved.ok && saved.value), phase: linkOffline() ? 'offline' : 'running', work: undefined })
+  const stop = () => publishArea({ ...areaSnapshot(), phase: before.phase === 'running' ? undefined : before.phase, work: undefined })
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    await refreshArea(signal)
+    if (!signal.aborted && areaSnapshot().phase === 'running') stop()
+  } catch (error) {
+    if (!signal.aborted) {
+      const offline = linkOffline() || error instanceof TypeError || (error instanceof ApiError && error.status === 0)
+      publishArea({ ...areaSnapshot(), phase: offline ? 'offline' : 'failed', work: undefined })
+    }
     throw error
-  }
+  } finally { signal.removeEventListener('abort', stop) }
 }
 
 async function refreshArea(signal: AbortSignal) {

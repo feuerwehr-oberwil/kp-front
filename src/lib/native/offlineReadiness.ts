@@ -12,11 +12,31 @@ import { getDeploymentConfig, referenceLayersFromConfig } from '../deploymentCon
 import { estimateStorage } from '../storageBudget'
 import { fmtDay } from '../buildingCard'
 import { fillTemplate, fmtFileSize } from '../format'
-import { sync } from './planSync'
+import { snapshot, sync } from './planSync'
 
-export async function refreshDevice() {
-  window.dispatchEvent(new Event('kp-native-sync'))
-  await Promise.allSettled([sync(), loadAddresses(), loadBuildings(), loadStationObjects()])
+type RegisterKey = 'address' | 'buildings' | 'catalogue'
+const results = new Map<RegisterKey, { date: string; changed: boolean }>()
+
+async function refreshRegister(key: RegisterKey, read: () => Promise<{ generatedAt?: string | null } | null>, load: () => Promise<unknown>) {
+  results.delete(key)
+  const before = (await read())?.generatedAt
+  await load()
+  const after = (await read())?.generatedAt
+  if (after) results.set(key, { date: after, changed: before !== after })
+}
+
+let refreshing: Promise<unknown> | undefined
+export function refreshDevice() {
+  if (!refreshing) {
+    window.dispatchEvent(new Event('kp-native-sync'))
+    refreshing = sync().then(async () => {
+      if (navigator.onLine === false || snapshot().phase === 'offline') return
+      await Promise.allSettled([refreshRegister('address', storedAddresses, loadAddresses),
+        refreshRegister('buildings', storedBuildings, loadBuildings), refreshRegister('catalogue', storedStationObjects, loadStationObjects)])
+    })
+      .finally(() => { refreshing = undefined })
+  }
+  return refreshing
 }
 
 async function readOfflineFacts() {
@@ -58,9 +78,12 @@ async function readOfflineFacts() {
     if (!row) return []
     const meta = key === 'catalogue' || key === 'address' || key === 'buildings' ? metadata[key] : null
     const date = fmtDay(meta?.date).slice(0, 6)
+    const result = key === 'catalogue' || key === 'address' || key === 'buildings' ? results.get(key) : undefined
+    const compared = result && result.date === meta?.date ? result : undefined
+    const stand = compared?.changed ? c.offlineScreen.newStand : c.device.catalogueStand
     const sub = key === 'layers' && held ? fillTemplate(c.offlineScreen.counts, { n: count, m: layers.length })
-      : [meta?.count?.toLocaleString('fr-CH'), date && fillTemplate(c.device.catalogueStand, { d: date })].filter(Boolean).join(' · ')
-    return [{ ...row, sub, required: key !== 'weather' && (key !== 'buildings' || getDeploymentConfig().map?.buildingRegister !== false)
+      : [meta?.count?.toLocaleString('fr-CH'), date && fillTemplate(stand, { d: date }), compared && !compared.changed && c.offlineScreen.unchanged].filter(Boolean).join(' · ')
+    return [{ ...row, sub, compared: !!compared, required: key !== 'weather' && (key !== 'buildings' || getDeploymentConfig().map?.buildingRegister !== false)
       && (key !== 'layers' || layers.length > 0),
       title: key === 'layers' ? c.tools.layers : c.offlineScreen[key] }]
   }), budget, registerBytes: registerBytes + layerBytes, layersMeasured }

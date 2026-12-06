@@ -1,11 +1,12 @@
 // Exercise the journal against a fake manifest, including retry after a partial transfer.
 import { beforeEach, expect, it, vi } from 'vitest'
+import { ApiError } from '../../api'
 import { backupPath, type Plan } from './diff'
 const io = vi.hoisted(() => ({
   api: vi.fn(), read: vi.fn(), save: vi.fn(), download: vi.fn(), stamp: vi.fn(),
   folder: { pick: vi.fn(), restore: vi.fn(), digest: vi.fn(), inventory: vi.fn().mockResolvedValue({ paths: [] }), root: vi.fn(), size: vi.fn(), remove: vi.fn() },
 }))
-vi.mock('../../api', () => ({ apiGet: io.api }))
+vi.mock('../../api', async original => ({ ...await original<typeof import('../../api')>(), apiGet: io.api }))
 vi.mock('../../idb', () => ({ idbRead: io.read, idbSet: io.save }))
 vi.mock('./files', () => ({ download: io.download, prepareTransfers: vi.fn(), folder: io.folder, writeStamp: io.stamp }))
 import { choosePlanFolder, heldDatasets, pausePlans, plansUsable, snapshot, sync } from './index'
@@ -190,7 +191,7 @@ it('adopts a matching crash leftover, preserves a mismatched one and ignores unr
   io.folder.inventory.mockResolvedValue({ paths: plans.map(plan => plan.path) })
   io.folder.digest.mockResolvedValueOnce({ hex: sha256 }).mockResolvedValueOnce({ hex: 'b'.repeat(64) })
   await sync()
-  expect(io.download.mock.calls).toEqual([[manifest[1], true]])
+  expect(io.download.mock.calls).toEqual([[manifest[1], true, expect.any(Function)]])
   expect(installed()).toHaveLength(2)
   expect(io.folder.remove).not.toHaveBeenCalled()
 })
@@ -400,4 +401,51 @@ it('a journal from before the plan-list record counts nothing offline until one 
   await sync()
   expect(snapshot().held).toBe(0)
   expect(plansUsable(snapshot())).toBe(false)
+})
+
+it('publishes and journals only the two downloaded PDFs, then a zero-byte check', async () => {
+  const batch = plans.slice(0, 5)
+  setupInventory(batch.slice(0, 3), batch)
+  const progress: number[] = []
+  io.download.mockImplementation((plan: Plan, _preserve: boolean, received: (bytes: number) => void) => {
+    const work = snapshot().work
+    if (work) progress.push(work.done / work.total)
+    received(plan.size_bytes)
+    return 'digest'
+  })
+  await sync()
+  expect(snapshot()).toMatchObject({ checked: expect.any(Number), changed: 2, loadedBytes: 6 })
+  expect(progress).toEqual([0, 0.5])
+  expect(io.save.mock.lastCall?.[1].status).toMatchObject({ changed: 2, loadedBytes: 6 })
+  io.folder.inventory.mockResolvedValue({ paths: batch.map(p => p.path) })
+  await sync()
+  expect(snapshot()).toMatchObject({ changed: 0, loadedBytes: 0 })
+})
+
+it('in flight mode recounts the ready folder without requesting the manifest or replacing its last successful check', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  const last = snapshot().checked
+  io.api.mockClear()
+  vi.stubGlobal('navigator', { onLine: false })
+  try {
+    await sync()
+    expect(io.api).not.toHaveBeenCalled()
+    expect(snapshot()).toMatchObject({ phase: 'offline', checked: last, held: 2 })
+    expect(plansUsable(snapshot())).toBe(true)
+  } finally { vi.unstubAllGlobals() }
+})
+
+it('treats an unreachable manifest as offline and keeps a server refusal as a failure', async () => {
+  const batch = plans.slice(0, 1)
+  setupInventory(batch, batch)
+  await sync()
+  io.api.mockRejectedValueOnce(new ApiError(0, 'unreachable'))
+  await sync()
+  expect(snapshot()).toMatchObject({ phase: 'offline', held: 1 })
+  expect(io.api).toHaveBeenLastCalledWith('/api/reference/plans/manifest', { timeoutMs: 2000 })
+  io.api.mockRejectedValueOnce(new ApiError(403, 'denied'))
+  await sync()
+  expect(snapshot()).toMatchObject({ phase: 'failed', reason: 'manifest' })
 })

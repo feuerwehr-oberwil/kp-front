@@ -2,29 +2,29 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { appConfig } from '../../config/appConfig'
-import { fillTemplate, formatTime } from '../../lib/format'
+import { fillTemplate, fmtFileSize } from '../../lib/format'
 import { openOfflineScreen, setupShownKey } from '../../lib/openOfflineScreen'
 import { AppMenuRows } from '../panels/AppMenuRows'
 import { OfflineHost } from './OfflineHost'
 import OfflineScreen from './OfflineScreen'
 import { publishArea } from '../../lib/stationRasterStatus'
 
-const data = vi.hoisted(() => ({ phase: 'running', reason: 'file', count: 2, held: 2, allRegisters: false, pause: vi.fn(), sync: vi.fn(), pick: vi.fn(), show: vi.fn().mockResolvedValue(undefined) }))
+const data = vi.hoisted(() => ({ phase: 'running', reason: 'file', count: 2, held: 2, addressDate: '2026-12-06', work: { items: 2, total: 100, done: 40 } as { items: number; total: number; done: number } | undefined, allRegisters: false, pause: vi.fn(), sync: vi.fn().mockResolvedValue(undefined), pick: vi.fn(), show: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('../../lib/native/planSync', async original => {
   const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
-  const state = { get phase() { return data.phase }, get reason() { return data.reason }, get count() { return data.count }, get held() { return data.phase === 'complete' ? 5 : data.held }, folderName: 'Plans', total: 5, bytes: 2048, last: 3600000 }
+  const state = { get phase() { return data.phase }, get reason() { return data.reason }, get count() { return data.count }, get held() { return data.phase === 'complete' ? 5 : data.held }, get work() { return data.work }, checked: 1234567, changed: 2, loadedBytes: 1024, folderName: 'Plans', total: 5, bytes: 2048, last: 3600000 }
   return { subscribe: () => () => {}, snapshot: () => state, pausePlans: data.pause, sync: data.sync, choosePlanFolder: data.pick, plansUsable }
 })
 vi.mock('../../lib/native/planSync/files', () => ({ folder: { pick: data.pick, show: data.show } }))
 vi.mock('../../lib/api/stationReference', async original => ({
   ...await original<typeof import('../../lib/api/stationReference')>(),
-  storedStationObjects: async () => ({ objects: [] }), storedBuildingCount: async () => 0,
+  loadStationObjects: async () => {}, storedStationObjects: async () => ({ objects: [] }), storedBuildingCount: async () => 0,
 }))
 vi.mock('../../lib/karte/stationAddresses', async original => ({
-  ...await original<typeof import('../../lib/karte/stationAddresses')>(), storedAddresses: async () => data.allRegisters ? { rows: [1], generatedAt: '2026-12-06' } : null,
+  ...await original<typeof import('../../lib/karte/stationAddresses')>(), loadAddresses: async () => { data.addressDate = '2026-12-07' }, storedAddresses: async () => data.allRegisters ? { rows: [1], generatedAt: data.addressDate } : null,
 }))
 vi.mock('../../lib/karte/stationBuildings', async original => ({
-  ...await original<typeof import('../../lib/karte/stationBuildings')>(), storedBuildings: async () => data.allRegisters ? { rows: { one: {} }, generatedAt: '2026-12-06' } : null,
+  ...await original<typeof import('../../lib/karte/stationBuildings')>(), loadBuildings: async () => {}, storedBuildings: async () => data.allRegisters ? { rows: { one: {} }, generatedAt: '2026-12-06' } : null,
 }))
 vi.mock('./useAlarmReadiness', () => ({ useAlarmReadiness: () => ({ rows: [], available: false, store: {} }) }))
 vi.mock('./AlarmReadiness', () => ({ AlarmReadinessRows: () => null }))
@@ -36,7 +36,7 @@ it.each(['running', 'complete', 'folder', 'failed'] as const)('shows the current
   data.phase = phase
   render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
   expect(await screen.findByText(c.offlineScreen.weather)).toBeTruthy()
-  expect(screen.getAllByText(phase === 'running' ? c.offlineScreen.running + ' 40 %' : c.offlineScreen[phase]).length).toBeGreaterThan(0)
+  expect(screen.getAllByText(phase === 'running' ? fillTemplate(c.offlineScreen.loading, { n: 2 }) + ' · 40 %' : c.offlineScreen[phase]).length).toBeGreaterThan(0)
   if (phase === 'running') {
     expect(screen.queryByRole('button', { name: c.offlineScreen.repick })).toBeNull()
     const reason = c.offlineScreen.loadPlans + ' (' + fillTemplate(c.offlineScreen.counts, { n: data.count, m: 5 }) + ')'
@@ -49,8 +49,10 @@ it.each(['running', 'complete', 'folder', 'failed'] as const)('shows the current
     fireEvent.click(screen.getByRole('button', { name: c.planCopy.show }))
     expect(data.sync).toHaveBeenCalledOnce()
     expect(data.show).toHaveBeenCalledOnce()
-    const planTime = fillTemplate(c.offlineScreen.plansLast, { t: formatTime(new Date(3600000)) })
-    expect(screen.getByText([c.offlineScreen.cadence, planTime].join(' · '))).toBeTruthy()
+    const explanation = screen.getByRole('button', { name: c.offlineScreen.how })
+    expect(explanation.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(explanation)
+    expect(screen.getByText(c.offlineScreen.cadence)).toBeTruthy()
   }
   if (phase === 'folder') {
     expect(screen.getByRole('heading', { name: fillTemplate(c.offlineScreen.notReady, { reason: c.planCopy.pick }) })).toBeTruthy()
@@ -124,11 +126,11 @@ it('keeps the guide at the alarm step when a routine sync starts on a complete d
     const view = render(guide())
     const alarm = await screen.findByRole('heading', { name: c.device.alarm.title })
     await waitFor(() => expect(alarm.closest('li')?.getAttribute('aria-current')).toBe('step'))
-    data.phase = 'running'; data.count = 0
+    data.phase = 'running'; data.count = 0; data.work = undefined
     view.rerender(guide())
-    expect(screen.getByRole('progressbar', { name: c.planCopy.plans }).getAttribute('value')).toBe('0')
+    expect(screen.queryByRole('progressbar', { name: c.planCopy.plans })).toBeNull()
     expect(alarm.closest('li')?.getAttribute('aria-current')).toBe('step')
-  } finally { data.count = 2; data.held = 2; data.allRegisters = false }
+  } finally { data.count = 2; data.held = 2; data.allRegisters = false; data.work = { items: 2, total: 100, done: 40 } }
 })
 
 it('announces completed steps and hides their decorative checks', async () => {
@@ -137,4 +139,58 @@ it('announces completed steps and hides their decorative checks', async () => {
   const name = new RegExp(c.planCopy.pick + '.*' + c.offlineScreen.stepDone)
   const folderStep = await screen.findByRole('heading', { name })
   expect(folderStep.closest('li')?.querySelector('[aria-hidden="true"] svg')).toBeTruthy()
+})
+
+it('shows change-only progress for plans and tiles, and sums the last transfer sizes', async () => {
+  data.phase = 'running'
+  publishArea({ phase: 'running', count: 90, total: 100, bytes: 900, last: 0, checked: 1234567, loadedBytes: 1024,
+    work: { items: 10, done: 3, total: 10 } })
+  render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+  const plans = screen.getByRole('progressbar', { name: c.planCopy.plans }) as HTMLProgressElement
+  const map = screen.getByRole('progressbar', { name: c.offlineScreen.serviceArea }) as HTMLProgressElement
+  expect([plans.position, map.position]).toEqual([0.4, 0.3])
+  expect(screen.getByText(fillTemplate(c.offlineScreen.usage, { size: fmtFileSize(2048) }))).toBeTruthy()
+  await screen.findByText(c.offlineScreen.weather)
+})
+
+it('shows a new register date once, then unchanged after the next refresh', async () => {
+  data.allRegisters = true
+  data.phase = 'complete'
+  try {
+    render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+    await screen.findByText(c.offlineScreen.weather)
+    const refresh = screen.getByRole('button', { name: c.offlineScreen.all })
+    fireEvent.click(refresh)
+    await screen.findByText(/neuer Stand 07.12./)
+    fireEvent.click(refresh)
+    await screen.findByText(/Stand 07.12. · unverändert/)
+  } finally { data.allRegisters = false; data.addressDate = '2026-12-06' }
+})
+
+it('checks the manifest without a percentage, progress bar or pause action', async () => {
+  data.phase = 'running'; data.work = undefined
+  try {
+    render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+    await screen.findByText(c.offlineScreen.weather)
+    expect(screen.getAllByText(c.offlineScreen.checking).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('progressbar', { name: c.planCopy.plans })).toBeNull()
+    expect(screen.queryByRole('button', { name: c.offlineScreen.pause })).toBeNull()
+  } finally { data.work = { items: 2, total: 100, done: 40 } }
+})
+
+it('in flight mode both rows show their last confirmed times and Alles stays idle', async () => {
+  const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  data.phase = 'complete'
+  data.allRegisters = true
+  publishArea({ phase: 'partial', count: 10, total: 10, bytes: 1024, last: 0, lastSuccess: 7200000 })
+  try {
+    render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+    await screen.findByRole('heading', { name: c.offlineScreen.readyLine })
+    const all = screen.getByRole('button', { name: c.offlineScreen.all })
+    await act(async () => { fireEvent.click(all) })
+    expect(all.getAttribute('aria-busy')).toBe('false')
+    expect(screen.getAllByText(c.offlineScreen.offline)).toHaveLength(2)
+    expect(screen.getAllByText(/letzter Stand/)).toHaveLength(2)
+    expect(screen.queryByRole('progressbar')).toBeNull()
+  } finally { link.mockRestore(); data.allRegisters = false }
 })
