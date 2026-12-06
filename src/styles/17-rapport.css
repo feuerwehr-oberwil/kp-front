@@ -203,7 +203,7 @@
 .rz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-2) var(--sp-3); }
 .rz-row { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .rz-name { flex: 1; min-width: 0; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
-.rz-row input[type="time"] { flex: none; width: 112px; font-variant-numeric: tabular-nums; }
+.rz-row .timefield-trigger { text-align: end; }
 .rz-derived { align-items: baseline; gap: var(--sp-2); }
 /* an impossible clock is SAID, not enforced — the field keeps the value, the print keeps going.
    THE form warning, amber and compact (`.form-warn`, 13-incident · 29.09.2026 — it was amber

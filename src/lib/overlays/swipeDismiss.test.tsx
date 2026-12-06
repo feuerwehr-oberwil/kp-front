@@ -405,7 +405,11 @@ describe('letting go', () => {
     const y = Number(/translateY\((-?[\d.]+)px\)/.exec(popup.style.transform)?.[1])
     expect(y).toBeLessThan(0)
     expect(y).toBeGreaterThan(-100)
+    expect(popup.hasAttribute('data-sheet-overdrag')).toBe(true)
+    expect(popup.style.getPropertyValue('--sheet-fill')).toBe(getComputedStyle(popup).backgroundColor)
     touch(head, 'pointerup', 310)
+    act(() => { vi.advanceTimersByTime(200) })
+    expect(popup.hasAttribute('data-sheet-overdrag')).toBe(false)
   })
 
   it('a press during the snap back takes the sheet where it stands', () => {
