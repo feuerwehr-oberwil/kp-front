@@ -171,6 +171,7 @@ it('retires one of eight indexed plans', async () => {
   setupInventory(plans.slice(0, 8), plans.slice(0, 7))
   await sync()
   expect(io.folder.remove.mock.calls).toEqual([[{ path: plans[7].path, keepPath: undefined }]])
+  expect(snapshot()).toMatchObject({ changed: 0, removed: 1, loadedBytes: 0, work: undefined })
 })
 
 it('installs a revision but skips all removals when twenty indexed plans shrink to five', async () => {

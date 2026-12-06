@@ -332,7 +332,7 @@ describe('readThrough', () => {
   it('falls back to the cache when the server could not be asked', async () => {
     await idbSet(KEY, { n: 7 })
     const res = await readThrough(KEY, () => Promise.reject(new ApiError(503, 'restarting')))
-    expect(res).toEqual({ value: { n: 7 }, source: 'cache' })
+    expect(res).toEqual({ value: { n: 7 }, source: 'cache', error: expect.any(ApiError) })
   })
 
   it('rethrows a refusal — that is an answer, not silence', async () => {
@@ -342,7 +342,7 @@ describe('readThrough', () => {
 
   it('uses the fallback when neither network nor cache has an answer', async () => {
     const res = await readThrough(KEY, () => Promise.reject(new ApiError(0, 'offline')), { fallback: () => ({ n: 0 }) })
-    expect(res).toEqual({ value: { n: 0 }, source: 'fallback' })
+    expect(res).toEqual({ value: { n: 0 }, source: 'fallback', error: expect.any(ApiError) })
   })
 
   it('treats a fetched value that fails validation as a miss, and never caches it', async () => {
@@ -350,7 +350,7 @@ describe('readThrough', () => {
       validate: (v): v is number[] => Array.isArray(v) && v.length > 0,
       fallback: () => [-1],
     })
-    expect(res).toEqual({ value: [-1], source: 'fallback' })
+    expect(res).toEqual({ value: [-1], source: 'fallback', error: expect.any(Error) })
     await new Promise((r) => setTimeout(r, 0))
     expect(await idbGet(KEY)).toBeNull()
   })

@@ -63,8 +63,9 @@ local register counts and the available WebView storage quota. The headline requ
 full station raster coverage and the configured offline registers. Plan readiness counts the distinct
 dataset IDs from the last valid manifest with a journalled PDF present in the folder, including
 during a routine sync. The progress bar measures bytes of changed PDFs or the number of pending tiles. Each completed
-check records its time, updated items and downloaded payload bytes. Register rows compare local
-publication dates across the last manual refresh. Weather is online-only. The storage bar counts plan files,
+check records its time, updated items and downloaded payload bytes. Removed plans are counted separately.
+A manual refresh checks plans, map and registers in parallel. Address and building registers compare
+publication dates. The object catalogue compares its object list because every response gets a fresh timestamp. Weather is online-only. The storage bar counts plan files,
 tile payloads, cached station GeoJSON and serialized registers. **mind.** marks an incomplete total. **Pausieren** stops the current PDF run at a file boundary.
 The first native launch shows the folder, download, alarm and offline-check steps. **Gerät bereit
 machen** opens them again. **Bereit · offline ✓** requires a healthy alarm connection, a complete

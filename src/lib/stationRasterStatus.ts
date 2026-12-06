@@ -3,6 +3,7 @@
 export interface SyncCheck {
   checked?: number
   changed?: number
+  removed?: number
   loadedBytes?: number
   incomplete?: boolean
   work?: { items: number; done: number; total: number }

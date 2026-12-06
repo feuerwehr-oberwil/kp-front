@@ -3,7 +3,8 @@ import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { seedTiles } from '../tileStore.test-utils'
 import { tileUrls } from '../tileStore'
-import { areaSnapshot } from '../stationRasterStatus'
+import { idbSet, idbGet } from '../idb'
+import { areaSnapshot, publishArea } from '../stationRasterStatus'
 import { emptyArea, extendArea, margin, planArea } from './basemapArea'
 import { adoptSessionConfig } from '../deploymentConfig'
 import { copyArea, syncBasemap } from './basemapSync'
@@ -79,4 +80,19 @@ it('refreshes authenticated config on the next pass and counts only current CART
   expect(fetcher.mock.calls.some(([url]) => url.includes('key=new'))).toBe(true)
   expect(await tileUrls('station')).not.toContainEqual(expect.stringContaining('key=old'))
   expect(areaSnapshot().count).toBeLessThan(areaSnapshot().total)
+})
+
+it('records a refused bounds check without losing ready tiles or reusing the prior result', async () => {
+  const previous = { checked: 1234, lastSuccess: 1234, changed: 4, loadedBytes: 20, incomplete: false }
+  await idbSet('native-station-raster-check', previous)
+  publishArea({ ...previous, count: 4, total: 4, bytes: 20, last: 1234 })
+  vi.stubGlobal('navigator', { onLine: true, connection: { metered: false } })
+  vi.stubGlobal('fetch', async (url: string) => url.endsWith('/api/config')
+    ? Response.json({ map: { serviceArea: { municipalities: [1] } } }) : new Response(null, { status: 403 }))
+  await expect(syncBasemap(new AbortController().signal)).rejects.toThrow('municipality')
+  const { checked } = areaSnapshot()
+  expect(checked).toBeGreaterThan(previous.checked)
+  const failed = { checked, lastSuccess: 1234, changed: 0, loadedBytes: 0, incomplete: true }
+  expect(areaSnapshot()).toMatchObject({ ...failed, count: 4, total: 4, phase: 'failed' })
+  expect(await idbGet('native-station-raster-check')).toMatchObject(failed)
 })

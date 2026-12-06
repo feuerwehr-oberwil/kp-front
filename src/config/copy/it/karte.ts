@@ -272,6 +272,8 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       noChanges: 'nessuna modifica',
       checked: 'verificato alle {t}',
       loaded: '{size} scaricati',
+      notChecked: 'non verificato',
+      removed: 'Rimossi: {n}',
       failedAt: 'Sincronizzazione non riuscita alle {t}',
       lastChecked: 'ultima verifica alle {t}',
       newStand: 'aggiornato il {d}',

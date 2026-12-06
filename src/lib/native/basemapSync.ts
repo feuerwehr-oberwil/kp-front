@@ -130,7 +130,10 @@ export async function syncBasemap(signal: AbortSignal) {
   } catch (error) {
     if (!signal.aborted) {
       const offline = linkOffline() || error instanceof TypeError || (error instanceof ApiError && error.status === 0 && error.timedOut === false)
-      publishArea({ ...areaSnapshot(), phase: offline ? 'offline' : 'failed', work: undefined })
+      const state = areaSnapshot()
+      const result = { checked: Date.now(), lastSuccess: state.lastSuccess, changed: 0, loadedBytes: 0, incomplete: true }
+      publishArea({ ...state, ...result, phase: offline ? 'offline' : 'failed', work: undefined })
+      await idbSet(resultKey, result)
     }
     throw error
   } finally { signal.removeEventListener('abort', stop) }

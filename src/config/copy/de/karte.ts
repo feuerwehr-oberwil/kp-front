@@ -315,6 +315,8 @@ export const karteCopy = {
       noChanges: 'keine Änderungen',
       checked: 'geprüft {t}',
       loaded: '{size} geladen',
+      notChecked: 'nicht geprüft',
+      removed: '{n} entfernt',
       failedAt: 'Abgleich fehlgeschlagen {t}',
       lastChecked: 'zuletzt geprüft {t}',
       newStand: 'neuer Stand {d}',

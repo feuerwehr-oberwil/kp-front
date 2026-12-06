@@ -127,6 +127,7 @@ async function run() {
   let fetchingManifest = false
   let checkedManifest = false
   let changed = 0
+  let removed = 0
   let loadedBytes = 0
   async function save(nextStatus = status, nextJournal = journal) {
     if (!nextJournal || !await idbSet(key, { ...nextJournal, status: nextStatus })) {
@@ -135,7 +136,7 @@ async function run() {
     }
   }
   async function savePause() {
-    const paused = { ...status, phase: 'paused' as const, checked: Date.now(), changed, loadedBytes, incomplete: true, work: undefined }
+    const paused = { ...status, phase: 'paused' as const, checked: Date.now(), changed, removed, loadedBytes, incomplete: true, work: undefined }
     await save(paused)
     publish(paused)
   }
@@ -143,7 +144,7 @@ async function run() {
     publish({ phase: 'running', work: undefined })
     const { id } = await folder.root()
     if (!id) {
-      publish({ ...initial, checked: undefined, changed: undefined, loadedBytes: undefined, incomplete: undefined, installedBytes: 0, totalBytes: undefined, folderName: undefined, skippedDeletes: false, phase: 'folder' })
+      publish({ ...initial, checked: undefined, changed: undefined, removed: undefined, loadedBytes: undefined, incomplete: undefined, installedBytes: 0, totalBytes: undefined, folderName: undefined, skippedDeletes: false, phase: 'folder' })
       return
     }
     key = 'native-plan-copy:' + id
@@ -153,7 +154,7 @@ async function run() {
     const folderName = id === 'documents' ? 'Einsatzpläne' : decodeURIComponent(id.split('/').pop() ?? '').split(/[:/]/).pop()
     const sameFolder = key === coverageKey
     coverageKey = key
-    publish({ ...journal.status, checked: journal.status.checked, changed: journal.status.changed, loadedBytes: journal.status.loadedBytes, incomplete: journal.status.incomplete, work: undefined, held: sameFolder ? status.held : 0, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
+    publish({ ...journal.status, checked: journal.status.checked, changed: journal.status.changed, removed: journal.status.removed, loadedBytes: journal.status.loadedBytes, incomplete: journal.status.incomplete, work: undefined, held: sameFolder ? status.held : 0, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
     const inventory = await folder.inventory()
     const present = new Set(inventory.paths.map(pathKey))
     // A journal from before `required` counts nothing until one online run has checked it.
@@ -274,13 +275,15 @@ async function run() {
     for (const old of deletes) {
       const keepPath = paths.get(pathKey(old.path)) ?? verified.get(old.dataset_id)
       await folder.remove({ path: old.path, keepPath })
-      if (!keepPath || pathKey(keepPath) !== pathKey(old.path)) {
+      const deleted = (!keepPath || pathKey(keepPath) !== pathKey(old.path)) && installedSizes.has(pathKey(old.path))
+      if (deleted) {
         installedBytes -= installedSizes.get(pathKey(old.path)) ?? 0
         installedSizes.delete(pathKey(old.path))
         publish({ installedBytes })
       }
       journal.installed = journal.installed.filter(row => row !== old)
       await save()
+      if (deleted) removed++
     }
     if (!floor) {
       for (const path of cleanup) await folder.remove({ path })
@@ -298,7 +301,7 @@ async function run() {
     delete journal.pendingStamp
     journal.stamp = stamp
     reason = 'storage'
-    const complete = { ...status, phase: 'complete' as const, last: now.getTime(), checked: now.getTime(), changed, loadedBytes, incomplete: false, work: undefined }
+    const complete = { ...status, phase: 'complete' as const, last: now.getTime(), checked: now.getTime(), changed, removed, loadedBytes, incomplete: false, work: undefined }
     if (!await idbSet(key, { ...journal, status: complete })) throw new Error('storage')
     publish(complete)
   } catch (error) {
@@ -307,7 +310,7 @@ async function run() {
     const noResponse = fetchingManifest && (error instanceof TypeError || (error instanceof ApiError && error.status === 0 && error.timedOut === false))
     const offline = manifestFailure && (navigator.onLine === false || noResponse)
     const root = await folder.root().catch(() => undefined)
-    publish({ ...(!offline && (manifestFailure || checkedManifest) && { checked: Date.now(), changed, loadedBytes, incomplete: true }), work: undefined, held: inventoried ? status.held : 0, phase: root?.id === null ? 'folder' : offline ? 'offline' : 'failed', reason })
+    publish({ ...(!offline && (manifestFailure || checkedManifest) && { checked: Date.now(), changed, removed, loadedBytes, incomplete: true }), work: undefined, held: inventoried ? status.held : 0, phase: root?.id === null ? 'folder' : offline ? 'offline' : 'failed', reason })
     if (journal) await save().catch(() => {})
   }
 }

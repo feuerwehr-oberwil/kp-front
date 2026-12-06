@@ -4,7 +4,7 @@ import { markSetupShown } from '../openOfflineScreen'
 // Probe local records without starting a network request. The refresh button uses the same
 // read-through loaders and raster scheduler as the signed-in field app.
 import { appConfig } from '../../config/appConfig'
-import { loadStationObjects, storedStationObjects, storedBuildingCount } from '../api/stationReference'
+import { loadStationObjects, storedStationObjects, withRetiredKinds, storedBuildingCount, type StationObjects } from '../api/stationReference'
 import { loadAddressRegister, storedAddresses } from '../karte/stationAddresses'
 import { loadBuildings, storedBuildings } from '../karte/stationBuildings'
 import { cacheProbeable, deviceRows } from '../karte/availability'
@@ -13,28 +13,38 @@ import { estimateStorage } from '../storageBudget'
 import { fmtDay } from '../buildingCard'
 import { fillTemplate, fmtFileSize } from '../format'
 import type { ReadThroughSource } from '../idb'
-import { snapshot, sync } from './planSync'
+import { ApiError } from '../api'
+import { sync } from './planSync'
 
 type RegisterKey = 'address' | 'buildings' | 'catalogue'
-const results = new Map<RegisterKey, { date: string; changed: boolean }>()
+type RegisterResult = { signature: string; changed: boolean } | 'offline' | 'failed'
+const results = new Map<RegisterKey, RegisterResult>()
+const catalogueSignature = (value: StationObjects) => JSON.stringify(withRetiredKinds(value).objects)
 
-async function refreshRegister(key: RegisterKey, read: () => Promise<{ generatedAt?: string | null } | null>, load: () => Promise<{ source: ReadThroughSource; value: { generatedAt?: string | null } } | void>) {
-  const before = (await read())?.generatedAt
-  const result = await load()
-  const after = result?.source === 'network' && result.value.generatedAt
-  if (after) results.set(key, { date: after, changed: before !== after })
+async function refreshRegister<T extends { generatedAt?: string | null }>(key: RegisterKey, read: () => Promise<T | null>,
+  load: () => Promise<{ source: ReadThroughSource; value: T; error?: unknown } | void>, signature: (value: T) => string | null | undefined = value => value.generatedAt) {
+  try {
+    const before = await read()
+    const result = await load()
+    if (!result) return
+    if (result.source !== 'network') throw result.error
+    const after = signature(result.value)
+    if (after) results.set(key, { signature: after, changed: !before || signature(before) !== after })
+  } catch (error) {
+    const offline = navigator.onLine === false || error instanceof TypeError || (error instanceof ApiError && error.status === 0 && error.timedOut === false)
+    results.set(key, offline ? 'offline' : 'failed')
+  }
 }
 
 let refreshing: Promise<unknown> | undefined
 export function refreshDevice() {
   if (!refreshing) {
     results.clear()
-    refreshing = sync().then(async () => {
-      if (navigator.onLine === false || snapshot().phase === 'offline') return
-      window.dispatchEvent(new Event('kp-native-sync'))
-      await Promise.allSettled([refreshRegister('address', storedAddresses, loadAddressRegister),
-        refreshRegister('buildings', storedBuildings, loadBuildings), refreshRegister('catalogue', storedStationObjects, loadStationObjects)])
-    })
+    const plans = sync()
+    if (navigator.onLine === false) return plans
+    window.dispatchEvent(new Event('kp-native-sync'))
+    refreshing = Promise.allSettled([plans, refreshRegister('address', storedAddresses, loadAddressRegister),
+      refreshRegister('buildings', storedBuildings, loadBuildings), refreshRegister('catalogue', storedStationObjects, loadStationObjects, catalogueSignature)])
       .finally(() => { refreshing = undefined })
   }
   return refreshing
@@ -80,13 +90,14 @@ async function readOfflineFacts(revision: number) {
     const meta = key === 'catalogue' || key === 'address' || key === 'buildings' ? metadata[key] : null
     const date = fmtDay(meta?.date).slice(0, 6)
     const result = key === 'catalogue' || key === 'address' || key === 'buildings' ? results.get(key) : undefined
-    const compared = result && result.date === meta?.date ? result : undefined
+    const signature = key === 'catalogue' && objects ? catalogueSignature(objects) : meta?.date
+    const compared = typeof result === 'object' && result.signature === signature ? result : undefined
     const countText = meta?.count?.toLocaleString('fr-CH')
     const baseSub = key === 'layers' && held ? fillTemplate(c.offlineScreen.counts, { n: count, m: layers.length })
       : [countText, date && fillTemplate(c.device.catalogueStand, { d: date })].filter(Boolean).join(' · ')
     const sub = compared?.changed ? [countText, fillTemplate(c.offlineScreen.newStand, { d: date })].filter(Boolean).join(' · ')
       : compared ? [baseSub, c.offlineScreen.unchanged].filter(Boolean).join(' · ') : baseSub
-    return [{ ...row, sub, baseSub, compared: !!compared, required: key !== 'weather' && (key !== 'buildings' || getDeploymentConfig().map?.buildingRegister !== false)
+    return [{ ...row, sub, baseSub, issue: typeof result === 'string' ? result : undefined, compared: !!compared, required: key !== 'weather' && (key !== 'buildings' || getDeploymentConfig().map?.buildingRegister !== false)
       && (key !== 'layers' || layers.length > 0),
       title: key === 'layers' ? c.tools.layers : c.offlineScreen[key] }]
   }), budget, registerBytes: registerBytes + layerBytes, layersMeasured }

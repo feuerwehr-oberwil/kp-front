@@ -32,7 +32,8 @@ function StatusRow({ title, word, sub, check, checking, ready, failed, tiles, of
   const percent = work && Math.round(100 * work.done / work.total)
   const updated = tiles && check.changed === 1 ? c.changedTile : fillTemplate(tiles ? c.changedTiles : c.changedPlans, { n: check.changed ?? 0 })
   const result = history ?? (check.checked && join(fillTemplate(c.checked, { t: formatTime(new Date(check.checked)) }),
-    check.changed ? updated : !check.incomplete && c.noChanges,
+    check.changed ? updated : !check.removed && !check.incomplete && c.noChanges,
+    !!check.removed && fillTemplate(c.removed, { n: check.removed }),
     !!check.loadedBytes && fillTemplate(c.loaded, { size: fmtFileSize(check.loadedBytes) }), check.incomplete && c.partial))
   const activity = work ? join(work.items === 1 ? c.oneLoading : fillTemplate(c.loading, { n: work.items }), percent + ' %') : c.checking
   return <ListRow title={title} sub={<span key={check.checked} className={finished ? s.result : undefined}>{sub}{!checking && !offline && result && <span className={s.checkLine}>{result}</span>}</span>}
@@ -102,10 +103,10 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const missing = plan.phase === 'folder'
   const running = plan.phase === 'running'
   const plansOffline = !missing && (!online || plan.phase === 'offline')
-  const mapOffline = !online || area.phase === 'offline' || (plansOffline && area.phase === 'running')
+  const mapOffline = !online || area.phase === 'offline'
   const summary = offlineSummary(plansOffline ? { ...plan, phase: 'offline' } : plan,
     mapOffline ? { ...area, phase: 'offline' } : area, facts?.rows)
-  const refreshingOnline = refreshing && online && !plansOffline
+  const refreshingOnline = refreshing && online
   const checkingPlans = running && !plansOffline
   const downloading = checkingPlans && !!plan.work?.items
   const offlineStand = (time?: number) => time ? fillTemplate(c.offlineLast, { t: formatTime(new Date(time)) }) : ''
@@ -126,13 +127,15 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const planDetail = join(attempt, plansOffline && offlineStand(plan.last), !plansOffline && failed && p[plan.reason],
     (plan.total > 0 || summary.plansReady) && planCount,
     (plan.total > 0 || summary.plansReady) && fmtFileSize(plan.bytes), plan.folderName, !!plan.skippedDeletes && p.short)
-  const planWord = plansOffline ? c.offline : c[plan.phase]
+  const planWord = plansOffline ? c.offline : failed && summary.plansReady ? c.notChecked : c[plan.phase]
   const planRow = <StatusRow title={p.plans} word={planWord} sub={planDetail} check={plan} checking={checkingPlans} offline={plansOffline}
     ready={summary.plansReady} failed={failed} history={history} />
-  const mapWord = mapOffline ? c.offline : summary.mapReady ? c.complete : area.phase ? c[area.phase] : area.total ? c.partial : c.pending
-  const mapRow = <StatusRow title={c.serviceArea} word={mapWord} check={area} checking={!mapOffline && area.phase === 'running'} offline={mapOffline} tiles ready={summary.mapReady} failed={area.phase === 'failed'}
-    sub={join(mapOffline && offlineStand(area.lastSuccess), !!area.total && fillTemplate(c.tiles, { n: area.count.toLocaleString('fr-CH'), m: area.total.toLocaleString('fr-CH') }),
-      !!area.total && fmtFileSize(area.bytes), !mapOffline && last(area.last))} />
+  const mapFailed = area.phase === 'failed'
+  const mapHistory = mapFailed && !area.changed && !area.loadedBytes ? (area.lastSuccess ? fillTemplate(c.lastChecked, { t: formatTime(new Date(area.lastSuccess)) }) : '') : undefined
+  const mapWord = mapOffline ? c.offline : mapFailed ? (summary.mapReady ? c.notChecked : c.failed) : summary.mapReady ? c.complete : area.phase ? c[area.phase] : area.total ? c.partial : c.pending
+  const mapRow = <StatusRow title={c.serviceArea} word={mapWord} check={area} checking={!mapOffline && area.phase === 'running'} offline={mapOffline} tiles ready={summary.mapReady} failed={mapFailed} history={mapHistory}
+    sub={join(!mapOffline && mapFailed && !!area.checked && fillTemplate(c.failedAt, { t: formatTime(new Date(area.checked)) }), mapOffline && offlineStand(area.lastSuccess), !!area.total && fillTemplate(c.tiles, { n: area.count.toLocaleString('fr-CH'), m: area.total.toLocaleString('fr-CH') }),
+      !!area.total && fmtFileSize(area.bytes), !mapOffline && !mapFailed && last(area.last))} />
   const reason = summary.issue === 'failed' ? (!summary.plansReady && failed ? p[plan.reason] : p.area)
     : summary.issue === 'map' ? p.area + ' · ' + mapWord : summary.issue === 'registers' ? c.registers
     : missing ? p.pick : plansOffline ? p.plans + ' · ' + c.offline : plan.phase === 'paused' ? c.plansPaused : downloading ? c.loadPlans + (plan.total ? ' (' + fillTemplate(c.counts, { n: plan.held, m: plan.total }) + ')' : '') : p.plans + ' · ' + (checkingPlans ? c.checking : plan.total ? planWord : c.pending)
@@ -153,12 +156,13 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
     const checking = refreshingOnline && ['address', 'buildings', 'catalogue'].includes(row.key)
     const current = !refreshing && facts.revision === revision
     const finished = current && revision > 0 && row.compared
+    const issue = row.issue === 'failed' && row.lamp === 'device' ? 'notChecked' : row.issue
     const lead = checking ? <Icon id="rotate" className={s.spin} /> : <span className={s.registerLead}>
       <LampDot lamp={row.lamp} />{finished && <span key={revision} aria-hidden className={s.pop}><Icon id="check" /></span>}
     </span>
     return <ListRow key={row.key} lead={lead} title={row.title}
       sub={<span key={revision} className={finished ? s.result : undefined}>{row.compared && !current ? row.baseSub : row.sub}</span>}
-      end={row.lamp === 'device' ? c.readyWord : row.lamp === 'part' ? c.partial : k.device.onlineOnly} />
+      end={current && issue ? c[issue] : row.lamp === 'device' ? c.readyWord : row.lamp === 'part' ? c.partial : k.device.onlineOnly} />
   }) : <ListRow title={c.pending} />
   return <main className={s.screen} aria-label={setup ? c.setup : c.title}>
     <header><IconButton label={c.back} onClick={setup ? onDetails : onClose}><Icon id="chevron-left" /></IconButton>
