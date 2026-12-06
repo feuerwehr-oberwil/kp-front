@@ -28,14 +28,20 @@ export function LampDot({ lamp, className }: { lamp: Lamp; className?: string })
   return <span className={cx(s.lamp, lamp === 'part' && s.lampPart, lamp === 'online' && s.lampOff, className)} aria-hidden />
 }
 
+/** True while the native app waits for its one-time plan folder pick (the readiness pill's «Ordner wählen»). */
+async function nativeFolderMissing() {
+  if (!isNativeApp()) return false
+  try { return (await import('../../lib/native/planSync')).snapshot().phase === 'folder' } catch { return false }
+}
+
 /** Plans of the whole catalogue that open on this device — their PDF or their tiles
  *  (lib/karte/availability · planLamp; a tiled sheet opened online never stores its PDF). */
-async function heldPlanCount(objects: readonly StationObject[]): Promise<{ held: number; total: number } | null> {
+async function heldPlanCount(objects: readonly StationObject[]): Promise<DeviceFacts['plans']> {
   const plans = objects.flatMap((o) => o.plans)
   // the native plan folder answers without a service worker (lib/native/planSync)
   if (!cacheProbeable() && !isNativeApp()) return null
-  const held = await heldPlanPages(plans)
-  return { held: plans.filter((p) => planLamp({ ...held[planKey(p)], meta: null }) !== 'online').length, total: plans.length }
+  const [held, folderMissing] = await Promise.all([heldPlanPages(plans), nativeFolderMissing()])
+  return { held: plans.filter((p) => planLamp({ ...held[planKey(p)], meta: null }) !== 'online').length, total: plans.length, folderMissing }
 }
 
 export function KarteDeviceRows({ offline, objects, map }: {

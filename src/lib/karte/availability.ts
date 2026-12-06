@@ -199,8 +199,9 @@ export interface DeviceFacts {
   catalogue: { count: number; generatedAt: string | null } | null
   /** the base tiles of this view: held / total; 'far' = too many to ask; null = cannot tell */
   map: { held: number; total: number } | 'far' | null
-  /** plan PDFs of the whole catalogue: held / total; null = cannot tell (no service worker) */
-  plans: { held: number; total: number } | null
+  /** plan PDFs of the whole catalogue: held / total; null = cannot tell (no service worker).
+   *  `folderMissing`: the native app has no plan folder yet (lib/native/planSync · phase 'folder') */
+  plans: { held: number; total: number; folderMissing?: boolean } | null
   /** buildings whose register answer is stored */
   buildings: number
   /** free storage in bytes, null = unknown */
@@ -213,7 +214,7 @@ export interface DeviceRow { key: string; lamp: Lamp; title: string; sub: string
 export interface DeviceCopy {
   catalogue: string; catalogueSub: string; catalogueSubOne: string; catalogueNone: string; catalogueStand: string
   map: string; mapAll: string; mapPart: string; mapPartOffline: string; mapNone: string; mapFar: string; mapUnknown: string
-  plans: string; plansAll: string; plansPart: string; plansNone: string; plansEmpty: string; plansUnknown: string
+  plans: string; plansAll: string; plansPart: string; plansNone: string; plansFolder: string; plansEmpty: string; plansUnknown: string
   buildingCount: string; buildings: string; buildingsSome: string; buildingsOne: string; buildingsNone: string
   hazmat: string; hazmatSub: string
   addressCount: string; address: string; weather: string; onlineOnly: string
@@ -245,7 +246,7 @@ export function deviceRows(f: DeviceFacts, C: DeviceCopy, fmt: { day: (iso: stri
   else {
     const lamp = shareLamp(f.plans.held, f.plans.total)
     const v = { n: f.plans.held, total: f.plans.total }
-    rows.push({ key: 'plans', lamp, title: C.plans, sub: fill(lamp === 'device' ? C.plansAll : lamp === 'part' ? C.plansPart : C.plansNone, v) })
+    rows.push({ key: 'plans', lamp, title: C.plans, sub: fill(lamp === 'device' ? C.plansAll : lamp === 'part' ? C.plansPart : f.plans.folderMissing ? C.plansFolder : C.plansNone, v) })
   }
   rows.push(f.areaBuildings?.count
     ? { key: 'buildings', lamp: 'device', title: C.buildings, sub: [fill(C.buildingCount, { n: f.areaBuildings.count }), fill(C.catalogueStand, { d: fmt.day(f.areaBuildings.generatedAt) })].join(' · ') }

@@ -199,6 +199,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       plansAll: 'all {total} plans',
       plansPart: '{n} of {total} plans · recently viewed',
       plansNone: 'none of {total} plans · network only',
+      plansFolder: 'none of {total} plans · plans folder not selected yet',
       plansEmpty: 'No plans in the catalogue',
       plansUnknown: 'Cannot check – assumed network only',
       buildings: 'Building register',

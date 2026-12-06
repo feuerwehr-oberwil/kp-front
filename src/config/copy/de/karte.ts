@@ -240,6 +240,7 @@ export const karteCopy = {
       plansAll: 'alle {total} Pläne',
       plansPart: '{n} von {total} Plänen · zuletzt angesehene',
       plansNone: 'keiner von {total} Plänen · nur mit Netz',
+      plansFolder: 'keiner von {total} Plänen · Ordner für die Pläne noch nicht gewählt',
       plansEmpty: 'Keine Pläne im Katalog',
       plansUnknown: 'Nicht prüfbar – nur mit Netz angenommen',
       buildings: 'Gebäuderegister',
