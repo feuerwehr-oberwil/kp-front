@@ -134,14 +134,16 @@ async function run() {
       if (!inventory.saf || !item.missing) continue
       try {
         await folder.restore({ path: item.path })
+        // the backup stays in `present`: the unchanged loop below verifies a restored PDF's digest
         present.add(pathKey(item.path))
-        present.delete(pathKey(item.backup))
       } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
     }
     const installedSizes = new Map(journal.installed.filter(row => present.has(pathKey(row.path)))
       .map(row => [pathKey(row.path), row.size_bytes]))
     let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
-    publish({ installedBytes })
+    // what the folder holds now – offline the manifest fails next, and the saved count must not
+    // still claim a PDF that was deleted in Files
+    publish({ installedBytes, count: installedSizes.size, bytes: installedBytes })
     reason = 'manifest'
     const manifest = await apiGet<Manifest>('/api/reference/plans/manifest')
     if (!valid(manifest)) throw new Error('manifest')
