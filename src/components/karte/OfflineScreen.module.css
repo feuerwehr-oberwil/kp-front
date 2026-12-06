@@ -49,6 +49,8 @@
 .checkLine { display: block; }
 .explain { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4) var(--sp-4); }
 .dot, .registerLead { position: relative; }
+.registerLead { display: grid; place-items: center; }
+.screen [aria-expanded="true"] > :global(.list-row-chev) { transform: rotate(90deg); }
 .pop { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); opacity: 0; color: var(--green-strong); background: var(--surface); }
 @media (prefers-reduced-motion: no-preference) {
   .spin use { transform-origin: center; animation: syncTurn 1.4s linear infinite; }
