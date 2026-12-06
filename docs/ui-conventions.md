@@ -978,9 +978,10 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     tall, the one corner — THE button with a «+» (`<Button icon>`, `.ip-btn`). Dashed means «missing», never
     «add»; the ONE dashed add is «Foto hinzufügen» (`.cv-beilagen-add`, `.report-att-add`,
     decision D6 — it is the placeholder for a file). Icon-only where a column has no room (the
-    Schichten ＋), still a framed --tap square. The Tafel's «+ Seite» is this framed Add too (button
-    sweep HEADS.10, 17.11.2026 – it was a frameless quiet button, read as one more tab), its word
-    UNDER the ＋ on a phone. On the Plan's storey stack (`.wb-floor-add`) it
+    Schichten ＋), still a framed --tap square. The Tafel's «+ Seite» is the one exception: it is
+    the last segment INSIDE the page bar's frame (Skizze | Foto | ＋), same 44 px height (owner
+    phone feedback 06.12.2026, superseding button sweep HEADS.10 of 17.11.2026), its word under
+    the ＋ unless toolbar labels are off. On the Plan's storey stack (`.wb-floor-add`) it
     stands flat at the storey plates' level – their `--surface` and 1px `--border`, no shadow
     (hill climb r20, 05.11.2026: the glass tile outweighed the plates). Never a grey disc, a pill or
     a sub-44 tile.
