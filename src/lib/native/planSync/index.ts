@@ -23,6 +23,9 @@ const initial: Status = { phase: 'pending', reason: 'manifest', count: 0, total:
 let status = initial
 const listeners = new Set<() => void>()
 export const snapshot = () => status
+/** Every plan is in the folder – also offline, where only the plan list is out of reach. */
+export const plansUsable = (s: Status) =>
+  s.phase === 'complete' || (s.phase === 'failed' && s.reason === 'manifest' && s.total > 0 && s.count === s.total)
 export function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => { listeners.delete(listener) }

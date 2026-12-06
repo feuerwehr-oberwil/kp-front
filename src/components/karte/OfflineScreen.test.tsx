@@ -9,10 +9,11 @@ import { OfflineHost } from './OfflineHost'
 import OfflineScreen from './OfflineScreen'
 import { publishArea } from '../../lib/stationRasterStatus'
 
-const data = vi.hoisted(() => ({ phase: 'running', pause: vi.fn(), sync: vi.fn(), pick: vi.fn() }))
-vi.mock('../../lib/native/planSync', () => {
-  const state = { get phase() { return data.phase }, folderName: 'Plans', count: 2, total: 5, bytes: 2048, last: 3600000, reason: 'file' }
-  return { subscribe: () => () => {}, snapshot: () => state, pausePlans: data.pause, sync: data.sync, choosePlanFolder: data.pick }
+const data = vi.hoisted(() => ({ phase: 'running', reason: 'file', count: 2, pause: vi.fn(), sync: vi.fn(), pick: vi.fn() }))
+vi.mock('../../lib/native/planSync', async original => {
+  const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
+  const state = { get phase() { return data.phase }, get reason() { return data.reason }, get count() { return data.count }, folderName: 'Plans', total: 5, bytes: 2048, last: 3600000 }
+  return { subscribe: () => () => {}, snapshot: () => state, pausePlans: data.pause, sync: data.sync, choosePlanFolder: data.pick, plansUsable }
 })
 vi.mock('../../lib/native/planSync/files', () => ({ folder: { pick: data.pick } }))
 vi.mock('../../lib/api/stationReference', async original => ({
@@ -82,4 +83,15 @@ it('a fully cached map stays «vollständig» when its last refresh failed offli
   await screen.findByText(c.offlineScreen.weather)
   expect(screen.getByText(c.offlineScreen.complete)).toBeTruthy()
   expect(screen.queryByText(c.offlineScreen.failed)).toBeNull()
+})
+
+it('offline with every plan in the folder, the card stays «vollständig» and says the list is out of reach', async () => {
+  data.phase = 'failed'; data.reason = 'manifest'; data.count = 5
+  publishArea({ phase: 'running', count: 1, total: 10, bytes: 0, last: 0 })
+  render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+  await screen.findByText(c.offlineScreen.weather)
+  expect(screen.getByText(c.offlineScreen.complete)).toBeTruthy()
+  expect(screen.queryByText(c.offlineScreen.failed)).toBeNull()
+  expect(screen.getByText(new RegExp(c.planCopy.manifest))).toBeTruthy()
+  data.reason = 'file'; data.count = 2
 })

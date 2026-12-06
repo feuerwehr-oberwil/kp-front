@@ -4,9 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest'
 import { appConfig } from '../../config/appConfig'
 const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), alarm: vi.fn(), loaded: vi.fn() }))
-vi.mock('../../lib/native/planSync', () => {
+vi.mock('../../lib/native/planSync', async original => {
   mocks.loaded()
-  return { subscribe: () => () => {}, snapshot: mocks.snapshot, sync: vi.fn() }
+  const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
+  return { subscribe: () => () => {}, snapshot: mocks.snapshot, sync: vi.fn(), plansUsable }
 })
 vi.mock('../../lib/native/planSync/files', () => ({ folder: {} }))
 vi.mock('../../lib/alarmPollHealth', () => ({ useAlarmPollHealth: mocks.alarm }))

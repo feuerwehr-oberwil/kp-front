@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
-import { snapshot, subscribe } from '../../lib/native/planSync'
+import { plansUsable, snapshot, subscribe } from '../../lib/native/planSync'
 import { areaSnapshot, subscribeArea } from '../../lib/stationRasterStatus'
 import { openOfflineScreen } from '../../lib/openOfflineScreen'
 import { Button } from '../Button'
@@ -16,12 +16,14 @@ export default function NativePlanPill({ phone }: { phone: boolean }) {
   const area = useSyncExternalStore(subscribeArea, areaSnapshot)
   const p = appConfig.copy.karte.planCopy
   const c = appConfig.copy.karte.offlineScreen
-  const ready = state.phase === 'complete' && area.total > 0 && area.total === area.count && (!area.phase || area.phase === 'complete')
+  // ready = usable offline: every plan in the folder and every tile cached, whatever the last refresh did
+  const plansReady = plansUsable(state)
+  const ready = plansReady && area.total > 0 && area.total === area.count
   return <ReadinessPill phone={phone} offlineWord={ready ? p.ready : undefined}>{close => <>
     <ListCard>
       <ListRow title={p.plans} sub={state.total > 0 ? fillTemplate(c.counts, { n: state.count, m: state.total }) : state.folderName}
         lead={state.total > 0 && <span className="num">{Math.round(100 * state.count / state.total)} %</span>}
-        end={ready ? p.ready : c[state.phase]} />
+        end={plansReady ? p.ready : c[state.phase]} />
       <StationRasterRow />
       <ListRow title={c.details} onClick={() => { close(); openOfflineScreen() }} />
     </ListCard>
