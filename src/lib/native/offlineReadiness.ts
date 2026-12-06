@@ -8,7 +8,7 @@ import { loadStationObjects, storedStationObjects, storedBuildingCount } from '.
 import { loadAddresses, storedAddresses } from '../karte/stationAddresses'
 import { loadBuildings, storedBuildings } from '../karte/stationBuildings'
 import { cacheProbeable, deviceRows } from '../karte/availability'
-import { referenceLayersFromConfig } from '../deploymentConfig'
+import { getDeploymentConfig, referenceLayersFromConfig } from '../deploymentConfig'
 import { estimateStorage } from '../storageBudget'
 import { fmtDay } from '../buildingCard'
 import { fillTemplate, fmtFileSize } from '../format'
@@ -48,9 +48,21 @@ async function readOfflineFacts() {
   const registerBytes = [objects, register, addresses].reduce((sum, record) =>
     sum + (record ? new Blob([JSON.stringify(record)]).size : 0), 0)
   const keys = ['catalogue', 'address', 'buildings', 'layers', 'hazmat', 'weather'] as const
+  const metadata = {
+    catalogue: { count: objects?.objects.length, date: objects?.generatedAt },
+    address: { count: addresses?.rows.length, date: addresses?.generatedAt },
+    buildings: { count: register ? Object.keys(register.rows).length : buildings || undefined, date: register?.generatedAt },
+  }
   return { rows: keys.flatMap(key => {
     const row = rows.find(item => item.key === key)
-    return row ? [{ ...row, title: key === 'layers' ? c.tools.layers : c.offlineScreen[key] }] : []
+    if (!row) return []
+    const meta = key === 'catalogue' || key === 'address' || key === 'buildings' ? metadata[key] : null
+    const date = fmtDay(meta?.date).slice(0, 6)
+    const sub = key === 'layers' && held ? fillTemplate(c.offlineScreen.counts, { n: count, m: layers.length })
+      : [meta?.count?.toLocaleString('fr-CH'), date && fillTemplate(c.device.catalogueStand, { d: date })].filter(Boolean).join(' · ')
+    return [{ ...row, sub, required: key !== 'weather' && (key !== 'buildings' || getDeploymentConfig().map?.buildingRegister !== false)
+      && (key !== 'layers' || layers.length > 0),
+      title: key === 'layers' ? c.tools.layers : c.offlineScreen[key] }]
   }), budget, registerBytes: registerBytes + layerBytes, layersMeasured }
 }
 

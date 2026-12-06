@@ -267,6 +267,17 @@ export const karteCopy = {
     // accessible name; the chip shows «⚠ <title> · 2 Alarme» (atemschutz.overdueBadge)
     alarmChipOpen: 'Atemschutz-Alarm in {t}: {names} – zum Trupp',
     offlineScreen: {
+      serviceArea: 'Einsatzgebiet',
+      plansPaused: 'Planabgleich pausiert',
+      readyLine: 'Bereit für den Einsatz ohne Netz',
+      notReady: 'Noch nicht bereit – {reason}',
+      loadPlans: 'Pläne laden',
+      readyWord: 'bereit',
+      registerWord: 'Register',
+      setupGroup: 'Einrichtung',
+      searchOffline: 'Suchbar ohne Netz',
+      readyCount: '{n} von {m} bereit',
+      tiles: '{n} von {m} Kacheln',
       catalogue: 'Objekte',
       address: 'Adressen',
       buildings: 'Gebäude',

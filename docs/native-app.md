@@ -59,7 +59,8 @@ file manager with the app closed and the tablet offline.
 
 Open **Offline & Abgleich** from the home or Einsatz menu, the device settings, or **Details**
 in the Karte readiness sheet. The screen shows verified PDF progress, station tile coverage,
-local register counts and the available WebView storage quota. The storage bar counts plan files,
+local register counts and the available WebView storage quota. The headline requires usable plans,
+full station raster coverage and the configured offline registers. Weather is online-only. The storage bar counts plan files,
 tile payloads, cached station GeoJSON and serialized registers. **mind.** marks an incomplete total. **Pausieren** stops the current PDF run at a file boundary.
 The first native launch shows the folder, download, alarm and offline-check steps. **Gerät bereit
 machen** opens them again. **Bereit · offline ✓** requires a healthy alarm connection, a complete
