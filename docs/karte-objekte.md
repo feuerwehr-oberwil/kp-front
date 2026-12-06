@@ -1078,7 +1078,11 @@ and `KarteDevice.tsx · KarteDeviceRows` probe). No «ganze Station herunterlade
 | the houses a building tap selects | IndexedDB `kp-front-station-houses` (one entry, ~1.5 MB for FWO) | opening the Karte once online |
 | Gefahrgut (UN/ADR) | bundled with the app | — |
 
-What the surface shows offline:
+In the native field app, the readiness dot opens a sheet with the alarm rows and a **Details**
+link to **Offline & Abgleich**. Both app menus and device settings also open this screen.
+See [the native device guide](native-app.md) for storage measurements and first-start setup.
+
+What the browser and installed PWA show offline:
 
 - **«Einstellungen» › «Dieses Gerät» › «Alarm auf diesem Gerät»** (3am sweep §1, 23.10.2026;
   one sheet with the Einstellungen since 13.11.2026, M9 – it was «Auf diesem Gerät» on home; since

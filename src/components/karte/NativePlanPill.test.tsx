@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Only a healthy alarm and a complete native plan copy can claim offline readiness.
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { appConfig } from '../../config/appConfig'
 const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), alarm: vi.fn(), loaded: vi.fn() }))
@@ -10,6 +10,7 @@ vi.mock('../../lib/native/planSync', () => {
 })
 vi.mock('../../lib/native/planSync/files', () => ({ folder: {} }))
 vi.mock('../../lib/alarmPollHealth', () => ({ useAlarmPollHealth: mocks.alarm }))
+vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'test' } }) }))
 import { publishArea } from '../../lib/stationRasterStatus'
 import { AlarmReadyPill } from './AlarmReadiness'
 const c = appConfig.copy.karte
@@ -33,4 +34,22 @@ it.each([
   mocks.snapshot.mockReturnValue({ phase, last: 0, count: 0, total: 1, bytes: 0, reason: 'file' })
   render(<AlarmReadyPill phone={false} />)
   expect(await screen.findByRole('button', { name: word })).toBeTruthy()
+})
+
+it('opens the native sheet, hands off to Details and closes with Android Back', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  publishArea({ count: 1, total: 1, bytes: 32, last: 0 })
+  mocks.alarm.mockReturnValue({ state: 'ready', okAt: null })
+  mocks.snapshot.mockReturnValue({ phase: 'complete', count: 1, total: 1, bytes: 32, last: 0 })
+  const open = vi.fn()
+  window.addEventListener('kp-open-offline', open, { once: true })
+  render(<AlarmReadyPill phone />)
+  const dot = await screen.findByRole('button', { name: c.planCopy.ready })
+  fireEvent.click(dot)
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+  fireEvent(window, new Event('kp-native-back', { cancelable: true }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(dot)
+  fireEvent.click(await screen.findByRole('button', { name: c.offlineScreen.details }))
+  expect(open).toHaveBeenCalledOnce()
 })

@@ -29,6 +29,8 @@ export function startNativeMapWarmup() {
       }
     } finally { running = false }
   }
+  const refresh = () => { warmed.clear(); void prepare() }
+  window.addEventListener('kp-native-sync', refresh)
   const unsubscribe = subscribeDeploymentConfig(prepare)
   sw?.addEventListener('controllerchange', prepare)
   window.addEventListener('online', prepare)
@@ -36,6 +38,7 @@ export function startNativeMapWarmup() {
   return () => {
     abort.abort()
     unsubscribe()
+    window.removeEventListener('kp-native-sync', refresh)
     sw?.removeEventListener('controllerchange', prepare)
     window.removeEventListener('online', prepare)
   }

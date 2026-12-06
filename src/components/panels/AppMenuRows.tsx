@@ -22,6 +22,7 @@ import { Icon } from '../../lib/icons'
 import { initials, roleLabel, fillTemplate, fmtSpanShort } from '../../lib/format'
 import { buildLabel } from '../../lib/buildInfo'
 import { applyUpdateNow, onUpdateAvailable } from '../../lib/swUpdate'
+import { hasOfflineScreen } from '../../lib/openOfflineScreen'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { canApplyInPlace } from '../../lib/updatePolicy'
 import { getInstallPlatform } from '../../lib/installPrompt'
@@ -80,7 +81,7 @@ const ActLabel = ({ children }: { children: ReactNode }) => <span className="ip-
 
 export function AppMenuRows({
   activeId, incidents, isEditor, user, opening = null, alarms, listNote = null, onSwitch, onLeave, onHistory, onCreate,
-  onObjectVisits, onDevice, onHelp, onInstall, onLogout, onLogin, folded = [],
+  onObjectVisits, onDevice, onOffline, onHelp, onInstall, onLogout, onLogin, folded = [],
 }: {
   /** the Einsatz the menu's card names (IncidentSwitcher); null on home's sheet, which has no card
    *  — so the Einsatz a «Karte & Objekte» covers is listed there as a row, the way back into it */
@@ -108,6 +109,7 @@ export function AppMenuRows({
   /** «Dieses Gerät» (SettingsSheet) — ONE row and ONE word in both menus (M9, 13.11.2026): the
    *  Einsatz menu used to say «Einstellungen» + «Offline-Bereitschaft», home «Einstellungen» +
    *  «Auf diesem Gerät». */
+  onOffline?: () => void
   onDevice?: () => void
   onHelp: () => void
   onInstall?: () => void
@@ -244,6 +246,7 @@ export function AppMenuRows({
           <Icon id="clipboard" /><ActLabel>{appConfig.copy.objectVisits.launcher}</ActLabel>
         </button>
       )}
+      {hasOfflineScreen() && onOffline && <button type="button" className="ip-menu-act" onClick={onOffline}><Icon id="rotate" /><ActLabel>{appConfig.copy.karte.offlineScreen.title}</ActLabel></button>}
       {onDevice && <button type="button" className="ip-menu-act" onClick={onDevice}><Icon id="gear" /><ActLabel>{appConfig.copy.settings.sheetTitle}</ActLabel></button>}
       <button type="button" className="ip-menu-act" onClick={onHelp}><Icon id="info" /><ActLabel>{appConfig.copy.help.menu}</ActLabel></button>
       {clips && (

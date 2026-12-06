@@ -4,9 +4,20 @@ import { idbRead, idbSet } from '../../idb'
 import { backupPath, backups, diff, pathKey, type Installed, type Plan } from './diff'
 import { download, folder, readInstalled, prepareTransfers, writeStamp } from './files'
 
-type Phase = 'pending' | 'folder' | 'running' | 'complete' | 'failed'
+type Phase = 'pending' | 'paused' | 'folder' | 'running' | 'complete' | 'failed'
 type Reason = 'manifest' | 'short' | 'file' | 'storage'
-interface Status { skippedDeletes?: boolean; phase: Phase; reason: Reason; count: number; total: number; bytes: number; last: number }
+interface Status {
+  phase: Phase
+  reason: Reason
+  count: number
+  total: number
+  bytes: number
+  last: number
+  folderName?: string
+  totalBytes?: number
+  installedBytes?: number
+  skippedDeletes?: boolean
+}
 interface Journal { installed: Installed[]; stamp: string; pendingStamp?: string; status: Status }
 const initial: Status = { phase: 'pending', reason: 'manifest', count: 0, total: 0, bytes: 0, last: 0 }
 let status = initial
@@ -70,12 +81,30 @@ export async function heldDatasets(): Promise<ReadonlySet<string> | null> {
 }
 
 let busy: Promise<void> | undefined
+let pauseRequested = false
+/** Stop after the current file has been installed and journalled. */
+export function pausePlans() {
+  if (status.phase === 'running') pauseRequested = true
+}
+function paused() {
+  if (pauseRequested) publish({ phase: 'paused' })
+  return pauseRequested
+}
+/** Hold the same lock as the scheduler while Android's folder picker is open. */
+export function choosePlanFolder() {
+  if (busy) return busy
+  const selection = folder.pick().then(run).finally(() => { busy = undefined })
+  // The UI reports picker failures. A concurrent lifecycle sync only waits for the picker.
+  busy = selection.catch(() => {})
+  return selection
+}
 export function sync() {
   busy ??= run().finally(() => { busy = undefined })
   return busy
 }
 
 async function run() {
+  pauseRequested = false
   let reason: Reason = 'storage'
   let journal: Journal | undefined
   let key = ''
@@ -88,12 +117,16 @@ async function run() {
   try {
     publish({ phase: 'running' })
     const { id } = await folder.root()
-    if (!id) { publish({ phase: 'folder' }); return }
+    if (!id) {
+      publish({ ...initial, installedBytes: 0, totalBytes: undefined, folderName: undefined, skippedDeletes: false, phase: 'folder' })
+      return
+    }
     key = 'native-plan-copy:' + id
     const read = await idbRead<Journal>(key)
     if (!read.ok) throw new Error('index')
     journal = read.value ?? { installed: [], stamp: '', status: initial }
-    publish({ ...journal.status, phase: 'running', skippedDeletes: false })
+    const folderName = id === 'documents' ? 'Einsatzpläne' : decodeURIComponent(id.split('/').pop() ?? '').split(/[:/]/).pop()
+    publish({ ...journal.status, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
     const inventory = await folder.inventory()
     const present = new Set(inventory.paths.map(pathKey))
     const siblings = backups(journal.installed, inventory.paths)
@@ -101,18 +134,25 @@ async function run() {
       if (!inventory.saf || !item.missing) continue
       try {
         await folder.restore({ path: item.path })
+        present.add(pathKey(item.path))
+        present.delete(pathKey(item.backup))
       } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
     }
+    const installedSizes = new Map(journal.installed.filter(row => present.has(pathKey(row.path)))
+      .map(row => [pathKey(row.path), row.size_bytes]))
+    let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
+    publish({ installedBytes })
     reason = 'manifest'
     const manifest = await apiGet<Manifest>('/api/reference/plans/manifest')
     if (!valid(manifest)) throw new Error('manifest')
     const { floor, deletes, unchanged, downloads } = diff(journal.installed, manifest.plans)
-    publish({ total: manifest.count, count: 0, bytes: 0, skippedDeletes: floor })
+    publish({ total: manifest.count, totalBytes: manifest.total_bytes, count: 0, bytes: 0, skippedDeletes: floor })
     reason = 'file'
     const verified = new Map<string, string>()
     const cleanup = new Set<string>()
     const indexedPaths = new Set(journal.installed.map(p => pathKey(p.path)))
     for (const plan of unchanged) {
+      if (paused()) return
       const alt = backupPath(plan.path)
       const hasBackup = inventory.saf && present.has(pathKey(alt)) && !indexedPaths.has(pathKey(alt))
       const expected = hasBackup ? plan.sha256 ?? journal.installed.find(old => old.path === plan.path)?.digest : null
@@ -129,6 +169,7 @@ async function run() {
     const activeIds = new Set(manifest.plans.map(plan => plan.dataset_id))
     let failed = false
     for (const plan of downloads) {
+      if (paused()) return
       const previous = journal.installed.find(old => pathKey(old.path) === pathKey(plan.path))
       if (previous && previous.dataset_id !== plan.dataset_id && activeIds.has(previous.dataset_id) &&
         !verified.has(previous.dataset_id)) { failed = true; continue }
@@ -147,14 +188,24 @@ async function run() {
       journal.installed = journal.installed.filter(old => old.path !== plan.path)
       journal.installed.push({ dataset_id: plan.dataset_id, path: plan.path, version: plan.version, size_bytes: plan.size_bytes, updated_at: plan.updated_at, digest })
       publish({ count: status.count + 1, bytes: status.bytes + plan.size_bytes })
+      const key = pathKey(plan.path)
+      installedBytes += plan.size_bytes - (installedSizes.get(key) ?? 0)
+      installedSizes.set(key, plan.size_bytes)
+      publish({ installedBytes })
       await save()
       verified.set(plan.dataset_id, plan.path)
     }
+    if (paused()) return
     if (failed) throw new Error('download')
     const paths = new Map(manifest.plans.map(p => [pathKey(p.path), p.path]))
     for (const old of deletes) {
       const keepPath = paths.get(pathKey(old.path)) ?? verified.get(old.dataset_id)
       await folder.remove({ path: old.path, keepPath })
+      if (!keepPath || pathKey(keepPath) !== pathKey(old.path)) {
+        installedBytes -= installedSizes.get(pathKey(old.path)) ?? 0
+        installedSizes.delete(pathKey(old.path))
+        publish({ installedBytes })
+      }
       journal.installed = journal.installed.filter(row => row !== old)
       await save()
     }

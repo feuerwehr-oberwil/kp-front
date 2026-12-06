@@ -7,7 +7,7 @@ import { loadDeploymentConfig, getDeploymentConfig, referenceLayersFromConfig } 
 import { idbRead, idbSet } from '../idb'
 import { pruneStationTiles, stationTile, storeStationTile } from './stationTileStore'
 import { estimateStorage } from '../storageBudget'
-import { publishArea } from '../stationRasterStatus'
+import { areaSnapshot, publishArea } from '../stationRasterStatus'
 import { canDownloadArea } from './areaNetwork'
 import { emptyArea, extendArea, margin, planArea } from './basemapArea'
 import type { LngLatBounds } from '../offlineTiles'
@@ -52,7 +52,7 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
     }
     if (!held || now - held.at >= 30 * 86400000) pending.push({ url, bytes: held?.bytes ?? 0 })
   }
-  publishArea({ ...status })
+  publishArea({ ...status, phase: 'running' })
   await pruneStationTiles(wanted)
   const budget = await estimateStorage()
   // Reserve growth before yielding to a concurrent writer.
@@ -60,6 +60,7 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
   let remaining = Math.min(240_000_000 - status.bytes, budget ? budget.free - reserve : Infinity)
   let index = 0
   let stopped = false
+  let failed = false
   async function work() {
     while (!signal?.aborted && !stopped && index < pending.length) {
       if (!await allow()) { stopped = true; break }
@@ -67,7 +68,7 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
       if (!item) break
       try {
         const res = await fetch(item.url, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: eitherSignal(timeoutSignal(10000), signal) })
-        if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) continue
+        if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) { failed = true; continue }
         const body = await res.blob()
         const at = Date.now()
         const growth = Math.max(0, body.size - item.bytes)
@@ -77,15 +78,22 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
         if (!item.bytes) status.count++
         status.bytes += body.size - item.bytes
         status.last = at
-        if (index % 16 === 0) publishArea({ ...status })
-      } catch { /* The next run retries this URL. */ }
+        if (index % 16 === 0) publishArea({ ...status, phase: 'running' })
+      } catch { failed = true }
     }
   }
   await Promise.all([work(), work(), work()])
-  if (!signal?.aborted) publishArea(status)
+  if (!signal?.aborted) publishArea({ ...status, phase: failed ? 'failed' : stopped ? 'partial' : 'complete' })
 }
 
 export async function syncBasemap(signal: AbortSignal) {
+  try { await refreshArea(signal) } catch (error) {
+    if (!signal.aborted) publishArea({ ...areaSnapshot(), phase: 'failed' })
+    throw error
+  }
+}
+
+async function refreshArea(signal: AbortSignal) {
   const key = 'native-station-raster-bounds'
   const cached = await idbRead<LngLatBounds>(key)
   let bounds = cached.ok ? cached.value : null

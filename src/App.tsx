@@ -1,4 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { hasOfflineScreen } from './lib/openOfflineScreen'
+import { OfflineHost } from './components/karte/OfflineHost'
 import './app.css'
 import { IconSprite } from './lib/icons'
 import { demoSeedRebase } from './lib/workspace'
@@ -77,9 +79,8 @@ const ObjectVisitsApp = lazy(() => import('./components/objectVisits/ObjectVisit
 const loadKarte = () => import('./components/karte/KarteApp')
 const KarteApp = lazy(loadKarte)
 
-/** Native-only chunks stay outside the browser precache. Warm the optional readiness
- *  control too, so the station map's first offline visit can show plan status. */
-const loadNativeKarte = () => Promise.all([loadKarte(), import('./components/karte/NativePlanPill')])
+/** Warm the native readiness controls alongside the map for its first offline visit. */
+const loadNativeKarte = () => Promise.all([loadKarte(), import('./components/karte/NativePlanPill'), import('./components/karte/OfflineScreen')])
 
 // ---------------------------------------------------------------------------------
 // Incident root: owns the incident list, the active selection, and the per-incident
@@ -91,7 +92,8 @@ export default function App() {
   const { user } = useAuth()
   // The fast boot may first restore a cached account. A different live identity or push
   // role must start with its own selection and queues, including on an Einsatz-Link.
-  return <IncidentApp key={JSON.stringify([user?.id, user?.role, user?.link_kind, user?.link_incident_id])} />
+  const incident = <IncidentApp key={JSON.stringify([user?.id, user?.role, user?.link_kind, user?.link_incident_id])} />
+  return hasOfflineScreen() && user && !user.link_scoped ? <OfflineHost>{incident}</OfflineHost> : incident
 }
 
 /** the same items in the same order – a kept prop for the workspace (useKept, below) */

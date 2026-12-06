@@ -3,12 +3,12 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { Plan } from './diff'
 const io = vi.hoisted(() => ({
   api: vi.fn(), read: vi.fn(), save: vi.fn(), download: vi.fn(), stamp: vi.fn(),
-  folder: { restore: vi.fn(), digest: vi.fn(), inventory: vi.fn().mockResolvedValue({ paths: [] }), root: vi.fn(), size: vi.fn(), remove: vi.fn() },
+  folder: { pick: vi.fn(), restore: vi.fn(), digest: vi.fn(), inventory: vi.fn().mockResolvedValue({ paths: [] }), root: vi.fn(), size: vi.fn(), remove: vi.fn() },
 }))
 vi.mock('../../api', () => ({ apiGet: io.api }))
 vi.mock('../../idb', () => ({ idbRead: io.read, idbSet: io.save }))
 vi.mock('./files', () => ({ download: io.download, prepareTransfers: vi.fn(), folder: io.folder, writeStamp: io.stamp }))
-import { heldDatasets, snapshot, sync } from './index'
+import { choosePlanFolder, heldDatasets, pausePlans, snapshot, sync } from './index'
 
 beforeEach(() => { vi.clearAllMocks() })
 
@@ -161,6 +161,7 @@ it('continues restoring missing files after one failure and deletes nothing befo
   io.folder.restore.mockRejectedValueOnce(new Error('provider'))
   io.api.mockRejectedValueOnce(new Error('offline'))
   await sync()
+  expect(snapshot().installedBytes).toBe(6)
   expect(io.folder.restore.mock.calls).toEqual(plans.slice(0, 2).map(({ path }) => [{ path }]))
   expect(io.api).toHaveBeenCalledOnce()
   expect(io.folder.remove).not.toHaveBeenCalled()
@@ -174,4 +175,34 @@ it('counts a plan as held only while its file is still in the folder', async () 
   expect([...(await heldDatasets())!]).toEqual(['a'])
   io.folder.root.mockResolvedValue({ id: null })
   expect(await heldDatasets()).toBeNull()
+})
+
+it('pauses at a committed file boundary and resumes the remaining files', async () => {
+  const batch = plans.slice(0, 3)
+  const installed = setupInventory([], batch)
+  io.download.mockImplementationOnce(async () => { pausePlans() })
+  await sync()
+  expect(snapshot()).toMatchObject({ phase: 'paused', count: 1, installedBytes: 3 })
+  expect(installed()).toHaveLength(1)
+  expect(io.stamp).not.toHaveBeenCalled()
+  io.folder.inventory.mockResolvedValue({ paths: [batch[0].path] })
+  await sync()
+  expect(snapshot()).toMatchObject({ phase: 'complete', count: 3, installedBytes: 9 })
+  expect(io.download).toHaveBeenCalledTimes(3)
+})
+
+it('serializes the picker with scheduled and manual syncs', async () => {
+  setupInventory([], [])
+  let accept = () => {}
+  io.folder.pick.mockReturnValue(new Promise<void>(resolve => { accept = resolve }))
+  const selection = choosePlanFolder()
+  const scheduled = sync()
+  expect(choosePlanFolder()).toBe(scheduled)
+  expect(io.api).not.toHaveBeenCalled()
+  accept()
+  await selection
+  const running = sync()
+  expect(choosePlanFolder()).toBe(running)
+  expect(io.folder.pick).toHaveBeenCalledOnce()
+  await running
 })

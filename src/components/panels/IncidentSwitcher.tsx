@@ -1,3 +1,4 @@
+import { openOfflineScreen } from '../../lib/openOfflineScreen'
 import { memo, useEffect, useRef, useState } from 'react'
 import { useLayer } from '../../lib/overlays/layer'
 import { appMenuSlide } from '../../lib/overlays/menuSlide'
@@ -550,6 +551,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
             onHistory={onHistory}
             onCreate={onDivera}
             onObjectVisits={onObjectVisits && (() => { setOpen(false); onObjectVisits() })}
+            onOffline={() => { setOpen(false); openOfflineScreen() }}
             onDevice={onSettings}
             onHelp={onHelp}
             onInstall={onInstall}

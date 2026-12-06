@@ -48,6 +48,7 @@ import { useRailLabels } from '../../lib/useDevicePrefs'
 import { KEY_ZOOM_MS, PANEL_KEY } from '../../lib/hotkeys'
 import { karteToolKey } from '../../lib/karte/hotkeys'
 import { moduleNumbers } from '../../lib/navRail'
+import { hasOfflineScreen, openOfflineScreen } from '../../lib/openOfflineScreen'
 import { useOnline } from '../../lib/useOnline'
 import { useViewportPan } from '../../lib/useViewportPan'
 import { noPanTouchEnd, useTypingLock } from '../../lib/iosKeyboard'
@@ -217,7 +218,12 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // «Dieses Gerät» (M9): from the menu and ⌘ , at the top; from the Offline chip and the «Keine
   // Basiskarte» Meldung scrolled to what this device holds
   const [deviceFocus, setDeviceFocus] = useState<'offline' | undefined>(undefined)
-  const openDevice = (focus?: 'offline') => { setSheetOpen(false); setDeviceFocus(focus); setDeviceOpen(true) }
+  const openDevice = (focus?: 'offline') => {
+    setSheetOpen(false)
+    if (focus === 'offline' && hasOfflineScreen()) { openOfflineScreen(); return }
+    setDeviceFocus(focus)
+    setDeviceOpen(true)
+  }
   const search = useKarteSearch(objects, view.center, online, phone)
   const { query, setQuery, searchOpen, setSearchOpen, libQuery, setLibQuery, sheetFieldRef } = search
   /** a tool tapped: on a phone it goes back to the map (the Checkliste, a plan, the search close) */
