@@ -58,6 +58,14 @@ describe('Journal · landing on one row («im Verlauf» on the Wiedergabe captio
   })
 })
 
+describe('Journal · a capture the media queue holds', () => {
+  it('keeps «Nicht synchronisiert» on a row whose picture URL did not survive a reload', () => {
+    setup({ mediaStatusOf: (id) => (id === 'r2' ? 'failed' : undefined) })
+    expect(document.querySelector('[data-ev="r2"]')?.textContent).toContain(appConfig.copy.journal.mediaFailed)
+    expect(document.querySelector('[data-ev="r1"]')?.textContent).not.toContain(appConfig.copy.journal.mediaFailed)
+  })
+})
+
 describe('Journal · alongside a Wiedergabe', () => {
   it('⚠️ dims the rows the playhead has not reached — they had not been written yet', () => {
     setup({ replayAtMs: 1_040_000 })

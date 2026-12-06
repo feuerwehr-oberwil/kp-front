@@ -58,6 +58,17 @@ describe('«+ Seite › Foto aufnehmen / aus der Mediathek» (takeTafelPhoto)', 
     expect(ready).toHaveBeenCalledWith(given.pushEvent.mock.lastCall?.[1])
   })
 
+  it('the quick photo hands over its file too, but closes the composer without waiting for the queue', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:quick')
+    const { given, hook: { result } } = writers()
+    given.uploadPhotoForRow.mockReturnValue(new Promise<void>(() => {}))
+    const photo = new File(['photo'], 'quick.png', { type: 'image/png' })
+    const input = { files: [photo], value: 'quick.png' }
+    result.current.onQuickPhotoPicked({ target: input } as unknown as React.ChangeEvent<HTMLInputElement>)
+    await vi.waitFor(() => expect(given.setComposerOpen).toHaveBeenCalledWith(false))
+    expect(given.uploadPhotoForRow).toHaveBeenCalledWith(expect.any(String), 'blob:quick', 0, photo)
+  })
+
   it('resolves `null` – no page – when the board locked while the picture was prepared', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:tafel-2')
     const { given, hook: { result, rerender } } = writers()

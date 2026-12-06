@@ -270,8 +270,10 @@ export function useJournalWriters({
         ...(placeable ? { action: { label: appConfig.copy.photoGeo.place, onClick: () => placePhotos({ id: rowId, photoUrls, photoGeo }) } } : {}),
       })
     }
-    // The Tafel opens the page as soon as this resolves. Its queued picture must be ready.
-    if (picked) await Promise.all(captures)
+    // The Tafel (`photoAt`) opens the page as soon as this resolves: its queued picture must be
+    // ready. The quick photo does not wait – it closes the composer when this resolves, and a
+    // Meldung opened during a slow re-encode must stay open.
+    if (photoAt) await Promise.all(captures)
     return rowId
   }
 
