@@ -233,6 +233,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       registerWord: 'Registers',
       setupGroup: 'Setup',
       searchOffline: 'Searchable offline',
+      stepDone: 'completed',
       readyCount: '{n} of {m} ready',
       tiles: '{n} of {m} tiles',
       catalogue: 'Objects',

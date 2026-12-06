@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { offlineSummary, setupStep } from './offlineSummary'
 import type { snapshot } from './planSync'
 
-const plan: ReturnType<typeof snapshot> = { phase: 'complete', reason: 'manifest', count: 3, total: 3, bytes: 100, last: 1 }
+const plan: ReturnType<typeof snapshot> = { phase: 'complete', reason: 'manifest', held: 3, count: 3, total: 3, bytes: 100, last: 1 }
 const area = { count: 4, total: 4, bytes: 1000, last: 1 }
 const sources = [
   { key: 'catalogue', required: true, lamp: 'device' },
@@ -14,7 +14,7 @@ describe('offline readiness headline', () => {
     ['complete', 'manifest', 3, 'ready'], ['failed', 'manifest', 3, 'ready'],
     ['running', 'manifest', 2, 'plans'], ['folder', 'manifest', 0, 'plans'], ['failed', 'file', 2, 'failed'],
   ] as const)('uses the available files for %s / %s / %i', (phase, reason, count, issue) => {
-    expect(offlineSummary({ ...plan, phase, reason, count }, area, sources).issue).toBe(issue)
+    expect(offlineSummary({ ...plan, phase, reason, held: count }, area, sources).issue).toBe(issue)
   })
   it('requires cached tiles and configured registers, and tolerates an offline refresh failure', () => {
     expect(offlineSummary(plan, { ...area, phase: 'failed' }, sources).ready).toBe(true)

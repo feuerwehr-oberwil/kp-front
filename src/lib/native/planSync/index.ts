@@ -9,6 +9,7 @@ type Reason = 'manifest' | 'short' | 'file' | 'storage'
 interface Status {
   phase: Phase
   reason: Reason
+  held: number
   count: number
   total: number
   bytes: number
@@ -18,14 +19,14 @@ interface Status {
   installedBytes?: number
   skippedDeletes?: boolean
 }
-interface Journal { installed: Installed[]; stamp: string; pendingStamp?: string; status: Status }
-const initial: Status = { phase: 'pending', reason: 'manifest', count: 0, total: 0, bytes: 0, last: 0 }
+interface Journal { installed: Installed[]; manifestIds?: string[]; stamp: string; pendingStamp?: string; status: Status }
+const initial: Status = { phase: 'pending', reason: 'manifest', held: 0, count: 0, total: 0, bytes: 0, last: 0 }
 let status = initial
 const listeners = new Set<() => void>()
 export const snapshot = () => status
 /** Every plan is in the folder – also offline, where only the plan list is out of reach. */
 export const plansUsable = (s: Status) =>
-  s.phase === 'complete' || (s.phase === 'failed' && s.reason === 'manifest' && s.total > 0 && s.count === s.total)
+  s.phase !== 'folder' && s.total > 0 && s.held === s.total
 export function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
@@ -111,8 +112,9 @@ async function run() {
   let reason: Reason = 'storage'
   let journal: Journal | undefined
   let key = ''
-  async function save() {
-    if (!journal || !await idbSet(key, { ...journal, status })) {
+  let inventoried = false
+  async function save(nextStatus = status, nextJournal = journal) {
+    if (!nextJournal || !await idbSet(key, { ...nextJournal, status: nextStatus })) {
       reason = 'storage'
       throw new Error('storage')
     }
@@ -129,7 +131,7 @@ async function run() {
     if (!read.ok) throw new Error('index')
     journal = read.value ?? { installed: [], stamp: '', status: initial }
     const folderName = id === 'documents' ? 'Einsatzpläne' : decodeURIComponent(id.split('/').pop() ?? '').split(/[:/]/).pop()
-    publish({ ...journal.status, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
+    publish({ ...journal.status, held: journal.status.held ?? 0, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
     const inventory = await folder.inventory()
     const present = new Set(inventory.paths.map(pathKey))
     const siblings = backups(journal.installed, inventory.paths)
@@ -141,18 +143,26 @@ async function run() {
         present.add(pathKey(item.path))
       } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
     }
-    const installedSizes = new Map(journal.installed.filter(row => present.has(pathKey(row.path)))
-      .map(row => [pathKey(row.path), row.size_bytes]))
+    const presentRows = journal.installed.filter(row => present.has(pathKey(row.path)))
+    const installedSizes = new Map(presentRows.map(row => [pathKey(row.path), row.size_bytes]))
     let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
-    // what the folder holds now – offline the manifest fails next, and the saved count must not
-    // still claim a PDF that was deleted in Files. Retired PDFs the delete floor keeps are on disk
-    // too, so the count stops at the last manifest's total.
-    publish({ installedBytes, count: Math.min(installedSizes.size, status.total || installedSizes.size), bytes: installedBytes })
+    // A completed legacy journal with exactly the expected IDs has no ambiguous retirees.
+    if (!journal.manifestIds && journal.status.phase === 'complete') {
+      const ids = [...new Set(journal.installed.map(row => row.dataset_id))]
+      if (ids.length === journal.status.total) journal.manifestIds = ids
+    }
+    const presentIds = new Set(presentRows.map(row => row.dataset_id))
+    const held = journal.manifestIds?.filter(id => presentIds.has(id)).length ?? 0
+    inventoried = true
+    publish({ held, installedBytes, count: held, bytes: installedBytes })
     reason = 'manifest'
     const manifest = await apiGet<Manifest>('/api/reference/plans/manifest')
     if (!valid(manifest)) throw new Error('manifest')
     const { floor, deletes, unchanged, downloads } = diff(journal.installed, manifest.plans)
-    publish({ total: manifest.count, totalBytes: manifest.total_bytes, count: 0, bytes: 0, skippedDeletes: floor })
+    journal.manifestIds = manifest.plans.map(plan => plan.dataset_id)
+    const heldIds = new Set(journal.manifestIds.filter(id => presentIds.has(id)))
+    publish({ held: heldIds.size, total: manifest.count, totalBytes: manifest.total_bytes, count: 0, bytes: 0, skippedDeletes: floor })
+    await save()
     reason = 'file'
     const verified = new Map<string, string>()
     const cleanup = new Set<string>()
@@ -162,17 +172,24 @@ async function run() {
       const alt = backupPath(plan.path)
       const hasBackup = inventory.saf && present.has(pathKey(alt)) && !indexedPaths.has(pathKey(alt))
       const expected = hasBackup ? plan.sha256 ?? journal.installed.find(old => old.path === plan.path)?.digest : null
-      if (!await matches(plan, expected).catch(() => false)) downloads.push(plan)
-      else {
+      if (!await matches(plan, expected).catch(() => false)) {
+        downloads.push(plan)
+        present.delete(pathKey(plan.path))
+        const otherCopy = journal.installed.some(row => row.dataset_id === plan.dataset_id && present.has(pathKey(row.path)))
+        if (!otherCopy && heldIds.delete(plan.dataset_id)) {
+          publish({ held: heldIds.size })
+        }
+      } else {
         const old = journal.installed.find(row => row.path === plan.path)
         if (old && plan.updated_at) old.updated_at = plan.updated_at
         if (hasBackup) cleanup.add(alt)
         verified.set(plan.dataset_id, plan.path)
-        publish({ count: status.count + 1, bytes: status.bytes + plan.size_bytes })
+        heldIds.add(plan.dataset_id)
+        publish({ held: heldIds.size, count: status.count + 1, bytes: status.bytes + plan.size_bytes })
       }
     }
     if (downloads.length) await prepareTransfers()
-    const activeIds = new Set(manifest.plans.map(plan => plan.dataset_id))
+    const activeIds = new Set(journal.manifestIds)
     let failed = false
     for (const plan of downloads) {
       if (paused()) return
@@ -191,14 +208,16 @@ async function run() {
           if (inventory.saf && !preserve) cleanup.add(alt)
         }
       } catch { failed = true; continue }
-      journal.installed = journal.installed.filter(old => old.path !== plan.path)
-      journal.installed.push({ dataset_id: plan.dataset_id, path: plan.path, version: plan.version, size_bytes: plan.size_bytes, updated_at: plan.updated_at, digest })
-      publish({ count: status.count + 1, bytes: status.bytes + plan.size_bytes })
+      const installed = journal.installed.filter(old => pathKey(old.path) !== pathKey(plan.path))
+      installed.push({ dataset_id: plan.dataset_id, path: plan.path, version: plan.version, size_bytes: plan.size_bytes, updated_at: plan.updated_at, digest })
       const key = pathKey(plan.path)
       installedBytes += plan.size_bytes - (installedSizes.get(key) ?? 0)
       installedSizes.set(key, plan.size_bytes)
-      publish({ installedBytes })
-      await save()
+      heldIds.add(plan.dataset_id)
+      const next = { ...status, installedBytes, held: heldIds.size, count: status.count + 1, bytes: status.bytes + plan.size_bytes }
+      await save(next, { ...journal, installed })
+      journal.installed = installed
+      publish(next)
       verified.set(plan.dataset_id, plan.path)
     }
     if (paused()) return
@@ -236,7 +255,7 @@ async function run() {
     publish(complete)
   } catch {
     const root = await folder.root().catch(() => undefined)
-    publish({ phase: root?.id === null ? 'folder' : 'failed', reason })
+    publish({ held: inventoried ? status.held : 0, phase: root?.id === null ? 'folder' : 'failed', reason })
     if (journal) await save().catch(() => {})
   }
 }

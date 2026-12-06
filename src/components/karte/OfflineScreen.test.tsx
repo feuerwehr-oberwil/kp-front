@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate, formatTime } from '../../lib/format'
@@ -9,10 +9,10 @@ import { OfflineHost } from './OfflineHost'
 import OfflineScreen from './OfflineScreen'
 import { publishArea } from '../../lib/stationRasterStatus'
 
-const data = vi.hoisted(() => ({ phase: 'running', reason: 'file', count: 2, allRegisters: false, pause: vi.fn(), sync: vi.fn(), pick: vi.fn(), show: vi.fn().mockResolvedValue(undefined) }))
+const data = vi.hoisted(() => ({ phase: 'running', reason: 'file', count: 2, held: 2, allRegisters: false, pause: vi.fn(), sync: vi.fn(), pick: vi.fn(), show: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('../../lib/native/planSync', async original => {
   const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
-  const state = { get phase() { return data.phase }, get reason() { return data.reason }, get count() { return data.count }, folderName: 'Plans', total: 5, bytes: 2048, last: 3600000 }
+  const state = { get phase() { return data.phase }, get reason() { return data.reason }, get count() { return data.count }, get held() { return data.phase === 'complete' ? 5 : data.held }, folderName: 'Plans', total: 5, bytes: 2048, last: 3600000 }
   return { subscribe: () => () => {}, snapshot: () => state, pausePlans: data.pause, sync: data.sync, choosePlanFolder: data.pick, plansUsable }
 })
 vi.mock('../../lib/native/planSync/files', () => ({ folder: { pick: data.pick, show: data.show } }))
@@ -96,22 +96,45 @@ it('a fully cached map stays «vollständig» when its last refresh failed offli
 })
 
 it('offline with every plan in the folder, the card stays «vollständig» and says the list is out of reach', async () => {
-  data.phase = 'failed'; data.reason = 'manifest'; data.count = 5
+  data.phase = 'failed'; data.reason = 'manifest'; data.count = 5; data.held = 5
   publishArea({ phase: 'running', count: 1, total: 10, bytes: 0, last: 0 })
   render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
   await screen.findByText(c.offlineScreen.weather)
   expect(screen.getAllByText(c.offlineScreen.complete).length).toBeGreaterThan(0)
   expect(screen.queryByText(c.offlineScreen.failed)).toBeNull()
   expect(screen.getByText(new RegExp(c.planCopy.manifest))).toBeTruthy()
-  data.reason = 'file'; data.count = 2
+  data.reason = 'file'; data.count = 2; data.held = 2
 })
 
 it.each(['complete', 'failed'] as const)('shows offline readiness for a full folder (%s) and cached map', async phase => {
-  data.phase = phase; data.reason = 'manifest'; data.count = 5; data.allRegisters = true
+  data.phase = phase; data.reason = 'manifest'; data.count = 5; data.held = 5; data.allRegisters = true
   publishArea({ phase: 'failed', count: 4, total: 4, bytes: 2400, last: 0 })
   try {
     render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
     expect(await screen.findByRole('heading', { name: c.offlineScreen.readyLine })).toBeTruthy()
     expect(screen.queryByRole('progressbar')).toBeNull()
-  } finally { data.count = 2; data.allRegisters = false; data.reason = 'file' }
+  } finally { data.count = 2; data.held = 2; data.allRegisters = false; data.reason = 'file' }
+})
+
+it('keeps the guide at the alarm step when a routine sync starts on a complete device', async () => {
+  data.phase = 'complete'; data.allRegisters = true; data.held = 5
+  publishArea({ count: 4, total: 4, bytes: 2400, last: 0 })
+  const guide = () => <OfflineScreen setup onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />
+  try {
+    const view = render(guide())
+    const alarm = await screen.findByRole('heading', { name: c.device.alarm.title })
+    await waitFor(() => expect(alarm.closest('li')?.getAttribute('aria-current')).toBe('step'))
+    data.phase = 'running'; data.count = 0
+    view.rerender(guide())
+    expect(screen.getByRole('progressbar', { name: c.planCopy.plans }).getAttribute('value')).toBe('0')
+    expect(alarm.closest('li')?.getAttribute('aria-current')).toBe('step')
+  } finally { data.count = 2; data.held = 2; data.allRegisters = false }
+})
+
+it('announces completed steps and hides their decorative checks', async () => {
+  data.phase = 'complete'
+  render(<OfflineScreen setup onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+  const name = new RegExp(c.planCopy.pick + '.*' + c.offlineScreen.stepDone)
+  const folderStep = await screen.findByRole('heading', { name })
+  expect(folderStep.closest('li')?.querySelector('[aria-hidden="true"] svg')).toBeTruthy()
 })

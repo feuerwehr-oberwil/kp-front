@@ -276,6 +276,7 @@ export const karteCopy = {
       registerWord: 'Register',
       setupGroup: 'Einrichtung',
       searchOffline: 'Suchbar ohne Netz',
+      stepDone: 'erledigt',
       readyCount: '{n} von {m} bereit',
       tiles: '{n} von {m} Kacheln',
       catalogue: 'Objekte',

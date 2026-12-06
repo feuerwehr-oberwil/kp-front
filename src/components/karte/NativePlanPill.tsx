@@ -21,9 +21,9 @@ export default function NativePlanPill({ phone }: { phone: boolean }) {
   const ready = plansReady && area.total > 0 && area.total === area.count
   return <ReadinessPill phone={phone} offlineWord={ready ? p.ready : undefined}>{close => <>
     <ListCard>
-      <ListRow title={p.plans} sub={state.total > 0 ? fillTemplate(c.counts, { n: state.count, m: state.total }) : state.folderName}
-        lead={state.total > 0 && <span className="num">{Math.round(100 * state.count / state.total)} %</span>}
-        end={plansReady ? p.ready : c[state.phase]} />
+      <ListRow title={p.plans} sub={state.total > 0 ? fillTemplate(c.counts, { n: state.held, m: state.total }) : state.folderName}
+        lead={state.total > 0 && <span className="num">{Math.round(100 * state.held / state.total)} %</span>}
+        end={plansReady ? p.ready : state.phase === 'complete' ? c.pending : c[state.phase]} />
       <StationRasterRow />
       <ListRow title={c.details} onClick={() => { close(); openOfflineScreen() }} />
     </ListCard>
