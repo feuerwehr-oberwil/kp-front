@@ -25,7 +25,7 @@ import { smartHyphens } from '../lib/smartHyphens'
  *  --tap row with a 12.5px title in a `look="rail"` card (a list column beside a document).
  *  `children` go under the text, inside its column – a progress bar (Objektbesuche's rounds).
  *  The title hyphenates only where that saves a line (`lib/smartHyphens`). */
-export function ListRow({ lead, title, sub, end, endInTitle, chevron, on, disabled, onClick, className, children, ...rest }: {
+export function ListRow({ lead, title, sub, end, chevron, on, disabled, onClick, className, children, ...rest }: {
   /** the leading slot: a 18px glyph, a hazard chip, a thumbnail, a number – sized by itself */
   lead?: ReactNode
   title: ReactNode
@@ -33,8 +33,6 @@ export function ListRow({ lead, title, sub, end, endInTitle, chevron, on, disabl
   sub?: ReactNode
   /** a short read-out before the chevron – «3 Phasen», «40%», a distance */
   end?: ReactNode
-  /** Place the read-out beside the title so details and progress can use the full text width. */
-  endInTitle?: boolean
   /** the › at the end; default: shown when the row opens something */
   chevron?: boolean
   on?: boolean
@@ -43,17 +41,15 @@ export function ListRow({ lead, title, sub, end, endInTitle, chevron, on, disabl
   className?: string
   children?: ReactNode
 } & Omit<HTMLAttributes<HTMLElement>, 'title' | 'onClick' | 'className' | 'children'>) {
-  const heading = <span className="list-row-title" ref={smartHyphens}>{title}</span>
-  const readout = end != null && end !== '' && <span className="list-row-end">{end}</span>
   const body = (
     <>
       {lead != null && <span className="list-row-lead">{lead}</span>}
       <span className="list-row-text">
-        {endInTitle ? <span className="list-row-heading">{heading}{readout}</span> : heading}
+        <span className="list-row-title" ref={smartHyphens}>{title}</span>
         {sub != null && sub !== '' && <span className="list-row-sub">{sub}</span>}
         {children}
       </span>
-      {!endInTitle && readout}
+      {end != null && end !== '' && <span className="list-row-end">{end}</span>}
       {(chevron ?? !!onClick) && <Icon id="chevron" className="list-row-chev" />}
     </>
   )
