@@ -20,16 +20,7 @@ it('elapsed time ends at the menu action gap and the exercise badge takes the tr
   expect(style('.ip-badge').marginInlineStart).toBe('auto')
 })
 
-it.each([
-  ['group', 'rz-row'],
-  ['vehicle', 'rz-row'],
-  ['Ausgerückt', 'report-meta-end dtrow'],
-  ['incident end', 'report-meta-end dtrow'],
-  ['Rückmeldung', 'report-meta-end dtrow'],
-])('aligns the %s time to the end inside the Rapport form', (_, rowClass) => {
-  const field = '<span class="timefield"><button class="timefield-trigger dt"></button></span>'
-  document.body.innerHTML = `<div class="report-preflight-body"><div class="${rowClass}">${field}</div></div>${field}`
-  const [rapport, outside] = document.querySelectorAll('button')
-  expect(getComputedStyle(rapport).textAlign).toBe('end')
-  expect(getComputedStyle(outside).textAlign).toBe('center')
+it('aligns the Gerettete stepper including its clear button to the row end', () => {
+  document.body.innerHTML = '<div class="rz-count"><span>Personen</span><span class="step"><button class="step-clear"></button></span></div>'
+  expect(getComputedStyle(document.querySelector('.rz-count .step')!).justifySelf).toBe('end')
 })

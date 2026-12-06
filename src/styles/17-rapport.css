@@ -48,9 +48,7 @@
    point at less than the thing it works. */
 .report-meta-dispatch-go:focus-visible { outline: none; }
 .report-meta-dispatch-click:has(.report-meta-dispatch-go:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
-/* The Rapport's ONE key column (hill climb r17, 05.11.2026): «Aus den Einsatzdaten» puts its
-   values at `--rp-key` + 12px, and the Gerettete steppers (.rz-count) start on that same edge, so
-   the eye reads label → value at one distance down the whole form. */
+/* Shared label width for Rapport read-outs. */
 .report-preflight-body { --rp-key: 116px; }
 .report-meta-readout { margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 /* `minmax(0, …)` and a key that breaks anywhere, as `.rz-count` (design pass D10, 18.11.2026): a
@@ -172,10 +170,7 @@
    than at the end of their line — the control above is a pair of steppers in a two-column grid,
    and a third item on that row would have had to be a third column. The gap is the form's own
    row gap, so it reads as the next line of the same field, not as a control of its own. */
-/* …and on the steppers' own left edge, the key column's value edge (.rz-count, hill climb r17,
-   05.11.2026) — under the controls it answers for, never alone under the labels (owner,
-   05.10.2026). Until r17 it stood at the right edge, where the ✕ ended. The answered state's
-   dashed value fills the rest of the row from that edge. */
+/* Indent the answer below the Gerettete labels. */
 .rz-none-trail { margin-top: 8px; padding-left: calc(var(--rp-key) + 12px); }
 /* Ende input takes the full row so it matches the Beginn field's width; "Jetzt" wraps below */
 /* min-width:0 on the flex CONTAINER too (not just the input) so it can shrink below the native
@@ -199,26 +194,22 @@
   background: linear-gradient(135deg, transparent 0 50%, var(--ink-faint) 50% 60%, transparent 60% 75%, var(--ink-faint) 75% 85%, transparent 85%)
     0 0 / 10px 10px no-repeat;
 }
-.report-preflight-body .timefield-trigger { text-align: end; }
-
 /* Alarmierungs-/Ausrückzeiten grid (config-driven rows: Gruppen + Fahrzeuge) */
 .rz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-2) var(--sp-3); }
 .rz-row { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .rz-name { flex: 1; min-width: 0; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
+.rz-row input[type="time"] { flex: none; width: 112px; font-variant-numeric: tabular-nums; }
 .rz-derived { align-items: baseline; gap: var(--sp-2); }
 /* an impossible clock is SAID, not enforced — the field keeps the value, the print keeps going.
    THE form warning, amber and compact (`.form-warn`, 13-incident · 29.09.2026 — it was amber
    body text with no box); this only places it under the time field. */
 .rz-warn { margin-top: var(--sp-1); }
-/* Gerettete: two labelled ±steppers (Personen / Tiere), key / value like «Aus den Einsatzdaten»:
-   the label in the Rapport's key column (`--rp-key`) in its row-key type (.report-meta-readout dt,
-   above), centred on the row (44 touch / 36 laptop), the stepper — or a read-out's count — from
-   the value edge, its ✕ 8px after «+» (hill climb r17, 05.11.2026). With the stepper at the
-   column's right edge the label stood ~400px from its control on a laptop. The key column gives
-   way (minmax) before a narrow phone could push the ✕ off the card. */
+/* Gerettete keeps the read-only values in the key/value columns. Editable steppers
+   end at the form edge, including the clear button's full touch target. */
 .rz-counts { display: flex; flex-direction: column; gap: var(--sp-2); }
 .rz-count { display: grid; grid-template-columns: minmax(0, var(--rp-key)) 1fr; align-items: center;
   justify-items: start; gap: var(--sp-3); min-height: var(--tap); }
+.rz-count > .step { justify-self: end; }
 /* The recorded count is the row's emphasis (hill climb r13, 05.11.2026): at 14px between two 44px
    plates it was the smallest thing in the row. It stands in a 60×44 well at the value's size,
    bold, tabular – a FIELD between two keys, not a third key (r15 framed it 44×44 like «−» / «+»
