@@ -3,7 +3,8 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate, fmtFileSize, formatTime } from '../../lib/format'
 import { Icon } from '../../lib/icons'
-import { pausePlans, snapshot, subscribe, sync } from '../../lib/native/planSync'
+import { Capacitor } from '@capacitor/core'
+import { choosePlanFolder, pausePlans, snapshot, subscribe, sync } from '../../lib/native/planSync'
 import { folder } from '../../lib/native/planSync/files'
 import { areaSnapshot, subscribeArea } from '../../lib/stationRasterStatus'
 import { toast } from '../../lib/ui'
@@ -46,13 +47,16 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
     try { await refreshDevice() } finally { setRefreshing(false); setRevision(n => n + 1) }
   }
   const folderError = () => toast(p.folderError, { tone: 'fail' })
-  const pick = <Button onClick={() => void folder.pick().then(sync).catch(folderError)}>{p.pick}</Button>
+  const needsFolder = plan.phase === 'folder'
+  const canRepick = Capacitor.getPlatform() === 'android' && plan.folderName && plan.phase !== 'running'
+  const pick = (needsFolder || canRepick) && <Button onClick={() => void choosePlanFolder().catch(folderError)}>{needsFolder ? p.pick : c.repick}</Button>
   const last = (time: number) => time ? fillTemplate(c.last, { t: formatTime(new Date(time)) }) : ''
   const planSub = [plan.folderName, plan.phase === 'failed' && p[plan.reason], plan.skippedDeletes && p.short, last(plan.last)].filter(Boolean).join(' · ')
   const ready = area.total > 0 && area.count === area.total && (!area.phase || area.phase === 'complete')
   const downloads = <>
     <Dataset title={p.plans} state={c[plan.phase]} ready={plan.phase === 'complete'} {...plan} sub={planSub}>
-      {plan.phase === 'folder' ? (!setup && pick) : <>
+      {!setup && pick}
+      {!needsFolder && <>
         {plan.folderName && <Button onClick={() => void folder.show().catch(folderError)}>{p.show}</Button>}
         <Button onClick={() => plan.phase === 'running' ? pausePlans() : void sync()}>{plan.phase === 'running' ? c.pause : p.sync}</Button>
       </>}
@@ -69,6 +73,8 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
     { label: c.registers, bytes: registerBytes },
   ]
   const stored = sizes.reduce((sum, item) => sum + (item.bytes ?? 0), 0)
+  const partial = sizes.some(item => item.bytes == null) || !facts?.layersMeasured
+  const storedLabel = partial ? fillTemplate(c.atLeast, { size: fmtFileSize(stored) }) : fmtFileSize(stored)
   const registers = <div className={s.grid}>{facts?.rows.map(r => <ListCard key={r.key} className={s.tile}>
     <div className={s.line}><LampDot lamp={r.lamp} /><strong>{r.title}</strong></div><small>{r.sub}</small>
   </ListCard>)}</div>
@@ -80,14 +86,14 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
       {setup ? <ListCard className={s.card}>
         <strong>{c.hero}</strong><small>{c.intro}</small>
         <div className={s.meta}>{plan.totalBytes != null && <span>{p.plans} {fmtFileSize(plan.totalBytes)}</span>}
-          {budget && <span>{fillTemplate(appConfig.copy.karte.device.storageFree, { free: fmtFileSize(budget.free) })}</span>}</div>
-      </ListCard> : <ListCard className={s.card}><div className={s.line}><strong>{sizes.some(item => item.bytes != null) ? fmtFileSize(stored) : c.pending}</strong><small>{c.storage}</small></div>
+          {budget && <span>{fillTemplate(c.appFree, { free: fmtFileSize(budget.free) })}</span>}</div>
+      </ListCard> : <ListCard className={s.card}><div className={s.line}><strong>{sizes.some(item => item.bytes != null) ? storedLabel : c.pending}</strong><small>{c.storage}</small></div>
         <div className={s.stack} aria-hidden>{sizes.map(item => <i key={item.label} style={{ flexGrow: item.bytes ?? 0 }} />)}</div>
         <div className={s.meta}>{sizes.map(item => item.bytes != null && <span key={item.label}>{item.label} {fmtFileSize(item.bytes)}</span>)}</div>
-        {budget && <small>{fillTemplate(appConfig.copy.karte.device.storageFree, { free: fmtFileSize(budget.free) })}</small>}
+        {budget && <small>{fillTemplate(c.appFree, { free: fmtFileSize(budget.free) })}</small>}
       </ListCard>}
       {setup ? <>
-        <ListCard><ListRow lead="1" title={p.pick} sub={plan.folderName || p.setup} end={plan.phase === 'folder' && pick} /></ListCard>
+        <ListCard><ListRow lead="1" title={p.pick} sub={plan.folderName || p.setup} end={pick} /></ListCard>
         <h2>2 · {c.load}</h2>
         {downloads}
         <details><summary>{c.registers}</summary>{registers}</details>
@@ -97,7 +103,7 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
       </> : <>
         {downloads}
         <h2>{c.registers}</h2>{registers}
-        <small>{[c.cadence, last(plan.last)].filter(Boolean).join(' · ')}</small><Button onClick={onSetup}>{c.setup}</Button>
+        <small>{[c.cadence, plan.last && fillTemplate(c.plansLast, { t: formatTime(new Date(plan.last)) })].filter(Boolean).join(' · ')}</small><Button onClick={onSetup}>{c.setup}</Button>
       </>}
     </div>
   </main>

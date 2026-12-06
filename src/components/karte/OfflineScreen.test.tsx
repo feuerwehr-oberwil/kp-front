@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { appConfig } from '../../config/appConfig'
+import { fillTemplate, formatTime } from '../../lib/format'
 import { openOfflineScreen, setupShownKey } from '../../lib/openOfflineScreen'
 import { AppMenuRows } from '../panels/AppMenuRows'
 import { OfflineHost } from './OfflineHost'
@@ -9,8 +10,8 @@ import OfflineScreen from './OfflineScreen'
 
 const data = vi.hoisted(() => ({ phase: 'running', pause: vi.fn(), sync: vi.fn(), pick: vi.fn() }))
 vi.mock('../../lib/native/planSync', () => {
-  const state = { get phase() { return data.phase }, folderName: 'Plans', count: 2, total: 5, bytes: 2048, last: 0, reason: 'file' }
-  return { subscribe: () => () => {}, snapshot: () => state, pausePlans: data.pause, sync: data.sync }
+  const state = { get phase() { return data.phase }, folderName: 'Plans', count: 2, total: 5, bytes: 2048, last: 3600000, reason: 'file' }
+  return { subscribe: () => () => {}, snapshot: () => state, pausePlans: data.pause, sync: data.sync, choosePlanFolder: data.pick }
 })
 vi.mock('../../lib/native/planSync/files', () => ({ folder: { pick: data.pick } }))
 vi.mock('../../lib/api/stationReference', async original => ({
@@ -28,13 +29,19 @@ vi.mock('./AlarmReadiness', () => ({ AlarmReadinessRows: () => null }))
 const c = appConfig.copy.karte
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals() })
 it.each(['running', 'complete', 'folder', 'failed'] as const)('shows the current plan phase %s and probed sources', async phase => {
+  vi.stubGlobal('androidBridge', {})
   data.phase = phase
   render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
   expect(await screen.findByText(c.offlineScreen.weather)).toBeTruthy()
   expect(screen.getByText(c.offlineScreen[phase])).toBeTruthy()
   if (phase === 'running') {
+    expect(screen.queryByRole('button', { name: c.offlineScreen.repick })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: c.offlineScreen.pause }))
     expect(data.pause).toHaveBeenCalledOnce()
+  }
+  if (phase === 'complete') {
+    const planTime = fillTemplate(c.offlineScreen.plansLast, { t: formatTime(new Date(3600000)) })
+    expect(screen.getByText([c.offlineScreen.cadence, planTime].join(' · '))).toBeTruthy()
   }
   if (phase === 'folder') expect(screen.getByRole('button', { name: c.planCopy.pick })).toBeTruthy()
   if (phase === 'failed') expect(screen.getByText(/Datei nicht bestätigt/)).toBeTruthy()
@@ -55,4 +62,14 @@ it('shows setup once, opens from the native menu and consumes Android Back', asy
   act(() => { window.dispatchEvent(back) })
   expect(back.defaultPrevented).toBe(true)
   expect(screen.queryByRole('main')).toBeNull()
+})
+
+it.each([false, true])('offers a replacement Android folder when idle (setup %s)', async setup => {
+  vi.stubGlobal('androidBridge', {})
+  data.phase = 'complete'
+  data.pick.mockReset().mockResolvedValue(undefined)
+  render(<OfflineScreen setup={setup} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+  await screen.findByText(c.offlineScreen.weather)
+  fireEvent.click(screen.getByRole('button', { name: c.offlineScreen.repick }))
+  expect(data.pick).toHaveBeenCalledOnce()
 })

@@ -656,6 +656,33 @@ describe('KarteApp', () => {
     expect(screen.queryByRole('dialog', { name: 'Menü' })).toBeNull()
   })
 
+  it.each([['chip', true], ['basemap', true], ['chip', false], ['basemap', false]] as const)('routes the offline %s shortcut (native %s)', async (door, native) => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => native })
+    const open = vi.fn()
+    window.addEventListener('kp-open-offline', open)
+    try {
+      mount()
+      render(<Meldeleiste />)
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      if (door === 'basemap') {
+        const { onBasemapUnavailable } = rec.map[rec.map.length - 1]
+        if (typeof onBasemapUnavailable !== 'function') throw new Error('missing basemap handler')
+        act(() => { onBasemapUnavailable() })
+      }
+      fireEvent.click(await screen.findByRole('button', { name: door === 'chip' ? appConfig.copy.karte.offlineChipTitle : appConfig.copy.karte.basemapAction }))
+      if (native) {
+        expect(open).toHaveBeenCalledOnce()
+        expect(screen.queryByRole('dialog', { name: appConfig.copy.settings.sheetTitle })).toBeNull()
+      } else {
+        expect(await screen.findByRole('dialog', { name: appConfig.copy.settings.sheetTitle })).toBeTruthy()
+        expect(open).not.toHaveBeenCalled()
+      }
+    } finally {
+      window.removeEventListener('kp-open-offline', open)
+      act(() => { window.dispatchEvent(new Event('online')) })
+    }
+  })
+
   // the app menu's «Dieses Gerät» row on home opens the viewer's own (with what it holds offline)
   it('hands the sheet a door to «Dieses Gerät», which shuts the sheet and opens it', async () => {
     mount({ einsaetze: { badge: 0, render: (_close, onDevice) => <button type="button" onClick={onDevice}>Gerät</button> } })

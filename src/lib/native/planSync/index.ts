@@ -90,6 +90,14 @@ function paused() {
   if (pauseRequested) publish({ phase: 'paused' })
   return pauseRequested
 }
+/** Hold the same lock as the scheduler while Android's folder picker is open. */
+export function choosePlanFolder() {
+  if (busy) return busy
+  const selection = folder.pick().then(run).finally(() => { busy = undefined })
+  // The UI reports picker failures. A concurrent lifecycle sync only waits for the picker.
+  busy = selection.catch(() => {})
+  return selection
+}
 export function sync() {
   busy ??= run().finally(() => { busy = undefined })
   return busy
@@ -118,20 +126,22 @@ async function run() {
     if (!read.ok) throw new Error('index')
     journal = read.value ?? { installed: [], stamp: '', status: initial }
     const folderName = id === 'documents' ? 'Einsatzpläne' : decodeURIComponent(id.split('/').pop() ?? '').split(/[:/]/).pop()
-    publish({ ...journal.status, folderName, phase: 'running', skippedDeletes: false })
+    publish({ ...journal.status, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
     const inventory = await folder.inventory()
     const present = new Set(inventory.paths.map(pathKey))
-    const installedSizes = new Map(journal.installed.filter(row => present.has(pathKey(row.path)))
-      .map(row => [pathKey(row.path), row.size_bytes]))
-    let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
-    publish({ installedBytes })
     const siblings = backups(journal.installed, inventory.paths)
     for (const item of siblings) {
       if (!inventory.saf || !item.missing) continue
       try {
         await folder.restore({ path: item.path })
+        present.add(pathKey(item.path))
+        present.delete(pathKey(item.backup))
       } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
     }
+    const installedSizes = new Map(journal.installed.filter(row => present.has(pathKey(row.path)))
+      .map(row => [pathKey(row.path), row.size_bytes]))
+    let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
+    publish({ installedBytes })
     reason = 'manifest'
     const manifest = await apiGet<Manifest>('/api/reference/plans/manifest')
     if (!valid(manifest)) throw new Error('manifest')

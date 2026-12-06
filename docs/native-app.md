@@ -36,7 +36,7 @@ Cold launch with the network off is a physical-device acceptance check.
 
 The native app copies the manifest's PDFs into **Files → On My iPad → KP Front → Einsatzpläne**.
 On Samsung, tap **Ordner wählen** and choose or create **Documents → Einsatzpläne** under internal
-storage. Android remembers the folder grant. If access is revoked, choose the folder again.
+storage. Android remembers the folder grant. **Anderen Ordner wählen** changes it between sync runs. If access is revoked, choose the folder again.
 **In Dateien zeigen** opens the system folder picker at the copy where the OS supports it.
 
 The copy runs on launch, after sign-in, on resume, every six hours in the foreground and
@@ -60,7 +60,7 @@ file manager with the app closed and the tablet offline.
 Open **Offline & Abgleich** from the home or Einsatz menu, the device settings, or **Details**
 in the Karte readiness sheet. The screen shows verified PDF progress, station tile coverage,
 local register counts and the available WebView storage quota. The storage bar counts plan files,
-tile payloads and serialized registers. **Pausieren** stops the current PDF run at a file boundary.
+tile payloads, cached station GeoJSON and serialized registers. **mind.** marks an incomplete total. **Pausieren** stops the current PDF run at a file boundary.
 The first native launch shows the folder, download, alarm and offline-check steps. **Gerät bereit
 machen** opens them again. **Bereit · offline ✓** requires a healthy alarm connection, a complete
 plan copy and full station raster coverage.

@@ -31,7 +31,15 @@ async function readOfflineFacts() {
     areaBuildings: register && { count: Object.keys(register.rows).length, generatedAt: register.generatedAt },
   }, c.device, { day: fmtDay, size: fmtFileSize }).filter(r => r.key !== 'plans' && r.key !== 'map')
   const layers = referenceLayersFromConfig().flatMap(l => l.geojson?.startsWith('/api/reference/geo:') ? [l.geojson] : [])
-  const held = cacheProbeable() ? await Promise.all(layers.map(url => caches.match(url, { cacheName: 'station-geodata' }).catch(() => undefined))) : null
+  const held = cacheProbeable() ? await Promise.all(layers.map(url => caches.match(url, { cacheName: 'station-geodata' }).catch(() => null))) : null
+  const layerSizes = await Promise.all((held ?? []).map(async response => {
+    if (!response) return response === null ? null : 0
+    const length = response.headers.get('content-length')
+    if (length && /^\d+$/.test(length) && !response.headers.has('content-encoding')) return Number(length)
+    return response.blob().then(blob => blob.size, () => null)
+  }))
+  const layersMeasured = !layers.length || (held !== null && layerSizes.every(size => size !== null))
+  const layerBytes = layerSizes.reduce<number>((sum, size) => sum + (size ?? 0), 0)
   const count = held?.filter(Boolean).length ?? 0
   rows.push({ key: 'layers', title: c.tools.layers,
     lamp: count && count === layers.length ? 'device' : count ? 'part' : 'online',
@@ -43,7 +51,7 @@ async function readOfflineFacts() {
   return { rows: keys.flatMap(key => {
     const row = rows.find(item => item.key === key)
     return row ? [{ ...row, title: key === 'layers' ? c.tools.layers : c.offlineScreen[key] }] : []
-  }), budget, registerBytes }
+  }), budget, registerBytes: registerBytes + layerBytes, layersMeasured }
 }
 
 /** Re-probe visible register tiles on return to the screen and after a manual refresh. */
