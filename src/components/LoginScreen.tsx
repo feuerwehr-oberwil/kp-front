@@ -9,6 +9,7 @@ import { fillTemplate, initials, roleLabel } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import { isValidPin, PinPad } from './PinPad'
 import { Button } from './Button'
+import { useScreenBack } from '../lib/useScreenBack'
 import { isNativeApp } from '../lib/nativePlatform'
 import { cx } from '../lib/cx'
 import { cacheRoster, readCachedRoster, unsentAccounts, unsentLines, type UnsentAccount } from '../lib/unsentAccounts'
@@ -275,6 +276,7 @@ function LoginPinPad({ user, onLogin, onBack }: {
   onLogin: (userId: string, pin: string) => Promise<void>
   onBack: () => void
 }) {
+  useScreenBack(onBack)
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

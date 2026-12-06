@@ -67,6 +67,7 @@ import { toast } from '../lib/ui'
 import { isIncidentGeorefKey, sheetOfGeorefKey } from '../lib/incidentPlanBindings'
 import { usePlacementLane } from '../lib/toastLane'
 import { Menu, Overlay } from '../lib/overlays'
+import { useScreenBack } from '../lib/useScreenBack'
 import { isBottomSheet, nudgeSelectionIntoRect, rectCenter, visibleWorkRect, type NudgeBox } from '../lib/panelNudge'
 import { doneAct, doneOf, donePlace, offersDone } from '../lib/objectDone'
 import { serverNow, serverNowIso } from '../lib/serverClock'
@@ -2607,6 +2608,8 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // …and like the Objekt chip, street and number only on a phone (the town is in the sheet's row)
   const [buildingStreet, buildingTown] = splitAddress(buildingChipName)
   const buildingFactsName = buildingStreet || active.code
+  const switchBuildingFace = () => onBuildingFace?.(stack ? 'pick' : 'stack')
+  useScreenBack(onBuildingFace && !stack && osm && building && !replay && !(georefArmed && !isPhone) ? switchBuildingFace : undefined)
   const buildingChip = stackFacts ? (
     <button
       type="button"
@@ -2626,7 +2629,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
       aria-label={buildingChipLocked ? buildingChipName! : buildingChipLabel}
       title={buildingChipLocked ? undefined : buildingChipLabel}
       disabled={buildingChipLocked}
-      onClick={() => onBuildingFace(stack ? 'pick' : 'stack')}
+      onClick={switchBuildingFace}
     >
       <Icon id={stack ? 'building' : 'floors'} />
       <span>{buildingChipName ?? buildingChipLabel}</span>

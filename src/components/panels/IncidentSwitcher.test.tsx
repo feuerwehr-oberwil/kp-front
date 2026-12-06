@@ -5,6 +5,7 @@ import { IncidentSwitcher } from './IncidentSwitcher'
 import { appConfig } from '../../config/appConfig'
 import type { DiveraAlarm, IncidentMeta } from '../../lib/incidents'
 import { einsatzHeadName } from '../../lib/format'
+import { Overlays } from '../../lib/ui'
 
 afterEach(cleanup)
 
@@ -74,6 +75,27 @@ describe('IncidentSwitcher · Einsatz verlassen', () => {
     status: 'offen', is_archived: false, is_exercise: false,
   } as unknown as IncidentMeta
   const other = { ...active, id: 'inc-2', title: 'Ölspur Hauptstrasse', address: 'Hauptstrasse 2' } as IncidentMeta
+
+  it('suppresses a manual sync failure after disconnect and deduplicates online retries', async () => {
+    const cp = appConfig.copy.incidentSwitcher
+    let disconnect = true
+    const onSyncNow = async () => {
+      if (disconnect) window.dispatchEvent(new Event('offline'))
+      throw new Error('Records awaiting acknowledgement')
+    }
+    render(<Overlays />)
+    renderActive({ active, onSyncNow })
+    const retry = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: cp.syncNow })) })
+    try {
+      await retry()
+      expect(screen.queryByText(cp.syncErrorToast)).toBeNull()
+      disconnect = false
+      act(() => { window.dispatchEvent(new Event('online')) })
+      await retry()
+      await retry()
+      expect(screen.getAllByText(cp.syncErrorToast)).toHaveLength(1)
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
 
   it('sits under the running rows, above «Alle Einsätze», and says the Einsatz runs on', () => {
     const leave = vi.fn()

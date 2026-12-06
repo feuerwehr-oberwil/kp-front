@@ -14,6 +14,7 @@
 // fixable in place, saves give toast feedback.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useScreenBack } from '../lib/useScreenBack'
 import { appConfig } from '../config/appConfig'
 import { applyCaptureConfig, getDeploymentConfig } from '../lib/deploymentConfig'
 import { scrollBehavior } from '../lib/reducedMotion'
@@ -783,6 +784,9 @@ export default function CaptureApp() {
     </p>
   ) : null
 
+  const backToList = () => setIncident(null)
+  useScreenBack(incident && incidents && !opening && !error ? backToList : undefined)
+
   // <Overlays/> rides along on EVERY branch, not just the capture screen: a print job keeps
   // running when the Erfasser taps «zurück» to the incident list, and a toast host that
   // unmounts takes the live «wird gedruckt → gedruckt» status with it while the job prints on.
@@ -855,7 +859,7 @@ export default function CaptureApp() {
   return (
     <div className="cv-shell"><IconSprite /><Overlays />
       <header className="cv-head">
-        <button className="cv-back" onClick={() => setIncident(null)} aria-label={C.back}><Icon id="chevron" /></button>
+        <button className="cv-back" onClick={backToList} aria-label={C.back}><Icon id="chevron" /></button>
         <div className="cv-head-main">
           <h1>{incident.title}{incident.is_exercise && <ExerciseBadge />}</h1>
           <p>{incident.address ?? ''} · {fillTemplate(C.alarmedAt, { t: fmtWhen(incident.started_at, { todayShort: true }) })}</p>
