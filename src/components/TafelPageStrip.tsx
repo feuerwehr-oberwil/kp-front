@@ -6,7 +6,6 @@ import { labelText, offeredPages, type BoardTemplate, type TemplatePage } from '
 import { SKIZZE } from '../lib/tafelPages'
 import { isPhotoPage } from '../lib/tafelPhoto'
 import type { FormAnno } from '../lib/boardForm'
-import { Button, IconButton } from './Button'
 import { Segmented } from './Segmented'
 
 /**
@@ -21,16 +20,16 @@ import { Segmented } from './Segmented'
  *
  * A PHOTO page (lib/tafelPhoto, owner 05.12.2026) is added from the same «+ Seite»: «Foto
  * aufnehmen» (the camera), «Foto aus der Mediathek» (the library, or a file on a desktop) and «Foto
- * aus dem Verlauf». It has no header of its own, so while one is open its «Seite entfernen» stands
- * at the end of the strip.
+ * aus dem Verlauf». It has no header of its own, so while one is open «Seite entfernen» is in the page menu.
  */
-export function TafelPageStrip({ pages, titles, current, templates, readOnly, onPick, onAdd, photo, onRemove }: {
+export function TafelPageStrip({ pages, titles, current, templates, readOnly, labelled = true, onPick, onAdd, photo, onRemove }: {
   pages: FormAnno[]
   /** what each page is called — «Konzept 2» for a second Konzept (lib/boardForm · pageTitles) */
   titles?: ReadonlyMap<string, string>
   current: string
   templates: readonly BoardTemplate[]
   readOnly: boolean
+  labelled?: boolean
   onPick: (page: string) => void
   /** add a template page — or, when it is already on the Tafel, go to it */
   onAdd: (tpl: BoardTemplate, page: TemplatePage) => void
@@ -76,7 +75,7 @@ export function TafelPageStrip({ pages, titles, current, templates, readOnly, on
     { label: <span className="tps-item"><Icon id="photo" /><span className="tps-name">{T.photoLibrary}</span></span>, onClick: () => library.current?.click() },
     { label: <span className="tps-item"><Icon id="verlauf" /><span className="tps-name">{T.photoVerlauf}</span></span>, onClick: photo.verlauf },
   ] : []
-  const photoOpen = pages.some((p) => p.id === current && isPhotoPage(p))
+
   // the open page is always in view: on a phone the pages scroll sideways, and a page opened
   // from «+ Seite» (or restored on load) may sit past the edge
   const ref = useRef<HTMLElement>(null)
@@ -97,9 +96,6 @@ export function TafelPageStrip({ pages, titles, current, templates, readOnly, on
           ...pages.map((p) => ({ value: p.id, label: <><Icon id={isPhotoPage(p) ? 'photo' : 'doc'} />{titles?.get(p.id) ?? labelText(p.form.page.title)}</> })),
         ]}
       />
-      {!readOnly && photoOpen && onRemove && (
-        <IconButton label={T.removePage} title={T.removePage} onClick={onRemove}><Icon id="trash" /></IconButton>
-      )}
       {!readOnly && photo && <>
         <input ref={camera} type="file" accept="image/*" capture="environment" className="file-picker" tabIndex={-1} aria-hidden onChange={picked} data-testid="tafel-photo-camera" />
         <input ref={library} type="file" accept="image/*" className="file-picker" tabIndex={-1} aria-hidden onChange={picked} data-testid="tafel-photo-library" />
@@ -108,11 +104,10 @@ export function TafelPageStrip({ pages, titles, current, templates, readOnly, on
         <Menu
           side="top"
           align="start"
-          // THE Add: framed «+ Seite» (Small roles (1), button sweep HEADS.10, 17.11.2026 – it was a
-          // frameless quiet button and read as one more tab); on a phone the word goes UNDER the ＋
-          // (09-whiteboard · .tps-add), never away
-          trigger={<Button className="tps-add" icon={<Icon id="plus" />} aria-label={T.addPageTitle} title={T.addPageTitle}><span className="tps-add-word">{T.addPage}</span></Button>}
-          items={[...items, ...photoItems]}
+          trigger={<button type="button" className="useg-btn tps-add" aria-label={T.addPageTitle} title={T.addPageTitle}>
+            <Icon id="plus" />{labelled && <span className="tps-add-word">{T.addPage}</span>}
+          </button>}
+          items={[...items, ...photoItems, ...(onRemove ? [{ kind: 'sep' as const }, { label: T.removePage, danger: true, onClick: onRemove }] : [])]}
         />
       )}
     </nav>

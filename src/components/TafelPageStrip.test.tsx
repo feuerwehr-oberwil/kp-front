@@ -34,6 +34,14 @@ describe('the page strip', () => {
     expect(onAdd).toHaveBeenCalledWith(FKS, expect.objectContaining({ id: 'konzept', repeatable: true }))
   })
 
+  it('keeps the add action named when toolbar labels are off', () => {
+    const props = { pages, current: SKIZZE, templates: BUNDLED_TEMPLATES, readOnly: false, onPick: vi.fn(), onAdd: vi.fn() }
+    const { rerender } = render(<TafelPageStrip {...props} labelled />)
+    expect(screen.getByRole('button', { name: 'Seite hinzufügen' }).textContent).toBe('Seite')
+    rerender(<TafelPageStrip {...props} labelled={false} />)
+    expect(screen.getByRole('button', { name: 'Seite hinzufügen' }).textContent).toBe('')
+  })
+
   it('a photo page is no template page: a station page with its very ids is still on offer', async () => {
     const station: BoardTemplate = { ...FKS, id: 'kp-foto', pages: [{ ...FKS.pages[0], id: 'foto', title: 'Fotodoku', repeatable: false }] }
     const photo = [formAnno(newPhotoPage({ row: 'j1' }, '2026-12-05T09:00:00Z'))]
