@@ -149,13 +149,7 @@ async function run() {
     publish({ ...journal.status, held: sameFolder ? status.held : 0, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
     const inventory = await folder.inventory()
     const present = new Set(inventory.paths.map(pathKey))
-    // A completed older journal with exactly one row per plan IS its last manifest.
-    if (!journal.required && journal.status.phase === 'complete') {
-      const ids = new Set(journal.installed.map(row => row.dataset_id))
-      if (ids.size === journal.status.total && ids.size === journal.installed.length) {
-        journal.required = journal.installed.map(row => ({ id: row.dataset_id, version: row.version, path: row.path }))
-      }
-    }
+    // A journal from before `required` counts nothing until one online run has checked it.
     // what the folder holds now, before the restores below take their time
     const held = covered(journal, present).size
     inventoried = true

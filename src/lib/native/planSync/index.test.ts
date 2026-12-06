@@ -97,7 +97,8 @@ it('offline, counts what the folder still holds, not the last run', async () => 
   const a: Plan = { dataset_id: 'a', version: 1, size_bytes: 3, path: 'H/A.pdf', url: '/api/reference/a', sha256: null }
   const b = { ...a, dataset_id: 'b', path: 'H/B.pdf' }
   const status = { ...snapshot(), phase: 'complete', count: 2, total: 2, bytes: 6 }
-  io.read.mockResolvedValue({ ok: true, value: { installed: [a, b], stamp: '', status } })
+  const required = [a, b].map(p => ({ id: p.dataset_id, version: p.version, path: p.path }))
+  io.read.mockResolvedValue({ ok: true, value: { installed: [a, b], required, stamp: '', status } })
   io.save.mockReturnValue(true)
   io.folder.root.mockResolvedValue({ id: 'docs' })
   io.folder.inventory.mockResolvedValue({ saf: true, paths: [a.path] })
@@ -388,4 +389,15 @@ it('shows the folder count before the backup restores run', async () => {
   io.api.mockRejectedValueOnce(new Error('offline'))
   await sync()
   expect(seen).toEqual([1])
+})
+
+it('a journal from before the plan-list record counts nothing offline until one online run', async () => {
+  const batch = plans.slice(0, 2)
+  io.read.mockResolvedValue({ ok: true, value: { installed: batch, stamp: '', status: { ...snapshot(), phase: 'complete', total: 2 } } })
+  io.folder.root.mockResolvedValue({ id: 'legacy' })
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: batch.map(p => p.path) })
+  io.api.mockRejectedValueOnce(new Error('offline'))
+  await sync()
+  expect(snapshot().held).toBe(0)
+  expect(plansUsable(snapshot())).toBe(false)
 })
