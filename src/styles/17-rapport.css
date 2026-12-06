@@ -48,9 +48,7 @@
    point at less than the thing it works. */
 .report-meta-dispatch-go:focus-visible { outline: none; }
 .report-meta-dispatch-click:has(.report-meta-dispatch-go:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
-/* The Rapport's ONE key column (hill climb r17, 05.11.2026): «Aus den Einsatzdaten» puts its
-   values at `--rp-key` + 12px, and the Gerettete steppers (.rz-count) start on that same edge, so
-   the eye reads label → value at one distance down the whole form. */
+/* Shared label width for Rapport read-outs. */
 .report-preflight-body { --rp-key: 116px; }
 .report-meta-readout { margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 /* `minmax(0, …)` and a key that breaks anywhere, as `.rz-count` (design pass D10, 18.11.2026): a
@@ -172,11 +170,9 @@
    than at the end of their line — the control above is a pair of steppers in a two-column grid,
    and a third item on that row would have had to be a third column. The gap is the form's own
    row gap, so it reads as the next line of the same field, not as a control of its own. */
-/* …and on the steppers' own left edge, the key column's value edge (.rz-count, hill climb r17,
-   05.11.2026) — under the controls it answers for, never alone under the labels (owner,
-   05.10.2026). Until r17 it stood at the right edge, where the ✕ ended. The answered state's
-   dashed value fills the rest of the row from that edge. */
-.rz-none-trail { margin-top: 8px; padding-left: calc(var(--rp-key) + 12px); }
+/* …ending on the steppers' right edge (owner, 06.12.2026: the steppers end at the form edge), so
+   «Keine» stands under the controls it answers; the answered row takes the full width. */
+.rz-none-trail { margin-top: 8px; justify-content: flex-end; }
 /* Ende input takes the full row so it matches the Beginn field's width; "Jetzt" wraps below */
 /* min-width:0 on the flex CONTAINER too (not just the input) so it can shrink below the native
    datetime control's intrinsic width inside the grid column; input keeps flex-basis:100% so it
@@ -209,15 +205,12 @@
    THE form warning, amber and compact (`.form-warn`, 13-incident · 29.09.2026 — it was amber
    body text with no box); this only places it under the time field. */
 .rz-warn { margin-top: var(--sp-1); }
-/* Gerettete: two labelled ±steppers (Personen / Tiere), key / value like «Aus den Einsatzdaten»:
-   the label in the Rapport's key column (`--rp-key`) in its row-key type (.report-meta-readout dt,
-   above), centred on the row (44 touch / 36 laptop), the stepper — or a read-out's count — from
-   the value edge, its ✕ 8px after «+» (hill climb r17, 05.11.2026). With the stepper at the
-   column's right edge the label stood ~400px from its control on a laptop. The key column gives
-   way (minmax) before a narrow phone could push the ✕ off the card. */
+/* Gerettete keeps the read-only values in the key/value columns. Editable steppers
+   end at the form edge, including the clear button's full touch target. */
 .rz-counts { display: flex; flex-direction: column; gap: var(--sp-2); }
 .rz-count { display: grid; grid-template-columns: minmax(0, var(--rp-key)) 1fr; align-items: center;
   justify-items: start; gap: var(--sp-3); min-height: var(--tap); }
+.rz-count > .step { justify-self: end; }
 /* The recorded count is the row's emphasis (hill climb r13, 05.11.2026): at 14px between two 44px
    plates it was the smallest thing in the row. It stands in a 60×44 well at the value's size,
    bold, tabular – a FIELD between two keys, not a third key (r15 framed it 44×44 like «−» / «+»
@@ -243,15 +236,13 @@
    does) – a translucent --hover in place of the fill would show the card through it */
 .rz-count .step-input:focus { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 @media (hover: hover) { .rz-count .step-val-btn:hover:not(:disabled, :active) { background-image: linear-gradient(var(--hover), var(--hover)); } }
-/* the reset ✕ 8px after «+» – the GLYPH, not its box (hill climb r22, Opus 6, 05.11.2026). r17 put
-   the 44px box 8px after «+», but a frameless ✕ is its 8px glyph, centred in that box: it stood
-   26px off «+» and read as detached. Now the box starts at «+»'s edge (the stepper's 8px gap taken
-   back) and the glyph leans on its left side, 8px in (4px padding + the icon's own 4px), on every
-   width. The box stays the full 44px target (36 on the laptop, below). Frameless and dim as before, so it does not read as
-   a fourth key; a hover inks the glyph (grey, never red: ✕ clears) without the tile plate, which would stand off-centre
-   round a glyph that no longer sits in its middle. */
-.rz-count .step-clear { margin-left: calc(-1 * var(--sp-2)); justify-items: start; padding-left: var(--sp-1); }
-@media (hover: hover) { .rz-count .step-clear:hover:not(:disabled) { background: transparent; } }
+/* The reset ✕ is a framed key like «−» / «+» (owner, 06.12.2026: «make it a proper (x) button»):
+   the same 44px frame (36 on the laptop, below), the ✕ centred in it, the stepper's own gap after
+   «+», and its frame ends on the form's right edge under «Entfällt». Disabled = faded like «−».
+   It used to be a frameless dim glyph (hill climb r22), which never lined up with that edge. */
+.rz-count .step-clear { border-width: 1px; border-style: solid; border-color: var(--border); border-radius: var(--r-sm); margin-left: 0;
+  background-color: transparent; color: var(--ink); }
+@media (hover: hover) { .rz-count .step-clear:hover:not(:disabled) { background: var(--surface); color: var(--ink); } }
 /* The ± are their frame, no plate (hill climb r14, 05.11.2026). `.step-btn`'s `--surface-2` is a
    .6 white: on a white sheet it is no plate at all, but on this card it stacked into a whiter one,
    and the disabled «−» (THE disabled dim, opacity only) thinned that plate into a pale tile with
@@ -261,7 +252,7 @@
 .rz-count .step-btn { background-color: transparent; }
 /* On the laptop the row is a 36px row (hill climb r26, Opus 5): «−», «+», the well and the ✕ box
    36 tall, the well 52 wide, as the laptop's Trupps tiles and editor rows
-   (#27 B, 44/36). The ✕ glyph stays 8px after «+» – its offset is the padding above, not the box.
+   (#27 B, 44/36). The framed ✕ is one of those 36px keys.
    Touch keeps the 44px targets. */
 @media (hover: hover) and (pointer: fine) {
   .rz-count { min-height: 36px; }

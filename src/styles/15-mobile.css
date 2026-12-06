@@ -4,6 +4,10 @@
    `tacticalLocked`), and an editor gets a thumb-reachable "+ Eintrag" to add a
    journal note / photo / voice memo from the field.
    ============================================================ */
+/* Paint only below a rubber-banding sheet. A border image can extend beyond a clipped
+   scroller without affecting layout, hit targets or the sheet's shadow. */
+[data-sheet-overdrag] { border-image: linear-gradient(var(--sheet-fill), var(--sheet-fill)) 1 / 0 0 100vh / 0 0 100vh; }
+
 /* THE corner the FAB owns, declared once. Every surface that scrolls content under it reads this
    instead of inventing its own number — the old scattered 64/72/80/86px guesses each covered the
    place somebody remembered and missed the rest, and a hit-test found the circle sitting on the
@@ -1389,8 +1393,7 @@
   /* uniform phone layout: the label (+ sub) always takes the full first line, the control drops
      to its own right-aligned line below — for EVERY row (seg AND stepper), so short rows don't
      stay inline while long ones wrap and the stepper doesn't sit left while segments sit right */
-  /* 12 aside, not 16: the 12.5px hints («Verhindert das Abdunkeln während des Einsatzes») stay one line */
-  .set-row { flex-wrap: wrap; row-gap: 12px; padding-inline: var(--sp-3); }
+  .set-row { flex-wrap: wrap; row-gap: 12px; }
   .set-row-l { flex: 1 1 100%; }
   .set-row .useg, .set-row .step { margin-left: auto; }
   /* the sliders take the full wrapped row rather than a 260px slot — a thumb needs the travel */

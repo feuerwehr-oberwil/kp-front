@@ -324,18 +324,17 @@
    stops being Sora, re-measure rather than keep the number. */
 .ip-menu-actlabel { min-width: 0; margin-block-start: calc(2 * .0273em); }
 /* incident row — pure switch target (no destructive actions in this menu; closing another
-   incident lives in «Alle Einsätze» / the Rapport). The leading FIXED-WIDTH column carries the
-   laufende Zeit, so the list scans down one edge: how long has THAT one been going. */
+   incident lives in «Alle Einsätze» / the Rapport). Elapsed times end at the column edge so each title follows its time by the menu row's icon gap. */
 /* the title in the menu rows' own 500 ink (hill climb r36: at 700 the other Einsätze out-shouted
    every other row of a menu whose rows are 500 – the card above already names THIS one loudly).
    `baseline`: the age's smaller type stands on the title's first line, also in a two-line row. */
-.ip-menu-row { display: flex; align-items: baseline; gap: 8px; width: 100%; min-width: 0;
+.ip-menu-row { display: flex; align-items: baseline; gap: var(--sp-2); width: 100%; min-width: 0;
   text-align: left; padding: 8px 12px; min-height: 44px; border: none; background: none;
   border-radius: var(--r-ctl); cursor: pointer; color: var(--ink); font: var(--fw-medium) var(--fs-2) var(--body); }
 /* a read-out, so quiet (29.09.2026: a green age on each row made green the menu's decoration —
    the card's «✓ Gespeichert» is its one green): the mono in --ink-faint, as the menus' other
    read-out figures – r36, it was the body font in --ink-dim. */
-.ip-menu-when { flex: none; width: 62px; font: var(--fw-medium) var(--fs-micro) var(--mono);
+.ip-menu-when { flex: none; min-width: 62px; text-align: end; font: var(--fw-medium) var(--fs-micro) var(--mono);
   font-variant-numeric: tabular-nums; color: var(--ink-faint); }
 @media (hover: hover) {
   .ip-menu-row:hover, .ip-menu-act:hover { background: var(--blue-8); }
@@ -378,32 +377,21 @@
 .ip-menu-az svg { width: 12px; height: 12px; flex: none; }
 /* the alarm row's «Öffne …» while its take runs – the row itself is the button, no «Öffnen» word at rest */
 .ip-menu-alarm-go { flex: none; font: var(--fw-bold) var(--fs-1) var(--body); color: var(--red-strong); }
-/* app utilities (Einstellungen · Bereitschaft · Hilfe · Installieren) as one compact row of
-   labeled tiles — icon + word keeps recognition (3am tenet) while taking a third of the
-   height the old one-per-row list did */
-/* Einstellungen sheet: two grouped cards (Gerät = device prefs · Einsatz = synced),
-   iOS-style — small-caps group label, hairline-divided rows in a soft card, footnote below */
+/* Settings groups share the sheet inset. Spacing separates groups, hairlines separate rows. */
 .set-sheet { display: flex; flex-direction: column; gap: 24px; }
 .set-group { display: flex; flex-direction: column; gap: 8px; }
 .set-group-t { margin: 0 0 0 4px; }
-.set-card, .set-alarm .list-card, .set-ready .list-card { border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); background: var(--surface-2); overflow: hidden; }
-/* the «Alarm auf diesem Gerät» rows above the Gerät card (karte/AlarmReadiness). In this sheet
-   their ListCard wears the set-card's look – ONE inner-card style per sheet (settled «inner cards
-   in one quiet style»; r36, 06.11.2026: an opaque --surface card with a faint ring beside the
-   glass one with its edge) – and their row titles a step under the list row's 16px, so they no
-   longer compete with the 16/800 sheet title; the Karte home keeps THE list row. */
+.set-sheet .list-card { background: none; border: 0; border-radius: 0; box-shadow: none; }
+.set-sheet .list-row { padding-inline: var(--sp-1); }
 .set-alarm { margin-bottom: 12px; }
-.set-alarm .list-card, .set-ready .list-card { box-shadow: none; }
 .set-alarm .list-card > .list-row + .list-row, .set-ready .list-card > .list-row + .list-row { box-shadow: none; border-top: 1px solid var(--glass-edge); }
 .set-alarm .list-row-title, .set-ready .list-row-title { font-size: var(--fs-2); }
-/* «Dieses Gerät»: the Offline part under the Alarm line, its rows in the same card look (home's
+/* «Dieses Gerät»: the Offline part under the Alarm line (home's
    KarteDeviceRows) – an offline door scrolls to it (SettingsSheet · focus) */
 .set-ready { scroll-margin-top: var(--sp-3); }
-/* «Dieses Gerät» folded (SettingsSheet · DeviceSection, round 2b): ONE summary row in the sheet's
-   card look, «✓ Alarm · ✓ Offline · ✓ App installiert» – each part a green ✓, or a dot in its
+/* «Dieses Gerät» folded (SettingsSheet · DeviceSection, round 2b): one summary row, «✓ Alarm · ✓ Offline · ✓ App installiert» – each part a green ✓, or a dot in its
    state's colour with the word in that colour too, so a problem reads from the folded row. The
    full rows hang under it, 8px down, while open. */
-.set-group > .list-card { border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); background: var(--surface-2); box-shadow: none; overflow: hidden; }
 .set-group > .list-card .list-row-title { font-size: var(--fs-2); }
 .set-group > .list-card .list-row .chev { width: 20px; height: 20px; color: var(--ink-dim); }
 .set-sum { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); }
@@ -414,7 +402,7 @@
 .set-sum-red { color: var(--red-strong); font-weight: var(--fw-bold); } .set-sum-red .set-sum-dot { background: var(--red); }
 .set-device-body { display: flex; flex-direction: column; }
 .set-device-body[hidden] { display: none; }
-.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; min-height: 56px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px; min-height: 56px; }
 .set-row + .set-row { border-top: 1px solid var(--glass-edge); }
 /* Three steppers stacked in one card, each formatting its value differently — «5 min», «60 s»,
    «K 11». Sized to their own text, every row was a different width, so the − and + buttons sat
@@ -1156,7 +1144,7 @@ button[data-folded]:not([data-fold-beside]):has(> :is(svg, .print-send-main):not
 /* the ÜBUNG marker rides BESIDE the row title, never inside it — the title is the part that
    ellipsises, and a drill must never lose the word that says so (the card's title line spaces
    its own badge via flex gap) */
-.ip-menu-row .ip-badge { flex: none; }
+.ip-menu-row .ip-badge { flex: none; margin-inline-start: auto; }
 /* THE Einsatz row (components/EinsatzRow, LISTS.2): the name, its tags beside it (wrapping under
    it when the line is full – the tag is never what gets cut), the red Atemschutz word under the
    place, the menu's `.ip-menu-az`.
