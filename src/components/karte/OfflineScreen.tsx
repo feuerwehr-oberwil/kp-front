@@ -114,7 +114,9 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const stored = sizes.every(item => item.bytes == null) ? c.pending
     : sizes.some(item => item.bytes == null) || !facts?.layersMeasured ? fillTemplate(c.atLeast, { size: total }) : total
   const free = facts?.budget && fillTemplate(c.appFree, { free: fmtFileSize(facts.budget.free) })
-  const registers = facts ? fillTemplate(c.readyCount, { n: facts.rows.filter(r => r.lamp === 'device').length, m: facts.rows.length }) : c.pending
+  // counts the sources an Einsatz needs offline – Wetter is online-only by design, never «missing»
+  const needed = facts?.rows.filter(r => r.required) ?? []
+  const registers = facts ? fillTemplate(c.readyCount, { n: needed.filter(r => r.lamp === 'device').length, m: needed.length }) : c.pending
   return <main className={s.screen} aria-label={setup ? c.setup : c.title}>
     <header><IconButton label={c.back} onClick={setup ? onDetails : onClose}><Icon id="chevron-left" /></IconButton>
       <h1>{setup ? c.setup : c.title}</h1>{!setup && <Button variant="quiet" icon={refreshing ? <ShellLoader /> : <Icon id="rotate" />}
