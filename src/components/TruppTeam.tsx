@@ -374,7 +374,7 @@ export function TruppTeam({
         aria-label={az.teamSearchPlaceholder}
         trailing={camera && personnel.some((p) => p.active && !p.guest) && (
           <Button
-            className={s.teamScan} icon={<Icon id="scan" />} title={az.scanTitle} aria-label={az.scanTitle}
+            className={s.fieldAction} icon={<Icon id="scan" />} title={az.scanTitle} aria-label={az.scanTitle}
             // a door, not part of the search: it must not take the field's focus (keyboard up)
             {...keepSearch} onClick={() => setScanning(true)}
           >{az.scanButton}</Button>

@@ -27,7 +27,9 @@ import { useChangeTick } from '../lib/useChangeTick'
 import { useMapKeyboardBackstop } from '../lib/mapKeyboard'
 import { setMapSuppressedCaptions } from '../lib/mapCaptions'
 import { clearLiveGeometry, liveGeometry, patchDoc, showLiveGeometry } from '../lib/liveGeometry'
-import { answerZielPick, useZielPick, zielPicking } from '../lib/zielPick'
+import { magnetLayerPoints } from '../lib/layerPoints'
+import { layerDataSnapshot } from '../lib/layerData'
+import { answerZielPick, nearestZielPoint, useZielPick, zielPicking } from '../lib/zielPick'
 import { recordKey } from '../lib/undoKeys'
 import type { useCoordPicker } from '../lib/useCoordPicker'
 import type { useMapDrawing } from '../lib/useMapDrawing'
@@ -164,6 +166,19 @@ export function MapStage({
   const { doc, commit, setDocRaw, beginDrag, endDrag } = store
   // the Trupp form's Ziel is being picked here (lib/zielPick): a symbol tap answers, nothing moves
   const zielPick = useZielPick() === 'picking'
+
+  // The canvas routes a tap inside a drawing to onSelectDrawing, even on a hydrant.
+  // Both canvas callbacks resolve the reference point before the enclosing drawing.
+  function pickCanvasZiel(tap?: { x: number; y: number }, drawingId?: string) {
+    const map = mapRef.current
+    if (map && tap) {
+      const layers = magnetLayerPoints(mapLayers, isVisible, layerDataSnapshot(), sym.byName)
+      const point = nearestZielPoint(tap, layers, (coord) => map.project(coord))
+      if (point) { answerZielPick(point); return }
+    }
+    const drawing = drawingId && drawings.find((d) => d.id === drawingId)
+    if (drawing && drawing.label?.trim()) answerZielPick(drawing)
+  }
   // seen on its own surface, and over the Plan while «Karte verknüpfen» splits the screen or
   // «Deckung prüfen» lays the plan on it (09-whiteboard.css) – both run with a georef plan set;
   // and needed behind a plan whose twins hide the captions the map hides
@@ -208,7 +223,7 @@ export function MapStage({
           // the ⚙ stays on a locked surface — it opens the note READ-ONLY (a long note is
           // truncated on the map, and reading it is not editing it)
           onNotePanel={(id) => {
-            if (tool === 'measure') return // the tap already landed as a measuring point (onSelect)
+            if (zielPick || tool === 'measure') return // the tap already landed as a measuring point (onSelect)
             setNotePanelId(id)
           }}
           trupps={effTrupps}
@@ -270,12 +285,16 @@ export function MapStage({
           // (Feldtest 09.09.). Drawings need no branch: `placing` already routes their taps to
           // the plain map click, which appends the tapped point.
           onSelect={(e) => {
-            // picking the Trupp form's Ziel: a symbol's name answers it, any other marker is no pick
-            if (zielPicking()) { if (e.kind === 'symbol') answerZielPick(e); return }
+            // Named markers (including vehicles and notes) and pack symbols can all name a Ziel.
+            if (zielPicking()) { if (e.label?.trim() || e.symbol) answerZielPick(e); return }
             if (tool === 'measure') { measure.setPath((d) => [...d, e.coord as LngLat]); return }
             setSelectedId(e.id); setSelectedDrawingId(null); setSelectedDrawIds([]); setSelectedEntityIds([])
           }}
-          onMapClick={onMapClick}
+          onMapClick={(at) => {
+            if (!zielPicking()) { onMapClick(at); return }
+            pickCanvasZiel(mapRef.current?.project(at))
+          }}
+          pickingZiel={zielPick}
           drawings={drawings}
           drawingsVisible={isVisible(appConfig.defaults.drawingLayerId)}
           draft={draft}
@@ -332,7 +351,7 @@ export function MapStage({
           selectedDrawingId={selectedDrawingId}
           flashDrawingId={flashDrawingId}
           onSelectDrawing={(id, at) => {
-            if (zielPicking()) return // a line is no Ziel (lib/zielPick picks symbols)
+            if (zielPicking()) { pickCanvasZiel(at, id); return }
             // remember WHERE it was tapped, paired with the id — the panel nudge anchors on it for
             // a drawing too big for its bounds to mean anything. Any other way into the selection
             // (Verlauf jump, a just-finished stroke) leaves a stale id here and is simply ignored.

@@ -22,12 +22,13 @@ import { FilterStrip } from './FilterStrip'
 import { Menu, Overlay, Popover } from '../lib/overlays'
 import { NotfallBanner, NotfallPageHead, NotfallPageSafety, NotfallStrip, type SafetyActProps } from './AtemschutzNotfall'
 import { DoubleAssignmentBanner } from './DoubleAssignmentBanner'
-import { alarmBarFor, deriveTruppLive, entryPressureAsks, safetyCandidates, safetyInside, safetyReady, truppInNotfall, earlyEntryCorrection, truppEditPatch, truppFieldGroupsChanged, truppLogName, type TruppFieldGroup, fmtClock, isAtemschutzTrupp, truppAlarm, truppFieldsOf, truppHeadName, truppInField, truppStillDeployed, truppGroupTransfer, truppTransferState, type TruppAlarm, type TruppLive, type TruppTransferState } from '../lib/atemschutz'
+import { alarmBarFor, deriveTruppLive, entryPressureAsks, safetyCandidates, safetyMissing, safetyInside, safetyReady, truppInNotfall, earlyEntryCorrection, truppEditPatch, truppFieldGroupsChanged, truppLogName, type TruppFieldGroup, fmtClock, isAtemschutzTrupp, truppAlarm, truppFieldsOf, truppHeadName, truppInField, truppStillDeployed, truppGroupTransfer, truppTransferState, type TruppAlarm, type TruppLive, type TruppTransferState } from '../lib/atemschutz'
 import { foreignContactAgo } from '../lib/contactEcho'
 import { serverNow, serverNowIso } from '../lib/serverClock'
 import { isPresent } from '../lib/attendanceIntervals'
 import { ortOf } from '../lib/attendanceOrt'
 import { truppAuftragLabel, truppEquipmentLabels } from '../lib/report'
+import { useRailLabels } from '../lib/useDevicePrefs'
 import { useIsPhone } from '../lib/useIsPhone'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import { useLate } from '../lib/useLate'
@@ -708,6 +709,7 @@ export function AtemschutzView({
    * Only the ORDER is frozen — clocks, colours, pressures and the überfällig banner keep updating,
    * so nothing is hidden, the cards just don't move out from under the hand. Anything new appears
    * after the frozen ones (stable sort on equal keys) rather than jumping into the middle. */
+  const headerWords = useRailLabels() === 'short'
   const isPhone = useIsPhone()
   // Compact rows vs cards — a NARROW-SCREEN layout, nothing else (decided 16.08.); the long
   // note beside `openRow` below says why, and why a Trupp-count trigger was dropped.
@@ -1445,7 +1447,7 @@ export function AtemschutzView({
           anybody who had not held them. Where the row runs out the bell gives it up last of the
           tiles — it is its honest state — and the hold-tooltip is the way of asking. The focus
           board keeps the square: its row belongs to the Einsatz name. */}
-      {!focusMode && <span className="fold-long">{muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}</span>}
+      {!focusMode && headerWords && <span className="fold-long">{muted ? az.alarmMutedWord : audioBlocked ? az.alarmBlockedWord : az.alarmWord}</span>}
     </button>
   )
 
@@ -1607,7 +1609,7 @@ export function AtemschutzView({
   const headRef = useRef<HTMLElement>(null)
   usePageHeadFit(headRef, [
     focusMode, overdueCount > 0 && overdueCount, removedTrupps.length > 0, orderOffered, muted, audioBlocked,
-    shareLinkActive, shownSync, lastSyncedAt, skewLoud, canEdit,
+    headerWords, shareLinkActive, shownSync, lastSyncedAt, skewLoud, canEdit,
   ].join('|'))
 
   /* The Notfall's Sicherungstrupp doors, as the banner (every board) and the link page's foot
@@ -1782,10 +1784,11 @@ export function AtemschutzView({
             aria-label={fillTemplate(az.overdueBadgeGo, { name: mostOverdue.name })}
             onClick={() => setSelfFocus({ id: mostOverdue.id, nonce: Date.now(), markAll: true })}
           >
-            <Icon id="warn" /><span className="fold-long">{az.overdueBadge(overdueCount)}</span>
-            {/* a crowded head keeps the ⚠ and the number (the head's ladder, `HEAD_FOLD`) – BESIDE
-                each other on a phone too, a count is not a word (`data-fold-beside`, 13-incident · «fold») */}
-            <span className="fold-short" aria-hidden="true">{overdueCount}</span>
+            <Icon id="warn" />
+            {headerWords ? <>
+              <span className="fold-long">{az.overdueBadge(overdueCount)}</span>
+              <span className="fold-short" aria-hidden="true">{overdueCount}</span>
+            </> : <span>{overdueCount}</span>}
           </button>
         )}
         {/* ⚠️ The way back that does not expire. Deleting a Trupp raises a «Rückgängig» toast for six
@@ -1803,7 +1806,7 @@ export function AtemschutzView({
           <Menu
             trigger={
               <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} data-more aria-label={az.restoreMenu} title={az.restoreMenu}>
-                <Icon id="archive" /><span className="fold-long">{az.restoreMenu}</span>
+                <Icon id="archive" />{headerWords && <span className="fold-long">{az.restoreMenu}</span>}
               </button>
             }
             popupClassName="rp-print-menu"
@@ -1850,7 +1853,7 @@ export function AtemschutzView({
           <Menu
             trigger={
               <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} aria-label={az.orderLabel} title={az.orderLabel}>
-                <Icon id="sort" /><span className="fold-long">{az.orderLabel}</span>
+                <Icon id="sort" />{headerWords && <span className="fold-long">{az.orderLabel}</span>}
               </button>
             }
             popupClassName="rp-print-menu"
@@ -1879,7 +1882,11 @@ export function AtemschutzView({
             onClick={onShareLink}
             aria-label={shareLabel} title={shareLabel}
           >
-            <Icon id="qr" /><span className="fold-long">{az.shareLink}</span><span className="fold-short">{az.shareLinkShort}</span>
+            <Icon id="qr" />
+            {headerWords && <>
+              <span className="fold-long">{az.shareLink}</span>
+              <span className="fold-short">{az.shareLinkShort}</span>
+            </>}
           </button>
         )}
         {/* «⋯ Mehr»: where even the closed-up row cannot fit (a phone with an alarm, a removed Trupp
@@ -1890,7 +1897,7 @@ export function AtemschutzView({
           <Menu
             trigger={
               <button type="button" className={s.orderBtn} data-fold={HEAD_FOLD.tiles} data-more-tile aria-label={az.headMoreWord} title={az.headMoreWord}>
-                <Icon id="more" /><span className="fold-long">{az.headMoreWord}</span>
+                <Icon id="more" />{headerWords && <span className="fold-long">{az.headMoreWord}</span>}
               </button>
             }
             popupClassName="rp-print-menu"
@@ -1906,9 +1913,13 @@ export function AtemschutzView({
         {/* in focus mode «+ Trupp» lives in the rail beside the strip — not a second one up here */}
         {canEdit && !focusMode && (
           <button className={s.newBtn} data-fold={HEAD_FOLD.tiles} onClick={() => openForm('create')} aria-label={az.newTrupp} title={az.newTrupp}>
-            {/* the full word where it fits; folded with the tiles, + over the short word — never a
-                bare «+» (every button on the ASÜ board has a word) */}
-            <Icon id="plus-bold" /><span className="fold-long">{az.newTrupp}</span><span className="fold-short">{az.newTruppShort}</span>
+            {/* the full word where it fits; folded with the tiles, + over the short word — an icon alone
+                when toolbar words are off */}
+            <Icon id="plus-bold" />
+            {headerWords && <>
+              <span className="fold-long">{az.newTrupp}</span>
+              <span className="fold-short">{az.newTruppShort}</span>
+            </>}
           </button>
         )}
         </div>
@@ -1985,7 +1996,7 @@ export function AtemschutzView({
                 ALWAYS, filled or empty (D1 ⑦, 24.09.2026). Since 26.09.2026 (phone card slim-down)
                 it is a section head like DRIN / DRAUSSEN — «SICHERUNGSTRUPP ——— Bestimmen» — with
                 the standing Trupp as an ordinary row under it, or nothing: the empty section IS the
-                statement, and the head's title turns amber the moment a crew is inside and nobody
+                statement, and the whole row turns amber the moment a crew is inside and nobody
                 stands ready (`sectDue`, a hint in the warn tone — the alarm rules do not know it).
                 The dashed box with «Kein Sicherungstrupp · Ein Trupp ist drin» went with the
                 slim-down: two sentences for what the empty section says by itself.
@@ -1994,7 +2005,7 @@ export function AtemschutzView({
                 Einsatz that is winding down. */}
             {(phoneIn.length > 0 || phoneReady.length > 0 || phoneSafety.length > 0) && (
               <div className={cx(s.rowList, s.safetyZone)}>
-                <div className={cx(s.sect, s.sectSafety, phoneSafety.length === 0 && phoneIn.length > 0 && s.sectDue)}>
+                <div className={cx(s.sect, s.sectSafety, safetyMissing(paBoard).length > 0 && s.sectDue)}>
                   <span className={s.sectTitle}>{az.safetyTitle}</span>
                   {phoneSafety.length > 0 && <span className={s.sectCount}>{phoneSafety.length}</span>}
                   {canEdit && phoneSafety.length === 0 && (phoneReady.length === 0 ? safetyPickButton : (

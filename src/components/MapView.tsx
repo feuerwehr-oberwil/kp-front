@@ -1188,7 +1188,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
   const activateLineLabel = (e: React.SyntheticEvent, id: string, truppId?: string, tone?: ReturnType<typeof truppLineTone>) => {
     e.stopPropagation()
     if (labelMoved.current) { labelMoved.current = false; return }
-    const action = lineLabelAction(truppId, tone)
+    const action = lineLabelAction(truppId, tone, props.pickingZiel)
     if (action.kind === 'trupp' && onShowTrupp) onShowTrupp(action.id)
     else onSelectDrawing(id)
   }
@@ -1382,7 +1382,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     const click = routeMapClick({
       at: [e.lngLat.lng, e.lngLat.lat], point: e.point, features: e.features ?? [], georefOn, picking: !!picking,
       draft: draftKind ? draft : null,
-      placing: !!placing, lockedIds,
+      placing: !!placing, lockedIds, pickingZiel: props.pickingZiel,
     }, m ? (c) => m.project(c) : null)
     switch (click.kind) {
       case 'pick': onPick?.(click.at); return

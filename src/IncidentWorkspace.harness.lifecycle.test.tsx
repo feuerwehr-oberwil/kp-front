@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { stubMatchMedia } from './test/dom.test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
@@ -304,7 +305,8 @@ describe('(k) covered by «Karte & Objekte» / the Objektbesuche', () => {
 
   // «Kein Sicherungstrupp bereit» is a safety warning like the alarm: it stands over the cover too,
   // and its pick brings the Einsatz back on the board that answers it
-  it('«Kein Sicherungstrupp bereit» stands over the cover, and a pick comes back to the board', async () => {
+  it('shows the safety warning over the cover and hands it to the live phone board after a pick', async () => {
+    stubMatchMedia((q) => q.includes('max-width: 600px'))
     const m = meta()
     const now = new Date().toISOString()
     const inside = { id: 'tr-i', name: 'Tst Ida', status: 'aktiv', entryPressureBar: 300, entryTime: now, lastContactTime: now }
@@ -322,6 +324,7 @@ describe('(k) covered by «Karte & Objekte» / the Objektbesuche', () => {
     rerender(tree(false))
     await settle(60)
     expect(mode()).toBe('atemschutz')
+    expect([...document.querySelectorAll('.ml-title')].map((t) => t.textContent)).not.toContain(nf.noSafetyHint)
   })
 
   it('a covered Einsatz with nobody under air stays silent, and its keys are not live', async () => {

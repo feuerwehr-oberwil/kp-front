@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { answerZielPick, beginZielPick, cancelZielPick, endZielPick, parkedAuftragSheet, parkedTruppForm, zielPicking } from './zielPick'
+import { answerZielPick, beginZielPick, cancelZielPick, endZielPick, nearestZielPoint, parkedAuftragSheet, parkedTruppForm, zielPicking } from './zielPick'
 import { clearAllDrafts, keepDraft, readDraft } from './draftKeep'
 
 // «Ziel auf der Karte wählen» (owner pick M5a A, 18.11.2026): a pick writes the tapped symbol's
@@ -58,4 +58,12 @@ describe('zielPick', () => {
     endZielPick()
     expect(parkedAuftragSheet()).toBeNull()
   })
+})
+
+it('picks the closest reference symbol within the phone hit area and ignores empty ground', () => {
+  const hydrant = { at: [15, 0] as [number, number], label: 'Hydrant 42' }
+  const project = ([x, y]: [number, number]) => ({ x, y })
+  const layers = [[{ ...hydrant, at: [29, 0] as [number, number] }], [hydrant]]
+  expect(nearestZielPoint({ x: 10, y: 0 }, layers, project)).toBe(hydrant)
+  expect(nearestZielPoint({ x: -8, y: 0 }, layers, project)).toBeUndefined()
 })

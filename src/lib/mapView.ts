@@ -39,9 +39,10 @@ export const nativeDrawingChromeVisible = (drawingsVisible: boolean, georefOn: b
   drawingsVisible && !georefOn
 
 /** A label is the line's tap target, except when it carries the one alarm that needs immediate
- * action: an overdue linked Atemschutz-Trupp. Warn/fine/out labels still open line details. */
-export const lineLabelAction = (truppId: string | undefined, tone: LineTone | undefined) =>
-  truppId && tone === 'crit'
+ * action: an overdue linked Atemschutz-Trupp. Warn/fine/out labels still open line details.
+ * While a Trupp form picks its Ziel, every label answers the pick (it names its line). */
+export const lineLabelAction = (truppId: string | undefined, tone: LineTone | undefined, pickingZiel = false) =>
+  truppId && tone === 'crit' && !pickingZiel
     ? { kind: 'trupp' as const, id: truppId }
     : { kind: 'drawing' as const }
 

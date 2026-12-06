@@ -49,6 +49,9 @@ describe('lineLabelAction', () => {
     expect(lineLabelAction('tr1', 'warn')).toEqual({ kind: 'drawing' })
     expect(lineLabelAction(undefined, 'crit')).toEqual({ kind: 'drawing' })
   })
+  it('answers a Ziel pick even on an overdue Trupp\'s line', () => {
+    expect(lineLabelAction('tr1', 'crit', true)).toEqual({ kind: 'drawing' })
+  })
 })
 
 describe('pxPerM / symPx / shapePx — world-scaled sizing', () => {

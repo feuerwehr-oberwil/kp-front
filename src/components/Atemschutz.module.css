@@ -257,11 +257,8 @@
 /* a WORD on the line in the values' ink and 700 (hill climb r11, 04.11.2026) – today only the
    «Verlauf» of a line with no value. Only the figures stay mono. */
 .metaLine i { font-style: normal; font-weight: var(--fw-bold); color: var(--ink); }
-/* …but the joining word «drin» (owner pick C18) steps back to the line's own dim ink, regular
-   (hill climb r13 → r27, 05.11.2026): at the values' 700 ink the word read first, and at 500 –
-   beside the out card's figures, dim too (.trowOut below) – word and figures ran together as one
-   grey line; the 400 / 700 mono step is the split. Set per item (TruppCard · sockelAt `quiet`). */
-.metaLine i.metaWordQuiet { font-weight: var(--fw-regular); color: var(--ink-dim); }
+/* The joining word «drin» shares the figures' ink. Its regular weight separates it from the clock. */
+.metaLine i.metaWordQuiet { font-weight: var(--fw-regular); }
 /* …and a crew inside says «drin» the same way (round 2b, 13.11.2026). The line is ONE line on
    every board (Üben feedback 27.11.2026: «drin 1:11:51 · ≈ 263 bar» – no units on the duration, no
    word on the Schätzung). Where a foot row is still too narrow (a viewer's three values) it wraps
@@ -334,7 +331,7 @@
 .zoneNote { flex: 0 1 auto; min-width: 0; text-align: right; font-style: normal;
   font-size: var(--fs-micro); line-height: 1.35; color: var(--ink-faint); }
 /* the VERLAUF footer — the card's bottom row: latest event as preview, tap expands the log */
-.vfoot { border-top: 1px solid var(--glass-edge); background: var(--fill-soft, rgba(0, 0, 0, .045)); }
+.vfoot { border-top: 1px solid var(--glass-edge); background: color-mix(in srgb, var(--ink) 14%, var(--surface)); }
 /* a Trupp created without Atemschutz starts with NO readings and has no contact times either
    (useTruppActions), so this zone can be genuinely empty — and an empty zone must cost nothing
    at all, not a hairline and a grey strip across the foot of the card */
@@ -345,7 +342,7 @@
 .vrow:active { background-image: linear-gradient(var(--press), var(--press)); }
 .vrow :global(.i) { width: 14px; height: 14px; flex: none; }
 /* the foot's disclosure: the row chevron's glyph (`.trowChevron` · THE card disclosure glyph) */
-.vrow .logChev { width: 28px; height: 28px; stroke-width: 1.5; color: var(--ink-dim); }
+.vrow .logChev { width: 28px; height: 28px; stroke-width: 1.5; color: var(--ink); }
 /* An OPENED card on the phone list is parked at the top of the port (AtemschutzView · the
    `--az-open-pad` effect), and a card about a port tall comes to rest with this row in the FAB's
    corner: the circle sat on the chevron (field checks 24.09.2026). The effect measures where the
@@ -670,9 +667,9 @@
 .formCol > .field:has(> .team) { flex: 1 1 0; min-height: 0; }
 /* a field's label <span> wears THE field label (`field-label`, 13-incident) */
 /* the Ziel and its «Karte» beside it (TruppForm, owner pick M5a A): the field takes the row */
-.zielRow { display: flex; gap: var(--sp-2); align-items: stretch; }
+.zielRow { display: flex; min-width: 0; align-items: stretch; }
 .zielRow > :global(.ci) { flex: 1 1 auto; min-width: 0; }
-.zielRow > :global(.ip-btn) { flex: none; }
+.zielRow:has(.fieldAction) :global(.ci-input) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 /* (a field's note – the locked Austritt, the Eingangsdruck hint, an older record's free-text
    Leitung – is THE hint, `.ip-hint`, since 15.11.2026; it was 11px --ink-faint) */
 /* Eingangsdruck and Funkkanal: ONE row each, «Eingangsdruck 300 bar ›» / «Funkkanal 11 ›», that
@@ -1013,7 +1010,8 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
    Ziel (owner, sign-off round 19.11.2026: the primary fill «screams a bit too much») – a door
    beside the search, not the form's answer. Doubled with the button class so it outranks
    `.ip-btn`'s own size. */
-.teamScan:global(.ip-btn) { flex: none; align-self: stretch; min-height: 0; height: auto; margin: 0;
+.teamSearch > :global(.ui-search-input) { width: 0; }
+.fieldAction:global(.ip-btn) { flex: none; align-self: stretch; min-height: 0; height: auto; margin: 0;
   padding: 0 var(--sp-3); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
 /* «Trupp erstellen» with nobody in it yet: the one field that has to be answered first says so,
    in the focus ring's own colour – it is where the form starts, with or without the keyboard.
@@ -1250,13 +1248,12 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
    time only) keeps its 800: it has no crew line and no filled tile beside it. */
 .grid .trowOut .trowName { font-weight: var(--fw-bold); }
 .grid .trowOut .crewLine { color: var(--ink-faint); }
-/* …and the rest of the card's text with it (hill climb r15, 05.11.2026): the fact chips and the
-   foot's values in full ink kept the grid's top row of out cards as loud as the crews inside.
+/* …and the rest of the card's text with it (hill climb r15, 05.11.2026): the fact chips in full ink kept the grid's top row of out cards as loud as the crews inside.
    The out tone is the phone row's — the dim ink, NOT `--done-opacity` (that took the text under
    AA, see above). The dashed amber «+ Auftrag» keeps its tone (a gap is a gap), a red low Druck
    keeps its red (`.metaAlarm`), and «Wieder in den Einsatz» stays the card's one full-strength
    filled tile (owner, 27.09.2026). No Schätzung ever stands on an out card (TruppCard · estimate). */
-.trowOut .fact:not(.factDash), .trowOut .metaLine b { color: var(--ink-dim); }
+.trowOut .fact:not(.factDash) { color: var(--ink-dim); }
 /* ⚠️ …and SMALL, not merely grey (04.09., the card's `.bandQuiet` read once more on the row). A
    row that is out has no contact clock, so the cell holds «–:––» — 25px of mono nothing, in the
    size the board reserves for the crews it is watching. Grey alone did not take it out of the
@@ -2091,7 +2088,7 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
    head reads as a head with a door in it, not as a box. The dashed «Kein Sicherungstrupp» slot
    (D1 ⑦, 24.09.2026) went with the slim-down: an empty section under its own head says the same
    in no words. `.sectDue`: a crew is inside and nobody stands ready — the title wears the warn
-   tone, a hint (the alarm rules do not know it), never a fill. */
+   tone on the warning row. */
 /* 4 + the zone's 8px row gap = the 12px every other head keeps above its first card (30.09.2026) */
 .sectSafety { margin-bottom: 4px; }
 .sectAct { position: relative; margin-left: auto; flex: none; min-height: 36px; padding: 0 var(--sp-3); border: none; cursor: pointer; border-radius: var(--r-sm);
@@ -2099,6 +2096,7 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
 .sectAct:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 /* 36px drawn, --tap under a finger — the same 4px pad as `.fact` */
 @media (pointer: coarse) { .sectAct::before { content: ''; position: absolute; inset: -4px 0; } }
+.sectDue { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); background: var(--amber-22); }
 .sectDue .sectTitle { color: var(--amber-strong); }
 
 /* (`.cardPressBtn`, the opened phone card's own Druck row, is gone since 26.09.2026: the opened
