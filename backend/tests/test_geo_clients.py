@@ -154,6 +154,38 @@ async def test_reverse_echoes_the_clicked_point_not_a_registry_coordinate(patch_
     assert (hit.lat, hit.lng) == HOME_POINT
 
 
+async def test_reverse_takes_the_nearest_address_not_the_first_answered(patch_httpx):
+    """identify lists the addresses within its tolerance in no distance order (live,
+    06.12.2026: Birsigstrasse 10a at 22 m before 8 at 18 m). The nearest one is the house
+    under the pin; a feature without a point counts as farthest."""
+    lat, lng = HOME_POINT
+
+    def feat(name: str, dlng: float) -> dict:
+        return {"geometry": {"type": "Point", "coordinates": [lng + dlng, lat]}, "attributes": {"strname_deinr": name}}
+
+    seen: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(request.url.params)
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {"attributes": {"strname_deinr": "Ohne Punkt 1"}},
+                    feat("Nachbar 3", 0.0003),
+                    feat("Hier 1", 0.00005),
+                ]
+            },
+        )
+
+    patch_httpx(handler)
+    hit = await geocode.reverse(lat, lng)
+    assert hit is not None
+    assert hit.label == "Hier 1"
+    assert (hit.lat, hit.lng) == (lat, lng)
+    assert seen["returnGeometry"] == "true"
+
+
 async def test_reverse_reads_the_properties_key_when_attributes_is_absent(patch_httpx):
     """The identify API answers with `attributes` normally; `properties` is read the same
     way (`feat.get("attributes", {}) or feat.get("properties", {})` in the source)."""

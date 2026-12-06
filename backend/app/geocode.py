@@ -18,6 +18,7 @@ retried once with a typo-corrected street name (see street_dictionary) when a bb
 """
 
 import logging
+import math
 import re
 import time
 from dataclasses import dataclass
@@ -288,7 +289,8 @@ def _label_from_gwr(attrs: dict) -> str | None:
 
 
 async def reverse(lat: float, lng: float) -> GeoHit | None:
-    """Nearest registered address to a WGS84 point, or None. Degrades silently."""
+    """Nearest registered address to a WGS84 point (its label; the point echoed), or None.
+    Degrades silently."""
     if not _GEOCODER_OK:
         logger.warning("Geocoder URL is not a valid https endpoint; skipping reverse geocode")
         return None
@@ -305,9 +307,11 @@ async def reverse(lat: float, lng: float) -> GeoHit | None:
         "mapExtent": f"{lng - d},{lat - d},{lng + d},{lat + d}",
         "imageDisplay": "500,500,96",
         "layers": f"all:{_ADDR_LAYER}",
-        "returnGeometry": "false",
+        # identify answers every address within the tolerance, in no distance order (Birsigstrasse
+        # 10a at 22 m before 8 at 18 m): ask for their points and take the nearest
+        "returnGeometry": "true",
         "lang": "de",
-        "limit": "1",
+        "limit": "10",
     }
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
@@ -317,11 +321,25 @@ async def reverse(lat: float, lng: float) -> GeoHit | None:
     except (httpx.HTTPError, ValueError) as e:
         logger.warning("Reverse geocode failed for %s,%s: %s", lat, lng, e)
         return None
+    best: tuple[float, str] | None = None
     for feat in results:
         label = _label_from_gwr(feat.get("attributes", {}) or feat.get("properties", {}) or {})
-        if label:
-            return GeoHit(label=label, lat=lat, lng=lng)
-    return None
+        if not label:
+            continue
+        d2 = _sq_dist_m(feat.get("geometry"), lat, lng)
+        if best is None or d2 < best[0]:
+            best = (d2, label)
+    return GeoHit(label=best[1], lat=lat, lng=lng) if best else None
+
+
+def _sq_dist_m(geometry: object, lat: float, lng: float) -> float:
+    """Squared ground distance (m²) from a GeoJSON point to (lat, lng); no point → infinitely far."""
+    coords = geometry.get("coordinates") if isinstance(geometry, dict) and geometry.get("type") == "Point" else None
+    if not (isinstance(coords, list) and len(coords) >= 2 and all(isinstance(c, int | float) for c in coords[:2])):
+        return math.inf
+    dx = (coords[0] - lng) * 111_320 * math.cos(math.radians(lat))
+    dy = (coords[1] - lat) * 110_540
+    return dx * dx + dy * dy
 
 
 # --- an object's place: exact street + number, in the brigade's area -----------------------------
