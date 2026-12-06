@@ -100,6 +100,20 @@ export function layerOpen(): boolean {
   return backStack.length > 0
 }
 
+/** Give Android Back the screen's visible return action after any overlay has closed. */
+export function useScreenBack(onBack?: () => void): void {
+  useLayoutEffect(() => {
+    if (!onBack) return
+    const back = (event: Event) => {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      onBack()
+    }
+    window.addEventListener('kp-native-back', back)
+    return () => window.removeEventListener('kp-native-back', back)
+  }, [onBack])
+}
+
 /** Test seam – the stack is module state. */
 export function resetBackLayers(): void {
   backStack.length = 0

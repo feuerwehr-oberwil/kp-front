@@ -613,12 +613,15 @@ describe('a host without toasts (the Atemschutz-Link)', () => {
   })
 })
 
-it('suppresses the bare unreachable toast offline and shows concurrent online failures once', () => {
+it('suppresses only passive connectivity notices offline and shows concurrent online failures once', () => {
   vi.useFakeTimers()
   render(<Overlays />)
-  const text = appConfig.copy.errors.serverUnreachable
-  act(() => { window.dispatchEvent(new Event('offline')); toast(text, { tone: 'fail' }) })
+  const text = 'Connectivity notice'
+  act(() => { window.dispatchEvent(new Event('offline')); toast(text, { passiveConnectivity: true }) })
   expect(screen.queryByText(text)).toBeNull()
-  act(() => { window.dispatchEvent(new Event('online')); toast(text, { tone: 'fail' }); toast(text, { tone: 'fail' }) })
+  act(() => { window.dispatchEvent(new Event('online')); toast(text, { passiveConnectivity: true }); toast(text, { passiveConnectivity: true }) })
   expect(screen.getAllByText(text)).toHaveLength(1)
+  act(() => { toast(text); window.dispatchEvent(new Event('offline')); vi.advanceTimersByTime(200) })
+  expect(screen.getAllByText(text)).toHaveLength(1)
+  act(() => { window.dispatchEvent(new Event('online')) })
 })

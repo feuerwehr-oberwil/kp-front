@@ -2960,7 +2960,7 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
             ) : active.photo ? (
               // a Tafel photo page: its picture under the ink, measured like a PDF sheet
               photoBg && <PhotoViewport key={active.id} bg={photoBg}
-                onAspect={(r) => { takeAspect(r); setPhotoShown(photoKey) }} />
+                onAspect={(r, serverSrc) => { takeAspect(r); setPhotoShown(serverSrc ? `${activeId}|${serverSrc}` : localKey) }} />
             ) : blank ? (
               // the hint teaches the tools — a board that cannot be written on has none to teach, and
               // it steps aside the moment the first line or circle is being laid (sweep E.2)

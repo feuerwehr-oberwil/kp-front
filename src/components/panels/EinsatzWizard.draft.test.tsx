@@ -2,6 +2,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
+import { ApiError } from '../../lib/api'
+import { Overlays } from '../../lib/ui'
 import { defuseAutofill } from '../../lib/typingField'
 import { clearAllDrafts, keepDraft, readDraft } from '../../lib/draftKeep'
 import type { IncidentMeta } from '../../lib/incidents'
@@ -148,13 +150,17 @@ describe('«Einsatzdaten bearbeiten» closed by the ✕', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('closes into the draft when the save fails', async () => {
-    vi.mocked(patchIncident).mockRejectedValue(new Error('offline'))
+  it('shows the failed save offline and keeps the dismissed edit as a draft', async () => {
+    render(<Overlays />)
+    fireEvent(window, new Event('offline'))
+    vi.mocked(patchIncident).mockRejectedValue(new ApiError(0, appConfig.copy.errors.serverUnreachable))
     const onClose = vi.fn()
     const first = render(<EinsatzWizard edit={a} onClose={onClose} onCreated={() => {}} />)
     fireEvent.change(stichwort(), { target: { value: 'Gebäudebrand Schulhaus' } })
     close()
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(screen.getByText(ix.errorUpdate)).toBeTruthy()
+    fireEvent(window, new Event('online'))
     first.unmount()
     open(a)
     expect(stichwort().value).toBe('Gebäudebrand Schulhaus')

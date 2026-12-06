@@ -667,7 +667,7 @@ function IncidentApp() {
       list = await undoTakenIncident(syncRef, id, () => syncRef.generation === selection, refreshList)
     } catch (e) {
       if (!isSessionCurrent()) return
-      toast(e instanceof ApiError ? e.detail : appConfig.copy.intake.undoTakeFailed, { icon: 'warn', tone: 'fail' })
+      toast(e instanceof ApiError && e.status !== 0 ? e.detail : appConfig.copy.intake.undoTakeFailed, { icon: 'warn', tone: 'fail' })
       setTakeUndo({ id, back }) // not undone: the row offers it again, for a retry once online
       return
     } finally {

@@ -21,6 +21,7 @@ import { appConfig } from '../config/appConfig'
 import type { AtemschutzAlarmState } from '../lib/atemschutz'
 import type { AuthUser } from '../lib/auth'
 import type { useGpsNotices, GpsEnd } from '../lib/gpsReturn'
+import { useScreenBack } from '../lib/overlays/layer'
 import { Icon } from '../lib/icons'
 import type { IncidentMeta } from '../lib/incidents'
 import { useSaveStatus, type SaveState, type SaveStatusStore } from '../lib/saveStatus'
@@ -101,6 +102,8 @@ export function WorkspaceMeldungen({
   readOnly, intakeReviewedAt, onEditMeta, onReviewDone, onUndoTake, azAlarmActive, truppPlace, setTruppStatus,
   saveStatus, exportEntries, syncNow,
 }: WorkspaceMeldungenProps) {
+  const backToRapport = rapportReturn && mode === 'mittel' ? () => { setRapportReturn(false); openRapport() } : undefined
+  useScreenBack(backToRapport)
   // renders the Meldeleiste only when the row comes or goes, not on every save
   const storageFull = useSaveStatus(saveStatus, badgeIsStorage)
   // the way in of every Atemschutz row: the LIVE board. A replay shows the past's Trupps, and the
@@ -212,11 +215,11 @@ export function WorkspaceMeldungen({
           round trip went through the incident menu every time (feedback 2026-07-08). Material
           only: the Anwesenheit carries «‹ Rapport» in its page head (owner pick UX journeys M·8,
           25.11.2026 – the pill covered the list's last row; it stood there since 08.07.2026) */}
-      {rapportReturn && mode === 'mittel' && (
+      {backToRapport && (
         <button
           type="button"
           className="rp-return"
-          onClick={() => { setRapportReturn(false); openRapport() }}
+          onClick={backToRapport}
         >
           <Icon id="chevron-left" /> {appConfig.copy.abschluss.backToRapport}
         </button>
