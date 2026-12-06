@@ -19,12 +19,22 @@ interface Status {
   installedBytes?: number
   skippedDeletes?: boolean
 }
-interface Journal { installed: Installed[]; manifestIds?: string[]; stamp: string; pendingStamp?: string; status: Status }
+/** One plan of the last valid manifest: the revision and the place a copy must have to count. */
+interface Required { id: string; version: number; path: string }
+interface Journal { installed: Installed[]; required?: Required[]; stamp: string; pendingStamp?: string; status: Status }
 const initial: Status = { phase: 'pending', reason: 'manifest', held: 0, count: 0, total: 0, bytes: 0, last: 0 }
 let status = initial
 const listeners = new Set<() => void>()
 export const snapshot = () => status
 /** Every plan is in the folder – also offline, where only the plan list is out of reach. */
+/** The last manifest's plans whose journalled copy – that version, at that path, verified – is in
+ *  the folder. `held` (and so «Bereit») may under-count until a run verifies; it never over-counts. */
+function covered(journal: Journal, present: ReadonlySet<string>) {
+  const key = (id: string, version: number, path: string) => `${id}\n${version}\n${pathKey(path)}`
+  const copies = new Set(journal.installed.filter(row => !row.unverified && present.has(pathKey(row.path)))
+    .map(row => key(row.dataset_id, row.version, row.path)))
+  return new Set((journal.required ?? []).filter(r => copies.has(key(r.id, r.version, r.path))).map(r => r.id))
+}
 export const plansUsable = (s: Status) =>
   s.phase !== 'folder' && s.total > 0 && s.held === s.total
 export function subscribe(listener: () => void) {
@@ -85,6 +95,8 @@ export async function heldDatasets(): Promise<ReadonlySet<string> | null> {
 }
 
 let busy: Promise<void> | undefined
+/** the folder `status.held` was counted for – another folder starts from 0 until its own count */
+let coverageKey = ''
 let pauseRequested = false
 /** Stop after the current file has been installed and journalled. */
 export function pausePlans() {
@@ -132,39 +144,41 @@ async function run() {
     if (!read.ok) throw new Error('index')
     journal = read.value ?? { installed: [], stamp: '', status: initial }
     const folderName = id === 'documents' ? 'Einsatzpläne' : decodeURIComponent(id.split('/').pop() ?? '').split(/[:/]/).pop()
-    publish({ ...journal.status, held: journal.status.held ?? 0, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
+    const sameFolder = key === coverageKey
+    coverageKey = key
+    publish({ ...journal.status, held: sameFolder ? status.held : 0, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
     const inventory = await folder.inventory()
     const present = new Set(inventory.paths.map(pathKey))
     const siblings = backups(journal.installed, inventory.paths)
-    const restored = new Set<string>()
     for (const item of siblings) {
       if (!inventory.saf || !item.missing) continue
       try {
         await folder.restore({ path: item.path })
-        // the backup stays in `present`: the unchanged loop below verifies a restored PDF's digest
+        // the backup stays in `present`: the unchanged loop below verifies a restored PDF's digest;
+        // until then (also across offline runs – the journal keeps the flag) it does not count
         present.add(pathKey(item.path))
-        restored.add(pathKey(item.path))
+        for (const row of journal.installed) if (pathKey(row.path) === pathKey(item.path)) row.unverified = true
       } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
     }
     const presentRows = journal.installed.filter(row => present.has(pathKey(row.path)))
     const installedSizes = new Map(presentRows.map(row => [pathKey(row.path), row.size_bytes]))
     let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
-    // A completed legacy journal with exactly the expected IDs has no ambiguous retirees.
-    if (!journal.manifestIds && journal.status.phase === 'complete') {
-      const ids = [...new Set(journal.installed.map(row => row.dataset_id))]
-      if (ids.length === journal.status.total) journal.manifestIds = ids
+    // A completed older journal with exactly one row per plan IS its last manifest.
+    if (!journal.required && journal.status.phase === 'complete') {
+      const ids = new Set(journal.installed.map(row => row.dataset_id))
+      if (ids.size === journal.status.total && ids.size === journal.installed.length) {
+        journal.required = journal.installed.map(row => ({ id: row.dataset_id, version: row.version, path: row.path }))
+      }
     }
-    // a restored backup counts only once its digest is verified (the unchanged loop, online)
-    const presentIds = new Set(presentRows.filter(row => !restored.has(pathKey(row.path))).map(row => row.dataset_id))
-    const held = journal.manifestIds?.filter(id => presentIds.has(id)).length ?? 0
+    const held = covered(journal, present).size
     inventoried = true
     publish({ held, installedBytes, count: held, bytes: installedBytes })
     reason = 'manifest'
     const manifest = await apiGet<Manifest>('/api/reference/plans/manifest')
     if (!valid(manifest)) throw new Error('manifest')
     const { floor, deletes, unchanged, downloads } = diff(journal.installed, manifest.plans)
-    journal.manifestIds = manifest.plans.map(plan => plan.dataset_id)
-    const heldIds = new Set(journal.manifestIds.filter(id => presentIds.has(id)))
+    journal.required = manifest.plans.map(plan => ({ id: plan.dataset_id, version: plan.version, path: plan.path }))
+    const heldIds = covered(journal, present)
     publish({ held: heldIds.size, total: manifest.count, totalBytes: manifest.total_bytes, count: 0, bytes: 0, skippedDeletes: floor })
     await save()
     reason = 'file'
@@ -175,16 +189,14 @@ async function run() {
       if (paused()) return
       const alt = backupPath(plan.path)
       const hasBackup = inventory.saf && present.has(pathKey(alt)) && !indexedPaths.has(pathKey(alt))
-      const expected = hasBackup ? plan.sha256 ?? journal.installed.find(old => old.path === plan.path)?.digest : null
+      const old = journal.installed.find(row => row.path === plan.path)
+      const expected = hasBackup || old?.unverified ? plan.sha256 ?? old?.digest : null
       if (!await matches(plan, expected).catch(() => false)) {
         downloads.push(plan)
         present.delete(pathKey(plan.path))
-        const otherCopy = journal.installed.some(row => row.dataset_id === plan.dataset_id && present.has(pathKey(row.path)))
-        if (!otherCopy && heldIds.delete(plan.dataset_id)) {
-          publish({ held: heldIds.size })
-        }
+        if (heldIds.delete(plan.dataset_id)) publish({ held: heldIds.size })
       } else {
-        const old = journal.installed.find(row => row.path === plan.path)
+        if (old) delete old.unverified
         if (old && plan.updated_at) old.updated_at = plan.updated_at
         if (hasBackup) cleanup.add(alt)
         verified.set(plan.dataset_id, plan.path)
@@ -193,7 +205,7 @@ async function run() {
       }
     }
     if (downloads.length) await prepareTransfers()
-    const activeIds = new Set(journal.manifestIds)
+    const activeIds = new Set(journal.required.map(r => r.id))
     let failed = false
     for (const plan of downloads) {
       if (paused()) return
@@ -214,7 +226,10 @@ async function run() {
       } catch {
         // the installer may already have moved the old file away: count neither until a run verifies them
         failed = true
-        if (heldIds.delete(plan.dataset_id) || (previous && heldIds.delete(previous.dataset_id))) publish({ held: heldIds.size })
+        const before = heldIds.size
+        heldIds.delete(plan.dataset_id)
+        if (previous) heldIds.delete(previous.dataset_id)
+        if (heldIds.size !== before) publish({ held: heldIds.size })
         continue
       }
       const installed = journal.installed.filter(old => pathKey(old.path) !== pathKey(plan.path))

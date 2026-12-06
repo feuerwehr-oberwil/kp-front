@@ -2,6 +2,8 @@
 export interface Installed {
   updated_at?: string
   digest?: string
+  /** restored from a backup and not yet digest-checked: not counted as on the device (index · covered) */
+  unverified?: boolean
   dataset_id: string
   version: number
   path: string
