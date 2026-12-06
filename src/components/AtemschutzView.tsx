@@ -1785,10 +1785,10 @@ export function AtemschutzView({
             onClick={() => setSelfFocus({ id: mostOverdue.id, nonce: Date.now(), markAll: true })}
           >
             <Icon id="warn" />
-            {headerWords && <>
+            {headerWords ? <>
               <span className="fold-long">{az.overdueBadge(overdueCount)}</span>
               <span className="fold-short" aria-hidden="true">{overdueCount}</span>
-            </>}
+            </> : <span>{overdueCount}</span>}
           </button>
         )}
         {/* ⚠️ The way back that does not expire. Deleting a Trupp raises a «Rückgängig» toast for six

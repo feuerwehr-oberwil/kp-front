@@ -294,6 +294,7 @@ export function MapStage({
             if (!zielPicking()) { onMapClick(at); return }
             pickCanvasZiel(mapRef.current?.project(at))
           }}
+          pickingZiel={zielPick}
           drawings={drawings}
           drawingsVisible={isVisible(appConfig.defaults.drawingLayerId)}
           draft={draft}

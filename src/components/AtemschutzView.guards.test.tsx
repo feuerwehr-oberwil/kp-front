@@ -565,7 +565,7 @@ describe('the empty board, the SiTr chip, the held pinned row', () => {
     expect(firstBtn(az.newTrupp).textContent).toContain(az.newTruppShort)
   })
 
-  it('keeps accessible names on the icon-only header actions', () => {
+  it('keeps the overdue count and accessible names with header labels off', () => {
     const previous = loadPrefs()
     try {
       savePrefs({ ...previous, railLabels: 'off', railLabelsChosen: true })
@@ -577,7 +577,10 @@ describe('the empty board, the SiTr chip, the held pinned row', () => {
       for (const name of [az.restoreMenu, az.orderLabel, az.headMoreWord]) {
         expect(header.getByRole('button', { name }).textContent).toBe('')
       }
-      for (const tile of [s.newBtn, s.shareBtn, s.muteBtn, s.overdueBadge]) {
+      const alarm = document.querySelector(`button.${s.overdueBadge}`)!
+      expect(alarm.textContent).toBe('1')
+      expect(alarm.getAttribute('aria-label')).toBeTruthy()
+      for (const tile of [s.newBtn, s.shareBtn, s.muteBtn]) {
         const button = document.querySelector(`button.${tile}`)!
         expect(button.textContent).toBe('')
         expect(button.getAttribute('aria-label')).toBeTruthy()

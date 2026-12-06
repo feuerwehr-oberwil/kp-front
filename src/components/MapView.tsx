@@ -1382,7 +1382,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
     const click = routeMapClick({
       at: [e.lngLat.lng, e.lngLat.lat], point: e.point, features: e.features ?? [], georefOn, picking: !!picking,
       draft: draftKind ? draft : null,
-      placing: !!placing, lockedIds,
+      placing: !!placing, lockedIds, pickingZiel: props.pickingZiel,
     }, m ? (c) => m.project(c) : null)
     switch (click.kind) {
       case 'pick': onPick?.(click.at); return
