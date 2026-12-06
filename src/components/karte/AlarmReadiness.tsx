@@ -11,7 +11,7 @@
 // Beside them, the Karte head's sign «Bereit für Alarme» (owner pick UX journeys B3·6, 25.11.2026 –
 // `AlarmReadyPill`): green while the last alarm poll answered less than 60 s ago, red «Keine
 // Verbindung – Alarme kommen nicht an» when it fails (lib/alarmPollHealth); a phone shows the dot
-// alone. A tap shows the connection and the rows above («Mitteilungen») in a popover.
+// alone. Native also requires offline coverage and a ready device alarm for green. A tap shows the connection and the rows above («Mitteilungen») in a popover.
 
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { useNativePlanPill } from '../../lib/useNativePlanPill'
@@ -32,7 +32,7 @@ import {
   type ReadinessFix, type ReadinessRow, type ReadinessState,
 } from '../../lib/alarmReadiness'
 import { disablePush, enablePush, ensurePushSubscription, renewPushSubscription, sendTestPush } from '../../lib/push'
-import { useAlarmPollHealth } from '../../lib/alarmPollHealth'
+import { readinessTone, useAlarmPollHealth, type NativeReadiness } from '../../lib/alarmPollHealth'
 import { BAR_POP_OFFSET, Popover, Sheet } from '../../lib/overlays'
 import { Button, IconButton } from '../Button'
 import { InstallGuide } from '../InstallGuide'
@@ -227,20 +227,24 @@ export function AlarmReadyPill({ phone }: { phone: boolean }) {
   return <Pill phone={phone} />
 }
 
-export function ReadinessPill({ phone, offlineWord, children }: { phone: boolean; offlineWord?: string; children?: (close: () => void) => ReactNode }) {
+// Native renders this fallback while its offline chunk loads. Unknown coverage stays amber.
+export function ReadinessPill({ phone, device = isNativeApp() ? null : undefined, children }: { phone: boolean; device?: NativeReadiness | null; children?: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const A = appConfig.copy.karte.device.alarm
   const { state, okAt } = useAlarmPollHealth()
   if (state == null) return null
   const ready = state === 'ready'
-  const word = ready ? offlineWord ?? A.pillReady : A.pillDown
+  const tone = readinessTone(state, device)
+  const gaps = device && [!device.offline && A.offlineMissing, !device.alarm && A.alarmMissing].filter(Boolean).join(' · ')
+  const nativeWord = device === null ? appConfig.copy.karte.offlineScreen.pending : device && (gaps || appConfig.copy.karte.planCopy.ready)
+  const word = ready ? nativeWord ?? A.pillReady : A.pillDown
   const at = (t: number) => formatTime(new Date(t), true)
   // down: no answer since the last good one – or none at all since this page started
   const sub = okAt == null ? A.connectionNever
     : fillTemplate(ready ? A.connectionOk : A.connectionDown, { t: at(okAt) })
   const trigger = (
-    <button type="button" className={cx(s.readyPill, !ready && s.readyDown, phone && s.readyDot)}
-      onClick={children ? () => setOpen(true) : undefined} title={word} aria-label={word} data-alarm-ready={state}>
+    <button type="button" className={cx(s.readyPill, tone === 'down' && s.readyDown, tone === 'warn' && s.readyWarn, phone && s.readyDot)}
+      onClick={children ? () => setOpen(true) : undefined} title={word} aria-label={word} data-alarm-ready={tone}>
       <span className={s.readyLamp} aria-hidden />{!phone && word}
     </button>
   )

@@ -755,8 +755,7 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             </button>
           ) : null}
           {!phone && liveWeather.data?.wind_dir_deg != null && <WeatherBadge weather={liveWeather.data} cached={!online || !!liveWeather.error} camera={camera} />}
-          {/* «Bereit für Alarme» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
-              while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
+          {/* Device readiness after the weather. A phone shows the lamp alone. */}
           {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}
           {(!phone || !onLibrary) && runningChip}
           {phone && !onLibrary && (

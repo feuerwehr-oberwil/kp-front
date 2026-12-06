@@ -2,7 +2,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { appConfig } from '../../config/appConfig'
-import { alarmReady } from '../../lib/alarmReadiness'
 import { fillTemplate, fmtFileSize, formatTime } from '../../lib/format'
 import { Icon } from '../../lib/icons'
 import { choosePlanFolder, pausePlans, snapshot, subscribe, sync } from '../../lib/native/planSync'
@@ -59,8 +58,7 @@ function Guide({ folderName, pick, downloads, actions, ready, registers, registe
   const c = appConfig.copy.karte.offlineScreen
   const p = appConfig.copy.karte.planCopy
   const a = appConfig.copy.karte.device.alarm
-  const { rows, store, available } = useAlarmReadiness()
-  const alarmsReady = available === true && !store.optedOut && alarmReady(rows)
+  const { deviceReady: alarmsReady, available } = useAlarmReadiness()
   const [expanded, setExpanded] = useState(false)
   const [registersOpen, setRegistersOpen] = useState(false)
   const current = setupStep(!!folderName, ready, alarmsReady)

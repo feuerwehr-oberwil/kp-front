@@ -35,6 +35,14 @@ export function pollReadiness(h: AlarmPollHealth, now: number): 'ready' | 'down'
   return now - h.okAt < READY_MAX_AGE_MS ? 'ready' : 'down'
 }
 
+export interface NativeReadiness { offline: boolean; alarm: boolean }
+
+/** Web follows the connection alone. Native stays amber until its offline copy and alarm are ready. */
+export function readinessTone(connection: 'ready' | 'down', device?: NativeReadiness | null) {
+  if (connection === 'down') return 'down'
+  return device === undefined || (device?.offline && device.alarm) ? 'ready' : 'warn'
+}
+
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
 const read = () => health
 

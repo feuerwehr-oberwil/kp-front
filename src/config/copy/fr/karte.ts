@@ -175,6 +175,8 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         role: 'Compte',
         roleSub: '{r} · alarmes Atemschutz seulement, pas de «Neuer Einsatz»',
         pillReady: 'Prêt pour les alarmes',
+        offlineMissing: 'Données hors ligne non prêtes',
+        alarmMissing: 'Alarme non prête',
         pillDown: 'Pas de connexion – les alarmes n’arrivent pas',
         pillDetails: 'Disponibilité d’alarme de cet appareil',
         connection: 'Connexion',
