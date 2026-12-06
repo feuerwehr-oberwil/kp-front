@@ -33,8 +33,12 @@ export function useKarteKeys(o: { off: boolean; escape: () => boolean; on: Karte
       // the union, so the call goes through the one handler signature that takes any of them
       ;(on[cmd.type] as (c: KarteHotkey) => void)(cmd)
     }
+    // one press peels one step: stopped here, so a screen's own Back (the tool dock's ✕) does not
+    // take the same press – it re-armed the tool this just put away (phone, 06.12.2026)
     const nativeBack = (e: Event) => {
-      if (!ref.current.off && ref.current.escape()) e.preventDefault()
+      if (ref.current.off || !ref.current.escape()) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
     }
     window.addEventListener('kp-native-back', nativeBack)
     window.addEventListener('keydown', onKey)

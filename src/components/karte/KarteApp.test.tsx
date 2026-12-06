@@ -801,6 +801,16 @@ describe('KarteApp', () => {
     expect(screen.queryByTestId('pdf')).toBeNull()
   })
 
+  it('on a phone Android back puts an armed Messen away, once', async () => {
+    rec.phone = true
+    mount()
+    const nav = await screen.findByRole('navigation', { name: 'Karte & Objekte' })
+    fireEvent.click(within(nav).getByRole('button', { name: 'Messen' }))
+    expect(await screen.findByRole('button', { name: 'Abbrechen' })).toBeTruthy()
+    fireEvent(window, new Event('kp-native-back', { cancelable: true }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Abbrechen' })).toBeNull())
+  })
+
   // button round 17.11.2026 (CHROME.10): Ebenen OPENS a panel – open it is expanded (the open wash),
   // not pressed, and the Karte stays «here»; the two map squares say their word under the glyph
   it('on a phone: open Ebenen is expanded, not pressed, and the map squares are worded', async () => {
