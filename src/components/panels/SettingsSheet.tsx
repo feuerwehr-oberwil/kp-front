@@ -12,7 +12,7 @@ import { Slider } from '../Slider'
 import { Button } from '../Button'
 import { ShellLoader } from '../ShellLoader'
 import { compareText } from '../../lib/format'
-import { StationRasterRow } from '../karte/StationRasterRow'
+import { hasOfflineScreen, openOfflineScreen } from '../../lib/openOfflineScreen'
 import { AlarmReadinessRows } from '../karte/AlarmReadiness'
 import { useAlarmReadiness } from '../karte/useAlarmReadiness'
 import { readinessSummary } from '../../lib/alarmReadiness'
@@ -20,7 +20,6 @@ import { ListCard, ListRow } from '../ListRow'
 import { OfflineStateContext, type DevicePartState } from './deviceState'
 import { onDevicePrefsReset, resetDevicePrefs, useDevicePrefs } from '../../lib/useDevicePrefs'
 import { BUILD_TIME, GIT_SHA } from '../../lib/buildInfo'
-import { isNativeApp } from '../../lib/nativePlatform'
 import { DeviceNameField } from '../DeviceName'
 
 /** Percent for a symbol multiplier — «110 %» is a size anyone reads at a glance, «1.1» is not.
@@ -267,7 +266,10 @@ export function SettingsSheet({
           </div>
         </div>
 
-        <DeviceSection readiness={readiness} focus={focus} />
+        {hasOfflineScreen() ? <ListCard>
+          <ListRow title={appConfig.copy.karte.offlineScreen.title} onClick={() => { onClose(); openOfflineScreen() }} />
+          <ListRow title={appConfig.copy.incidentSwitcher.appVersion} sub={[GIT_SHA, BUILD_TIME].filter(Boolean).join(' · ')} />
+        </ListCard> : <DeviceSection readiness={readiness} focus={focus} />}
 
         {/* The «Einsatz» group (Funkkontakt-Intervall, Nachfrist, Funkkanal) left this sheet
             28.08.: station doctrine belongs in /admin, where whoever set it up changes it — not
@@ -350,8 +352,6 @@ function DeviceSection({ readiness, focus }: { readiness?: ReactNode; focus?: 'o
         {/* «Alarm auf diesem Gerät» (3am sweep §1, 23.10.2026): would a «Neuer Einsatz» wake this
             device? One line that opens (sweep 28.10.2026, 17A) */}
         <AlarmReadinessRows className="set-alarm" />
-        {isNativeApp() && <ListCard><StationRasterRow /></ListCard>}
-        {isNativeApp() && <ListRow title={appConfig.copy.incidentSwitcher.appVersion} sub={[GIT_SHA, BUILD_TIME].filter(Boolean).join(' · ')} />}
         {readiness && (
           <OfflineStateContext.Provider value={report}>
             <div ref={offlineRef} className="set-ready" data-device-part="offline">{readiness}</div>

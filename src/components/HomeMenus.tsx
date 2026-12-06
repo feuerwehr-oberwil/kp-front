@@ -2,6 +2,7 @@
 // session whose Einsatz could not be fetched still lands on it — lib/karte/home · appScreen) and
 // the «Einsätze ▾» sheet on «Karte & Objekte». Both read one `HomeActions`, built in App.
 
+import { openOfflineScreen } from '../lib/openOfflineScreen'
 import { appConfig } from '../config/appConfig'
 import { alarmProviderName, shortAddress } from '../lib/deploymentConfig'
 import { fillTemplate, initials, roleLabel } from '../lib/format'
@@ -196,6 +197,7 @@ export function HomeMenu({
         onHistory={() => { close(); onHistory() }}
         onCreate={() => { close(); onCreate() }}
         onObjectVisits={onObjectVisits ? () => { close(); onObjectVisits() } : undefined}
+        onOffline={() => { close(); openOfflineScreen() }}
         onDevice={onDevice}
         onHelp={() => { close(); onHelp() }}
         onInstall={onInstall ? () => { close(); onInstall() } : undefined}

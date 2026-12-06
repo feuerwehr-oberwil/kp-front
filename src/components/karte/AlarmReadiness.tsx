@@ -33,7 +33,7 @@ import {
 } from '../../lib/alarmReadiness'
 import { disablePush, enablePush, ensurePushSubscription, renewPushSubscription, sendTestPush } from '../../lib/push'
 import { useAlarmPollHealth } from '../../lib/alarmPollHealth'
-import { BAR_POP_OFFSET, Popover } from '../../lib/overlays'
+import { BAR_POP_OFFSET, Popover, Sheet } from '../../lib/overlays'
 import { Button, IconButton } from '../Button'
 import { InstallGuide } from '../InstallGuide'
 import { ListCard, ListRow } from '../ListRow'
@@ -222,7 +222,8 @@ export function AlarmReadyPill({ phone }: { phone: boolean }) {
   return <Pill phone={phone} />
 }
 
-export function ReadinessPill({ phone, offlineWord, children }: { phone: boolean; offlineWord?: string; children?: ReactNode }) {
+export function ReadinessPill({ phone, offlineWord, children }: { phone: boolean; offlineWord?: string; children?: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false)
   const A = appConfig.copy.karte.device.alarm
   const { state, okAt } = useAlarmPollHealth()
   if (state == null) return null
@@ -232,27 +233,24 @@ export function ReadinessPill({ phone, offlineWord, children }: { phone: boolean
   // down: no answer since the last good one – or none at all since this page started
   const sub = okAt == null ? A.connectionNever
     : fillTemplate(ready ? A.connectionOk : A.connectionDown, { t: at(okAt) })
-  return (
-    <Popover
-      popupClassName={s.readyPop}
-      ariaLabel={A.pillDetails}
-      side="bottom"
-      align="end"
-      sideOffset={BAR_POP_OFFSET}
-      trigger={
-        <button type="button" className={cx(s.readyPill, !ready && s.readyDown, phone && s.readyDot)}
-          title={word} aria-label={word} data-alarm-ready={state}>
-          <span className={s.readyLamp} aria-hidden />{!phone && word}
-        </button>
-      }
-    >
+  const trigger = (
+    <button type="button" className={cx(s.readyPill, !ready && s.readyDown, phone && s.readyDot)}
+      onClick={children ? () => setOpen(true) : undefined} title={word} aria-label={word} data-alarm-ready={state}>
+      <span className={s.readyLamp} aria-hidden />{!phone && word}
+    </button>
+  )
+  const alarms = <>
       <ListCard>
         <ListRow data-alarm-row="connection" data-state={ready ? 'ok' : 'red'}
           lead={<span className={cx(s.alarmDot, !ready && s.alarmRed)} aria-hidden />}
           title={A.connection} sub={<>{sub}<span className="sr-only"> · {A.state[ready ? 'ok' : 'red']}</span></>} />
       </ListCard>
       <AlarmReadinessRows />
-      {children}
-    </Popover>
-  )
+  </>
+  if (children) return <>{trigger}<Sheet open={open} onClose={() => setOpen(false)} title={appConfig.copy.karte.offlineScreen.title} fit>
+    {children(() => setOpen(false))}
+    {alarms}
+  </Sheet></>
+  return <Popover popupClassName={s.readyPop} ariaLabel={A.pillDetails} side="bottom" align="end"
+    sideOffset={BAR_POP_OFFSET} trigger={trigger}>{alarms}</Popover>
 }

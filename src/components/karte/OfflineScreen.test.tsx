@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { appConfig } from '../../config/appConfig'
+import { openOfflineScreen, setupShownKey } from '../../lib/openOfflineScreen'
+import { AppMenuRows } from '../panels/AppMenuRows'
+import { OfflineHost } from './OfflineHost'
+import OfflineScreen from './OfflineScreen'
+
+const data = vi.hoisted(() => ({ phase: 'running', pause: vi.fn(), sync: vi.fn(), pick: vi.fn() }))
+vi.mock('../../lib/native/planSync', () => {
+  const state = { get phase() { return data.phase }, folderName: 'Plans', count: 2, total: 5, bytes: 2048, last: 0, reason: 'file' }
+  return { subscribe: () => () => {}, snapshot: () => state, pausePlans: data.pause, sync: data.sync }
+})
+vi.mock('../../lib/native/planSync/files', () => ({ folder: { pick: data.pick } }))
+vi.mock('../../lib/api/stationReference', async original => ({
+  ...await original<typeof import('../../lib/api/stationReference')>(),
+  storedStationObjects: async () => ({ objects: [] }), storedBuildingCount: async () => 0,
+}))
+vi.mock('../../lib/karte/stationAddresses', async original => ({
+  ...await original<typeof import('../../lib/karte/stationAddresses')>(), storedAddresses: async () => null,
+}))
+vi.mock('../../lib/karte/stationBuildings', async original => ({
+  ...await original<typeof import('../../lib/karte/stationBuildings')>(), storedBuildings: async () => null,
+}))
+vi.mock('./AlarmReadiness', () => ({ AlarmReadinessRows: () => null }))
+
+const c = appConfig.copy.karte
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals() })
+it.each(['running', 'complete', 'folder', 'failed'] as const)('shows the current plan phase %s and probed sources', async phase => {
+  data.phase = phase
+  render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+  expect(await screen.findByText(c.offlineScreen.weather)).toBeTruthy()
+  expect(screen.getByText(c.offlineScreen[phase])).toBeTruthy()
+  if (phase === 'running') {
+    fireEvent.click(screen.getByRole('button', { name: c.offlineScreen.pause }))
+    expect(data.pause).toHaveBeenCalledOnce()
+  }
+  if (phase === 'folder') expect(screen.getByRole('button', { name: c.planCopy.pick })).toBeTruthy()
+  if (phase === 'failed') expect(screen.getByText(/Datei nicht bestätigt/)).toBeTruthy()
+})
+
+it('shows setup once, opens from the native menu and consumes Android Back', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  const first = render(<OfflineHost />)
+  expect(await screen.findByRole('heading', { name: c.offlineScreen.setup })).toBeTruthy()
+  expect(localStorage.getItem(setupShownKey)).toBe('1')
+  first.unmount()
+  render(<><OfflineHost /><AppMenuRows activeId={null} incidents={[]} isEditor user={{ display_name: 'Tester', color: null, role: 'editor' }}
+    onSwitch={vi.fn()} onHelp={vi.fn()} onOffline={openOfflineScreen} /></>)
+  expect(screen.queryByRole('main')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: c.offlineScreen.title }))
+  expect(await screen.findByRole('heading', { name: c.offlineScreen.title })).toBeTruthy()
+  const back = new Event('kp-native-back', { cancelable: true })
+  act(() => { window.dispatchEvent(back) })
+  expect(back.defaultPrevented).toBe(true)
+  expect(screen.queryByRole('main')).toBeNull()
+})

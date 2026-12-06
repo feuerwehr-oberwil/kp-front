@@ -1,35 +1,30 @@
-// Loaded only by the native Karte header. Plan readiness augments a healthy alarm indicator.
+// Native Karte readiness sheet. Alarm connectivity and offline file coverage have separate states.
 import { useSyncExternalStore } from 'react'
 import { appConfig } from '../../config/appConfig'
-import { fillTemplate, formatTime } from '../../lib/format'
-import { snapshot, subscribe, sync } from '../../lib/native/planSync'
-import { StationRasterRow } from './StationRasterRow'
+import { fillTemplate } from '../../lib/format'
+import { snapshot, subscribe } from '../../lib/native/planSync'
 import { areaSnapshot, subscribeArea } from '../../lib/stationRasterStatus'
-import { folder } from '../../lib/native/planSync/files'
-import { toast } from '../../lib/ui'
+import { openOfflineScreen } from '../../lib/openOfflineScreen'
 import { Button } from '../Button'
 import { ListCard, ListRow } from '../ListRow'
+import { StationRasterRow } from './StationRasterRow'
 import { ReadinessPill } from './AlarmReadiness'
-import s from './Karte.module.css'
+import { refreshDevice } from '../../lib/native/offlineReadiness'
 
 export default function NativePlanPill({ phone }: { phone: boolean }) {
   const state = useSyncExternalStore(subscribe, snapshot)
   const area = useSyncExternalStore(subscribeArea, areaSnapshot)
-  const c = appConfig.copy.karte.planCopy
-  const needsFolder = state.phase === 'folder'
-  const complete = state.phase === 'complete'
-  const sub = complete ? fillTemplate(c.complete, { n: String(state.count), t: formatTime(new Date(state.last)) })
-    : needsFolder ? c.setup : state.phase === 'failed' ? fillTemplate(c.failed, { r: c[state.reason] })
-    : fillTemplate(c.running, { n: String(state.count), m: String(state.total) })
-  const folderError = () => toast(c.folderError, { tone: 'fail' })
-  return <ReadinessPill phone={phone} offlineWord={complete && area.total > 0 && area.count === area.total ? c.ready : undefined}>
-    <strong className={s.alarmEyebrow}>{c.heading}</strong>
-    <ListCard><ListRow title={c.plans} sub={sub} lead={<span aria-hidden className={complete ? s.alarmDot : `${s.alarmDot} ${s.alarmWarn}`} />} /><StationRasterRow /></ListCard>
-    {state.skippedDeletes && <p>{c.short}</p>}
-    <div className={s.alarmSumEnd}>
-      {needsFolder ? <Button onClick={() => void folder.pick().then(sync).catch(folderError)}>{c.pick}</Button> :
-        <><Button disabled={state.phase === 'running'} onClick={() => void sync()}>{c.sync}</Button>
-          <Button onClick={() => void folder.show().catch(folderError)}>{c.show}</Button></>}
-    </div>
-  </ReadinessPill>
+  const p = appConfig.copy.karte.planCopy
+  const c = appConfig.copy.karte.offlineScreen
+  const ready = state.phase === 'complete' && area.total > 0 && area.total === area.count && (!area.phase || area.phase === 'complete')
+  return <ReadinessPill phone={phone} offlineWord={ready ? p.ready : undefined}>{close => <>
+    <ListCard>
+      <ListRow title={p.plans} sub={state.total > 0 ? fillTemplate(c.counts, { n: state.count, m: state.total }) : state.folderName}
+        lead={state.total > 0 && <span className="num">{Math.round(100 * state.count / state.total)} %</span>}
+        end={ready ? p.ready : c[state.phase]} />
+      <StationRasterRow />
+      <ListRow title={c.details} onClick={() => { close(); openOfflineScreen() }} />
+    </ListCard>
+    <Button onClick={() => void refreshDevice()}>{p.sync}</Button>
+  </>}</ReadinessPill>
 }

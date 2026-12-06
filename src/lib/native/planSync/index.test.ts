@@ -8,7 +8,7 @@ const io = vi.hoisted(() => ({
 vi.mock('../../api', () => ({ apiGet: io.api }))
 vi.mock('../../idb', () => ({ idbRead: io.read, idbSet: io.save }))
 vi.mock('./files', () => ({ download: io.download, prepareTransfers: vi.fn(), folder: io.folder, writeStamp: io.stamp }))
-import { heldDatasets, snapshot, sync } from './index'
+import { heldDatasets, pausePlans, snapshot, sync } from './index'
 
 beforeEach(() => { vi.clearAllMocks() })
 
@@ -174,4 +174,18 @@ it('counts a plan as held only while its file is still in the folder', async () 
   expect([...(await heldDatasets())!]).toEqual(['a'])
   io.folder.root.mockResolvedValue({ id: null })
   expect(await heldDatasets()).toBeNull()
+})
+
+it('pauses at a committed file boundary and resumes the remaining files', async () => {
+  const batch = plans.slice(0, 3)
+  const installed = setupInventory([], batch)
+  io.download.mockImplementationOnce(async () => { pausePlans() })
+  await sync()
+  expect(snapshot()).toMatchObject({ phase: 'paused', count: 1, installedBytes: 3 })
+  expect(installed()).toHaveLength(1)
+  expect(io.stamp).not.toHaveBeenCalled()
+  io.folder.inventory.mockResolvedValue({ paths: [batch[0].path] })
+  await sync()
+  expect(snapshot()).toMatchObject({ phase: 'complete', count: 3, installedBytes: 9 })
+  expect(io.download).toHaveBeenCalledTimes(3)
 })

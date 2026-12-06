@@ -51,14 +51,19 @@ path is adopted if its size and any supplied SHA-256 match. Otherwise the app ke
 visible copy before installing the plan.
 
 Only indexed paths qualify for retirement. If the number of obsolete paths exceeds the greater
-of three and 10% of indexed datasets, all old paths stay in place and the popover says so.
+of three and 10% of indexed datasets, all old paths stay in place and the device screen reports the retained files.
 Downloads continue. A move releases the old path after the new file is verified.
 A plan whose destination still belongs to another plan waits for a later run. A complete run writes
 `_STAND YYYY-MM-DD HHMM.txt` with the plan count, bytes and server. The PDFs open in the system
 file manager with the app closed and the tablet offline.
 
-Tap the alarm pill for progress or a failure reason. **Bereit · offline ✓** requires a healthy
-alarm connection and a complete plan copy. A failed run retains the usual alarm wording.
+Open **Offline & Abgleich** from the home or Einsatz menu, the device settings, or **Details**
+in the Karte readiness sheet. The screen shows verified PDF progress, station tile coverage,
+local register counts and the available WebView storage quota. The storage bar counts plan files,
+tile payloads and serialized registers. **Pausieren** stops the current PDF run at a file boundary.
+The first native launch shows the folder, download, alarm and offline-check steps. **Gerät bereit
+machen** opens them again. **Bereit · offline ✓** requires a healthy alarm connection, a complete
+plan copy and full station raster coverage.
 
 ## Known limits
 
