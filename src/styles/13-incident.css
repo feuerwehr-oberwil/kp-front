@@ -978,6 +978,7 @@ button.list-row:active:not(:disabled) { background-image: linear-gradient(var(--
 button.list-row:disabled { opacity: var(--disabled); cursor: default; }
 .list-row-lead { flex: none; min-width: 20px; display: grid; place-items: center; color: var(--ink-dim); }
 .list-row-lead > .i { width: 18px; height: 18px; }
+.list-row-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
 .list-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 /* no `hyphens` here: ListRow's title hyphenates only where that saves a line – lib/smartHyphens
    measures both layouts and sets `hyphens: auto` inline (owner 20.10.2026, «Trink-wasser») */
