@@ -612,3 +612,13 @@ describe('a host without toasts (the Atemschutz-Link)', () => {
     expect(screen.getByText('wieder da')).toBeTruthy()
   })
 })
+
+it('suppresses the bare unreachable toast offline and shows concurrent online failures once', () => {
+  vi.useFakeTimers()
+  render(<Overlays />)
+  const text = appConfig.copy.errors.serverUnreachable
+  act(() => { window.dispatchEvent(new Event('offline')); toast(text, { tone: 'fail' }) })
+  expect(screen.queryByText(text)).toBeNull()
+  act(() => { window.dispatchEvent(new Event('online')); toast(text, { tone: 'fail' }); toast(text, { tone: 'fail' }) })
+  expect(screen.getAllByText(text)).toHaveLength(1)
+})

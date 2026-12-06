@@ -219,6 +219,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       footNative: 'L’app garde tous les plans dans le dossier des plans et la carte du secteur d’intervention sur cet appareil, et les met à jour avec le réseau.',
       lampWord: { device: 'sur cet appareil', part: 'en partie sur cet appareil', online: 'avec réseau seulement' },
       buildingCount: '{n} bâtiments · hors ligne',
+      addressCountShort: '{n} adresses',
     },
     alarmChipOpen: 'Alarme ARI dans {t} : {names} – vers l\'équipe',
     planCopy: {

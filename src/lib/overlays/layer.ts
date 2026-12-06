@@ -76,7 +76,7 @@ function onPop(e: PopStateEvent): void {
   // a walk is someone leaving (or our own clean-up), not the user's back
   if (isWalkPop(e) || !entryPushed || onEntry()) return
   entryPushed = false
-  backStack[backStack.length - 1]?.close()
+  closeTopBackLayer()
   scheduleSync()
 }
 // after objectVisits/route's own listener (imported above), which turns a FORWARD step around first
@@ -88,6 +88,14 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', onPop)
  */
 export function layerOpen(): boolean {
   return backStack.length > 0
+}
+
+/** Close the top registered layer directly when Capacitor owns the back gesture. */
+export function closeTopBackLayer(): boolean {
+  const top = backStack[backStack.length - 1]
+  if (!top) return false
+  top.close()
+  return true
 }
 
 /** Test seam – the stack is module state. */

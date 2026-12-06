@@ -40,3 +40,13 @@ describe('OfflineReadiness · Abbrechen', () => {
     expect(screen.getByRole('button', { name: new RegExp(appConfig.copy.offline.loadAll) })).toBeTruthy()
   })
 })
+
+vi.mock('../../lib/karte/stationAddresses', () => ({
+  storedAddresses: async () => ({ rows: Array(29_374), generatedAt: '2026-12-06' }),
+}))
+
+it('pairs the address label with a short count', async () => {
+  render(<OfflineReadiness {...base} loading={false} progress={null} />)
+  const count = await screen.findByText('29 374 Adressen')
+  expect(count.parentElement?.querySelector('.or-label')?.textContent).toBe('Adresssuche')
+})

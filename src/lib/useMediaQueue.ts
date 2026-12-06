@@ -87,6 +87,8 @@ interface Opts {
 export interface MediaQueueApi {
   /** in-queue status for a timeline row, or undefined if the row's media is fully uploaded */
   statusOf: (rowId: string) => MediaStatus | undefined
+  /** Prepared image bytes for a camera Tafel page on this device. */
+  photoBlob: (rowId: string) => Blob | undefined
   /** number of captures not yet on the server (pending + failed) — receipts are not counted */
   pendingCount: number
   /** uploads whose link is not acknowledged yet (receipts) */
@@ -280,6 +282,10 @@ export function useMediaQueue({ incidentId, owner = null, readOnly, onUploaded, 
     if (forRow.some((i) => i.status === 'failed')) return 'failed'
     return forRow.length ? 'pending' : undefined
   }, [items])
+  const photoBlob = useCallback((rowId: string) => {
+    const item = items.find(i => i.incidentId === incidentId && i.rowId === rowId && i.kind === 'photo' && !i.target)
+    return item && !isReceipt(item) && item.blob instanceof Blob ? item.blob : undefined
+  }, [items, incidentId])
   const receiptCount = items.filter(isReceipt).length
   const pendingCount = items.length - receiptCount
 
@@ -289,6 +295,6 @@ export function useMediaQueue({ incidentId, owner = null, readOnly, onUploaded, 
   // the queue, and a watcher repeating its stale copy would only contradict it.
   const syncStatus: SyncStatus = readOnly ? 'synced' : mediaSyncStatus(items, durable)
   const getStatus = useCallback((): SyncStatus => (readOnly ? 'synced' : status.current), [readOnly])
-  return useMemo(() => ({ statusOf, pendingCount, receiptCount, replayReceipts, enqueue, enqueueFiles, flush, syncStatus, getStatus }),
-    [statusOf, pendingCount, receiptCount, replayReceipts, enqueue, enqueueFiles, flush, syncStatus, getStatus])
+  return useMemo(() => ({ photoBlob, statusOf, pendingCount, receiptCount, replayReceipts, enqueue, enqueueFiles, flush, syncStatus, getStatus }),
+    [photoBlob, statusOf, pendingCount, receiptCount, replayReceipts, enqueue, enqueueFiles, flush, syncStatus, getStatus])
 }

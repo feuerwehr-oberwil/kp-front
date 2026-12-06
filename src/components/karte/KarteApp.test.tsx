@@ -785,7 +785,7 @@ describe('KarteApp', () => {
 
   // owner-4 (17.10.2026): on a phone the plans are rows in the object's sheet — the bar has no
   // «Pläne» tab — and an open plan goes back to the map with its «Zurück» chip
-  it('on a phone: no Pläne tab, the plan opens from the sheet and goes back to it', async () => {
+  it.each(['button', 'android'])('on a phone the plan opens from the sheet and returns with %s back', async via => {
     rec.phone = true
     mount()
     const nav = await screen.findByRole('navigation', { name: 'Karte & Objekte' })
@@ -795,7 +795,8 @@ describe('KarteApp', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Modul 1 · Übersicht' }))
     expect(await screen.findByTestId('pdf')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Schloss Musterdorf' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /Zurück/ }))
+    if (via === 'button') fireEvent.click(screen.getByRole('button', { name: /Zurück/ }))
+    else fireEvent(window, new Event('kp-native-back', { cancelable: true }))
     expect(await screen.findByRole('heading', { name: 'Schloss Musterdorf' })).toBeTruthy()
     expect(screen.queryByTestId('pdf')).toBeNull()
   })

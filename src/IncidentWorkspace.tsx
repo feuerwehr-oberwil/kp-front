@@ -2441,7 +2441,7 @@ function IncidentWorkspaceView({
   // …and the Tafel's PHOTO pages (lib/tafelPhoto): what a page shows – its rendition, or why not,
   // read off the Verlauf and the media queue – and where its picture comes from. Their renditions
   // are kept ready offline on the devices whose worker keeps media at all (lib/useTafelPhotoCache).
-  const photoBackground = (photo: TafelPhotoRef) => photoPageSrc(photo, timeline, media.statusOf)
+  const photoBackground = (photo: TafelPhotoRef) => photoPageSrc(photo, timeline, media.statusOf, media.photoBlob)
   const tafelPhotos = linkScoped ? undefined : {
     background: photoBackground,
     take: takeTafelPhoto,

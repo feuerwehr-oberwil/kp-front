@@ -23,7 +23,7 @@ beforeAll(() => {
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia
 })
-afterEach(() => { cleanup(); resetTafelPageMemory() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); resetTafelPageMemory() })
 
 const tafelDoc: PlanDocument = { id: TAFEL_ID, code: 'Tafel', title: 'Leeres Blatt', subtitle: '', imageUrl: '', orientation: 'landscape' }
 const sym: SymbolsApi = { ready: false, error: false, reload: () => {}, order: [], symbols: [], byName: {} }
@@ -42,7 +42,7 @@ const addMenu = async () => { await act(async () => { fireEvent.click(screen.get
 
 /** the Plan as the workspace mounts it: one board store, the Tafel's photo sheets in the catalog
  *  (IncidentWorkspace · usePhotoPlanDocs), the port PlansSurface builds */
-function Plan({ take = async () => 'j-cam', start = TAFEL_ID, initial = {}, src = `/api/media/${MEDIA}/page` }: { take?: (f: File) => Promise<string | null>; start?: string; initial?: BoardDoc; src?: string }) {
+function Plan({ take = async () => 'j-cam', start = TAFEL_ID, initial = {}, blob, src = `/api/media/${MEDIA}/page` }: { take?: (f: File) => Promise<string | null>; start?: string; initial?: BoardDoc; blob?: Blob; src?: string }) {
   const [board, setBoard] = useState<BoardDoc>(initial)
   const [scales, setScales] = useState<Record<string, PlanScale>>({})
   const [open, setOpen] = useState(start)
@@ -64,7 +64,7 @@ function Plan({ take = async () => 'j-cam', start = TAFEL_ID, initial = {}, src 
         tafelPhotos={{
           sheet: board[TAFEL_ID] ?? [], sheetNow: () => board[TAFEL_ID] ?? [],
           write: (fn) => setBoard((b) => ({ ...b, [TAFEL_ID]: fn(b[TAFEL_ID] ?? []) })),
-          open: setOpen, background: (p) => (p.row === 'j-lib' ? { src } : { state: 'pending' }),
+          open: setOpen, background: (p) => (p.row === 'j-lib' ? (blob ? { blob } : { src }) : { state: 'pending' }),
           take, uploaded: () => [],
         }}
       />
@@ -145,8 +145,9 @@ describe('a Tafel photo page, open', () => {
     expect(container.querySelector('[aria-pressed="true"].useg-btn')?.textContent).toBe('Foto')
   })
 
-  it('takes ink on its own sheet, never on the Skizze', () => {
-    const { container } = open()
+  it.each(['server', 'queue'])('takes ink on the %s picture on its own sheet', source => {
+    if (source === 'queue') vi.stubGlobal('URL', { createObjectURL: () => 'blob:queue', revokeObjectURL: vi.fn() })
+    const { container } = open(source === 'queue' ? { blob: new Blob(['photo']) } : {})
     showPicture(container)
     fireEvent.click(screen.getByRole('button', { name: 'Notiz' }))
     tapAt(ink(container), 200, 200)

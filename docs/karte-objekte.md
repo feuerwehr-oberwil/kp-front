@@ -432,7 +432,7 @@ The rules that are easy to break:
   from a preview standing in for the full bake or a deep-zoom refine pass not yet landed. The chip
   stands top centre under the bar, never takes a tap, and shows only after 300 ms of «not sharp»
   (a quick load never flashes): «Schärfere Ansicht wird geladen …» with the Shell trail, «Schärfere
-  Ansicht nur mit Netz» when a tile could not be had offline, «Schärfere Ansicht konnte nicht
+  Ansicht nur mit Netz» while detail is pending or unavailable offline, «Schärfere Ansicht konnte nicht
   geladen werden» online. Once the view is sharp and the device online, the reader fetches the
   tiles a 2× zoom of the SAME area would ask for (at most 48, low priority, each once — never a
   whole plan), so a quick zoom is sharp sooner; the service worker keeps them (its tile store). The

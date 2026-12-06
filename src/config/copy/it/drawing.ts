@@ -80,6 +80,7 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
     lowInlet: 'Pompa {n}: pressione in entrata sotto {min} bar',
     noInlet: 'Pompa {n}: nessuna pressione',
     stuck: 'Calcolo interrotto – una pompa dà troppo poca pressione',
+    offline: 'Trasporto d’acqua solo con rete',
   },
   shapes: {
     sectionTitle: 'Forme',

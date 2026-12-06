@@ -9,7 +9,6 @@ import { isStorageDegraded, onStorageDegraded } from '../../lib/idb'
 import { getInstallPlatform, isStandalone } from '../../lib/installPrompt'
 import { installOffered } from '../../lib/installPolicy'
 import { estimateStorage } from '../../lib/storageBudget'
-import { fmtDay } from '../../lib/buildingCard'
 import { storedAddresses } from '../../lib/karte/stationAddresses'
 import { storedStationObjects } from '../../lib/api/stationReference'
 import { hasTile } from '../../lib/tileStore'
@@ -126,10 +125,8 @@ export function OfflineReadiness({
     let active = true
     void storedAddresses().then(register => {
       const copy = appConfig.copy.karte.device
-      if (active) setAddressNote(register?.rows.length ? [
-        fillTemplate(copy.addressCount, { n: register.rows.length }),
-        fillTemplate(copy.catalogueStand, { d: fmtDay(register.generatedAt) }),
-      ].join(' · ') : null)
+      if (active) setAddressNote(register?.rows.length
+        ? fillTemplate(copy.addressCountShort, { n: register.rows.length.toLocaleString('fr-CH') }) : null)
     })
     void storedStationObjects().then(catalogue => { if (active) setObjectsHeld(!!catalogue?.objects.length) })
     return () => { active = false }

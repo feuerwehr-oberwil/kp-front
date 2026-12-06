@@ -166,3 +166,24 @@ describe('a Tafel photo page’s picture', () => {
     } finally { vi.useRealTimers() }
   })
 })
+
+it('keeps the queued photo under the ink until the server image loads', () => {
+  const revoke = vi.fn()
+  vi.stubGlobal('URL', { createObjectURL: () => 'blob:prepared', revokeObjectURL: revoke })
+  try {
+    const onAspect = vi.fn()
+    const view = render(<PhotoViewport bg={{ blob: new Blob(['prepared']) }} onAspect={onAspect} />)
+    const local = view.container.querySelector('img')!
+    Object.defineProperties(local, { naturalWidth: { value: 100 }, naturalHeight: { value: 50 } })
+    fireEvent.load(local)
+    expect(onAspect).toHaveBeenCalledWith(0.5)
+    view.rerender(<PhotoViewport bg={{ src: SRC }} onAspect={onAspect} />)
+    const server = view.container.querySelector<HTMLImageElement>(`img[src="${SRC}"]`)!
+    expect(server.style.visibility).toBe('hidden')
+    expect(view.container.contains(local)).toBe(true)
+    fireEvent.load(server)
+    expect(view.container.contains(local)).toBe(false)
+    expect(server.style.visibility).toBe('')
+    expect(revoke).toHaveBeenCalledWith('blob:prepared')
+  } finally { vi.unstubAllGlobals() }
+})

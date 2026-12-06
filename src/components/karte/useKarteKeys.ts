@@ -13,7 +13,7 @@ export type KarteKeyHandlers = { [K in KarteHotkey['type']]: (cmd: Extract<Karte
 /** `off`: something modal stands over the surface (a sheet of App's, «Auf diesem Gerät», the menu)
  *  – it owns the keyboard and the viewer stays inert, Escape included. `escape` peels one layer of
  *  the viewer's own state; it never runs for a key that left a field or closed a dialog. */
-export function useKarteKeys(o: { off: boolean; escape: () => void; on: KarteKeyHandlers }) {
+export function useKarteKeys(o: { off: boolean; escape: () => boolean; on: KarteKeyHandlers }) {
   const ref = useRef(o)
   useEffect(() => { ref.current = o })
   useEffect(() => {
@@ -33,7 +33,14 @@ export function useKarteKeys(o: { off: boolean; escape: () => void; on: KarteKey
       // the union, so the call goes through the one handler signature that takes any of them
       ;(on[cmd.type] as (c: KarteHotkey) => void)(cmd)
     }
+    const nativeBack = (e: Event) => {
+      if (!ref.current.off && ref.current.escape()) e.preventDefault()
+    }
+    window.addEventListener('kp-native-back', nativeBack)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('kp-native-back', nativeBack)
+    }
   }, [])
 }

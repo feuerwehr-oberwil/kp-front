@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './icons'
 import { ShellLoader } from '../components/ShellLoader'
+import { isOnline, subscribeOnline } from './connectivity'
 import { appConfig } from '../config/appConfig'
 import { ConfirmCard, type ConfirmSpec } from './overlays/ConfirmCard'
 import { Overlay } from './overlays'
@@ -130,6 +131,11 @@ export const MAX_TOASTS = 3
  *  carries a `kind`. */
 export function toast(text: string, opts?: { icon?: string; tone?: Tone; duration?: number; action?: ToastAction; sticky?: boolean; steps?: ToastStep[]; onDismiss?: () => void; kind?: string }): number {
   if (toastsMuted) return seq++
+  if (text === appConfig.copy.errors.serverUnreachable && !opts?.action && !opts?.sticky) {
+    if (!isOnline()) return seq++
+    const existing = toasts.find(t => !t.leaving && t.text === text && !t.action)
+    if (existing) return existing.id
+  }
   // `kind`: a toast of the same kind still on screen is REPLACED, not stacked under the new one
   // (3am test r4, 26.09.2026: three «+ OG» taps stacked three identical pills over the stack's
   // own «+ UG»). The replaced toast's act stays on ↶.
@@ -531,6 +537,11 @@ export function Overlays({ toasts: showToasts = true }: { toasts?: boolean } = {
     muteToasts(!showToasts)
     return () => muteToasts(false)
   }, [showToasts])
+  useEffect(() => subscribeOnline(() => {
+    if (!isOnline()) for (const t of toasts) {
+      if (t.text === appConfig.copy.errors.serverUnreachable && !t.action && t.life) dismissToast(t.id)
+    }
+  }), [])
   // the phone's lane stands ON an open bottom sheet instead of flipping to the top (lib/toastLane)
   // …and it starts under the Meldeleiste and ends left of an armed tool's column: it reads both
   const [toasterRef, attachToaster] = useReaderRef<HTMLDivElement>(readsStripAndDock)
