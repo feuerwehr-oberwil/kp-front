@@ -27,12 +27,12 @@ export async function storedBuildings() {
   return valid(held) ? held : null
 }
 
-let pending: Promise<unknown> | undefined
+let pending: ReturnType<typeof readThrough<Register>> | undefined
 
 export async function loadBuildings() {
   if (getDeploymentConfig().map?.buildingRegister === false || onLinkPage()) return
   pending ??= readThrough(key, () => apiGet<Register>('/api/reference/gwr', { revalidate: true }), { validate: valid }).finally(() => { pending = undefined })
-  await pending
+  return pending
 }
 
 const streetKey = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '')

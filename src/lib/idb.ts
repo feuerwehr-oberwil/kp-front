@@ -502,22 +502,22 @@ export async function readThrough<T>(
   key: string,
   fetcher: () => Promise<T>,
   { validate, fallback, shouldFallback = isUnverifiable }: ReadThroughOptions<T> = {},
-): Promise<{ value: T; source: ReadThroughSource }> {
-  const stale = async (rethrow: () => never): Promise<{ value: T; source: ReadThroughSource }> => {
+): Promise<{ value: T; source: ReadThroughSource; error?: unknown }> {
+  const stale = async (error: unknown): Promise<{ value: T; source: ReadThroughSource; error?: unknown }> => {
     const cached = await idbGet<unknown>(key)
-    if (cached != null && (validate ? validate(cached) : true)) return { value: cached as T, source: 'cache' }
-    if (fallback) return { value: fallback(), source: 'fallback' }
-    rethrow()
+    if (cached != null && (validate ? validate(cached) : true)) return { value: cached as T, source: 'cache', error }
+    if (fallback) return { value: fallback(), source: 'fallback', error }
+    throw error
   }
   let fetched: T
   try {
     fetched = await fetcher()
   } catch (e) {
     if (!shouldFallback(e)) throw e
-    return stale(() => { throw e })
+    return stale(e)
   }
   if (validate && !validate(fetched)) {
-    return stale(() => { throw new Error(`readThrough(${key}): fetched value failed validation`) })
+    return stale(new Error(`readThrough(${key}): fetched value failed validation`))
   }
   // fire-and-forget: the caller is waiting on the VALUE, and `idbSet` can sit behind a wedged
   // database open for seconds. A cache that could not be written costs nothing right now.

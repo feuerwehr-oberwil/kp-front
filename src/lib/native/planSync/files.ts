@@ -27,7 +27,7 @@ export async function prepareTransfers() {
   if (Capacitor.getPlatform() === 'ios') await folder.prepare()
 }
 
-export async function download(plan: Plan, preserveExisting = false) {
+export async function download(plan: Plan, preserveExisting = false, received?: (bytes: number) => void) {
   const slot = cacheSlot()
   try {
     const url = new URL(plan.url, location.origin)
@@ -35,8 +35,10 @@ export async function download(plan: Plan, preserveExisting = false) {
       slot: slot.path, resource: url.pathname + url.search,
       linkMode: linkSessionHeaders()['X-Incident-Link'],
     })
+    const { size } = await Filesystem.stat(slot)
+    received?.(size)
     if (result.version !== String(plan.version)) throw new Error('version')
-    if ((await Filesystem.stat(slot)).size !== plan.size_bytes) throw new Error('size')
+    if (size !== plan.size_bytes) throw new Error('size')
     if (plan.sha256 && result.digest !== plan.sha256.toLowerCase()) throw new Error('digest')
     await folder.install({ path: plan.path, slot: slot.path, preserveExisting })
     return result.digest

@@ -45,3 +45,20 @@
 .stepContent { min-width: 0; overflow-wrap: anywhere; }
 .stepContent h2 { font-size: var(--fs-3); margin: var(--sp-1) 0 var(--sp-2); }
 .stepContent > small + div { margin-top: var(--sp-2); }
+
+.checkLine { display: block; }
+.explain { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4) var(--sp-4); }
+.dot, .registerLead { position: relative; }
+.registerLead { display: grid; place-items: center; }
+.screen [aria-expanded="true"] > :global(.list-row-chev) { transform: rotate(90deg); }
+.pop { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); opacity: 0; color: var(--green-strong); background: var(--surface); }
+@media (prefers-reduced-motion: no-preference) {
+  .spin use { transform-origin: center; animation: syncTurn 1.4s linear infinite; }
+  .pop { animation: checkPop 300ms ease-out; }
+  .result { animation: showResult 240ms ease-out; }
+  .screen progress::-webkit-progress-value { transition: width 200ms ease-out; }
+  .screen progress::-moz-progress-bar { transition: width 200ms ease-out; }
+}
+@keyframes syncTurn { to { transform: rotate(1turn); } }
+@keyframes checkPop { 0% { scale: .85; } 35%, 70% { opacity: 1; scale: 1; } }
+@keyframes showResult { from { opacity: .35; } to { opacity: 1; } }

@@ -21,14 +21,18 @@ export async function storedAddresses() {
   return valid(held) ? held : null
 }
 
-let pending: Promise<Register> | undefined
+let pending: ReturnType<typeof readThrough<Register>> | undefined
 
-export function loadAddresses() {
+export function loadAddressRegister() {
   pending ??= readThrough(cacheKey, () => apiGet<Register>('/api/reference/addresses', { revalidate: true }), {
     validate: valid,
     shouldFallback: e => isUnverifiable(e) || (e instanceof ApiError && e.status >= 500),
-  }).then(result => result.value).finally(() => { pending = undefined })
+  }).finally(() => { pending = undefined })
   return pending
+}
+
+export async function loadAddresses() {
+  return (await loadAddressRegister()).value
 }
 
 const normalize = (s: string) => fold(s.normalize('NFC')).replace(/([aou])e/g, '$1').replace(/strasse\b/g, 'str')
