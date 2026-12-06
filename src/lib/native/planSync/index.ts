@@ -7,7 +7,7 @@ import { download, folder, readInstalled, prepareTransfers, writeStamp } from '.
 import type { SyncCheck } from '../../stationRasterStatus'
 
 type Phase = 'offline' | 'pending' | 'paused' | 'folder' | 'running' | 'complete' | 'failed'
-type Reason = 'manifest' | 'short' | 'file' | 'storage'
+type Reason = 'manifest' | 'unreachable' | 'short' | 'file' | 'storage'
 interface Status extends SyncCheck {
   phase: Phase
   reason: Reason
@@ -104,10 +104,6 @@ let pauseRequested = false
 export function pausePlans() {
   if (status.phase === 'running') pauseRequested = true
 }
-function paused() {
-  if (pauseRequested) publish({ phase: 'paused' })
-  return pauseRequested
-}
 /** Hold the same lock as the scheduler while Android's folder picker is open. */
 export function choosePlanFolder() {
   if (busy) return busy
@@ -128,6 +124,7 @@ async function run() {
   let journal: Journal | undefined
   let key = ''
   let inventoried = false
+  let fetchingManifest = false
   let checkedManifest = false
   let changed = 0
   let loadedBytes = 0
@@ -136,6 +133,11 @@ async function run() {
       reason = 'storage'
       throw new Error('storage')
     }
+  }
+  async function savePause() {
+    const paused = { ...status, phase: 'paused' as const, checked: Date.now(), changed, loadedBytes, incomplete: true, work: undefined }
+    await save(paused)
+    publish(paused)
   }
   try {
     publish({ phase: 'running', work: undefined })
@@ -183,8 +185,9 @@ async function run() {
       await save()
       return
     }
-    // A WebView can still report a link when its route has disappeared.
-    const manifest = await apiGet<Manifest>('/api/reference/plans/manifest', { timeoutMs: 2000 })
+    fetchingManifest = true
+    const manifest = await apiGet<Manifest>('/api/reference/plans/manifest')
+    fetchingManifest = false
     if (!valid(manifest)) throw new Error('manifest')
     checkedManifest = true
     const { floor, deletes, unchanged, downloads } = diff(journal.installed, manifest.plans)
@@ -197,7 +200,7 @@ async function run() {
     const cleanup = new Set<string>()
     const indexedPaths = new Set(journal.installed.map(p => pathKey(p.path)))
     for (const plan of unchanged) {
-      if (paused()) return
+      if (pauseRequested) return await savePause()
       const alt = backupPath(plan.path)
       const hasBackup = inventory.saf && present.has(pathKey(alt)) && !indexedPaths.has(pathKey(alt))
       const old = journal.installed.find(row => row.path === plan.path)
@@ -224,7 +227,7 @@ async function run() {
     const activeIds = new Set(journal.required.map(r => r.id))
     let failed = false
     for (const plan of downloads) {
-      if (paused()) return
+      if (pauseRequested) return await savePause()
       const previous = journal.installed.find(old => pathKey(old.path) === pathKey(plan.path))
       if (previous && previous.dataset_id !== plan.dataset_id && activeIds.has(previous.dataset_id) &&
         !verified.has(previous.dataset_id)) { failed = true; continue }
@@ -265,7 +268,7 @@ async function run() {
       publish(next)
       verified.set(plan.dataset_id, plan.path)
     }
-    if (paused()) return
+    if (pauseRequested) return await savePause()
     if (failed) throw new Error('download')
     const paths = new Map(manifest.plans.map(p => [pathKey(p.path), p.path]))
     for (const old of deletes) {
@@ -299,9 +302,12 @@ async function run() {
     if (!await idbSet(key, { ...journal, status: complete })) throw new Error('storage')
     publish(complete)
   } catch (error) {
-    const offline = reason === 'manifest' && !checkedManifest && error instanceof ApiError && error.status === 0
+    const manifestFailure = reason === 'manifest' && !checkedManifest
+    if (manifestFailure && error instanceof ApiError && error.timedOut) reason = 'unreachable'
+    const noResponse = fetchingManifest && (error instanceof TypeError || (error instanceof ApiError && error.status === 0 && error.timedOut === false))
+    const offline = manifestFailure && (navigator.onLine === false || noResponse)
     const root = await folder.root().catch(() => undefined)
-    publish({ ...(checkedManifest && { checked: Date.now(), changed, loadedBytes, incomplete: true }), work: undefined, held: inventoried ? status.held : 0, phase: root?.id === null ? 'folder' : offline ? 'offline' : 'failed', reason })
+    publish({ ...(!offline && (manifestFailure || checkedManifest) && { checked: Date.now(), changed, loadedBytes, incomplete: true }), work: undefined, held: inventoried ? status.held : 0, phase: root?.id === null ? 'folder' : offline ? 'offline' : 'failed', reason })
     if (journal) await save().catch(() => {})
   }
 }

@@ -98,8 +98,11 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
         changed++
         if (!signal?.aborted && (pending.length < 16 || changed % 16 === 0)) progress()
       } catch (error) {
-        if (error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')) { unreachable = true; stopped = true }
-        else failed = true
+        if (error instanceof TypeError) { unreachable = true; stopped = true }
+        else {
+          failed = true
+          if (error instanceof DOMException && error.name === 'TimeoutError') stopped = true
+        }
       }
     }
   }
@@ -126,7 +129,7 @@ export async function syncBasemap(signal: AbortSignal) {
     if (!signal.aborted && areaSnapshot().phase === 'running') stop()
   } catch (error) {
     if (!signal.aborted) {
-      const offline = linkOffline() || error instanceof TypeError || (error instanceof ApiError && error.status === 0)
+      const offline = linkOffline() || error instanceof TypeError || (error instanceof ApiError && error.status === 0 && error.timedOut === false)
       publishArea({ ...areaSnapshot(), phase: offline ? 'offline' : 'failed', work: undefined })
     }
     throw error

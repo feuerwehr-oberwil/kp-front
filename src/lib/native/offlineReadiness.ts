@@ -5,33 +5,34 @@ import { markSetupShown } from '../openOfflineScreen'
 // read-through loaders and raster scheduler as the signed-in field app.
 import { appConfig } from '../../config/appConfig'
 import { loadStationObjects, storedStationObjects, storedBuildingCount } from '../api/stationReference'
-import { loadAddresses, storedAddresses } from '../karte/stationAddresses'
+import { loadAddressRegister, storedAddresses } from '../karte/stationAddresses'
 import { loadBuildings, storedBuildings } from '../karte/stationBuildings'
 import { cacheProbeable, deviceRows } from '../karte/availability'
 import { getDeploymentConfig, referenceLayersFromConfig } from '../deploymentConfig'
 import { estimateStorage } from '../storageBudget'
 import { fmtDay } from '../buildingCard'
 import { fillTemplate, fmtFileSize } from '../format'
+import type { ReadThroughSource } from '../idb'
 import { snapshot, sync } from './planSync'
 
 type RegisterKey = 'address' | 'buildings' | 'catalogue'
 const results = new Map<RegisterKey, { date: string; changed: boolean }>()
 
-async function refreshRegister(key: RegisterKey, read: () => Promise<{ generatedAt?: string | null } | null>, load: () => Promise<unknown>) {
-  results.delete(key)
+async function refreshRegister(key: RegisterKey, read: () => Promise<{ generatedAt?: string | null } | null>, load: () => Promise<{ source: ReadThroughSource; value: { generatedAt?: string | null } } | void>) {
   const before = (await read())?.generatedAt
-  await load()
-  const after = (await read())?.generatedAt
+  const result = await load()
+  const after = result?.source === 'network' && result.value.generatedAt
   if (after) results.set(key, { date: after, changed: before !== after })
 }
 
 let refreshing: Promise<unknown> | undefined
 export function refreshDevice() {
   if (!refreshing) {
-    window.dispatchEvent(new Event('kp-native-sync'))
+    results.clear()
     refreshing = sync().then(async () => {
       if (navigator.onLine === false || snapshot().phase === 'offline') return
-      await Promise.allSettled([refreshRegister('address', storedAddresses, loadAddresses),
+      window.dispatchEvent(new Event('kp-native-sync'))
+      await Promise.allSettled([refreshRegister('address', storedAddresses, loadAddressRegister),
         refreshRegister('buildings', storedBuildings, loadBuildings), refreshRegister('catalogue', storedStationObjects, loadStationObjects)])
     })
       .finally(() => { refreshing = undefined })
@@ -39,7 +40,7 @@ export function refreshDevice() {
   return refreshing
 }
 
-async function readOfflineFacts() {
+async function readOfflineFacts(revision: number) {
   const [objects, buildings, register, addresses, budget] = await Promise.all([
     storedStationObjects(), storedBuildingCount(), storedBuildings(), storedAddresses(), estimateStorage(),
   ])
@@ -73,17 +74,19 @@ async function readOfflineFacts() {
     address: { count: addresses?.rows.length, date: addresses?.generatedAt },
     buildings: { count: register ? Object.keys(register.rows).length : buildings || undefined, date: register?.generatedAt },
   }
-  return { rows: keys.flatMap(key => {
+  return { revision, rows: keys.flatMap(key => {
     const row = rows.find(item => item.key === key)
     if (!row) return []
     const meta = key === 'catalogue' || key === 'address' || key === 'buildings' ? metadata[key] : null
     const date = fmtDay(meta?.date).slice(0, 6)
     const result = key === 'catalogue' || key === 'address' || key === 'buildings' ? results.get(key) : undefined
     const compared = result && result.date === meta?.date ? result : undefined
-    const stand = compared?.changed ? c.offlineScreen.newStand : c.device.catalogueStand
-    const sub = key === 'layers' && held ? fillTemplate(c.offlineScreen.counts, { n: count, m: layers.length })
-      : [meta?.count?.toLocaleString('fr-CH'), date && fillTemplate(stand, { d: date }), compared && !compared.changed && c.offlineScreen.unchanged].filter(Boolean).join(' · ')
-    return [{ ...row, sub, compared: !!compared, required: key !== 'weather' && (key !== 'buildings' || getDeploymentConfig().map?.buildingRegister !== false)
+    const countText = meta?.count?.toLocaleString('fr-CH')
+    const baseSub = key === 'layers' && held ? fillTemplate(c.offlineScreen.counts, { n: count, m: layers.length })
+      : [countText, date && fillTemplate(c.device.catalogueStand, { d: date })].filter(Boolean).join(' · ')
+    const sub = compared?.changed ? [countText, fillTemplate(c.offlineScreen.newStand, { d: date })].filter(Boolean).join(' · ')
+      : compared ? [baseSub, c.offlineScreen.unchanged].filter(Boolean).join(' · ') : baseSub
+    return [{ ...row, sub, baseSub, compared: !!compared, required: key !== 'weather' && (key !== 'buildings' || getDeploymentConfig().map?.buildingRegister !== false)
       && (key !== 'layers' || layers.length > 0),
       title: key === 'layers' ? c.tools.layers : c.offlineScreen[key] }]
   }), budget, registerBytes: registerBytes + layerBytes, layersMeasured }
@@ -96,7 +99,7 @@ export function useOfflineFacts(setup: boolean, revision: number) {
   useEffect(() => {
     let active = true
     const stop = visibleInterval(() => {
-      void readOfflineFacts().then(next => { if (active) setFacts(next) })
+      void readOfflineFacts(revision).then(next => { if (active) setFacts(next) })
     }, 30000)
     return () => { active = false; stop() }
   }, [revision])

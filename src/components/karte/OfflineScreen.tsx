@@ -22,8 +22,8 @@ import { LampDot } from './KarteDevice'
 import s from './OfflineScreen.module.css'
 
 const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' · ')
-function StatusRow({ title, word, sub, check, checking, ready, failed, tiles, offline }: {
-  title: string; word: string; sub: string; check: SyncCheck; checking: boolean; ready: boolean; failed: boolean; tiles?: boolean; offline?: boolean
+function StatusRow({ title, word, sub, check, checking, ready, failed, tiles, offline, history }: {
+  title: string; word: string; sub: string; check: SyncCheck; checking: boolean; ready: boolean; failed: boolean; tiles?: boolean; offline?: boolean; history?: string
 }) {
   const c = appConfig.copy.karte.offlineScreen
   const [initialCheck] = useState(check.checked)
@@ -31,14 +31,14 @@ function StatusRow({ title, word, sub, check, checking, ready, failed, tiles, of
   const work = checking && check.work?.total ? check.work : undefined
   const percent = work && Math.round(100 * work.done / work.total)
   const updated = tiles && check.changed === 1 ? c.changedTile : fillTemplate(tiles ? c.changedTiles : c.changedPlans, { n: check.changed ?? 0 })
-  const result = check.checked && join(fillTemplate(c.checked, { t: formatTime(new Date(check.checked)) }),
+  const result = history ?? (check.checked && join(fillTemplate(c.checked, { t: formatTime(new Date(check.checked)) }),
     check.changed ? updated : !check.incomplete && c.noChanges,
-    !!check.loadedBytes && fillTemplate(c.loaded, { size: fmtFileSize(check.loadedBytes) }), check.incomplete && c.partial)
+    !!check.loadedBytes && fillTemplate(c.loaded, { size: fmtFileSize(check.loadedBytes) }), check.incomplete && c.partial))
   const activity = work ? join(work.items === 1 ? c.oneLoading : fillTemplate(c.loading, { n: work.items }), percent + ' %') : c.checking
   return <ListRow title={title} sub={<span key={check.checked} className={finished ? s.result : undefined}>{sub}{!checking && !offline && result && <span className={s.checkLine}>{result}</span>}</span>}
     end={checking ? activity : word} lead={checking ? <Icon id="rotate" className={s.spin} /> :
       <span key={check.checked} aria-hidden className={s.dot} data-tone={ready ? 'ok' : failed ? 'error' : 'wait'}>
-        {finished && !check.incomplete && <span className={s.pop}><Icon id="check" /></span>}
+        {finished && !failed && !check.incomplete && <span className={s.pop}><Icon id="check" /></span>}
       </span>}>
     {work && <progress aria-label={title} max={work.total} value={work.done} />}
   </ListRow>
@@ -95,7 +95,7 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   useScreenBack(setup ? onDetails : onClose, { foreground: true })
   const facts = useOfflineFacts(setup, revision)
   const refresh = async () => {
-    setRefreshing(online)
+    setRefreshing(true)
     try { await refreshDevice() } finally { setRefreshing(false); setRevision(n => n + 1) }
   }
   const folderError = () => toast(p.folderError, { tone: 'fail' })
@@ -120,12 +120,15 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const planCount = fillTemplate(c.counts, { n: plan.count, m: plan.total })
   const last = (time: number) => time ? fillTemplate(c.last, { t: formatTime(new Date(time)) }) : ''
   const failed = plan.phase === 'failed'
-  const planDetail = join(plansOffline && offlineStand(plan.last), !plansOffline && failed && p[plan.reason], (plan.total > 0 || summary.plansReady) && planCount,
+  const manifestFailed = failed && (plan.reason === 'manifest' || plan.reason === 'unreachable')
+  const history = manifestFailed ? (plan.last ? fillTemplate(c.lastChecked, { t: formatTime(new Date(plan.last)) }) : '') : undefined
+  const attempt = !plansOffline && manifestFailed && !!plan.checked && fillTemplate(c.failedAt, { t: formatTime(new Date(plan.checked)) })
+  const planDetail = join(attempt, plansOffline && offlineStand(plan.last), !plansOffline && failed && p[plan.reason],
+    (plan.total > 0 || summary.plansReady) && planCount,
     (plan.total > 0 || summary.plansReady) && fmtFileSize(plan.bytes), plan.folderName, !!plan.skippedDeletes && p.short)
-  const runComplete = plan.phase === 'complete' || (failed && plan.reason === 'manifest' && summary.plansReady)
-  const planWord = plansOffline ? c.offline : runComplete ? c.complete : c[plan.phase]
+  const planWord = plansOffline ? c.offline : c[plan.phase]
   const planRow = <StatusRow title={p.plans} word={planWord} sub={planDetail} check={plan} checking={checkingPlans} offline={plansOffline}
-    ready={summary.plansReady} failed={failed} />
+    ready={summary.plansReady} failed={failed} history={history} />
   const mapWord = mapOffline ? c.offline : summary.mapReady ? c.complete : area.phase ? c[area.phase] : area.total ? c.partial : c.pending
   const mapRow = <StatusRow title={c.serviceArea} word={mapWord} check={area} checking={!mapOffline && area.phase === 'running'} offline={mapOffline} tiles ready={summary.mapReady} failed={area.phase === 'failed'}
     sub={join(mapOffline && offlineStand(area.lastSuccess), !!area.total && fillTemplate(c.tiles, { n: area.count.toLocaleString('fr-CH'), m: area.total.toLocaleString('fr-CH') }),
@@ -142,21 +145,19 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const total = fmtFileSize(sizes.reduce((sum, item) => sum + (item.bytes ?? 0), 0))
   const stored = sizes.every(item => item.bytes == null) ? c.pending
     : sizes.some(item => item.bytes == null) || !facts?.layersMeasured ? fillTemplate(c.atLeast, { size: total }) : total
-  const loaded = (plan.loadedBytes ?? 0) + (area.loadedBytes ?? 0)
-  const usage = loaded ? fillTemplate(c.usage, { size: fmtFileSize(loaded) })
-    : plan.checked && area.checked && !plan.incomplete && !area.incomplete ? c.usageNone : undefined
   const free = facts?.budget && fillTemplate(c.appFree, { free: fmtFileSize(facts.budget.free) })
   // counts the sources an Einsatz needs offline – Wetter is online-only by design, never «missing»
   const needed = facts?.rows.filter(r => r.required) ?? []
   const registers = facts ? fillTemplate(c.readyCount, { n: needed.filter(r => r.lamp === 'device').length, m: needed.length }) : c.pending
   const registerRows = facts ? facts.rows.map(row => {
     const checking = refreshingOnline && ['address', 'buildings', 'catalogue'].includes(row.key)
-    const finished = !checking && revision > 0 && row.compared
+    const current = !refreshing && facts.revision === revision
+    const finished = current && revision > 0 && row.compared
     const lead = checking ? <Icon id="rotate" className={s.spin} /> : <span className={s.registerLead}>
       <LampDot lamp={row.lamp} />{finished && <span key={revision} aria-hidden className={s.pop}><Icon id="check" /></span>}
     </span>
     return <ListRow key={row.key} lead={lead} title={row.title}
-      sub={<span key={revision} className={finished ? s.result : undefined}>{row.sub}</span>}
+      sub={<span key={revision} className={finished ? s.result : undefined}>{row.compared && !current ? row.baseSub : row.sub}</span>}
       end={row.lamp === 'device' ? c.readyWord : row.lamp === 'part' ? c.partial : k.device.onlineOnly} />
   }) : <ListRow title={c.pending} />
   return <main className={s.screen} aria-label={setup ? c.setup : c.title}>
@@ -176,7 +177,6 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
           <div className={s.amount}><strong>{stored}</strong><small>{c.storage}</small></div>
           <div className={s.stack} aria-hidden>{sizes.map(item => <i key={item.label} style={{ flexGrow: item.bytes ?? 0 }} />)}</div>
           <div className={s.legend}>{sizes.map(item => <span key={item.label} hidden={item.bytes == null}>{item.label} {fmtFileSize(item.bytes)}</span>)}</div>
-          {usage && <small>{usage}</small>}
           {free && <small>{free}</small>}
         </ListCard>
         <ListGroup label={p.plans}>{planRow}{actions}{pick}</ListGroup>

@@ -2,14 +2,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { appConfig } from '../../config/appConfig'
-import { fillTemplate, fmtFileSize } from '../../lib/format'
+import { fillTemplate } from '../../lib/format'
 import { openOfflineScreen, setupShownKey } from '../../lib/openOfflineScreen'
 import { AppMenuRows } from '../panels/AppMenuRows'
 import { OfflineHost } from './OfflineHost'
 import OfflineScreen from './OfflineScreen'
+import { refreshDevice } from '../../lib/native/offlineReadiness'
 import { publishArea } from '../../lib/stationRasterStatus'
 
-const data = vi.hoisted(() => ({ phase: 'running', reason: 'file', count: 2, held: 2, addressDate: '2026-12-06', work: { items: 2, total: 100, done: 40 } as { items: number; total: number; done: number } | undefined, allRegisters: false, pause: vi.fn(), sync: vi.fn().mockResolvedValue(undefined), pick: vi.fn(), show: vi.fn().mockResolvedValue(undefined) }))
+const data = vi.hoisted(() => ({ catalogueSource: 'network', phase: 'running', reason: 'file', count: 2, held: 2, addressDate: '2026-12-06', work: { items: 2, total: 100, done: 40 } as { items: number; total: number; done: number } | undefined, allRegisters: false, pause: vi.fn(), sync: vi.fn().mockResolvedValue(undefined), pick: vi.fn(), show: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('../../lib/native/planSync', async original => {
   const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
   const state = { get phase() { return data.phase }, get reason() { return data.reason }, get count() { return data.count }, get held() { return data.phase === 'complete' ? 5 : data.held }, get work() { return data.work }, checked: 1234567, changed: 2, loadedBytes: 1024, folderName: 'Plans', total: 5, bytes: 2048, last: 3600000 }
@@ -18,10 +19,10 @@ vi.mock('../../lib/native/planSync', async original => {
 vi.mock('../../lib/native/planSync/files', () => ({ folder: { pick: data.pick, show: data.show } }))
 vi.mock('../../lib/api/stationReference', async original => ({
   ...await original<typeof import('../../lib/api/stationReference')>(),
-  loadStationObjects: async () => {}, storedStationObjects: async () => ({ objects: [] }), storedBuildingCount: async () => 0,
+  loadStationObjects: async () => ({ value: { generatedAt: '2026-12-04' }, source: data.catalogueSource }), storedStationObjects: async () => ({ objects: [], generatedAt: '2026-12-04' }), storedBuildingCount: async () => 0,
 }))
 vi.mock('../../lib/karte/stationAddresses', async original => ({
-  ...await original<typeof import('../../lib/karte/stationAddresses')>(), loadAddresses: async () => { data.addressDate = '2026-12-07' }, storedAddresses: async () => data.allRegisters ? { rows: [1], generatedAt: data.addressDate } : null,
+  ...await original<typeof import('../../lib/karte/stationAddresses')>(), loadAddressRegister: async () => { data.addressDate = '2026-12-07'; return { value: { generatedAt: data.addressDate }, source: 'network' } }, storedAddresses: async () => data.allRegisters ? { rows: [1], generatedAt: data.addressDate } : null,
 }))
 vi.mock('../../lib/karte/stationBuildings', async original => ({
   ...await original<typeof import('../../lib/karte/stationBuildings')>(), loadBuildings: async () => {}, storedBuildings: async () => data.allRegisters ? { rows: { one: {} }, generatedAt: '2026-12-06' } : null,
@@ -97,14 +98,16 @@ it('a fully cached map stays «vollständig» when its last refresh failed offli
   expect(screen.queryByText(c.offlineScreen.failed)).toBeNull()
 })
 
-it('offline with every plan in the folder, the card stays «vollständig» and says the list is out of reach', async () => {
+it('keeps ready coverage green and labels the refused attempt separately from its history', async () => {
   data.phase = 'failed'; data.reason = 'manifest'; data.count = 5; data.held = 5
   publishArea({ phase: 'running', count: 1, total: 10, bytes: 0, last: 0 })
   render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
   await screen.findByText(c.offlineScreen.weather)
-  expect(screen.getAllByText(c.offlineScreen.complete).length).toBeGreaterThan(0)
-  expect(screen.queryByText(c.offlineScreen.failed)).toBeNull()
-  expect(screen.getByText(new RegExp(c.planCopy.manifest))).toBeTruthy()
+  const row = screen.getByText(c.planCopy.plans, {selector: '.list-row-title'}).closest('.list-row')
+  expect(row?.querySelector('[data-tone="ok"]')).toBeTruthy()
+  expect(row?.textContent).toMatch(/Abgleich fehlgeschlagen/)
+  expect(row?.textContent).toMatch(/zuletzt geprüft/)
+  expect(row?.textContent).not.toMatch(/aktualisiert|keine Änderungen/)
   data.reason = 'file'; data.count = 2; data.held = 2
 })
 
@@ -141,7 +144,7 @@ it('announces completed steps and hides their decorative checks', async () => {
   expect(folderStep.closest('li')?.querySelector('[aria-hidden="true"] svg')).toBeTruthy()
 })
 
-it('shows change-only progress for plans and tiles, and sums the last transfer sizes', async () => {
+it('shows change-only progress for plans and tiles', async () => {
   data.phase = 'running'
   publishArea({ phase: 'running', count: 90, total: 100, bytes: 900, last: 0, checked: 1234567, loadedBytes: 1024,
     work: { items: 10, done: 3, total: 10 } })
@@ -149,7 +152,6 @@ it('shows change-only progress for plans and tiles, and sums the last transfer s
   const plans = screen.getByRole('progressbar', { name: c.planCopy.plans }) as HTMLProgressElement
   const map = screen.getByRole('progressbar', { name: c.offlineScreen.serviceArea }) as HTMLProgressElement
   expect([plans.position, map.position]).toEqual([0.4, 0.3])
-  expect(screen.getByText(fillTemplate(c.offlineScreen.usage, { size: fmtFileSize(2048) }))).toBeTruthy()
   await screen.findByText(c.offlineScreen.weather)
 })
 
@@ -193,4 +195,35 @@ it('in flight mode both rows show their last confirmed times and Alles stays idl
     expect(screen.getAllByText(/letzter Stand/)).toHaveLength(2)
     expect(screen.queryByRole('progressbar')).toBeNull()
   } finally { link.mockRestore(); data.allRegisters = false }
+})
+
+it('skips the map trigger when the plan check finds no connection', async () => {
+  data.phase = 'offline'
+  const map = vi.fn()
+  window.addEventListener('kp-native-sync', map)
+  try {
+    await refreshDevice()
+    expect(map).not.toHaveBeenCalled()
+  } finally { window.removeEventListener('kp-native-sync', map) }
+})
+
+it('clears the catalogue result on a cache fallback or an offline attempt', async () => {
+  data.phase = 'complete'
+  const view = render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+  const all = screen.getByRole('button', { name: c.offlineScreen.all })
+  const check = async () => { await act(async () => { fireEvent.click(all) }) }
+  try {
+    await check()
+    await screen.findByText(/Stand 04.12. · unverändert/)
+    data.catalogueSource = 'cache'
+    await check()
+    await waitFor(() => expect(screen.queryByText(/Stand 04.12. · unverändert/)).toBeNull())
+    data.catalogueSource = 'network'
+    await check()
+    await screen.findByText(/Stand 04.12. · unverändert/)
+    data.phase = 'offline'
+    view.rerender(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+    await check()
+    await waitFor(() => expect(screen.queryByText(/Stand 04.12. · unverändert/)).toBeNull())
+  } finally { data.catalogueSource = 'network' }
 })
