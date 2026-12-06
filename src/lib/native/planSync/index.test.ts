@@ -77,6 +77,47 @@ it('restores a matching backup before an offline manifest request', async () => 
   expect(io.folder.restore.mock.invocationCallOrder[0]).toBeLessThan(io.api.mock.invocationCallOrder[0])
 })
 
+it('verifies a restored backup by its digest and fetches it again when it does not match', async () => {
+  vi.stubGlobal('location', { origin: 'https://station.test' })
+  const a: Plan = { dataset_id: 'a', version: 1, size_bytes: 3, path: 'House/A.pdf', url: '/api/reference/a', sha256: null }
+  io.read.mockResolvedValue({ ok: true, value: { installed: [{ ...a, digest: 'abc' }], stamp: '', status: snapshot() } })
+  io.save.mockReturnValue(true)
+  io.folder.root.mockResolvedValue({ id: 'docs' })
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: ['House/A (alt).pdf'] })
+  io.folder.size.mockResolvedValue({ bytes: 3 })
+  io.folder.digest.mockResolvedValue({ hex: 'other' })
+  io.api.mockResolvedValue({ plans: [a], count: 1, total_bytes: 3 })
+  io.download.mockResolvedValue('abc')
+  await sync()
+  expect(io.download.mock.calls.map(([p]) => p.dataset_id)).toEqual(['a'])
+  vi.unstubAllGlobals()
+})
+
+it('offline, counts what the folder still holds, not the last run', async () => {
+  const a: Plan = { dataset_id: 'a', version: 1, size_bytes: 3, path: 'H/A.pdf', url: '/api/reference/a', sha256: null }
+  const b = { ...a, dataset_id: 'b', path: 'H/B.pdf' }
+  const status = { ...snapshot(), phase: 'complete', count: 2, total: 2, bytes: 6 }
+  io.read.mockResolvedValue({ ok: true, value: { installed: [a, b], stamp: '', status } })
+  io.save.mockReturnValue(true)
+  io.folder.root.mockResolvedValue({ id: 'docs' })
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [a.path] })
+  io.api.mockRejectedValue(new Error('offline'))
+  await sync()
+  expect(snapshot()).toMatchObject({ phase: 'failed', count: 1, total: 2, bytes: 3 })
+})
+
+it('offline, retired PDFs the delete floor kept do not push the count past the total', async () => {
+  const plan = (n: number): Plan => ({ dataset_id: 'p' + n, version: 1, size_bytes: 3, path: `H/${n}.pdf`, url: '/api/reference/p' + n, sha256: null })
+  const kept = [1, 2, 3, 4].map(plan)
+  const status = { ...snapshot(), phase: 'complete', count: 2, total: 2, bytes: 6 }
+  io.read.mockResolvedValue({ ok: true, value: { installed: kept, stamp: '', status } })
+  io.folder.root.mockResolvedValue({ id: 'docs' })
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: kept.map(p => p.path) })
+  io.api.mockRejectedValue(new Error('offline'))
+  await sync()
+  expect(snapshot()).toMatchObject({ count: 2, total: 2 })
+})
+
 function setupInventory(installed: Plan[], plans: Plan[]) {
   vi.stubGlobal('location', { origin: 'https://station.test' })
   let journal = { installed, stamp: '', status: snapshot() }

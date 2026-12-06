@@ -52,7 +52,8 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const pick = (needsFolder || canRepick) && <Button onClick={() => void choosePlanFolder().catch(folderError)}>{needsFolder ? p.pick : c.repick}</Button>
   const last = (time: number) => time ? fillTemplate(c.last, { t: formatTime(new Date(time)) }) : ''
   const planSub = [plan.folderName, plan.phase === 'failed' && p[plan.reason], plan.skippedDeletes && p.short, last(plan.last)].filter(Boolean).join(' · ')
-  const ready = area.total > 0 && area.count === area.total && (!area.phase || area.phase === 'complete')
+  // every tile cached = ready offline, even when the last refresh failed or waited for Wi-Fi
+  const ready = area.total > 0 && area.count === area.total
   const downloads = <>
     <Dataset title={p.plans} state={c[plan.phase]} ready={plan.phase === 'complete'} {...plan} sub={planSub}>
       {!setup && pick}
@@ -61,7 +62,7 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
         <Button onClick={() => plan.phase === 'running' ? pausePlans() : void sync()}>{plan.phase === 'running' ? c.pause : p.sync}</Button>
       </>}
     </Dataset>
-    <Dataset title={p.area} state={area.phase ? c[area.phase] : ready ? c.complete : area.total ? c.partial : c.pending} ready={ready} {...area} sub={last(area.last)} />
+    <Dataset title={p.area} state={area.phase === 'running' ? c.running : ready ? c.complete : area.phase ? c[area.phase] : area.total ? c.partial : c.pending} ready={ready} {...area} sub={last(area.last)} />
   </>
   const budget = facts?.budget
   const registerBytes = facts?.registerBytes
