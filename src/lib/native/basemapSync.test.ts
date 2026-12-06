@@ -107,3 +107,16 @@ it('a catalogue answered from the device copy fails the check instead of confirm
   await expect(syncBasemap(new AbortController().signal)).rejects.toThrow('catalogue')
   expect(areaSnapshot()).toMatchObject({ lastSuccess: 1234, incomplete: true, count: 4, total: 4, phase: 'failed' })
 })
+
+it('a run from the device copy of the area that fetched nothing keeps the last real check', async () => {
+  const url = 'https://example.test/fresh'
+  const previous = { checked: 1234, lastSuccess: 1234, changed: 0, loadedBytes: 0, incomplete: false }
+  publishArea({ ...areaSnapshot(), ...previous })
+  vi.stubGlobal('fetch', async () => new Response(new Blob(['x'], { type: 'image/png' }), { headers: { 'content-type': 'image/png' } }))
+  await copyArea([url], async () => true)
+  const fresh = areaSnapshot().checked
+  expect(fresh).toBeGreaterThan(1234)
+  publishArea({ ...areaSnapshot(), ...previous })
+  await copyArea([url], async () => false, undefined, false)
+  expect(areaSnapshot()).toMatchObject({ ...previous, count: 1, total: 1, phase: 'complete' })
+})

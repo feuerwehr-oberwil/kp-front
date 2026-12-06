@@ -42,8 +42,10 @@ const resultKey = 'native-station-raster-check'
 // Read again after async tile operations: the radio can change state mid-copy.
 const linkOffline = () => navigator.onLine === false
 
-/** Count committed records, then refresh only missing or expired images with three workers. */
-export async function copyArea(urls: string[], allow: () => Promise<boolean>, signal?: AbortSignal) {
+/** Count committed records, then refresh only missing or expired images with three workers.
+ *  `confirmed` is false when the area came from the device copy (no server asked): such a run
+ *  recounts and may fill gaps, but a run that fetched nothing is not a new check. */
+export async function copyArea(urls: string[], allow: () => Promise<boolean>, signal?: AbortSignal, confirmed = true) {
   const { checked, changed: lastChanged, loadedBytes: lastBytes, incomplete, lastSuccess } = areaSnapshot()
   const previous = { checked, changed: lastChanged, loadedBytes: lastBytes, incomplete, lastSuccess }
   const now = Date.now()
@@ -109,6 +111,10 @@ export async function copyArea(urls: string[], allow: () => Promise<boolean>, si
     }
   }
   await Promise.all([work(), work(), work()])
+  if (!signal?.aborted && !confirmed && !changed && !failed && !unreachable) {
+    publishArea({ ...previous, ...status, phase: pending.length ? 'partial' : 'complete' })
+    return
+  }
   if (!signal?.aborted) {
     const offline = unreachable || linkOffline()
     const checked = Date.now()
@@ -145,7 +151,8 @@ async function refreshArea(signal: AbortSignal) {
   const key = 'native-station-raster-bounds'
   const cached = await idbRead<LngLatBounds>(key)
   let bounds = cached.ok ? cached.value : null
-  if (await canDownloadArea()) {
+  const confirmed = await canDownloadArea()
+  if (confirmed) {
     await loadDeploymentConfig()
     bounds = await stationBounds(signal)
     if (signal.aborted) return
@@ -161,5 +168,5 @@ async function refreshArea(signal: AbortSignal) {
   performance.mark('station-raster-estimate', { detail: {
     tiles: plan.urls.length, bytes: plan.estimatedBytes, minZoom: 8, maxZoom: plan.maxZoom,
   } })
-  await copyArea(plan.urls, canDownloadArea, signal)
+  await copyArea(plan.urls, canDownloadArea, signal, confirmed)
 }
