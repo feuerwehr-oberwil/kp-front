@@ -97,7 +97,8 @@ function paused() {
 /** Hold the same lock as the scheduler while Android's folder picker is open. */
 export function choosePlanFolder() {
   if (busy) return busy
-  const selection = folder.pick().then(run).finally(() => { busy = undefined })
+  // a picked folder starts from no coverage – the run recounts it from that folder's own journal
+  const selection = folder.pick().then(() => { publish({ held: 0 }); return run() }).finally(() => { busy = undefined })
   // The UI reports picker failures. A concurrent lifecycle sync only waits for the picker.
   busy = selection.catch(() => {})
   return selection
@@ -135,12 +136,14 @@ async function run() {
     const inventory = await folder.inventory()
     const present = new Set(inventory.paths.map(pathKey))
     const siblings = backups(journal.installed, inventory.paths)
+    const restored = new Set<string>()
     for (const item of siblings) {
       if (!inventory.saf || !item.missing) continue
       try {
         await folder.restore({ path: item.path })
         // the backup stays in `present`: the unchanged loop below verifies a restored PDF's digest
         present.add(pathKey(item.path))
+        restored.add(pathKey(item.path))
       } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
     }
     const presentRows = journal.installed.filter(row => present.has(pathKey(row.path)))
@@ -151,7 +154,8 @@ async function run() {
       const ids = [...new Set(journal.installed.map(row => row.dataset_id))]
       if (ids.length === journal.status.total) journal.manifestIds = ids
     }
-    const presentIds = new Set(presentRows.map(row => row.dataset_id))
+    // a restored backup counts only once its digest is verified (the unchanged loop, online)
+    const presentIds = new Set(presentRows.filter(row => !restored.has(pathKey(row.path))).map(row => row.dataset_id))
     const held = journal.manifestIds?.filter(id => presentIds.has(id)).length ?? 0
     inventoried = true
     publish({ held, installedBytes, count: held, bytes: installedBytes })
@@ -207,7 +211,12 @@ async function run() {
           digest = await download(plan, preserve)
           if (inventory.saf && !preserve) cleanup.add(alt)
         }
-      } catch { failed = true; continue }
+      } catch {
+        // the installer may already have moved the old file away: count neither until a run verifies them
+        failed = true
+        if (heldIds.delete(plan.dataset_id) || (previous && heldIds.delete(previous.dataset_id))) publish({ held: heldIds.size })
+        continue
+      }
       const installed = journal.installed.filter(old => pathKey(old.path) !== pathKey(plan.path))
       installed.push({ dataset_id: plan.dataset_id, path: plan.path, version: plan.version, size_bytes: plan.size_bytes, updated_at: plan.updated_at, digest })
       const key = pathKey(plan.path)

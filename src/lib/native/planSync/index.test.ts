@@ -1,6 +1,6 @@
 // Exercise the journal against a fake manifest, including retry after a partial transfer.
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { Plan } from './diff'
+import { backupPath, type Plan } from './diff'
 const io = vi.hoisted(() => ({
   api: vi.fn(), read: vi.fn(), save: vi.fn(), download: vi.fn(), stamp: vi.fn(),
   folder: { pick: vi.fn(), restore: vi.fn(), digest: vi.fn(), inventory: vi.fn().mockResolvedValue({ paths: [] }), root: vi.fn(), size: vi.fn(), remove: vi.fn() },
@@ -278,5 +278,28 @@ it('a failed download of a missing plan leaves coverage incomplete', async () =>
   io.download.mockRejectedValueOnce(new Error('transfer'))
   await sync()
   expect(snapshot()).toMatchObject({ phase: 'failed', held: 1, total: 2 })
+  expect(plansUsable(snapshot())).toBe(false)
+})
+
+it('a failed replacement of a present plan stops counting it – the installer may have moved it away', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  io.api.mockResolvedValue({ plans: [{ ...batch[0], version: 2 }, batch[1]], count: 2, total_bytes: 6 })
+  io.download.mockRejectedValueOnce(new Error('rename'))
+  await sync()
+  expect(snapshot()).toMatchObject({ phase: 'failed', held: 1, total: 2 })
+  expect(plansUsable(snapshot())).toBe(false)
+})
+
+it('offline, a backup restored before any digest check does not count as held', async () => {
+  const batch = plans.slice(0, 2)
+  setupInventory(batch, batch)
+  await sync()
+  io.folder.inventory.mockResolvedValue({ saf: true, paths: [backupPath(batch[0].path), batch[1].path] })
+  io.api.mockRejectedValueOnce(new Error('offline'))
+  await sync()
+  expect(io.folder.restore).toHaveBeenCalledWith({ path: batch[0].path })
+  expect(snapshot()).toMatchObject({ held: 1, total: 2 })
   expect(plansUsable(snapshot())).toBe(false)
 })
