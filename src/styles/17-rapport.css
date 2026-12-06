@@ -199,11 +199,12 @@
   background: linear-gradient(135deg, transparent 0 50%, var(--ink-faint) 50% 60%, transparent 60% 75%, var(--ink-faint) 75% 85%, transparent 85%)
     0 0 / 10px 10px no-repeat;
 }
+.report-preflight-body .timefield-trigger { text-align: end; }
+
 /* Alarmierungs-/Ausrückzeiten grid (config-driven rows: Gruppen + Fahrzeuge) */
 .rz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-2) var(--sp-3); }
 .rz-row { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .rz-name { flex: 1; min-width: 0; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); }
-.rz-row .timefield-trigger { text-align: end; }
 .rz-derived { align-items: baseline; gap: var(--sp-2); }
 /* an impossible clock is SAID, not enforced — the field keeps the value, the print keeps going.
    THE form warning, amber and compact (`.form-warn`, 13-incident · 29.09.2026 — it was amber
