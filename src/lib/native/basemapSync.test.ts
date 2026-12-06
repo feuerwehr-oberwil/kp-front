@@ -96,3 +96,14 @@ it('records a refused bounds check without losing ready tiles or reusing the pri
   expect(areaSnapshot()).toMatchObject({ ...failed, count: 4, total: 4, phase: 'failed' })
   expect(await idbGet('native-station-raster-check')).toMatchObject(failed)
 })
+
+it('a catalogue answered from the device copy fails the check instead of confirming the area', async () => {
+  const previous = { checked: 1234, lastSuccess: 1234, changed: 0, loadedBytes: 0, incomplete: false }
+  await idbSet('native-station-raster-check', previous)
+  await idbSet('kp-front-station-objects', { generatedAt: '2026-12-06T00:00:00Z', canCapture: false, objects: [] })
+  publishArea({ ...previous, count: 4, total: 4, bytes: 20, last: 1234 })
+  vi.stubGlobal('navigator', { onLine: true, connection: { metered: false } })
+  vi.stubGlobal('fetch', async (url: string) => url.endsWith('/api/config') ? Response.json({ map: {} }) : new Response(null, { status: 503 }))
+  await expect(syncBasemap(new AbortController().signal)).rejects.toThrow('catalogue')
+  expect(areaSnapshot()).toMatchObject({ lastSuccess: 1234, incomplete: true, count: 4, total: 4, phase: 'failed' })
+})
