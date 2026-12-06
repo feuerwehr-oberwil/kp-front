@@ -436,7 +436,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'An open item has **no due time** by itself – on the incident ground nobody reports back on the clock. If you want one, choose it in the same menu under **Open item – remind in**: **10 min**, **30 min**, **60 min** or **Time …** with day and time in the same time picker as everywhere (wheels, or type the time), today or on one of the next days; a moment that has already passed cannot be applied. A reminder makes the entry an open item as well; on an **Update** it sets or moves the reminder of its open item instead. So a reminder is no longer a row of its own kind, but an entry that also reports by itself – with type, photo and voice memo like any other. In the list the due time stands as a time next to the row.',
             'On the report they appear as **«Tasks / open items»** with what, who, given and done; ones still open stand as **open**. The section can be deselected under **More print options** (the **▾** beside the PDF). On the **board** the same list stands as the page «Tasks / open items» – ticked off on one side is ticked off on both.',
           ] },
-          { kind: 'note', text: '**Who** is not asked for: the sentence names it. «Werkhof Oberwil provides barrier material» is enough – the highlighted name lands on the report as who.' },
+          { kind: 'note', text: 'The person or body responsible is recognised from the description and entered as **Who**: the first name or link in the text that the app recognises and highlights. With «Werkhof Oberwil provides barrier material», for example, Werkhof Oberwil is taken – provided it is recorded as a partner organisation.' },
         ],
       },
       {
@@ -547,7 +547,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
           { kind: 'sub', text: 'The workbook (Excel)' },
           { kind: 'list', items: [
             'Under **Vehicles & material › Workbook** the brigade’s lists come as one Excel file: download it, edit it in Excel, Numbers or LibreOffice, upload it back. Eight sheets – Personal, Dienstgrade, Fahrzeuge, Mittel, Mittel-Bestände, Quellen, Partnerorganisationen, Symbolfelder (the sheets are named as they appear in the file).',
-            'A **preview** always comes before any writing: sheet by sheet, what would be new, what changes, what falls away – and every refused row with its sheet and row number. Nothing is written until you confirm, and cancelling writes nothing.',
+            'A **preview** always comes before any writing: sheet by sheet, what would be new, what changes, what falls away – and every refused row with its sheet and row number. While one row is refused, nothing is imported, not even the good rows. Nothing is written until you confirm, and cancelling writes nothing.',
             'Uploading the same file again changes nothing at all. The download is therefore also the template – and safe to fetch just to look at.',
           ] },
           { kind: 'note', text: '**An absent sheet is not an empty sheet.** Deleting a whole sheet from the file leaves that list untouched. Deleting only its rows and leaving the header row clears it – which is exactly how you empty a list on purpose.' },
