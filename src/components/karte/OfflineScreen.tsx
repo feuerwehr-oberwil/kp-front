@@ -4,7 +4,7 @@ import { appConfig } from '../../config/appConfig'
 import { fillTemplate, fmtFileSize, formatTime } from '../../lib/format'
 import { Icon } from '../../lib/icons'
 import { Capacitor } from '@capacitor/core'
-import { choosePlanFolder, pausePlans, snapshot, subscribe, sync } from '../../lib/native/planSync'
+import { choosePlanFolder, pausePlans, plansUsable, snapshot, subscribe, sync } from '../../lib/native/planSync'
 import { folder } from '../../lib/native/planSync/files'
 import { areaSnapshot, subscribeArea } from '../../lib/stationRasterStatus'
 import { toast } from '../../lib/ui'
@@ -54,8 +54,9 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const planSub = [plan.folderName, plan.phase === 'failed' && p[plan.reason], plan.skippedDeletes && p.short, last(plan.last)].filter(Boolean).join(' · ')
   // every tile cached = ready offline, even when the last refresh failed or waited for Wi-Fi
   const ready = area.total > 0 && area.count === area.total
+  const plansReady = plansUsable(plan)
   const downloads = <>
-    <Dataset title={p.plans} state={c[plan.phase]} ready={plan.phase === 'complete'} {...plan} sub={planSub}>
+    <Dataset title={p.plans} state={plansReady ? c.complete : c[plan.phase]} ready={plansReady} {...plan} sub={planSub}>
       {!setup && pick}
       {!needsFolder && <>
         {plan.folderName && <Button onClick={() => void folder.show().catch(folderError)}>{p.show}</Button>}
