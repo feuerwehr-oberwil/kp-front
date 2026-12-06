@@ -243,7 +243,9 @@
    width. The box stays the full 44px target (36 on the laptop, below). Frameless and dim as before, so it does not read as
    a fourth key; a hover inks the glyph (grey, never red: ✕ clears) without the tile plate, which would stand off-centre
    round a glyph that no longer sits in its middle. */
-.rz-count .step-clear { margin-left: calc(-1 * var(--sp-2)); justify-items: start; padding-left: var(--sp-1); }
+/* Owner, 06.12.2026: the ✕ GLYPH ends on the form's right edge, under «Entfällt»'s edge – so it
+   leans on the box's right side now, and the icon's own 4px inset is taken back by the margin. */
+.rz-count .step-clear { margin-left: calc(-1 * var(--sp-2)); margin-right: -4px; justify-items: end; padding: 0; }
 @media (hover: hover) { .rz-count .step-clear:hover:not(:disabled) { background: transparent; } }
 /* The ± are their frame, no plate (hill climb r14, 05.11.2026). `.step-btn`'s `--surface-2` is a
    .6 white: on a white sheet it is no plate at all, but on this card it stacked into a whiter one,

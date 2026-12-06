@@ -23,6 +23,10 @@ it('elapsed time ends at the menu action gap and the exercise badge takes the tr
 it('aligns the Gerettete stepper including its clear button to the row end', () => {
   document.body.innerHTML = '<div class="rz-count"><span>Personen</span><span class="step"><button class="step-clear"></button></span></div>'
   expect(getComputedStyle(document.querySelector('.rz-count .step')!).justifySelf).toBe('end')
+  // the ✕ glyph itself ends on the edge (owner, 06.12.2026), not its 44px box
+  const clear = getComputedStyle(document.querySelector('.rz-count .step-clear')!)
+  expect(clear.justifyItems).toBe('end')
+  expect(clear.marginRight).toBe('-4px')
 })
 
 it('puts «Keine» under the Gerettete steppers at the row end, without the key-column inset', () => {
