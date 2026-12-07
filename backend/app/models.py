@@ -1093,6 +1093,18 @@ class IncidentEvent(Base):
     )
 
 
+class NativePushToken(Base):
+    """One FCM installation, currently registered to one authenticated account."""
+
+    __tablename__ = "native_push_tokens"
+
+    token: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class PushSubscription(Base):
     """One browser's Web-Push endpoint (killed-app alarm delivery). Endpoint is the natural
     key — re-subscribing upserts; a 404/410 from the push service deletes the row."""

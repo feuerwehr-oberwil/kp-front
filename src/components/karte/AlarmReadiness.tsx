@@ -45,10 +45,13 @@ const DAY = 24 * 3600 * 1000
 function useFixes(refresh: () => void) {
   const [guide, setGuide] = useState(false)
   const A = appConfig.copy.karte.device.alarm
+  const ask = () => isNativeApp()
+    ? import('../../lib/native/push').then(async m => await m.permission(true) === 'granted').catch(() => false)
+    : ensureNotifyPermission()
   const run = async (fix: ReadinessFix) => {
     if (fix === 'install') { setGuide(true); return }
     if (fix === 'allow') {
-      if (await ensureNotifyPermission()) await ensurePushSubscription(true)
+      if (await ask()) await ensurePushSubscription(true)
     } else if (fix === 'renew') {
       // with a login the normal registration; without one the subscription is its own credential
       if (!(await ensurePushSubscription(true))) await renewPushSubscription()
@@ -63,7 +66,7 @@ function useFixes(refresh: () => void) {
   }
   const optIn = async () => {
     // the permission may never have been asked for: this tap is the gesture that may ask
-    if (permissionNow() === 'default') await ensureNotifyPermission()
+    if (isNativeApp() || permissionNow() === 'default') await ask()
     await enablePush()
     refresh()
   }

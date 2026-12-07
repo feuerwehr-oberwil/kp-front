@@ -1,0 +1,94 @@
+"""Native registration, delivery isolation and HTTP v1 outcomes without Firebase credentials."""
+
+from unittest.mock import Mock
+
+import pytest
+import requests
+from sqlalchemy import select
+
+from app import fcm, push
+from app.config import settings
+from app.models import NativePushToken, PushSubscription
+
+
+async def test_register_move_unregister(client, editor, viewer, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "fcm_service_account_file", "fake")
+    token = {"token": "device", "platform": "android"}
+
+    async def login(user):
+        assert (
+            await client.post("/api/auth/login", json={"user_id": str(user.id), "pin": "135790"})
+        ).status_code == 200
+
+    assert (await client.post("/api/push/native", json=token)).status_code == 401
+    await login(editor)
+    monkeypatch.setattr(settings, "fcm_service_account_file", "")
+    assert (await client.post("/api/push/native", json=token)).status_code == 409
+    monkeypatch.setattr(settings, "fcm_service_account_file", "fake")
+    for user in (editor, viewer):
+        await login(user)
+        assert (await client.post("/api/push/native", json=token)).status_code == 201
+    assert (await db_session.scalar(select(NativePushToken.user_id))) == viewer.id
+    await login(editor)
+    assert (await client.request("DELETE", "/api/push/native", json=token)).status_code == 204
+    assert (await db_session.scalar(select(NativePushToken.user_id))) == viewer.id
+    await login(viewer)
+    assert (await client.request("DELETE", "/api/push/native", json=token)).status_code == 204
+    assert await db_session.scalar(select(NativePushToken.token)) is None
+
+
+@pytest.mark.parametrize("configured", [True, False])
+async def test_same_recipient_for_web_and_native_and_web_alone_without_key(
+    db_session, editor, viewer, monkeypatch, configured
+):
+    monkeypatch.setattr(settings, "fcm_service_account_file", "fake" if configured else "")
+    monkeypatch.setattr(push, "web_push_enabled", lambda: True)
+    endpoint = "https://fcm.googleapis.com/fcm/send/example"
+    db_session.add(PushSubscription(endpoint=endpoint, p256dh="k", auth="a", user_id=editor.id))
+    for token, user in [("one", editor), ("other", viewer), ("gone", editor), ("retry", editor)]:
+        db_session.add(NativePushToken(token=token, user_id=user.id, platform="android"))
+    await db_session.commit()
+    fake = Mock(side_effect=lambda token, msg: {"one": "accepted", "gone": "gone", "retry": "retry"}[token])
+    web = Mock(return_value="accepted")
+    monkeypatch.setattr(fcm, "send", fake)
+    monkeypatch.setattr(push, "_send_one", web)
+    sent = await push.broadcast(
+        db_session, title="Alarm", body="Test", tag="a", target="divera", urgency="high", user_ids=[editor.id]
+    )
+    assert sent == (2 if configured else 1)
+    web.assert_called_once()
+    assert {c.args[0] for c in fake.call_args_list} == ({"one", "gone", "retry"} if configured else set())
+    remaining = set(await db_session.scalars(select(NativePushToken.token)))
+    assert remaining == ({"one", "retry", "other"} if configured else {"one", "retry", "other", "gone"})
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "message", "expected"),
+    [
+        (200, "", "", "accepted"),
+        (404, "UNREGISTERED", "", "gone"),
+        (400, "INVALID_ARGUMENT", "The registration token is not a valid FCM registration token", "gone"),
+        (400, "INVALID_ARGUMENT", "Invalid notification payload", "retry"),
+        (503, "UNAVAILABLE", "", "retry"),
+        (0, "", "", "retry"),
+    ],
+)
+def test_fcm_outcome_and_android_payload(monkeypatch, status, code, message, expected):
+    creds = Mock(valid=True, token="fake", project_id="test")
+    monkeypatch.setattr(fcm, "_credentials", lambda _: creds)
+    error = {
+        "message": message,
+        "details": [{"@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", "errorCode": code}],
+    }
+    post = Mock(
+        return_value=Mock(status_code=status, json=lambda: {"error": error}),
+        side_effect=None if status else requests.Timeout(),
+    )
+    monkeypatch.setattr(fcm.requests, "post", post)
+    msg = fcm.Message("Test", "Body", "alarm", "atemschutz:t1", 120, status == 200)
+    assert fcm.send("fake", msg) == expected
+    payload = post.call_args.kwargs["json"]["message"]
+    assert payload["data"] == {"url": "/?kpn=atemschutz%3At1"}
+    assert payload["android"]["notification"]["channel_id"] == ("alarm" if status == 200 else "hinweise")
+    assert payload["android"]["priority"] == "HIGH"
+    creds.refresh.assert_not_called()

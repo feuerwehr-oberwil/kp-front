@@ -28,6 +28,20 @@ sync before preparing a release.
 The tablet app uses PIN sign-in. Microsoft sign-in needs a native browser handoff
 and is planned for a later release.
 
+## Push
+
+1. In the trial Firebase project, register the Android app `ch.kpfront.app` and enable the Firebase Cloud Messaging API (HTTP v1).
+2. Put the downloaded client configuration in `android/app/google-services.json` before Capacitor sync. Set `KP_NATIVE_SERVER_URL` to the intended origin, sync Android and rebuild the APK. Keyless builds omit the push plugin.
+3. Give the backend service account the Firebase Cloud Messaging API Admin role on this project. Mount its JSON as a read-only secret and set `FCM_SERVICE_ACCOUNT_FILE` to its path. Restart the backend with the database migration applied. An unset path disables native delivery.
+4. Sign in on the device and allow notifications under **Gerät bereit machen → Alarm auf diesem Gerät**. Send **Testalarm**, lock the device, and verify sound, vibration and tap navigation. Check a new dispatch and a reminder with the app in the background.
+
+New dispatches and test alarms use the high-importance **Alarm** channel with vibration and public lock-screen notifications. Its original tone, `res/raw/kp_alarm.wav`, is three synthesized sine pulses at 660, 880 and 1100 Hz, recorded as mono PCM at 22050 Hz. The recording contains no third-party samples and is distributed under the repository license. Other pushes, including Atemschutz and reminders, use **Hinweise** at default importance. Android controls lock-screen display and Do Not Disturb.
+
+Each station deploying the open-source app needs its own Firebase project and matching Android client configuration.
+The station keeps the sender's service-account key on its backend.
+A distribution using a shared push relay can replace the sender at `app.fcm.send`.
+For iOS, register the future iOS client in the same project and provision APNs separately.
+
 ## Offline and shared files
 
 Open the app online first and allow the deployment's service worker to finish caching.

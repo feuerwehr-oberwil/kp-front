@@ -26,6 +26,7 @@ export type ReadinessFix = 'install' | 'allow' | 'renew' | 'system' | null
 
 export interface ReadinessFacts {
   now: number
+  native?: boolean
   standalone: boolean
   platform: InstallPlatform
   /** `Notification.permission`, or 'unsupported' where the global does not exist (an iOS Safari tab) */
@@ -91,7 +92,7 @@ export function readinessRows(f: ReadinessFacts): ReadinessRow[] {
       : f.sessionUntil - f.now < SESSION_WARN_DAYS * DAY
         ? { key: 'session', state: 'warn', fix: null, sub: 'soon', at: f.sessionUntil }
         : { key: 'session', state: 'ok', fix: null, sub: 'valid', at: f.sessionUntil }
-  const rows = [installed, permission, subscription, session]
+  const rows = f.native ? [permission, subscription] : [installed, permission, subscription, session]
   if (f.role != null && !NEW_ALARM_ROLES.includes(f.role)) rows.push({ key: 'role', state: 'warn', fix: null, sub: 'alarmOnly', at: null })
   return rows
 }
@@ -137,6 +138,7 @@ export function nudgeDue(rows: readonly ReadinessRow[], ctx: NudgeContext): bool
 // ── the device's own record ──────────────────────────────────────────────────────────────────
 
 export interface ReadinessStore {
+  nativeUserId?: string
   /** last successful registration with the server (lib/push · ensurePushSubscription) */
   subscribedAt: number | null
   /** last Testalarm the push service accepted */
@@ -159,7 +161,7 @@ export function readReadinessStore(): ReadinessStore {
     if (!raw) return EMPTY
     const v = JSON.parse(raw) as Partial<ReadinessStore>
     const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
-    return { subscribedAt: num(v.subscribedAt), lastTest: num(v.lastTest), lastCheck: num(v.lastCheck), optedOut: v.optedOut === true, laterUntil: num(v.laterUntil) }
+    return { ...(typeof v.nativeUserId === 'string' && { nativeUserId: v.nativeUserId }), subscribedAt: num(v.subscribedAt), lastTest: num(v.lastTest), lastCheck: num(v.lastCheck), optedOut: v.optedOut === true, laterUntil: num(v.laterUntil) }
   } catch { return EMPTY }
 }
 

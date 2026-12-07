@@ -1,3 +1,4 @@
+import { isNativeApp } from './nativePlatform'
 import { apiGet, apiPost, ApiError, timeoutSignal } from './api'
 import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
 import { patchReadinessStore, readReadinessStore } from './alarmReadiness'
@@ -42,6 +43,7 @@ async function currentSubscription(): Promise<SubscriptionJson | null> {
 /** Does this deployment push at all (a VAPID pair is configured)? Cached per page life. */
 let available: Promise<boolean> | null = null
 export function pushAvailable(): Promise<boolean> {
+  if (isNativeApp()) return import('./native/push').then(m => m.supported())
   available ??= apiGet<{ key: string | null; enabled: boolean }>('/api/push/vapid-key')
     .then((r) => !!r.key)
     .catch(() => { available = null; return false })
@@ -49,12 +51,13 @@ export function pushAvailable(): Promise<boolean> {
 }
 
 /** Idempotent per session; call after login and again after a permission grant. */
-export async function ensurePushSubscription(force = false): Promise<boolean> {
+export async function ensurePushSubscription(force = false, account?: string): Promise<boolean> {
   // ⚠️ Not from a page whose own link session answers (the Atemschutz-Link, the terminal): the
   // push routes are on no link allowlist, and each Trupp-Formular's permission ask
   // (alarm · ensureNotifyPermission) re-ran this as a 403 (RBAC audit §3, 22.10.2026). The
   // Atemschutz alarm still rings there – tone and the page's own notification.
   if (linkPageOwnsSession()) return false
+  if (isNativeApp()) return import('./native/push').then(m => m.register(account)).catch(() => false)
   if (attempted && !force) return false
   attempted = true
   if (readReadinessStore().optedOut) return false
@@ -84,6 +87,7 @@ export async function ensurePushSubscription(force = false): Promise<boolean> {
  *  are the credential (api/push · renew). For a device whose login lapsed — the server would
  *  otherwise drop the registration at 180 d and the next alarm would find nobody. */
 export async function renewPushSubscription(): Promise<boolean> {
+  if (isNativeApp()) return false // native renewal requires the signed-in POST already attempted by the row
   const sub = await currentSubscription()
   if (!sub) return false
   try {
@@ -98,6 +102,7 @@ export async function renewPushSubscription(): Promise<boolean> {
  *  remember the choice so no boot re-subscribes. Reversible: `enablePush`. */
 export async function disablePush(): Promise<void> {
   patchReadinessStore({ optedOut: true, laterUntil: null })
+  if (isNativeApp()) return (await import('./native/push')).unregister(3000)
   const sub = await currentSubscription()
   if (!sub) return
   // a DELETE with a body — api.ts's apiDelete carries none; same-origin cookies ride along
@@ -120,6 +125,7 @@ export async function disablePush(): Promise<void> {
 export async function forgetPushRegistration(timeoutMs: number): Promise<void> {
   attempted = false
   try {
+    if (isNativeApp()) return await (await import('./native/push')).unregister(timeoutMs)
     // getRegistration, not `.ready`: no worker means no subscription, and `.ready` would wait forever
     const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription()
     const json = sub?.toJSON()
@@ -152,6 +158,16 @@ export type TestPushOutcome = 'sent' | 'wait' | 'unavailable' | 'unregistered' |
 /** «Testalarm senden»: one push to THIS browser's registration (api/push · test). Registers
  *  first when the browser holds no subscription yet, so the button works right after «Erlauben». */
 export async function sendTestPush(): Promise<TestPushOutcome> {
+  if (isNativeApp()) {
+    const native = await import('./native/push')
+    if (!await ensurePushSubscription(true)) return 'unregistered'
+    try {
+      const r = await apiPost<{ok: boolean}>('/api/push/test', {endpoint: 'native:' + native.registeredToken()})
+      if (!r.ok) return 'failed'
+      patchReadinessStore({ lastTest: Date.now(), lastCheck: Date.now() })
+      return 'sent'
+    } catch (e) { return e instanceof ApiError && e.status === 429 ? 'wait' : 'failed' }
+  }
   let sub = await currentSubscription()
   if (!sub) {
     await ensurePushSubscription(true)

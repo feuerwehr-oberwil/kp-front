@@ -3,6 +3,7 @@
 // moves them happens. The rules themselves are lib/alarmReadiness.
 
 import { useCallback, useEffect, useState } from 'react'
+import { isNativeApp } from '../../lib/nativePlatform'
 import { useAuth } from '../../lib/auth'
 import { getInstallPlatform, isStandalone, onInstallStateChange } from '../../lib/installPrompt'
 import { onReadinessStore, readReadinessStore, readinessRows, type ReadinessStore } from '../../lib/alarmReadiness'
@@ -28,15 +29,21 @@ export function useAlarmReadiness() {
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [refresh])
+  const native = isNativeApp()
+  const [nativePermission, setNativePermission] = useState<NotificationPermission | 'unsupported'>('default')
   useEffect(() => {
     let alive = true
-    void pushAvailable().then((v) => { if (alive) setAvailable(v) })
+    void pushAvailable().then(v => { if (alive) setAvailable(v) })
+    if (native) {
+      void import('../../lib/native/push').then(m => m.permission()).catch(() => 'unsupported' as const)
+        .then(p => { if (alive) setNativePermission(p) })
+    }
     return () => { alive = false }
-  }, [])
+  }, [native, now])
   const sessionUntil = user?.session_until ? new Date(user.session_until).getTime() : null
   const rows = readinessRows({
-    now, standalone: isStandalone(), platform: getInstallPlatform(), permission: permissionNow(),
-    subscribedAt: store.subscribedAt, sessionUntil: Number.isFinite(sessionUntil) ? sessionUntil : null,
+    now, standalone: isStandalone(), platform: getInstallPlatform(), native, permission: native ? nativePermission : permissionNow(),
+    subscribedAt: native && (!user || store.nativeUserId !== user.id) ? null : store.subscribedAt, sessionUntil: Number.isFinite(sessionUntil) ? sessionUntil : null,
     role: user?.role ?? null,
   })
   return { now, rows, store, available, refresh, linkSession: !!user?.link_scoped, role: user?.role ?? null }
