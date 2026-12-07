@@ -5,6 +5,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { patchReadinessStore } from '../../lib/alarmReadiness'
 import { appConfig } from '../../config/appConfig'
 const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), alarm: vi.fn(), loaded: vi.fn(), available: vi.fn(() => true), permission: vi.fn(() => 'granted'), role: 'editor', native: false, link: false }))
+const resumeEvents = vi.hoisted(() => new EventTarget())
+vi.mock('@capacitor/app', () => ({ App: {
+  addListener: async (event: string, listener: () => void) => {
+    resumeEvents.addEventListener(event, listener)
+    return { remove: async () => resumeEvents.removeEventListener(event, listener) }
+  },
+} }))
 vi.mock('../../lib/native/planSync', async original => {
   mocks.loaded()
   const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
@@ -117,4 +124,16 @@ it('hides the keyless readiness row in a link session', async () => {
   mocks.available.mockReturnValue(false)
   await act(async () => { render(<AlarmReadinessRows />) })
   expect(screen.queryByText(c.device.alarm.nativeUnavailable)).toBeNull()
+})
+
+it('turns the dot amber when permission is revoked and native resume fires without a visibility change', async () => {
+  nativeWithAlarm()
+  publishArea({ count: 1, total: 1, bytes: 32, last: 0 })
+  mocks.snapshot.mockReturnValue({ phase: 'complete', held: 1, total: 1 })
+  mocks.alarm.mockReturnValue({ state: 'ready', okAt: null })
+  render(<AlarmReadyPill phone />)
+  const dot = await screen.findByRole('button', { name: c.planCopy.ready })
+  mocks.permission.mockReturnValue('appOff')
+  act(() => { resumeEvents.dispatchEvent(new Event('resume')) })
+  await waitFor(() => expect(dot.getAttribute('data-alarm-ready')).toBe('warn'))
 })

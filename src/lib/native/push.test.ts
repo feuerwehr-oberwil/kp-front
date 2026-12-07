@@ -8,6 +8,7 @@ const { plugin, post, status, deleteToken } = vi.hoisted(() => ({
   plugin: { listChannels: vi.fn(), checkPermissions: vi.fn(), requestPermissions: vi.fn(), register: vi.fn(), createChannel: vi.fn(), addListener: vi.fn() },
   post: vi.fn(), status: vi.fn(), deleteToken: vi.fn(),
 }))
+vi.mock('../nativePlatform', () => ({ isNativeApp: () => true }))
 vi.mock('./areaNetwork', () => ({ network: { notificationStatus: status, deletePushToken: deleteToken } }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true } }))
 vi.mock('@capacitor/push-notifications', () => ({ PushNotifications: plugin }))
@@ -24,7 +25,6 @@ beforeEach(() => {
   plugin.listChannels.mockResolvedValue({ channels: [{ id: 'alarm', importance: 4 }] })
   post.mockResolvedValue({ ok: true })
   token = 'token'
-  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
   plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
   plugin.addListener.mockImplementation((event, listener) => { if (event === 'registration') emit = listener })
   plugin.register.mockImplementation(async () => emit({ value: token }))
@@ -141,8 +141,9 @@ async function connectedDot() {
   const stop = watchPushRegistration('one')
   const { result } = renderHook(() => readinessTone('ready', { offline: true, alarm: useAlarmReadiness().deviceReady }))
   const resume = async () => {
-    const listener = appListener.mock.calls.find(([event]) => event === 'resume')?.[1]
-    await act(async () => { listener?.() })
+    await act(async () => {
+      for (const [event, listener] of appListener.mock.calls) if (event === 'resume') listener()
+    })
   }
   return { stop, result, resume }
 }

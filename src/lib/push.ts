@@ -1,3 +1,4 @@
+import { onNativeResume } from './onNativeResume'
 import { setPushSession } from './nativePushSession'
 import { isNativeApp } from './nativePlatform'
 import { apiGet, apiPost, ApiError, timeoutSignal } from './api'
@@ -53,16 +54,14 @@ export function pushAvailable(): Promise<boolean> {
 
 /** Register for the signed-in account. Native also reconfirms after a reconnect or return from settings. */
 export function watchPushRegistration(account: string) {
-  let watching = true
-  const register = () => { if (watching) void ensurePushSubscription(false, account) }
+  const register = () => { void ensurePushSubscription(false, account) }
   register()
   if (!isNativeApp()) return
-  const resume = import('@capacitor/app').then(({ App }) => App.addListener('resume', register)).catch(() => undefined)
+  const stopResume = onNativeResume(register)
   window.addEventListener('online', register)
   return () => {
-    watching = false
+    stopResume()
     window.removeEventListener('online', register)
-    void resume.then(listener => listener?.remove()).catch(() => {})
   }
 }
 
