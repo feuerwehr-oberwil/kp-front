@@ -10,6 +10,7 @@ import { setCreateOwner } from './api/localIncidents'
 import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceSync'
 import { linkPageOwnsSession } from './linkMode'
 import { isNativeApp } from './nativePlatform'
+import { setPushSession } from './nativePushSession'
 import { forgetPushRegistration } from './push'
 import { appConfig } from '../config/appConfig'
 
@@ -408,6 +409,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (denialEpoch.current !== epoch) throw new ApiError(401, appConfig.copy.login.loginFailed)
     // The account is back: this is what lifts a denial and hands the offline cache — including
     // any edit that never reached the server — to the user who left it there.
+    if (isNativeApp()) setPushSession(u.id)
     adoptUser(u)
     setSessionExpired(false)
     writeCachedUser(u)

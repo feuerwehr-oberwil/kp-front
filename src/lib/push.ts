@@ -1,3 +1,4 @@
+import { setPushSession } from './nativePushSession'
 import { isNativeApp } from './nativePlatform'
 import { apiGet, apiPost, ApiError, timeoutSignal } from './api'
 import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
@@ -125,7 +126,10 @@ export async function disablePush(): Promise<void> {
 export async function forgetPushRegistration(timeoutMs: number): Promise<void> {
   attempted = false
   try {
-    if (isNativeApp()) return await (await import('./native/push')).unregister(timeoutMs, 'logout')
+    if (isNativeApp()) {
+      setPushSession(null)
+      return await (await import('./native/push')).unregister(timeoutMs, 'logout')
+    }
     // getRegistration, not `.ready`: no worker means no subscription, and `.ready` would wait forever
     const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription()
     const json = sub?.toJSON()

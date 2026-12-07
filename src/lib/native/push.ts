@@ -1,4 +1,5 @@
 // Android receives FCM tokens from Capacitor. A token only counts after the current session's POST succeeds.
+import { allowsPushSession } from '../nativePushSession'
 import { network } from './areaNetwork'
 import { Capacitor } from '@capacitor/core'
 import { PushNotifications as plugin } from '@capacitor/push-notifications'
@@ -13,6 +14,7 @@ let owner: string | undefined
 let epoch = 0
 let listeners: Promise<void> | undefined
 let writes = Promise.resolve()
+let firebaseDeletion = Promise.resolve()
 let finish: ((ok: boolean) => void) | undefined
 let registering: Promise<boolean> | undefined
 
@@ -47,11 +49,11 @@ async function listen() {
   })
   await plugin.addListener('registrationError', () => finish?.(false))
   await plugin.addListener('registration', ({ value }) => {
-    if (!active || readReadinessStore().optedOut) return
+    if (!active || !allowsPushSession(owner) || readReadinessStore().optedOut) return
     const generation = epoch
     const complete = finish
     writes = writes.then(async () => {
-      if (generation !== epoch) return
+      if (generation !== epoch || !allowsPushSession(owner)) return
       try {
         if (registeredToken() !== value) patchReadinessStore({ subscribedAt: null })
         localStorage.setItem(tokenKey, value)
@@ -80,6 +82,7 @@ export function startNativePush() {
 }
 
 export async function register(account?: string): Promise<boolean> {
+  if (!allowsPushSession(account ?? owner)) return false
   if (account && owner !== account) {
     epoch++
     active = false
@@ -90,8 +93,8 @@ export async function register(account?: string): Promise<boolean> {
   const generation = epoch
   if (!supported() || readReadinessStore().optedOut || await permission() !== 'granted') return false
   await startNativePush()
-  await writes // Undo can be tapped while opt-out is still deleting this token.
-  if (generation !== epoch) return false
+  await Promise.all([writes, firebaseDeletion])
+  if (generation !== epoch || !allowsPushSession(owner)) return false
   active = true
   registering ??= new Promise<boolean>(resolve => {
     const timer = setTimeout(() => done(false), 20000)
@@ -110,14 +113,24 @@ export async function unregister(timeoutMs: number, reason: 'logout' | 'optOut')
   const token = registeredToken()
   localStorage.removeItem(tokenKey)
   patchReadinessStore({ subscribedAt: null, nativeUserId: undefined })
-  if (!supported() || !token) return writes
-  // An admitted POST must finish before its DELETE. Queued POSTs see the new epoch and skip.
-  // Invalidate the FCM installation even when the session cannot reach its server.
-  writes = writes.then(async () => {
-    await Promise.allSettled([network.deletePushToken(), fetch('/api/push/native', {
-      method: 'DELETE', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token, platform: Capacitor.getPlatform() }), signal: timeoutSignal(timeoutMs),
-    })])
-  })
-  await writes
+  const signal = timeoutSignal(timeoutMs)
+  if (supported() && token) {
+    // Invalidate the installation independently. Undo and the next registration wait for Firebase.
+    firebaseDeletion = network.deletePushToken().catch(() => {})
+    // A POST already sent with this session must settle before its DELETE.
+    writes = writes.then(async () => {
+      if (signal?.aborted) return
+      await fetch('/api/push/native', {
+        method: 'DELETE', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token, platform: Capacitor.getPlatform() }), signal,
+      })
+    }).catch(() => {})
+  }
+  if (reason === 'optOut') {
+    await Promise.all([writes, firebaseDeletion])
+    return
+  }
+  // The deadline includes time behind an admitted POST. Logout only needs the session-bound writes.
+  if (!signal) return writes
+  await Promise.race([writes, new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))])
 }

@@ -9,12 +9,13 @@ const { plugin, post, status, deleteToken } = vi.hoisted(() => ({
 vi.mock('./areaNetwork', () => ({ network: { notificationStatus: status, deletePushToken: deleteToken } }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true } }))
 vi.mock('@capacitor/push-notifications', () => ({ PushNotifications: plugin }))
-vi.mock('../api', () => ({ ApiError: class extends Error {}, apiPost: post, timeoutSignal: () => undefined }))
+vi.mock('../api', () => ({ ApiError: class extends Error {}, apiPost: post, timeoutSignal: (ms: number) => AbortSignal.timeout(ms) }))
 
 beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
   status.mockResolvedValue({ enabled: true, hasChannels: true })
+  deleteToken.mockResolvedValue(undefined)
   localStorage.clear()
 })
 
@@ -96,6 +97,50 @@ it('logout waits for the pending opt-out DELETE after the local token is cleared
     expect(loggedOut).toHaveBeenCalledOnce()
   } finally { remove.mockRestore() }
 })
+
+it('an online event during logout cannot POST for the departing account', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  const { ensurePushSubscription, forgetPushRegistration } = await import('../push')
+  const { setPushSession } = await import('../nativePushSession')
+  const native = await import('./push')
+  plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
+  let emit = (_token: { value: string }) => {}
+  plugin.addListener.mockImplementation((event, handler) => { if (event === 'registration') emit = handler })
+  plugin.register.mockImplementation(async () => emit({ value: 'token' }))
+  let finishDelete!: (response: Response) => void
+  const remove = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => new Promise(resolve => { finishDelete = resolve }))
+  const online = () => { void ensurePushSubscription(false, 'old') }
+  window.addEventListener('online', online)
+  try {
+    expect(await ensurePushSubscription(false, 'old')).toBe(true)
+    const logout = forgetPushRegistration(3000)
+    emit({ value: 'during-logout' })
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce())
+    window.dispatchEvent(new Event('online'))
+    finishDelete(new Response())
+    await logout
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(plugin.register).toHaveBeenCalledOnce()
+    expect(post).toHaveBeenCalledTimes(1)
+    setPushSession('new')
+    expect(await native.register('old')).toBe(false)
+    expect(await native.register('new')).toBe(true)
+    expect(readReadinessStore().nativeUserId).toBe('new')
+  } finally { window.removeEventListener('online', online); remove.mockRestore(); vi.unstubAllGlobals() }
+})
+
+it('logout reaches its server deadline while Firebase deletion is stalled', async () => {
+  const native = await import('./push')
+  localStorage.setItem('kp.native.push.token', 'original')
+  deleteToken.mockReturnValueOnce(new Promise<void>(() => {}))
+  const remove = vi.spyOn(globalThis, 'fetch').mockImplementationOnce((_url, init) =>
+    new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('timeout')))))
+  try {
+    await native.unregister(20, 'logout')
+    expect(remove.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+    expect(deleteToken).toHaveBeenCalledOnce()
+  } finally { remove.mockRestore() }
+}, 1000)
 
 it.each([
   [true, 0, 'channelOff'], [false, 4, 'appOff'],
