@@ -36,7 +36,7 @@ function StatusRow({ title, word, sub, check, checking, ready, failed, tiles, of
     !!check.removed && fillTemplate(c.removed, { n: check.removed }),
     !!check.loadedBytes && fillTemplate(c.loaded, { size: fmtFileSize(check.loadedBytes) }), check.incomplete && c.partial))
   const activity = work ? join(work.items === 1 ? c.oneLoading : fillTemplate(c.loading, { n: work.items }), percent + ' %') : c.checking
-  return <ListRow title={title} sub={<span key={check.checked} className={finished ? s.result : undefined}>{sub}{!checking && !offline && result && <span className={s.checkLine}>{result}</span>}</span>}
+  return <ListRow endInTitle title={title} sub={<span key={check.checked} className={finished ? s.result : undefined}>{sub}{!checking && !offline && result && <span className={s.checkLine}>{result}</span>}</span>}
     end={checking ? activity : word} lead={checking ? <Icon id="rotate" className={s.spin} /> :
       <span key={check.checked} aria-hidden className={s.dot} data-tone={ready ? 'ok' : failed ? 'error' : 'wait'}>
         {finished && !failed && !check.incomplete && <span className={s.pop}><Icon id="check" /></span>}
@@ -160,7 +160,7 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
     const lead = checking ? <Icon id="rotate" className={s.spin} /> : <span className={s.registerLead}>
       <LampDot lamp={row.lamp} />{finished && <span key={revision} aria-hidden className={s.pop}><Icon id="check" /></span>}
     </span>
-    return <ListRow key={row.key} lead={lead} title={row.title}
+    return <ListRow endInTitle key={row.key} lead={lead} title={row.title}
       sub={<span key={revision} className={finished ? s.result : undefined}>{row.compared && !current ? row.baseSub : row.sub}</span>}
       end={current && issue ? c[issue] : row.lamp === 'device' ? c.readyWord : row.lamp === 'part' ? c.partial : k.device.onlineOnly} />
   }) : <ListRow title={c.pending} />
