@@ -22,7 +22,7 @@ export const NEW_ALARM_ROLES: readonly AccountRole[] = ['editor']
 export type ReadinessState = 'ok' | 'warn' | 'red'
 /** the one-tap fix a row offers: install → the InstallGuide · allow → the permission ask +
  *  subscribe · renew → re-register · system → none (the OS has the switch; the sub-line names where – lib/permissionPath) */
-export type ReadinessFix = 'install' | 'allow' | 'renew' | 'system' | null
+export type ReadinessFix = 'install' | 'allow' | 'renew' | 'system' | 'notificationSettings' | null
 
 export interface ReadinessFacts {
   now: number
@@ -30,7 +30,7 @@ export interface ReadinessFacts {
   standalone: boolean
   platform: InstallPlatform
   /** `Notification.permission`, or 'unsupported' where the global does not exist (an iOS Safari tab) */
-  permission: NotificationPermission | 'unsupported'
+  permission: NotificationPermission | 'unsupported' | 'appOff' | 'channelOff'
   /** when this browser last (re-)registered its push subscription with the server (store) */
   subscribedAt: number | null
   /** when the login's refresh token runs out — `session_until` from /api/auth/me */
@@ -44,7 +44,7 @@ export interface ReadinessRow {
   state: ReadinessState
   fix: ReadinessFix
   /** which wording the sub-line takes (copy · karte.device.alarm) */
-  sub: 'installed' | 'browser' | 'browserIos' | 'granted' | 'ask' | 'denied' | 'afterInstall' | 'subscribed' | 'stale' | 'none' | 'valid' | 'soon' | 'gone' | 'unknown' | 'alarmOnly'
+  sub: 'appOff' | 'channelOff' | 'installed' | 'browser' | 'browserIos' | 'granted' | 'ask' | 'denied' | 'afterInstall' | 'subscribed' | 'stale' | 'none' | 'valid' | 'soon' | 'gone' | 'unknown' | 'alarmOnly'
   /** the date the sub-line names, where it names one */
   at: number | null
 }
@@ -71,6 +71,8 @@ export function readinessRows(f: ReadinessFacts): ReadinessRow[] {
       : { key: 'installed', state: 'warn', fix: 'install', sub: 'browser', at: null }
   let permission: ReadinessRow
   switch (f.permission) {
+    case 'appOff':
+    case 'channelOff': permission = { key: 'permission', state: 'red', fix: 'notificationSettings', sub: f.permission, at: null }; break
     case 'granted': permission = { key: 'permission', state: 'ok', fix: null, sub: 'granted', at: null }; break
     case 'denied': permission = { key: 'permission', state: 'red', fix: 'system', sub: 'denied', at: null }; break
     case 'default': permission = { key: 'permission', state: 'red', fix: 'allow', sub: 'ask', at: null }; break

@@ -19,7 +19,7 @@ export default {
   webDir: 'dist',
   includePlugins: plugins,
   // FirebaseMessaging.getInstance() throws on an unconfigured APK. Keep keyless builds usable.
-  android: { includePlugins: existsSync('android/app/google-services.json') ? [...plugins, '@capacitor/push-notifications'] : plugins },
+  android: { loggingBehavior: 'none', includePlugins: existsSync('android/app/google-services.json') ? [...plugins, '@capacitor/push-notifications'] : plugins },
   plugins: { PushNotifications: { presentationOptions: ['alert', 'sound'] } },
   server: { url: server.origin },
   ios: { limitsNavigationsToAppBoundDomains: true },

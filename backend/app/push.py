@@ -707,7 +707,7 @@ async def broadcast(
             # _send_one already swallows everything it knows about; anything arriving here is
             # unexpected. Log it and KEEP the subscription — pruning on an unknown fault would
             # silently unsubscribe a working device.
-            logger.warning("Web push raised unexpectedly: %s", exc)
+            logger.warning("Push sender raised unexpectedly: %s", type(exc).__name__)
             retryable = True
             continue
         endpoint, outcome = task.result()

@@ -50,7 +50,9 @@ function useFixes(refresh: () => void) {
     : ensureNotifyPermission()
   const run = async (fix: ReadinessFix) => {
     if (fix === 'install') { setGuide(true); return }
-    if (fix === 'allow') {
+    if (fix === 'notificationSettings') {
+      await (await import('../../lib/native/areaNetwork')).network.openNotificationSettings()
+    } else if (fix === 'allow') {
       if (await ask()) await ensurePushSubscription(true)
     } else if (fix === 'renew') {
       // with a login the normal registration; without one the subscription is its own credential
@@ -84,7 +86,7 @@ function useFixes(refresh: () => void) {
 }
 
 const fixLabel = (fix: ReadinessFix, A: typeof appConfig.copy.karte.device.alarm) =>
-  fix === 'install' ? A.install : fix === 'allow' ? A.allow : fix === 'renew' ? A.renew : null
+  fix === 'notificationSettings' ? A.openSettings : fix === 'install' ? A.install : fix === 'allow' ? A.allow : fix === 'renew' ? A.renew : null
 
 /** One readiness row: dot · name · what is the matter · its fix (where it has a button). `role`
  *  names the account on the «Konto» row. */

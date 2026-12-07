@@ -27,7 +27,9 @@ async def test_register_move_unregister(client, editor, viewer, db_session, monk
     monkeypatch.setattr(settings, "fcm_service_account_file", "fake")
     for user in (editor, viewer):
         await login(user)
-        assert (await client.post("/api/push/native", json=token)).status_code == 201
+        response = await client.post("/api/push/native", json=token)
+        assert response.status_code == 201
+        assert response.json() == {"ok": True}
     assert (await db_session.scalar(select(NativePushToken.user_id))) == viewer.id
     await login(editor)
     assert (await client.request("DELETE", "/api/push/native", json=token)).status_code == 204
@@ -66,6 +68,8 @@ async def test_same_recipient_for_web_and_native_and_web_alone_without_key(
     ("status", "code", "message", "expected"),
     [
         (200, "", "", "accepted"),
+        (404, "NOT_FOUND", "Requested project was not found", "retry"),
+        (403, "PERMISSION_DENIED", "Permission denied", "retry"),
         (404, "UNREGISTERED", "", "gone"),
         (400, "INVALID_ARGUMENT", "The registration token is not a valid FCM registration token", "gone"),
         (400, "INVALID_ARGUMENT", "Invalid notification payload", "retry"),

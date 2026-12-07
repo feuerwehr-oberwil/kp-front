@@ -1,4 +1,5 @@
 // Android receives FCM tokens from Capacitor. A token only counts after the current session's POST succeeds.
+import { network } from './areaNetwork'
 import { Capacitor } from '@capacitor/core'
 import { PushNotifications as plugin } from '@capacitor/push-notifications'
 import { ApiError, apiPost, timeoutSignal } from '../api'
@@ -20,6 +21,21 @@ export async function permission(ask = false): Promise<NotificationPermission | 
   if (!supported()) return 'unsupported'
   const { receive } = ask ? await plugin.requestPermissions() : await plugin.checkPermissions()
   return receive === 'granted' || receive === 'denied' ? receive : 'default'
+}
+
+/** The Android runtime permission, global notification switch and alarm channel all gate delivery. */
+export async function alarmPermission() {
+  const grant = await permission()
+  if (grant === 'denied') return 'appOff'
+  if (grant !== 'granted') return grant
+  const status = await network.notificationStatus()
+  if (!status.enabled) return 'appOff'
+  if (status.hasChannels) {
+    await startNativePush()
+    const { channels } = await plugin.listChannels()
+    if (!channels.some(channel => channel.id === 'alarm' && (channel.importance ?? 0) > 0)) return 'channelOff'
+  }
+  return grant
 }
 
 async function listen() {
@@ -52,6 +68,9 @@ async function listen() {
       }
     })
   })
+  // Earlier push-enabled APKs already create channels but lack the notification-status bridge.
+  const hasChannels = await network.notificationStatus().then(status => status.hasChannels, () => true)
+  if (!hasChannels) return
   await plugin.createChannel({ id: 'alarm', name: 'Alarm', importance: 4, sound: 'kp_alarm.wav', vibration: true, visibility: 1 })
   await plugin.createChannel({ id: 'hinweise', name: 'Hinweise', importance: 3 })
 }
@@ -72,6 +91,7 @@ export async function register(account?: string): Promise<boolean> {
   const generation = epoch
   if (!supported() || readReadinessStore().optedOut || await permission() !== 'granted') return false
   await startNativePush()
+  await writes // Undo can be tapped while opt-out is still deleting this token.
   if (generation !== epoch) return false
   active = true
   registering ??= new Promise<boolean>(resolve => {
@@ -83,9 +103,9 @@ export async function register(account?: string): Promise<boolean> {
   return registering
 }
 
-export async function unregister(timeoutMs: number) {
+export async function unregister(timeoutMs: number, reason: 'logout' | 'optOut') {
   active = false
-  owner = undefined
+  if (reason === 'logout') owner = undefined
   epoch++
   finish?.(false)
   const token = registeredToken()
@@ -93,10 +113,12 @@ export async function unregister(timeoutMs: number) {
   patchReadinessStore({ subscribedAt: null, nativeUserId: undefined })
   if (!supported() || !token) return
   // An admitted POST must finish before its DELETE. Queued POSTs see the new epoch and skip.
-  await writes
   // Invalidate the FCM installation even when the session cannot reach its server.
-  await Promise.allSettled([plugin.unregister(), fetch('/api/push/native', {
-    method: 'DELETE', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ token, platform: Capacitor.getPlatform() }), signal: timeoutSignal(timeoutMs),
-  })])
+  writes = writes.then(async () => {
+    await Promise.allSettled([plugin.unregister(), fetch('/api/push/native', {
+      method: 'DELETE', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token, platform: Capacitor.getPlatform() }), signal: timeoutSignal(timeoutMs),
+    })])
+  })
+  await writes
 }

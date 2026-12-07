@@ -16,7 +16,7 @@ vi.mock('../../lib/push', () => ({
   pushAvailable: () => Promise.resolve(true),
   ensurePushSubscription: vi.fn(), renewPushSubscription: vi.fn(), sendTestPush: vi.fn(),
 }))
-vi.mock('../../lib/native/push', () => ({ permission: async () => 'granted' }))
+vi.mock('../../lib/native/push', () => ({ alarmPermission: async () => 'granted' }))
 vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
 vi.mock('../../lib/installPrompt', () => ({
   isStandalone: vi.fn(() => true), getInstallPlatform: () => 'ios', onInstallStateChange: () => () => {},

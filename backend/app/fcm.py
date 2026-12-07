@@ -73,9 +73,7 @@ def send(token: str, message: Message) -> Outcome:
         )
         if response.status_code == 200:
             return "accepted"
-        if response.status_code == 404:
-            return "gone"
-        if response.status_code == 400:
+        if response.status_code in (400, 404):
             error = response.json().get("error", {})
             reason = str(error.get("message", "")).lower()
             for detail in error.get("details", []):
@@ -83,7 +81,9 @@ def send(token: str, message: Message) -> Outcome:
                     code = detail.get("errorCode")
                     if code == "UNREGISTERED" or (code == "INVALID_ARGUMENT" and "registration token" in reason):
                         return "gone"
-                if any(item.get("field") == "message.token" for item in detail.get("fieldViolations", [])):
+                if error.get("status") == "INVALID_ARGUMENT" and any(
+                    item.get("field") == "message.token" for item in detail.get("fieldViolations", [])
+                ):
                     return "gone"
     except (GoogleAuthError, OSError, ValueError, KeyError):
         # Credential and HTTP exceptions can carry sensitive material. Never log their text.

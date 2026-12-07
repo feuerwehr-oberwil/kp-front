@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { useAuth } from '../../lib/auth'
 import { getInstallPlatform, isStandalone, onInstallStateChange } from '../../lib/installPrompt'
-import { onReadinessStore, readReadinessStore, readinessRows, type ReadinessStore } from '../../lib/alarmReadiness'
+import { onReadinessStore, readReadinessStore, readinessRows, type ReadinessFacts, type ReadinessStore } from '../../lib/alarmReadiness'
 import { pushAvailable } from '../../lib/push'
 
 export const permissionNow = (): NotificationPermission | 'unsupported' =>
@@ -30,12 +30,12 @@ export function useAlarmReadiness() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [refresh])
   const native = isNativeApp()
-  const [nativePermission, setNativePermission] = useState<NotificationPermission | 'unsupported'>('default')
+  const [nativePermission, setNativePermission] = useState<ReadinessFacts['permission']>('default')
   useEffect(() => {
     let alive = true
     void pushAvailable().then(v => { if (alive) setAvailable(v) })
     if (native) {
-      void import('../../lib/native/push').then(m => m.permission()).catch(() => 'unsupported' as const)
+      void import('../../lib/native/push').then(m => m.alarmPermission()).catch(() => 'unsupported' as const)
         .then(p => { if (alive) setNativePermission(p) })
     }
     return () => { alive = false }

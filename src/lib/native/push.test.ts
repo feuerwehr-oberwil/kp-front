@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest'
-import { readReadinessStore } from '../alarmReadiness'
+import { alarmReady, readinessRows, readReadinessStore } from '../alarmReadiness'
 
-const { plugin, post } = vi.hoisted(() => ({
-  plugin: { checkPermissions: vi.fn(), requestPermissions: vi.fn(), register: vi.fn(), unregister: vi.fn(), createChannel: vi.fn(), addListener: vi.fn() },
-  post: vi.fn(),
+const { plugin, post, status } = vi.hoisted(() => ({
+  plugin: { listChannels: vi.fn(), checkPermissions: vi.fn(), requestPermissions: vi.fn(), register: vi.fn(), unregister: vi.fn(), createChannel: vi.fn(), addListener: vi.fn() },
+  post: vi.fn(), status: vi.fn(),
 }))
+vi.mock('./areaNetwork', () => ({ network: { notificationStatus: status } }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true } }))
 vi.mock('@capacitor/push-notifications', () => ({ PushNotifications: plugin }))
 vi.mock('../api', () => ({ ApiError: class extends Error {}, apiPost: post, timeoutSignal: () => undefined }))
@@ -13,6 +14,7 @@ vi.mock('../api', () => ({ ApiError: class extends Error {}, apiPost: post, time
 beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
+  status.mockResolvedValue({ enabled: true, hasChannels: true })
   localStorage.clear()
 })
 
@@ -39,7 +41,7 @@ it('registers after an explicit grant, confirms rotated tokens and removes the c
   expect(readReadinessStore().nativeUserId).toBe('one')
   const remove = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response())
   try {
-    await push.unregister(3000)
+    await push.unregister(3000, 'logout')
     expect(remove).toHaveBeenCalledWith('/api/push/native', expect.objectContaining({ method: 'DELETE', body: JSON.stringify({token:'rotated', platform:'android'}) }))
     expect(plugin.unregister).toHaveBeenCalledOnce()
     expect(readReadinessStore().subscribedAt).toBeNull()
@@ -47,4 +49,52 @@ it('registers after an explicit grant, confirms rotated tokens and removes the c
     await Promise.resolve()
     expect(post).toHaveBeenCalledTimes(3)
   } finally { remove.mockRestore() }
+})
+
+
+it('opt-out followed by opt-in registers again without a new login', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  const remove = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response())
+  try {
+    const { disablePush, enablePush, ensurePushSubscription } = await import('../push')
+    plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
+    plugin.addListener.mockImplementation((event, handler) => {
+      if (event === 'registration') plugin.register.mockImplementation(async () => handler({ value: 'token' }))
+    })
+    expect(await ensurePushSubscription(false, 'one')).toBe(true)
+    await disablePush()
+    expect(await enablePush()).toBe(true)
+    expect(post).toHaveBeenCalledTimes(2)
+  } finally { remove.mockRestore(); vi.unstubAllGlobals() }
+})
+
+it.each([
+  [true, 0, 'channelOff'], [false, 4, 'appOff'],
+] as const)('blocked Android notifications give the settings fix (%s, %s)', async (enabled, importance, sub) => {
+  const native = await import('./push')
+  plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
+  status.mockResolvedValue({ enabled, hasChannels: true })
+  plugin.listChannels.mockResolvedValue({ channels: [{ id: 'alarm', importance }] })
+  const rows = readinessRows({ native: true, standalone: true, platform: 'android', permission: await native.alarmPermission(),
+    now: 100, subscribedAt: 100, role: 'editor', sessionUntil: null })
+  expect(alarmReady(rows)).toBe(false)
+  expect(rows[0]).toMatchObject({ sub, fix: 'notificationSettings' })
+})
+
+it('a gone test alarm clears server confirmation and offers registration', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  try {
+    const { ensurePushSubscription, sendTestPush } = await import('../push')
+    plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
+    plugin.addListener.mockImplementation((event, handler) => {
+      if (event === 'registration') plugin.register.mockImplementation(async () => handler({ value: 'token' }))
+    })
+    expect(await ensurePushSubscription(false, 'one')).toBe(true)
+    post.mockImplementation(async path => path === '/api/push/test' ? { ok: false, outcome: 'gone' } : { ok: true })
+    expect(await sendTestPush()).toBe('unregistered')
+    expect(readReadinessStore().subscribedAt).toBeNull()
+    const rows = readinessRows({ native: true, standalone: true, platform: 'android', permission: 'granted',
+      now: Date.now(), subscribedAt: readReadinessStore().subscribedAt, role: 'editor', sessionUntil: null })
+    expect(rows.find(row => row.key === 'subscription')?.fix).toBe('renew')
+  } finally { vi.unstubAllGlobals() }
 })

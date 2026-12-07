@@ -102,7 +102,7 @@ export async function renewPushSubscription(): Promise<boolean> {
  *  remember the choice so no boot re-subscribes. Reversible: `enablePush`. */
 export async function disablePush(): Promise<void> {
   patchReadinessStore({ optedOut: true, laterUntil: null })
-  if (isNativeApp()) return (await import('./native/push')).unregister(3000)
+  if (isNativeApp()) return (await import('./native/push')).unregister(3000, 'optOut')
   const sub = await currentSubscription()
   if (!sub) return
   // a DELETE with a body — api.ts's apiDelete carries none; same-origin cookies ride along
@@ -125,7 +125,7 @@ export async function disablePush(): Promise<void> {
 export async function forgetPushRegistration(timeoutMs: number): Promise<void> {
   attempted = false
   try {
-    if (isNativeApp()) return await (await import('./native/push')).unregister(timeoutMs)
+    if (isNativeApp()) return await (await import('./native/push')).unregister(timeoutMs, 'logout')
     // getRegistration, not `.ready`: no worker means no subscription, and `.ready` would wait forever
     const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription()
     const json = sub?.toJSON()
@@ -162,7 +162,12 @@ export async function sendTestPush(): Promise<TestPushOutcome> {
     const native = await import('./native/push')
     if (!await ensurePushSubscription(true)) return 'unregistered'
     try {
-      const r = await apiPost<{ok: boolean}>('/api/push/test', {endpoint: 'native:' + native.registeredToken()})
+      const token = native.registeredToken()
+      const r = await apiPost<{ok: boolean; outcome: string}>('/api/push/test', {endpoint: 'native:' + token})
+      if (r.outcome === 'gone') {
+        if (token === native.registeredToken()) patchReadinessStore({ subscribedAt: null })
+        return 'unregistered'
+      }
       if (!r.ok) return 'failed'
       patchReadinessStore({ lastTest: Date.now(), lastCheck: Date.now() })
       return 'sent'
