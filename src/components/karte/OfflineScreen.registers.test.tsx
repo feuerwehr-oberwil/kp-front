@@ -7,6 +7,8 @@ import { fillTemplate } from '../../lib/format'
 import { refreshDevice } from '../../lib/native/offlineReadiness'
 import OfflineScreen from './OfflineScreen'
 
+const device = vi.hoisted(() => ({ free: 10e9 }))
+
 vi.mock('../../lib/native/planSync', async original => {
   const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
   const state = { phase: 'complete', reason: 'file', count: 5, held: 5, total: 5, bytes: 2048, last: 0, folderName: 'Plans' }
@@ -21,7 +23,7 @@ vi.mock('../../lib/native/offlineReadiness', () => ({
       { key: 'address', title: 'Adressen', sub: '29 374', lamp: 'part', required: true },
       { key: 'weather', title: 'Wetter', sub: 'nur mit Netz', lamp: 'online', required: false },
     ],
-    budget: { free: 10e9 }, registerBytes: 1024, layersMeasured: true,
+    budget: { free: device.free }, registerBytes: 1024, layersMeasured: true,
   }),
 }))
 vi.mock('./useAlarmReadiness', () => ({ useAlarmReadiness: () => ({ rows: [], available: false, store: {} }) }))
@@ -46,4 +48,12 @@ it('opens the register list to identify the missing source and refreshes the ful
   expect(screen.queryByText('Adressen')).toBeNull()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: k.planCopy.sync })) })
   expect(refreshDevice).toHaveBeenCalledOnce()
+})
+
+it.each([NaN, -1])('omits an invalid free-space reading (%s)', free => {
+  device.free = free
+  try {
+    render(<OfflineScreen setup onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+    expect(screen.queryByText(/frei für Karte und Register/)).toBeNull()
+  } finally { device.free = 10e9 }
 })

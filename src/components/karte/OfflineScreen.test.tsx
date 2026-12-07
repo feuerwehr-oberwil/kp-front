@@ -262,3 +262,48 @@ it('compares catalogue objects even when every answer has a fresh timestamp', as
     data.objects = data.nextObjects = []
   }
 })
+
+it.each([[999, 99], [1400, 100]])('bounds progress for %i of 1000 bytes', async (done, percent) => {
+  data.phase = 'running'
+  const previous = data.work
+  data.work = { items: 2, total: 1000, done }
+  try {
+    render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+    expect(await screen.findByText(fillTemplate(c.offlineScreen.loading, { n: 2 }) + ' · ' + percent + ' %')).toBeTruthy()
+  } finally { data.work = previous }
+})
+
+it('shows the calendar year of a check from a different day', async () => {
+  data.phase = 'complete'
+  const checked = new Date(2020, 8, 12, 10).getTime()
+  publishArea({ phase: 'complete', total: 1, count: 1, bytes: 10, last: checked, checked })
+  render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+  expect((await screen.findByText(c.offlineScreen.serviceArea)).closest('.list-row')?.textContent).toContain('2020')
+})
+
+it('limits the displayed plan count when the manifest shrinks', async () => {
+  data.phase = 'running'
+  const previous = data.count
+  data.count = 6
+  try {
+    render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+    expect(await screen.findByText(/5 von 5.*Plans/)).toBeTruthy()
+  } finally { data.count = previous }
+})
+
+it('leaves the history and status dot empty before the first check', async () => {
+  data.phase = 'complete'
+  publishArea({ total: 0, count: 0, bytes: 0, last: 0, checked: 0 })
+  render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+  const row = (await screen.findByText(c.offlineScreen.serviceArea)).closest('.list-row')
+  expect(row?.querySelector('[data-tone]')?.textContent).toBe('')
+  expect(row?.querySelector('.list-row-sub')?.textContent).toBe('')
+})
+
+it('shows pending coverage after checking an empty map area', async () => {
+  data.phase = 'complete'
+  publishArea({ phase: 'complete', total: 0, count: 0, bytes: 0, last: 0 })
+  render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+  const row = (await screen.findByText(c.offlineScreen.serviceArea)).closest('.list-row')
+  expect(row?.querySelector('.list-row-end')?.textContent).toBe(c.offlineScreen.pending)
+})

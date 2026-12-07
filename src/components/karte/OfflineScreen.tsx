@@ -3,7 +3,7 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { appConfig } from '../../config/appConfig'
 import { alarmReady } from '../../lib/alarmReadiness'
-import { fillTemplate, fmtFileSize, formatTime } from '../../lib/format'
+import { fillTemplate, fmtFileSize, formatTime, localeDate } from '../../lib/format'
 import { Icon } from '../../lib/icons'
 import { choosePlanFolder, pausePlans, snapshot, subscribe, sync } from '../../lib/native/planSync'
 import { folder } from '../../lib/native/planSync/files'
@@ -22,16 +22,29 @@ import { LampDot } from './KarteDevice'
 import s from './OfflineScreen.module.css'
 
 const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' · ')
+
+/** Include the date when a stored check was outside today's local calendar day. */
+function checkTime(timestamp: number) {
+  const date = new Date(timestamp)
+  const time = formatTime(date)
+  return date.toDateString() === new Date().toDateString() ? time : localeDate(date) + ' ' + time
+}
+
+/** A manifest can shrink while its old inventory is still visible. */
+function coverage(template: string, count: number, total: number) {
+  return fillTemplate(template, { n: Math.min(count, total).toLocaleString('fr-CH'), m: total.toLocaleString('fr-CH') })
+}
+
 function StatusRow({ title, word, sub, check, checking, ready, failed, tiles, offline, history }: {
   title: string; word: string; sub: string; check: SyncCheck; checking: boolean; ready: boolean; failed: boolean; tiles?: boolean; offline?: boolean; history?: string
 }) {
   const c = appConfig.copy.karte.offlineScreen
   const [initialCheck] = useState(check.checked)
-  const finished = !checking && check.checked && check.checked !== initialCheck
+  const finished = !checking && !!check.checked && check.checked !== initialCheck
   const work = checking && check.work?.total ? check.work : undefined
-  const percent = work && Math.round(100 * work.done / work.total)
+  const percent = work && Math.min(100, Math.floor(100 * work.done / work.total))
   const updated = tiles && check.changed === 1 ? c.changedTile : fillTemplate(tiles ? c.changedTiles : c.changedPlans, { n: check.changed ?? 0 })
-  const result = history ?? (check.checked && join(fillTemplate(c.checked, { t: formatTime(new Date(check.checked)) }),
+  const result = history ?? (!!check.checked && join(fillTemplate(c.checked, { t: checkTime(check.checked) }),
     check.changed ? updated : !check.removed && !check.incomplete && c.noChanges,
     !!check.removed && fillTemplate(c.removed, { n: check.removed }),
     !!check.loadedBytes && fillTemplate(c.loaded, { size: fmtFileSize(check.loadedBytes) }), check.incomplete && c.partial))
@@ -109,7 +122,7 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const refreshingOnline = refreshing && online
   const checkingPlans = running && !plansOffline
   const downloading = checkingPlans && !!plan.work?.items
-  const offlineStand = (time?: number) => time ? fillTemplate(c.offlineLast, { t: formatTime(new Date(time)) }) : ''
+  const offlineStand = (time?: number) => time ? fillTemplate(c.offlineLast, { t: checkTime(time) }) : ''
   const pick = Capacitor.getPlatform() === 'android' && !running && (missing || plan.folderName) &&
     <ListRow title={missing ? p.pick : c.repick} lead={<Icon id="doc" />} onClick={() => void choosePlanFolder().catch(folderError)} />
   const syncAction = running ? pausePlans : setup ? refresh : sync
@@ -118,12 +131,12 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
       disabled={setup && refreshing && !running} onClick={() => void syncAction()} />}
     {plan.folderName && <ListRow title={p.show} lead={<Icon id="external" />} onClick={() => void folder.show().catch(folderError)} />}
   </>
-  const planCount = fillTemplate(c.counts, { n: plan.count, m: plan.total })
-  const last = (time: number) => time ? fillTemplate(c.last, { t: formatTime(new Date(time)) }) : ''
+  const planCount = coverage(c.counts, plan.count, plan.total)
+  const last = (time: number) => time ? fillTemplate(c.last, { t: checkTime(time) }) : ''
   const failed = plan.phase === 'failed'
   const manifestFailed = failed && (plan.reason === 'manifest' || plan.reason === 'unreachable')
-  const history = manifestFailed ? (plan.last ? fillTemplate(c.lastChecked, { t: formatTime(new Date(plan.last)) }) : '') : undefined
-  const attempt = !plansOffline && manifestFailed && !!plan.checked && fillTemplate(c.failedAt, { t: formatTime(new Date(plan.checked)) })
+  const history = manifestFailed ? (plan.last ? fillTemplate(c.lastChecked, { t: checkTime(plan.last) }) : '') : undefined
+  const attempt = !plansOffline && manifestFailed && !!plan.checked && fillTemplate(c.failedAt, { t: checkTime(plan.checked) })
   const planDetail = join(attempt, plansOffline && offlineStand(plan.last), !plansOffline && failed && p[plan.reason],
     (plan.total > 0 || summary.plansReady) && planCount,
     (plan.total > 0 || summary.plansReady) && fmtFileSize(plan.bytes), plan.folderName, !!plan.skippedDeletes && p.short)
@@ -131,14 +144,14 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const planRow = <StatusRow title={p.plans} word={planWord} sub={planDetail} check={plan} checking={checkingPlans} offline={plansOffline}
     ready={summary.plansReady} failed={failed} history={history} />
   const mapFailed = area.phase === 'failed'
-  const mapHistory = mapFailed && !area.changed && !area.loadedBytes ? (area.lastSuccess ? fillTemplate(c.lastChecked, { t: formatTime(new Date(area.lastSuccess)) }) : '') : undefined
-  const mapWord = mapOffline ? c.offline : mapFailed ? (summary.mapReady ? c.notChecked : c.failed) : summary.mapReady ? c.complete : area.phase ? c[area.phase] : area.total ? c.partial : c.pending
+  const mapHistory = mapFailed && !area.changed && !area.loadedBytes ? (area.lastSuccess ? fillTemplate(c.lastChecked, { t: checkTime(area.lastSuccess) }) : '') : undefined
+  const mapWord = mapOffline ? c.offline : mapFailed ? (summary.mapReady ? c.notChecked : c.failed) : summary.mapReady ? c.complete : area.phase && area.phase !== 'complete' ? c[area.phase] : area.total ? c.partial : c.pending
   const mapRow = <StatusRow title={c.serviceArea} word={mapWord} check={area} checking={!mapOffline && area.phase === 'running'} offline={mapOffline} tiles ready={summary.mapReady} failed={mapFailed} history={mapHistory}
-    sub={join(!mapOffline && mapFailed && !!area.checked && fillTemplate(c.failedAt, { t: formatTime(new Date(area.checked)) }), mapOffline && offlineStand(area.lastSuccess), !!area.total && fillTemplate(c.tiles, { n: area.count.toLocaleString('fr-CH'), m: area.total.toLocaleString('fr-CH') }),
+    sub={join(!mapOffline && mapFailed && !!area.checked && fillTemplate(c.failedAt, { t: checkTime(area.checked) }), mapOffline && offlineStand(area.lastSuccess), !!area.total && coverage(c.tiles, area.count, area.total),
       !!area.total && fmtFileSize(area.bytes), !mapOffline && !mapFailed && last(area.last))} />
   const reason = summary.issue === 'failed' ? (!summary.plansReady && failed ? p[plan.reason] : p.area)
     : summary.issue === 'map' ? p.area + ' · ' + mapWord : summary.issue === 'registers' ? c.registers
-    : missing ? p.pick : plansOffline ? p.plans + ' · ' + c.offline : plan.phase === 'paused' ? c.plansPaused : downloading ? c.loadPlans + (plan.total ? ' (' + fillTemplate(c.counts, { n: plan.held, m: plan.total }) + ')' : '') : p.plans + ' · ' + (checkingPlans ? c.checking : plan.total ? planWord : c.pending)
+    : missing ? p.pick : plansOffline ? p.plans + ' · ' + c.offline : plan.phase === 'paused' ? c.plansPaused : downloading ? c.loadPlans + (plan.total ? ' (' + coverage(c.counts, plan.held, plan.total) + ')' : '') : p.plans + ' · ' + (checkingPlans ? c.checking : plan.total ? planWord : c.pending)
   const headline = summary.ready ? c.readyLine : summary.failed ? c.failed + ' – ' + reason : fillTemplate(c.notReady, { reason })
   const planBytes = plan.installedBytes ?? (plan.total > 0 || plan.phase === 'complete' ? plan.bytes : undefined)
   const mapBytes = area.total > 0 ? area.bytes : undefined
@@ -148,7 +161,7 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const total = fmtFileSize(sizes.reduce((sum, item) => sum + (item.bytes ?? 0), 0))
   const stored = sizes.every(item => item.bytes == null) ? c.pending
     : sizes.some(item => item.bytes == null) || !facts?.layersMeasured ? fillTemplate(c.atLeast, { size: total }) : total
-  const free = facts?.budget && fillTemplate(c.appFree, { free: fmtFileSize(facts.budget.free) })
+  const free = facts?.budget && Number.isFinite(facts.budget.free) && facts.budget.free >= 0 && fillTemplate(c.appFree, { free: fmtFileSize(facts.budget.free) })
   // counts the sources an Einsatz needs offline – Wetter is online-only by design, never «missing»
   const needed = facts?.rows.filter(r => r.required) ?? []
   const registers = facts ? fillTemplate(c.readyCount, { n: needed.filter(r => r.lamp === 'device').length, m: needed.length }) : c.pending
