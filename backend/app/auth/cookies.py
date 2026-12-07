@@ -1,10 +1,9 @@
 """Cookie helpers — httpOnly, SameSite=Lax, Secure auto-on in production, single-origin."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from fastapi import Response
 from jwt import InvalidTokenError as JWTError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
 from .incident_link import LINK_COOKIE
@@ -82,8 +81,30 @@ def set_terminal_cookie(response: Response, token: str) -> None:
     _set_session_cookie(response, TERMINAL_COOKIE, token, int(settings.terminal_device_ttl.total_seconds()))
 
 
-async def revoke_token(token: str | None, db: AsyncSession | None = None, *, refresh: bool = False) -> None:
-    """Block this cookie and, for refresh, its replay-grace successor in the same transaction."""
+async def revoke_token(token: str | None) -> None:
+    """Best-effort: add a token's JTI to the blocklist until its own expiry."""
+    if not token:
+        return
+    try:
+        payload = decode_token(token)
+    except JWTError:
+        return
+    jti = payload.get("jti")
+    exp = payload.get("exp")
+    if jti and exp:
+        await token_blocklist.revoke(jti, datetime.fromtimestamp(exp, tz=UTC))
+
+
+async def revoke_refresh_token(token: str | None) -> None:
+    """End a refresh token AND its rotation's re-delivery (best-effort, like `revoke_token`).
+
+    A refresh token found in the blocklist moments ago can be answered once more, with its one
+    derived successor, for as long as that successor is unused (auth/router · refresh) — and a
+    blocklist row cannot tell a logout from a rotation. Revoking only the jti would therefore
+    leave this very token replayable for the grace window, minting a fresh eight-hour access
+    cookie after the «Abmelden». Blocking its successor too is what closes it; the token this
+    one REPLACED is closed already, since its successor is this token's own, now revoked, jti.
+    """
     if not token:
         return
     try:
@@ -94,11 +115,5 @@ async def revoke_token(token: str | None, db: AsyncSession | None = None, *, ref
     exp = payload.get("exp")
     if isinstance(jti, str) and jti and exp:
         expires_at = datetime.fromtimestamp(exp, tz=UTC)
-        newly_revoked = await token_blocklist.revoke(jti, expires_at, db)
-        if refresh:
-            if not newly_revoked:  # An issued successor has its own, later expiry.
-                expires_at = datetime.now(UTC) + timedelta(days=settings.refresh_token_expire_days)
-            successor = successor_jti(jti)
-            if await token_blocklist.revoke(successor, expires_at, db) and not newly_revoked:
-                # A racing refresh already issued the successor. Close its redelivery window too.
-                await token_blocklist.revoke(successor_jti(successor), expires_at, db)
+        await token_blocklist.revoke(jti, expires_at)
+        await token_blocklist.revoke(successor_jti(jti), expires_at)

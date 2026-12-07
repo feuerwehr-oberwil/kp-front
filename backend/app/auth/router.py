@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
 from ..database import get_db
-from ..models import NativePushToken, PushSubscription, User
+from ..models import PushSubscription, User
 from ..push import notify_login_lock
 from ..schemas import (
     LoginRequest,
@@ -29,16 +29,16 @@ from ..schemas import (
     UserUpdate,
 )
 from .client_ip import client_ip
-from .cookies import REFRESH_COOKIE, clear_auth_cookies, revoke_token, set_auth_cookies
-from .dependencies import (
-    AUTH_GENERATION_CLAIM,
-    CurrentAdmin,
-    CurrentUser,
-    OptionalUser,
-    device_session_user,
-    token_generation,
+from .cookies import (
+    REFRESH_COOKIE,
+    clear_auth_cookies,
+    revoke_refresh_token,
+    revoke_token,
+    set_auth_cookies,
 )
+from .dependencies import AUTH_GENERATION_CLAIM, CurrentAdmin, CurrentUser, OptionalUser, token_generation
 from .known_device import DEVICE_COOKIE, read_known_device, remember_device
+from .native_logout import logout_native
 from .pin_limiter import new_device_budget, pin_limiter
 from .security import (
     TRIVIAL_PINS,
@@ -290,7 +290,8 @@ async def refresh(
         # one-time rotation signed the device out (24.09.2026, e2e «session renewal»: 3 in 40
         # locally). Within the grace window, and while the successor is still unused and
         # unrevoked, answer again with that same successor. Everything else is a replay.
-        if not await token_blocklist.rotation_replayable(jti):
+        grace = timedelta(seconds=settings.refresh_reuse_grace_seconds)
+        if not grace or not await token_blocklist.rotation_replayable(jti, successor, grace):
             logger.warning("Refresh refused: token already used (user=%s)", user_id)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh-Token widerrufen")
         logger.info("Refresh re-delivered: a rotation's answer was lost (user=%s)", user_id)
@@ -308,18 +309,17 @@ async def logout(
     response: Response,
     access_token: Annotated[str | None, Cookie()] = None,
     refresh_token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
-    device: NativeTokenIn | None = None,
-    db: AsyncSession = Depends(get_db),
 ) -> dict:
-    if device:
-        user = await device_session_user(request, access_token, refresh_token, db, logout=True)
-        if user is not None:
-            await db.execute(select(User.id).where(User.id == user.id).with_for_update())
-            await db.execute(
-                delete(NativePushToken).where(NativePushToken.user_id == user.id, NativePushToken.token == device.token)
-            )
-    await revoke_token(access_token, db)
-    await revoke_token(refresh_token, db, refresh=True)
+    body = await request.body()
+    if body:
+        try:
+            device = NativeTokenIn.model_validate_json(body)
+        except ValueError:
+            pass  # An invalid native payload must still sign the browser out.
+        else:
+            return await logout_native(request, response, device.token, access_token, refresh_token)
+    await revoke_token(access_token)
+    await revoke_refresh_token(refresh_token)
     clear_auth_cookies(response)
     return {"ok": True}
 

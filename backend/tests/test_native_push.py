@@ -12,7 +12,10 @@ from app.models import NativePushToken, PushSubscription
 
 
 @pytest.mark.parametrize("logout", [False, True], ids=["opt_out", "atomic_logout"])
-async def test_register_move_and_remove_only_owned_token(client, editor, viewer, db_session, monkeypatch, logout):
+async def test_register_move_and_remove_only_owned_token(
+    client, editor, viewer, db_session, session_factory, monkeypatch, logout
+):
+    monkeypatch.setattr("app.auth.native_logout.async_session_maker", session_factory)
     token = {"token": "device", "platform": "android"}
 
     async def login(user):
@@ -43,7 +46,7 @@ async def test_register_move_and_remove_only_owned_token(client, editor, viewer,
     await login(viewer)
     if logout:
         with monkeypatch.context() as fault:
-            fault.setattr("app.auth.router.clear_auth_cookies", Mock(side_effect=RuntimeError("rollback")))
+            fault.setattr("app.auth.native_logout.clear_auth_cookies", Mock(side_effect=RuntimeError("rollback")))
             with pytest.raises(RuntimeError, match="rollback"):
                 await remove()
         assert await db_session.scalar(select(NativePushToken.user_id)) == viewer.id
@@ -65,6 +68,17 @@ async def test_register_move_and_remove_only_owned_token(client, editor, viewer,
         client.cookies.update(cookies)
         assert (await client.post("/api/auth/refresh")).status_code == 401
     assert await db_session.scalar(select(NativePushToken.token)) is None
+
+
+async def test_native_logout_with_unknown_token_still_revokes_session(client, editor, session_factory, monkeypatch):
+    monkeypatch.setattr("app.auth.native_logout.async_session_maker", session_factory)
+    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    cookies = dict(client.cookies)
+    assert (await client.post("/api/auth/logout", json={"token": "unknown"})).status_code == 200
+    assert "access_token" not in client.cookies and "refresh_token" not in client.cookies
+    client.cookies.update(cookies)
+    assert (await client.get("/api/auth/me")).status_code == 401
+    assert (await client.post("/api/auth/refresh")).status_code == 401
 
 
 @pytest.mark.parametrize("configured", [True, False])

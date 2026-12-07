@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import Cookie, Depends, HTTPException, Request, status
@@ -13,7 +14,7 @@ from ..config import settings
 from ..database import get_db
 from ..models import User
 from .incident_link import LINK_MODE_HEADER, link_page_owns_session, read_link_session
-from .security import admin_token_is_current, decode_token
+from .security import admin_token_is_current, decode_token, successor_jti
 from .token_blocklist import token_blocklist
 from .viewer_scope import enforce_viewer_window
 
@@ -301,8 +302,10 @@ async def device_session_user(
         jti = payload.get("jti")
         if not isinstance(jti, str) or not jti:
             return None
-        if await token_blocklist.is_revoked(jti) and not (logout and await token_blocklist.rotation_replayable(jti)):
-            return None
+        if await token_blocklist.is_revoked(jti):
+            grace = timedelta(seconds=settings.refresh_reuse_grace_seconds)
+            if not logout or not grace or not await token_blocklist.rotation_replayable(jti, successor_jti(jti), grace):
+                return None
         user_id = uuid.UUID(payload["sub"])
     except (JWTError, KeyError, TypeError, ValueError):
         return None

@@ -235,23 +235,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/NativeTokenIn"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Device"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Successful Response",

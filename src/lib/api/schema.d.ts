@@ -9291,11 +9291,7 @@ export interface operations {
                 refresh_token?: string | null;
             };
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["NativeTokenIn"] | null;
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

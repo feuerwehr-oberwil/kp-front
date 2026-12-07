@@ -4,7 +4,11 @@ Revoked/logged-out tokens are persisted in the ``revoked_tokens`` table so they 
 revoked across restarts and across multiple instances (the previous in-memory store
 silently re-validated them on restart / on a second instance).
 
-Logout passes its transaction to revoke. Other callers use a short-lived session.
+The public interface (``revoke`` / ``is_revoked`` / ``cleanup_expired`` and the cleanup
+task lifecycle) is unchanged, so ``dependencies.py``, ``router.py`` and ``cookies.py``
+don't change. The store opens its own short-lived session per call via the app session
+factory; callers therefore still pass no DB handle. This runs on every authenticated
+request, so ``is_revoked`` is a single indexed primary-key lookup.
 """
 
 import asyncio
@@ -15,10 +19,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ..config import settings
 from ..database import dialect_insert, execute_dml
 from ..models import RevokedToken
-from .security import successor_jti
 
 logger = logging.getLogger(__name__)
 
@@ -66,11 +68,17 @@ class TokenBlocklist:
             except Exception as e:  # noqa: BLE001
                 logger.error(f"Token blocklist cleanup error: {e}")
 
-    async def revoke(self, jti: str, expires_at: datetime, db: AsyncSession | None = None) -> bool:
+    # --- public store API (unchanged signatures) -----------------------------------
+
+    async def revoke(self, jti: str, expires_at: datetime) -> None:
         """Persist a token's JTI as revoked until its own expiry (idempotent)."""
-        if db is not None:
-            return await self._revoke(db, jti, expires_at)
-        return await self.consume(jti, expires_at)
+        async with self._factory()() as session:
+            await self._revoke(session, jti, expires_at)
+            await session.commit()
+
+    async def revoke_in_session(self, jti: str, expires_at: datetime, db: AsyncSession) -> bool:
+        """Join the native device removal transaction; report whether the JTI was newly revoked."""
+        return await self._revoke(db, jti, expires_at)
 
     async def is_revoked(self, jti: str) -> bool:
         """Hot path: single indexed PK lookup; ``True`` iff the JTI is blocklisted."""
@@ -92,20 +100,29 @@ class TokenBlocklist:
             await session.commit()
             return inserted
 
-    async def rotation_replayable(self, jti: str) -> bool:
-        """Allow redelivery inside the configured grace window until the successor is consumed or revoked."""
-        within = timedelta(seconds=settings.refresh_reuse_grace_seconds)
-        if not within:
-            return False
+    async def rotation_replayable(self, jti: str, successor: str, within: timedelta) -> bool:
+        """May a refresh token whose ``consume`` just failed be answered once more?
+
+        Only as a RE-DELIVERY of its one rotation (auth/security · `successor_jti`): the token
+        was consumed less than ``within`` ago, and its successor has been neither consumed (the
+        client evidently received it and moved on) nor revoked (a logout blocks the successor
+        of the token it ends — auth/cookies · `revoke_refresh_token`). Anything older, or a
+        chain that has moved past this token, stays refused.
+        """
         async with self._factory()() as session:
-            consumed_at = await session.scalar(select(RevokedToken.revoked_at).where(RevokedToken.jti == jti))
+            consumed_at = (
+                await session.execute(select(RevokedToken.revoked_at).where(RevokedToken.jti == jti))
+            ).scalar_one_or_none()
             if consumed_at is None:
                 return False
             if consumed_at.tzinfo is None:  # SQLite hands back naive datetimes; they are UTC
                 consumed_at = consumed_at.replace(tzinfo=UTC)
             if datetime.now(UTC) - consumed_at > within:
                 return False
-            return await session.get(RevokedToken, successor_jti(jti)) is None
+            moved_on = (
+                await session.execute(select(RevokedToken.jti).where(RevokedToken.jti == successor))
+            ).scalar_one_or_none()
+            return moved_on is None
 
     async def cleanup_expired(self) -> int:
         """Delete rows whose tokens have already expired; returns rows removed."""
