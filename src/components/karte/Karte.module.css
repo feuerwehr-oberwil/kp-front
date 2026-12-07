@@ -557,6 +557,22 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 /* the sub-line IS the finding («im Browser geöffnet – Alarme nur in der installierten App»): it
    wraps instead of ellipsizing, like a Meldung's `wrap` */
 .alarmRows :global(.list-row-sub), .alarmCard :global(.list-row-sub) { white-space: normal; display: block; -webkit-line-clamp: unset; }
+/* Keep the finding above its action when the native sheet has little horizontal room. */
+.sheetAlarmRows { container-type: inline-size; }
+@container (max-width: 30rem) {
+  .sheetAlarmRows :global(.list-row):has(> :global(.list-row-end)) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--sp-2);
+  }
+  .sheetAlarmRows :global(.list-row-end) { grid-column: 2; justify-self: start; }
+  .sheetAlarmRows :is(:global(.list-row-title), :global(.list-row-sub)) {
+    display: block;
+    overflow: visible;
+    overflow-wrap: normal;
+    hyphens: none !important; /* ListRow measures titles and can set hyphens inline. */
+  }
+}
 .alarmDot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--green); }
 .alarmDot.alarmWarn { background: var(--amber); }
 .alarmDot.alarmRed { background: var(--red); }

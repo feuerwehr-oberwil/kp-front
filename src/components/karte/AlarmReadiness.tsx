@@ -115,7 +115,7 @@ function Row({ row, role, onFix }: { row: ReadinessRow; role: string | null; onF
  *  all (amber reads «Alarm bereit · 1 Hinweis», red «Kein Alarm auf diesem Gerät»); ⌄ opens the
  *  green rows and the opt-out. Nothing for a link session (no login, no push). Seeing the rows
  *  green counts as a check (the nudge card's 90-day clock). */
-export function AlarmReadinessRows({ className }: { className?: string }) {
+export function AlarmReadinessRows({ className, nativeSheet = false }: { className?: string; nativeSheet?: boolean }) {
   const A = appConfig.copy.karte.device.alarm
   const { rows, store, available, refresh, linkSession, role } = useAlarmReadiness()
   const { run, test, optOut, optIn, guideEl } = useFixes(refresh)
@@ -155,7 +155,7 @@ export function AlarmReadinessRows({ className }: { className?: string }) {
   // closed: only what needs a look; open: every row, and the opt-out where push is still on
   const shown = open ? rows : rows.filter((r) => r.state !== 'ok')
   return (
-    <div className={cx(s.alarmRows, className)} data-alarm-rows="">
+    <div className={cx(s.alarmRows, nativeSheet && s.sheetAlarmRows, className)} data-alarm-rows="">
       <ListCard>
         {head}
         {shown.map((r) => <Row key={r.key} row={r} role={role} onFix={(f) => void run(f)} />)}
@@ -260,7 +260,7 @@ export function ReadinessPill({ phone, device = isNativeApp() ? null : undefined
           lead={<span className={cx(s.alarmDot, !ready && s.alarmRed)} aria-hidden />}
           title={A.connection} sub={<>{sub}<span className="sr-only"> · {A.state[ready ? 'ok' : 'red']}</span></>} />
       </ListCard>
-      <AlarmReadinessRows />
+      <AlarmReadinessRows nativeSheet={!!children} />
   </>
   if (children) return <>{trigger}<Sheet open={open} onClose={() => setOpen(false)} title={appConfig.copy.karte.offlineScreen.title} fit>
     {children(() => setOpen(false))}
