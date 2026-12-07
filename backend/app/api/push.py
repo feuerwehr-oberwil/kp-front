@@ -15,24 +15,27 @@ import hmac
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Literal
 
 import anyio
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from jwt import InvalidTokenError
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import fcm
+from ..auth.cookies import REFRESH_COOKIE
 from ..auth.dependencies import CurrentUser
+from ..auth.security import decode_token
 from ..config import settings
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import dialect_insert, get_db
 from ..egress import EgressRefusedError, require_public_https
-from ..models import NativePushToken, PushSubscription, User
+from ..models import NativePushToken, PushSubscription, RevokedToken, User
 from ..push import NEW_ALARM_ROLES, SUBSCRIPTION_TTL_DAYS, _send_one, is_known_push_host
 from ..push import web_push_enabled as push_enabled
+from ..schemas import NativeTokenIn
 
 router = APIRouter(prefix="/push", tags=["push"])
 
@@ -186,16 +189,26 @@ async def renew(body: SubscriptionIn, db: AsyncSession = Depends(get_db)) -> dic
     return {"ok": True, "renewed_at": row.created_at.isoformat()}
 
 
-class NativeTokenIn(BaseModel):
-    token: str = Field(min_length=1, max_length=2000)
-    platform: Literal["android"]
-
-
 @router.post("/native", status_code=201)
-async def register_native(body: NativeTokenIn, user: CurrentUser, db: AsyncSession = Depends(get_db)) -> dict:
+async def register_native(
+    body: NativeTokenIn, request: Request, user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> dict:
+    """Register only when user_id matches this session; an absent or different account returns 409."""
+    if body.user_id != user.id:
+        raise HTTPException(status_code=409, detail="Konto hat gewechselt.")
     if not settings.fcm_service_account_file:
         raise HTTPException(status_code=409, detail="Native Push-Nachrichten sind nicht eingerichtet.")
     await db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    # Logout holds the same lock. An already admitted request must see its revocation here.
+    # A concurrent refresh can issue a new access cookie. Logout also revokes that refresh successor.
+    jtis = [request.state.access_jti]
+    if refresh := request.cookies.get(REFRESH_COOKIE):
+        try:
+            jtis.append(decode_token(refresh)["jti"])
+        except (InvalidTokenError, KeyError) as exc:
+            raise HTTPException(status_code=409, detail="Sitzung widerrufen") from exc
+    if await db.scalar(select(RevokedToken.jti).where(RevokedToken.jti.in_(jtis)).limit(1)):
+        raise HTTPException(status_code=409, detail="Sitzung widerrufen")
     values = {"user_id": user.id, "platform": body.platform, "last_seen_at": datetime.now(UTC)}
     await db.execute(
         dialect_insert(db)(NativePushToken)

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { alarmReady, readinessRows, readReadinessStore } from '../alarmReadiness'
 
 const { plugin, post, status, deleteToken } = vi.hoisted(() => ({
@@ -11,18 +11,23 @@ vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android', i
 vi.mock('@capacitor/push-notifications', () => ({ PushNotifications: plugin }))
 vi.mock('../api', () => ({ ApiError: class extends Error {}, apiPost: post, timeoutSignal: (ms: number) => AbortSignal.timeout(ms) }))
 
+let token = 'token'
+let emit: (event: { value: string }) => void
 beforeEach(() => {
+  token = 'token'
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+  plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
+  plugin.addListener.mockImplementation((event, listener) => { if (event === 'registration') emit = listener })
+  plugin.register.mockImplementation(async () => emit({ value: token }))
   vi.resetModules()
   vi.clearAllMocks()
   status.mockResolvedValue({ enabled: true, hasChannels: true })
   deleteToken.mockResolvedValue(undefined)
   localStorage.clear()
 })
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 it('registers after an explicit grant, confirms rotated tokens and removes the current token on logout', async () => {
-  let emit = (_token: {value: string}) => {}
-  plugin.addListener.mockImplementation((event, handler) => { if (event === 'registration') emit = handler })
-  plugin.register.mockImplementation(async () => emit({ value: 'initial' }))
   const push = await import('./push')
   await push.startNativePush()
   expect(plugin.createChannel).toHaveBeenCalledWith(expect.objectContaining({ id: 'alarm', importance: 4, vibration: true, visibility: 1, sound: 'kp_alarm.wav' }))
@@ -38,34 +43,24 @@ it('registers after an explicit grant, confirms rotated tokens and removes the c
   expect(readReadinessStore().subscribedAt).toBeNull()
   expect(await push.register()).toBe(true)
   emit({ value: 'rotated' })
-  await vi.waitFor(() => expect(post).toHaveBeenLastCalledWith('/api/push/native', { token: 'rotated', platform: 'android' }, undefined, 3000))
+  await vi.waitFor(() => expect(post).toHaveBeenLastCalledWith('/api/push/native', { token: 'rotated', user_id: 'one', platform: 'android' }, undefined, 3000))
   expect(readReadinessStore().nativeUserId).toBe('one')
-  const remove = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response())
-  try {
-    await push.unregister(3000, 'logout')
-    expect(remove).toHaveBeenCalledWith('/api/push/native', expect.objectContaining({ method: 'DELETE', body: JSON.stringify({token:'rotated', platform:'android'}) }))
-    expect(deleteToken).toHaveBeenCalledOnce()
-    expect(readReadinessStore().subscribedAt).toBeNull()
-    emit({value:'late'})
-    await Promise.resolve()
-    expect(post).toHaveBeenCalledTimes(3)
-  } finally { remove.mockRestore() }
+  expect(push.unregister()).toBe('rotated')
+  expect(deleteToken).toHaveBeenCalledOnce()
+  expect(readReadinessStore().subscribedAt).toBeNull()
+  emit({value:'late'})
+  await Promise.resolve()
+  expect(post).toHaveBeenCalledTimes(3)
 })
 
-
 it('Undo during Firebase deletion registers the fresh token', async () => {
-  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
   const remove = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response())
   let releaseDeletion!: () => void
   const pendingDeletion = new Promise<void>(resolve => { releaseDeletion = resolve })
-  let currentToken = 'original'
-  deleteToken.mockImplementationOnce(async () => { await pendingDeletion; currentToken = 'fresh' })
+  token = 'original'
+  deleteToken.mockImplementationOnce(async () => { await pendingDeletion; token = 'fresh' })
   try {
     const { disablePush, enablePush, ensurePushSubscription } = await import('../push')
-    plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
-    plugin.addListener.mockImplementation((event, handler) => {
-      if (event === 'registration') plugin.register.mockImplementation(async () => handler({ value: currentToken }))
-    })
     expect(await ensurePushSubscription(false, 'one')).toBe(true)
     const removal = disablePush()
     await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce())
@@ -75,78 +70,42 @@ it('Undo during Firebase deletion registers the fresh token', async () => {
     releaseDeletion()
     await removal
     expect(await undo).toBe(true)
-    expect(post).toHaveBeenLastCalledWith('/api/push/native', { token: 'fresh', platform: 'android' }, undefined, 3000)
-  } finally { releaseDeletion(); remove.mockRestore(); vi.unstubAllGlobals() }
+    expect(post).toHaveBeenLastCalledWith('/api/push/native', { token: 'fresh', user_id: 'one', platform: 'android' }, undefined, 3000)
+  } finally { releaseDeletion() }
 })
 
-it('logout waits for the pending opt-out DELETE after the local token is cleared', async () => {
-  const push = await import('./push')
-  localStorage.setItem('kp.native.push.token', 'original')
-  let finishDelete!: (response: Response) => void
-  const remove = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => new Promise(resolve => { finishDelete = resolve }))
-  try {
-    const optOut = push.unregister(3000, 'optOut')
-    await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce())
-    expect(push.registeredToken()).toBeNull()
-    const loggedOut = vi.fn()
-    const logout = push.unregister(3000, 'logout').then(loggedOut)
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(loggedOut).not.toHaveBeenCalled()
-    finishDelete(new Response())
-    await Promise.all([optOut, logout])
-    expect(loggedOut).toHaveBeenCalledOnce()
-  } finally { remove.mockRestore() }
-})
-
-it('an online event during logout cannot POST for the departing account', async () => {
-  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+it('an online event during logout cannot recreate the departing registration', async () => {
   const { ensurePushSubscription, forgetPushRegistration } = await import('../push')
-  const { setPushSession } = await import('../nativePushSession')
-  const native = await import('./push')
-  plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
-  let emit = (_token: { value: string }) => {}
-  plugin.addListener.mockImplementation((event, handler) => { if (event === 'registration') emit = handler })
-  plugin.register.mockImplementation(async () => emit({ value: 'token' }))
-  let finishDelete!: (response: Response) => void
-  const remove = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => new Promise(resolve => { finishDelete = resolve }))
   const online = () => { void ensurePushSubscription(false, 'old') }
   window.addEventListener('online', online)
   try {
     expect(await ensurePushSubscription(false, 'old')).toBe(true)
-    const logout = forgetPushRegistration(3000)
-    emit({ value: 'during-logout' })
-    await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce())
+    const removed = forgetPushRegistration(3000)
     window.dispatchEvent(new Event('online'))
-    finishDelete(new Response())
-    await logout
+    expect(await removed).toBe('token')
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(plugin.register).toHaveBeenCalledOnce()
     expect(post).toHaveBeenCalledTimes(1)
-    setPushSession('new')
-    expect(await native.register('old')).toBe(false)
-    expect(await native.register('new')).toBe(true)
-    expect(readReadinessStore().nativeUserId).toBe('new')
-  } finally { window.removeEventListener('online', online); remove.mockRestore(); vi.unstubAllGlobals() }
+  } finally { window.removeEventListener('online', online) }
 })
 
-it('logout reaches its server deadline while Firebase deletion is stalled', async () => {
+it('sign-in after stalled Firebase deletion confirms the new account within five seconds', async () => {
   const native = await import('./push')
+  const { setPushSession } = await import('../nativePushSession')
   localStorage.setItem('kp.native.push.token', 'original')
   deleteToken.mockReturnValueOnce(new Promise<void>(() => {}))
-  const remove = vi.spyOn(globalThis, 'fetch').mockImplementationOnce((_url, init) =>
-    new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('timeout')))))
-  try {
-    await native.unregister(20, 'logout')
-    expect(remove.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
-    expect(deleteToken).toHaveBeenCalledOnce()
-  } finally { remove.mockRestore() }
-}, 1000)
+  vi.useFakeTimers()
+  native.unregister()
+  setPushSession('new')
+  const signedIn = native.register('new')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(await signedIn).toBe(true)
+  expect(readReadinessStore().nativeUserId).toBe('new')
+})
 
 it.each([
   [true, 0, 'channelOff'], [false, 4, 'appOff'],
 ] as const)('blocked Android notifications give the settings fix (%s, %s)', async (enabled, importance, sub) => {
   const native = await import('./push')
-  plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
   status.mockResolvedValue({ enabled, hasChannels: true })
   plugin.listChannels.mockResolvedValue({ channels: [{ id: 'alarm', importance }] })
   const rows = readinessRows({ native: true, standalone: true, platform: 'android', permission: await native.alarmPermission(),
@@ -156,19 +115,12 @@ it.each([
 })
 
 it('a gone test alarm clears server confirmation and offers registration', async () => {
-  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
-  try {
-    const { ensurePushSubscription, sendTestPush } = await import('../push')
-    plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
-    plugin.addListener.mockImplementation((event, handler) => {
-      if (event === 'registration') plugin.register.mockImplementation(async () => handler({ value: 'token' }))
-    })
-    expect(await ensurePushSubscription(false, 'one')).toBe(true)
-    post.mockImplementation(async path => path === '/api/push/test' ? { ok: false, outcome: 'gone' } : { ok: true })
-    expect(await sendTestPush()).toBe('unregistered')
-    expect(readReadinessStore().subscribedAt).toBeNull()
-    const rows = readinessRows({ native: true, standalone: true, platform: 'android', permission: 'granted',
-      now: Date.now(), subscribedAt: readReadinessStore().subscribedAt, role: 'editor', sessionUntil: null })
-    expect(rows.find(row => row.key === 'subscription')?.fix).toBe('renew')
-  } finally { vi.unstubAllGlobals() }
+  const { ensurePushSubscription, sendTestPush } = await import('../push')
+  expect(await ensurePushSubscription(false, 'one')).toBe(true)
+  post.mockImplementation(async path => path === '/api/push/test' ? { ok: false, outcome: 'gone' } : { ok: true })
+  expect(await sendTestPush()).toBe('unregistered')
+  expect(readReadinessStore().subscribedAt).toBeNull()
+  const rows = readinessRows({ native: true, standalone: true, platform: 'android', permission: 'granted',
+    now: Date.now(), subscribedAt: readReadinessStore().subscribedAt, role: 'editor', sessionUntil: null })
+  expect(rows.find(row => row.key === 'subscription')?.fix).toBe('renew')
 })

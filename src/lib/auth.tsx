@@ -416,10 +416,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = async () => {
-    // Native token removal uses the current session. Web Push invalidates its browser endpoint in parallel.
     const cleanup = forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
-    if (isNativeApp()) await cleanup
-    try { await apiPost('/api/auth/logout') } catch { /* best-effort — clear locally regardless */ }
+    const token = isNativeApp() ? await cleanup : undefined
+    try { await apiPost('/api/auth/logout', token ? { token } : undefined) } catch { /* best-effort — clear locally regardless */ }
     // Signing out is a refusal the operator asked for: the caches close behind it exactly as
     // they do on a server-side revocation, and unsynced edits wait for the same user's return.
     denySession()

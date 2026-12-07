@@ -235,6 +235,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/NativeTokenIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Device"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -11466,6 +11483,7 @@
           "push"
         ],
         "summary": "Register Native",
+        "description": "Register only when user_id matches this session; an absent or different account returns 409.",
         "operationId": "register_native_api_push_native_post",
         "parameters": [
           {
@@ -21549,13 +21567,25 @@
           "platform": {
             "type": "string",
             "const": "android",
-            "title": "Platform"
+            "title": "Platform",
+            "default": "android"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           }
         },
         "type": "object",
         "required": [
-          "token",
-          "platform"
+          "token"
         ],
         "title": "NativeTokenIn"
       },

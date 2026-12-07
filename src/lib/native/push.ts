@@ -57,7 +57,7 @@ async function listen() {
       try {
         if (registeredToken() !== value) patchReadinessStore({ subscribedAt: null })
         localStorage.setItem(tokenKey, value)
-        await apiPost('/api/push/native', { token: value, platform: Capacitor.getPlatform() }, undefined, 3000)
+        await apiPost('/api/push/native', { token: value, user_id: owner, platform: Capacitor.getPlatform() }, undefined, 3000)
         if (generation === epoch) {
           patchReadinessStore({ subscribedAt: Date.now(), nativeUserId: owner })
           complete?.(true)
@@ -105,32 +105,31 @@ export async function register(account?: string): Promise<boolean> {
   return registering
 }
 
-export async function unregister(timeoutMs: number, reason: 'logout' | 'optOut') {
+/** Clear local confirmation. Logout includes the token in the session revocation request. */
+export function unregister(optOut = false) {
   active = false
-  if (reason === 'logout') owner = undefined
+  if (!optOut) owner = undefined
   epoch++
   finish?.(false)
   const token = registeredToken()
-  localStorage.removeItem(tokenKey)
   patchReadinessStore({ subscribedAt: null, nativeUserId: undefined })
-  const signal = timeoutSignal(timeoutMs)
-  if (supported() && token) {
-    // Invalidate the installation independently. Undo and the next registration wait for Firebase.
-    firebaseDeletion = network.deletePushToken().catch(() => {})
-    // A POST already sent with this session must settle before its DELETE.
-    writes = writes.then(async () => {
-      if (signal?.aborted) return
-      await fetch('/api/push/native', {
-        method: 'DELETE', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ token, platform: Capacitor.getPlatform() }), signal,
-      })
-    }).catch(() => {})
+  if (!token) return
+  if (supported()) {
+    firebaseDeletion = Promise.race([
+      network.deletePushToken().catch(() => {}),
+      new Promise<void>(resolve => setTimeout(resolve, 5000)),
+    ])
   }
-  if (reason === 'optOut') {
-    await Promise.all([writes, firebaseDeletion])
-    return
+  if (!optOut) {
+    localStorage.removeItem(tokenKey)
+    return token
   }
-  // The deadline includes time behind an admitted POST. Logout only needs the session-bound writes.
-  if (!signal) return writes
-  await Promise.race([writes, new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))])
+  // Keep the token available to a concurrent logout until the opt-out DELETE succeeds.
+  writes = writes.then(async () => {
+    const response = await fetch('/api/push/native', {
+      method: 'DELETE', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token, platform: Capacitor.getPlatform() }), signal: timeoutSignal(3000),
+    })
+    if (response.ok && registeredToken() === token) localStorage.removeItem(tokenKey)
+  }).catch(() => {})
 }

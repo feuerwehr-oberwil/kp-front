@@ -3367,7 +3367,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Register Native */
+        /**
+         * Register Native
+         * @description Register only when user_id matches this session; an absent or different account returns 409.
+         */
         post: operations["register_native_api_push_native_post"];
         /** Unregister Native */
         delete: operations["unregister_native_api_push_native_delete"];
@@ -6555,9 +6558,12 @@ export interface components {
             token: string;
             /**
              * Platform
+             * @default android
              * @constant
              */
-            platform: "android";
+            platform?: "android";
+            /** User Id */
+            user_id?: string | null;
         };
         /**
          * ObjectCategoryConfig
@@ -9285,7 +9291,11 @@ export interface operations {
                 refresh_token?: string | null;
             };
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["NativeTokenIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

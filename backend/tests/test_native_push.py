@@ -11,8 +11,8 @@ from app.config import settings
 from app.models import NativePushToken, PushSubscription
 
 
-async def test_register_move_unregister(client, editor, viewer, db_session, monkeypatch):
-    monkeypatch.setattr(settings, "fcm_service_account_file", "fake")
+@pytest.mark.parametrize("logout", [False, True], ids=["opt_out", "atomic_logout"])
+async def test_register_move_and_remove_only_owned_token(client, editor, viewer, db_session, monkeypatch, logout):
     token = {"token": "device", "platform": "android"}
 
     async def login(user):
@@ -20,22 +20,50 @@ async def test_register_move_unregister(client, editor, viewer, db_session, monk
             await client.post("/api/auth/login", json={"user_id": str(user.id), "pin": "135790"})
         ).status_code == 200
 
+    async def remove():
+        if logout:
+            return await client.post("/api/auth/logout", json=token)
+        return await client.request("DELETE", "/api/push/native", json=token)
+
     assert (await client.post("/api/push/native", json=token)).status_code == 401
     await login(editor)
     monkeypatch.setattr(settings, "fcm_service_account_file", "")
-    assert (await client.post("/api/push/native", json=token)).status_code == 409
+    assert (await client.post("/api/push/native", json={**token, "user_id": str(editor.id)})).status_code == 409
     monkeypatch.setattr(settings, "fcm_service_account_file", "fake")
+    assert (await client.post("/api/push/native", json={**token, "user_id": str(viewer.id)})).status_code == 409
+    assert await db_session.scalar(select(NativePushToken.token)) is None
     for user in (editor, viewer):
         await login(user)
-        response = await client.post("/api/push/native", json=token)
+        response = await client.post("/api/push/native", json={**token, "user_id": str(user.id)})
         assert response.status_code == 201
         assert response.json() == {"ok": True}
-    assert (await db_session.scalar(select(NativePushToken.user_id))) == viewer.id
     await login(editor)
-    assert (await client.request("DELETE", "/api/push/native", json=token)).status_code == 204
-    assert (await db_session.scalar(select(NativePushToken.user_id))) == viewer.id
+    assert (await remove()).is_success
+    assert await db_session.scalar(select(NativePushToken.user_id)) == viewer.id
     await login(viewer)
-    assert (await client.request("DELETE", "/api/push/native", json=token)).status_code == 204
+    if logout:
+        with monkeypatch.context() as fault:
+            fault.setattr("app.auth.router.clear_auth_cookies", Mock(side_effect=RuntimeError("rollback")))
+            with pytest.raises(RuntimeError, match="rollback"):
+                await remove()
+        assert await db_session.scalar(select(NativePushToken.user_id)) == viewer.id
+        assert (await client.get("/api/auth/me")).status_code == 200
+    cookies = dict(client.cookies)
+    assert (await client.post("/api/auth/refresh")).is_success
+    rotated = dict(client.cookies)
+    client.cookies.clear()
+    client.cookies.update(cookies)
+    if logout:
+        client.cookies.delete("access_token")
+        client.headers["X-Incident-Link"] = "off"
+    assert (await remove()).is_success
+    if logout:
+        client.cookies.clear()
+        client.cookies.update(rotated)
+        assert (await client.post("/api/push/native", json={**token, "user_id": str(viewer.id)})).status_code == 409
+        assert (await client.post("/api/auth/refresh")).status_code == 401
+        client.cookies.update(cookies)
+        assert (await client.post("/api/auth/refresh")).status_code == 401
     assert await db_session.scalar(select(NativePushToken.token)) is None
 
 
