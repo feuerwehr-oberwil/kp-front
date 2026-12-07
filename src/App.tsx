@@ -7,7 +7,6 @@ import { demoSeedRebase } from './lib/workspace'
 import { appConfig } from './config/appConfig'
 import { isDemoMode, objectVisitsConfig, getDeploymentConfig } from './lib/deploymentConfig'
 import { useRegisterWarmup } from './lib/karte/stationRegisterWarmup'
-import { isNativeApp } from './lib/nativePlatform'
 import { useNativeMapWarmup } from './lib/nativeMapWarmup'
 import { isOvPath, leaveAppEntries, navigateTo, OV_BASE, ovHref, showsObjectVisits, useOvRoute } from './objectVisits/route'
 import { isKartePath, KARTE_BASE, useKarteRoute } from './lib/karte/route'
@@ -38,7 +37,7 @@ import { useIncidentTabLock } from './lib/tabLock'
 import { listMediaQueue } from './lib/mediaQueue'
 import { MediaPendingMeldung, type ClosedMediaPending } from './components/MediaPendingMeldung'
 import { ClosedReceiptMeldung, type ClosedReceipt } from './components/ClosedReceiptMeldung'
-import { clearAppBadge, ensurePushSubscription } from './lib/push'
+import { clearAppBadge, watchPushRegistration } from './lib/push'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { isAtemschutzLinkKind, useAuth } from './lib/auth'
 import { IncidentWorkspace } from './IncidentWorkspace'
@@ -130,16 +129,9 @@ function IncidentApp() {
   const isElRef = useRef(isEl)
   useEffect(() => { isElRef.current = isEl }, [isEl])
 
-  // register this browser for server push once per session (no-op unless notification
-  // permission is already granted AND the deployment has VAPID keys) — killed-app alarms.
-  // Never on a link session: /api/push/subscriptions writes rows tied to a user and 403s.
+  // Only full account sessions may register for killed-app alarms.
   useEffect(() => {
-    if (!user?.id || linkScoped) return
-    const register = () => { void ensurePushSubscription(false, user.id) }
-    register()
-    if (!isNativeApp()) return
-    window.addEventListener('online', register)
-    return () => window.removeEventListener('online', register)
+    if (user?.id && !linkScoped) return watchPushRegistration(user.id)
   }, [linkScoped, user?.id])
   // Keep the last-known Mannschaft on the device from the LAUNCHER on, not only once an Einsatz
   // has been opened online: an Einsatz first opened offline, and the Leeres Erfassungsblatt, read

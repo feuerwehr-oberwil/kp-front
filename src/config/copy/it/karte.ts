@@ -130,6 +130,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
     device: {
       alarm: {
         title: 'Allarme su questo dispositivo',
+        nativeUnavailable: 'Le notifiche di allarme non sono configurate in questa versione',
         unavailable: 'Il push non è configurato su questa installazione.',
         installed: 'Installata come app',
         installedSub: { installed: 'dalla schermata Home', browser: 'aperta nel browser – più affidabile come app', browserIos: 'aperta nel browser – allarmi solo nell’app installata' },
@@ -175,6 +176,8 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
         role: 'Account',
         roleSub: '{r} · solo allarmi Atemschutz, nessun «Neuer Einsatz»',
         pillReady: 'Pronto per gli allarmi',
+        offlineMissing: 'Dati offline non pronti',
+        alarmMissing: 'Allarme non pronto',
         pillDown: 'Nessuna connessione – gli allarmi non arrivano',
         pillDetails: 'Prontezza allarmi di questo dispositivo',
         connection: 'Connessione',

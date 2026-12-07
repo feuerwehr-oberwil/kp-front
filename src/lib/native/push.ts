@@ -57,13 +57,14 @@ async function listen() {
       try {
         if (registeredToken() !== value) patchReadinessStore({ subscribedAt: null })
         localStorage.setItem(tokenKey, value)
-        await apiPost('/api/push/native', { token: value, user_id: owner, platform: Capacitor.getPlatform() }, undefined, 3000)
+        const reply = await apiPost<{ ok: boolean; outcome?: string }>('/api/push/native', { token: value, user_id: owner, platform: Capacitor.getPlatform() }, undefined, 3000)
         if (generation === epoch) {
-          patchReadinessStore({ subscribedAt: Date.now(), nativeUserId: owner })
-          complete?.(true)
+          const confirmed = reply.ok && reply.outcome !== 'gone'
+          patchReadinessStore({ subscribedAt: confirmed ? Date.now() : null, nativeUserId: owner })
+          complete?.(confirmed)
         }
       } catch (error) {
-        if (generation === epoch && error instanceof ApiError && [401, 403, 409].includes(error.status)) {
+        if (generation === epoch && error instanceof ApiError && [401, 403, 404, 409, 410].includes(error.status)) {
           patchReadinessStore({ subscribedAt: null })
         }
         complete?.(false)

@@ -1,3 +1,4 @@
+import { onNativeResume } from './onNativeResume'
 import { setPushSession } from './nativePushSession'
 import { isNativeApp } from './nativePlatform'
 import { apiGet, apiPost, ApiError, timeoutSignal } from './api'
@@ -49,6 +50,19 @@ export function pushAvailable(): Promise<boolean> {
     .then((r) => !!r.key)
     .catch(() => { available = null; return false })
   return available
+}
+
+/** Register for the signed-in account. Native also reconfirms after a reconnect or return from settings. */
+export function watchPushRegistration(account: string) {
+  const register = () => { void ensurePushSubscription(false, account) }
+  register()
+  if (!isNativeApp()) return
+  const stopResume = onNativeResume(register)
+  window.addEventListener('online', register)
+  return () => {
+    stopResume()
+    window.removeEventListener('online', register)
+  }
 }
 
 /** Idempotent per session; call after login and again after a permission grant. */

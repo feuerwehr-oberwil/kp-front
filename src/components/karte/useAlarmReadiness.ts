@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { isNativeApp } from '../../lib/nativePlatform'
+import { onNativeResume } from '../../lib/onNativeResume'
 import { useAuth } from '../../lib/auth'
 import { getInstallPlatform, isStandalone, onInstallStateChange } from '../../lib/installPrompt'
 import { onReadinessStore, readReadinessStore, readinessRows, type ReadinessFacts, type ReadinessStore } from '../../lib/alarmReadiness'
@@ -24,12 +25,16 @@ export function useAlarmReadiness() {
   const [available, setAvailable] = useState<boolean | null>(null)
   useEffect(() => onReadinessStore(() => { setStore(readReadinessStore()); refresh() }), [refresh])
   useEffect(() => onInstallStateChange(refresh), [refresh])
+  const native = isNativeApp()
   useEffect(() => {
+    const stopResume = native ? onNativeResume(refresh) : undefined
     const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
     document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [refresh])
-  const native = isNativeApp()
+    return () => {
+      stopResume?.()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [native, refresh])
   const [nativePermission, setNativePermission] = useState<ReadinessFacts['permission']>('default')
   useEffect(() => {
     let alive = true
@@ -46,6 +51,7 @@ export function useAlarmReadiness() {
     subscribedAt: native && (!user || store.nativeUserId !== user.id) ? null : store.subscribedAt, sessionUntil: Number.isFinite(sessionUntil) ? sessionUntil : null,
     role: user?.role ?? null,
   })
-  return { now, rows, store, available, refresh, linkSession: !!user?.link_scoped, role: user?.role ?? null }
+  const deviceReady = available === true && !store.optedOut && rows.every(row => row.state === 'ok')
+  return { now, rows, store, available, deviceReady, refresh, linkSession: !!user?.link_scoped, role: user?.role ?? null }
 }
 
