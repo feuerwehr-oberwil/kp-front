@@ -47,10 +47,10 @@ async def test_register_move_and_remove_only_owned_token(
     if logout:
         with monkeypatch.context() as fault:
             fault.setattr("app.auth.native_logout.clear_auth_cookies", Mock(side_effect=RuntimeError("rollback")))
-            with pytest.raises(RuntimeError, match="rollback"):
-                await remove()
-        assert await db_session.scalar(select(NativePushToken.user_id)) == viewer.id
-        assert (await client.get("/api/auth/me")).status_code == 200
+            assert (await remove()).is_success  # the web logout still signs the person out
+        assert await db_session.scalar(select(NativePushToken.user_id)) == viewer.id  # the native step rolled back
+        assert (await client.get("/api/auth/me")).status_code == 401
+        await login(viewer)
     cookies = dict(client.cookies)
     assert (await client.post("/api/auth/refresh")).is_success
     rotated = dict(client.cookies)
@@ -79,6 +79,19 @@ async def test_native_logout_with_unknown_token_still_revokes_session(client, ed
     client.cookies.update(cookies)
     assert (await client.get("/api/auth/me")).status_code == 401
     assert (await client.post("/api/auth/refresh")).status_code == 401
+
+
+async def test_native_logout_falls_back_to_web_logout_when_its_transaction_fails(client, editor, monkeypatch):
+    async def broken(*args, **kwargs):
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr("app.auth.router.logout_native", broken)
+    await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    cookies = dict(client.cookies)
+    assert (await client.post("/api/auth/logout", json={"token": "device"})).status_code == 200
+    assert "access_token" not in client.cookies and "refresh_token" not in client.cookies
+    client.cookies.update(cookies)
+    assert (await client.get("/api/auth/me")).status_code == 401
 
 
 @pytest.mark.parametrize("configured", [True, False])

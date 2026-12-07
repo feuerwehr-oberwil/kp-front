@@ -317,7 +317,10 @@ async def logout(
         except ValueError:
             pass  # An invalid native payload must still sign the browser out.
         else:
-            return await logout_native(request, response, device.token, access_token, refresh_token)
+            try:
+                return await logout_native(request, response, device.token, access_token, refresh_token)
+            except Exception:  # a failed native step must not keep the person signed in
+                logger.exception("Native logout failed – falling back to the web logout")
     await revoke_token(access_token)
     await revoke_refresh_token(refresh_token)
     clear_auth_cookies(response)
