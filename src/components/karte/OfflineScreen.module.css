@@ -32,6 +32,7 @@
 .screen progress::-webkit-progress-value { background: var(--amber-strong); }
 .screen progress::-moz-progress-bar { background: var(--amber-strong); }
 .screen :global(.list-row-sub) { display: block; overflow-wrap: anywhere; }
+.screen :global(.list-row-heading) { flex-wrap: wrap; row-gap: 0; }
 .screen :global(.list-row-heading .list-row-end) { flex-shrink: 1; min-width: 0; text-align: end; font-size: var(--fs-1); }
 .screen footer { padding: var(--sp-2) var(--sp-4) calc(var(--sp-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-soft); }
 .screen footer button { max-width: 40rem; margin-inline: auto; }
