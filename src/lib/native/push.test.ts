@@ -2,11 +2,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { alarmReady, readinessRows, readReadinessStore } from '../alarmReadiness'
 
-const { plugin, post, status } = vi.hoisted(() => ({
-  plugin: { listChannels: vi.fn(), checkPermissions: vi.fn(), requestPermissions: vi.fn(), register: vi.fn(), unregister: vi.fn(), createChannel: vi.fn(), addListener: vi.fn() },
-  post: vi.fn(), status: vi.fn(),
+const { plugin, post, status, deleteToken } = vi.hoisted(() => ({
+  plugin: { listChannels: vi.fn(), checkPermissions: vi.fn(), requestPermissions: vi.fn(), register: vi.fn(), createChannel: vi.fn(), addListener: vi.fn() },
+  post: vi.fn(), status: vi.fn(), deleteToken: vi.fn(),
 }))
-vi.mock('./areaNetwork', () => ({ network: { notificationStatus: status } }))
+vi.mock('./areaNetwork', () => ({ network: { notificationStatus: status, deletePushToken: deleteToken } }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true } }))
 vi.mock('@capacitor/push-notifications', () => ({ PushNotifications: plugin }))
 vi.mock('../api', () => ({ ApiError: class extends Error {}, apiPost: post, timeoutSignal: () => undefined }))
@@ -43,7 +43,7 @@ it('registers after an explicit grant, confirms rotated tokens and removes the c
   try {
     await push.unregister(3000, 'logout')
     expect(remove).toHaveBeenCalledWith('/api/push/native', expect.objectContaining({ method: 'DELETE', body: JSON.stringify({token:'rotated', platform:'android'}) }))
-    expect(plugin.unregister).toHaveBeenCalledOnce()
+    expect(deleteToken).toHaveBeenCalledOnce()
     expect(readReadinessStore().subscribedAt).toBeNull()
     emit({value:'late'})
     await Promise.resolve()
@@ -52,20 +52,49 @@ it('registers after an explicit grant, confirms rotated tokens and removes the c
 })
 
 
-it('opt-out followed by opt-in registers again without a new login', async () => {
+it('Undo during Firebase deletion registers the fresh token', async () => {
   vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
   const remove = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response())
+  let releaseDeletion!: () => void
+  const pendingDeletion = new Promise<void>(resolve => { releaseDeletion = resolve })
+  let currentToken = 'original'
+  deleteToken.mockImplementationOnce(async () => { await pendingDeletion; currentToken = 'fresh' })
   try {
     const { disablePush, enablePush, ensurePushSubscription } = await import('../push')
     plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
     plugin.addListener.mockImplementation((event, handler) => {
-      if (event === 'registration') plugin.register.mockImplementation(async () => handler({ value: 'token' }))
+      if (event === 'registration') plugin.register.mockImplementation(async () => handler({ value: currentToken }))
     })
     expect(await ensurePushSubscription(false, 'one')).toBe(true)
-    await disablePush()
-    expect(await enablePush()).toBe(true)
-    expect(post).toHaveBeenCalledTimes(2)
-  } finally { remove.mockRestore(); vi.unstubAllGlobals() }
+    const removal = disablePush()
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce())
+    const undo = enablePush()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(plugin.register).toHaveBeenCalledTimes(1)
+    releaseDeletion()
+    await removal
+    expect(await undo).toBe(true)
+    expect(post).toHaveBeenLastCalledWith('/api/push/native', { token: 'fresh', platform: 'android' }, undefined, 3000)
+  } finally { releaseDeletion(); remove.mockRestore(); vi.unstubAllGlobals() }
+})
+
+it('logout waits for the pending opt-out DELETE after the local token is cleared', async () => {
+  const push = await import('./push')
+  localStorage.setItem('kp.native.push.token', 'original')
+  let finishDelete!: (response: Response) => void
+  const remove = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => new Promise(resolve => { finishDelete = resolve }))
+  try {
+    const optOut = push.unregister(3000, 'optOut')
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce())
+    expect(push.registeredToken()).toBeNull()
+    const loggedOut = vi.fn()
+    const logout = push.unregister(3000, 'logout').then(loggedOut)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(loggedOut).not.toHaveBeenCalled()
+    finishDelete(new Response())
+    await Promise.all([optOut, logout])
+    expect(loggedOut).toHaveBeenCalledOnce()
+  } finally { remove.mockRestore() }
 })
 
 it.each([

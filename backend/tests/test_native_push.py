@@ -96,3 +96,16 @@ def test_fcm_outcome_and_android_payload(monkeypatch, status, code, message, exp
     assert payload["android"]["notification"]["channel_id"] == ("alarm" if status == 200 else "hinweise")
     assert payload["android"]["priority"] == "HIGH"
     creds.refresh.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("urgent", "sound", "priority"),
+    [(True, "kp_alarm", "PRIORITY_MAX"), (False, "default", "PRIORITY_DEFAULT")],
+)
+def test_android_notification_without_channels(urgent, sound, priority):
+    msg = fcm.Message("Test", "Body", "test", None, 120, urgent)
+    notification = msg.payload("fake")["message"]["android"]["notification"]
+    assert notification["sound"] == sound
+    assert notification["notification_priority"] == priority
+    assert notification["default_vibrate_timings"] is True
+    assert notification["visibility"] == "PUBLIC"

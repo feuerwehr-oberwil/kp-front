@@ -1,9 +1,10 @@
-// Ask the OS about metered Wi-Fi as well as cellular. An unknown cost pauses the download.
+// Android bridge for network cost, notification settings and push token removal.
 import { Capacitor, registerPlugin } from '@capacitor/core'
 
 export const network = registerPlugin<{
   status(): Promise<{ unmetered: boolean }>
   notificationStatus(): Promise<{ enabled: boolean; hasChannels: boolean }>
+  deletePushToken(): Promise<void>
   openNotificationSettings(): Promise<void>
 }>('AreaNetwork')
 type Connection = { type?: string; saveData?: boolean; metered?: boolean }

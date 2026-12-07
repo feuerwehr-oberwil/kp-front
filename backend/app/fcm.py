@@ -44,6 +44,9 @@ class Message:
                     "notification": {
                         "channel_id": "alarm" if self.urgent else "hinweise",
                         "tag": self.tag,
+                        "sound": "kp_alarm" if self.urgent else "default",
+                        "notification_priority": "PRIORITY_MAX" if self.urgent else "PRIORITY_DEFAULT",
+                        "default_vibrate_timings": True,
                         "visibility": "PUBLIC",
                     },
                 },

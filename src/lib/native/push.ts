@@ -68,8 +68,7 @@ async function listen() {
       }
     })
   })
-  // Earlier push-enabled APKs already create channels but lack the notification-status bridge.
-  const hasChannels = await network.notificationStatus().then(status => status.hasChannels, () => true)
+  const { hasChannels } = await network.notificationStatus()
   if (!hasChannels) return
   await plugin.createChannel({ id: 'alarm', name: 'Alarm', importance: 4, sound: 'kp_alarm.wav', vibration: true, visibility: 1 })
   await plugin.createChannel({ id: 'hinweise', name: 'Hinweise', importance: 3 })
@@ -111,11 +110,11 @@ export async function unregister(timeoutMs: number, reason: 'logout' | 'optOut')
   const token = registeredToken()
   localStorage.removeItem(tokenKey)
   patchReadinessStore({ subscribedAt: null, nativeUserId: undefined })
-  if (!supported() || !token) return
+  if (!supported() || !token) return writes
   // An admitted POST must finish before its DELETE. Queued POSTs see the new epoch and skip.
   // Invalidate the FCM installation even when the session cannot reach its server.
   writes = writes.then(async () => {
-    await Promise.allSettled([plugin.unregister(), fetch('/api/push/native', {
+    await Promise.allSettled([network.deletePushToken(), fetch('/api/push/native', {
       method: 'DELETE', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ token, platform: Capacitor.getPlatform() }), signal: timeoutSignal(timeoutMs),
     })])
