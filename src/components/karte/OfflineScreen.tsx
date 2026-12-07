@@ -87,7 +87,7 @@ function Guide({ folderName, pick, downloads, actions, ready, registers, registe
       <Step n={3} current={current} title={a.title}>
         <ListCard><ListRow title={alarmsReady ? a.ready : available === null ? c.pending : a.notReady} lead={<Icon id="bell" />}
           aria-expanded={expanded} onClick={() => setExpanded(!expanded)} /></ListCard>
-        {expanded && <AlarmReadinessRows />}
+        {expanded && <AlarmReadinessRows nativeSheet />}
       </Step>
       <Step n={4} current={current} title={c.verify}><small>{c.check}</small></Step>
     </ol>
