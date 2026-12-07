@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, it, vi } from 'vitest'
 import { patchReadinessStore } from '../../lib/alarmReadiness'
 import { appConfig } from '../../config/appConfig'
-const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), alarm: vi.fn(), loaded: vi.fn() }))
+const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), alarm: vi.fn(), loaded: vi.fn(), available: vi.fn(() => true), permission: vi.fn(() => 'granted'), role: 'editor', native: false }))
 vi.mock('../../lib/native/planSync', async original => {
   mocks.loaded()
   const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
@@ -15,13 +15,15 @@ vi.mock('../../lib/alarmPollHealth', async original => ({
   ...await original<typeof import('../../lib/alarmPollHealth')>(), useAlarmPollHealth: mocks.alarm,
 }))
 vi.mock('../../lib/push', async original => ({
-  ...await original<typeof import('../../lib/push')>(), pushAvailable: async () => true,
+  ...await original<typeof import('../../lib/push')>(), pushAvailable: async () => mocks.available(),
 }))
-vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'test' } }) }))
+vi.mock('../../lib/nativePlatform', () => ({ isNativeApp: () => mocks.native }))
+vi.mock('../../lib/native/push', () => ({ alarmPermission: async () => mocks.permission() }))
+vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'test', role: mocks.role } }) }))
 import { publishArea } from '../../lib/stationRasterStatus'
 import { AlarmReadyPill } from './AlarmReadiness'
 const c = appConfig.copy.karte
-afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); mocks.native = false; localStorage.clear(); vi.unstubAllGlobals() })
 
 it('does not load plan sync in the browser pill', () => {
   mocks.alarm.mockReturnValue({ state: 'ready', okAt: null })
@@ -31,9 +33,12 @@ it('does not load plan sync in the browser pill', () => {
 })
 
 function nativeWithAlarm() {
-  vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
-  vi.stubGlobal('Notification', { permission: 'granted' })
-  patchReadinessStore({ subscribedAt: Date.now() })
+  mocks.native = true
+  vi.stubGlobal('Notification', { permission: 'denied' })
+  mocks.available.mockReturnValue(true)
+  mocks.permission.mockReturnValue('granted')
+  mocks.role = 'editor'
+  patchReadinessStore({ subscribedAt: Date.now(), nativeUserId: 'test' })
 }
 
 it.each([
@@ -83,4 +88,25 @@ it('updates the connected native dot and its label for missing tiles and an alar
   expect(dot.getAttribute('aria-label')).toBe(c.device.alarm.alarmMissing)
   act(() => patchReadinessStore({ optedOut: false }))
   expect(dot.getAttribute('data-alarm-ready')).toBe('ready')
+})
+
+it.each(['channelOff', 'appOff', 'default', 'other account', 'viewer', 'keyless'])('keeps the native dot amber for %s', async reason => {
+  nativeWithAlarm()
+  if (reason === 'keyless') mocks.available.mockReturnValue(false)
+  else if (reason === 'viewer') mocks.role = 'viewer'
+  else if (reason === 'other account') patchReadinessStore({ nativeUserId: 'previous' })
+  else mocks.permission.mockReturnValue(reason)
+  publishArea({ count: 1, total: 1, bytes: 32, last: 0 })
+  mocks.alarm.mockReturnValue({ state: 'ready', okAt: null })
+  mocks.snapshot.mockReturnValue({ phase: 'complete', held: 1, total: 1 })
+  render(<AlarmReadyPill phone />)
+  const dot = await screen.findByRole('button', { name: c.device.alarm.alarmMissing })
+  fireEvent.click(dot)
+  if (reason === 'keyless') {
+    expect(await screen.findByText('Alarm-Push in dieser Version nicht eingerichtet')).toBeTruthy()
+    expect(document.querySelector('[data-alarm-row="permission"]')).toBeNull()
+  } else {
+    await screen.findByRole('dialog')
+  }
+  expect(dot.getAttribute('data-alarm-ready')).toBe('warn')
 })

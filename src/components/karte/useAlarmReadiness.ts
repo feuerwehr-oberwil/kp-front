@@ -46,7 +46,7 @@ export function useAlarmReadiness() {
     subscribedAt: native && (!user || store.nativeUserId !== user.id) ? null : store.subscribedAt, sessionUntil: Number.isFinite(sessionUntil) ? sessionUntil : null,
     role: user?.role ?? null,
   })
-  const deviceReady = available === true && !store.optedOut && alarmReady(rows)
+  const deviceReady = available === true && !store.optedOut && rows.every(row => row.state === 'ok')
   return { now, rows, store, available, deviceReady, refresh, linkSession: !!user?.link_scoped, role: user?.role ?? null }
 }
 

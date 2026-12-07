@@ -24,7 +24,7 @@ vi.mock('../../lib/native/offlineReadiness', () => ({
     budget: { free: 10e9 }, registerBytes: 1024, layersMeasured: true,
   }),
 }))
-vi.mock('./useAlarmReadiness', () => ({ useAlarmReadiness: () => ({ deviceReady: false, available: false }) }))
+vi.mock('./useAlarmReadiness', () => ({ useAlarmReadiness: () => ({ rows: [], available: false, store: {} }) }))
 vi.mock('./AlarmReadiness', () => ({ AlarmReadinessRows: () => null }))
 
 afterEach(cleanup)

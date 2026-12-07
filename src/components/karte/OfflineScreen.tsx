@@ -2,6 +2,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { appConfig } from '../../config/appConfig'
+import { alarmReady } from '../../lib/alarmReadiness'
 import { fillTemplate, fmtFileSize, formatTime } from '../../lib/format'
 import { Icon } from '../../lib/icons'
 import { choosePlanFolder, pausePlans, snapshot, subscribe, sync } from '../../lib/native/planSync'
@@ -35,7 +36,7 @@ function StatusRow({ title, word, sub, check, checking, ready, failed, tiles, of
     !!check.removed && fillTemplate(c.removed, { n: check.removed }),
     !!check.loadedBytes && fillTemplate(c.loaded, { size: fmtFileSize(check.loadedBytes) }), check.incomplete && c.partial))
   const activity = work ? join(work.items === 1 ? c.oneLoading : fillTemplate(c.loading, { n: work.items }), percent + ' %') : c.checking
-  return <ListRow title={title} sub={<span key={check.checked} className={finished ? s.result : undefined}>{sub}{!checking && !offline && result && <span className={s.checkLine}>{result}</span>}</span>}
+  return <ListRow endInTitle title={title} sub={<span key={check.checked} className={finished ? s.result : undefined}>{sub}{!checking && !offline && result && <span className={s.checkLine}>{result}</span>}</span>}
     end={checking ? activity : word} lead={checking ? <Icon id="rotate" className={s.spin} /> :
       <span key={check.checked} aria-hidden className={s.dot} data-tone={ready ? 'ok' : failed ? 'error' : 'wait'}>
         {finished && !failed && !check.incomplete && <span className={s.pop}><Icon id="check" /></span>}
@@ -58,7 +59,8 @@ function Guide({ folderName, pick, downloads, actions, ready, registers, registe
   const c = appConfig.copy.karte.offlineScreen
   const p = appConfig.copy.karte.planCopy
   const a = appConfig.copy.karte.device.alarm
-  const { deviceReady: alarmsReady, available } = useAlarmReadiness()
+  const { rows, store, available } = useAlarmReadiness()
+  const alarmsReady = available === true && !store.optedOut && alarmReady(rows)
   const [expanded, setExpanded] = useState(false)
   const [registersOpen, setRegistersOpen] = useState(false)
   const current = setupStep(!!folderName, ready, alarmsReady)
@@ -158,7 +160,7 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
     const lead = checking ? <Icon id="rotate" className={s.spin} /> : <span className={s.registerLead}>
       <LampDot lamp={row.lamp} />{finished && <span key={revision} aria-hidden className={s.pop}><Icon id="check" /></span>}
     </span>
-    return <ListRow key={row.key} lead={lead} title={row.title}
+    return <ListRow endInTitle key={row.key} lead={lead} title={row.title}
       sub={<span key={revision} className={finished ? s.result : undefined}>{row.compared && !current ? row.baseSub : row.sub}</span>}
       end={current && issue ? c[issue] : row.lamp === 'device' ? c.readyWord : row.lamp === 'part' ? c.partial : k.device.onlineOnly} />
   }) : <ListRow title={c.pending} />

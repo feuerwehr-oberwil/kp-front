@@ -125,6 +125,12 @@ export function AlarmReadinessRows({ className }: { className?: string }) {
     if (!ready || !available || store.optedOut) return
     if (store.lastCheck == null || Date.now() - store.lastCheck > DAY) patchReadinessStore({ lastCheck: Date.now() })
   }, [ready, available, store.optedOut, store.lastCheck])
+  if (isNativeApp() && available === false) return (
+    <ListCard className={className}>
+      <ListRow data-alarm-summary="warn" lead={<span className={cx(s.alarmDot, s.alarmWarn)} aria-hidden />}
+        title={A.nativeUnavailable} />
+    </ListCard>
+  )
   if (linkSession) return null
   // a deployment without push (no VAPID pair) wakes no device: never «bereit», and no Testalarm
   const s0 = available === false ? { state: 'warn' as const, sub: A.unavailable } : summary(rows, store.lastTest)

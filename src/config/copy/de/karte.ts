@@ -167,6 +167,7 @@ export const karteCopy = {
       // one-tap fixes, the Testalarm, the opt-out, and the Karte home's nudge card
       alarm: {
         title: 'Alarm auf diesem Gerät',
+        nativeUnavailable: 'Alarm-Push in dieser Version nicht eingerichtet',
         unavailable: 'Push ist auf dieser Installation nicht eingerichtet.',
         installed: 'Als App installiert',
         installedSub: { installed: 'vom Startbildschirm', browser: 'im Browser geöffnet – als App zuverlässiger', browserIos: 'im Browser geöffnet – Alarme nur in der installierten App' },

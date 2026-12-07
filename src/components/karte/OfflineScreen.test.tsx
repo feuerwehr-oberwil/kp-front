@@ -31,7 +31,7 @@ vi.mock('../../lib/karte/stationAddresses', async original => ({
 vi.mock('../../lib/karte/stationBuildings', async original => ({
   ...await original<typeof import('../../lib/karte/stationBuildings')>(), loadBuildings: async () => {}, storedBuildings: async () => data.allRegisters ? { rows: { one: {} }, generatedAt: '2026-12-06' } : null,
 }))
-vi.mock('./useAlarmReadiness', () => ({ useAlarmReadiness: () => ({ deviceReady: false, available: false }) }))
+vi.mock('./useAlarmReadiness', () => ({ useAlarmReadiness: () => ({ rows: [], available: false, store: {} }) }))
 vi.mock('./AlarmReadiness', () => ({ AlarmReadinessRows: () => null }))
 
 const c = appConfig.copy.karte
