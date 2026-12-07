@@ -40,17 +40,18 @@ beforeEach(() => {
   vi.spyOn(deploymentConfig, 'ensureSessionConfig').mockResolvedValue()
   vi.spyOn(deploymentConfig, 'hasStationConfig').mockReturnValue(true)
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('AuthProvider — «Abmelden» and this browser’s push registration', () => {
-  it('drops it beside the logout', async () => {
-    forgetPushRegistration.mockImplementation(async () => { sent.push('push cleanup') })
+  it.each([false, true])('sends the native token only for native logout (%s)', async native => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => native })
+    forgetPushRegistration.mockImplementation(async () => { sent.push('push cleanup'); return 'phone' })
     const app = await signedIn()
 
     await act(() => app.current.logout())
 
     expect(sent).toEqual(['push cleanup', 'POST /api/auth/logout'])
-    expect(forgetPushRegistration).toHaveBeenCalledWith(3_000)
+    expect(apiPost).toHaveBeenCalledWith('/api/auth/logout', native ? { token: 'phone' } : undefined)
     expect(app.current.user).toBeNull()
   })
 

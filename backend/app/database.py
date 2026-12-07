@@ -15,6 +15,7 @@ from .config import settings
 engine = create_async_engine(
     settings.database_url,
     echo=False,
+    hide_parameters=True,  # database exceptions must never print bound push tokens or credentials
     future=True,
     pool_size=10,
     max_overflow=10,

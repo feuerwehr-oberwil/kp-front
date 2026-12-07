@@ -20,6 +20,7 @@ from ..models import PushSubscription, User
 from ..push import notify_login_lock
 from ..schemas import (
     LoginRequest,
+    NativeTokenIn,
     PinReset,
     RosterUser,
     UserAdminOut,
@@ -37,6 +38,7 @@ from .cookies import (
 )
 from .dependencies import AUTH_GENERATION_CLAIM, CurrentAdmin, CurrentUser, OptionalUser, token_generation
 from .known_device import DEVICE_COOKIE, read_known_device, remember_device
+from .native_logout import logout_native
 from .pin_limiter import new_device_budget, pin_limiter
 from .security import (
     TRIVIAL_PINS,
@@ -308,6 +310,17 @@ async def logout(
     access_token: Annotated[str | None, Cookie()] = None,
     refresh_token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
 ) -> dict:
+    body = await request.body()
+    if body:
+        try:
+            device = NativeTokenIn.model_validate_json(body)
+        except ValueError:
+            pass  # An invalid native payload must still sign the browser out.
+        else:
+            try:
+                return await logout_native(request, response, device.token, access_token, refresh_token)
+            except Exception:  # a failed native step must not keep the person signed in
+                logger.exception("Native logout failed – falling back to the web logout")
     await revoke_token(access_token)
     await revoke_refresh_token(refresh_token)
     clear_auth_cookies(response)

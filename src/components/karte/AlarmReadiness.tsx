@@ -45,10 +45,15 @@ const DAY = 24 * 3600 * 1000
 function useFixes(refresh: () => void) {
   const [guide, setGuide] = useState(false)
   const A = appConfig.copy.karte.device.alarm
+  const ask = () => isNativeApp()
+    ? import('../../lib/native/push').then(async m => await m.permission(true) === 'granted').catch(() => false)
+    : ensureNotifyPermission()
   const run = async (fix: ReadinessFix) => {
     if (fix === 'install') { setGuide(true); return }
-    if (fix === 'allow') {
-      if (await ensureNotifyPermission()) await ensurePushSubscription(true)
+    if (fix === 'notificationSettings') {
+      await (await import('../../lib/native/areaNetwork')).network.openNotificationSettings()
+    } else if (fix === 'allow') {
+      if (await ask()) await ensurePushSubscription(true)
     } else if (fix === 'renew') {
       // with a login the normal registration; without one the subscription is its own credential
       if (!(await ensurePushSubscription(true))) await renewPushSubscription()
@@ -63,7 +68,7 @@ function useFixes(refresh: () => void) {
   }
   const optIn = async () => {
     // the permission may never have been asked for: this tap is the gesture that may ask
-    if (permissionNow() === 'default') await ensureNotifyPermission()
+    if (isNativeApp() || permissionNow() === 'default') await ask()
     await enablePush()
     refresh()
   }
@@ -81,7 +86,7 @@ function useFixes(refresh: () => void) {
 }
 
 const fixLabel = (fix: ReadinessFix, A: typeof appConfig.copy.karte.device.alarm) =>
-  fix === 'install' ? A.install : fix === 'allow' ? A.allow : fix === 'renew' ? A.renew : null
+  fix === 'notificationSettings' ? A.openSettings : fix === 'install' ? A.install : fix === 'allow' ? A.allow : fix === 'renew' ? A.renew : null
 
 /** One readiness row: dot · name · what is the matter · its fix (where it has a button). `role`
  *  names the account on the «Konto» row. */

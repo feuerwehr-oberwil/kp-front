@@ -16,6 +16,7 @@ vi.mock('../../lib/push', () => ({
   pushAvailable: () => Promise.resolve(true),
   ensurePushSubscription: vi.fn(), renewPushSubscription: vi.fn(), sendTestPush: vi.fn(),
 }))
+vi.mock('../../lib/native/push', () => ({ alarmPermission: async () => 'granted' }))
 vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
 vi.mock('../../lib/installPrompt', () => ({
   isStandalone: vi.fn(() => true), getInstallPlatform: () => 'ios', onInstallStateChange: () => () => {},
@@ -55,7 +56,7 @@ describe('«Bereit für Alarme» in the Karte head', () => {
   })
 })
 
-it('marks a native installation ready even in browser display mode', async () => {
+it('omits browser installation instructions in native readiness', async () => {
   const { isStandalone } = await import('../../lib/installPrompt')
   const { useAlarmReadiness } = await import('./useAlarmReadiness')
   const actual = await vi.importActual<typeof import('../../lib/installPrompt')>('../../lib/installPrompt')
@@ -64,7 +65,7 @@ it('marks a native installation ready even in browser display mode', async () =>
   try {
     const { result } = renderHook(useAlarmReadiness)
     await vi.waitFor(() => expect(result.current.available).toBe(true))
-    expect(result.current.rows.find(row => row.key === 'installed')).toMatchObject({ state: 'ok', fix: null })
+    expect(result.current.rows.some(row => row.key === 'installed')).toBe(false)
   } finally {
     vi.unstubAllGlobals()
     vi.mocked(isStandalone).mockReturnValue(true)
