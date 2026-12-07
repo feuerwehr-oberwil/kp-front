@@ -51,6 +51,21 @@ export function pushAvailable(): Promise<boolean> {
   return available
 }
 
+/** Register for the signed-in account. Native also reconfirms after a reconnect or return from settings. */
+export function watchPushRegistration(account: string) {
+  let watching = true
+  const register = () => { if (watching) void ensurePushSubscription(false, account) }
+  register()
+  if (!isNativeApp()) return
+  const resume = import('@capacitor/app').then(({ App }) => App.addListener('resume', register)).catch(() => undefined)
+  window.addEventListener('online', register)
+  return () => {
+    watching = false
+    window.removeEventListener('online', register)
+    void resume.then(listener => listener?.remove()).catch(() => {})
+  }
+}
+
 /** Idempotent per session; call after login and again after a permission grant. */
 export async function ensurePushSubscription(force = false, account?: string): Promise<boolean> {
   // ⚠️ Not from a page whose own link session answers (the Atemschutz-Link, the terminal): the

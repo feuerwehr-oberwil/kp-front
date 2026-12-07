@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { renderHook, cleanup, act } from '@testing-library/react'
+import { readinessTone } from '../alarmPollHealth'
 import { alarmReady, readinessRows, readReadinessStore } from '../alarmReadiness'
 
 const { plugin, post, status, deleteToken } = vi.hoisted(() => ({
@@ -9,11 +11,18 @@ const { plugin, post, status, deleteToken } = vi.hoisted(() => ({
 vi.mock('./areaNetwork', () => ({ network: { notificationStatus: status, deletePushToken: deleteToken } }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true } }))
 vi.mock('@capacitor/push-notifications', () => ({ PushNotifications: plugin }))
-vi.mock('../api', () => ({ ApiError: class extends Error {}, apiPost: post, timeoutSignal: (ms: number) => AbortSignal.timeout(ms) }))
+vi.mock('../api', () => ({ ApiError: class extends Error { constructor(readonly status: number, message: string) { super(message) } }, apiPost: post, timeoutSignal: (ms: number) => AbortSignal.timeout(ms) }))
+
+const { appListener } = vi.hoisted(() => ({ appListener: vi.fn<(event: string, listener: () => void) => Promise<{ remove: () => Promise<void> }>>() }))
+vi.mock('@capacitor/app', () => ({ App: { addListener: appListener } }))
+vi.mock('../auth', () => ({ useAuth: () => ({ user: { id: 'one', role: 'editor' } }) }))
 
 let token = 'token'
 let emit: (event: { value: string }) => void
 beforeEach(() => {
+  appListener.mockResolvedValue({ remove: vi.fn() })
+  plugin.listChannels.mockResolvedValue({ channels: [{ id: 'alarm', importance: 4 }] })
+  post.mockResolvedValue({ ok: true })
   token = 'token'
   vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
   plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
@@ -25,7 +34,7 @@ beforeEach(() => {
   deleteToken.mockResolvedValue(undefined)
   localStorage.clear()
 })
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 it('registers after an explicit grant, confirms rotated tokens and removes the current token on logout', async () => {
   const push = await import('./push')
@@ -123,4 +132,58 @@ it('a gone test alarm clears server confirmation and offers registration', async
   const rows = readinessRows({ native: true, standalone: true, platform: 'android', permission: 'granted',
     now: Date.now(), subscribedAt: readReadinessStore().subscribedAt, role: 'editor', sessionUntil: null })
   expect(rows.find(row => row.key === 'subscription')?.fix).toBe('renew')
+})
+
+/** Exercise the account watcher and the same readiness hook and tone used by the connected Karte dot. */
+async function connectedDot() {
+  const { watchPushRegistration } = await import('../push')
+  const { useAlarmReadiness } = await import('../../components/karte/useAlarmReadiness')
+  const stop = watchPushRegistration('one')
+  const { result } = renderHook(() => readinessTone('ready', { offline: true, alarm: useAlarmReadiness().deviceReady }))
+  const resume = async () => {
+    const listener = appListener.mock.calls.find(([event]) => event === 'resume')?.[1]
+    await act(async () => { listener?.() })
+  }
+  return { stop, result, resume }
+}
+
+it('turns the connected dot amber when resume rejects a server-pruned token', async () => {
+  const { ApiError } = await import('../api')
+  const dot = await connectedDot()
+  try {
+    await vi.waitFor(() => expect(dot.result.current).toBe('ready'))
+    post.mockRejectedValueOnce(new ApiError(404, 'gone'))
+    await dot.resume()
+    await vi.waitFor(() => expect(dot.result.current).toBe('warn'))
+  } finally { dot.stop?.() }
+})
+
+it('registers after permission is granted in settings and turns the dot green on resume', async () => {
+  plugin.checkPermissions.mockResolvedValue({ receive: 'prompt' })
+  const dot = await connectedDot()
+  try {
+    await vi.waitFor(() => expect(plugin.checkPermissions).toHaveBeenCalled())
+    expect(post).not.toHaveBeenCalled()
+    expect(dot.result.current).toBe('warn')
+    plugin.checkPermissions.mockResolvedValue({ receive: 'granted' })
+    await dot.resume()
+    await vi.waitFor(() => expect(dot.result.current).toBe('ready'))
+    expect(post).toHaveBeenCalledWith('/api/push/native', { token, user_id: 'one', platform: 'android' }, undefined, 3000)
+  } finally { dot.stop?.() }
+})
+
+it('keeps confirmation on reconnect after a transport failure and clears it on a gone reply', async () => {
+  const dot = await connectedDot()
+  try {
+    await vi.waitFor(() => expect(dot.result.current).toBe('ready'))
+    const confirmed = readReadinessStore().subscribedAt
+    post.mockRejectedValueOnce(new TypeError('offline'))
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    expect(post).toHaveBeenCalledTimes(2)
+    expect(readReadinessStore().subscribedAt).toBe(confirmed)
+    expect(dot.result.current).toBe('ready')
+    post.mockResolvedValueOnce({ ok: false, outcome: 'gone' })
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    await vi.waitFor(() => expect(dot.result.current).toBe('warn'))
+  } finally { dot.stop?.() }
 })

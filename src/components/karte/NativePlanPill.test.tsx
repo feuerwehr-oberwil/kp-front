@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, it, vi } from 'vitest'
 import { patchReadinessStore } from '../../lib/alarmReadiness'
 import { appConfig } from '../../config/appConfig'
-const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), alarm: vi.fn(), loaded: vi.fn(), available: vi.fn(() => true), permission: vi.fn(() => 'granted'), role: 'editor', native: false }))
+const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), alarm: vi.fn(), loaded: vi.fn(), available: vi.fn(() => true), permission: vi.fn(() => 'granted'), role: 'editor', native: false, link: false }))
 vi.mock('../../lib/native/planSync', async original => {
   mocks.loaded()
   const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
@@ -19,11 +19,11 @@ vi.mock('../../lib/push', async original => ({
 }))
 vi.mock('../../lib/nativePlatform', () => ({ isNativeApp: () => mocks.native }))
 vi.mock('../../lib/native/push', () => ({ alarmPermission: async () => mocks.permission() }))
-vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'test', role: mocks.role } }) }))
+vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'test', role: mocks.role, link_scoped: mocks.link } }) }))
 import { publishArea } from '../../lib/stationRasterStatus'
-import { AlarmReadyPill } from './AlarmReadiness'
+import { AlarmReadinessRows, AlarmReadyPill } from './AlarmReadiness'
 const c = appConfig.copy.karte
-afterEach(() => { cleanup(); mocks.native = false; localStorage.clear(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); mocks.native = false; mocks.link = false; localStorage.clear(); vi.unstubAllGlobals() })
 
 it('does not load plan sync in the browser pill', () => {
   mocks.alarm.mockReturnValue({ state: 'ready', okAt: null })
@@ -109,4 +109,12 @@ it.each(['channelOff', 'appOff', 'default', 'other account', 'viewer', 'keyless'
     await screen.findByRole('dialog')
   }
   expect(dot.getAttribute('data-alarm-ready')).toBe('warn')
+})
+
+it('hides the keyless readiness row in a link session', async () => {
+  nativeWithAlarm()
+  mocks.link = true
+  mocks.available.mockReturnValue(false)
+  await act(async () => { render(<AlarmReadinessRows />) })
+  expect(screen.queryByText(c.device.alarm.nativeUnavailable)).toBeNull()
 })
