@@ -297,11 +297,13 @@ function IncidentApp() {
   // existing incident opened in the wizard for in-place correction (PATCH, not create)
   const [editMeta, setEditMeta] = useState<IncidentMeta | null>(null)
   const openCreate = () => setOverlay('create')
-  // A launcher shortcut is a navigation: it closes the open sheet first, so its target never
-  // paints under a portalled sheet. The wizard loses nothing – it keeps its draft per Einsatz.
+  // A launcher shortcut is a navigation: it closes the app-level sheets first, so its target
+  // never paints under one. Nothing is lost – the wizard and Rückmeldung keep their drafts.
+  // Sheets owned by an open Einsatz are not closed here.
   useLauncherShortcuts(bootDecided && !!user && !linkScoped, target => {
     if (target === 'einsatz' && !isEditor) return
     setLandingSheet(null)
+    setFeedbackFor(null)
     setEditMeta(null)
     if (target === 'offline') { setOverlay(null); openOfflineScreen(); return }
     window.dispatchEvent(new Event('kp-close-offline'))
