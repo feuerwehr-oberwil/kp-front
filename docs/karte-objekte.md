@@ -1078,7 +1078,7 @@ and `KarteDevice.tsx · KarteDeviceRows` probe). No «ganze Station herunterlade
 | the houses a building tap selects | IndexedDB `kp-front-station-houses` (one entry, ~1.5 MB for FWO) | opening the Karte once online |
 | Gefahrgut (UN/ADR) | bundled with the app | — |
 
-In the native field app, the readiness dot opens a sheet with the alarm rows and a **Details**
+In the native field app, the readiness dot opens **Dieses Gerät** with the connection, offline data, alarm status and a **Details**
 link to **Offline & Abgleich**. Both app menus and device settings also open this screen.
 See [the native device guide](native-app.md) for storage measurements and first-start setup.
 

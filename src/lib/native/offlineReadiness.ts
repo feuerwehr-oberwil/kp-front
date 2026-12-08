@@ -50,9 +50,9 @@ export function refreshDevice() {
   return refreshing
 }
 
-async function readOfflineFacts(revision: number) {
+async function readOfflineFacts(revision: number, measureStorage: boolean) {
   const [objects, buildings, register, addresses, budget] = await Promise.all([
-    storedStationObjects(), storedBuildingCount(), storedBuildings(), storedAddresses(), estimateStorage(),
+    storedStationObjects(), storedBuildingCount(), storedBuildings(), storedAddresses(), measureStorage ? estimateStorage() : null,
   ])
   const c = appConfig.copy.karte
   const rows = deviceRows({
@@ -63,7 +63,7 @@ async function readOfflineFacts(revision: number) {
   }, c.device, { day: fmtDay, size: fmtFileSize }).filter(r => r.key !== 'plans' && r.key !== 'map')
   const layers = referenceLayersFromConfig().flatMap(l => l.geojson?.startsWith('/api/reference/geo:') ? [l.geojson] : [])
   const held = cacheProbeable() ? await Promise.all(layers.map(url => caches.match(url, { cacheName: 'station-geodata' }).catch(() => null))) : null
-  const layerSizes = await Promise.all((held ?? []).map(async response => {
+  const layerSizes = await Promise.all((measureStorage ? held ?? [] : []).map(async response => {
     if (!response) return response === null ? null : 0
     const length = response.headers.get('content-length')
     if (length && /^\d+$/.test(length) && !response.headers.has('content-encoding')) return Number(length)
@@ -76,8 +76,8 @@ async function readOfflineFacts(revision: number) {
     lamp: count && count === layers.length ? 'device' : count ? 'part' : 'online',
     sub: held ? fillTemplate(c.offlineScreen.counts, { n: count, m: layers.length }) : c.device.mapUnknown })
   // Actual serialized register payloads. IndexedDB allocation overhead is not exposed.
-  const registerBytes = [objects, register, addresses].reduce((sum, record) =>
-    sum + (record ? new Blob([JSON.stringify(record)]).size : 0), 0)
+  const registerBytes = measureStorage ? [objects, register, addresses].reduce((sum, record) =>
+    sum + (record ? new Blob([JSON.stringify(record)]).size : 0), layerBytes) : undefined
   const keys = ['catalogue', 'address', 'buildings', 'layers', 'hazmat', 'weather'] as const
   const metadata = {
     catalogue: { count: objects?.objects.length, date: objects?.generatedAt },
@@ -90,7 +90,7 @@ async function readOfflineFacts(revision: number) {
     const meta = key === 'catalogue' || key === 'address' || key === 'buildings' ? metadata[key] : null
     const date = fmtDay(meta?.date).slice(0, 6)
     const result = key === 'catalogue' || key === 'address' || key === 'buildings' ? results.get(key) : undefined
-    const signature = key === 'catalogue' && objects ? catalogueSignature(objects) : meta?.date
+    const signature = typeof result === 'object' && key === 'catalogue' && objects ? catalogueSignature(objects) : meta?.date
     const compared = typeof result === 'object' && result.signature === signature ? result : undefined
     const countText = meta?.count?.toLocaleString('fr-CH')
     const baseSub = key === 'layers' && held ? fillTemplate(c.offlineScreen.counts, { n: count, m: layers.length })
@@ -100,19 +100,19 @@ async function readOfflineFacts(revision: number) {
     return [{ ...row, sub, baseSub, issue: typeof result === 'string' ? result : undefined, compared: !!compared, required: key !== 'weather' && (key !== 'buildings' || getDeploymentConfig().map?.buildingRegister !== false)
       && (key !== 'layers' || layers.length > 0),
       title: key === 'layers' ? c.tools.layers : c.offlineScreen[key] }]
-  }), budget, registerBytes: registerBytes + layerBytes, layersMeasured }
+  }), budget, registerBytes, layersMeasured }
 }
 
-/** Re-probe visible register tiles on return to the screen and after a manual refresh. */
-export function useOfflineFacts(setup: boolean, revision: number) {
+/** Re-probe local registers on return and after refresh. The map dot skips storage measurements. */
+export function useOfflineFacts(setup: boolean, revision: number, measureStorage = true) {
   const [facts, setFacts] = useState<Awaited<ReturnType<typeof readOfflineFacts>>>()
   useEffect(() => { if (setup) markSetupShown() }, [setup])
   useEffect(() => {
     let active = true
     const stop = visibleInterval(() => {
-      void readOfflineFacts(revision).then(next => { if (active) setFacts(next) })
+      void readOfflineFacts(revision, measureStorage).then(next => { if (active) setFacts(next) })
     }, 30000)
     return () => { active = false; stop() }
-  }, [revision])
+  }, [revision, measureStorage])
   return facts
 }

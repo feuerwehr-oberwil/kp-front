@@ -73,17 +73,17 @@ file manager with the app closed and the tablet offline.
 
 Open **Offline & Abgleich** from the home or Einsatz menu, the device settings, or **Details**
 in the Karte readiness sheet. The screen shows verified PDF progress, station tile coverage,
-local register counts and the available WebView storage quota. The headline requires usable plans,
-full station raster coverage and the configured offline registers. Plan readiness counts the distinct
+local register counts and the available WebView storage quota. Its verdict and the Karte sheet
+check the alarm connection first, then device alarm readiness, then the offline data. Plan readiness counts the distinct
 dataset IDs from the last valid manifest with a journalled PDF present in the folder, including
 during a routine sync. The progress bar measures bytes of changed PDFs or the number of pending tiles. Each completed
 check records its time, updated items and downloaded payload bytes. Removed plans are counted separately.
 A manual refresh checks plans, map and registers in parallel. Address and building registers compare
-publication dates. The object catalogue compares its object list because every response gets a fresh timestamp. Weather is online-only. The storage bar counts plan files,
+publication dates. The object catalogue compares its object list because every response gets a fresh timestamp. Weather is online-only. **Speicher & Abgleich** lists the space used by plan files,
 tile payloads, cached station GeoJSON and serialized registers. **mind.** marks an incomplete total. **Pausieren** stops the current PDF run at a file boundary.
 The first native launch shows the folder, download, alarm and offline-check steps. **Gerät bereit
-machen** opens them again. **Bereit · offline ✓** requires a healthy alarm connection, a complete
-plan copy and full station raster coverage.
+machen** in **Speicher & Abgleich** opens them again. **Bereit – offline und für Alarme** requires
+a healthy alarm, a complete plan copy, full station raster coverage and the configured registers.
 
 ## Known limits
 

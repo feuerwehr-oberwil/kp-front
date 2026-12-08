@@ -609,6 +609,7 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .readyLamp { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--green); box-shadow: 0 0 0 4px var(--green-16); }
 .readyWarn .readyLamp { background: var(--amber); box-shadow: none; }
 .readyDown .readyLamp { background: var(--red); box-shadow: none; }
+.readyPill[data-native-device] .readyLamp { width: var(--sp-2); height: var(--sp-2); background: currentColor; box-shadow: none; }
 .readyPill.readyDot { min-width: var(--tap); padding: 0; justify-content: center; }
 /* the details: the top bar's glass, as every popup out of the bar (10-journal · .tb-weather-pop) */
 .readyPop { width: 380px; max-width: calc(100vw - 16px); display: grid; gap: var(--sp-3);

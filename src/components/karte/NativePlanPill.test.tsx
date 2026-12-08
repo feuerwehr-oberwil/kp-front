@@ -17,6 +17,9 @@ vi.mock('../../lib/native/planSync', async original => {
   const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
   return { subscribe: () => () => {}, snapshot: mocks.snapshot, sync: vi.fn(), plansUsable }
 })
+vi.mock('../../lib/native/offlineReadiness', () => ({
+  refreshDevice: vi.fn(), useOfflineFacts: () => ({ rows: [{ key: 'catalogue', lamp: 'device', required: true }] }),
+}))
 vi.mock('../../lib/native/planSync/files', () => ({ folder: {} }))
 vi.mock('../../lib/alarmPollHealth', async original => ({
   ...await original<typeof import('../../lib/alarmPollHealth')>(), useAlarmPollHealth: mocks.alarm,
@@ -49,8 +52,8 @@ function nativeWithAlarm() {
 }
 
 it.each([
-  ['complete', 'ready', c.planCopy.ready], ['complete', 'down', c.device.alarm.pillDown],
-  ['failed', 'ready', c.device.alarm.offlineMissing], ['running', 'ready', c.device.alarm.offlineMissing],
+  ['complete', 'ready', c.offlineScreen.deviceReady], ['complete', 'down', c.device.alarm.pillDown],
+  ['failed', 'ready', c.offlineScreen.syncFailed], ['running', 'ready', 'Offline-Daten laden – 0 von 1'],
   ['folder', 'ready', c.device.alarm.offlineMissing],
 ])('shows the wording for %s and %s', async (phase, alarm, word) => {
   publishArea({ count: 1, total: 1, bytes: 32, last: 0 })
@@ -69,10 +72,11 @@ it('opens the native sheet, hands off to Details and closes with Android Back', 
   const open = vi.fn()
   window.addEventListener('kp-open-offline', open, { once: true })
   render(<AlarmReadyPill phone />)
-  const dot = await screen.findByRole('button', { name: c.planCopy.ready })
+  const dot = await screen.findByRole('button', { name: c.offlineScreen.deviceReady })
   fireEvent.click(dot)
   expect(await screen.findByRole('dialog')).toBeTruthy()
-  expect(screen.getByText('100 %')).toBeTruthy()
+  expect(screen.queryByText('100 %')).toBeNull()
+  expect(screen.getByRole('button', { name: c.device.alarm.testShort })).toBeTruthy()
   fireEvent(window, new Event('kp-native-back', { cancelable: true }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   fireEvent.click(dot)
@@ -90,7 +94,7 @@ it('updates the connected native dot and its label for missing tiles and an alar
   const dot = await screen.findByRole('button', { name: c.device.alarm.offlineMissing })
   expect(dot.getAttribute('data-alarm-ready')).toBe('warn')
   act(() => patchReadinessStore({ optedOut: true }))
-  expect(dot.getAttribute('aria-label')).toBe([c.device.alarm.offlineMissing, c.device.alarm.alarmMissing].join(' · '))
+  expect(dot.getAttribute('aria-label')).toBe(c.device.alarm.alarmMissing)
   act(() => publishArea({ ...area, count: 1 }))
   expect(dot.getAttribute('aria-label')).toBe(c.device.alarm.alarmMissing)
   act(() => patchReadinessStore({ optedOut: false }))
@@ -110,7 +114,7 @@ it.each(['channelOff', 'appOff', 'default', 'other account', 'viewer', 'keyless'
   const dot = await screen.findByRole('button', { name: c.device.alarm.alarmMissing })
   fireEvent.click(dot)
   if (reason === 'keyless') {
-    expect(await screen.findByText('Alarm-Push in dieser Version nicht eingerichtet')).toBeTruthy()
+    expect(await screen.findByText(c.offlineScreen.keyless)).toBeTruthy()
     expect(document.querySelector('[data-alarm-row="permission"]')).toBeNull()
   } else {
     await screen.findByRole('dialog')
@@ -132,7 +136,7 @@ it('turns the dot amber when permission is revoked and native resume fires witho
   mocks.snapshot.mockReturnValue({ phase: 'complete', held: 1, total: 1 })
   mocks.alarm.mockReturnValue({ state: 'ready', okAt: null })
   render(<AlarmReadyPill phone />)
-  const dot = await screen.findByRole('button', { name: c.planCopy.ready })
+  const dot = await screen.findByRole('button', { name: c.offlineScreen.deviceReady })
   mocks.permission.mockReturnValue('appOff')
   act(() => { resumeEvents.dispatchEvent(new Event('resume')) })
   await waitFor(() => expect(dot.getAttribute('data-alarm-ready')).toBe('warn'))
