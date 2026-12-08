@@ -90,6 +90,20 @@ it('opens full alarm checks from the fix shown in Aktionen', async () => {
   } finally { data.channelOff = false }
 })
 
+it('runs a sheet retry once on the details screen and leaves ordinary opens idle', async () => {
+  localStorage.setItem(setupShownKey, '1')
+  data.phase = 'failed'
+  data.sync.mockClear()
+  render(<OfflineHost />)
+  await act(async () => openOfflineScreen('retry'))
+  await screen.findByRole('heading', { name: c.offlineScreen.title })
+  expect(data.sync).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', { name: c.offlineScreen.back }))
+  await act(async () => openOfflineScreen())
+  await screen.findByRole('heading', { name: c.offlineScreen.title })
+  expect(data.sync).toHaveBeenCalledOnce()
+})
+
 it('shows setup once, opens from the native menu and consumes Android Back', async () => {
   vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
   const first = render(<OfflineHost />)
@@ -288,13 +302,15 @@ it('compares catalogue objects even when every answer has a fresh timestamp', as
   }
 })
 
-it.each([[999, 99], [1400, 100]])('bounds progress for %i of 1000 bytes', async (done, percent) => {
+it.each([[999, 99], [1000, undefined], [1400, undefined]])('bounds progress for %i of 1000 bytes', async (done, percent) => {
   data.phase = 'running'
   const previous = data.work
   data.work = { items: 2, total: 1000, done }
   try {
     render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
-    expect(await screen.findByText(percent + ' %')).toBeTruthy()
+    const row = (await screen.findByText(c.planCopy.plans)).closest('.list-row')
+    expect(row?.querySelector('.list-row-end')?.textContent).toBe(percent == null ? c.offlineScreen.checking : percent + ' %')
+    expect(!!row?.querySelector('progress')).toBe(percent != null)
   } finally { data.work = previous }
 })
 

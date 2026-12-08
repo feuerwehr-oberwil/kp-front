@@ -34,12 +34,12 @@ function StatusRow({ title, word, sub, check, checking, ready, offline, history 
 }) {
   const c = appConfig.copy.karte.offlineScreen
   const work = checking && check.work?.total ? check.work : undefined
-  const percent = work && Math.min(100, Math.floor(100 * work.done / work.total))
+  const percent = work && work.done < work.total ? Math.floor(100 * work.done / work.total) : undefined
   const status = ready && !work ? 'ready' : 'warn'
   return <ListRow endInTitle title={title} sub={<>{sub}{!checking && !offline && history && <span className={s.checkLine}>{history}</span>}</>}
-    end={<span data-status={status}>{work ? percent + ' %' : checking ? c.checking : word}</span>}
+    end={<span data-status={status}>{percent !== undefined ? percent + ' %' : checking ? c.checking : word}</span>}
     lead={<i aria-hidden className={s.lamp} data-status={status} />}>
-    {work && <progress aria-label={title} max={100} value={percent} />}
+    {percent !== undefined && <progress aria-label={title} max={100} value={percent} />}
   </ListRow>
 }
 
@@ -79,8 +79,8 @@ function Guide({ folderName, pick, downloads, actions, ready, registers, registe
   </>
 }
 
-export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
-  setup: boolean; onSetup: () => void; onDetails: () => void; onClose: () => void
+export default function OfflineScreen({ setup, onSetup, onDetails, onClose, takeRetryRequest }: {
+  takeRetryRequest?: () => boolean; setup: boolean; onSetup: () => void; onDetails: () => void; onClose: () => void
 }) {
   const k = appConfig.copy.karte
   const c = k.offlineScreen
@@ -165,7 +165,7 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
     return <ListRow endInTitle key={row.key} lead={<i aria-hidden className={s.lamp} data-status={tone} />} title={row.title}
       sub={row.compared && !current ? row.baseSub : row.sub} end={status} />
   }) : <ListRow title={c.pending} />
-  return <main className={s.screen} aria-label={setup ? c.setup : c.title}>
+  return <main ref={node => { if (node && takeRetryRequest?.()) void refresh() }} className={s.screen} aria-label={setup ? c.setup : c.title}>
     <header><IconButton label={c.back} onClick={setup ? onDetails : onClose}><Icon id="chevron-left" /></IconButton>
       <h1>{setup ? c.setup : c.title}</h1>
     </header>

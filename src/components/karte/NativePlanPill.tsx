@@ -13,7 +13,7 @@ import { ReadinessTrigger } from './AlarmReadiness'
 import { fixLabel, nativeAlarmIssue, readinessReason, useAlarmFixes } from './useAlarmFixes'
 import { offlineSummary } from '../../lib/native/offlineSummary'
 import { useAlarmReadiness, useRecordAlarmCheck } from './useAlarmReadiness'
-import { refreshDevice, useOfflineFacts } from '../../lib/native/offlineReadiness'
+import { useOfflineFacts } from '../../lib/native/offlineReadiness'
 import { checkTime, deviceVerdict } from './deviceVerdict'
 import { Icon } from '../../lib/icons'
 import s from './OfflineScreen.module.css'
@@ -31,13 +31,15 @@ export default function NativePlanPill({ phone }: { phone: boolean }) {
   useRecordAlarmCheck(open && tone === 'ready', alarm.store.lastCheck)
   if (!state) return null
   const { device: { alarm: a }, offlineScreen: c, planCopy: p } = appConfig.copy.karte
-  const percent = loading ? Math.min(100, Math.floor(100 * plan.held / plan.total)) : undefined
+  const verifying = plan.phase === 'running' && !!plan.work?.total && plan.work.done >= plan.work.total
+  const percent = loading && !verifying && plan.held < plan.total ? Math.min(100, Math.floor(100 * plan.held / plan.total)) : undefined
   const { missing, issue, fix } = nativeAlarmIssue(alarm.rows)
   const label = fixLabel(fix, a)
   const alarmWord = alarm.available === false ? c.keyless : alarm.store.optedOut ? a.optedOut : alarm.deviceReady ? c.readyWord
     : missing.length > 1 ? fillTemplate(a.missingMany, { n: missing.length }) : issue ? a.missingOne : c.pending
   const alarmSub = issue && readinessReason(issue, alarm.role)
-  const offlineWord = data.ready ? c.readyWord : data.failed ? c.failed : loading ? c.running + ' ' + percent + ' %'
+  const checking = (verifying && data.ready) || (loading && percent === undefined)
+  const offlineWord = checking ? c.checking : data.ready ? c.readyWord : data.failed ? c.failed : loading ? c.running + ' ' + percent + ' %'
     : data.issue === 'plans' && plan.phase !== 'complete' ? c[plan.phase] : c.partial
   const offlineSub = loading ? fillTemplate(c.storedPlans, { count }) : data.issue === 'registers' ? c.registerWord
     : !data.plansReady ? plan.phase === 'failed' ? p[plan.reason] : plan.phase === 'folder' ? p.pick : count : !data.mapReady ? c.serviceArea : c.registerWord
@@ -53,7 +55,7 @@ export default function NativePlanPill({ phone }: { phone: boolean }) {
         {state === 'ready' && !alarm.deviceReady && alarm.available && (alarm.store.optedOut
           ? <Button variant="primary" onClick={() => void fixes.optIn()}>{a.optIn}</Button>
           : label && <Button variant="primary" onClick={() => void fixes.run(fix)}>{label}</Button>)}
-        {state === 'ready' && alarm.deviceReady && data.failed && <Button onClick={() => void refreshDevice()}>{c.retry}</Button>}
+        {state === 'ready' && alarm.deviceReady && data.failed && <Button onClick={() => { setOpen(false); openOfflineScreen('retry') }}>{c.retry}</Button>}
         <Button variant="quiet" className={s.details} onClick={() => { setOpen(false); openOfflineScreen() }}>{c.details}<Icon id="chevron" /></Button>
       </>}>
       <div className={s.verdict} data-status={tone}><i className={s.lamp} />{word}</div>
