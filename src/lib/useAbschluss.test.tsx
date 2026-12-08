@@ -400,10 +400,10 @@ describe('useAbschluss', () => {
     vi.mocked(confirmDialog).mockReset().mockResolvedValue(true)
     const inside = { id: 'in', no: 1, name: 'Tst', auftrag: 'loeschen', status: 'aktiv',
       entryTime: '2026-09-25T10:00:00Z', lastContactTime: '2026-09-25T10:04:00Z' } as unknown as Trupp
-    const a = args({ trupps: [inside], patchReportMeta: vi.fn(), noteInsideAtClose: vi.fn(), markClosing: vi.fn(), flushOutboxes: vi.fn(async () => {}) })
+    const a = args({ trupps: [inside], shownEinsatzleiter: 'Hofer Simon', patchReportMeta: vi.fn(), fileEinsatzleiterAtClose: vi.fn(), noteInsideAtClose: vi.fn(), markClosing: vi.fn(), flushOutboxes: vi.fn(async () => {}) })
     await expect(renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()).resolves.toBe(false)
     expect(toast).toHaveBeenCalledWith(appConfig.copy.demo.actionBlocked, expect.anything())
-    for (const write of [a.patchReportMeta, a.noteInsideAtClose, a.markClosing, a.flushOutboxes, a.media.flush, a.onCompleteRapport]) {
+    for (const write of [a.patchReportMeta, a.fileEinsatzleiterAtClose, a.noteInsideAtClose, a.markClosing, a.flushOutboxes, a.media.flush, a.onCompleteRapport]) {
       expect(write).not.toHaveBeenCalled()
     }
     demo.mockRestore()
