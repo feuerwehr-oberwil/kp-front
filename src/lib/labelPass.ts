@@ -140,12 +140,13 @@ type Chunk = { text: string; seam: boolean }
 
 /** Where a note box (`LabelStyle.noteBox`) also breaks a line with no space: after a hyphen, a
  *  dash or «?», and before an em dash – never in front of «/ , . : ; ! ? ) ] }». Read off
- *  Chromium (a `.note-pill.box` swept 90–420 px, 08.12.2026); «/ + , . : ( · | !» break nothing. */
+ *  Chromium (a `.note-pill.box` swept 90–420 px, 08.12.2026); «/ + , . : ( · | !» break nothing.
+ *  WebKit also breaks between a dash and «/» – `labelSize` books the larger of both (`dashSlash`). */
 const BREAK_AFTER = new Set(['-', '\u2010', '–', '—', '?'])
 const BREAK_BEFORE = new Set(['—'])
 const NO_BREAK_BEFORE = new Set(['/', ',', '.', ':', ';', '!', '?', ')', ']', '}'])
 
-function chunksOf(text: string, dashBreaks: boolean): Chunk[] {
+function chunksOf(text: string, dashBreaks: boolean, dashSlash: boolean): Chunk[] {
   const out: Chunk[] = []
   let cur = ''
   const chars = [...text]
@@ -154,7 +155,8 @@ function chunksOf(text: string, dashBreaks: boolean): Chunk[] {
     if (dashBreaks && cur && BREAK_BEFORE.has(ch) && !cur.endsWith(' ')) { out.push({ text: cur, seam: false }); cur = '' }
     cur += ch
     const next = chars[i + 1]
-    if (ch === ' ' || (dashBreaks && BREAK_AFTER.has(ch) && next !== undefined && !NO_BREAK_BEFORE.has(next))) { out.push({ text: cur, seam: false }); cur = '' }
+    const dashBreak = dashBreaks && BREAK_AFTER.has(ch) && next !== undefined && (!NO_BREAK_BEFORE.has(next) || (dashSlash && next === '/'))
+    if (ch === ' ' || dashBreak) { out.push({ text: cur, seam: false }); cur = '' }
   })
   if (cur) out.push({ text: cur, seam: false })
   return out
@@ -164,10 +166,11 @@ function chunksOf(text: string, dashBreaks: boolean): Chunk[] {
  * Greedy line break at spaces and compound seams — the same breaks the browser makes with
  * `hyphens: manual` and the soft hyphens from `symbolWrap.ts`. Never breaks mid-component:
  * that is the whole reason `hyphens: auto` is banned («Kontrollpos-ten»). `dashBreaks`
- * also breaks at hyphens, dashes and «?» (BREAK_AFTER, BREAK_BEFORE), as a note box does.
+ * also breaks at hyphens, dashes and «?» (BREAK_AFTER, BREAK_BEFORE), as a note box does;
+ * `dashSlash` also between a dash and «/», as WebKit does («Atemschutz-/Materialdepot»).
  */
-export function wrapLine(text: string, maxW: number, measure: (s: string) => number, dashBreaks = false): string[] {
-  const chunks = chunksOf(text, dashBreaks)
+export function wrapLine(text: string, maxW: number, measure: (s: string) => number, dashBreaks = false, dashSlash = false): string[] {
+  const chunks = chunksOf(text, dashBreaks, dashSlash)
   const lines: string[] = []
   let cur = ''
   let seam = false
@@ -243,11 +246,21 @@ export function labelSize(text: string, style: LabelStyle, measure: MeasureText 
   // pre-wrap: a line break with nothing after it ends the last line, it opens no new one
   const body = style.noteBox ? text.replace(/\n$/, '') : text
   for (const para of body.split('\n')) {
-    for (const line of wrapLine(para, style.maxTextW, m, style.noteBox)) {
-      const lw = m(line)
-      rows += style.noteBox && lw > style.maxTextW ? charRows(line, style.maxTextW, m) : 1
-      w = Math.max(w, style.noteBox ? Math.min(lw, style.maxTextW) : lw)
-    }
+    // a dash before «/» breaks in WebKit (the iPads) but not in Chromium: book whichever wraps
+    // into more rows, so a tag never overlaps the note in either engine
+    const variants = style.noteBox && /[-\u2010–—]\//.test(para) ? [false, true] : [false]
+    const sized = variants.map((dashSlash) => {
+      let vw = 0
+      let vrows = 0
+      for (const line of wrapLine(para, style.maxTextW, m, style.noteBox, dashSlash)) {
+        const lw = m(line)
+        vrows += style.noteBox && lw > style.maxTextW ? charRows(line, style.maxTextW, m) : 1
+        vw = Math.max(vw, style.noteBox ? Math.min(lw, style.maxTextW) : lw)
+      }
+      return { vw, vrows }
+    })
+    rows += Math.max(...sized.map((v) => v.vrows))
+    w = Math.max(w, ...sized.map((v) => v.vw))
   }
   return { w: Math.ceil(w) + style.chromeW, h: Math.round(rows * style.lineH) + style.chromeH }
 }

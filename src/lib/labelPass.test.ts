@@ -134,6 +134,12 @@ describe('labelSize', () => {
     // 7 × 10px in a 25px box: two characters a row → 4 rows, where 70 ÷ 25 rounds up to 3
     expect(labelSize('abcdefg', { ...style, maxTextW: 25, noteBox: true }, measure).h).toBe(4 * 14 + 2)
   })
+
+  it('noteBox: «-/» books the rows of whichever engine wraps it more (WebKit breaks there, Chromium not)', () => {
+    // Chromium: one 150px word broken per character → 2 rows; WebKit: «Abcde-» + «/Fghijklm» (90px, 2 rows) → 3
+    expect(labelSize('Abcde-/Fghijklm', { ...style, maxTextW: 80, noteBox: true }, measure).h).toBe(3 * 14 + 2)
+    expect(wrapLine('Abcde-/Fghijklm', 80, measure, true, true)).toEqual(['Abcde-', '/Fghijklm'])
+  })
 })
 
 describe('pileAt — nearest centre replaces "later drawn wins"', () => {
