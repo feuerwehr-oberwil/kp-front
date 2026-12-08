@@ -4,7 +4,7 @@ import type { AreaStatus } from '../stationRasterStatus'
 import type { Lamp } from '../karte/availability'
 
 type Plan = ReturnType<typeof snapshot>
-type Source = { key: string; lamp: Lamp; required: boolean }
+type Source = { key: string; lamp: Lamp; required: boolean; issue?: string }
 
 export function offlineSummary(plan: Plan, area: AreaStatus, sources?: readonly Source[]) {
   const plansReady = plansUsable(plan)
@@ -12,6 +12,7 @@ export function offlineSummary(plan: Plan, area: AreaStatus, sources?: readonly 
   const registersReady = !!sources?.length && sources.every(row => !row.required || row.lamp === 'device')
   const ready = plansReady && mapReady && registersReady
   const failed = (!plansReady && plan.phase === 'failed') || (!mapReady && area.phase === 'failed')
+    || !!sources?.some(row => row.required && row.lamp !== 'device' && row.issue === 'failed')
   const issue = ready ? 'ready' : failed ? 'failed' : !plansReady ? 'plans' : !mapReady ? 'map' : 'registers'
   return { plansReady, mapReady, registersReady, ready, failed, issue } as const
 }

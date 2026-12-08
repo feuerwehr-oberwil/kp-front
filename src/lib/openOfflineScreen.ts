@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { onLinkPage } from './linkMode'
 import { isNativeApp } from './nativePlatform'
 
@@ -9,8 +9,8 @@ export function hasOfflineScreen() {
 }
 
 // Menus and readiness sheets hand navigation to the native field-app host.
-export function openOfflineScreen() {
-  window.dispatchEvent(new Event('kp-open-offline'))
+export function openOfflineScreen(action?: 'retry') {
+  window.dispatchEvent(new CustomEvent('kp-open-offline', { detail: action }))
 }
 
 /** Record the first start only once the lazy screen actually mounted. */
@@ -23,8 +23,12 @@ export function useOfflinePage() {
   const [page, setPage] = useState<'setup' | 'details' | null>(() => {
     try { return localStorage.getItem(setupShownKey) ? null : 'setup' } catch { return null }
   })
+  const retryRequested = useRef(false)
   useEffect(() => {
-    const open = () => setPage('details')
+    const open = (event: Event) => {
+      retryRequested.current = event instanceof CustomEvent && event.detail === 'retry'
+      setPage('details')
+    }
     window.addEventListener('kp-open-offline', open)
     const close = () => setPage(null)
     window.addEventListener('kp-close-offline', close)
@@ -33,5 +37,11 @@ export function useOfflinePage() {
       window.removeEventListener('kp-close-offline', close)
     }
   }, [])
-  return [page, setPage] as const
+  // The lazy screen consumes the request once, even if React attaches its ref twice.
+  const takeRetryRequest = () => {
+    const requested = retryRequested.current
+    retryRequested.current = false
+    return requested
+  }
+  return [page, setPage, takeRetryRequest] as const
 }
