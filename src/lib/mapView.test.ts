@@ -250,7 +250,11 @@ describe('baseMaxMapZoom / mapMaxZoom', () => {
    an end tag that clears it. Widths are Chromium's, 500 12px. */
 describe('noteBoxPx — a note is measured in the font the map draws it in', () => {
   const WIDTH: Record<string, Record<string, number>> = {
-    map: { 'Eingang Nord': 73.38 },
+    map: {
+      'Eingang Nord': 73.38,
+      'Atemschutz-': 66.69, 'Atemschutz-Sammelplatz-': 140.04, 'Sammelplatz-': 73.35, 'Sammelplatz-Nord': 99.36,
+      Nord: 26.01, 'Atemschutz-Sammelplatz-Nord': 166.05,
+    },
     sora: { 'Eingang Nord': 81.19 },
   }
   afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
@@ -273,6 +277,18 @@ describe('noteBoxPx — a note is measured in the font the map draws it in', () 
     const noteBoxPx = await freshNoteBoxPx()
     // 92 px − 18.8 px of chrome = 73.2 px of measure, under the text's 73.38 px
     expect(noteBoxPx({ label: 'Eingang Nord', noteW: 92 }).h).toBe(32 + 2 * 0.38 * 12 + 2)
+  })
+
+  // Sol round 2 on #730: two wraps the emulation drew differently from Chromium
+  it('a trailing line break draws no line (pre-wrap): «Eingang Nord⏎» at 93 px is one line', async () => {
+    const noteBoxPx = await freshNoteBoxPx()
+    expect(noteBoxPx({ label: 'Eingang Nord\n', noteW: 93 }).h).toBe(16 + 2 * 0.38 * 12 + 2)
+  })
+
+  it('a line breaks after a hyphen: «Atemschutz-|Sammelplatz-|Nord» at 105 px is three lines, not a word broken into two', async () => {
+    const noteBoxPx = await freshNoteBoxPx()
+    // Chromium draws 59.7 px; 3 × 16.2 = 48.6 → 49 px of text
+    expect(noteBoxPx({ label: 'Atemschutz-Sammelplatz-Nord', noteW: 105 }).h).toBe(49 + 2 * 0.38 * 12 + 2)
   })
 
   it('the stack is MapLibre\'s own, as its stylesheet sets it on the map', () => {

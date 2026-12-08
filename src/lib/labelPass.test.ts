@@ -83,6 +83,28 @@ describe('wrapLine — German breaks at compound seams, never by syllable', () =
   })
 })
 
+// a note box's breaks without a space, as Chromium makes them (`dashBreaks`; LabelStyle.noteBox)
+describe('wrapLine — a note box breaks at hyphens, dashes and «?»', () => {
+  const measure = (s: string) => s.length * 10
+
+  it('breaks after a hyphen, an en dash and «?», before an em dash – not after «!»', () => {
+    expect(wrapLine('Nord-Süd', 60, measure, true)).toEqual(['Nord-', 'Süd'])
+    expect(wrapLine('Nord–Süd', 60, measure, true)).toEqual(['Nord–', 'Süd'])
+    expect(wrapLine('Nord?Süd', 60, measure, true)).toEqual(['Nord?', 'Süd'])
+    expect(wrapLine('Nord—Süd', 45, measure, true)).toEqual(['Nord', '—Süd']) // «Nord—» is 50
+    expect(wrapLine('Nord!Süd', 60, measure, true)).toEqual(['Nord!Süd'])
+  })
+
+  it('never breaks in front of «/ , ?!» – «Nord-/Süd» stays whole', () => {
+    expect(wrapLine('Nord-/Süd', 60, measure, true)).toEqual(['Nord-/Süd'])
+    expect(wrapLine('Was?!Wer', 50, measure, true)).toEqual(['Was?!Wer'])
+  })
+
+  it('only when asked: a caption keeps its hyphenated word whole', () => {
+    expect(wrapLine('Nord-Süd', 60, measure)).toEqual(['Nord-Süd'])
+  })
+})
+
 describe('labelSize', () => {
   const style = { font: '700 11.5px x', maxTextW: 90, chromeW: 12, chromeH: 2, lineH: 14 }
   const measure = (s: string) => s.length * 10
@@ -103,14 +125,14 @@ describe('labelSize', () => {
   })
 
   // a note box (`overflow-wrap: break-word`) breaks a word wider than the box inside itself
-  it('breakWords: a word three boxes wide is three rows, never wider than the box', () => {
+  it('noteBox: a word three boxes wide is three rows, never wider than the box', () => {
     expect(labelSize('Atemschutzsammelplatzzz', style, measure).h).toBe(14 + 2)
-    expect(labelSize('Atemschutzsammelplatzzz', { ...style, breakWords: true }, measure)).toEqual({ w: 90 + 12, h: 3 * 14 + 2 })
+    expect(labelSize('Atemschutzsammelplatzzz', { ...style, noteBox: true }, measure)).toEqual({ w: 90 + 12, h: 3 * 14 + 2 })
   })
 
-  it('breakWords: breaks fall between whole characters, so the rows can outnumber width ÷ box', () => {
+  it('noteBox: breaks fall between whole characters, so the rows can outnumber width ÷ box', () => {
     // 7 × 10px in a 25px box: two characters a row → 4 rows, where 70 ÷ 25 rounds up to 3
-    expect(labelSize('abcdefg', { ...style, maxTextW: 25, breakWords: true }, measure).h).toBe(4 * 14 + 2)
+    expect(labelSize('abcdefg', { ...style, maxTextW: 25, noteBox: true }, measure).h).toBe(4 * 14 + 2)
   })
 })
 

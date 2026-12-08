@@ -122,7 +122,7 @@ export function noteBoxPx(e: Pick<Entity, 'label' | 'noteW' | 'noteSize'>): { w:
   const chromeW = NOTE_PAD_EM * fs + NOTE_BORDER_PX
   // an empty note draws its placeholder (EntityMarker · .note-pill-ph), so it is one line high
   const text = e.label || appConfig.copy.whiteboard.text
-  const { h } = cachedLabelSize(text, { font: `500 ${fs}px ${MAP_INHERITED_FONT_FAMILY}`, maxTextW: w - chromeW, chromeW, chromeH: 2 * 0.38 * fs + NOTE_BORDER_PX, lineH: 1.35 * fs, breakWords: true })
+  const { h } = cachedLabelSize(text, { font: `500 ${fs}px ${MAP_INHERITED_FONT_FAMILY}`, maxTextW: w - chromeW, chromeW, chromeH: 2 * 0.38 * fs + NOTE_BORDER_PX, lineH: 1.35 * fs, noteBox: true })
   return { w, h }
 }
 /** the whole resting marker's width: the dot, then the plate from the dot's centre on. ⚠️ No
