@@ -297,12 +297,14 @@ function IncidentApp() {
   // existing incident opened in the wizard for in-place correction (PATCH, not create)
   const [editMeta, setEditMeta] = useState<IncidentMeta | null>(null)
   const openCreate = () => setOverlay('create')
+  // A launcher shortcut is a navigation: it closes the open sheet first, so its target never
+  // paints under a portalled sheet. The wizard loses nothing – it keeps its draft per Einsatz.
   useLauncherShortcuts(bootDecided && !!user && !linkScoped, target => {
-    if (target === 'offline') { openOfflineScreen(); return }
     if (target === 'einsatz' && !isEditor) return
-    window.dispatchEvent(new Event('kp-close-offline'))
     setLandingSheet(null)
     setEditMeta(null)
+    if (target === 'offline') { setOverlay(null); openOfflineScreen(); return }
+    window.dispatchEvent(new Event('kp-close-offline'))
     if (target === 'karte') { setOverlay(null); enterKarte() }
     else openCreate()
   })
@@ -1172,6 +1174,9 @@ function IncidentApp() {
 
       {(overlay === 'create' || editMeta) && (
         <EinsatzWizard
+          // a new key when a shortcut swaps a correction for a new Einsatz: the form and its draft
+          // key are fixed at mount
+          key={editMeta?.id ?? 'new'}
           edit={editMeta}
           nearCoord={activeMeta?.lng != null && activeMeta?.lat != null ? [activeMeta.lng, activeMeta.lat] : null}
           onClose={() => { setOverlay(null); setEditMeta(null) }}
