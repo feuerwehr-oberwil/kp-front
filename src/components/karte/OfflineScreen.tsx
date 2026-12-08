@@ -189,7 +189,7 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose, take
             aria-expanded={alarmOpen} onClick={() => setAlarmOpen(!alarmOpen)} />}
         </ListGroup>
         {alarmOpen && !alarm.linkSession && <AlarmReadinessRows nativeSheet initiallyOpen />}
-        <ListCard><ListRow title={c.storageGroup} aria-expanded={explanation} onClick={() => setExplanation(!explanation)} />
+        <ListCard><ListRow title={c.storageGroup} lead={<Icon id="info" />} aria-expanded={explanation} onClick={() => setExplanation(!explanation)} />
           {explanation && <><div className={s.explain}><strong>{stored}</strong>
             {poll.okAt != null && <small>{fillTemplate(c.lastAnswer, { t: checkTime(poll.okAt) })}</small>}
             {sizes.map(item => item.bytes != null && <small key={item.label}>{item.label} · {fmtFileSize(item.bytes)}</small>)}
