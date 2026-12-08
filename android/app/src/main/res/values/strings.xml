@@ -4,4 +4,10 @@
     <string name="title_activity_main">KP Front</string>
     <string name="package_name">ch.kpfront.app</string>
     <string name="custom_url_scheme">ch.kpfront.app</string>
+    <string name="shortcut_karte_short">Karte</string>
+    <string name="shortcut_karte_long">@string/shortcut_karte_short</string>
+    <string name="shortcut_offline_short">Offline &amp; Abgleich</string>
+    <string name="shortcut_offline_long">@string/shortcut_offline_short</string>
+    <string name="shortcut_einsatz_short">Einsatz eröffnen</string>
+    <string name="shortcut_einsatz_long">@string/shortcut_einsatz_short</string>
 </resources>

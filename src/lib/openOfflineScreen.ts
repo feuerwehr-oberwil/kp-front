@@ -26,7 +26,12 @@ export function useOfflinePage() {
   useEffect(() => {
     const open = () => setPage('details')
     window.addEventListener('kp-open-offline', open)
-    return () => window.removeEventListener('kp-open-offline', open)
+    const close = () => setPage(null)
+    window.addEventListener('kp-close-offline', close)
+    return () => {
+      window.removeEventListener('kp-open-offline', open)
+      window.removeEventListener('kp-close-offline', close)
+    }
   }, [])
   return [page, setPage] as const
 }
