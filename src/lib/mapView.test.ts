@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   EMPTY_STYLE,
   fc,
@@ -16,6 +17,7 @@ import {
   vis,
   nativeDrawingChromeVisible,
   lineLabelAction,
+  MAP_INHERITED_FONT_FAMILY,
 } from './mapView'
 import { appConfig } from '../config/appConfig'
 import { VEHICLE_SYMBOLS } from './symbols'
@@ -239,5 +241,44 @@ describe('baseMaxMapZoom / mapMaxZoom', () => {
     expect(baseMaxMapZoom({})).toBe(MAP_MAX_ZOOM) // a base that does not say keeps the old ceiling
     expect(baseMaxMapZoom(null)).toBe(MAP_MAX_ZOOM)
     expect(baseMaxMapZoom({ maxzoom: 24 })).toBe(MAP_MAX_ZOOM)
+  })
+})
+
+/* Sol review of #730: `.note-pill` sets no font-family, so on the Karte it inherits MapLibre's
+   stack, not Sora. A 93 px «Eingang Nord» note draws one line (27.3 px) in Chromium; measured in
+   Sora (81.2 px of text in a 74.2 px measure) it was booked two lines high and could still hide
+   an end tag that clears it. Widths are Chromium's, 500 12px. */
+describe('noteBoxPx — a note is measured in the font the map draws it in', () => {
+  const WIDTH: Record<string, Record<string, number>> = {
+    map: { 'Eingang Nord': 73.38 },
+    sora: { 'Eingang Nord': 81.19 },
+  }
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
+
+  /** noteBoxPx from a fresh module, measuring through a canvas that knows the two fonts */
+  const freshNoteBoxPx = async () => {
+    const ctx = { font: '', measureText(t: string) { return { width: WIDTH[this.font.includes(MAP_INHERITED_FONT_FAMILY) ? 'map' : 'sora'][t] ?? t.length * 6.4 } } }
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) })
+    vi.resetModules()
+    return (await import('./mapView')).noteBoxPx
+  }
+
+  it('a 93 px «Eingang Nord» note, just under the wrap, is one line high', async () => {
+    const noteBoxPx = await freshNoteBoxPx()
+    // 1.35 × 12 = 16.2 → 16 px of text, plus .38em × 2 + a 1 px border on each side
+    expect(noteBoxPx({ label: 'Eingang Nord', noteW: 93 })).toEqual({ w: 93, h: 16 + 2 * 0.38 * 12 + 2 })
+  })
+
+  it('…and one px of measure less wraps it', async () => {
+    const noteBoxPx = await freshNoteBoxPx()
+    // 92 px − 18.8 px of chrome = 73.2 px of measure, under the text's 73.38 px
+    expect(noteBoxPx({ label: 'Eingang Nord', noteW: 92 }).h).toBe(32 + 2 * 0.38 * 12 + 2)
+  })
+
+  it('the stack is MapLibre\'s own, as its stylesheet sets it on the map', () => {
+    const css = readFileSync(new URL('../../node_modules/maplibre-gl/dist/maplibre-gl.css', import.meta.url), 'utf8')
+    const mapFont = /\.maplibregl-map\{font:[^ ]+ ([^;}]+)/.exec(css)?.[1]
+    const bare = (stack: string) => stack.replace(/["']/g, '').replace(/\s*,\s*/g, ',')
+    expect(mapFont && bare(mapFont)).toBe(bare(MAP_INHERITED_FONT_FAMILY))
   })
 })
