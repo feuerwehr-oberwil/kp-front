@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { hasOfflineScreen } from './lib/openOfflineScreen'
+import { useLauncherShortcuts } from './lib/native/shortcuts'
+import { hasOfflineScreen, openOfflineScreen } from './lib/openOfflineScreen'
 import { OfflineHost } from './components/karte/OfflineHost'
 import './app.css'
 import { IconSprite } from './lib/icons'
@@ -295,6 +296,17 @@ function IncidentApp() {
   useEffect(() => onStorageDegraded((d) => { if (d) recordTrouble('storageFull') }), [])
   // existing incident opened in the wizard for in-place correction (PATCH, not create)
   const [editMeta, setEditMeta] = useState<IncidentMeta | null>(null)
+  const openCreate = () => setOverlay('create')
+  useLauncherShortcuts(bootDecided && !!user && !linkScoped, target => {
+    if (target === 'offline') { openOfflineScreen(); return }
+    if (target === 'einsatz' && !isEditor) return
+    window.dispatchEvent(new Event('kp-close-offline'))
+    setLandingSheet(null)
+    setEditMeta(null)
+    if (target === 'karte') { setOverlay(null); enterKarte() }
+    else openCreate()
+  })
+
   // always-on Divera watch: surfaces fresh alarms wherever the EL is (editor only).
   // Off in the demo: taking an alarm opens a NEW Einsatz, which the demo blocks server-side
   // («In der Demo können keine neuen Einsätze übernommen werden»), so both take surfaces —
@@ -924,7 +936,7 @@ function IncidentApp() {
     onTake: (a) => void takeAndOpen(a, takeBack),
     onOpenIncident: openOrUncover,
     onHistory: () => setOverlay('history'),
-    onCreate: () => setOverlay('create'),
+    onCreate: openCreate,
     onObjectVisits: objectVisitsConfig().enabled ? () => enterObjectVisits() : undefined,
     onSettings: () => setLandingSheet('settings'),
     onHelp: () => setLandingSheet('help'),
