@@ -280,6 +280,7 @@ export const karteCopy = {
       lastAnswer: 'Letzte Antwort {t}',
       connected: 'ok',
       disconnected: 'getrennt',
+      alarmUnreachable: 'nicht erreichbar',
       alarmLabel: 'Alarm',
       keyless: 'nicht eingerichtet',
       retry: 'Erneut abgleichen',

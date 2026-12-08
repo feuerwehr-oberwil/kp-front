@@ -64,6 +64,20 @@ it.each([
   expect(await screen.findByRole('button', { name: word })).toBeTruthy()
 })
 
+it('never calls the alarm ready while the connection is down', async () => {
+  publishArea({ count: 1, total: 1, bytes: 32, last: 0 })
+  nativeWithAlarm()
+  mocks.alarm.mockReturnValue({ state: 'down', okAt: null })
+  mocks.snapshot.mockReturnValue({ phase: 'complete', held: 1, last: 0, count: 0, total: 1, bytes: 0, reason: 'file' })
+  render(<AlarmReadyPill phone />)
+  // the loading fallback carries the same label – wait for the native trigger
+  const native = () => document.querySelector('[data-native-device]')
+  await waitFor(() => expect(native()).toBeTruthy())
+  fireEvent.click(native()!)
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+  expect(screen.getByText(c.offlineScreen.alarmUnreachable)).toBeTruthy()
+})
+
 it('opens the native sheet, hands off to Details and closes with Android Back', async () => {
   nativeWithAlarm()
   publishArea({ count: 1, total: 1, bytes: 32, last: 0 })

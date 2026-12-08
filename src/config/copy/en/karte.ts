@@ -237,6 +237,7 @@ export const karteCopy: Localizable<Pick<Copy, 'karte'>> = {
       lastAnswer: 'Last response {t}',
       connected: 'ok',
       disconnected: 'disconnected',
+      alarmUnreachable: 'unreachable',
       alarmLabel: 'Alarm',
       keyless: 'not configured',
       retry: 'Retry sync',

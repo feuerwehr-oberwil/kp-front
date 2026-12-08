@@ -61,7 +61,9 @@ export default function NativePlanPill({ phone }: { phone: boolean }) {
       <div className="set-ready"><ListCard>
         {row(a.connection, state === 'ready' ? c.connected : c.disconnected, state, state === 'down' ? okAt ? fillTemplate(c.lastAnswer, { t: checkTime(okAt) }) : a.connectionNever : undefined)}
         {row(c.data, offlineWord, data.ready ? 'ready' : 'warn', data.ready ? undefined : offlineSub, percent)}
-        {row(c.alarmLabel, alarmWord, alarm.deviceReady ? 'ready' : 'warn', alarm.available && !alarm.deviceReady ? alarm.store.optedOut ? a.optedOutSub : alarmSub : undefined)}
+        {/* no connection: the verdict says alarms do not arrive, so the alarm row cannot say «bereit» */}
+        {state === 'down' ? row(c.alarmLabel, c.alarmUnreachable, 'down')
+          : row(c.alarmLabel, alarmWord, alarm.deviceReady ? 'ready' : 'warn', alarm.available && !alarm.deviceReady ? alarm.store.optedOut ? a.optedOutSub : alarmSub : undefined)}
       </ListCard></div>
     </Sheet>{fixes.guideEl}
   </>
