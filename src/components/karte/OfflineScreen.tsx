@@ -29,13 +29,13 @@ function coverage(template: string, count: number, total: number) {
   return fillTemplate(template, { n: Math.min(count, total).toLocaleString('fr-CH'), m: total.toLocaleString('fr-CH') })
 }
 
-function StatusRow({ title, word, sub, check, checking, ready, failed, offline, history }: {
-  title: string; word: string; sub: string; check: SyncCheck; checking: boolean; ready: boolean; failed: boolean; offline?: boolean; history?: string
+function StatusRow({ title, word, sub, check, checking, ready, offline, history }: {
+  title: string; word: string; sub: string; check: SyncCheck; checking: boolean; ready: boolean; offline?: boolean; history?: string
 }) {
   const c = appConfig.copy.karte.offlineScreen
   const work = checking && check.work?.total ? check.work : undefined
   const percent = work && Math.min(100, Math.floor(100 * work.done / work.total))
-  const status = checking && work ? 'warn' : ready ? 'ready' : failed ? 'down' : 'warn'
+  const status = ready && !work ? 'ready' : 'warn'
   return <ListRow endInTitle title={title} sub={<>{sub}{!checking && !offline && history && <span className={s.checkLine}>{history}</span>}</>}
     end={<span data-status={status}>{work ? percent + ' %' : checking ? c.checking : word}</span>}
     lead={<i aria-hidden className={s.lamp} data-status={status} />}>
@@ -109,8 +109,11 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const running = plan.phase === 'running'
   const plansOffline = !missing && (!online || plan.phase === 'offline')
   const mapOffline = !online || area.phase === 'offline'
+  const current = !refreshing && facts?.revision === revision
+  // Cached coverage still applies while the next check replaces the previous result.
+  const sources = current ? facts.rows : facts?.rows.map(row => ({ ...row, issue: undefined }))
   const summary = offlineSummary(plansOffline ? { ...plan, phase: 'offline' } : plan,
-    mapOffline ? { ...area, phase: 'offline' } : area, facts?.rows)
+    mapOffline ? { ...area, phase: 'offline' } : area, sources)
   const refreshingOnline = refreshing && online
   const checkingPlans = running && !plansOffline
   const downloading = checkingPlans && !!plan.work?.items
@@ -133,11 +136,11 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
     plansOffline ? offlineStand(plan.last) : failed ? p[plan.reason] : !checkingPlans && last(plan.last))
   const planWord = plansOffline ? c.offline : failed && summary.plansReady ? c.notChecked : summary.plansReady ? c.readyWord : c[plan.phase]
   const planRow = <StatusRow title={p.plans} word={planWord} sub={planDetail} check={plan} checking={checkingPlans} offline={plansOffline}
-    ready={summary.plansReady} failed={failed} history={join(attempt, history)} />
+    ready={summary.plansReady} history={join(attempt, history)} />
   const mapFailed = area.phase === 'failed'
   const mapHistory = mapFailed && !area.changed && !area.loadedBytes ? (area.lastSuccess ? fillTemplate(c.lastChecked, { t: checkTime(area.lastSuccess) }) : '') : undefined
   const mapWord = mapOffline ? c.offline : mapFailed ? (summary.mapReady ? c.notChecked : c.failed) : summary.mapReady ? c.readyWord : area.phase && area.phase !== 'complete' ? c[area.phase] : area.total ? c.partial : c.pending
-  const mapRow = <StatusRow title={c.serviceArea} word={mapWord} check={area} checking={!mapOffline && area.phase === 'running'} offline={mapOffline} ready={summary.mapReady} failed={mapFailed} history={mapHistory}
+  const mapRow = <StatusRow title={c.serviceArea} word={mapWord} check={area} checking={!mapOffline && area.phase === 'running'} offline={mapOffline} ready={summary.mapReady} history={mapHistory}
     sub={join(!!area.total && (summary.mapReady ? fmtFileSize(area.bytes) : coverage(c.tiles, area.count, area.total)), mapOffline ? offlineStand(area.lastSuccess)
       : mapFailed && area.checked ? fillTemplate(c.failedAt, { t: checkTime(area.checked) }) : last(area.checked || area.last))} />
   const verdict = deviceVerdict(online ? poll.state : 'down', alarm.deviceReady, summary, plan)
@@ -156,10 +159,9 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const registers = facts ? fillTemplate(c.readyCount, { n: needed.filter(r => r.lamp === 'device').length, m: needed.length }) : c.pending
   const registerRows = facts ? facts.rows.map(row => {
     const checking = refreshingOnline && ['address', 'buildings', 'catalogue'].includes(row.key)
-    const current = !refreshing && facts.revision === revision
     const issue = row.issue === 'failed' && row.lamp === 'device' ? 'notChecked' : row.issue
     const status = checking ? c.checking : current && issue ? c[issue] : row.lamp === 'device' ? c.readyWord : row.lamp === 'part' ? c.partial : k.device.onlineOnly
-    const tone = checking ? 'warn' : row.lamp === 'device' ? 'ready' : issue === 'failed' ? 'down' : 'warn'
+    const tone = !checking && row.lamp === 'device' ? 'ready' : 'warn'
     return <ListRow endInTitle key={row.key} lead={<i aria-hidden className={s.lamp} data-status={tone} />} title={row.title}
       sub={row.compared && !current ? row.baseSub : row.sub} end={status} />
   }) : <ListRow title={c.pending} />
@@ -174,7 +176,7 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
           {plan.totalBytes != null && <span>{p.plans} ≈ {fmtFileSize(plan.totalBytes)}</span>}
           {summary.mapReady && <span>{k.tools.map} ≈ {fmtFileSize(area.bytes)}</span>}
         </div>{free && <small>{free}</small>}</>} /> : <>
-        <h2 className={s.verdict} data-status={verdict.failed ? 'down' : verdict.tone}><i className={s.lamp} />{verdict.word}</h2>
+        <h2 className={s.verdict} data-status={verdict.tone}><i className={s.lamp} />{verdict.word}</h2>
         <ListGroup label={c.data}>{planRow}{mapRow}
           <ListRow title={c.registerWord} end={registers} lead={<i className={s.lamp} data-status={summary.registersReady ? 'ready' : 'warn'} />}
             aria-expanded={registersOpen} chevron={summary.registersReady} onClick={summary.registersReady ? () => setFold(!fold) : undefined} />

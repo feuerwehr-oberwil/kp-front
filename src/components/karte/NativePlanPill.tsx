@@ -31,7 +31,7 @@ export default function NativePlanPill({ phone }: { phone: boolean }) {
   useRecordAlarmCheck(open && tone === 'ready', alarm.store.lastCheck)
   if (!state) return null
   const { device: { alarm: a }, offlineScreen: c, planCopy: p } = appConfig.copy.karte
-  const percent = loading ? Math.min(100, Math.round(100 * plan.held / plan.total)) : undefined
+  const percent = loading ? Math.min(100, Math.floor(100 * plan.held / plan.total)) : undefined
   const { missing, issue, fix } = nativeAlarmIssue(alarm.rows)
   const label = fixLabel(fix, a)
   const alarmWord = alarm.available === false ? c.keyless : alarm.store.optedOut ? a.optedOut : alarm.deviceReady ? c.readyWord

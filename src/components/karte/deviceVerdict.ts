@@ -20,6 +20,5 @@ export function deviceVerdict(connection: 'ready' | 'down' | null, alarm: boolea
   const tone = readinessTone(connection ?? 'ready', { offline: data.ready && connection !== null, alarm })
   const word = tone === 'down' ? a.pillDown : !alarm ? a.alarmMissing : data.failed ? c.syncFailed
     : loading ? fillTemplate(c.loadingData, { count }) : !data.ready ? a.offlineMissing : connection ? c.deviceReady : c.pending
-  const failed = connection !== 'down' && alarm && data.failed
-  return { tone, word, count, loading, failed } as const
+  return { tone, word, count, loading } as const
 }

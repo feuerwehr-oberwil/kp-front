@@ -64,6 +64,17 @@ it.each([
   expect(await screen.findByRole('button', { name: word })).toBeTruthy()
 })
 
+it('keeps incomplete plan coverage below 100 percent', async () => {
+  nativeWithAlarm()
+  publishArea({ count: 1, total: 1, bytes: 32, last: 0 })
+  mocks.alarm.mockReturnValue({ state: 'ready', okAt: null })
+  mocks.snapshot.mockReturnValue({ phase: 'running', held: 199, total: 200 })
+  render(<AlarmReadyPill phone />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Offline-Daten laden – 199 von 200' }))
+  expect(screen.getByText('lädt 99 %')).toBeTruthy()
+  expect(screen.getByRole('progressbar').getAttribute('value')).toBe('99')
+})
+
 it('never calls the alarm ready while the connection is down', async () => {
   publishArea({ count: 1, total: 1, bytes: 32, last: 0 })
   nativeWithAlarm()

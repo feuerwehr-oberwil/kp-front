@@ -69,7 +69,11 @@ it.each(['running', 'complete', 'folder', 'failed'] as const)('shows the current
     expect(screen.getByRole('heading', { name: c.device.alarm.offlineMissing })).toBeTruthy()
     expect(screen.getByRole('button', { name: c.planCopy.pick })).toBeTruthy()
   }
-  if (phase === 'failed') expect(screen.getAllByText(/Datei nicht bestätigt/).length).toBeGreaterThan(0)
+  if (phase === 'failed') {
+    expect(screen.getAllByText(/Datei nicht bestätigt/).length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: c.offlineScreen.syncFailed }).getAttribute('data-status')).toBe('warn')
+    expect(screen.getByText(c.offlineScreen.failed).getAttribute('data-status')).toBe('warn')
+  }
 })
 
 it('opens full alarm checks from the fix shown in Aktionen', async () => {
