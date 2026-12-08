@@ -138,14 +138,26 @@ export const textWidth: MeasureText = (text, font) => {
 /** A break opportunity: after a space, or at a compound seam (which renders a visible hyphen). */
 type Chunk = { text: string; seam: boolean }
 
-function chunksOf(text: string): Chunk[] {
+/** Where a note box (`LabelStyle.noteBox`) also breaks a line with no space: after a hyphen, a
+ *  dash or «?», and before an em dash – never in front of «/ , . : ; ! ? ) ] }». Read off
+ *  Chromium (a `.note-pill.box` swept 90–420 px, 08.12.2026); «/ + , . : ( · | !» break nothing.
+ *  WebKit also breaks between a dash and «/» – `labelSize` books the larger of both (`dashSlash`). */
+const BREAK_AFTER = new Set(['-', '\u2010', '–', '—', '?'])
+const BREAK_BEFORE = new Set(['—'])
+const NO_BREAK_BEFORE = new Set(['/', ',', '.', ':', ';', '!', '?', ')', ']', '}'])
+
+function chunksOf(text: string, dashBreaks: boolean, dashSlash: boolean): Chunk[] {
   const out: Chunk[] = []
   let cur = ''
-  for (const ch of text) {
-    if (ch === SOFT) { out.push({ text: cur, seam: true }); cur = ''; continue }
+  const chars = [...text]
+  chars.forEach((ch, i) => {
+    if (ch === SOFT) { out.push({ text: cur, seam: true }); cur = ''; return }
+    if (dashBreaks && cur && BREAK_BEFORE.has(ch) && !cur.endsWith(' ')) { out.push({ text: cur, seam: false }); cur = '' }
     cur += ch
-    if (ch === ' ') { out.push({ text: cur, seam: false }); cur = '' }
-  }
+    const next = chars[i + 1]
+    const dashBreak = dashBreaks && BREAK_AFTER.has(ch) && next !== undefined && (!NO_BREAK_BEFORE.has(next) || (dashSlash && next === '/'))
+    if (ch === ' ' || dashBreak) { out.push({ text: cur, seam: false }); cur = '' }
+  })
   if (cur) out.push({ text: cur, seam: false })
   return out
 }
@@ -153,10 +165,12 @@ function chunksOf(text: string): Chunk[] {
 /**
  * Greedy line break at spaces and compound seams — the same breaks the browser makes with
  * `hyphens: manual` and the soft hyphens from `symbolWrap.ts`. Never breaks mid-component:
- * that is the whole reason `hyphens: auto` is banned («Kontrollpos-ten»).
+ * that is the whole reason `hyphens: auto` is banned («Kontrollpos-ten»). `dashBreaks`
+ * also breaks at hyphens, dashes and «?» (BREAK_AFTER, BREAK_BEFORE), as a note box does;
+ * `dashSlash` also between a dash and «/», as WebKit does («Atemschutz-/Materialdepot»).
  */
-export function wrapLine(text: string, maxW: number, measure: (s: string) => number): string[] {
-  const chunks = chunksOf(text)
+export function wrapLine(text: string, maxW: number, measure: (s: string) => number, dashBreaks = false, dashSlash = false): string[] {
+  const chunks = chunksOf(text, dashBreaks, dashSlash)
   const lines: string[] = []
   let cur = ''
   let seam = false
@@ -187,6 +201,10 @@ export type LabelStyle = {
   chromeH: number
   /** one text line's height */
   lineH: number
+  /** wraps as a note box does (`.note-pill.box`: `white-space: pre-wrap; overflow-wrap:
+   *  break-word`): a line also breaks at a hyphen, a dash or «?» (BREAK_AFTER); a word wider than
+   *  `maxTextW` breaks inside itself onto further rows; a trailing line break draws no line */
+  noteBox?: boolean
 }
 
 /**
@@ -201,7 +219,7 @@ const sizeCache = new Map<string, { w: number; h: number }>()
  * canvas measurement is done once per distinct string.
  */
 export function cachedLabelSize(text: string, style: LabelStyle): { w: number; h: number } {
-  const key = `${style.font}|${style.maxTextW}|${style.lineH}|${style.chromeW}|${style.chromeH}|${text}`
+  const key = `${style.font}|${style.maxTextW}|${style.lineH}|${style.chromeW}|${style.chromeH}|${style.noteBox ?? false}|${text}`
   const hit = sizeCache.get(key)
   if (hit) return hit
   const size = labelSize(text, style)
@@ -210,12 +228,39 @@ export function cachedLabelSize(text: string, style: LabelStyle): { w: number; h
   return size
 }
 
+/** Rows a word too wide for its box fills when it breaks between characters, as
+ *  `overflow-wrap: break-word` does: greedy, a character at a time. Only for an overlong line. */
+function charRows(line: string, maxW: number, m: (s: string) => number): number {
+  let rows = 1
+  let cur = ''
+  for (const ch of line) {
+    if (cur && m(cur + ch) > maxW) { rows++; cur = ch } else cur += ch
+  }
+  return rows
+}
+
 export function labelSize(text: string, style: LabelStyle, measure: MeasureText = textWidth): { w: number; h: number } {
   const m = (s: string) => measure(s, style.font)
   let w = 0
   let rows = 0
-  for (const para of text.split('\n')) {
-    for (const line of wrapLine(para, style.maxTextW, m)) { w = Math.max(w, m(line)); rows++ }
+  // pre-wrap: a line break with nothing after it ends the last line, it opens no new one
+  const body = style.noteBox ? text.replace(/\n$/, '') : text
+  for (const para of body.split('\n')) {
+    // a dash before «/» breaks in WebKit (the iPads) but not in Chromium: book whichever wraps
+    // into more rows, so a tag never overlaps the note in either engine
+    const variants = style.noteBox && /[-\u2010–—]\//.test(para) ? [false, true] : [false]
+    const sized = variants.map((dashSlash) => {
+      let vw = 0
+      let vrows = 0
+      for (const line of wrapLine(para, style.maxTextW, m, style.noteBox, dashSlash)) {
+        const lw = m(line)
+        vrows += style.noteBox && lw > style.maxTextW ? charRows(line, style.maxTextW, m) : 1
+        vw = Math.max(vw, style.noteBox ? Math.min(lw, style.maxTextW) : lw)
+      }
+      return { vw, vrows }
+    })
+    rows += Math.max(...sized.map((v) => v.vrows))
+    w = Math.max(w, ...sized.map((v) => v.vw))
   }
   return { w: Math.ceil(w) + style.chromeW, h: Math.round(rows * style.lineH) + style.chromeH }
 }
