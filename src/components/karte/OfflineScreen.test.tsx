@@ -9,7 +9,7 @@ import OfflineScreen from './OfflineScreen'
 import { refreshDevice } from '../../lib/native/offlineReadiness'
 import { publishArea } from '../../lib/stationRasterStatus'
 
-const data = vi.hoisted(() => ({ catalogueSource: 'network', catalogueError: undefined as unknown, catalogueDate: '2026-12-04', nextDate: '2026-12-04', objects: [] as string[], nextObjects: [] as string[], phase: 'running', reason: 'file', count: 2, held: 2, addressDate: '2026-12-06', work: { items: 2, total: 100, done: 40 } as { items: number; total: number; done: number } | undefined, allRegisters: false, pause: vi.fn(), sync: vi.fn().mockResolvedValue(undefined), pick: vi.fn(), show: vi.fn().mockResolvedValue(undefined) }))
+const data = vi.hoisted(() => ({ channelOff: false, catalogueSource: 'network', catalogueError: undefined as unknown, catalogueDate: '2026-12-04', nextDate: '2026-12-04', objects: [] as string[], nextObjects: [] as string[], phase: 'running', reason: 'file', count: 2, held: 2, addressDate: '2026-12-06', work: { items: 2, total: 100, done: 40 } as { items: number; total: number; done: number } | undefined, allRegisters: false, pause: vi.fn(), sync: vi.fn().mockResolvedValue(undefined), pick: vi.fn(), show: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('../../lib/native/planSync', async original => {
   const { plansUsable } = await original<typeof import('../../lib/native/planSync')>()
   const state = { get phase() { return data.phase }, get reason() { return data.reason }, get count() { return data.count }, get held() { return data.phase === 'complete' ? 5 : data.held }, get work() { return data.work }, checked: 1234567, changed: 2, loadedBytes: 1024, folderName: 'Plans', total: 5, bytes: 2048, last: 3600000 }
@@ -31,10 +31,10 @@ vi.mock('../../lib/karte/stationBuildings', async original => ({
   ...await original<typeof import('../../lib/karte/stationBuildings')>(), loadBuildings: async () => {}, storedBuildings: async () => data.allRegisters ? { rows: { one: {} }, generatedAt: '2026-12-06' } : null,
 }))
 vi.mock('../../lib/alarmPollHealth', async original => ({
-  ...await original<typeof import('../../lib/alarmPollHealth')>(), useAlarmPollHealth: () => ({ state: 'ready' }),
+  ...await original<typeof import('../../lib/alarmPollHealth')>(), useAlarmPollHealth: () => ({ state: 'ready', okAt: 1234567 }),
 }))
-vi.mock('./useAlarmReadiness', () => ({ useAlarmReadiness: () => ({ rows: [], deviceReady: true, available: false, store: {} }) }))
-vi.mock('./AlarmReadiness', () => ({ AlarmReadinessRows: () => null }))
+vi.mock('./useAlarmReadiness', () => ({ useAlarmReadiness: () => ({ rows: data.channelOff ? [{ key: 'permission', state: 'red', fix: 'notificationSettings' }] : [], deviceReady: !data.channelOff, available: data.channelOff, store: {} }) }))
+vi.mock('./AlarmReadiness', () => ({ AlarmReadinessRows: ({ initiallyOpen }: { initiallyOpen?: boolean }) => initiallyOpen ? <div data-testid="full-alarm-checks" /> : null }))
 
 const c = appConfig.copy.karte
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals() })
@@ -58,13 +58,32 @@ it.each(['running', 'complete', 'folder', 'failed'] as const)('shows the current
     const explanation = screen.getByRole('button', { name: c.offlineScreen.storageGroup })
     expect(explanation.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(explanation)
+    expect(screen.getByText(/^Letzte Antwort /)).toBeTruthy()
     expect(screen.getByText(c.offlineScreen.cadence)).toBeTruthy()
   }
   if (phase === 'folder') {
+    data.sync.mockClear()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: c.planCopy.sync })))
+    expect(data.sync).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: c.planCopy.show })).toBeNull()
     expect(screen.getByRole('heading', { name: c.device.alarm.offlineMissing })).toBeTruthy()
     expect(screen.getByRole('button', { name: c.planCopy.pick })).toBeTruthy()
   }
   if (phase === 'failed') expect(screen.getAllByText(/Datei nicht bestätigt/).length).toBeGreaterThan(0)
+})
+
+it('opens full alarm checks from the fix shown in Aktionen', async () => {
+  data.channelOff = true
+  try {
+    render(<OfflineScreen setup={false} onClose={vi.fn()} onSetup={vi.fn()} onDetails={vi.fn()} />)
+    const row = screen.getByRole('button', { name: 'Alarm Einstellungen öffnen' })
+    expect(row.querySelector('[data-status="warn"]')?.textContent).toBe(c.device.alarm.openSettings)
+    fireEvent.click(row)
+    expect(screen.getByTestId('full-alarm-checks')).toBeTruthy()
+    fireEvent.click(row)
+    expect(screen.queryByTestId('full-alarm-checks')).toBeNull()
+    await screen.findByText(c.offlineScreen.weather)
+  } finally { data.channelOff = false }
 })
 
 it('shows setup once, opens from the native menu and consumes Android Back', async () => {

@@ -13,7 +13,7 @@
 // Verbindung – Alarme kommen nicht an» when it fails (lib/alarmPollHealth); a phone shows the dot
 // alone. Native also requires offline coverage and a ready device alarm for green. A tap shows the connection and the rows above («Mitteilungen») in a popover.
 
-import { useEffect, useState, type ComponentType, type ComponentProps } from 'react'
+import { useState, type ComponentType, type ComponentProps } from 'react'
 import { useNativePlanPill } from '../../lib/useNativePlanPill'
 import { isNativeApp } from '../../lib/nativePlatform'
 import { appConfig } from '../../config/appConfig'
@@ -23,7 +23,7 @@ import { fmtDay } from '../../lib/buildingCard'
 import { Icon } from '../../lib/icons'
 import { isStandalone } from '../../lib/installPrompt'
 import { fixLabel, readinessReason, useAlarmFixes } from './useAlarmFixes'
-import { useAlarmReadiness } from './useAlarmReadiness'
+import { useAlarmReadiness, useRecordAlarmCheck } from './useAlarmReadiness'
 import {
   LATER_DAYS, alarmReady, nudgeDue, patchReadinessStore, readinessSummary,
   type ReadinessFix, type ReadinessRow, type ReadinessState,
@@ -41,12 +41,13 @@ const DAY = 24 * 3600 * 1000
 function Row({ row, role, onFix }: { row: ReadinessRow; role: string | null; onFix: (fix: ReadinessFix) => void }) {
   const A = appConfig.copy.karte.device.alarm
   const sub = readinessReason(row, role)
-  const label = fixLabel(row.fix, A)
+  const fix = isNativeApp() && row.fix === 'system' ? 'notificationSettings' : row.fix
+  const label = fixLabel(fix, A)
   return (
     <ListRow data-alarm-row={row.key} data-state={row.state}
       lead={<span className={cx(s.alarmDot, row.state === 'warn' && s.alarmWarn, row.state === 'red' && s.alarmRed)} aria-hidden />}
       title={A[row.key]} sub={<>{sub}<span className="sr-only"> · {A.state[row.state]}</span></>}
-      end={label && <Button variant={row.state === 'red' ? 'primary' : 'secondary'} onClick={() => onFix(row.fix)}>{label}</Button>} />
+      end={label && <Button variant={row.state === 'red' ? 'primary' : 'secondary'} onClick={() => onFix(fix)}>{label}</Button>} />
   )
 }
 
@@ -57,16 +58,12 @@ function Row({ row, role, onFix }: { row: ReadinessRow; role: string | null; onF
  *  all (amber reads «Alarm bereit · 1 Hinweis», red «Kein Alarm auf diesem Gerät»); ⌄ opens the
  *  green rows and the opt-out. Nothing for a link session (no login, no push). Seeing the rows
  *  green counts as a check (the nudge card's 90-day clock). */
-export function AlarmReadinessRows({ className, nativeSheet = false }: { className?: string; nativeSheet?: boolean }) {
+export function AlarmReadinessRows({ className, nativeSheet = false, initiallyOpen = false }: { className?: string; nativeSheet?: boolean; initiallyOpen?: boolean }) {
   const A = appConfig.copy.karte.device.alarm
   const { rows, store, available, refresh, linkSession, role } = useAlarmReadiness()
   const { run, test, optOut, optIn, guideEl } = useAlarmFixes(refresh)
-  const [open, setOpen] = useState(false)
-  const ready = alarmReady(rows)
-  useEffect(() => {
-    if (!ready || !available || store.optedOut) return
-    if (store.lastCheck == null || Date.now() - store.lastCheck > DAY) patchReadinessStore({ lastCheck: Date.now() })
-  }, [ready, available, store.optedOut, store.lastCheck])
+  const [open, setOpen] = useState(initiallyOpen)
+  useRecordAlarmCheck(alarmReady(rows) && available === true && !store.optedOut, store.lastCheck)
   if (linkSession) return null
   if (isNativeApp() && available === false) return (
     <ListCard className={className}>

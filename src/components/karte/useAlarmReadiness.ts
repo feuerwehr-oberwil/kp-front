@@ -7,7 +7,7 @@ import { isNativeApp } from '../../lib/nativePlatform'
 import { onNativeResume } from '../../lib/onNativeResume'
 import { useAuth } from '../../lib/auth'
 import { getInstallPlatform, isStandalone, onInstallStateChange } from '../../lib/installPrompt'
-import { onReadinessStore, readReadinessStore, readinessRows, type ReadinessFacts, type ReadinessStore } from '../../lib/alarmReadiness'
+import { onReadinessStore, patchReadinessStore, readReadinessStore, readinessRows, type ReadinessFacts, type ReadinessStore } from '../../lib/alarmReadiness'
 import { pushAvailable } from '../../lib/push'
 
 export const permissionNow = (): NotificationPermission | 'unsupported' =>
@@ -55,3 +55,12 @@ export function useAlarmReadiness() {
   return { now, rows, store, available, deviceReady, refresh, linkSession: !!user?.link_scoped, role: user?.role ?? null }
 }
 
+
+/** Seeing a ready alarm renews the reminder clock at most once a day. */
+export function useRecordAlarmCheck(visibleAndReady: boolean, lastCheck: number | null) {
+  useEffect(() => {
+    if (visibleAndReady && (lastCheck == null || Date.now() - lastCheck > 24 * 3600 * 1000)) {
+      patchReadinessStore({ lastCheck: Date.now() })
+    }
+  }, [visibleAndReady, lastCheck])
+}

@@ -60,6 +60,14 @@ export function useAlarmFixes(refresh: () => void) {
 export const fixLabel = (fix: ReadinessFix, A: typeof appConfig.copy.karte.device.alarm) =>
   fix === 'notificationSettings' ? A.openSettings : fix === 'install' ? A.install : fix === 'allow' ? A.allow : fix === 'renew' ? A.renew : null
 
+/** Prefer a blocking alarm check when several native checks need attention. */
+export function nativeAlarmIssue(rows: readonly ReadinessRow[]) {
+  const missing = rows.filter(row => row.state !== 'ok')
+  const issue = missing.find(row => row.state === 'red') ?? missing[0]
+  const fix = issue?.fix === 'system' ? 'notificationSettings' : issue?.fix ?? null
+  return { missing, issue, fix } as const
+}
+
 /** Explain the individual check on either device surface. */
 export function readinessReason(row: ReadinessRow, role: string | null) {
   const A = appConfig.copy.karte.device.alarm

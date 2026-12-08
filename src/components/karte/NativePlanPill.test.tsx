@@ -2,7 +2,7 @@
 // Only a healthy alarm and a complete native plan copy can claim offline readiness.
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { patchReadinessStore } from '../../lib/alarmReadiness'
+import { patchReadinessStore, readReadinessStore } from '../../lib/alarmReadiness'
 import { appConfig } from '../../config/appConfig'
 const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), alarm: vi.fn(), loaded: vi.fn(), available: vi.fn(() => true), permission: vi.fn(() => 'granted'), role: 'editor', native: false, link: false }))
 const resumeEvents = vi.hoisted(() => new EventTarget())
@@ -87,7 +87,9 @@ it('opens the native sheet, hands off to Details and closes with Android Back', 
   window.addEventListener('kp-open-offline', open, { once: true })
   render(<AlarmReadyPill phone />)
   const dot = await screen.findByRole('button', { name: c.offlineScreen.deviceReady })
+  expect(readReadinessStore().lastCheck).toBeNull()
   fireEvent.click(dot)
+  await waitFor(() => expect(readReadinessStore().lastCheck).toBeGreaterThan(0))
   expect(await screen.findByRole('dialog')).toBeTruthy()
   expect(screen.queryByText('100 %')).toBeNull()
   expect(screen.getByRole('button', { name: c.device.alarm.testShort })).toBeTruthy()

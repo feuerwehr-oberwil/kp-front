@@ -17,6 +17,7 @@ import { Button, IconButton } from '../Button'
 import { ListCard, ListGroup, ListRow } from '../ListRow'
 import { checkTime, deviceVerdict } from './deviceVerdict'
 import { useAlarmPollHealth } from '../../lib/alarmPollHealth'
+import { fixLabel, nativeAlarmIssue } from './useAlarmFixes'
 import { AlarmReadinessRows } from './AlarmReadiness'
 import { useAlarmReadiness } from './useAlarmReadiness'
 import s from './OfflineScreen.module.css'
@@ -87,8 +88,12 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const plan = useSyncExternalStore(subscribe, snapshot)
   const area = useSyncExternalStore(subscribeArea, areaSnapshot)
   const [explanation, setExplanation] = useState(false)
+  const [alarmOpen, setAlarmOpen] = useState(false)
   const [fold, setFold] = useState(false)
   const alarm = useAlarmReadiness()
+  const a = k.device.alarm
+  const alarmAction = alarm.available === false ? c.keyless : alarm.store.optedOut ? a.optIn
+    : alarm.available == null ? c.pending : fixLabel(nativeAlarmIssue(alarm.rows).fix, a) ?? a.alarmMissing
   const poll = useAlarmPollHealth()
   const online = useNetworkLink()
   const [revision, setRevision] = useState(0)
@@ -113,10 +118,10 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
   const pick = Capacitor.getPlatform() === 'android' && (missing || plan.folderName) &&
     <ListRow disabled={running} title={missing ? p.pick : c.repick} lead={<Icon id="doc" />} onClick={() => void choosePlanFolder().catch(folderError)} />
   const syncAction = running ? pausePlans : refresh
-  const actions = !missing && <>
+  const actions = <>
     {(!running || downloading) && <ListRow title={running ? c.pause : summary.failed ? c.retry : p.sync} lead={<Icon id={running ? 'pause' : 'rotate'} />} chevron={false}
       aria-busy={refreshingOnline && !running} disabled={refreshingOnline && !running} onClick={() => void syncAction()} />}
-    {plan.folderName && <ListRow title={p.show} lead={<Icon id="external" />} onClick={() => void folder.show().catch(folderError)} />}
+    {!missing && plan.folderName && <ListRow title={p.show} lead={<Icon id="external" />} onClick={() => void folder.show().catch(folderError)} />}
   </>
   const planCount = coverage(c.counts, plan.held, plan.total)
   const last = (time: number) => time ? fillTemplate(c.checked, { t: checkTime(time) }) : ''
@@ -175,9 +180,16 @@ export default function OfflineScreen({ setup, onSetup, onDetails, onClose }: {
             aria-expanded={registersOpen} chevron={summary.registersReady} onClick={summary.registersReady ? () => setFold(!fold) : undefined} />
           {registersOpen && registerRows}
         </ListGroup>
-        <ListGroup label={c.actions} className={s.actions}>{actions}{pick}</ListGroup>
+        <ListGroup label={c.actions} className={s.actions}>{actions}{pick}
+          {!alarm.linkSession && <ListRow title={c.alarmLabel} lead={<Icon id="bell" />} endInTitle
+            aria-label={alarm.deviceReady ? c.alarmLabel : c.alarmLabel + ' ' + alarmAction}
+            end={!alarm.deviceReady && <span data-status="warn">{alarmAction}</span>}
+            aria-expanded={alarmOpen} onClick={() => setAlarmOpen(!alarmOpen)} />}
+        </ListGroup>
+        {alarmOpen && !alarm.linkSession && <AlarmReadinessRows nativeSheet initiallyOpen />}
         <ListCard><ListRow title={c.storageGroup} aria-expanded={explanation} onClick={() => setExplanation(!explanation)} />
           {explanation && <><div className={s.explain}><strong>{stored}</strong>
+            {poll.okAt != null && <small>{fillTemplate(c.lastAnswer, { t: checkTime(poll.okAt) })}</small>}
             {sizes.map(item => item.bytes != null && <small key={item.label}>{item.label} · {fmtFileSize(item.bytes)}</small>)}
             {plan.skippedDeletes && <small>{p.short}</small>}
             {!!area.total && <small>{coverage(c.tiles, area.count, area.total)}</small>}

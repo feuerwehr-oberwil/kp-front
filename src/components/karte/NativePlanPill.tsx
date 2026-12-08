@@ -10,9 +10,9 @@ import { Sheet } from '../../lib/overlays'
 import { Button } from '../Button'
 import { ListCard, ListRow } from '../ListRow'
 import { ReadinessTrigger } from './AlarmReadiness'
-import { fixLabel, readinessReason, useAlarmFixes } from './useAlarmFixes'
+import { fixLabel, nativeAlarmIssue, readinessReason, useAlarmFixes } from './useAlarmFixes'
 import { offlineSummary } from '../../lib/native/offlineSummary'
-import { useAlarmReadiness } from './useAlarmReadiness'
+import { useAlarmReadiness, useRecordAlarmCheck } from './useAlarmReadiness'
 import { refreshDevice, useOfflineFacts } from '../../lib/native/offlineReadiness'
 import { checkTime, deviceVerdict } from './deviceVerdict'
 import { Icon } from '../../lib/icons'
@@ -28,12 +28,11 @@ export default function NativePlanPill({ phone }: { phone: boolean }) {
   const facts = useOfflineFacts(false, 0, false)
   const data = offlineSummary(plan, area, facts?.rows)
   const { tone, word, count, loading } = deviceVerdict(state, alarm.deviceReady, data, plan)
+  useRecordAlarmCheck(open && tone === 'ready', alarm.store.lastCheck)
   if (!state) return null
   const { device: { alarm: a }, offlineScreen: c, planCopy: p } = appConfig.copy.karte
   const percent = loading ? Math.min(100, Math.round(100 * plan.held / plan.total)) : undefined
-  const missing = alarm.rows.filter(row => row.state !== 'ok')
-  const issue = missing.find(row => row.state === 'red') ?? missing[0]
-  const fix = issue?.fix === 'system' ? 'notificationSettings' : issue?.fix ?? null
+  const { missing, issue, fix } = nativeAlarmIssue(alarm.rows)
   const label = fixLabel(fix, a)
   const alarmWord = alarm.available === false ? c.keyless : alarm.store.optedOut ? a.optedOut : alarm.deviceReady ? c.readyWord
     : missing.length > 1 ? fillTemplate(a.missingMany, { n: missing.length }) : issue ? a.missingOne : c.pending
