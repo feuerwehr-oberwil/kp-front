@@ -755,10 +755,25 @@ function mergeTacticalBodies(ancestor: TacticalObject, mine: TacticalObject, the
     if (![ancestor, mine, theirs].some((o) => has(o, b))) continue
     const [fa, fm, ft] = [ownView(ancestor, b, sheetKind), ownView(mine, b, sheetKind), ownView(theirs, b, sheetKind)]
     const own: Record<string, unknown> = {}
+    /** one value three ways: the side that changed it, mine if both did – then reported under `key` */
+    const pick = (key: string, a: unknown, m: unknown, t: unknown, kept: unknown) => {
+      const changedM = !eq(m, a), changedT = !eq(t, a)
+      if (changedM && changedT && !eq(m, t)) { clash.mine[key] = m ?? null; clash.theirs[key] = t ?? null }
+      return changedT && !changedM ? t : changedM ? m : kept
+    }
+    const held = bodyFields(base, b) ?? {}
     for (const k of OWN_FIELDS) {
-      const changedM = !eq(fm[k], fa[k]), changedT = !eq(ft[k], fa[k])
-      own[k] = changedT && !changedM ? ft[k] : changedM ? fm[k] : (bodyFields(base, b) ?? {})[k]
-      if (changedM && changedT && !eq(fm[k], ft[k])) { clash.mine[`${b}.${k}`] = fm[k] ?? null; clash.theirs[`${b}.${k}`] = ft[k] ?? null }
+      const [a, m, t, kept] = [fa[k], fm[k], ft[k], held[k]]
+      // a set of named entries (a symbol's details: Fahrer, Herkunft, …) merges entry by entry (Sol r5)
+      if ([a, m, t].every((v) => v === undefined || isObj(v)) && (isObj(m) || isObj(t))) {
+        const [ra, rm, rt, rk] = [a, m, t, kept].map((v) => (isObj(v) ? v : {}))
+        const entries = [...new Set([...Object.keys(ra), ...Object.keys(rm), ...Object.keys(rt)])]
+          .map((e) => [e, pick(`${b}.${k}.${e}`, ra[e], rm[e], rt[e], rk[e])] as const)
+          .filter(([, v]) => v !== undefined)
+        own[k] = Object.fromEntries(entries)
+        continue
+      }
+      own[k] = pick(`${b}.${k}`, a, m, t, kept)
     }
     if (!has(base, b)) continue
     const sheet = b === 'sheet' ? base.sheet : undefined

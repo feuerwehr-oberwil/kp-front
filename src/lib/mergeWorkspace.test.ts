@@ -496,6 +496,19 @@ describe('mergeWorkspace — a map object both devices changed merges body by bo
     expect(out.drawings).toEqual([line({ role: 'wand' })])
   })
 
+  // Sol r5 S3: a symbol's details are named entries – Fahrer here and Herkunft there both stand
+  it('two details written on two devices both stand; one both wrote is the only clash', () => {
+    const { out, reported } = run({ entities: [ent({ fields: { fahrer: 'Meier' } })] },
+      { entities: [ent({ fields: { fahrer: 'Müller' } })] },
+      { entities: [ent({ fields: { fahrer: 'Meier', herkunft: 'Allschwil' } })] })
+    expect(out.entities).toEqual([ent({ fields: { fahrer: 'Müller', herkunft: 'Allschwil' } })])
+    expect(reported).toEqual([])
+    const both = run({ entities: [ent({ fields: { fahrer: 'Meier' } })] },
+      { entities: [ent({ fields: { fahrer: 'Müller', herkunft: 'Basel' } })] },
+      { entities: [ent({ fields: { fahrer: 'Meier', herkunft: 'Allschwil' } })] })
+    expect(both.reported[0].mine).toEqual(expect.objectContaining({ values: { 'entity.fields.herkunft': 'Basel' } }))
+  })
+
   // Sol r2 S3: two different clashes on one object are two rows
   it('reports the clashing shapes, so two different clashes are two different reports', () => {
     const at = (coord: number[]) => run({ entities: [ent()] }, { entities: [ent({ coord })] }, { entities: [ent({ coord: [8, 48] })] }).reported
