@@ -48,7 +48,7 @@ import {
   makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
-import { WATCH_RESUME_GAP_MS, useResumingPoll } from '../lib/useResumingPoll'
+import { useResumingPoll } from '../lib/useResumingPoll'
 import { MaterialSection, type MatProbe } from './MaterialSection'
 import { ZeitenSection } from './ZeitenSection'
 import { AngabenSection } from './AngabenSection'
@@ -227,12 +227,13 @@ export default function CaptureApp() {
 
   // ⚠️ The picker re-reads the list while it is on screen (Astra hunt kp-front-16, 12.12.2026):
   // a crew that scanned a minute before the KP opened the Einsatz stood on «Zurzeit kein
-  // erfassbarer Einsatz» until somebody reloaded. Every KP_POLL_MS and on return to the tab;
-  // never under an open Einsatz – the form's target never changes by itself. A failed read
-  // keeps the list it has (useResumingPoll).
-  const picking = !!token && !incident && incidents !== null && !error
+  // erfassbarer Einsatz» until somebody reloaded. Every KP_POLL_MS and on every return to the
+  // tab (no gap: the crew comes back to see whether it opened); never under an open Einsatz, nor
+  // while one is opening – the form's target never changes by itself. A failed read keeps the
+  // list it has (useResumingPoll).
+  const picking = !!token && !incident && !opening && incidents !== null && !error
   const refreshList = useCallback(async () => { if (token) setIncidents(await captureApi.incidents(token)) }, [token])
-  useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: WATCH_RESUME_GAP_MS })
+  useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
 
   // clock-skew watch: any /api/capture/* response may carry X-Server-Time — a device clock
   // minutes off silently corrupts every erfasste Zeit, so say it (non-blocking, header
@@ -245,8 +246,11 @@ export default function CaptureApp() {
     return () => onServerTime(null)
   }, [])
 
+  /** the one-time auto-open below has run, or a row was tapped first */
+  const autoOpened = useRef(false)
   const openIncident = useCallback(async (i: IncidentMeta) => {
     if (!token) return
+    autoOpened.current = true // a tapped row is the pick: no later auto-open races it
     setOpening(true) // splash while the workspace fetches — a tapped row must react at once
     try {
       const { workspace } = await captureApi.workspace(token, i.id)
@@ -263,7 +267,6 @@ export default function CaptureApp() {
   // picker screen entirely (one less decision); Zurück still reaches the list. The list
   // may now carry stale unreported backlog rows, so the pick is the single FRESH incident
   // (autoOpenTarget), not simply the single listed one.
-  const autoOpened = useRef(false)
   useEffect(() => {
     if (autoOpened.current || incident || !incidents) return
     const target = autoOpenTarget(incidents, Date.now())
