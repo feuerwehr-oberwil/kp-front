@@ -537,7 +537,11 @@ reworded.
   toast, and on the link a row until its ✕.
 - *Sync*: `notfallAt` merges per field; two devices holding at once raise ONE Notfall from the
   EARLIER hold (`mergeWorkspace · mergeTrupp`); «beendet» on one side survives an unrelated edit
-  on the other.
+  on the other, and ends only the trigger that device saw – a Notfall the other device raised
+  since stays (a LATER trigger; the earlier-hold rule only ever moves it back). A crew sent back
+  in on one device keeps its new run when the other device's late «Raus» belongs to the old one
+  (`newRunSide`). The save push announces a later trigger as a new Notfall, an earlier one as
+  the same Notfall moved (`push · notfall_changes`).
 - *Review of #300 (09.10.2026)*: a CLOSED Einsatz pushes no Atemschutz alarm at all, Notfall
   included (sweep and save path — nobody can end it on a frozen Tafel); two simultaneous holds
   keep ONE `notfall` reading (the earlier) and the moved trigger is claimed, never pushed again;

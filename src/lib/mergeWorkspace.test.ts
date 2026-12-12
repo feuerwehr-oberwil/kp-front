@@ -541,6 +541,104 @@ describe('mergeWorkspace — trupps: field-level three-way merge', () => {
     expect(t.status).toBe('raus')
     expect(t.exitTime).toBe(X)
   })
+
+  // Astra hunt kp-front-1 (12.12.2026): both devices logged «Raus», one sent the crew back in.
+  // The re-entry left `status` equal to the base, so the late tablet's raus + exitTime won
+  // beside the new entryTime — the contact clock went silent on a crew that was inside.
+  it('a late «Raus» from the old run cannot end the run the other device started since', () => {
+    const X2 = '2026-09-01T20:02:00.000Z', X3 = '2026-09-01T20:03:00.000Z', E35 = '2026-09-01T20:35:00.000Z'
+    const exitAt = (x: string) => ({ ...baseTrupp, status: 'raus', exitTime: x, lastPressureTime: x, lastPressureBar: 250,
+      lowestBar: 250, readings: [...baseTrupp.readings, { t: x, bar: 250, kind: 'exit' }] })
+    const tablet = exitAt(X2)
+    const again = { ...baseTrupp, entryTime: E35, lastContactTime: E35, entryPressureBar: 290, lowestBar: 290,
+      readings: [...exitAt(X3).readings, { t: E35, bar: 290, kind: 'entry' }] }
+    for (const [m, t] of [[tablet, again], [again, tablet]]) {
+      const out = mergedTrupp2(baseTrupp, m, t)
+      expect(out).toMatchObject({ status: 'aktiv', entryTime: E35, lastContactTime: E35, entryPressureBar: 290, lowestBar: 290 })
+      expect('exitTime' in out).toBe(false)
+      expect('lastPressureTime' in out || 'lastPressureBar' in out).toBe(false) // the old run's reading
+      // both runs stay in the log: the tablet's exit, the phone's exit and the new entry
+      expect((out.readings as { kind: string; t: string }[]).map((r) => `${r.kind}@${r.t}`))
+        .toEqual([`entry@${E}`, `exit@${X2}`, `exit@${X3}`, `entry@${E35}`])
+    }
+  })
+
+  // Astra hunt kp-front-2 (12.12.2026): «Notfall beendet» deletes notfallAt, and a shared
+  // field removed on one side used to stay removed — the other device's NEW Notfall with it.
+  it('a late «Notfall beendet» ends only the Notfall that device saw, not a newer one', () => {
+    const N1 = '2026-09-01T20:05:00.000Z', N2 = '2026-09-01T20:35:00.000Z'
+    const alarm = { ...baseTrupp, notfallAt: N1, readings: [...baseTrupp.readings, { t: N1, bar: 300, kind: 'notfall' }] }
+    const ended = (t: string) => {
+      const { notfallAt: _n, ...rest } = alarm
+      return { ...rest, readings: [...alarm.readings, { t, bar: 300, kind: 'notfallEnde' }] }
+    }
+    const tablet = ended('2026-09-01T20:07:00.000Z')
+    const next = { ...alarm, notfallAt: N2,
+      readings: [...ended('2026-09-01T20:08:00.000Z').readings, { t: N2, bar: 300, kind: 'notfall' }] }
+    for (const [m, t] of [[tablet, next], [next, tablet]]) {
+      const out = mergedTrupp2(alarm, m, t)
+      expect(out.notfallAt).toBe(N2)
+      expect((out.readings as { kind: string }[]).slice(-1)[0]?.kind).toBe('notfall')
+    }
+    // …while two simultaneous holds that the merge moved to the EARLIER one are still the one
+    // Notfall: ending the later hold ends it (Sol review r1)
+    const later = { ...baseTrupp, notfallAt: N2 }
+    const { notfallAt: _n, ...endedLater } = later
+    for (const [m, t] of [[endedLater, { ...baseTrupp, notfallAt: N1 }], [{ ...baseTrupp, notfallAt: N1 }, endedLater]]) {
+      expect('notfallAt' in mergedTrupp2(later, m, t)).toBe(false)
+    }
+  })
+
+  it('a Notfall ended and raised again offline is not folded into the first one\'s earlier hold', () => {
+    // the server already moved the first Notfall to the other device's EARLIER hold (20:04); this
+    // device saw 20:05, ended it and raised a new one at 20:15 (Sol review r2)
+    const N0 = '2026-09-01T20:04:00.000Z', N1 = '2026-09-01T20:05:00.000Z', N2 = '2026-09-01T20:15:00.000Z'
+    const row = (t: string, kind: string) => ({ t, bar: 300, kind })
+    const base = { ...baseTrupp, notfallAt: N1, readings: [...baseTrupp.readings, row(N1, 'notfall')] }
+    const server = { ...baseTrupp, notfallAt: N0, readings: [...baseTrupp.readings, row(N0, 'notfall')] }
+    const again = { ...base, notfallAt: N2, readings: [...base.readings, row('2026-09-01T20:10:00.000Z', 'notfallEnde'), row(N2, 'notfall')] }
+    for (const [m, t] of [[again, server], [server, again]]) {
+      const out = mergedTrupp2(base, m, t)
+      expect(out.notfallAt).toBe(N2)
+      expect((out.readings as { kind: string; t: string }[]).filter((r) => r.kind !== 'entry').map((r) => `${r.kind}@${r.t.slice(11, 16)}`))
+        .toEqual(['notfall@20:04', 'notfallEnde@20:10', 'notfall@20:15'])
+    }
+  })
+
+  it('of two re-entries, the earlier one that already ended does not end the later one', () => {
+    const out0 = { ...baseTrupp, status: 'raus', exitTime: '2026-09-01T20:05:00.000Z' }
+    const E10 = '2026-09-01T20:10:00.000Z', X14 = '2026-09-01T20:14:00.000Z', E25 = '2026-09-01T20:25:00.000Z'
+    const short = { ...out0, entryTime: E10, lastContactTime: E10, exitTime: X14 }
+    const later = { ...baseTrupp, entryTime: E25, lastContactTime: E25 }
+    for (const [m, t] of [[short, later], [later, short]]) {
+      const out = mergedTrupp2({ ...baseTrupp, status: 'aktiv' }, m, t)
+      expect(out).toMatchObject({ status: 'aktiv', entryTime: E25 })
+      expect('exitTime' in out).toBe(false)
+    }
+  })
+
+  it('a re-entry carries its own Art and cylinder over an old-run correction', () => {
+    const X = '2026-09-01T20:03:00.000Z', E35 = '2026-09-01T20:35:00.000Z'
+    const out0 = { ...baseTrupp, status: 'raus', exitTime: X }
+    // the old run corrected to «ohne Atemschutz» and 280 bar on one device …
+    const corrected = { ...out0, kind: 'einfach', entryPressureBar: 280, lowestBar: 280 }
+    // … while the other sent the crew back in under PA with a fresh 300 bar cylinder
+    const again = { ...baseTrupp, entryTime: E35, lastContactTime: E35 }
+    for (const [m, t] of [[corrected, again], [again, corrected]]) {
+      const out = mergedTrupp2(out0, m, t)
+      expect('kind' in out).toBe(false) // absent = atemschutz: the contact clock runs
+      expect(out).toMatchObject({ status: 'aktiv', entryPressureBar: 300, lowestBar: 300 })
+    }
+  })
+
+  it('a first entry keeps a registration correction made on the other device', () => {
+    const registered = { ...baseTrupp, status: 'angemeldet', entryTime: '', lastContactTime: '' }
+    const corrected = { ...registered, entryPressureBar: 330, lowestBar: 330 }
+    const entered = { ...registered, status: 'aktiv', entryTime: E, lastContactTime: E }
+    for (const [m, t] of [[corrected, entered], [entered, corrected]]) {
+      expect(mergedTrupp2(registered, m, t)).toMatchObject({ status: 'aktiv', entryTime: E, entryPressureBar: 330, lowestBar: 330 })
+    }
+  })
 })
 
 // Rapport-Beilagen merge like every other id-keyed collection. Worth its own case because the

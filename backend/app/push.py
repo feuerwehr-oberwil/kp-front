@@ -213,7 +213,8 @@ def notfall_changes(previous: object, current: object) -> tuple[list[dict[str, A
     the saved ``trupps`` lists (F1, 08.10.2026).
 
     Raised = a Trupp under Atemschutz on the board whose ``notfallAt`` is set now and was not set
-    to that same moment before (a re-save of a running Notfall raises nothing). Ended = one whose
+    to that same moment before (a re-save of a running Notfall raises nothing); ``moved`` when it
+    only moved EARLIER (two holds merged). Ended = one whose
     ``notfallAt`` was set and is gone, the card still on the board. Each carries the alert shape
     ``due_trupps`` produces, so both paths key their crossing identically (``_notfall_key``).
     """
@@ -234,12 +235,16 @@ def notfall_changes(previous: object, current: object) -> tuple[list[dict[str, A
             continue
         at = _ms(t.get("notfallAt"))
         was = before.get(tid, {}).get("notfallAt")
-        if at and t.get("notfallAt") != was:
+        if at and at != _ms(was):  # the same moment in another spelling is a re-save
             alert: dict[str, Any] = {"id": tid, "name": t.get("name") or "Trupp", "since": at, "reason": "notfall"}
             # ⚠️ a Notfall that was ALREADY running and only moved its trigger is the same one: two
             # devices held at once and the merge kept the earlier hold (mergeWorkspace · mergeTrupp).
-            # It is announced already — its new crossing key is claimed, never sent (review of #300)
-            if _ms(was):
+            # It is announced already — its new crossing key is claimed, never sent (review of #300).
+            # ⚠️ Only an EARLIER trigger: that rule only ever moves it back. A LATER one is a Notfall
+            # raised again after an end both rode in one save (an offline device), and it is pushed
+            # (Astra hunt kp-front-2, 12.12.2026).
+            prior = _ms(was)
+            if prior and at < prior:
                 alert["moved"] = True
             raised.append(alert)
         elif not at and _ms(was):
