@@ -785,6 +785,18 @@ describe('mergeWorkspace — reportMeta Zeiten grid', () => {
     }
   })
 
+  it('a row the server kept as {id, gps} after the last time was cleared does not strip a new manual time', () => {
+    // Sol review r3: the server stores the cleared row with its GPS block, not as a missing row
+    const g = { zone: 'scene' }
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', manual: true, gps: g }] } }
+    const cleared = { reportMeta: { fahrzeuge: [{ id: 'tlf', gps: g }] } }
+    const added = { reportMeta: { fahrzeuge: [{ ...base.reportMeta.fahrzeuge[0], zurueck: '2026-12-12T03:35:00Z' }] } }
+    for (const [m, t] of [[cleared, added], [added, cleared]]) {
+      const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', zurueck: '2026-12-12T03:35:00Z', manual: true, gps: g }])
+    }
+  })
+
   it('a row cleared to nothing on both sides goes, `manual` marker and all', () => {
     const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', vorOrt: '2026-12-12T03:09:00Z', manual: true }] } }
     const a = { reportMeta: { fahrzeuge: [{ id: 'tlf', vorOrt: '2026-12-12T03:09:00Z', manual: true }] } }

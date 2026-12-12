@@ -513,8 +513,9 @@ const humanTrupp = (o: HasId): unknown => {
  */
 /** A Zeiten row's `manual` without a time to protect would only block the machine's next stamp
  *  (backend api/alarms · apply_milestones skips a manual row) — so it goes with the last time. */
+const hasTime = (r: HasId): boolean => ['ausgerueckt', 'vorOrt', 'zurueck', 'alarmedAt'].some((k) => r[k])
 const withoutBareManual = (r: HasId): HasId => {
-  if (!('manual' in r) || ['ausgerueckt', 'vorOrt', 'zurueck', 'alarmedAt'].some((k) => r[k])) return r
+  if (!('manual' in r) || hasTime(r)) return r
   const { manual: _m, ...rest } = r
   return rest as HasId
 }
@@ -533,18 +534,21 @@ function mergeReportMeta(
     // A row both sides ADDED merges against an empty row, not LWW-mine (see above)
     const known = new Set(b.map((r) => r.id)), theirIds = new Set(t.map((r) => r.id))
     const addedBoth = m.filter((r) => theirIds.has(r.id) && !known.has(r.id)).map((r) => ({ id: r.id }))
-    // …and a row one side REMOVED (setFahrzeugZeit drops a row whose last time was cleared) is
-    // that side clearing its times — the row it would have kept, `manual` stamped, `gps` as it
-    // was — while the other side's new time (the GPS's Vor-Ort) and GPS block stay
+    // …and a row one side CLEARED – removed (setFahrzeugZeit drops a row whose last time went) or
+    // left without a time (the server keeps such a row as `{id, gps}`) – is that side clearing its
+    // times: the row it would have kept, `manual` stamped, `gps` as it was. The other side's new
+    // time (a GPS Vor-Ort, a hand-typed Zurück) keeps its own `manual` and the GPS block stays.
     const baseRow = new Map(b.map((r) => [r.id, r]))
-    const cleared = (gone: HasId[], other: HasId[]) => {
-      const ids = new Set(gone.map((r) => r.id))
-      return other.filter((r) => known.has(r.id) && !ids.has(r.id)).map((r) => {
-        const { ausgerueckt: _a, vorOrt: _v, zurueck: _z, alarmedAt: _g, ...rest } = baseRow.get(r.id) ?? r
-        return { ...rest, manual: true }
-      })
+    const asCleared = (r: HasId): HasId => {
+      const { ausgerueckt: _a, vorOrt: _v, zurueck: _z, alarmedAt: _g, ...rest } = r
+      return { ...rest, manual: true }
     }
-    const rows = mergeById([...b, ...addedBoth], [...m, ...cleared(m, t)], [...t, ...cleared(t, m)],
+    const side = (own: HasId[], other: HasId[]) => {
+      const ids = new Set(own.map((r) => r.id))
+      const kept = own.map((r) => (known.has(r.id) && !hasTime(r) && hasTime(baseRow.get(r.id) ?? r) ? asCleared(r) : r))
+      return [...kept, ...other.filter((r) => known.has(r.id) && !ids.has(r.id)).map((r) => asCleared(baseRow.get(r.id) ?? r))]
+    }
+    const rows = mergeById([...b, ...addedBoth], side(m, t), side(t, m),
       (a, mm, tt) => ({ ...mergeRecord(a, mm, tt), id: a.id }))
       .map(withoutBareManual)
       .filter((r) => Object.keys(r).some((key) => key !== 'id')) // a row left with nothing goes
