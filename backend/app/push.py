@@ -235,7 +235,7 @@ def notfall_changes(previous: object, current: object) -> tuple[list[dict[str, A
             continue
         at = _ms(t.get("notfallAt"))
         was = before.get(tid, {}).get("notfallAt")
-        if at and t.get("notfallAt") != was:
+        if at and at != _ms(was):  # the same moment in another spelling is a re-save
             alert: dict[str, Any] = {"id": tid, "name": t.get("name") or "Trupp", "since": at, "reason": "notfall"}
             # ⚠️ a Notfall that was ALREADY running and only moved its trigger is the same one: two
             # devices held at once and the merge kept the earlier hold (mergeWorkspace · mergeTrupp).
