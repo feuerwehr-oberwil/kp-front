@@ -41,13 +41,14 @@ import { serverNow } from '../lib/serverClock'
 import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import {
-  CAPTURE_FRESH_MS, CaptureError, attendanceForPickedName, attendanceForTypedName, autoOpenTarget, captureApi,
+  CaptureError, attendanceForPickedName, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
   isNetworkFailure, nextGuestId, onServerTime, saveAction, withTimeout, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
 import {
   makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
+import { WATCH_RESUME_GAP_MS, useResumingPoll } from '../lib/useResumingPoll'
 import { MaterialSection, type MatProbe } from './MaterialSection'
 import { ZeitenSection } from './ZeitenSection'
 import { AngabenSection } from './AngabenSection'
@@ -223,6 +224,15 @@ export default function CaptureApp() {
     }
   }, [token])
   useEffect(() => { void load() }, [load])
+
+  // ⚠️ The picker re-reads the list while it is on screen (Astra hunt kp-front-16, 12.12.2026):
+  // a crew that scanned a minute before the KP opened the Einsatz stood on «Zurzeit kein
+  // erfassbarer Einsatz» until somebody reloaded. Every KP_POLL_MS and on return to the tab;
+  // never under an open Einsatz – the form's target never changes by itself. A failed read
+  // keeps the list it has (useResumingPoll).
+  const picking = !!token && !incident && incidents !== null && !error
+  const refreshList = useCallback(async () => { if (token) setIncidents(await captureApi.incidents(token)) }, [token])
+  useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: WATCH_RESUME_GAP_MS })
 
   // clock-skew watch: any /api/capture/* response may carry X-Server-Time — a device clock
   // minutes off silently corrupts every erfasste Zeit, so say it (non-blocking, header
@@ -816,8 +826,8 @@ export default function CaptureApp() {
             only appears when a group actually has rows (the common case is one row, no
             headers at all). */}
         {([
-          [C.groupCurrent, incidents.filter((i) => Date.now() - Date.parse(i.started_at) < CAPTURE_FRESH_MS)],
-          [C.groupBacklog, incidents.filter((i) => Date.now() - Date.parse(i.started_at) >= CAPTURE_FRESH_MS)],
+          [C.groupCurrent, incidents.filter((i) => isCurrentCapture(i, Date.now()))],
+          [C.groupBacklog, incidents.filter((i) => !isCurrentCapture(i, Date.now()))],
         ] as const).map(([label, rows]) => rows.length === 0 ? null : (
           <div key={label} className="cv-list">
             {incidents.length > 1 && <div className="cv-list-head">{label}</div>}
