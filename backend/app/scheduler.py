@@ -810,9 +810,24 @@ async def _heartbeat() -> None:
     if any(value != "ok" for value in (await check_readiness(engine)).values()):
         logger.warning("Heartbeat success withheld: station data layer is unavailable")
         return
+    # ⚠️ …and a station that runs but needs a person is not «up» either (hunt 11.12.2026,
+    # kp-front-1): with something on the «Braucht Aufmerksamkeit» list the ping goes to `/fail`
+    # (the Healthchecks convention) with the list as its body, so the alert mail says WHY.
+    from .attention import attention_items, heartbeat_items
+
+    try:
+        async with async_session_maker() as db:
+            concerns = heartbeat_items(await attention_items(db))
+    except Exception:
+        logger.warning("Heartbeat: attention list unreadable (pinging success)", exc_info=True)
+        concerns = []
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            await client.get(url)
+            if concerns:
+                body = "\n".join(item.line() for item in concerns)
+                await client.post(url.rstrip("/") + "/fail", content=body.encode())
+            else:
+                await client.get(url)
     except Exception:  # noqa: BLE001 — fail-open: a dead monitor must not disturb the app
         logger.warning("Heartbeat ping failed (non-fatal)")
 

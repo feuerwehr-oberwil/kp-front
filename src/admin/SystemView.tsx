@@ -10,6 +10,8 @@ import { providerLabel, type DeploymentSharePointSource } from '../lib/deploymen
 import { Card, StatusBadge, Metric, UsageBar, ProgressBar, EmptyState, ResultChip, ConfirmButton, fmtDateTime, fmtRelTime } from './ui'
 import { useCellLabels } from './useCellLabels'
 import { RosterSnapshotDetail, type RosterSnapshotCounts } from './RosterSnapshotDetail'
+import { connectorLabel, OUTBOUND_WEBHOOK, UNREADABLE_WEBHOOK } from './connectorLabel'
+import { AttentionCard, type AttentionItem } from './AttentionCard'
 import { clearTiles, countTiles } from '../lib/tileStore'
 import { apiErrorText } from './apiErrors'
 import './system.css'
@@ -97,6 +99,9 @@ interface SystemResponse {
   loginLocks?: SystemLoginLock[] | null
   /** «Einrichtung», derived server-side — see SetupChecklist. */
   setup: SetupState | null
+  /** «Braucht Aufmerksamkeit» (backend app/attention.py): null when the server's read failed;
+   *  absent from a server older than this page (no card) */
+  attention?: AttentionItem[] | null
 }
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -137,14 +142,6 @@ const STALE_AFTER_MS: Record<string, number> = {
 /** Does this connector record health at all? The polling rows do; the webhook/push rows carry
  *  nulls, and a «zuletzt erfolgreich: —» under those would be a fact they never claimed. */
 const pollsFor = (id: string): boolean => id in STALE_AFTER_MS
-
-/** One row per outbound alarm webhook receiver (backend · `_webhook_receivers`): `detail` is its
- *  host, the health fields its last ENDED delivery. No staleness window – a quiet station sends
- *  nothing for weeks, and that is not a fault. */
-const OUTBOUND_WEBHOOK = 'outbound_webhook'
-/** A receiver whose address cannot be read: never delivered to, so always failed, and named by
- *  its place in the list rather than by any part of its text. */
-const UNREADABLE_WEBHOOK = 'outbound_webhook_unreadable'
 
 /** What one polling connector's health READS as. Red = broken (the last attempt failed), amber =
  *  warning (it worked, but too long ago), grey = configured and not yet heard from. */
@@ -798,9 +795,11 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
           version ? (value?.trim() ? value : '—') : C.notAvailable
         return (
           <>
-            {/* First on the page, above the health read-out: a fresh instance's most useful
-                question is «what still needs doing», and the card removes itself once the
-                answer is «nothing». */}
+            {/* On top of everything (hunt 11.12.2026, kp-front-1): what a person has to look at,
+                from the list the heartbeat fails the monitor with. */}
+            {state.data.attention !== undefined && <AttentionCard items={state.data.attention} />}
+            {/* Above the health read-out: a fresh instance's most useful question is «what
+                still needs doing», and the card removes itself once the answer is «nothing». */}
             <SetupChecklist
               cfg={draft}
               setup={state.data.setup}
@@ -908,22 +907,7 @@ export function SystemView({ onNavigate }: { onNavigate?: (id: string) => void }
                       {(state.data.connectors ?? []).map((conn, index) => {
                         const webhook = conn.id === OUTBOUND_WEBHOOK
                         const unreadable = conn.id === UNREADABLE_WEBHOOK
-                        const label = ({
-                          divera_alarms: C.connDiveraAlarms,
-                          traccar: C.connTraccar,
-                          divera_personnel: C.connDiveraPersonnel,
-                          roster_snapshot: C.connRosterSnapshot,
-                          print_relay: C.connPrintRelay,
-                          capture: C.connCapture,
-                          stats: C.connStats,
-                          divera_webhook: C.connDiveraWebhook,
-                          alarm_webhook: C.connAlarmWebhook,
-                          push: C.connPush,
-                          stt: C.connStt,
-                        } as Record<string, string>)[conn.id]
-                          ?? (webhook ? fillTemplate(C.connOutboundWebhook, { host: conn.detail ?? '' })
-                            : unreadable ? fillTemplate(C.connOutboundWebhook, { host: fillTemplate(C.connReceiverN, { n: conn.position ?? '' }) })
-                            : conn.id)
+                        const label = connectorLabel(conn.id, conn.detail, conn.position)
                         // The polling rows are judged on their own health (last success + the
                         // per-connector staleness window), the webhook receivers on their last
                         // delivery; everything else still reads off the configured/state pair the

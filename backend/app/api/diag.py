@@ -36,13 +36,16 @@ becomes a source of errors is worse than no sink.
 import logging
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import connector_state
 from ..auth.capture_limiter import CaptureLimiter
 from ..auth.client_ip import client_ip
 from ..auth.dependencies import CurrentUser
 from ..config import settings
+from ..database import get_db
 from ..diagnostic_urls import redact_url_credentials
 from ..telemetry import recent, scrub
 
@@ -188,6 +191,7 @@ def _log_line(payload: ClientError, ua: str) -> str:
 async def report_client_error(
     payload: ClientError,
     request: Request,
+    db: AsyncSession = Depends(get_db),
 ) -> None:
     """Log a client-reported error at WARNING (visible without DEBUG). Never raises a 500.
 
@@ -226,6 +230,22 @@ async def report_client_error(
     # The local buffer: what an operator's diagnostics export attaches to a mail. It never
     # leaves this machine on its own. See telemetry/recent.py.
     recent.record(error=error, release=payload.build or settings.version, device=scrub.device_class(ua))
+
+    # …and the last one where the admin sees it without an export: the «Braucht Aufmerksamkeit»
+    # card (app/attention.py, hunt 11.12.2026). The sanitised first line, throttled like the
+    # Traccar sweep; a status row that cannot be written never fails the report.
+    first_line = (str(error.get("message") or "").splitlines() or [kind])[0][:200]
+    try:
+        if await connector_state.record(
+            db,
+            connector_state.CLIENT_ERRORS,
+            ok=False,
+            error=first_line,
+            throttle_seconds=connector_state.TRACCAR_THROTTLE_SECONDS,
+        ):
+            await db.commit()
+    except Exception:
+        logger.warning("client error not recorded for the attention list", exc_info=True)
 
 
 @router.get("/export")

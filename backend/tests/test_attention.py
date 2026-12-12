@@ -1,0 +1,149 @@
+"""«Braucht Aufmerksamkeit» (app/attention.py, hunt 11.12.2026, kp-front-1): one list, read by the
+admin System tab and the heartbeat."""
+
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+from app import attention, connector_state, scheduler
+from app.config import settings
+from app.models import Incident, IncidentArchiveDelivery, PrintJob
+
+NOW = datetime.now(UTC)
+
+
+async def _incident(db) -> Incident:
+    inc = Incident(title="Brand", status="abgeschlossen", source="manual")
+    db.add(inc)
+    await db.flush()
+    return inc
+
+
+async def _delivery(db, *, state: str, attempts: int = 0, error: str | None = None) -> None:
+    inc = await _incident(db)
+    db.add(
+        IncidentArchiveDelivery(
+            destination="sp", incident_id=inc.id, state=state, attempts=attempts, last_error=error, remote_items={}
+        )
+    )
+    await db.commit()
+
+
+async def _print_job(db, *, finished: datetime, error: str = "Drucker offline") -> None:
+    inc = await _incident(db)
+    db.add(
+        PrintJob(
+            incident_id=inc.id,
+            kind="report",
+            filename="r.pdf",
+            pdf=b"%PDF-",
+            status="failed",
+            error=error,
+            finished_at=finished,
+        )
+    )
+    await db.commit()
+
+
+def _connector(cid: str, *, last_success: datetime | None, configured: bool = True, error: str = "401") -> dict:
+    return {
+        "id": cid,
+        "configured": configured,
+        "state": "offline",
+        "detail": None,
+        "lastSuccess": last_success.isoformat() if last_success else None,
+        "lastError": error,
+    }
+
+
+async def test_a_good_day_has_nothing_on_it(db_session):
+    assert await attention.attention_items(db_session, connectors=[]) == []
+
+
+async def test_a_failed_archive_delivery_needs_a_person_at_once(db_session):
+    await _delivery(db_session, state="failed", error="401 Unauthorized")
+    [item] = await attention.attention_items(db_session, connectors=[])
+    assert (item.area, item.count, item.error) == ("archive", 1, "401 Unauthorized")
+
+
+async def test_a_pending_delivery_counts_once_it_is_in_its_six_hour_backoff(db_session):
+    await _delivery(db_session, state="pending", attempts=attention.ARCHIVE_STUCK_ATTEMPTS - 1, error="503")
+    assert await attention.attention_items(db_session, connectors=[]) == []
+    await _delivery(db_session, state="pending", attempts=attention.ARCHIVE_STUCK_ATTEMPTS, error="503")
+    [item] = await attention.attention_items(db_session, connectors=[])
+    assert (item.area, item.count) == ("archive", 1)
+
+
+async def test_failed_print_jobs_of_the_last_day(db_session):
+    await _print_job(db_session, finished=NOW - timedelta(hours=30))
+    assert await attention.attention_items(db_session, connectors=[]) == []
+    await _print_job(db_session, finished=NOW - timedelta(hours=1), error="Papierstau")
+    [item] = await attention.attention_items(db_session, connectors=[])
+    assert (item.area, item.count, item.error) == ("print", 1, "Papierstau")
+
+
+async def test_a_connector_counts_after_half_an_hour_without_success_and_never_the_print_agent(db_session):
+    rows = [
+        _connector("divera_alarms", last_success=NOW - timedelta(hours=2)),
+        _connector("traccar", last_success=NOW - timedelta(minutes=5)),  # a blip
+        _connector("roster_snapshot", last_success=None, configured=False),  # not set up
+        _connector("print_relay", last_success=None),  # the station PC is often off
+    ]
+    [item] = await attention.attention_items(db_session, connectors=rows)
+    assert (item.area, item.connector, item.error) == ("connector", "divera_alarms", "401")
+
+
+async def test_client_errors_show_on_the_card_but_never_fail_the_heartbeat(db_session):
+    await connector_state.record(db_session, connector_state.CLIENT_ERRORS, ok=False, error="TypeError: x is undefined")
+    await db_session.commit()
+    items = await attention.attention_items(db_session, connectors=[])
+    assert [(i.area, i.error) for i in items] == [("client_errors", "TypeError: x is undefined")]
+    assert attention.heartbeat_items(items) == []
+
+
+async def test_a_reported_client_error_lands_on_the_list(client, db_session):
+    connector_state.reset_memo()
+    r = await client.post("/api/diag/client-error", json={"kind": "error", "message": "TypeError: boom\n  at x"})
+    assert r.status_code == 204
+    items = await attention.attention_items(db_session, connectors=[])
+    assert [(i.area, i.error) for i in items] == [("client_errors", "TypeError: boom")]
+
+
+async def test_the_system_snapshot_carries_the_list(client, admin_login, db_session):
+    await _delivery(db_session, state="failed", error="401 Unauthorized")
+    await admin_login(client)
+    body = (await client.get("/api/system")).json()
+    assert [(i["area"], i["count"]) for i in body["attention"]] == [("archive", 1)]
+
+
+async def test_the_heartbeat_fails_the_monitor_with_the_list_as_its_body(
+    monkeypatch, engine, session_factory, db_session
+):
+    await _print_job(db_session, finished=NOW - timedelta(minutes=10), error="Papierstau")
+    sent: list[tuple[str, str, bytes | None]] = []
+
+    class _Client:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def get(self, url):
+            sent.append(("GET", url, None))
+
+        async def post(self, url, content=None):
+            sent.append(("POST", url, content))
+
+    monkeypatch.setattr(scheduler, "httpx", SimpleNamespace(AsyncClient=_Client))
+    monkeypatch.setattr(scheduler, "engine", engine)
+    monkeypatch.setattr(scheduler, "async_session_maker", session_factory)
+    monkeypatch.setattr(settings, "healthcheck_ping_url", "https://hc.example/ping/abc/")
+
+    await scheduler._heartbeat()
+
+    [(method, url, body)] = sent
+    assert (method, url) == ("POST", "https://hc.example/ping/abc/fail")
+    assert body is not None and "Drucken: 1" in body.decode() and "Papierstau" in body.decode()

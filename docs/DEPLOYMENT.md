@@ -588,6 +588,12 @@ after its database and storage readiness checks succeed (`backend/app/scheduler.
 heartbeat job is registered with `seconds=60`). Failed or timed-out checks withhold the ping.
 This checks the service's data layer; an independent HTTPS check is still needed to detect
 a broken public route or certificate.
+A station that runs but needs a person is reported too: while the «Braucht Aufmerksamkeit» list
+(`backend/app/attention.py`, the first card at `/admin` → System) holds an item – Einsätze the
+Einsatz-Ablage could not file, a print job failed in the last 24 h, a configured connector offline
+for 30 min – the job POSTs to `<ping URL>/fail` with the list as the body, so the monitor alerts
+and its mail says why. That is the healthchecks.io convention; a monitor without a `/fail`
+endpoint sees no ping and alerts after its grace time. Client errors stay on the card only.
 While it is unset it is also the «Überwachung» row on the «Einrichtung» card a fresh admin
 lands on, so it is hard to leave undone by accident.
 Configure the check to match: **period 1 min, grace ~3 min**, which alerts about four minutes
