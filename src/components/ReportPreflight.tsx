@@ -38,7 +38,7 @@ import { editorPrintTransport, prewarmPrint } from '../lib/printRelay'
 import { useReportOutput } from './useReportOutput'
 import { appConfig } from '../config/appConfig'
 import { fieldWhen, fillTemplate, fmtSpanShort, hhmm, stripUnprintable, telHref, unitLabel } from '../lib/format'
-import { closeTimeOf, getIncident, type IncidentMeta } from '../lib/incidents'
+import { closeTimeOf, getIncidentMeta, type IncidentMeta } from '../lib/incidents'
 import type { FahrzeugZeit, GruppeZeit, PartnerContact, ReportMeta } from '../lib/workspace'
 import { deriveAusgerueckt, fahrzeugRows, gruppenRows, setFahrzeugZeit, setGruppeZeit, zeitIssues } from '../lib/alarmzeiten'
 import { fahrtenText } from '../lib/vehiclePresence'
@@ -194,6 +194,11 @@ function ContactRow({ step, syncName, syncTel, name, tel, none, canEdit, copy, o
  *  Alarmierung (owner pick C1, 05.11.2026): «Nicht erfasst» in the head chip's warning ink with
  *  its ⚠, so the gap shows where it stands, not only through «4 offen». Optional facts (the
  *  Alarmmeldung, which nobody writing is the common case) stay on faint ink. */
+/** The dispatch text this device last read per Einsatz id — what ReportPreflight shows while a
+ *  new read fails (Astra hunt kp-front-6). Per page load; the text is the server's, never edited
+ *  here, so a stale copy is at worst the message before an Einsatzdaten correction. */
+const lastDispatchText = new Map<string, string>()
+
 function MissingFact() {
   return <span className="report-meta-missing"><Icon id="warn" />{appConfig.copy.preflight.notRecorded}</span>
 }
@@ -522,7 +527,11 @@ export function ReportPreflight({
   const { proof, checking } = useAuditProof(incident.id)
   // the alarm text auto-fills from the incident's dispatch text when none was typed in the
   // Einsatzdaten panel — display + print fallback only, never persisted into the report blob.
-  const [alarmFallback, setAlarmFallback] = useState('')
+  // Seeded from the last text this device read for the Einsatz (lastDispatchText), so the sheet
+  // opened again during an outage keeps the message; `alarmLoad` says whether the read failed.
+  const [alarmFallback, setAlarmFallback] = useState(() => lastDispatchText.get(incident.id) ?? '')
+  const [alarmLoad, setAlarmLoad] = useState<'loading' | 'ok' | 'failed'>(() => (lastDispatchText.has(incident.id) ? 'ok' : 'loading'))
+  const [alarmTry, setAlarmTry] = useState(0)
 
   // Rapportangaben = the after-arrival fields, edited inline here. Every change is persisted
   // live (see persist) so nothing is lost if the sheet is closed — and every field follows the
@@ -584,11 +593,20 @@ export function ReportPreflight({
   useEffect(() => {
     if (reportMeta.alarmText) return
     let alive = true
-    getIncident(incident.id)
-      .then((full) => { if (alive && full.text) setAlarmFallback(full.text) })
-      .catch(() => {})
+    // without the workspace blob: only `text` is read here (Astra hunt kp-front-6)
+    getIncidentMeta(incident.id)
+      .then((full) => {
+        if (!alive) return
+        lastDispatchText.set(incident.id, full.text ?? '')
+        setAlarmFallback(full.text ?? '')
+        setAlarmLoad('ok')
+      })
+      // ⚠️ A failed read is NOT «Nicht erfasst» (Astra hunt kp-front-6, 12.12.2026): that is the
+      // answer to a read that worked and found no message. The last text read stays shown.
+      .catch(() => { if (alive) setAlarmLoad('failed') })
     return () => { alive = false }
-  }, [incident.id, reportMeta.alarmText])
+  }, [incident.id, reportMeta.alarmText, alarmTry])
+  const retryAlarm = () => { setAlarmLoad('loading'); setAlarmTry((n) => n + 1) }
 
   // Header «Ausgerückt» is DERIVED (first physical departure) once any per-vehicle time
   // exists; the manual field stays authoritative only while there is no vehicle data.
@@ -1548,7 +1566,24 @@ export function ReportPreflight({
                     honest answer and the common one. */}
                 <div>
                   <dt>{P.alarmMessage}</dt>
-                  <dd>{alarm.message || <span className="report-meta-empty">{P.notRecorded}</span>}</dd>
+                  {/* «Nicht erfasst» only after a read that WORKED; nothing while the first read is
+                      out; on a failed one the gap says so and offers the read again. The retry is a
+                      role="button" span like the heading above, for the same two reasons: the
+                      fieldset is disabled on a read-only Rapport, and a click must not reach the
+                      card's Einsatzdaten editor. */}
+                  <dd>{alarm.message || (alarmLoad === 'failed'
+                    ? <>
+                        <span className="report-meta-missing"><Icon id="warn" />{P.alarmNotLoaded}</span>{' '}
+                        <span role="button" tabIndex={0} className="report-meta-retry"
+                          onClick={(e) => { e.stopPropagation(); retryAlarm() }}
+                          onKeyDown={(e) => {
+                            if (e.key !== 'Enter' && e.key !== ' ') return
+                            e.preventDefault()
+                            e.stopPropagation()
+                            retryAlarm()
+                          }}>{P.alarmReload}</span>
+                      </>
+                    : alarmLoad === 'ok' && <span className="report-meta-empty">{P.notRecorded}</span>)}</dd>
                 </div>
                 {alarm.vehicleOrder && (
                   <div><dt>{P.vehicleOrder}</dt><dd>{alarm.vehicleOrder}</dd></div>

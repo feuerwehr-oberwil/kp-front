@@ -8,6 +8,7 @@ import type { IncidentMeta } from '../lib/incidents'
 import { downloadDirectReportPdf, signedPartOf } from '../lib/reportPdfDirect'
 import { sha256Hex, type ReportSignature } from '../lib/reportSignature'
 import { fetchPrintStatus } from '../lib/printRelay'
+import { getIncidentMeta } from '../lib/incidents'
 import type { Person, Trupp } from '../types'
 
 // The «Angaben fehlen noch» ask in front of the Rapport-PDF (14.09.): it used to list the open
@@ -29,7 +30,7 @@ vi.mock('../lib/printRelay', async (orig) => ({
 vi.mock('../lib/incidents', async (orig) => ({
   ...(await orig<typeof import('../lib/incidents')>()),
   verifyChain: vi.fn(async () => ({ intact: true, broken_at_seq: null, count: 0, head: null })),
-  getIncident: vi.fn(async () => ({ text: '' })),
+  getIncidentMeta: vi.fn(async () => ({ text: '' })),
 }))
 vi.mock('../lib/replay', async (orig) => ({
   ...(await orig<typeof import('../lib/replay')>()),
@@ -176,6 +177,59 @@ describe('ReportPreflight · the Einsatzdaten card', () => {
     const valueOf = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling?.firstElementChild
     expect(valueOf(P.ort)).toHaveProperty('className', 'report-meta-missing')
     expect(valueOf(P.alarmMessage)).toHaveProperty('className', 'report-meta-empty')
+  })
+})
+
+// Astra hunt kp-front-6 (12.12.2026): a failed read of the Einsatz's dispatch text used to show
+// «Nicht erfasst» — the honest answer only to a read that worked — and a remount during a short
+// outage lost the message the sheet had already shown.
+describe('ReportPreflight · the Alarmmeldung read', () => {
+  const onEditDispatch = vi.fn()
+  // a read-only sheet (canEdit false: its fieldset is disabled) that may still edit the Einsatzdaten
+  const sheet = (id = 'inc-6') => (
+    <ReportPreflight
+      incident={{ ...incident, id }} reportMeta={{}} events={[]} canEdit={false}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1}
+      onSaveMeta={() => {}} onEditDispatch={onEditDispatch}
+    />
+  )
+  const message = () => screen.getByText(P.alarmMessage, { selector: 'dt' }).nextElementSibling
+  afterEach(() => { vi.mocked(getIncidentMeta).mockReset().mockImplementation(async () => ({ text: '' }) as never) })
+
+  it('says «nicht geladen» on a failed read, and «Erneut laden» fetches it', async () => {
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    render(sheet('inc-6a'))
+    await act(async () => {})
+    expect(message()?.textContent).toContain(P.alarmNotLoaded)
+    expect(message()?.textContent).not.toContain(P.notRecorded)
+    const retry = within(message() as HTMLElement).getByRole('button', { name: P.alarmReload })
+    expect(retry.closest('fieldset')?.disabled).toBe(true) // …and still not a disabled <button>
+    expect(retry.tagName).not.toBe('BUTTON')
+    fireEvent.click(retry)
+    await act(async () => {})
+    expect(message()?.textContent).toBe('Brand Keller')
+    expect(onEditDispatch).not.toHaveBeenCalled() // the retry is not a tap on the card
+  })
+
+  it('says nothing while the first read is out, and «Nicht erfasst» only after a read that worked', async () => {
+    let answer: (v: unknown) => void = () => {}
+    vi.mocked(getIncidentMeta).mockImplementationOnce(() => new Promise((r) => { answer = r }) as never)
+    render(sheet('inc-6c'))
+    await act(async () => {})
+    expect(message()?.textContent).toBe('')
+    await act(async () => { answer({ text: '' }) })
+    expect(message()?.textContent).toBe(P.notRecorded)
+  })
+
+  it('keeps the last message it read when the sheet opens again during an outage', async () => {
+    vi.mocked(getIncidentMeta).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    render(sheet('inc-6b'))
+    await act(async () => {})
+    cleanup()
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503'))
+    render(sheet('inc-6b'))
+    await act(async () => {})
+    expect(message()?.textContent).toBe('Brand Keller')
   })
 })
 
