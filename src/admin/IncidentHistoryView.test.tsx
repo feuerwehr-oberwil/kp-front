@@ -60,6 +60,21 @@ describe('IncidentHistoryView — what a row says', () => {
   })
 })
 
+// Astra hunt kp-front-X5: the KP says «Einsatz 14» – KP Rück's number finds the hand-over
+describe('IncidentHistoryView — the search', () => {
+  it('finds a hand-over by the sender\'s Einsatz number', async () => {
+    listAllIncidents.mockResolvedValue([
+      closed,
+      { ...closed, id: 'inc-2', title: 'BMA Schulhaus', source: 'kp-rueck', source_number: 'E-142' },
+    ])
+    render(<IncidentHistoryView />)
+    await screen.findByText('BMA Schulhaus')
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'e-142' } })
+    expect(screen.getByText('BMA Schulhaus')).toBeTruthy()
+    expect(screen.queryByText(closed.title)).toBeNull()
+  })
+})
+
 // ENT.9 (17.11.2026): a reopen keeps `closed_at`, so «closed» is `is_archived` – a running reopened
 // Einsatz reads «offen» and offers no «Löschen» (the server would answer 409)
 describe('IncidentHistoryView — a reopened Einsatz', () => {
