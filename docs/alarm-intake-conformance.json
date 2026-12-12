@@ -129,7 +129,7 @@
     },
     {
       "name": "hand-over with the upstream alarm's identity",
-      "why": "A hand-over from the other app names the alarm it came from (upstream_source + upstream_id). The receiver answers with the Einsatz that already holds that alarm instead of opening a second one; without such an Einsatz it opens its own. Either way the payload is valid.",
+      "why": "A hand-over from the other app names the alarm it came from (upstream_source + upstream_id). Both apps accept the pair. KP Front answers with the Einsatz that already holds that alarm instead of opening a second one; without such an Einsatz it opens its own. KP Rück accepts the pair and ignores it.",
       "accept": true,
       "payload": { "source": "kp-rueck", "source_id": "7d1f0c9e-0000-4000-8000-000000000142", "title": "Brand Dachstock", "upstream_source": "divera", "upstream_id": "36591264" }
     },
