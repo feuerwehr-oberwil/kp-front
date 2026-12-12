@@ -22,7 +22,7 @@ from sqlalchemy.orm import defer
 
 from .. import alarm_update, audit, incident_archive, live_wait, storage
 from ..alarm_validation import validate_trupp
-from ..alarms import is_demo_deployment
+from ..alarms import find_by_source_ref, is_demo_deployment
 from ..auth.dependencies import (
     CurrentAtemschutzWriter,
     CurrentEditor,
@@ -942,6 +942,26 @@ async def undo_alarm_update(
 # its audit chain, so do not widen this to editors, individual production rows, or a mutable
 # history shortcut. Revisit external deletion evidence/retention policy before offering managed
 # hosting; the current trust boundary is one station operating its own deployment.
+async def _release_attached_alarms(db: AsyncSession, inc: Incident) -> None:
+    """A deleted Übung hands the alarms ATTACHED to it back to the pool (Astra hunt kp-front-3,
+    12.12.2026): a real alarm attached to the drill by mistake reappears as a new alarm instead of
+    staying taken by nothing (the foreign key only goes NULL). An alarm that has its own Einsatz
+    already (opened and then attached by a race, Sol r3 S1) points back to that Einsatz instead –
+    in the pool, its «Öffnen» would hit that Einsatz's source reference. The alarm the drill was
+    opened FROM goes with it – that alarm was the drill."""
+    from ..models import DiveraEmergency
+
+    ref = inc.source_ref or ""
+    own = int(ref) if inc.source == "divera" and ref.isdigit() else inc.divera_id
+    q = select(DiveraEmergency).where(DiveraEmergency.taken_incident_id == inc.id)
+    if own is not None:
+        q = q.where(DiveraEmergency.divera_id != own)
+    for em in (await db.execute(q)).scalars():
+        opened = await find_by_source_ref(db, "divera", str(em.divera_id))
+        em.taken_incident_id = opened.id if opened is not None else None
+        em.is_taken = opened is not None
+
+
 @router.delete("/{incident_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_incident(
     incident_id: uuid.UUID,
@@ -978,7 +998,9 @@ async def delete_incident(
     ⚠️ The deletion is logged at WARNING before it happens, because the audit chain that would
     otherwise record it is one of the things being deleted.
     """
-    inc = await get_incident_or_404(db, incident_id)
+    # locked: an attach landing while this delete runs waits, and then finds no Einsatz – the
+    # release below cannot miss its alarm (Sol r1 S1)
+    inc = await get_incident_or_404(db, incident_id, lock=True)
     if await is_demo_deployment(db):
         raise HTTPException(status_code=403, detail="In der Demo können Einsätze nicht gelöscht werden.")
     # ⚠️ `exercise_since_creation`, not `is_exercise`: the flag is an Einsatzdaten field, so
@@ -1032,5 +1054,8 @@ async def delete_incident(
         storage.delete_after_commit(db, key + ".thumb.jpg")
         # …and a photo's Tafel page rendition (api/media · page_key), by the same reasoning.
         storage.delete_after_commit(db, key + ".page.jpg")
+    # any Übung, the admin's door included (Sol r1 S4): an alarm attached to a drill is not the drill
+    if inc.is_exercise:
+        await _release_attached_alarms(db, inc)
     await db.delete(inc)
     await db.flush()

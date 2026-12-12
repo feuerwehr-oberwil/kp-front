@@ -149,7 +149,7 @@ async def test_attach_announces_which_alarm_now_routes_here(client, db_session, 
     lr = await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
     assert lr.status_code == 200
 
-    r = await client.post(f"/api/divera/pool/{em.divera_id}/attach/{inc.id}")
+    r = await client.post(f"/api/divera/pool/{em.divera_id}/attach/{inc.id}?exercise=true")
     assert r.status_code == 200
     await asyncio.sleep(0)
 
@@ -174,7 +174,7 @@ async def test_a_refused_attach_announces_nothing(client, db_session, editor, ca
     lr = await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
     assert lr.status_code == 200
 
-    r = await client.post(f"/api/divera/pool/{em.divera_id}/attach/{inc.id}")
+    r = await client.post(f"/api/divera/pool/{em.divera_id}/attach/{inc.id}?exercise=true")
     assert r.status_code == 409
     await asyncio.sleep(0)
     assert capture_deliveries == []

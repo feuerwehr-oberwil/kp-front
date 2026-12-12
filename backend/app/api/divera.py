@@ -307,6 +307,7 @@ async def attach(
     divera_id: int,
     incident_id: uuid.UUID,
     user: CurrentEditor,
+    exercise: bool = False,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Attach a pool alarm to an EXISTING incident instead of opening a new one.
@@ -317,15 +318,26 @@ async def attach(
     open). Attach marks the alarm taken against the existing incident, so milestone
     routing (`/api/alarms/milestones`) follows it there via `taken_incident_id`.
     The incident's own title/address/coords are deliberately NOT touched — the
-    alarm's Meldung lands as a Verlauf row instead."""
+    alarm's Meldung lands as a Verlauf row instead.
+
+    ⚠️ Onto an Übung only with `?exercise=true` (Astra hunt kp-front-3, 12.12.2026): the client
+    asked «zur Übung hinzufügen?» and the operator said yes. A real alarm attached to a drill
+    went where the drill went, and an editor may delete a drill (api/incidents · delete_incident,
+    which now hands its attached alarms back to the pool)."""
+    # The Einsatz first, locked: an Übung being deleted meanwhile hands its alarms back to the
+    # pool, and this attach must not land between its release and its delete (Sol r1 S1)
+    inc = await get_incident_or_404(db, incident_id, lock=True)
     em = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id))).scalar_one_or_none()
     if em is None:
         raise HTTPException(status_code=404, detail="Alarm nicht im Pool")
     if em.is_taken:
         raise HTTPException(status_code=409, detail="Alarm bereits übernommen")
-    inc = await get_incident_or_404(db, incident_id)
     if inc.is_archived:
         raise HTTPException(status_code=409, detail="Einsatz ist archiviert")
+    if inc.is_exercise and not exercise:
+        raise HTTPException(
+            status_code=409, detail="Einsatz ist eine Übung – ein echter Alarm braucht einen eigenen Einsatz"
+        )
 
     em.is_taken = True
     em.taken_incident_id = inc.id
