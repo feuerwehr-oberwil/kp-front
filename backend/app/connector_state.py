@@ -18,6 +18,7 @@ is one rule, and a connector that ticks slowly simply passes 0.
 """
 
 import logging
+import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -44,6 +45,19 @@ ROSTER_SNAPSHOT = "roster_snapshot"
 #: the «Braucht Aufmerksamkeit» list (app/attention.py) can name it without a table of its own.
 #: Not in NAMES: the System tab's connector table does not list it.
 CLIENT_ERRORS = "client_errors"
+
+#: Row-name prefix for an Einsatz whose newest Rapport-PDF the Einsatz-Ablage could not keep
+#: (incident_archive · keep_report_safely). The download goes out regardless, so nothing else
+#: would say that the Ablage holds an older Rapport or none (Astra hunt kp-front-14). One row per
+#: Einsatz, ``detail.incident`` its id; a later keep that works deletes it. Not in NAMES.
+REPORT_KEEP_PREFIX = "rapport:"
+
+
+def report_keep_name(incident_id: uuid.UUID) -> str:
+    """This Einsatz's ``report_keep`` row: the prefix plus 24 hex digits, inside the 32-character
+    name column."""
+    return REPORT_KEEP_PREFIX + incident_id.hex[:24]
+
 
 #: Every connector this table knows about, in the order a status surface reads best.
 NAMES = (DIVERA_ALARMS, TRACCAR, DIVERA_PERSONNEL, ROSTER_SNAPSHOT)

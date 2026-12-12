@@ -306,7 +306,7 @@ async def test_a_failed_delivery_is_recorded_and_a_later_success_replaces_it(
     await webhooks._deliver(_TOKEN_URL, {"event": "incident.created"})
     failed = await _last(db_session, _TOKEN_URL)
     assert failed["lastError"] == "HTTP 503" and failed["lastSuccess"] is None
-    assert failed["counts"] == {"event": "incident.created"}
+    assert failed["counts"]["event"] == "incident.created"
 
     status["code"] = 204
     await webhooks._deliver(_TOKEN_URL, {"event": "alarm.attached"})
@@ -314,6 +314,8 @@ async def test_a_failed_delivery_is_recorded_and_a_later_success_replaces_it(
     ok = await _last(db_session, _TOKEN_URL)
     assert ok["lastError"] is None and ok["lastSuccess"] is not None
     assert ok["counts"]["event"] == "alarm.attached"
+    # …but the event it lost stays named (Astra hunt kp-front-17)
+    assert ok["counts"]["missed"] | {"at": None} == {"at": None, "event": "incident.created", "error": "HTTP 503"}
 
 
 async def test_two_receivers_keep_separate_results(patch_httpx_client, monkeypatch, db_session):

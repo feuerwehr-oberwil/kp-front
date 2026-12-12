@@ -25,6 +25,7 @@ import asyncio
 import hashlib
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 from functools import partial
 from urllib.parse import urlsplit
 
@@ -151,7 +152,11 @@ async def _deliver(url: str, payload: dict) -> None:
 
 async def _record(url: str, payload: dict, *, ok: bool, error: str | None) -> None:
     """Store one ended delivery's result for the System card. Never raises: the delivery it
-    reports on is already over, and a status row is worth less than the alarm."""
+    reports on is already over, and a status row is worth less than the alarm.
+
+    The last delivery that gave up stays in ``detail.missed`` (``at``, ``event``, ``error``) when
+    a later one works (Astra hunt kp-front-17): that event never reached the receiver, and
+    «Braucht Aufmerksamkeit» (app/attention.py · MISSED_WINDOW) keeps saying so for a day."""
     try:
         name = receiver_state_name(url)
         async with (
@@ -160,7 +165,13 @@ async def _record(url: str, payload: dict, *, ok: bool, error: str | None) -> No
             asyncio.timeout(RECORD_DEADLINE_S),
             _record_locks.setdefault(name, asyncio.Lock()),
         ):
-            await connector_state.record(db, name, ok=ok, error=error, detail={"event": payload.get("event")})
+            event = payload.get("event")
+            if ok:
+                missed = ((await connector_state.states(db, (name,)))[name]["counts"] or {}).get("missed")
+            else:
+                missed = {"at": datetime.now(UTC).isoformat(), "event": event, "error": error}
+            detail = {"event": event} | ({"missed": missed} if missed else {})
+            await connector_state.record(db, name, ok=ok, error=error, detail=detail)
             await db.commit()
     except Exception:  # noqa: BLE001 — reporting must never become a failure of its own
         logger.warning("Could not record the webhook result for %s", receiver_host(url))
