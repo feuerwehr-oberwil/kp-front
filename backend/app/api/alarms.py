@@ -155,7 +155,16 @@ async def _note_handover(db: AsyncSession, incident_id: uuid.UUID, payload: Alar
 
     name = _SENDER_NAMES.get(payload.source, payload.source)
     text = f"Von {name} übergeben" + (f" (Einsatz {payload.number})" if payload.number else "")
-    parts = (payload.source, payload.source_id or "", payload.upstream_source or "", payload.upstream_id or "")
+    # the sender's own identity; without one the upstream alarm's, a Divera id in its number form
+    # («036591264» is 36591264, Sol r3 S3)
+    up_id = payload.upstream_id or ""
+    if payload.upstream_source == "divera" and up_id.isascii() and up_id.isdigit():
+        up_id = str(int(up_id))
+    parts = (
+        (payload.source, payload.source_id)
+        if payload.source_id
+        else (payload.source, "", payload.upstream_source or "", up_id)
+    )
     # length-prefixed, like lock_alarm_identity: ("ab", "c") and ("a", "bc") stay apart
     key = "".join(f"{len(p)}:{p}" for p in parts)
     row_id = "syshandover" + hashlib.sha256(key.encode()).hexdigest()[:24]
