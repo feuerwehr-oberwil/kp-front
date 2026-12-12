@@ -206,9 +206,12 @@ export default function CaptureApp() {
     }))
   }
 
+  /** the list on screen was read while the tab was visible – only such a list may auto-open */
+  const listReadVisible = useRef(false)
   const load = useCallback(async () => {
     if (!token) { setError(appConfig.copy.capture.invalid); return }
     try {
+      const visible = !document.hidden
       const [list, people, parts] = await Promise.all([
         captureApi.incidents(token), captureApi.roster(token), captureApi.config(token),
       ])
@@ -216,6 +219,7 @@ export default function CaptureApp() {
       // Material, Partner, rank order) and the Rapport-PDF read these parts off the config, and
       // this page has no session — `/api/config` gave it the branding only.
       applyCaptureConfig(parts)
+      listReadVisible.current = visible
       setIncidents(list)
       setRoster(people)
       setError(null)
@@ -232,7 +236,13 @@ export default function CaptureApp() {
   // while one is opening – the form's target never changes by itself. A failed read keeps the
   // list it has (useResumingPoll).
   const picking = !!token && !incident && !opening && incidents !== null && !error
-  const refreshList = useCallback(async () => { if (token) setIncidents(await captureApi.incidents(token)) }, [token])
+  const refreshList = useCallback(async () => {
+    if (!token) return
+    const visible = !document.hidden
+    const list = await captureApi.incidents(token)
+    listReadVisible.current = visible
+    setIncidents(list)
+  }, [token])
   useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
 
   // clock-skew watch: any /api/capture/* response may carry X-Server-Time — a device clock
@@ -266,11 +276,11 @@ export default function CaptureApp() {
   // the overwhelmingly common case is "we just came back from THE incident" — skip the
   // picker screen entirely (one less decision); Zurück still reaches the list. The list
   // may carry stale unreported backlog rows, so the pick is autoOpenTarget's: the single
-  // running Einsatz, else the single fresh one. Never from a hidden tab (Sol r2 S1): a list read
-  // in the background could pick an Übung a real Einsatz joins before the crew looks; the read
-  // on return (useResumingPoll) re-runs this with the list as it is then.
+  // running Einsatz, else the single fresh one. Never from a hidden tab, nor from a list read
+  // while it was hidden (Sol r2 S1, r3 S1): such a read could pick an Übung a real Einsatz joins
+  // before the crew looks. A read started after the return re-runs this with the list as it is.
   useEffect(() => {
-    if (autoOpened.current || incident || !incidents || document.hidden) return
+    if (autoOpened.current || incident || !incidents || document.hidden || !listReadVisible.current) return
     const target = autoOpenTarget(incidents, Date.now())
     if (target) void openIncident(target)
   }, [incidents, incident, openIncident])
