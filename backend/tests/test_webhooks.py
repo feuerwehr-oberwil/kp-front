@@ -107,10 +107,12 @@ async def test_manual_create_schedules_webhooks(client, db_session, editor, monk
     await _set_webhooks(db_session, ["https://hook.example.org/b"])
     lr = await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
     assert lr.status_code == 200
-    r = await client.post("/api/incidents", json={"title": "Übung"})
+    r = await client.post("/api/incidents", json={"title": "Übung", "is_exercise": True})
     assert r.status_code == 201
     await asyncio.sleep(0)
     assert [u for u, _ in capture_deliveries] == ["https://hook.example.org/b"]
+    # …and the receiver can tell the drill apart (a slip printer must not print it)
+    assert capture_deliveries[0][1]["incident"]["is_exercise"] is True
 
 
 async def test_no_webhooks_configured_is_a_noop(client, db_session, editor, capture_deliveries):
