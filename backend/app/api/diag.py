@@ -34,15 +34,20 @@ becomes a source of errors is worse than no sink.
 """
 
 import logging
+import time
+from contextlib import suppress
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import connector_state
 from ..auth.capture_limiter import CaptureLimiter
 from ..auth.client_ip import client_ip
 from ..auth.dependencies import CurrentUser
 from ..config import settings
+from ..database import get_db
 from ..diagnostic_urls import redact_url_credentials
 from ..telemetry import recent, scrub
 
@@ -58,6 +63,9 @@ router = APIRouter(prefix="/diag", tags=["diag"])
 CLIENT_ERROR_BURST = 60
 CLIENT_ERROR_PER_MINUTE = 20
 client_error_limiter = CaptureLimiter(lambda: (float(CLIENT_ERROR_BURST), CLIENT_ERROR_PER_MINUTE / 60.0))
+#: The attention list's client-error row is written at most this often, whoever reports.
+CLIENT_ERROR_ROW_SECONDS = 60
+_client_error_row_at = float("-inf")
 
 # One log RECORD per report, on ONE line: Railway (like most log shippers) splits on newlines,
 # and on 23.09. the stack and the component stack of every report landed as separate,
@@ -188,6 +196,7 @@ def _log_line(payload: ClientError, ua: str) -> str:
 async def report_client_error(
     payload: ClientError,
     request: Request,
+    db: AsyncSession = Depends(get_db),
 ) -> None:
     """Log a client-reported error at WARNING (visible without DEBUG). Never raises a 500.
 
@@ -226,6 +235,25 @@ async def report_client_error(
     # The local buffer: what an operator's diagnostics export attaches to a mail. It never
     # leaves this machine on its own. See telemetry/recent.py.
     recent.record(error=error, release=payload.build or settings.version, device=scrub.device_class(ua))
+
+    # …and the last one where the admin sees it without an export: the «Braucht Aufmerksamkeit»
+    # card (app/attention.py, hunt 11.12.2026). The sanitised first line, at most one write per
+    # CLIENT_ERROR_ROW_SECONDS for ALL callers – the endpoint takes no login, so the gate is set
+    # before the first await and does not read the message. A status row that cannot be written
+    # never fails the report.
+    global _client_error_row_at
+    now = time.monotonic()
+    if now - _client_error_row_at < CLIENT_ERROR_ROW_SECONDS:
+        return
+    _client_error_row_at = now
+    first_line = (str(error.get("message") or "").splitlines() or [str(error["kind"])])[0][:200]
+    try:
+        await connector_state.record(db, connector_state.CLIENT_ERRORS, ok=False, error=first_line)
+        await db.commit()
+    except Exception:
+        with suppress(Exception):
+            await db.rollback()
+        logger.warning("client error not recorded for the attention list", exc_info=True)
 
 
 @router.get("/export")
