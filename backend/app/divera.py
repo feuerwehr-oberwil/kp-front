@@ -84,6 +84,19 @@ def category_label(category: str) -> str:
     return CATEGORY_LABELS.get(category) or CATEGORY_LABELS[SHIPPED.fallback_category]
 
 
+def own_category_label(supplied: str | None) -> str | None:
+    """A sender's Einsatzart in this app's spelling (Astra hunt kp-front-X4, 12.12.2026): KP Rück's
+    «BMA / Unechte Alarme», or the shared key `bma_unechte_alarme`, is our «BMA / unechte Alarme»,
+    so «Alle Einsätze» files both under one Einsatzart. Anything unknown is kept as sent."""
+    if not supplied:
+        return supplied
+    key = supplied.strip().casefold()
+    for k, label in CATEGORY_LABELS.items():
+        if key in (k, label.casefold()):
+            return label
+    return supplied
+
+
 # How long the resolved vocabulary is reused before the config row is read again. Same TTL,
 # same reasoning as the geocoder bias (geocode._resolve_bias): an admin edit takes effect
 # within a minute without a restart, and an alarm storm doesn't re-query per alarm.

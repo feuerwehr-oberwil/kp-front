@@ -173,6 +173,7 @@ async def create_incident_from_alarm(
     type_: str | None = None,
     priority: str | None = None,
     source_ref: str | None = None,
+    source_number: str | None = None,
     divera_id: int | None = None,
     started_at: datetime | None = None,
     started_at_source: str = "alarm",
@@ -186,7 +187,7 @@ async def create_incident_from_alarm(
     the server default — the insert time — and the provenance stays NULL to say so, because
     the alternative is publishing «when the webhook arrived» as an alarm time.
     """
-    from .divera import active_vocabulary, detect_type, infer_priority  # lazy — avoids an import cycle
+    from .divera import active_vocabulary, detect_type, infer_priority, own_category_label  # lazy — import cycle
 
     title = title or "(ohne Titel)"
     # The deployment's own alarm words if it set any, else the shipped default. Resolved once
@@ -208,8 +209,9 @@ async def create_incident_from_alarm(
         divera_id=divera_id if source == "divera" else None,
         source=source,
         source_ref=source_ref,
+        source_number=source_number,
         title=title,
-        type=type_ or detect_type(title, vocab=vocab),
+        type=own_category_label(type_) or detect_type(title, vocab=vocab),
         priority=priority or infer_priority(title, text, vocab=vocab),
         text=text,
         address=address,

@@ -18,7 +18,7 @@
 //   ./api/reference     — reference datasets + per-station reference-layer config
 
 export {
-  listIncidents, cacheIncidentList, readCachedIncidentList, listIncidentsResilient, listIncidentsShared,
+  listAllIncidents, cacheIncidentList, readCachedIncidentList, listIncidentsResilient, listIncidentsShared,
   getIncident, getIncidentMeta, createIncident, patchIncident, reactivateIncident,
   deleteIncident, getJournalRows, acceptAlarmUpdate, dismissAlarmUpdate, showAlarmUpdate, undoAlarmUpdate,
 } from './api/incidents'

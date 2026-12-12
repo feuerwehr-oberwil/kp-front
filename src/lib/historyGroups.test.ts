@@ -16,6 +16,10 @@ describe('filterIncidents', () => {
     expect(filterIncidents(items, '')).toHaveLength(3)
     expect(filterIncidents(items, '   ')).toHaveLength(3)
   })
+  it('finds a hand-over by the sender\'s Einsatz number (Astra hunt kp-front-X5)', () => {
+    const handed = { ...inc({ title: 'Wasser im Keller', address: null }), source_number: 'Einsatz 14' }
+    expect(filterIncidents([...items, handed], 'Einsatz 14')).toEqual([handed])
+  })
   it('matches the title case-insensitively', () => {
     expect(filterIncidents(items, 'chemie')).toEqual([items[0]])
   })
@@ -122,6 +126,12 @@ describe('applyHistoryFilter', () => {
   })
   it('lists each Einsatzart once, sorted, without the empty ones', () => {
     expect(historyTypes([...items, row('x', { type: null })])).toEqual(['Brand', 'Technische Hilfe'])
+  })
+  // Astra hunt kp-front-X4: a KP Rück hand-over spells the BMA category with a capital U
+  it('one Einsatzart however it is spelled: one chip in the station spelling, both rows', () => {
+    const bma = [row('ours', { type: 'BMA / unechte Alarme' }), row('rueck', { type: 'BMA / Unechte Alarme' })]
+    expect(historyTypes(bma, ['Brandbekämpfung', 'BMA / unechte Alarme'])).toEqual(['BMA / unechte Alarme'])
+    expect(applyHistoryFilter(bma, { ...NO_HISTORY_FILTER, type: 'BMA / unechte Alarme' }).map((i) => i.id)).toEqual(['ours', 'rueck'])
   })
 })
 

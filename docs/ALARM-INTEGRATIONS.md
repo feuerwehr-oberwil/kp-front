@@ -99,7 +99,7 @@ payloads have drifted. If you are writing one sender for both, stay inside the p
 | `text`, `address` | ✅ | KP Rück caps them at 5000 / 500 characters; KP Front caps `address` at 255 – keep it ≤255 |
 | `lat` + `lng` | ✅ | WGS84, both or neither |
 | `type`, `priority`, `started_at` | KP Front only | Ignored by KP Rück |
-| `number` | KP Rück only | Ignored by KP Front |
+| `number` | ✅ | KP Front keeps it for search («Alle Einsätze»); never an identity |
 
 Avoid the union of both reserved `source` slugs: `divera`, `feld`, `intake`, `manual`,
 `migrated`, `operator`, `training` – the seven in

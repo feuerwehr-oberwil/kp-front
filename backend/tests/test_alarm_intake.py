@@ -119,9 +119,19 @@ async def test_intake_accepts_kp_ruecks_payload(client, alarm_secret, db_session
 
     incidents = (await db_session.execute(select(Incident))).scalars().all()
     assert len(incidents) == 1
-    # `number` has no field on an Einsatz here — accepted for payload compatibility and
-    # ignored, deliberately, rather than rejected.
-    assert incidents[0].source_ref is None
+    # `number` is the sender's Einsatz number: kept for search (Astra hunt kp-front-X5), never
+    # an identity
+    assert (incidents[0].source_ref, incidents[0].source_number) == (None, "E-501")
+
+
+async def test_intake_files_a_known_einsatzart_in_our_spelling(client, alarm_secret, db_session):
+    """Astra hunt kp-front-X4: KP Rück spells «BMA / Unechte Alarme»; «Alle Einsätze» split the two
+    spellings into two Einsatzarten. A known one is stored as ours, an unknown one as sent."""
+    for i, sent in enumerate(("BMA / Unechte Alarme", "bma_unechte_alarme", "Sturmschaden")):
+        payload = {"source": "kp-rueck", "source_id": f"card-{i}", "title": "Alarm", "type": sent}
+        assert (await client.post("/api/alarms?secret=alarm-secret-123", json=payload)).status_code == 201
+    stored = (await db_session.execute(select(Incident.type).order_by(Incident.source_ref))).scalars().all()
+    assert stored == ["BMA / unechte Alarme", "BMA / unechte Alarme", "Sturmschaden"]
 
 
 async def test_intake_without_source_id_cannot_dedupe_and_says_so_by_creating_two(client, alarm_secret, db_session):

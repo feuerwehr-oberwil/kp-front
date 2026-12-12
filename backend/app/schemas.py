@@ -298,6 +298,8 @@ class IncidentMeta(BaseModel):
     status: str
     source: str
     source_ref: str | None = None
+    #: the sender's Einsatz number (models · Incident.source_number)
+    source_number: str | None = None
     auto_opened: bool = False
     started_at: datetime
     closed_at: datetime | None = None
@@ -789,9 +791,8 @@ class AlarmIn(BaseModel):
     type: str | None = None
     priority: Literal["HIGH", "LOW"] | None = None
     started_at: datetime | None = None
-    # Accepted so one payload validates against both apps. KP Rück shows this in its alarm
-    # pool ("E-123"); an Einsatz here has no such field, so it is ACCEPTED AND IGNORED rather
-    # than rejected. Said out loud because a silently dropped field is worse than a 422.
+    # The sender's Einsatz number as people say it ("E-123", KP Rück's card number). Stored as
+    # `Incident.source_number` for search (Astra hunt kp-front-X5, 12.12.2026); never an identity.
     number: str | None = Field(default=None, max_length=50)
 
     @field_validator("title", "text", "address", "source_id", "number", mode="before")
