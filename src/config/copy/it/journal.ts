@@ -179,6 +179,7 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     tafelConflict: 'Lavagna «{page}» · {where}: modificato su due dispositivi contemporaneamente – vale «{kept}» (più recente), «{lost}» sovrascritto. Controlla.',
     tafelRemovedKept: 'Lavagna «{page}»: rimossa su un dispositivo, poi ancora compilata su un altro – la pagina resta. Controlla.',
     tafelRemovedLost: 'Lavagna «{page}» rimossa – compilata prima su un altro dispositivo: {cells}. Controlla.',
+    objectConflict: 'Mappa «{name}»: modificata su due dispositivi contemporaneamente – vale la versione trasmessa per ultima. Controlla.',
     attendanceConflictOther: 'voci divergenti unite',
     attendanceConflictResolved: 'Divergenza {name} verificata – {taken}, {by}',
     attendanceConflictByUnknown: 'senza nome',

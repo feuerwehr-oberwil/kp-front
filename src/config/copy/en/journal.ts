@@ -144,6 +144,7 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     tafelConflict: 'Board «{page}» · {where}: changed on two devices at once – «{kept}» stands (later), «{lost}» overwritten. Please review.',
     tafelRemovedKept: 'Board «{page}»: removed on one device, written on afterwards on another – the page stays. Please review.',
     tafelRemovedLost: 'Board «{page}» removed – written on before that on another device: {cells}. Please review.',
+    objectConflict: 'Map «{name}»: changed on two devices at once – the later transmitted version stands. Please review.',
     arrowTitle: 'Insert arrow – who to whom',
     arrowBackTitle: 'Insert arrow – who from whom',
     dueSetTitle: 'Reminds at {t}',
