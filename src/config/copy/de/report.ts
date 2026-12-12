@@ -210,6 +210,9 @@ export const reportCopy = {
     alarmMessage: 'Alarmmeldung',
     alarmierung: 'Zeit Alarmierung',
     notRecorded: 'Nicht erfasst',
+    /** the Einsatz's dispatch text could not be read (offline, a server error) – not «Nicht erfasst» */
+    alarmNotLoaded: 'Alarmmeldung nicht geladen',
+    alarmReload: 'Erneut laden',
     summaryLabel: 'Kurzbericht',
     summaryPlaceholder: 'Was ist passiert / was wurde angetroffen?',
     einsatzleiterLabel: 'Einsatzleiter',

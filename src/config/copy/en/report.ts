@@ -177,6 +177,8 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     alarmMessage: 'Alarm message',
     alarmierung: 'Alarm time',
     notRecorded: 'Not recorded',
+    alarmNotLoaded: 'Alarm message not loaded',
+    alarmReload: 'Reload',
     summaryLabel: 'Summary',
     summaryPlaceholder: 'What happened / what was found?',
     einsatzleiterLabel: 'Incident commander',
