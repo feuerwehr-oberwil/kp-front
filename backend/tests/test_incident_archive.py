@@ -651,21 +651,50 @@ async def test_a_lost_rapport_upload_never_hands_its_name_to_a_newer_rapport(
 
 
 # Astra hunt kp-front-14: a corrected Rapport that failed to save left the old one filed, silently
-async def test_a_rapport_the_ablage_could_not_keep_still_downloads_and_is_listed(
+async def test_a_rapport_the_ablage_could_not_keep_is_listed_until_a_later_keep_works(
     client, editor, drive, db_session, monkeypatch
 ):
     from app import attention
 
+    async def listed() -> list[tuple[str, int, str | None]]:
+        db_session.expire_all()
+        return [(i.area, i.count, i.error) for i in await attention.attention_items(db_session, connectors=[])]
+
     inc = await _incident(client, editor)
+    await _report(client, inc)  # the first Rapport is kept
+    put = storage_mod.aput_bytes
 
     async def full_disk(key, data):
         raise OSError("No space left on device")
 
     monkeypatch.setattr(storage_mod, "aput_bytes", full_disk)
-    await _report(client, inc)  # the download still answers 200
+    await _report(client, inc, summary="Ölspur gebunden, Strasse gereinigt.")  # the download still answers 200
+    assert await listed() == [("report_keep", 1, "Ölspur Hauptstrasse 4: OSError")]
+    monkeypatch.setattr(storage_mod, "aput_bytes", put)
+    await _report(client, inc, summary="Ölspur gebunden, Strasse gereinigt.")  # kept this time
+    assert await listed() == []
+
+
+# Sol r1 S2 on kp-front-14: a keep that failed after writing the new PDF deleted the older one at
+# commit, while the rolled-back row still pointed at it
+async def test_a_keep_that_fails_after_the_write_leaves_the_older_pdf_in_place(
+    client, editor, drive, db_session, monkeypatch
+):
+    inc = await _incident(client, editor)
+    await _report(client, inc)
+    await _close(client, inc)
     db_session.expire_all()
-    items = await attention.attention_items(db_session, connectors=[])
-    assert [(i.area, i.error) for i in items] == [("report_keep", "Ölspur Hauptstrasse 4: OSError")]
+    kept = await db_session.get(IncidentArchiveReport, uuid.UUID(inc))
+    old_key = kept.storage_key
+
+    async def enqueue_fails(*args, **kwargs):
+        raise RuntimeError("enqueue")
+
+    monkeypatch.setattr(archive, "enqueue", enqueue_fails)
+    await _report(client, inc, summary="Ölspur gebunden, Strasse gereinigt.")
+    db_session.expire_all()
+    assert (await db_session.get(IncidentArchiveReport, uuid.UUID(inc))).storage_key == old_key
+    assert await storage_mod.aget_bytes(old_key)
 
 
 # hunt 24.11.2026, records-rapport F1: v2 filed after the lost try was forgotten, so the third

@@ -137,11 +137,20 @@ async def test_a_webhook_that_works_again_still_names_the_event_it_lost_for_a_da
 
 
 # Astra hunt kp-front-14: a Rapport the Ablage could not keep was a log line only
-async def test_a_rapport_the_ablage_could_not_keep_is_listed_for_a_day(db_session):
-    await connector_state.record(db_session, connector_state.REPORT_KEEP, ok=False, error="Brand: OSError")
+async def test_each_einsatz_whose_rapport_the_ablage_could_not_keep_is_counted(db_session):
+    old, new = (NOW - timedelta(days=3)).isoformat(), (NOW - timedelta(hours=1)).isoformat()
+    misses = {"a": {"at": old, "error": "Brand: OSError"}, "b": {"at": new, "error": "Ölspur: OSError"}}
+    await connector_state.record(
+        db_session, connector_state.REPORT_KEEP, ok=False, error="Ölspur: OSError", detail={"missed": misses}
+    )
     await db_session.commit()
     [item] = await attention.attention_items(db_session, connectors=[])
-    assert (item.area, item.error) == ("report_keep", "Brand: OSError")
+    assert (item.area, item.count, item.since, item.error) == (
+        "report_keep",
+        2,
+        NOW - timedelta(days=3),
+        "Ölspur: OSError",
+    )
     assert attention.heartbeat_items([item]) == [item]
 
 

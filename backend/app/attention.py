@@ -16,9 +16,10 @@ Each source is one query on state the app already keeps:
   ``pending`` and untouched for ``ARCHIVE_STUCK_AFTER`` (no credentials: the worker claims
   nothing). Only for an Einsatz that still owes its filing – reopened or made an Übung, it
   owes nothing (incident_archive · is_filed).
-* **Rapport nicht übernommen** – the last Rapport-PDF the Ablage could not keep
-  (``connector_state.REPORT_KEEP``), for ``MISSED_WINDOW``. The download went out, so nothing
-  else says the Ablage still holds the older Rapport (Astra hunt kp-front-14).
+* **Rapport nicht gespeichert** – each Einsatz whose newest Rapport-PDF the Ablage could not keep
+  (``connector_state.REPORT_KEEP`` · ``detail.missed``), until a later keep of that Einsatz works.
+  The download went out, so nothing else says the Ablage holds an older Rapport or none (Astra
+  hunt kp-front-14).
 * **Drucken** – print jobs ``failed`` in the last ``PRINT_WINDOW``.
 * **Verbindungen** – a configured connector or webhook receiver whose last attempt failed and that
   has not worked for ``CONNECTOR_GRACE`` (the same rows the System tab's table shows). The print
@@ -55,8 +56,7 @@ ARCHIVE_STUCK_AFTER = timedelta(hours=6)
 #: A failing connector that worked less than this long ago is a blip, not yet a person's job.
 CONNECTOR_GRACE = timedelta(minutes=30)
 PRINT_WINDOW = timedelta(hours=24)
-#: How long a miss that later work does not repair stays on the list: a Rapport the Ablage did not
-#: keep, a webhook event that never arrived.
+#: How long a webhook event that never arrived stays on the list: later deliveries do not repair it.
 MISSED_WINDOW = timedelta(hours=24)
 CLIENT_ERRORS_WINDOW = timedelta(hours=24)
 
@@ -65,10 +65,11 @@ Area = Literal["archive", "report_keep", "print", "connector", "webhook_missed",
 
 @dataclass(frozen=True)
 class Item:
-    """One row of the list. `since`: the oldest affected Einsatz (archive), the miss (report_keep,
-    webhook_missed), the first failed job (print), the last success (connector – null if it never
-    worked), the last report (client errors). `connector` is the `/api/system` connector id;
-    `detail` a webhook's host, or an unreadable webhook address's 1-based position."""
+    """One row of the list. `since`: the oldest affected Einsatz (archive), the oldest miss
+    (report_keep), the miss (webhook_missed), the first failed job (print), the last success
+    (connector – null if it never worked), the last report (client errors). `connector` is the
+    `/api/system` connector id; `detail` a webhook's host, or an unreadable webhook address's
+    1-based position."""
 
     area: Area
     count: int
@@ -92,7 +93,7 @@ class Item:
         No error text: it can carry Einsatz or personnel data (module docstring)."""
         what = {
             "archive": f"Einsatz-Ablage: {self.count} Einsatz/Einsätze nicht abgelegt",
-            "report_keep": "Einsatz-Ablage: ein Rapport nicht übernommen",
+            "report_keep": f"Einsatz-Ablage: neuster Rapport von {self.count} Einsatz/Einsätzen nicht gespeichert",
             "print": f"Drucken: {self.count} Auftrag/Aufträge fehlgeschlagen",
             "connector": f"Verbindung {self.connector}{f' ({self.detail})' if self.detail else ''}: fehlgeschlagen",
             "webhook_missed": f"Webhook {self.detail}: eine Meldung nicht zugestellt",
@@ -135,9 +136,9 @@ async def attention_items(db: AsyncSession, *, connectors: list[dict] | None = N
         items.append(Item("archive", count, oldest, error))
 
     kept = (await connector_state.states(db, (connector_state.REPORT_KEEP,)))[connector_state.REPORT_KEEP]
-    missed_at = _parsed(kept["lastAttempt"])
-    if kept["lastError"] and missed_at is not None and now - missed_at < MISSED_WINDOW:
-        items.append(Item("report_keep", 1, missed_at, kept["lastError"]))
+    if misses := list(((kept["counts"] or {}).get("missed") or {}).values()):
+        oldest = min(_parsed(m["at"]) or now for m in misses)
+        items.append(Item("report_keep", len(misses), oldest, kept["lastError"]))
 
     job = PrintJob
     failed = and_(job.status == "failed", job.finished_at >= now - PRINT_WINDOW)
@@ -153,7 +154,7 @@ async def attention_items(db: AsyncSession, *, connectors: list[dict] | None = N
     for row in connectors:
         missed = (row.get("counts") or {}).get("missed") if row["id"] == "outbound_webhook" else None
         missed_at = _parsed(missed["at"]) if missed else None
-        if row["state"] == "online" and missed_at is not None and now - missed_at < MISSED_WINDOW:
+        if missed and row["state"] == "online" and missed_at is not None and now - missed_at < MISSED_WINDOW:
             items.append(Item("webhook_missed", 1, missed_at, missed.get("error"), row["id"], row["detail"]))
             continue
         if not row["configured"] or row["state"] != "offline" or row["id"] == "print_relay":

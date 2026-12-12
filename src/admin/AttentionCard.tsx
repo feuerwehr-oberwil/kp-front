@@ -29,7 +29,7 @@ function rowText(item: AttentionItem): string {
     case 'archive':
       return fillTemplate(item.count === 1 ? C.attentionArchiveOne : C.attentionArchiveMany, { count: item.count, since })
     case 'report_keep':
-      return fillTemplate(C.attentionReportKeep, { since })
+      return fillTemplate(item.count === 1 ? C.attentionReportKeepOne : C.attentionReportKeepMany, { count: item.count, since })
     case 'print':
       return fillTemplate(item.count === 1 ? C.attentionPrintOne : C.attentionPrintMany, { count: item.count })
     case 'connector':
