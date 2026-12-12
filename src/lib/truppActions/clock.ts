@@ -14,7 +14,7 @@ import { noteOwnContact, recentOwnContact } from '../contactEcho'
 import { onAtemschutzLink } from '../linkMode'
 import { refuse } from '../meldungenRefusal'
 import { auftragText, withDetails, type TruppActionCore, type TruppActionDeps } from './core'
-import { alarmRowId } from '../atemschutzAlarmRows'
+import { alarmEndReport, alarmRowId } from '../atemschutzAlarmRows'
 
 // The Trupp CLOCK family — the safety-critical rules: Funkkontakt, Druckmeldung, the lifecycle
 // transitions that start, reset or stop the contact clock (setTruppStatus), the Notfall, and the
@@ -481,7 +481,7 @@ export function truppClockActions(deps: ClockDeps) {
    *  Notfall writes `exit` and then `notfallEnde`, and the end is the Austritt.
    *  `end: 'setting'`: no report ended it — a setting moved the deadline past the clock (the engine
    *  knows that, useAtemschutzAlarm · endedBySetting), and the row says so instead of naming a reading.
-   *  `end: 'late'`: the first report after the turnus was made BEFORE the alarm was raised and
+   *  `end: 'late'`: the report that ended the line was made BEFORE the alarm was raised and
    *  reached the device only after it (useAtemschutzAlarm · deliveredLate) — the row names that
    *  report with its own time (hunt 11.12.2026, kp-front-2). */
   const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp, notfall = false, end?: 'setting' | 'late') => {
@@ -501,9 +501,12 @@ export function truppClockActions(deps: ClockDeps) {
     // Funkkontakt and a Druckmeldung synced in together, the Funkkontakt ended it
     // (a legacy empty contact stamp: the clock counts from the entry)
     const from = Date.parse(turnus || tr?.entryTime || '')
-    const firstReading = tr?.readings?.find((r) => (r.kind in az.alarmClearedBy || r.kind === 'alarm') && Date.parse(r.t) > from)
-    // …and a late end is credited to that same first report: the one the alarm's device was missing
-    const first = notfall || end === 'late' ? firstReading?.kind : undefined
+    const first = notfall
+      ? tr?.readings?.find((r) => (r.kind in az.alarmClearedBy || r.kind === 'alarm') && Date.parse(r.t) > from)?.kind
+      : undefined
+    // …and a late end names the report that ended the line with its own time — the same one
+    // `first ?? last` credits (atemschutzAlarmRows · alarmEndReport)
+    const late = end === 'late' && tr ? alarmEndReport(tr, turnus, notfall) : undefined
     // ⚠️ …unless the clock was RESTARTED by «Wieder öffnen» (D5, 25.09.2026): then nobody reached
     // the crew, and the last reading's «Funkkontakt» would put a radio call on paper that never
     // happened. The restart says what it was.
@@ -521,7 +524,7 @@ export function truppClockActions(deps: ClockDeps) {
     const named = (by && az.alarmClearedBy[by]) || az.alarmClearedOther
     const reason = restarted ? az.alarmClearedByReopen
       : end === 'setting' ? az.alarmClearedBySetting
-      : end === 'late' && firstReading ? fillTemplate(az.alarmClearedLate, { reason: named, time: formatTime(new Date(firstReading.t)) })
+      : late ? fillTemplate(az.alarmClearedLate, { reason: named, time: formatTime(new Date(late.t)) })
       : named
     const rowId = alarmRowId('end', id, turnus, notfall)
     log('radio', fillTemplate(notfall ? az.notfall.logAlarmCleared : az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',

@@ -1120,13 +1120,12 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
   })
 
   // hunt 11.12.2026, kp-front-2: a report made before the alarm and delivered after it ended the
-  // alarm (useAtemschutzAlarm · deliveredLate) — the row names THAT report, the first after the turnus, at its own time
+  // alarm (useAtemschutzAlarm · deliveredLate) — the row names THAT report at its own time
   it('names the report on time and its time when it reached the device late', () => {
     const rows: { text: string; id?: string }[] = []
     const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [
       { t: '2026-07-06T10:00:00Z', bar: 300, kind: 'entry' },
       { t: '2026-07-06T10:04:00Z', bar: 280, kind: 'contact' },
-      { t: '2026-07-06T10:06:00Z', bar: 260, kind: 'pressure' },
     ] }), rows)
     actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, 'late')
     expect(rows.map((r) => r.text)).toEqual([

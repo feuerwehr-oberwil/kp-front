@@ -590,8 +590,9 @@ and its clock still runs from the alarm's own contact – is named as such, «Ei
 (`useAtemschutzAlarm · endedBySetting`), never as a Funkkontakt nobody made.
 
 A device on a STALE copy (it, or the Überwacher's tablet, was offline) still rings at the deadline
-– that fails safe and stays. But when the report that ends the line was made before the line's
-opening row, the alarm's device was missing it: the end row names that report at its own time,
+– that fails safe and stays. But when the report that ends the line (`atemschutzAlarmRows ·
+alarmEndReport`; on a plain line the latest one, as a Druckmeldung at the Alarmdruck keeps it open)
+was made before the line's opening row, the alarm's device was missing it: the end row names that report at its own time,
 «… beendet: Trupp … – Funkkontakt um 13:37 Uhr, verspätet übermittelt»
 (`useAtemschutzAlarm · deliveredLate`, hunt 11.12.2026). The pair then reads as a connection
 artefact, not as a crew out of contact until the reconnect. No deadline is weighed: both halves of

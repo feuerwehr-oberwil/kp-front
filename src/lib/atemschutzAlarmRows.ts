@@ -1,4 +1,5 @@
-import type { TimelineEvent } from '../types'
+import { appConfig } from '../config/appConfig'
+import type { TimelineEvent, Trupp, TruppReading } from '../types'
 
 // The Atemschutz-Alarm rows of the Verlauf, by id: the ONE grammar the writer mints
 // (truppActions/clock · logTruppAlarm) and the readers parse — the engine's recovery after a
@@ -62,4 +63,17 @@ export function alarmTwinRows(rows: readonly TimelineEvent[]): Set<string> {
     if (ids.has(plainEnd) && ids.has(`azcl-${nf.id.slice('azal-'.length)}`)) hide.add(plainEnd)
   }
   return hide
+}
+
+/** The report a line's end row credits (truppActions/clock · logTruppAlarmCleared). A Notfall
+ *  line: the first report after its turnus – a Funkkontakt and a Druckmeldung synced in together,
+ *  the Funkkontakt ended it. A plain line: the latest measured or lifecycle row – it ends when the
+ *  tier leaves 2, and a Druckmeldung at the Alarmdruck keeps it there, so an Austritt after it is
+ *  what ended the line (Sol r3 S2). A legacy `''` turnus counts from the entry. */
+export function alarmEndReport(t: Trupp, turnus: string, notfall: boolean): TruppReading | undefined {
+  const readings = t.readings ?? []
+  if (!notfall) return readings.filter((r) => r.kind !== 'crew').slice(-1)[0]
+  const from = Date.parse(turnus || t.entryTime || '')
+  const by = appConfig.copy.atemschutz.alarmClearedBy
+  return readings.find((r) => (r.kind in by || r.kind === 'alarm') && Date.parse(r.t) > from)
 }
