@@ -13,6 +13,7 @@ nobody ever touched.
 """
 
 import asyncio
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -848,3 +849,278 @@ async def test_an_alarm_update_row_is_no_touch_but_an_atemschutz_link_write_is(d
     await db_session.refresh(quiet)
     await db_session.refresh(worked)
     assert quiet.is_archived is True and worked.is_archived is False
+
+
+# --- an address corrected in KP Rück after the hand-over (Astra hunt kp-front-X6) --------------
+
+
+async def test_a_corrected_handover_address_is_offered_never_applied(client, alarm_secret, db_session):
+    """The second operator fixed the entrance and sent again: the Einsatz keeps its address, and
+    the crew gets «Alarm aktualisiert» to take it or keep its own. A retry of the same correction
+    writes nothing more."""
+    first = {**HANDOVER, "address": "Hauptstrasse 4, 4104 Oberwil", "lat": 47.51, "lng": 7.55}
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=first)
+    assert r.status_code == 201, r.text
+    incident_id = r.json()["incident_id"]
+    fixed = {**first, "address": "Hauptstrasse 6, 4104 Oberwil", "lat": 47.512}
+    for _ in range(2):
+        r = await client.post("/api/alarms?secret=alarm-secret-123", json=fixed)
+        assert r.json() == {"incident_id": incident_id, "created": False}
+    db_session.expire_all()
+    inc = (await db_session.execute(select(Incident).where(Incident.address.is_not(None)))).scalar_one()
+    assert str(inc.id) == incident_id
+    assert inc.address == "Hauptstrasse 4, 4104 Oberwil"
+    update = inc.alarm_update
+    assert update["state"] == "pending" and update["lat"] == 47.512
+    assert [(f["field"], f["current"], f["alarm"]) for f in update["fields"]] == [
+        ("address", "Hauptstrasse 4, 4104 Oberwil", "Hauptstrasse 6, 4104 Oberwil")
+    ]
+    rows = (await db_session.execute(select(JournalEntry).where(JournalEntry.incident_id == inc.id))).scalars()
+    assert [r.row_json["text"] for r in rows if "aktualisiert" in r.row_json["text"]] == [
+        "Von KP Rück aktualisiert: Adresse Hauptstrasse 4, 4104 Oberwil → Hauptstrasse 6, 4104 Oberwil"
+    ]
+
+
+async def test_a_handover_onto_the_divera_einsatz_offers_only_another_address(client, alarm_secret, db_session):
+    """Title and text are KP Rück's own wording; a hand-over without an address says nothing."""
+    held = Incident(
+        title="BMA Schulhaus",
+        text="Divera-Text",
+        address="Schulweg 1",
+        source="divera",
+        source_ref="36591264",
+        status="offen",
+    )
+    db_session.add(held)
+    await db_session.commit()
+    held_id = held.id
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "text": "eigener Text"})
+    assert r.json() == {"incident_id": str(held_id), "created": False}
+    db_session.expire_all()
+    assert (await db_session.get(Incident, held_id)).alarm_update is None
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Schulweg 3"})
+    db_session.expire_all()
+    update = (await db_session.get(Incident, held_id)).alarm_update
+    assert [f["field"] for f in update["fields"]] == ["address"]
+
+
+async def test_a_corrected_address_of_a_card_entered_by_hand_is_offered(client, alarm_secret, db_session):
+    """Sol r1 S1: a KP Rück card with no Divera alarm behind it is found by its own id."""
+    card = {"source": "kp-rueck", "source_id": "card-77", "title": "Wasser im Keller", "address": "Bahnhofstrasse 1"}
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=card)
+    incident_id = r.json()["incident_id"]
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={**card, "address": "Bahnhofstrasse 11"})
+    assert r.json() == {"incident_id": incident_id, "created": False}
+    db_session.expire_all()
+    update = (await db_session.get(Incident, uuid.UUID(incident_id))).alarm_update
+    assert [(f["field"], f["alarm"]) for f in update["fields"]] == [("address", "Bahnhofstrasse 11")]
+
+
+async def test_a_late_retry_does_not_take_back_a_newer_offer(client, alarm_secret, db_session):
+    """Sol r1 S2: the correction was offered, a Divera update took the banner since; the
+    correction's retry (its answer was lost) leaves that update alone."""
+    first = {**HANDOVER, "address": "Hauptstrasse 4"}
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=first)
+    incident_id = uuid.UUID(r.json()["incident_id"])
+    fixed = {**first, "address": "Hauptstrasse 6"}
+    await client.post("/api/alarms?secret=alarm-secret-123", json=fixed)
+    inc = await db_session.get(Incident, incident_id)
+    newer = {"state": "pending", "ts_update": 1_700_000_600, "alarm": {"text": "Leitstelle"}, "fields": []}
+    inc.alarm_update_json = newer
+    await db_session.commit()
+    await client.post("/api/alarms?secret=alarm-secret-123", json=fixed)
+    db_session.expire_all()
+    assert (await db_session.get(Incident, incident_id)).alarm_update_json == newer
+
+
+async def test_divera_first_delivery_keeps_a_pending_handover_correction(client, alarm_secret, db_session, monkeypatch):
+    """Sol r1 S3: KP Rück handed over and corrected the address before this app saw the Divera
+    alarm. Divera's first delivery is the alarm itself, its stamp the pool row's baseline; the
+    correction stays, and Divera's next update is offered."""
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Dorfstrasse 3"})
+    incident_id = uuid.UUID(r.json()["incident_id"])
+    await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Dorfstrasse 7"})
+    r = await client.post("/api/divera/webhook?secret=hook-secret-123", json=DIVERA_LATER)
+    assert r.status_code == 200, r.text
+    db_session.expire_all()
+    update = (await db_session.get(Incident, incident_id)).alarm_update_json
+    assert update["state"] == "pending" and update["alarm"]["address"] == "Dorfstrasse 7"
+    later = {**DIVERA_LATER, "ts_update": 1_700_000_600, "address": "Dorfstrasse 9"}
+    await client.post("/api/divera/webhook?secret=hook-secret-123", json=later)
+    db_session.expire_all()
+    update = (await db_session.get(Incident, incident_id)).alarm_update_json
+    assert update["state"] == "pending" and update["alarm"]["address"] == "Dorfstrasse 9"
+
+
+async def test_a_correction_taken_back_withdraws_its_offer(client, alarm_secret, db_session):
+    """Sol r2 S1: A, then B, then A again before the crew decided – nothing is left to take, and
+    B offered once more comes back."""
+    first = {**HANDOVER, "address": "Hauptstrasse 4"}
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=first)
+    incident_id = uuid.UUID(r.json()["incident_id"])
+    for address in ("Hauptstrasse 6", "Hauptstrasse 4"):
+        await client.post("/api/alarms?secret=alarm-secret-123", json={**first, "address": address})
+    db_session.expire_all()
+    inc = await db_session.get(Incident, incident_id)
+    assert inc.alarm_update is None and inc.alarm_update_json["state"] == "same"
+    rows = (await db_session.execute(select(JournalEntry).where(JournalEntry.incident_id == incident_id))).scalars()
+    assert "Von KP Rück zurückgenommen: Adresse Hauptstrasse 6" in [r.row_json["text"] for r in rows]
+    await client.post("/api/alarms?secret=alarm-secret-123", json={**first, "address": "Hauptstrasse 6"})
+    db_session.expire_all()
+    update = (await db_session.get(Incident, incident_id)).alarm_update
+    assert [(f["field"], f["alarm"]) for f in update["fields"]] == [("address", "Hauptstrasse 6")]
+
+
+async def test_another_senders_repeat_offers_nothing(client, alarm_secret, db_session):
+    """Sol r2 S2: only a hand-over corrects an address; a generic sender's repeat stays idempotent."""
+    alarm = {"source": "leitstelle", "source_id": "L-9", "title": "Ölspur", "address": "Ringstrasse 2"}
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=alarm)
+    incident_id = uuid.UUID(r.json()["incident_id"])
+    await client.post("/api/alarms?secret=alarm-secret-123", json={**alarm, "address": "Ringstrasse 20"})
+    db_session.expire_all()
+    assert (await db_session.get(Incident, incident_id)).alarm_update_json is None
+
+
+async def test_a_correction_joins_a_pending_divera_update(client, alarm_secret, db_session):
+    """Sol r2 S3: the Leitstelle's new text waits for the crew; KP Rück's address joins it."""
+    held = _divera_einsatz_with_pending_text()
+    db_session.add(held)
+    await db_session.commit()
+    held_id = held.id
+    await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Schulweg 3"})
+    db_session.expire_all()
+    rec = (await db_session.get(Incident, held_id)).alarm_update_json
+    assert rec["ts_update"] == 1_700_000_600
+    assert sorted(f["field"] for f in rec["fields"]) == ["address", "text"]
+
+
+async def test_a_retry_after_the_crews_own_edit_offers_nothing(client, alarm_secret, db_session):
+    """Sol r3 S1: the crew corrected the address itself; the hand-over's unchanged retry (its
+    answer was lost) does not offer the card's old address back."""
+    first = {**HANDOVER, "address": "Hauptstrasse 4"}
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=first)
+    incident_id = uuid.UUID(r.json()["incident_id"])
+    inc = await db_session.get(Incident, incident_id)
+    inc.address = "Hauptstrasse 4a"
+    await db_session.commit()
+    await client.post("/api/alarms?secret=alarm-secret-123", json=first)
+    db_session.expire_all()
+    assert (await db_session.get(Incident, incident_id)).alarm_update_json is None
+
+
+def _divera_einsatz_with_pending_text() -> Incident:
+    return Incident(
+        title="BMA Schulhaus",
+        address="Schulweg 1",
+        source="divera",
+        source_ref="36591264",
+        status="offen",
+        alarm_update_json={
+            "state": "pending",
+            "at": "2026-12-12T10:00:00+00:00",
+            "ts_update": 1_700_000_600,
+            "alarm": {"title": "BMA Schulhaus", "text": "Rauch im Keller", "address": "Schulweg 1"},
+            "fields": [],
+        },
+    )
+
+
+async def test_only_the_card_that_offered_an_address_takes_it_back(client, alarm_secret, db_session):
+    """Sol r3 S2: two cards on one Einsatz – the second one's own address withdraws nothing."""
+    held = Incident(title="BMA Schulhaus", address="Schulweg 1", source="divera", source_ref="36591264", status="offen")
+    db_session.add(held)
+    await db_session.commit()
+    held_id = held.id
+    await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Schulweg 3"})
+    other = {**HANDOVER, "source_id": "7d1f0c9e-0000-4000-8000-000000000143", "address": "Schulweg 1"}
+    await client.post("/api/alarms?secret=alarm-secret-123", json=other)
+    db_session.expire_all()
+    update = (await db_session.get(Incident, held_id)).alarm_update
+    assert [(f["field"], f["alarm"]) for f in update["fields"]] == [("address", "Schulweg 3")]
+
+
+async def test_a_hidden_correction_taken_back_leaves_the_rest_hidden(client, alarm_secret, db_session):
+    """Sol r3 S3: the crew folded the banner; the card takes its address back – the Leitstelle's
+    text stays folded, and the address is no longer on offer."""
+    held = _divera_einsatz_with_pending_text()
+    db_session.add(held)
+    await db_session.commit()
+    held_id = held.id
+    await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Schulweg 3"})
+    inc = await db_session.get(Incident, held_id)
+    await db_session.refresh(inc)
+    inc.alarm_update_json = {**inc.alarm_update_json, "state": "hidden"}
+    await db_session.commit()
+    await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Schulweg 1"})
+    db_session.expire_all()
+    rec = (await db_session.get(Incident, held_id)).alarm_update_json
+    assert rec["state"] == "hidden" and [f["field"] for f in rec["fields"]] == ["text"]
+
+
+async def test_a_withdrawn_correction_gives_back_the_divera_address_it_covered(client, alarm_secret, db_session):
+    """Sol r4 S2: the Leitstelle offered Schulweg 5, KP Rück offered Schulweg 3 over it and took
+    that back – Schulweg 5 is on offer again."""
+    held = _divera_einsatz_with_pending_text()
+    held.alarm_update_json = {
+        **held.alarm_update_json,
+        "alarm": {**held.alarm_update_json["alarm"], "address": "Schulweg 5"},
+    }
+    db_session.add(held)
+    await db_session.commit()
+    held_id = held.id
+    for address in ("Schulweg 3", "Schulweg 1"):
+        await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": address})
+    db_session.expire_all()
+    update = (await db_session.get(Incident, held_id)).alarm_update
+    assert sorted((f["field"], f["alarm"]) for f in update["fields"]) == [
+        ("address", "Schulweg 5"),
+        ("text", "Rauch im Keller"),
+    ]
+
+
+async def test_divera_first_delivery_offers_the_address_a_handover_lacked(
+    client, alarm_secret, db_session, monkeypatch
+):
+    """Sol r4 S3: KP Rück handed over without an address; Divera's alarm brings one."""
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    incident_id = uuid.UUID(r.json()["incident_id"])
+    r = await client.post("/api/divera/webhook?secret=hook-secret-123", json=DIVERA_LATER)
+    assert r.status_code == 200, r.text
+    db_session.expire_all()
+    update = (await db_session.get(Incident, incident_id)).alarm_update
+    assert [(f["field"], f["alarm"]) for f in update["fields"]] == [("address", "Dorfstrasse 3")]
+
+
+async def test_a_divera_text_update_keeps_the_waiting_correction(client, alarm_secret, db_session, monkeypatch):
+    """Sol r5 S1: the Leitstelle adds a line; KP Rück's address stays on offer beside it."""
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Dorfstrasse 3"})
+    incident_id = uuid.UUID(r.json()["incident_id"])
+    await client.post("/api/divera/webhook?secret=hook-secret-123", json=DIVERA_LATER)
+    await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Dorfstrasse 7"})
+    later = {**DIVERA_LATER, "ts_update": 1_700_000_600, "text": "Rauch aus dem Dach"}
+    await client.post("/api/divera/webhook?secret=hook-secret-123", json=later)
+    db_session.expire_all()
+    update = (await db_session.get(Incident, incident_id)).alarm_update
+    assert sorted((f["field"], f["alarm"]) for f in update["fields"]) == [
+        ("address", "Dorfstrasse 7"),
+        ("text", "Rauch aus dem Dach"),
+    ]
+
+
+async def test_divera_first_delivery_leaves_a_taken_correction_alone(client, alarm_secret, db_session, monkeypatch):
+    """Sol r5 S3: the crew took KP Rück's corrected address before Divera's alarm came in."""
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Dorfstrasse 3"})
+    incident_id = uuid.UUID(r.json()["incident_id"])
+    await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Dorfstrasse 7"})
+    inc = await db_session.get(Incident, incident_id)
+    await db_session.refresh(inc)
+    inc.address = "Dorfstrasse 7"
+    inc.alarm_update_json = {**inc.alarm_update_json, "state": "taken", "fields": []}
+    await db_session.commit()
+    await client.post("/api/divera/webhook?secret=hook-secret-123", json=DIVERA_LATER)
+    db_session.expire_all()
+    assert (await db_session.get(Incident, incident_id)).alarm_update is None
