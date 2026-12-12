@@ -449,6 +449,18 @@ describe('mergeWorkspace — a map object both devices changed merges body by bo
     expect(reported).toEqual([])
   })
 
+  // CodeRabbit on #984: a field the Plan does not carry is no clear made by the drag
+  it('a Fläche dragged onto a Plan here and its Abschnitt-Leiter changed there: no clash, the new Leiter stands', () => {
+    const pts = [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]]
+    const area = (abschnittLeiter: string) =>
+      ({ id: 'a1', kind: 'polygon', coords: [[7, 47], [7.1, 47], [7.1, 47.1]], label: 'Abschnitt Nord', abschnittLeiter })
+    const { out, reported } = run({ objects: [{ id: 'a1', drawing: area('Anna') }] },
+      { objects: [{ id: 'a1', drawing: area('Bea') }] },
+      { objects: [{ id: 'a1', sheet: { planId: 'p1', anno: { id: 'a1', kind: 'area', pts, label: 'Abschnitt Nord' } }, drawing: area('Anna') }] })
+    expect(reported).toEqual([])
+    expect(out.objects).toEqual([{ id: 'a1', sheet: { planId: 'p1', anno: { id: 'a1', kind: 'area', pts, label: 'Abschnitt Nord' } }, drawing: area('Bea') }])
+  })
+
   it('a drag that flips the anchor keeps its shape whole, and a label written meanwhile', () => {
     const sheet = { planId: 'p1', anno: { id: 'e1', kind: 'symbol', x: 0.5, y: 0.5 } }
     const { out, reported } = run({ objects: [{ id: 'e1', sheet, entity: ent() }] },

@@ -368,7 +368,7 @@ New connectors are welcome contributions – the alarm seam is the model to copy
 - Offline persistence requires IndexedDB; restricted browser modes may fall back to less durable
   storage.
 - Two devices that change the same fact of one map object (its position, its label) at once: the
-  later save wins, and the Verlauf names the object. A removal on one device beats an edit on the
+  change transmitted later wins, and the Verlauf names the object. A removal on one device beats an edit on the
   other.
 - Central sign-in is Microsoft Entra ID only, and only on top of the PIN: the optional «Mit
   Microsoft anmelden» signs listed members into their existing named accounts, never creates a

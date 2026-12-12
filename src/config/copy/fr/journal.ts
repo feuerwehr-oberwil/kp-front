@@ -179,7 +179,7 @@ export const journalCopy: Localizable<Pick<Copy, 'journal' | 'tafelPendenzen' | 
     tafelConflict: 'Tableau «{page}» · {where} : modifié sur deux appareils en même temps – «{kept}» est retenu (plus récent), «{lost}» écrasé. Merci de vérifier.',
     tafelRemovedKept: 'Tableau «{page}» : retiré sur un appareil, puis encore rempli sur un autre – la page reste. Merci de vérifier.',
     tafelRemovedLost: 'Tableau «{page}» retiré – rempli auparavant sur un autre appareil : {cells}. Merci de vérifier.',
-    objectConflict: 'Carte «{name}» : modifiée sur deux appareils en même temps – la version transmise en dernier est retenue. Merci de vérifier.',
+    objectConflict: 'Carte «{name}» : modifiée sur deux appareils en même temps – la modification transmise en dernier est retenue. Merci de vérifier.',
     attendanceConflictOther: 'saisies divergentes fusionnées',
     attendanceConflictResolved: 'Divergence {name} vérifiée – {taken}, {by}',
     attendanceConflictByUnknown: 'sans nom',

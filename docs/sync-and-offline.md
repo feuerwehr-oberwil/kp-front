@@ -178,7 +178,8 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   order). A map or Plan object both sides changed merges body by body and field by field
   (`mergeWorkspace · mergeTacticalBodies`, hunt 11.12.2026): its shape (bodies, plan, position,
   path) is one fact, each written field (label, notes, …) another, and a label a drag copies into
-  a new body is no edit; a fact both changed keeps the later save and writes one Verlauf row «Karte
+  a new body is no edit; a fact both changed keeps the change transmitted later (the device that
+  merges keeps its own) and writes one Verlauf row «Karte
   «…»: auf zwei Geräten gleichzeitig geändert», like a Trupp or a Tafel cell. A delete still beats
   an edit, silently. To add a synced field: add it to
   `Saved` and give it a row in `MERGE_POLICY` (`mergeWorkspace.ts`) – the map is checked against

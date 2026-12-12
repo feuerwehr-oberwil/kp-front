@@ -222,7 +222,7 @@ export const journalCopy = {
     tafelRemovedKept: 'Tafel «{page}»: auf einem Gerät entfernt, auf einem anderen danach noch beschrieben – die Seite bleibt. Bitte prüfen.',
     tafelRemovedLost: 'Tafel «{page}» entfernt – auf einem anderen Gerät vorher noch geschrieben: {cells}. Bitte prüfen.',
     // a map object both devices changed in the same fact (lib/mergeWorkspace · mergeTacticalBodies)
-    objectConflict: 'Karte «{name}»: auf zwei Geräten gleichzeitig geändert – der später übermittelte Stand gilt. Bitte prüfen.',
+    objectConflict: 'Karte «{name}»: auf zwei Geräten gleichzeitig geändert – die später übermittelte Änderung gilt. Bitte prüfen.',
     quickPhrasesAria: 'Textbausteine',
     typeLabel: 'Art',
     // «Info» is the normal case and prints NO badge — a badge on every row is wallpaper. The

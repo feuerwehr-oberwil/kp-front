@@ -40,20 +40,28 @@ function endedAfter(t: Trupp, turnus: string): Trupp {
 /** The report that ended the line of `turnus` (Sol r4 S1). A Notfall line: the first report after
  *  its turnus – it ends on any report, a Druckmeldung at the Alarmdruck included. A plain line:
  *  the first report after which its tier leaves 2 – an Austritt, or a report while no Alarmdruck
- *  stands (a Druckmeldung at or under the line keeps tier 2, truppAlarm). A Funkkontakt and a
+ *  stands (a Druckmeldung at or under the line keeps tier 2, truppAlarm) and no Notfall is held
+ *  (none ends it under one: undefined, and nothing is claimed late). A Funkkontakt and a
  *  Druckmeldung synced in together: the Funkkontakt ended it. A legacy `''` turnus counts from the
  *  entry. */
 function endReport(t: Trupp, turnus: string, notfall: boolean): TruppReading | undefined {
   const from = Date.parse(turnus || t.entryTime || '')
   const by = appConfig.copy.atemschutz.alarmClearedBy
   const doctrine = atemschutzDoctrine()
-  // the bar and the line AT each report: a Rückzug lowers the line from its own report on (Sol r5)
+  // the bar and the line AT each report: a Rückzug lowers the line from its own report on (Sol r5),
+  // and a re-entry starts a new run with the active line; the cylinder read at a PA upgrade is
+  // the bar from there on; a Notfall holds a plain line at tier 2 until it ends – no report under
+  // it ended that line (CodeRabbit on #984)
   let bar = t.entryPressureBar
   let rueckzug = false
+  let inNotfall = false
   for (const r of t.readings ?? []) {
-    if (r.kind === 'entry' || r.kind === 'pressure' || r.kind === 'alarm') bar = r.bar
+    if (r.kind === 'entry' || r.kind === 'paOn' || r.kind === 'pressure' || r.kind === 'alarm') bar = r.bar
+    if (r.kind === 'entry') rueckzug = false
     if (r.kind === 'rueckzug' || r.kind === 'resume') rueckzug = r.kind === 'rueckzug'
+    if (r.kind === 'notfall' || r.kind === 'notfallEnde') inNotfall = r.kind === 'notfall'
     if (!(r.kind in by || r.kind === 'alarm') || Date.parse(r.t) <= from) continue
+    if (!notfall && inNotfall) continue
     const line = alarmBarFor({ status: rueckzug ? 'rueckzug' : 'aktiv' }, doctrine)
     if (notfall || r.kind === 'exit' || !pressureAlarm(bar, line)) return r
   }

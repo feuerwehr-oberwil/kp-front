@@ -707,12 +707,19 @@ const bodyFields = (o: TacticalObject, b: (typeof BODIES)[number]): Record<strin
  *  across is no edit, and a rename made meanwhile on the other device lands on it. A note's or a
  *  Trupp chip's anno writes its label as `text` (tacticalObjects · bakeGeoBody). */
 const TEXT_ANNOS = new Set(['text', 'resource'])
+/** The own fields a drag onto a Plan carries into the sheet body (planProjection · projectObject):
+ *  all of a symbol's; a note's or Trupp chip's label (as `text`); a Leitung's or Fläche's label and
+ *  person. A field that does not cross – a Fläche's Abschnitt-Leiter – is no clear on the sheet
+ *  (CodeRabbit on #984). */
+const crossesToSheet = (o: TacticalObject, k: string) =>
+  o.entity ? o.entity.kind === 'symbol' || k === 'label' : k === 'label' || k === 'person'
 function ownView(o: TacticalObject, b: (typeof BODIES)[number], sheetKind: unknown): Record<string, unknown> {
   const f = bodyFields(o, b)
   if (f) return f
   const anno = isObj(o.sheet?.anno) ? o.sheet.anno : undefined
   const from = b === 'sheet' ? (o.entity ?? o.drawing) : anno
-  const own: Record<string, unknown> = Object.fromEntries(Object.entries(from ?? {}).filter(([k]) => OWN_FIELDS.has(k)))
+  const own: Record<string, unknown> = Object.fromEntries(Object.entries(from ?? {})
+    .filter(([k]) => OWN_FIELDS.has(k) && (b !== 'sheet' || crossesToSheet(o, k))))
   // the anno's kind: the merged sheet body's when that body is the one missing here
   if (!TEXT_ANNOS.has(String(b === 'sheet' ? sheetKind : anno?.kind))) return own
   const { label, text, ...rest } = own

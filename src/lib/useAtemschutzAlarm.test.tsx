@@ -378,6 +378,31 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
       expect(run([opened], t).mock.calls).toEqual([['t1', new Date(T0).toISOString(), t, false, rz]])
     })
 
+    // CodeRabbit on #984: the cylinder read at the PA upgrade is the bar the later reports stand on
+    it('a Trupp upgraded to Atemschutz before its contact: the contact at minute 4 ends it, late', () => {
+      const at = (min: number) => new Date(T0 + min * 60_000).toISOString()
+      const t = trupp({ lastContactTime: at(4), readings: [{ t: at(0), bar: 0, kind: 'entry' }, { t: at(1), bar: 300, kind: 'paOn' }, contact(T0 + 4 * 60_000)] })
+      expect(run([opened], t).mock.calls).toEqual([['t1', new Date(T0).toISOString(), t, false, contact(T0 + 4 * 60_000)]])
+    })
+
+    // CodeRabbit on #984: a Rückzug of the LAST deployment does not lower this one's line
+    it('a Rückzug before a re-entry: an 80-bar Druck in this run still stands at the Alarmdruck', () => {
+      const at = (min: number) => new Date(T0 + min * 60_000).toISOString()
+      const low = trupp({ lastContactTime: at(4), lastPressureTime: at(4), lastPressureBar: 80,
+        readings: [{ t: at(-20), bar: 300, kind: 'entry' }, { t: at(-12), bar: 120, kind: 'rueckzug' }, { t: at(-10), bar: 110, kind: 'exit' },
+          { t: at(0), bar: 300, kind: 'entry' }, { t: at(4), bar: 80, kind: 'pressure' }] })
+      const out = { ...low, status: 'raus' as const, exitTime: at(7), readings: [...low.readings ?? [], { t: at(7), bar: 70, kind: 'exit' as const }] }
+      expect(run([opened], low, out).mock.calls).toEqual([['t1', new Date(T0).toISOString(), out]])
+    })
+
+    // CodeRabbit on #984: a Notfall holds the plain line at tier 2 – no report under it ended it
+    it('a contact made under a Notfall does not end the plain line as late', () => {
+      const at = (min: number) => new Date(T0 + min * 60_000).toISOString()
+      const t = trupp({ status: 'raus', exitTime: at(7), lastContactTime: at(4),
+        readings: [{ t: at(3), bar: 200, kind: 'notfall' }, contact(T0 + 4 * 60_000), { t: at(7), bar: 180, kind: 'exit' }, { t: at(8), bar: 180, kind: 'notfallEnde' }] })
+      expect(run([opened], t).mock.calls).toEqual([['t1', new Date(T0).toISOString(), t]])
+    })
+
     it('…and the same when the line is recovered from the record after a reload', () => {
       vi.setSystemTime(T0 + 8 * 60_000)
       const logAlarmCleared = vi.fn()
