@@ -312,7 +312,42 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
     expect(logAlarm).toHaveBeenCalledTimes(1)
     rerender(el(10))
     act(() => { vi.advanceTimersByTime(1000) })
-    expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), trupp(), false, true]])
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), trupp(), false, 'setting']])
+  })
+
+  // hunt 11.12.2026, kp-front-2: this device crossed the deadline on a STALE copy — the Funkkontakt
+  // was made in time on another device and reaches this one only now. The end row says so.
+  it('⚠️ ends an alarm as LATE when the report that ends it was made before the deadline', () => {
+    const logAlarm = vi.fn()
+    const logAlarmCleared = vi.fn()
+    const el = (t: Trupp) => (
+      <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={logAlarm} logAlarmCleared={logAlarmCleared}
+        intervalMin={5} graceSec={60} onState={() => {}} />
+    )
+    const { rerender } = render(el(trupp()))
+    act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
+    expect(logAlarm).toHaveBeenCalledTimes(1)
+    const contact = (ms: number) => ({ t: new Date(ms).toISOString(), bar: 280, kind: 'contact' as const })
+    // a contact at minute 4 – inside the 5 min + 60 s deadline – and a later one, delivered together
+    const late = trupp({ lastContactTime: new Date(T0 + 5 * 60_000).toISOString(), readings: [contact(T0 + 4 * 60_000), contact(T0 + 5 * 60_000)] })
+    rerender(el(late))
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), late, false, 'late']])
+  })
+
+  it('a report made after the deadline ends the alarm as before, not as late', () => {
+    const logAlarmCleared = vi.fn()
+    const el = (t: Trupp) => (
+      <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={() => {}} logAlarmCleared={logAlarmCleared}
+        intervalMin={5} graceSec={60} onState={() => {}} />
+    )
+    const { rerender } = render(el(trupp()))
+    act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
+    const at = new Date(T0 + 6 * 60_000 + 1000).toISOString()
+    rerender(el(trupp({ lastContactTime: at, readings: [{ t: at, bar: 280, kind: 'contact' }] })))
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(logAlarmCleared).toHaveBeenCalledTimes(1)
+    expect(logAlarmCleared.mock.calls[0][4]).toBeUndefined()
   })
 
   it('closes nothing it never opened — a Trupp that simply comes out writes no alarm row', () => {
@@ -519,7 +554,7 @@ describe('AtemschutzAlarmHost · the contact deadline under a Notfall writes its
     wait(PAST)
     expect(logAlarm).toHaveBeenCalledTimes(1)
     show(trupp({ notfallAt }), { intervalMin: 10 })
-    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), trupp({ notfallAt }), true, true]])
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), trupp({ notfallAt }), true, 'setting']])
   })
 
   it('an Alarmdruck still hides «Überfällig» (owner, 05.12.2026)', () => {
@@ -783,7 +818,7 @@ it('an alarm a setting ended during a replay keeps that cause until its end is w
   const reached = trupp({ lastContactTime: new Date(Date.now()).toISOString() })
   rerender(el(reached, 10, true))
   act(() => { vi.advanceTimersByTime(1000) })
-  expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), reached, false, true]])
+  expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), reached, false, 'setting']])
 })
 
 // Sol r2 S6: a Notfall raised during the replay lifts the tier, not the contact deadline
@@ -803,5 +838,5 @@ it('a setting end held by a replay survives a Notfall raised meanwhile', () => {
   const reached = trupp({ lastContactTime: new Date(Date.now()).toISOString() })
   rerender(el(reached, 10, true))
   act(() => { vi.advanceTimersByTime(1000) })
-  expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), reached, false, true]])
+  expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), reached, false, 'setting']])
 })
