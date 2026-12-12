@@ -85,6 +85,24 @@ export function OfflineReadiness({
   // «bereit» is exactly the stale reassurance this sheet exists to remove — so outside the
   // installed app it says what is missing and how to fix it, and nothing else.
   const browserOnly = !isStandalone()
+  // A finished «Alles laden» used to just vanish: the bar hit 100 % and the button was back, with
+  // nothing saying it worked. For a moment the bar's place speaks the sync-glyph vocabulary
+  // instead — closed ring, tick, «bereit» — before the button returns. The rows above stay the
+  // authority on WHAT is ready (a partial download also toasts its own warning); this only closes
+  // the gesture, and only while the rows say everything is there (Sol r1 S1 on kp-front-9: a PDF
+  // that answered 404 flashed «bereit»). Not persisted: reopening the sheet later shows the rows.
+  // …and only after THIS sheet's «Alles laden» came back whole – not a cancel, not «Teilweise
+  // geladen» over a tile the rows do not probe, not a later self-warm (Sol r2 S2, r3 S1 on
+  // kp-front-9). Holds the time of that load; 0 = no tick.
+  const [loadedAt, setLoadedAt] = useState(0)
+  const justLoaded = loadedAt > 0
+  const loadAll = () => { setLoadedAt(0); void onLoadAll().then((whole) => { if (whole) setLoadedAt(Date.now()) }, () => {}) }
+  useEffect(() => {
+    if (!loadedAt) return
+    const t = setTimeout(() => setLoadedAt(0), 2500)
+    return () => clearTimeout(t)
+  }, [loadedAt])
+
   // Probe the Cache Storage for the runtime-cached resources (tiles/plans/geojson). undefined
   // while probing → 'unknown'; re-run after a load via the nonce so the rows update live.
   const [probe, setProbe] = useState<{ tile?: boolean; plan?: Coverage; geo?: Coverage }>({})
@@ -120,7 +138,9 @@ export function OfflineReadiness({
       if (alive) setProbe({ tile, plan, geo })
     })()
     return () => { alive = false }
-  }, [probeUrls.tiles.join(','), planKey, referenceKey, loading, progress?.done])
+    // …and again when «Alles laden» resolves and when its tick ends: the worker writes a PDF to
+    // Cache Storage after the fetch answered, so the probe at the end of the bar can miss the last one
+  }, [probeUrls.tiles.join(','), planKey, referenceKey, loading, progress?.done, loadedAt])
 
   // Free space is itself a readiness fact, and the one nothing used to report: a full device
   // caches NOTHING for offline no matter how green every other row is. Re-probed after a load so
@@ -137,24 +157,6 @@ export function OfflineReadiness({
   // storage gave out would be the very kind of stale reassurance this whole change removes.
   const [degraded, setDegraded] = useState(isStorageDegraded)
   useEffect(() => onStorageDegraded(setDegraded), [])
-
-  // A finished «Alles laden» used to just vanish: the bar hit 100 % and the button was back, with
-  // nothing saying it worked. For a moment the bar's place speaks the sync-glyph vocabulary
-  // instead — closed ring, tick, «bereit» — before the button returns. The rows above stay the
-  // authority on WHAT is ready (a partial download also toasts its own warning); this only closes
-  // the gesture, and only while the rows say everything is there (Sol r1 S1 on kp-front-9: a PDF
-  // that answered 404 flashed «bereit»). Not persisted: reopening the sheet later shows the rows.
-  // …and only after THIS sheet's «Alles laden» came back whole – not a cancel, not «Teilweise
-  // geladen» over a tile the rows do not probe, not a later self-warm (Sol r2 S2, r3 S1 on
-  // kp-front-9). Holds the time of that load; 0 = no tick.
-  const [loadedAt, setLoadedAt] = useState(0)
-  const justLoaded = loadedAt > 0
-  const loadAll = () => { setLoadedAt(0); void onLoadAll().then((whole) => { if (whole) setLoadedAt(Date.now()) }, () => {}) }
-  useEffect(() => {
-    if (!loadedAt) return
-    const t = setTimeout(() => setLoadedAt(0), 2500)
-    return () => clearTimeout(t)
-  }, [loadedAt])
 
   const o = appConfig.copy.offline
   const probed = (v: boolean | undefined, readyNote: string): { s: ReadyState; n: string } =>

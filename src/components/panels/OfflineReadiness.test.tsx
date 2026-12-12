@@ -88,6 +88,22 @@ describe('OfflineReadiness · after «Alles laden»', () => {
     await screen.findByText(fillTemplate(appConfig.copy.offline.geoAllReady, { n: 2 }))
     expect(screen.queryByRole('status')).toBeNull()
   })
+  it('probes again when the load resolves: the worker caches the last PDF after its fetch (CodeRabbit on #999)', async () => {
+    hasTile.mockImplementation(async (u: string) => u.startsWith('/tile/'))
+    const cached = ['/modul1.pdf']
+    vi.stubGlobal('caches', { match: async (u: string) => (cached.includes(u) ? new Response('') : undefined) })
+    let finish = () => {}
+    const onLoadAll = () => new Promise<boolean>((done) => { finish = () => { cached.push('/modul2.pdf'); done(true) } })
+    const props = { ...base, objectLabel: 'Schloss', progress: null, onLoadAll,
+      probeUrls: { tiles: ['/tile/14/1/1'], plans: ['/modul1.pdf', '/modul2.pdf'], references: [] } }
+    const view = render(<OfflineReadiness {...props} loading={false} />)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(appConfig.copy.offline.loadAll) }))
+    view.rerender(<OfflineReadiness {...props} loading />)
+    view.rerender(<OfflineReadiness {...props} loading={false} />)
+    await screen.findByText('1/2 geladen')
+    finish()
+    expect(await screen.findByRole('status')).toBeTruthy()
+  })
   it('leaves the tick out while a plan is missing', async () => {
     await sheet(['/modul1.pdf'])
     await screen.findByText('1/2 geladen')
