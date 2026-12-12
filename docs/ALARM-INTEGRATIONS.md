@@ -302,6 +302,8 @@ async def incident_created(req: Request):
     if p.get("event") != "incident.created":
         return {"ok": True}  # an attach is not a new Einsatz — one slip per Einsatz
     inc, url = p["incident"], p.get("capture_url")
+    if inc.get("is_exercise"):
+        return {"ok": True}  # an Übung prints no slip
     label = f"{inc['title']}\n{inc.get('address') or ''}\nAlarm: {inc['started_at'][11:16]}"
     # kp-rueck's endpoint has a TRAILING SLASH, requires `title`, calls the payload field
     # `qr_content`, and is editor-gated — so the receiver needs a logged-in kp-rueck session
