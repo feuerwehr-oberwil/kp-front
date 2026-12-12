@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { deleteIncident, listIncidents, type IncidentMeta } from '../lib/incidents'
+import { deleteIncident, listAllIncidents, type IncidentMeta } from '../lib/incidents'
 import { appConfig } from './adminAppConfig'
 import { ConfirmCard } from '../lib/overlays/ConfirmCard'
 import { Card, CopyChip, EmptyState, StatusBadge, Table, fmtDateTime } from './ui'
@@ -83,8 +83,8 @@ export function IncidentHistoryView() {
 
   useEffect(() => {
     let alive = true
-    // 500 is the backend's hard page cap — enough history for years of station operation.
-    void listIncidents(undefined, 500).then((data) => { if (alive) setState({ kind: 'ok', data }) })
+    // every page – 500 is only the backend's page cap (lib/api/incidents · listAllIncidents)
+    void listAllIncidents().then((data) => { if (alive) setState({ kind: 'ok', data }) })
       .catch(() => { if (alive) setState({ kind: 'error' }) })
     return () => { alive = false }
   }, [])

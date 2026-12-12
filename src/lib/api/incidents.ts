@@ -50,6 +50,21 @@ export const listIncidents = (archived?: boolean, limit?: number) => {
   return apiGet<IncidentMeta[]>(`/api/incidents${params ? `?${params}` : ''}`)
 }
 
+/** Every Einsatz the caller may see, newest first – page by page at the server's cap (Astra hunt
+ *  kp-front-18, 12.12.2026: «Alle Einsätze» read the default 100 and searched only those, so an
+ *  older BMA gave «Keine Treffer»). A row a new Einsatz pushed across a page edge comes twice;
+ *  the second copy goes. */
+export async function listAllIncidents(): Promise<IncidentMeta[]> {
+  const PAGE = 500
+  const seen = new Set<string>()
+  const all: IncidentMeta[] = []
+  for (let skip = 0; ; skip += PAGE) {
+    const page = await apiGet<IncidentMeta[]>(`/api/incidents?limit=${PAGE}&skip=${skip}`)
+    for (const i of page) if (!seen.has(i.id)) { seen.add(i.id); all.push(i) }
+    if (page.length < PAGE) return all
+  }
+}
+
 // Offline support: cache the active (non-archived) incident list so an installed PWA can
 // reopen the last incident with no signal (its workspace blob is already in WorkspaceSync's
 // per-incident cache). The list itself is NetworkOnly for the SW, so we cache it here.

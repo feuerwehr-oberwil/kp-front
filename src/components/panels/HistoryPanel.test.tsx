@@ -18,7 +18,7 @@ const meta = (id: string, over: Partial<IncidentMeta>): IncidentMeta => ({
 
 vi.mock('../../lib/incidents', async (orig) => ({
   ...(await orig<typeof import('../../lib/incidents')>()),
-  listIncidents: vi.fn(async () => [
+  listAllIncidents: vi.fn(async () => [
     meta('Brand A', { status: 'offen' }),
     meta('Brand B', { status: 'in_arbeit' }),
     meta('Brand C', { status: 'abgeschlossen', is_archived: true, started_at: '2026-09-01T08:00:00Z' }),

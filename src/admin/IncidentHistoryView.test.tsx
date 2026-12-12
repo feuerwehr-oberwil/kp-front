@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // Deleting an Einsatz takes its Verlauf, Prüfkette and media with it for good, so its guard is a
 // modal (ConfirmCard) and not the inline Ja/Nein the re-creatable config rows use (A2, UX sweep).
-const { listIncidents, deleteIncident } = vi.hoisted(() => ({ listIncidents: vi.fn(), deleteIncident: vi.fn() }))
-vi.mock('../lib/incidents', () => ({ listIncidents, deleteIncident }))
+const { listAllIncidents, deleteIncident } = vi.hoisted(() => ({ listAllIncidents: vi.fn(), deleteIncident: vi.fn() }))
+vi.mock('../lib/incidents', () => ({ listAllIncidents, deleteIncident }))
 // the Einsatz-Ablage's status; refused = not switched on (no column)
 const { apiGet, apiPost } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn() }))
 vi.mock('../lib/api', () => ({ apiGet, apiPost }))
@@ -26,7 +26,7 @@ afterEach(cleanup)
 
 describe('IncidentHistoryView — deleting an Einsatz', () => {
   it('opens a modal on the first tap and deletes nothing until it is confirmed', async () => {
-    listIncidents.mockResolvedValue([closed])
+    listAllIncidents.mockResolvedValue([closed])
     deleteIncident.mockResolvedValue(undefined)
     render(<IncidentHistoryView />)
     fireEvent.click(await screen.findByLabelText(fillTemplate(C.deleteAria, { title: closed.title })))
@@ -48,7 +48,7 @@ describe('IncidentHistoryView — deleting an Einsatz', () => {
 // like every other row (sweep F.5, 23.10.2026)
 describe('IncidentHistoryView — what a row says', () => {
   it('names the Herkunft in words, keeps an unknown slug, and marks an Übung', async () => {
-    listIncidents.mockResolvedValue([
+    listAllIncidents.mockResolvedValue([
       closed,
       { ...closed, id: 'inc-2', title: 'Übung Steiger', source: 'pager-x', is_exercise: true },
     ])
@@ -64,7 +64,7 @@ describe('IncidentHistoryView — what a row says', () => {
 // Einsatz reads «offen» and offers no «Löschen» (the server would answer 409)
 describe('IncidentHistoryView — a reopened Einsatz', () => {
   it('reads open and offers no delete while it runs again', async () => {
-    listIncidents.mockResolvedValue([{ ...closed, is_archived: false, status: 'open' }])
+    listAllIncidents.mockResolvedValue([{ ...closed, is_archived: false, status: 'open' }])
     render(<IncidentHistoryView />)
     await screen.findByText(closed.title)
     expect(document.querySelector('.adm-badge-state')?.textContent).toBe(C.open)
@@ -84,7 +84,7 @@ describe('IncidentHistoryView – the Ablage column', () => {
   }
 
   it('is not there while the Ablage is off', async () => {
-    listIncidents.mockResolvedValue([closed])
+    listAllIncidents.mockResolvedValue([closed])
     apiGet.mockResolvedValueOnce({ enabled: false, deliveries: [] })
     render(<IncidentHistoryView />)
     await screen.findByText(closed.title)
@@ -92,7 +92,7 @@ describe('IncidentHistoryView – the Ablage column', () => {
   })
 
   it('does not claim an empty delivery was filed, even if folders were created', async () => {
-    listIncidents.mockResolvedValue([closed])
+    listAllIncidents.mockResolvedValue([closed])
     apiGet.mockResolvedValueOnce({ enabled: true, deliveries: [{
       ...row, state: 'delivered', folders: ['Einsätze/2026/empty'],
     }] })
@@ -105,7 +105,7 @@ describe('IncidentHistoryView – the Ablage column', () => {
   it.each([{ reportVersions: 1, filedMedia: 0 }, { reportVersions: 0, filedMedia: 2 }])(
     'confirms a nonempty delivery and only flags a missing PDF when appropriate: %j',
     async (files) => {
-      listIncidents.mockResolvedValue([closed])
+      listAllIncidents.mockResolvedValue([closed])
       apiGet.mockResolvedValueOnce({ enabled: true, deliveries: [{ ...row, state: 'delivered', ...files }] })
       render(<IncidentHistoryView />)
       expect(await screen.findByText(A.states.delivered)).toBeTruthy()
@@ -114,7 +114,7 @@ describe('IncidentHistoryView – the Ablage column', () => {
   )
 
   it('says Fehler with the reason and retries that Einsatz', async () => {
-    listIncidents.mockResolvedValue([closed, { ...closed, id: 'inc-2', title: 'Übung Steiger', is_exercise: true }])
+    listAllIncidents.mockResolvedValue([closed, { ...closed, id: 'inc-2', title: 'Übung Steiger', is_exercise: true }])
     apiGet.mockResolvedValue({ enabled: true, deliveries: [row] })
     apiPost.mockResolvedValue({ retried: 1 })
     render(<IncidentHistoryView />)

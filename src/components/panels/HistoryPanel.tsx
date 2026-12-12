@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Icon } from '../../lib/icons'
 import { toast, confirmDialog } from '../../lib/ui'
 import { ApiError, isUnverifiable } from '../../lib/api'
+import { incidentCategories } from '../../lib/deploymentConfig'
 import { useOnline } from '../../lib/useOnline'
 import { NO_HISTORY_FILTER, applyHistoryFilter, filterIncidents, historyGroups, historyTypes, historyWhen, monthLabel, type HistoryFilter } from '../../lib/historyGroups'
 import { appConfig } from '../../config/appConfig'
@@ -20,7 +21,7 @@ import { FilterStrip } from '../FilterStrip'
 import { fillTemplate, fmtSpanShort, formatLocale } from '../../lib/format'
 import {
   deleteIncident,
-  listIncidents,
+  listAllIncidents,
   reactivateIncident,
   readCachedIncidentList,
   type IncidentMeta,
@@ -66,7 +67,7 @@ export function HistoryPanel({ onClose, onOpen, onArchive, windowDays }: {
   const online = useOnline()
   // the fetch alone – the first state is already «loading»; a retry says so first (`retry`)
   const reload = () => {
-    listIncidents().then((list) => { setItems(list); setState('ok') }).catch(async (e: unknown) => {
+    listAllIncidents().then((list) => { setItems(list); setState('ok') }).catch(async (e: unknown) => {
       if (!isUnverifiable(e)) { setState('failed'); return }
       // ⚠️ a cached list's alarm tiers are as old as the cache – never shown as if they were now
       const cached = (await readCachedIncidentList().catch(() => [])).map(({ atemschutz_due: _stale, ...i }) => i)
@@ -134,7 +135,7 @@ export function HistoryPanel({ onClose, onOpen, onArchive, windowDays }: {
   // the quick filters (27.10.2026, owner): Ernstfall | Übung, one Einsatzart, Rapport offen –
   // client-side, the list already carries every field they read (lib/historyGroups)
   const [filter, setFilter] = useState<HistoryFilter>(NO_HISTORY_FILTER)
-  const types = historyTypes(sorted)
+  const types = historyTypes(sorted, incidentCategories())
   const shown = applyHistoryFilter(filterIncidents(sorted, query), filter)
   /** what is on, for the button's tooltip and name and the strip under the line – never printed on
    *  the button (Anwesenheit's way) */

@@ -26,15 +26,26 @@ export const NO_HISTORY_FILTER: HistoryFilter = { kind: null, type: null, rappor
 type Filterable = { is_archived: boolean; is_exercise: boolean; type?: string | null; report_done_at?: string | null }
 
 export function applyHistoryFilter<T extends Filterable>(items: T[], f: HistoryFilter): T[] {
+  const type = f.type == null ? null : typeKey(f.type)
   return items.filter((i) =>
     (f.kind == null || i.is_exercise === (f.kind === 'exercise'))
-    && (f.type == null || i.type === f.type)
+    && (type == null || (i.type != null && typeKey(i.type) === type))
     && (!f.rapportOpen || (i.is_archived && !i.report_done_at)))
 }
 
-/** The Einsatzarten the list actually holds, for the «Einsatzart» chip's choices — sorted, each once */
-export function historyTypes(items: { type?: string | null }[]): string[] {
-  return [...new Set(items.map((i) => i.type).filter((t): t is string => !!t))].sort((a, b) => a.localeCompare(b))
+/** One Einsatzart however it is spelled (Astra hunt kp-front-X4, 12.12.2026): a KP Rück
+ *  hand-over stored «BMA / Unechte Alarme» beside our «BMA / unechte Alarme», and choosing one
+ *  hid the other. Case and outer spaces do not make another Einsatzart. */
+const typeKey = (t: string): string => t.trim().toLocaleLowerCase('de-CH')
+
+/** The Einsatzarten the list actually holds, for the «Einsatzart» chip's choices — sorted, each
+ *  once however it is spelled, in the station's own spelling (`labels`, the Kategorie picker's
+ *  list) where it has one */
+export function historyTypes(items: { type?: string | null }[], labels: readonly string[] = []): string[] {
+  const own = new Map(labels.map((l) => [typeKey(l), l]))
+  const byKey = new Map<string, string>()
+  for (const t of items.map((i) => i.type)) if (t && !byKey.has(typeKey(t))) byKey.set(typeKey(t), own.get(typeKey(t)) ?? t)
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b))
 }
 
 /** Bucket key for a list row: 'open' · 'today' · 'week' (last 7 days) · 'm:YYYY-M'.

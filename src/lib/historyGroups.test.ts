@@ -123,6 +123,12 @@ describe('applyHistoryFilter', () => {
   it('lists each Einsatzart once, sorted, without the empty ones', () => {
     expect(historyTypes([...items, row('x', { type: null })])).toEqual(['Brand', 'Technische Hilfe'])
   })
+  // Astra hunt kp-front-X4: a KP Rück hand-over spells the BMA category with a capital U
+  it('one Einsatzart however it is spelled: one chip in the station spelling, both rows', () => {
+    const bma = [row('ours', { type: 'BMA / unechte Alarme' }), row('rueck', { type: 'BMA / Unechte Alarme' })]
+    expect(historyTypes(bma, ['Brandbekämpfung', 'BMA / unechte Alarme'])).toEqual(['BMA / unechte Alarme'])
+    expect(applyHistoryFilter(bma, { ...NO_HISTORY_FILTER, type: 'BMA / unechte Alarme' }).map((i) => i.id)).toEqual(['ours', 'rueck'])
+  })
 })
 
 // UX pick B3·26 (25.11.2026): the Einsatz closed (or closed again) last stands on top, out of its
