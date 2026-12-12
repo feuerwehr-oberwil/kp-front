@@ -687,11 +687,25 @@ const everySyncedFieldHasASlot: [SyncedWithoutSlot] extends [never] ? true : Syn
 void everySyncedFieldHasASlot
 
 /** The fields of a body (an Entity, a Drawing, a sheet anno) that stand on their own: what the
- *  object is CALLED and what is written on it. Every other field — where it stands and on which
- *  storey, which way a line runs, what the object is (kind, symbol, role, relay), its look — is
- *  ONE fact, so a body is never stitched from two devices into a third shape (Sol r1, S4: a line
- *  reversed here and its relay edited there pumped from the wrong end). */
+ *  object is CALLED and what is written on it. Everything else of the object — which bodies it
+ *  has and on which plan, where each stands and on which storey, which way a line runs, what it is
+ *  (kind, symbol, role, relay), its look — is ONE fact, its SHAPE, across all its bodies: a sheet
+ *  object's map body is baked from its sheet body, and a shape stitched from two devices is a
+ *  third shape nobody drew (Sol r1 S3/S4, r2 S1: a hose moved on the Plan here and its label
+ *  dragged on the Karte there left the Karte on the old path). */
 const OWN_FIELDS = new Set(['label', 'subtitle', 'notes', 'fields', 'caption', 'text', 'abschnittLeiter', 'abschnittAuftrag', 'count'])
+const BODIES = ['entity', 'drawing', 'sheet'] as const
+
+/** One body's fields, a sheet's anno flattened beside its plan. */
+const bodyFields = (o: TacticalObject, b: (typeof BODIES)[number]): Record<string, unknown> | undefined => {
+  if (b !== 'sheet') return o[b] as unknown as Record<string, unknown> | undefined
+  return o.sheet && { ...(isObj(o.sheet.anno) ? o.sheet.anno : {}), '@plan': o.sheet.planId }
+}
+/** The object's shape: every body's fields but its own ones (and the Messpunkt rows, a union). */
+const shapeOf = (o: TacticalObject) => Object.fromEntries(BODIES.map((b) => {
+  const f = bodyFields(o, b)
+  return [b, f && Object.fromEntries(Object.entries(f).filter(([k]) => !OWN_FIELDS.has(k) && k !== 'readings'))]
+}))
 
 /** A clash the object merge reports: what both sides hold for the facts that diverged. */
 type Clash = { mine: Record<string, unknown>; theirs: Record<string, unknown> }
@@ -699,44 +713,36 @@ type Clash = { mine: Record<string, unknown>; theirs: Record<string, unknown> }
 /**
  * Both sides changed the same object with their hands (hunt 11.12.2026, kp-front-8). Whole-object
  * last-writer-wins handed the object to the device that FLUSHED last: a tablet back from 40 min
- * offline put its 40-minute-old object over everything the other device did to it since. Now each
- * body (map, sheet) is three-way merged on its own, and a body both sides changed field by field
- * (OWN_FIELDS, the rest as one fact): a move on the Plan and a label on the Karte both stand. A
- * fact both changed to different values stays LWW-mine and is REPORTED (`report`, with both sides'
- * values of the diverged fields only), so the Verlauf names the object, as it does for a Trupp or
- * a Tafel cell. A change of WHERE the object is anchored — which bodies it has, or the sheet's plan
- * (a drag that flips the anchor, a move to another plan) — cannot be merged field by field: the
- * whole object is mine then, and reported.
+ * offline put its 40-minute-old object over everything the other device did to it since, a label
+ * written meanwhile included. Now the object's SHAPE (above) comes whole from the side that
+ * changed it — mine if both did — and each of its own fields (OWN_FIELDS) from the side that
+ * changed that field, on every body the shape has: a move here and a label there both stand.
+ * Whatever both changed to different values stays LWW-mine and is REPORTED (`report`, with both
+ * sides' values of the diverged facts alone), so the Verlauf names the object, as it does for a
+ * Trupp or a Tafel cell.
  */
 function mergeTacticalBodies(ancestor: TacticalObject, mine: TacticalObject, theirs: TacticalObject, report: (c: Clash) => void): TacticalObject {
-  const bodies = ['entity', 'drawing', 'sheet'] as const
-  const anchor = (o: TacticalObject) => `${bodies.map((b) => (o[b] ? '1' : '0')).join('')}:${o.sheet?.planId ?? ''}`
-  if (anchor(mine) !== anchor(ancestor) || anchor(theirs) !== anchor(ancestor)) {
-    report({ mine: { anchor: anchor(mine) }, theirs: { anchor: anchor(theirs) } })
-    return mine
-  }
   const clash: Clash = { mine: {}, theirs: {} }
-  const fields = (where: string, a: object, m: object, t: object) => {
-    const [ra, rm, rt] = [a, m, t] as Record<string, unknown>[]
-    const shape = [...new Set([...Object.keys(ra), ...Object.keys(rm), ...Object.keys(rt)])].filter((k) => !OWN_FIELDS.has(k) && k !== 'readings')
-    const { merged, diverged } = mergeFields(ra, rm, rt, [{ keys: shape }, { keys: ['readings'], quiet: true }])
-    for (const u of diverged) for (const k of u.keys) {
-      if (eq(rm[k], rt[k])) continue
-      clash.mine[`${where}.${k}`] = rm[k] ?? null
-      clash.theirs[`${where}.${k}`] = rt[k] ?? null
+  const [sa, sm, st] = [shapeOf(ancestor), shapeOf(mine), shapeOf(theirs)]
+  const shapeM = !eq(sm, sa), shapeT = !eq(st, sa)
+  if (shapeM && shapeT && !eq(sm, st)) { clash.mine.shape = sm; clash.theirs.shape = st }
+  const base = shapeT && !shapeM ? theirs : mine
+  const out: TacticalObject = { ...base }
+  for (const b of BODIES) {
+    const body = base[b]
+    // a malformed body (a sheet without its anno) is carried as the shape's side holds it
+    if (!isObj(body) || (b === 'sheet' && !isObj(base.sheet?.anno))) continue
+    const [fa, fm, ft] = [bodyFields(ancestor, b) ?? {}, bodyFields(mine, b) ?? {}, bodyFields(theirs, b) ?? {}]
+    const own: Record<string, unknown> = {}
+    for (const k of OWN_FIELDS) {
+      const changedM = !eq(fm[k], fa[k]), changedT = !eq(ft[k], fa[k])
+      own[k] = changedT && !changedM ? ft[k] : changedM ? fm[k] : (bodyFields(base, b) ?? {})[k]
+      if (changedM && changedT && !eq(fm[k], ft[k])) { clash.mine[`${b}.${k}`] = fm[k] ?? null; clash.theirs[`${b}.${k}`] = ft[k] ?? null }
     }
-    return merged
-  }
-  const out: TacticalObject = { ...mine }
-  for (const b of bodies) {
-    const [a, m, t] = [ancestor[b], mine[b], theirs[b]]
-    if (!a || !m || !t || eq(t, a)) continue // mine as it stands
-    if (eq(m, a)) { Object.assign(out, { [b]: t }); continue }
-    if (b === 'sheet') {
-      const [sa, sm, st] = [a as NonNullable<TacticalObject['sheet']>, m as NonNullable<TacticalObject['sheet']>, t as NonNullable<TacticalObject['sheet']>]
-      // one plan on all three sides (anchor above); a malformed anno is mine as it stands
-      if (isObj(sa.anno) && isObj(sm.anno) && isObj(st.anno)) out.sheet = { ...sm, anno: fields(b, sa.anno, sm.anno, st.anno) as unknown as BoardAnno }
-    } else Object.assign(out, { [b]: fields(b, a, m, t) })
+    const sheet = b === 'sheet' ? base.sheet : undefined
+    const target: Record<string, unknown> = { ...(sheet ? sheet.anno : body) }
+    for (const k of OWN_FIELDS) { if (own[k] === undefined) delete target[k]; else target[k] = own[k] }
+    Object.assign(out, { [b]: sheet ? { ...sheet, anno: target } : target })
   }
   if (Object.keys(clash.mine).length) report(clash)
   return out

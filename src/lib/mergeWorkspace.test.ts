@@ -429,13 +429,30 @@ describe('mergeWorkspace — a map object both devices changed merges body by bo
     expect(reported).toEqual([])
   })
 
-  it('a drag that flips the anchor stays whole (mine) and is reported', () => {
+  it('a drag that flips the anchor keeps its shape whole, and a label written meanwhile', () => {
     const sheet = { planId: 'p1', anno: { id: 'e1', kind: 'symbol', x: 0.5, y: 0.5 } }
     const { out, reported } = run({ objects: [{ id: 'e1', sheet, entity: ent() }] },
       { objects: [{ id: 'e1', entity: ent({ coord: [7.6, 47.6] }) }] }, // dragged on the Karte: geo is truth now
       { objects: [{ id: 'e1', sheet, entity: ent({ label: 'B' }) }] })
-    expect(out.objects).toEqual([{ id: 'e1', entity: ent({ coord: [7.6, 47.6] }) }])
+    expect(out.objects).toEqual([{ id: 'e1', entity: ent({ coord: [7.6, 47.6], label: 'B' }) }])
+    expect(reported).toEqual([])
+  })
+
+  // Sol r2 S1: a sheet object's map body is baked from its sheet body — one shape, never two sides'
+  it('a hose moved on the Plan here and its label dragged on the Karte there: one side\'s shape, reported', () => {
+    const hose = (pts: number[][], coords: number[][], labelDx = 0) =>
+      ({ id: 'h1', sheet: { planId: 'p1', anno: { id: 'h1', kind: 'draw', pts } }, drawing: { id: 'h1', kind: 'line', coords, labelDx } })
+    const { out, reported } = run({ objects: [hose([[0, 0], [1, 1]], [[7, 47], [7.1, 47.1]])] },
+      { objects: [hose([[0, 0], [1, 1]], [[7, 47], [7.1, 47.1]], 12)] }, // label dragged on the Karte
+      { objects: [hose([[0, 0], [2, 2]], [[7, 47], [7.2, 47.2]])] }) // moved on the Plan, re-baked
+    expect(out.objects).toEqual([hose([[0, 0], [1, 1]], [[7, 47], [7.1, 47.1]], 12)])
     expect(reported).toHaveLength(1)
+  })
+
+  // Sol r2 S3: two different clashes on one object are two rows
+  it('reports the clashing shapes, so two different clashes are two different reports', () => {
+    const at = (coord: number[]) => run({ entities: [ent()] }, { entities: [ent({ coord })] }, { entities: [ent({ coord: [8, 48] })] }).reported
+    expect(at([7.6, 47.6])).not.toEqual(at([7.7, 47.7]))
   })
 })
 
