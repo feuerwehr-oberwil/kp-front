@@ -13,7 +13,10 @@ import type { LayerDef } from '../types'
 import { __resetLayerData } from './layerData'
 import { missingTiles } from './karte/availability'
 import { predownloadArea, tilesForBounds } from './offlineTiles'
+import { appConfig } from '../config/appConfig'
 
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }))
+vi.mock('./ui', async (real) => ({ ...await real<typeof import('./ui')>(), toast }))
 vi.mock('react-map-gl/maplibre', () => ({
   Source: (p: { id: string; children?: React.ReactNode }) => createElement('div', { 'data-source': p.id }, p.children),
   Layer: (p: { layout?: { visibility?: string } }) => createElement('span', { 'data-visibility': p.layout?.visibility }),
@@ -104,3 +107,17 @@ it('a tile stored under another host does not count as there – the map never a
   expect(missing.length).toBeGreaterThan(0)
 })
 
+
+// CodeRabbit on #999: a plan PDF that 404s counts as failed, and that turned an all-404 area (the
+// source has no tiles here) into «kein Netz» – though every request was answered
+it('an area the source does not cover says so, even when the plan PDF answered 404 too', async () => {
+  const base: LayerDef = { id: 'example-base', label: 'Base', group: 'test', icon: 'map', visible: true, base: true,
+    tiles: ['https://base.example.invalid/{z}/{x}/{y}.png'] }
+  const mapRef = { current: { getMap: () => ({}) } as unknown as MapRef }
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+  const h = renderHook(() => useOfflinePrefetch({
+    incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], backendPlans: { modul1: '/plan.pdf' },
+  }))
+  await act(async () => { await h.result.current.downloadOffline() })
+  expect(toast).toHaveBeenCalledWith(appConfig.copy.offline.dlNoCoverage, expect.anything())
+})

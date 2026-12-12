@@ -180,11 +180,13 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       const retry = { label: co.dlRetry, onClick: () => { void downloadOfflineRef.current() } }
       const complete = res.failed === 0
       if (quiet) return complete // self-warm: the Offline-Bereitschaft sheet reports the resulting truth
-      if (got === 0 && res.failed > 0) {
-        toast(co.dlNone, { icon: 'map', tone: 'fail', action: retry })
-      } else if (got === 0 && res.notFound > 0) {
+      // a 404 first: a host that answered is no «kein Netz», even when a plan PDF 404'd as well
+      // (CodeRabbit on #999) – without a network nothing answers at all
+      if (got === 0 && res.notFound > 0) {
         // no retry offer: every request was answered, retrying returns the same 404s
         toast(co.dlNoCoverage, { icon: 'map', tone: 'fail' })
+      } else if (got === 0 && res.failed > 0) {
+        toast(co.dlNone, { icon: 'map', tone: 'fail', action: retry })
       } else if (res.failed > 0) {
         // capped AND partial: keep saying «Ausschnitt begrenzt», or «Weiterladen» promises
         // tiles the cap will exclude again
