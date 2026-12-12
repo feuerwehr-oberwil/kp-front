@@ -18,7 +18,10 @@ function latest(readings: readonly TruppReading[], kinds: readonly Kind[]): Kind
   return rows[rows.length - 1]?.kind
 }
 
-/** What the log alone says. A `registered` row opens a run held outside (Sicherungstrupp). */
+/** What the log alone says. A `registered` row opens a run held outside (Sicherungstrupp).
+ *  ⚠️ Reads the rows by their time, so it assumes each device acts in causal order: an end logged
+ *  at 03:36 for a Notfall raised at 03:01 would also end another device's Notfall of 03:35. The
+ *  cases below keep to that order (Sol r1 S3). */
 function logView(t: Trupp) {
   const readings = t.readings ?? []
   return {
@@ -51,7 +54,7 @@ const notfallEnded = (hhmm: string) => {
   return trupp({ ...rest, readings: [...notfallRows, row(hhmm, 'notfallEnde')] })
 }
 
-const cases: { name: string; base: Trupp; tablet: Trupp; phone: Trupp }[] = [
+const cases: { name: string; base: Trupp; tablet: Trupp; phone: Trupp; expect: ReturnType<typeof logView> }[] = [
   {
     // kp-front-1: both devices log «Raus», the phone sends the crew back in at 03:35
     name: 'a late «Raus» against a re-entry',
@@ -59,6 +62,7 @@ const cases: { name: string; base: Trupp; tablet: Trupp; phone: Trupp }[] = [
     tablet: outAt('03:02'),
     phone: trupp({ entryTime: at('03:35'), lastContactTime: at('03:35'),
       readings: [...entered, row('03:03', 'exit'), row('03:35', 'entry')] }),
+    expect: { inside: true, notfall: false },
   },
   {
     // kp-front-2: both devices end the Notfall, the phone raises a second one at 03:35
@@ -67,6 +71,7 @@ const cases: { name: string; base: Trupp; tablet: Trupp; phone: Trupp }[] = [
     tablet: notfallEnded('03:02'),
     phone: trupp({ ...notfall, notfallAt: at('03:35'),
       readings: [...notfallRows, row('03:03', 'notfallEnde'), row('03:35', 'notfall')] }),
+    expect: { inside: true, notfall: true },
   },
 ]
 
@@ -76,6 +81,11 @@ describe('the Atemschutz card against a view derived from the log (B1, first ste
     it(`${c.name}: card and log agree in both merge orders`, () => {
       for (const [mine, theirs] of [[c.tablet, c.phone], [c.phone, c.tablet]]) {
         const out = merged(c.base, mine, theirs)
+        // both devices' rows survive the merge – a merge that kept one side only would still agree
+        // with its own log (Sol r1 S1)
+        const kept = (out.readings ?? []).map((r) => `${r.t} ${r.kind}`)
+        for (const r of [...(mine.readings ?? []), ...(theirs.readings ?? [])]) expect(kept).toContain(`${r.t} ${r.kind}`)
+        expect(logView(out)).toEqual(c.expect)
         expect(cardView(out, now)).toEqual(logView(out))
       }
     })
