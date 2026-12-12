@@ -5,11 +5,12 @@
 import { matchesAnyQuery, searchQuery } from './search'
 
 /** title/address filter through the one search fold (lib/search: umlauts, one typo); an empty
- *  query passes everything through */
-export function filterIncidents<T extends { title: string; address: string | null }>(items: T[], query: string): T[] {
+ *  query passes everything through. The sender's Einsatz number too (Astra hunt kp-front-X5:
+ *  the KP says «Einsatz 14», KP Rück's card number) */
+export function filterIncidents<T extends { title: string; address: string | null; source_number?: string | null }>(items: T[], query: string): T[] {
   const q = searchQuery(query)
   if (!q) return items
-  return items.filter((i) => matchesAnyQuery(q, i.title, i.address))
+  return items.filter((i) => matchesAnyQuery(q, i.title, i.address, i.source_number))
 }
 
 /** The quick filters over «Alle Einsätze» (owner, 27.10.2026): Ernstfall | Übung (one or the

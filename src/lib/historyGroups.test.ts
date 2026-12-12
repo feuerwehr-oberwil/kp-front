@@ -16,6 +16,10 @@ describe('filterIncidents', () => {
     expect(filterIncidents(items, '')).toHaveLength(3)
     expect(filterIncidents(items, '   ')).toHaveLength(3)
   })
+  it('finds a hand-over by the sender\'s Einsatz number (Astra hunt kp-front-X5)', () => {
+    const handed = { ...inc({ title: 'Wasser im Keller', address: null }), source_number: 'Einsatz 14' }
+    expect(filterIncidents([...items, handed], 'Einsatz 14')).toEqual([handed])
+  })
   it('matches the title case-insensitively', () => {
     expect(filterIncidents(items, 'chemie')).toEqual([items[0]])
   })

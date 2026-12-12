@@ -81,6 +81,7 @@ async def intake(
         db,
         source=payload.source,
         source_ref=payload.source_id,
+        source_number=payload.number,
         title=payload.title,
         text=payload.text,
         address=payload.address,

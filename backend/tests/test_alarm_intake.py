@@ -119,9 +119,9 @@ async def test_intake_accepts_kp_ruecks_payload(client, alarm_secret, db_session
 
     incidents = (await db_session.execute(select(Incident))).scalars().all()
     assert len(incidents) == 1
-    # `number` has no field on an Einsatz here — accepted for payload compatibility and
-    # ignored, deliberately, rather than rejected.
-    assert incidents[0].source_ref is None
+    # `number` is the sender's Einsatz number: kept for search (Astra hunt kp-front-X5), never
+    # an identity
+    assert (incidents[0].source_ref, incidents[0].source_number) == (None, "E-501")
 
 
 async def test_intake_files_a_known_einsatzart_in_our_spelling(client, alarm_secret, db_session):
