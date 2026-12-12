@@ -47,9 +47,10 @@ attends is kept out of the statistics afterwards (`editor_opened_at`,
   (`divera` + the Divera alarm id, or another intake's `source` + `source_id`). If an Einsatz
   here already holds that alarm, the hand-over joins it: `200`, `"created": false`, that
   Einsatz's id, one Verlauf row «Von KP Rück übergeben (Einsatz …)» and no second push. Without
-  such an Einsatz it opens its own, as before. Both fields or neither (`422`). Only that order is
-  covered: a hand-over that arrives BEFORE KP Front opened the same Divera alarm still yields two
-  Einsätze (hunt 11.12.2026, kp-front-X1).
+  such an Einsatz it opens its own and, for a Divera alarm, takes that alarm's pool row: when the
+  alarm reaches KP Front afterwards (or while its poll is opening it), it joins the hand-over's
+  Einsatz instead of opening a second one, and its vehicle times land there. Both fields or
+  neither (`422`). (Hunt 11.12.2026 kp-front-X1; both orders since 12.12.2026.)
 - `type`/`priority` fall back to the same keyword inference the Divera path uses – the alarm
   keyword vocabulary is not vendor-specific, and a station whose dispatch words differ replaces
   it from its deployment config (`alarmKeywords`, [`CONFIGURATION.md §1a`](CONFIGURATION.md)).

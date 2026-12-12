@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import audit, connector_state
 from .. import divera as divera_svc
-from ..alarms import is_demo_deployment
+from ..alarms import free_pool_row_or_holder, is_demo_deployment
 from ..auth.dependencies import CurrentEditor, CurrentRecordWriter, EditorOrAdmin
 from ..auth.secret_token import SecretGate
 from ..credentials import get as credential
@@ -174,22 +174,23 @@ async def take(
     one; `taken_incident_id` is checked first, so a repeat call corrects rather than
     duplicates and answers `200` instead of `201`.
     """
-    em = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id))).scalar_one_or_none()
-    if em is None:
-        raise HTTPException(status_code=404, detail="Alarm nicht im Pool")
+    # locked while free, so a hand-over or a link opening it at the same moment waits (alarms ·
+    # free_pool_row_or_holder)
+    em, existing = await free_pool_row_or_holder(db, divera_id)
 
     # EL corrections win over the mirrored Divera fields; anything left unset falls back to
     # the alarm (empty/absent body = the alarm verbatim).
     o = overrides or DiveraTakeBody()
 
-    existing = await db.get(Incident, em.taken_incident_id) if em.taken_incident_id else None
     if existing is not None:
         if existing.is_archived:
             raise HTTPException(status_code=409, detail="Einsatz ist archiviert")
-        await _apply_corrections(db, existing, o, user_id=user.id, divera_id=em.divera_id)
+        await _apply_corrections(db, existing, o, user_id=user.id, divera_id=divera_id)
         response.status_code = status.HTTP_200_OK
         await db.refresh(existing)
         return existing
+    if em is None:
+        raise HTTPException(status_code=404, detail="Alarm nicht im Pool")
     if em.is_taken:
         # Taken but the incident is gone (hard-deleted Übung, or a legacy row) — nothing left
         # to open or correct, and re-creating it would resurrect a record someone removed.
@@ -318,12 +319,14 @@ async def attach(
     routing (`/api/alarms/milestones`) follows it there via `taken_incident_id`.
     The incident's own title/address/coords are deliberately NOT touched — the
     alarm's Meldung lands as a Verlauf row instead."""
-    em = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id))).scalar_one_or_none()
-    if em is None:
+    # The Einsatz first, then the alarm (Sol r4 S1): a Divera poll that corrects this Einsatz's
+    # own alarm holds the Einsatz and then writes the other pool rows it refreshed.
+    inc = await get_incident_or_404(db, incident_id, lock=True)
+    em, holder = await free_pool_row_or_holder(db, divera_id)
+    if em is None and holder is None:
         raise HTTPException(status_code=404, detail="Alarm nicht im Pool")
-    if em.is_taken:
+    if em is None or em.is_taken:
         raise HTTPException(status_code=409, detail="Alarm bereits übernommen")
-    inc = await get_incident_or_404(db, incident_id)
     if inc.is_archived:
         raise HTTPException(status_code=409, detail="Einsatz ist archiviert")
 

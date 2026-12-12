@@ -260,6 +260,92 @@ async def test_a_handover_of_an_alarm_this_app_does_not_hold_opens_its_einsatz(c
     assert await _handover_rows(db_session, held.id) == []
 
 
+# Astra hunt wave 2 (12.12.2026), the owner: alarms are always joined – also when the hand-over
+# comes FIRST and the Divera alarm reaches this app afterwards.
+DIVERA_LATER = {
+    "id": 36591264,
+    "number": "E-2026-0142",
+    "title": "Brand Dachstock",
+    "address": "Dorfstrasse 3",
+    "ts_create": 1_700_000_000,
+    "ts_update": 1_700_000_000,
+}
+
+
+async def test_a_handover_before_the_divera_alarm_keeps_one_einsatz(client, alarm_secret, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    pushed: list[str] = []
+
+    async def fake_push(db, *, tag, **_kw):
+        pushed.append(tag)
+
+    monkeypatch.setattr("app.api.alarms.notify_new_alarm", fake_push)
+    monkeypatch.setattr("app.api.divera.notify_new_alarm", fake_push)
+    attached: list[tuple[str, str]] = []
+
+    async def fake_attached(db, inc, source, source_ref):
+        attached.append((source, source_ref))
+
+    monkeypatch.setattr("app.webhooks.notify_alarm_attached", fake_attached)
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.status_code == 201, r.text
+    handed = r.json()["incident_id"]
+    assert attached == [("divera", "36591264")]  # a milestone receiver learns the route at once
+    r = await client.post("/api/divera/webhook?secret=hook-secret-123", json=DIVERA_LATER)
+    assert r.status_code == 200, r.text
+    assert [str(i.id) for i in (await db_session.execute(select(Incident))).scalars()] == [handed]
+    em = (await db_session.execute(select(DiveraEmergency))).scalar_one()
+    assert (em.is_taken, str(em.taken_incident_id)) == (True, handed)
+    assert em.divera_number == "E-2026-0142"  # the Rapport's and the export's alarm reference
+    assert pushed == [f"alarm-kp-rueck-{HANDOVER['source_id']}"]
+    # the alarm's milestones follow it to the hand-over's Einsatz
+    from app.alarms import incident_for_divera_alarm
+
+    assert str((await incident_for_divera_alarm(db_session, 36591264)).id) == handed
+
+
+async def test_a_handover_takes_its_alarm_out_of_the_pool(client, alarm_secret, db_session):
+    """The alarm was held in the pool (another Einsatz ran). The hand-over opens its Einsatz and
+    takes the pool row with it, so nobody opens the alarm a second time from the pool."""
+    db_session.add(DiveraEmergency(divera_id=36591264, title="Brand Dachstock"))
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.status_code == 201, r.text
+    em = (await db_session.execute(select(DiveraEmergency))).scalar_one()
+    await db_session.refresh(em)
+    assert (em.is_taken, str(em.taken_incident_id)) == (True, r.json()["incident_id"])
+
+
+async def test_a_handover_of_a_hidden_pool_alarm_still_answers_its_link(client, alarm_secret, db_session):
+    """Sol r3 S3: an editor hid the alarm from the pool, KP Rück handed it over – the Einsatz-Link
+    naming that alarm leads to the hand-over's Einsatz, not to «nicht verfügbar»."""
+    from app.alarms import open_pooled_alarm
+
+    db_session.add(DiveraEmergency(divera_id=36591264, title="Brand Dachstock", is_archived=True))
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.status_code == 201, r.text
+    found = await open_pooled_alarm(db_session, source="divera", ref="36591264")
+    assert str(found.id) == r.json()["incident_id"]
+
+
+async def test_a_divera_update_of_the_alarm_a_handover_opened_is_offered(client, alarm_secret, db_session, monkeypatch):
+    """Sol r2 S1: the hand-over opened the Einsatz for the Divera alarm, so the Leitstelle's later
+    correction is that Einsatz's «Alarm aktualisiert» – as for an Einsatz Divera opened."""
+    monkeypatch.setattr(settings, "divera_webhook_secret", "hook-secret-123")
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "address": "Dorfstrasse 3"})
+    handed = r.json()["incident_id"]
+    for ts, address in ((1_700_000_000, "Dorfstrasse 3"), (1_700_000_600, "Dorfstrasse 5")):
+        r = await client.post(
+            "/api/divera/webhook?secret=hook-secret-123", json={**DIVERA_LATER, "ts_update": ts, "address": address}
+        )
+        assert r.status_code == 200, r.text
+    db_session.expire_all()
+    inc = (await db_session.execute(select(Incident))).scalar_one()
+    assert str(inc.id) == handed
+    assert [(f["field"], f["alarm"]) for f in inc.alarm_update["fields"]] == [("address", "Dorfstrasse 5")]
+
+
 async def test_a_divera_id_with_leading_zeros_is_the_same_alarm(client, alarm_secret, db_session):
     held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
     db_session.add(held)
