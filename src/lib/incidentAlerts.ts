@@ -19,6 +19,19 @@ const ts = (iso: string): number => {
   return Number.isFinite(n) ? n : 0
 }
 
+/** The sender slug of a KP Rück hand-over (KP Rück's backend/app/services/kp_front_handoff.py · SOURCE). */
+const HANDOVER_SOURCE = 'kp-rueck'
+
+/**
+ * When an Einsatz became NEWS on this deployment — what every freshness window and «newest» rule
+ * below compares. The alarm time (`started_at`) for everything but a KP Rück hand-over, which
+ * carries the CARD's creation as its start: a card created four hours ago and handed over now is
+ * new here, and the windows read it as stale — no banner, no intake review (Astra hunt
+ * kp-front-X1, 12.12.2026). For a hand-over it is our receipt (`created_at`); the Rapport keeps
+ * the alarm time.
+ */
+const newsAt = (i: IncidentMeta): number => ts(i.source === HANDOVER_SOURCE ? i.created_at : i.started_at)
+
 /**
  * Cold-start incident selection. The remembered incident normally wins, but a NEWER
  * alarm-created incident takes precedence — a killed app reopens onto the live alarm,
@@ -56,17 +69,17 @@ export function pickBootIncident(
   const saved = savedId ? open.find((i) => i.id === savedId) : undefined
   const newestAlarm = open
     .filter(isAlarmCreated)
-    .reduce<IncidentMeta | undefined>((best, i) => (!best || ts(i.started_at) > ts(best.started_at) ? i : best), undefined)
+    .reduce<IncidentMeta | undefined>((best, i) => (!best || newsAt(i) > newsAt(best) ? i : best), undefined)
   if (opts.landedAt != null && !saved) {
     const fresh = newestAlarm != null
-      && opts.now - ts(newestAlarm.started_at) < INCIDENT_ALERT_MAX_AGE_MS
-      && ts(newestAlarm.started_at) > opts.landedAt
+      && opts.now - newsAt(newestAlarm) < INCIDENT_ALERT_MAX_AGE_MS
+      && newsAt(newestAlarm) > opts.landedAt
     return fresh ? newestAlarm : undefined
   }
   const overrides = newestAlarm != null
-    && opts.now - ts(newestAlarm.started_at) < INCIDENT_ALERT_MAX_AGE_MS
-    && (opts.chosenAt == null || ts(newestAlarm.started_at) > opts.chosenAt)
-    && (!saved || ts(newestAlarm.started_at) > ts(saved.started_at))
+    && opts.now - newsAt(newestAlarm) < INCIDENT_ALERT_MAX_AGE_MS
+    && (opts.chosenAt == null || newsAt(newestAlarm) > opts.chosenAt)
+    && (!saved || newsAt(newestAlarm) > newsAt(saved))
   if (overrides) return newestAlarm
   return saved ?? open[0]
 }
@@ -129,9 +142,9 @@ export function freshAlarmCandidate(
           i.id !== opts.activeId &&
           !opts.baselineIds.has(i.id) &&
           !opts.dismissed.has(i.id) &&
-          opts.now - ts(i.started_at) < INCIDENT_ALERT_MAX_AGE_MS,
+          opts.now - newsAt(i) < INCIDENT_ALERT_MAX_AGE_MS,
       )
-      .reduce<IncidentMeta | null>((best, i) => (!best || ts(i.started_at) > ts(best.started_at) ? i : best), null)
+      .reduce<IncidentMeta | null>((best, i) => (!best || newsAt(i) > newsAt(best) ? i : best), null)
   )
 }
 
@@ -229,7 +242,7 @@ export function needsIntakeReview(
 ): boolean {
   if (!inc || !opts.isEditor || !inc.auto_opened || inc.is_archived) return false
   if (opts.reviewedAt || opts.reviewed.has(inc.id)) return false
-  return opts.now - ts(inc.started_at) < INCIDENT_ALERT_MAX_AGE_MS
+  return opts.now - newsAt(inc) < INCIDENT_ALERT_MAX_AGE_MS
 }
 
 /** Where «Rückgängig» on a one-tap take returns to: the Einsatz that was open BEFORE the take, if
