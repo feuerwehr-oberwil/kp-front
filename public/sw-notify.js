@@ -49,16 +49,25 @@ self.addEventListener('push', (event) => {
 //     needs no session — a dead browser profile receives nothing and still expires);
 //   · the login, by the refresh cookie (POST /api/auth/refresh rotates it for another 90 days),
 //     under the page's cookie lock (src/lib/authLock.ts, same name): a refresh answer cannot land
-//     after a sign-out or a sign-in there and set the old cookies again. Bounded, so a stalled
-//     request never holds the page's own refresh for long. `X-Incident-Link: off`: a link cookie
-//     left in the browser does not make it link traffic. A PIN reset or a deactivated account
-//     still ends the session at once (the refresh answers 401).
+//     after a sign-out or a sign-in there and set the old cookies again. `X-Incident-Link: off`: a
+//     link cookie left in the browser does not make it link traffic. An answer lost on the way is
+//     asked for once more – the server answers a repeat within its rotation grace with the same
+//     successor. A PIN reset or a deactivated account still ends the session at once (401).
+// ONE deadline over all of it – the wait for the lock included – so a stalled request or a page
+// holding the lock never keeps the push event open past its short run time.
 // Fail-silent: offline, logged out or refused, nothing here is worth an error.
+const AUTH_LOCK = 'kp-auth-cookies'
+const RENEW_DEADLINE_MS = 10000
+
 async function renewOnPush() {
-  await Promise.allSettled([renewRegistration(), renewLogin()])
+  const deadline = new AbortController()
+  const timer = setTimeout(() => deadline.abort(), RENEW_DEADLINE_MS)
+  try {
+    await Promise.allSettled([renewRegistration(deadline.signal), renewLogin(deadline.signal)])
+  } finally { clearTimeout(timer) }
 }
 
-async function renewRegistration() {
+async function renewRegistration(signal) {
   const sub = await self.registration.pushManager.getSubscription()
   if (!sub) return
   // sessionless – no cookie, so no session (or link) can get in its way
@@ -67,24 +76,22 @@ async function renewRegistration() {
     credentials: 'omit',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(sub),
+    signal,
   })
 }
 
-const AUTH_LOCK = 'kp-auth-cookies'
-const REFRESH_TIMEOUT_MS = 10000
-
-async function renewLogin() {
-  const refresh = async () => {
-    const abort = new AbortController()
-    const timer = setTimeout(() => abort.abort(), REFRESH_TIMEOUT_MS)
-    try {
-      await fetch('/api/auth/refresh', {
-        method: 'POST', credentials: 'same-origin', headers: { 'X-Incident-Link': 'off' }, signal: abort.signal,
-      })
-    } finally { clearTimeout(timer) }
+async function renewLogin(signal) {
+  const refresh = () => fetch('/api/auth/refresh', {
+    method: 'POST', credentials: 'same-origin', headers: { 'X-Incident-Link': 'off' }, signal,
+  })
+  const twice = async () => {
+    try { await refresh() } catch (e) {
+      if (signal.aborted) throw e
+      await refresh() // the answer was lost, not refused
+    }
   }
   const locks = self.navigator && self.navigator.locks
-  await (locks ? locks.request(AUTH_LOCK, refresh) : refresh())
+  await (locks ? locks.request(AUTH_LOCK, { signal }, twice) : twice())
 }
 
 self.addEventListener('notificationclick', (event) => {

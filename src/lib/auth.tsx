@@ -195,7 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const roster = await apiGet<RosterEntry[]>('/api/auth/roster')
       const editor = roster.find((r) => r.role === 'editor') ?? roster[0]
       if (!editor) return null
-      const demoUser = await apiPost<AuthUser>('/api/auth/login', { user_id: editor.id, pin: DEMO_PIN })
+      const demoUser = await withAuthLock(() => apiPost<AuthUser>('/api/auth/login', { user_id: editor.id, pin: DEMO_PIN }))
       signInEpoch.current++
       // Boot fetched the config before this session existed, so it got the public parts only
       // (no fleet, no map layers, no CARTO key). Mount the app only after the read with the

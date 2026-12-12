@@ -8,13 +8,14 @@ import { AUTH_LOCK } from './authLock'
 type Handler = (event: Record<string, unknown>) => void
 const source = readFileSync(new URL('../../public/sw-notify.js', import.meta.url), 'utf8')
 
-function worker({ subscribed = true, offline = false, renewHangs = false, locks = false } = {}) {
+function worker({ subscribed = true, offline = false, renewHangs = false, locks = false, lockHeld = false, loseFirstRefresh = false } = {}) {
   const handlers = new Map<string, Handler>()
   const order: string[] = []
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     order.push(`fetch ${url}`)
     if (offline) throw new TypeError('Load failed')
     if (renewHangs && url.endsWith('/renew')) return new Promise<Response>(() => {})
+    if (loseFirstRefresh && url.endsWith('/refresh') && order.filter((o) => o.endsWith('/refresh')).length === 1) throw new TypeError('Load failed')
     void init
     return new Response('{}', { status: 200 })
   })
@@ -27,7 +28,12 @@ function worker({ subscribed = true, offline = false, renewHangs = false, locks 
       pushManager: { getSubscription: async () => (subscribed ? sub : null) },
     },
     clients: { matchAll: async () => [] },
-    navigator: locks ? { locks: { request: async (name: string, run: () => Promise<unknown>) => { order.push(`lock ${name}`); return run() } } } : {},
+    navigator: locks || lockHeld ? { locks: { request: async (name: string, opts: { signal: AbortSignal }, run: () => Promise<unknown>) => {
+      order.push(`lock ${name}`)
+      if (!lockHeld) return run()
+      // a page holds it: only the deadline ends the wait
+      return new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+    } } } : {},
   }
   new Function('self', 'fetch', source)(self, fetchMock)
   /** dispatch a push; `settle` false: return once the microtasks ran, without waiting for the end */
@@ -68,9 +74,27 @@ describe('sw-notify · a delivered push renews registration and login', () => {
     expect(calls.get('/api/push/subscriptions/renew')).toMatchObject({ credentials: 'omit' })
   })
 
+  it('a lock a page holds cannot keep the push open past the deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = worker({ lockHeld: true })
+      let done = false
+      void w.push({ title: 'Neuer Einsatz', tag: 'divera-1' }).then(() => { done = true })
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(done).toBe(true)
+      expect(w.order).not.toContain('fetch /api/auth/refresh')
+    } finally { vi.useRealTimers() }
+  })
+
+  it('a refresh answer lost on the way is asked for once more', async () => {
+    const w = worker({ loseFirstRefresh: true })
+    await w.push({ title: 'Neuer Einsatz', tag: 'divera-1' })
+    expect(w.order.filter((o) => o === 'fetch /api/auth/refresh')).toHaveLength(2)
+  })
+
   it('offline or without a registration, the alarm still shows and nothing throws', async () => {
     const w = worker({ subscribed: false, offline: true })
     await w.push({ title: 'Neuer Einsatz', tag: 'divera-1' })
-    expect(w.order).toEqual(['show Neuer Einsatz', 'fetch /api/auth/refresh'])
+    expect(w.order).toEqual(['show Neuer Einsatz', 'fetch /api/auth/refresh', 'fetch /api/auth/refresh'])
   })
 })
