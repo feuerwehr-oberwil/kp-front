@@ -246,7 +246,7 @@ async def report_client_error(
     if now - _client_error_row_at < CLIENT_ERROR_ROW_SECONDS:
         return
     _client_error_row_at = now
-    first_line = (str(error.get("message") or "").splitlines() or [kind])[0][:200]
+    first_line = (str(error.get("message") or "").splitlines() or [str(error["kind"])])[0][:200]
     try:
         await connector_state.record(db, connector_state.CLIENT_ERRORS, ok=False, error=first_line)
         await db.commit()
