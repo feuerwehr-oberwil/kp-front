@@ -93,7 +93,14 @@ describe('«Einsatz eröffnen» closed by an outside tap', () => {
 // Astra hunt kp-front-7 (12.12.2026): «Server nicht erreichbar», a reload 40 minutes later, and
 // the retry sent the reload's «now» as the Alarmierungszeit.
 describe('a new Einsatz whose create failed', () => {
-  afterEach(() => { vi.useRealTimers() })
+  afterEach(() => { vi.useRealTimers(); vi.mocked(createIncident).mockReset() })
+  /** a reload: only the browser's stored copy of the draft survives (Sol r1/r2 S2) */
+  const reload = () => {
+    const stored = sessionStorage.getItem('kp-draft:einsatz-wizard:new')
+    if (!stored) throw new Error('missing wizard draft')
+    clearAllDrafts()
+    sessionStorage.setItem('kp-draft:einsatz-wizard:new', stored)
+  }
 
   it('retries with the Alarmierungszeit the first attempt sent', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -105,9 +112,7 @@ describe('a new Einsatz whose create failed', () => {
     await vi.waitFor(() => expect(createIncident).toHaveBeenCalledOnce())
     const sent = vi.mocked(createIncident).mock.calls[0][0].started_at
     first.unmount()
-    // the reload-proof copy holds it too, not only the in-memory one (Sol r1 S2)
-    const stored = Object.keys(sessionStorage).find((k) => k.endsWith('einsatz-wizard:new'))
-    expect(JSON.parse(sessionStorage.getItem(stored ?? '') ?? '{}').alarmiertAt).toBe(sent)
+    reload()
 
     vi.setSystemTime(new Date('2026-12-12T00:56:00Z'))
     vi.mocked(createIncident).mockResolvedValueOnce({ id: 'n' } as Awaited<ReturnType<typeof createIncident>>)
@@ -116,6 +121,23 @@ describe('a new Einsatz whose create failed', () => {
     await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(2))
     expect(sent).toBe('2026-12-12T00:16:00.000Z')
     expect(vi.mocked(createIncident).mock.calls[1][0].started_at).toBe(sent)
+  })
+
+  it('retries a cleared Alarmierungszeit cleared', async () => {
+    vi.mocked(createIncident).mockRejectedValueOnce(new Error('offline'))
+    const first = open()
+    fireEvent.change(stichwort(), { target: { value: 'Kellerbrand' } })
+    fireEvent.click(screen.getByRole('button', { name: ix.alarmTime }))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.clear }))
+    fireEvent.click(screen.getByRole('button', { name: ix.open }))
+    await vi.waitFor(() => expect(createIncident).toHaveBeenCalledOnce())
+    first.unmount()
+    reload()
+    vi.mocked(createIncident).mockResolvedValueOnce({ id: 'n' } as Awaited<ReturnType<typeof createIncident>>)
+    open()
+    fireEvent.click(screen.getByRole('button', { name: ix.open }))
+    await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(createIncident).mock.calls[1][0]).not.toHaveProperty('started_at')
   })
 })
 

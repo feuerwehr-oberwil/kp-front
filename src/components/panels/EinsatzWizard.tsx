@@ -174,7 +174,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // (TimeField · DateTimeField); a draft kept before 12.11.2026 holds a datetime-local string,
   // which `asIso` reads as the same local instant.
   const [openedAlarm] = useState(() => edit ? edit.started_at : new Date().toISOString())
-  const [alarmiertAt, setAlarmiertAt] = useState(() => asIso(draft?.alarmiertAt) ?? openedAlarm)
+  // a draft's cleared time stays cleared: the server stamps an omitted one (Sol r2 S1 on kp-front-7)
+  const [alarmiertAt, setAlarmiertAt] = useState(() => draft?.alarmiertAt === '' ? '' : asIso(draft?.alarmiertAt) ?? openedAlarm)
   // ⚠️ …and once a create was SENT, the time it sent is the Alarmierungszeit, touched or not
   // (Astra hunt kp-front-7, 12.12.2026): «Server nicht erreichbar», a reload, and the draft came
   // back with a fresh «now» – the retry filed the wait as the alarm time.
