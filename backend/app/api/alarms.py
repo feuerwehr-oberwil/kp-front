@@ -82,6 +82,15 @@ async def intake(
         else None
     )
 
+    # A retry of a hand-over lands where the first one did, whatever upstream pair it names now
+    # (kp-rueck builder's Sol r2/r3 S8): its answer may have been lost, and the card's alarm
+    # merged in or out meanwhile. Found by the first one's Verlauf row, under the sender's lock.
+    if own is not None:
+        earlier = await _incident_handed_over(db, payload)
+        if earlier is not None:
+            response.status_code = status.HTTP_200_OK
+            return AlarmOut(incident_id=earlier.id, created=False)
+
     # ⚠️ A HAND-OVER of an alarm this app holds already (hunt 11.12.2026, kp-front-X1). Both apps
     # poll the same Divera account: KP Front opened its Einsatz for the alarm, and KP Rück's «An KP
     # Front übergeben» on the same card opened a second one – a second «Neuer Einsatz» push, the
@@ -100,7 +109,7 @@ async def intake(
     # (KP Rück always allowed it to be), and matching on None would collapse every
     # id-less alarm from one source into the first one ever received.
     if own is not None:
-        existing = await find_by_source_ref(db, *own) or await _incident_handed_over(db, payload)
+        existing = await find_by_source_ref(db, *own)
         if existing is not None:
             response.status_code = status.HTTP_200_OK
             return AlarmOut(incident_id=existing.id, created=False)
@@ -146,9 +155,9 @@ _SENDER_NAMES = {"kp-rueck": "KP Rück"}
 
 async def _incident_handed_over(db: AsyncSession, payload: AlarmIn) -> Incident | None:
     """The Einsatz an earlier hand-over with this `(source, source_id)` landed on – found by its
-    Verlauf row. A retry after a lost answer may no longer name the upstream alarm (KP Rück
-    sends none once a second alarm is merged into the card), and must not open a second Einsatz
-    (kp-rueck builder's Sol r2 S8). The sender's own lock serialises the two."""
+    Verlauf row. A retry after a lost answer may name another upstream alarm or none (KP Rück
+    sends none once a second alarm is merged into the card); it must neither open a second
+    Einsatz nor switch to another one. The sender's own lock serialises the two."""
     row_id = _handover_row_id(payload)
     incident_id = (
         await db.execute(select(JournalEntry.incident_id).where(JournalEntry.client_id == row_id).limit(1))
