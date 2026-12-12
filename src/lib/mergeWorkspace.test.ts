@@ -776,12 +776,24 @@ describe('mergeWorkspace — reportMeta Zeiten grid', () => {
     // stamps Vor-Ort on the server (Sol review r1)
     const g0 = { zone: 'away' }, g1 = { zone: 'scene', an: '2026-12-12T03:09:00Z', owns: ['vorOrt'] }
     const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', gps: g0 }] } }
-    const cleared = { reportMeta: { fahrzeuge: [] } }
     const gps = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', vorOrt: '2026-12-12T03:09:00Z', gps: g1 }] } }
-    for (const [m, t] of [[cleared, gps], [gps, cleared]]) {
+    // the row dropped, or kept by the server as {id, gps}
+    for (const cleared of [{ reportMeta: { fahrzeuge: [] } }, { reportMeta: { fahrzeuge: [{ id: 'tlf', gps: g0 }] } }]) {
+      for (const [m, t] of [[cleared, gps], [gps, cleared]]) {
+        const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+        // the Vor-Ort stays the machine's: no `manual` to block the Zurück stamp (Sol review r4)
+        expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', vorOrt: '2026-12-12T03:09:00Z', gps: g1 }])
+      }
+    }
+  })
+
+  it('clearing the only time of a machine row keeps a time the other side typed, protected', () => {
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z' }] } }
+    const cleared = { reportMeta: { fahrzeuge: [] } }
+    const typed = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', zurueck: '2026-12-12T03:35:00Z', manual: true }] } }
+    for (const [m, t] of [[cleared, typed], [typed, cleared]]) {
       const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
-      // the clear is the operator's (setFahrzeugZeit stamps `manual`); the GPS keeps its block
-      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', vorOrt: '2026-12-12T03:09:00Z', gps: g1, manual: true }])
+      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', zurueck: '2026-12-12T03:35:00Z', manual: true }])
     }
   })
 

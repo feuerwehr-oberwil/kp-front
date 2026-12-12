@@ -505,7 +505,7 @@ const humanTrupp = (o: HasId): unknown => {
  * the whole-row «mine wins» kept one device's times. A row both sides ADDED merges against an
  * empty row, so the same holds before either reached the server. A cleared time stays cleared
  * (mergeRecord · delete wins) — a row one side removed counts as its times cleared (its `gps`
- * kept), a `manual` with no time left goes, and so does a row left with nothing. Both sides typing the same time differently stays
+ * kept, `manual` as the side whose time survives has it), a `manual` with no time left goes, and so does a row left with nothing. Both sides typing the same time differently stays
  * LWW-mine.
  *
  * Every other reportMeta field is a scalar or a small value object edited as a unit, so the
@@ -536,17 +536,18 @@ function mergeReportMeta(
     const addedBoth = m.filter((r) => theirIds.has(r.id) && !known.has(r.id)).map((r) => ({ id: r.id }))
     // …and a row one side CLEARED – removed (setFahrzeugZeit drops a row whose last time went) or
     // left without a time (the server keeps such a row as `{id, gps}`) – is that side clearing its
-    // times: the row it would have kept, `manual` stamped, `gps` as it was. The other side's new
-    // time (a GPS Vor-Ort, a hand-typed Zurück) keeps its own `manual` and the GPS block stays.
+    // times: the row it would have kept, `gps` as it was. Only the other side can leave a time,
+    // so `manual` is the other side's: a GPS Vor-Ort stays the machine's (the next stamp still
+    // lands), a hand-typed Zurück stays protected.
     const baseRow = new Map(b.map((r) => [r.id, r]))
-    const asCleared = (r: HasId): HasId => {
-      const { ausgerueckt: _a, vorOrt: _v, zurueck: _z, alarmedAt: _g, ...rest } = r
-      return { ...rest, manual: true }
+    const asCleared = (r: HasId, other: HasId | undefined): HasId => {
+      const { ausgerueckt: _a, vorOrt: _v, zurueck: _z, alarmedAt: _g, manual: _m, ...rest } = r
+      return other?.manual ? { ...rest, manual: true } : rest
     }
     const side = (own: HasId[], other: HasId[]) => {
-      const ids = new Set(own.map((r) => r.id))
-      const kept = own.map((r) => (known.has(r.id) && !hasTime(r) && hasTime(baseRow.get(r.id) ?? r) ? asCleared(r) : r))
-      return [...kept, ...other.filter((r) => known.has(r.id) && !ids.has(r.id)).map((r) => asCleared(baseRow.get(r.id) ?? r))]
+      const ids = new Set(own.map((r) => r.id)), otherRow = new Map(other.map((r) => [r.id, r]))
+      const kept = own.map((r) => (known.has(r.id) && !hasTime(r) && hasTime(baseRow.get(r.id) ?? r) ? asCleared(r, otherRow.get(r.id)) : r))
+      return [...kept, ...other.filter((r) => known.has(r.id) && !ids.has(r.id)).map((r) => asCleared(baseRow.get(r.id) ?? r, r))]
     }
     const rows = mergeById([...b, ...addedBoth], side(m, t), side(t, m),
       (a, mm, tt) => ({ ...mergeRecord(a, mm, tt), id: a.id }))
