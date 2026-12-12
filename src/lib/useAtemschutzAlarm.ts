@@ -46,11 +46,15 @@ function endedAfter(t: Trupp, turnus: string): Trupp {
 function endReport(t: Trupp, turnus: string, notfall: boolean): TruppReading | undefined {
   const from = Date.parse(turnus || t.entryTime || '')
   const by = appConfig.copy.atemschutz.alarmClearedBy
-  const line = alarmBarFor(t, atemschutzDoctrine())
+  const doctrine = atemschutzDoctrine()
+  // the bar and the line AT each report: a Rückzug lowers the line from its own report on (Sol r5)
   let bar = t.entryPressureBar
+  let rueckzug = false
   for (const r of t.readings ?? []) {
     if (r.kind === 'entry' || r.kind === 'pressure' || r.kind === 'alarm') bar = r.bar
+    if (r.kind === 'rueckzug' || r.kind === 'resume') rueckzug = r.kind === 'rueckzug'
     if (!(r.kind in by || r.kind === 'alarm') || Date.parse(r.t) <= from) continue
+    const line = alarmBarFor({ status: rueckzug ? 'rueckzug' : 'aktiv' }, doctrine)
     if (notfall || r.kind === 'exit' || !pressureAlarm(bar, line)) return r
   }
   return undefined

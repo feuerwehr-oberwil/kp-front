@@ -369,6 +369,15 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
       expect(run([opened], batch).mock.calls).toEqual([['t1', new Date(T0).toISOString(), batch, false, contact(T0 + 4 * 60_000)]])
     })
 
+    // Sol r5 S1: an 80-bar Druck stood at the Alarmdruck (100) until the Rückzug lowered the line (50)
+    it('a Druck at the Alarmdruck, then a Rückzug, both before the alarm: the Rückzug ended it', () => {
+      const at = (min: number) => new Date(T0 + min * 60_000).toISOString()
+      const rz = { t: at(5), bar: 80, kind: 'rueckzug' as const }
+      const t = trupp({ status: 'rueckzug', lastContactTime: at(5), lastPressureTime: at(4), lastPressureBar: 80,
+        readings: [{ t: at(4), bar: 80, kind: 'alarm' }, rz] })
+      expect(run([opened], t).mock.calls).toEqual([['t1', new Date(T0).toISOString(), t, false, rz]])
+    })
+
     it('…and the same when the line is recovered from the record after a reload', () => {
       vi.setSystemTime(T0 + 8 * 60_000)
       const logAlarmCleared = vi.fn()
