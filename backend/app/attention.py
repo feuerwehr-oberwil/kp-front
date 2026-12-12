@@ -11,8 +11,11 @@ list, read by two outlets, no new system:
 
 Each source is one query on state the app already keeps:
 
-* **Einsatz-Ablage** – a delivery ``failed`` (a person has to look), or still ``pending`` with an
-  error after ``ARCHIVE_STUCK_ATTEMPTS`` tries: from there it retries only every 6 h.
+* **Einsatz-Ablage** – a delivery ``failed`` (a person has to look), still ``pending`` with an
+  error after ``ARCHIVE_STUCK_ATTEMPTS`` tries (from there it retries only every 6 h), or
+  ``pending`` and untouched for ``ARCHIVE_STUCK_AFTER`` (no credentials: the worker claims
+  nothing). Only for an Einsatz that still owes its filing – reopened or made an Übung, it
+  owes nothing (incident_archive · is_filed).
 * **Drucken** – print jobs ``failed`` in the last ``PRINT_WINDOW``.
 * **Verbindungen** – a configured connector or webhook receiver whose last attempt failed and that
   has not worked for ``CONNECTOR_GRACE`` (the same rows the System tab's table shows). The print
@@ -21,6 +24,9 @@ Each source is one query on state the app already keeps:
   for ``CLIENT_ERRORS_WINDOW``. The card shows it; the heartbeat does NOT – the report endpoint
   takes no login, so anybody could turn the monitor red with it, and a render glitch on one
   phone is no station outage.
+
+The monitor's mail leaves the station (``Item.line``): it names the area, count and time only.
+The error text stays on the card – an Ablage error can carry an Einsatz's SharePoint path.
 """
 
 from dataclasses import dataclass
@@ -31,10 +37,12 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import connector_state
-from .models import IncidentArchiveDelivery, PrintJob
+from .models import Incident, IncidentArchiveDelivery, PrintJob
 
 #: A pending delivery that failed this often is in its 6-hour backoff (incident_archive · backoff).
 ARCHIVE_STUCK_ATTEMPTS = 5
+#: A pending delivery nobody touched this long is not being worked on.
+ARCHIVE_STUCK_AFTER = timedelta(hours=6)
 #: A failing connector that worked less than this long ago is a blip, not yet a person's job.
 CONNECTOR_GRACE = timedelta(minutes=30)
 PRINT_WINDOW = timedelta(hours=24)
@@ -68,7 +76,9 @@ class Item:
         }
 
     def line(self) -> str:
-        """One plain line for the monitor's alert mail (an operator reads it, not a member)."""
+        """One plain line for the monitor's alert mail (an operator reads it, not a member). Only a
+        connector's error rides along: it is already an operator line (connector_state ·
+        safe_error); the others can carry Einsatz data (module docstring)."""
         what = {
             "archive": f"Einsatz-Ablage: {self.count} Einsatz/Einsätze nicht abgelegt",
             "print": f"Drucken: {self.count} Auftrag/Aufträge fehlgeschlagen",
@@ -76,7 +86,8 @@ class Item:
             "client_errors": "App-Fehler auf einem Gerät",
         }[self.area]
         since = f" seit {self.since:%Y-%m-%d %H:%M} UTC" if self.since else ""
-        return what + since + (f" – {self.error}" if self.error else "")
+        error = f" – {self.error}" if self.error and self.area == "connector" else ""
+        return what + since + error
 
 
 async def attention_items(db: AsyncSession, *, connectors: list[dict] | None = None) -> list[Item]:
@@ -86,9 +97,19 @@ async def attention_items(db: AsyncSession, *, connectors: list[dict] | None = N
     items: list[Item] = []
 
     archive = IncidentArchiveDelivery
-    stuck = or_(
-        archive.state == "failed",
-        and_(archive.state == "pending", archive.last_error.is_not(None), archive.attempts >= ARCHIVE_STUCK_ATTEMPTS),
+    owed = select(Incident.id).where(Incident.is_archived.is_(True), Incident.is_exercise.is_(False))
+    stuck = and_(
+        archive.incident_id.in_(owed),
+        or_(
+            archive.state == "failed",
+            and_(
+                archive.state == "pending",
+                or_(
+                    and_(archive.last_error.is_not(None), archive.attempts >= ARCHIVE_STUCK_ATTEMPTS),
+                    archive.updated_at < now - ARCHIVE_STUCK_AFTER,
+                ),
+            ),
+        ),
     )
     count, oldest = (
         await db.execute(

@@ -592,7 +592,8 @@ A station that runs but needs a person is reported too: while the «Braucht Aufm
 (`backend/app/attention.py`, the first card at `/admin` → System) holds an item – Einsätze the
 Einsatz-Ablage could not file, a print job failed in the last 24 h, a configured connector offline
 for 30 min – the job POSTs to `<ping URL>/fail` with the list as the body, so the monitor alerts
-and its mail says why. That is the healthchecks.io convention; a monitor without a `/fail`
+and its mail says why (area, count and since; the error texts stay on the card, as an Ablage
+error can carry an Einsatz's SharePoint path). That is the healthchecks.io convention; a monitor without a `/fail`
 endpoint sees no ping and alerts after its grace time. Client errors stay on the card only.
 While it is unset it is also the «Überwachung» row on the «Einrichtung» card a fresh admin
 lands on, so it is hard to leave undone by accident.

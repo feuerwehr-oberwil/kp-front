@@ -1,28 +1,38 @@
 """«Braucht Aufmerksamkeit» (app/attention.py, hunt 11.12.2026, kp-front-1): one list, read by the
 admin System tab and the heartbeat."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from app import attention, connector_state, scheduler
+from app.api import diag
 from app.config import settings
 from app.models import Incident, IncidentArchiveDelivery, PrintJob
 
 NOW = datetime.now(UTC)
 
 
-async def _incident(db) -> Incident:
-    inc = Incident(title="Brand", status="abgeschlossen", source="manual")
+async def _incident(db, **kw) -> Incident:
+    inc = Incident(title="Brand", status="abgeschlossen", source="manual", **{"is_archived": True, **kw})
     db.add(inc)
     await db.flush()
     return inc
 
 
-async def _delivery(db, *, state: str, attempts: int = 0, error: str | None = None) -> None:
-    inc = await _incident(db)
+async def _delivery(
+    db, *, state: str, attempts: int = 0, error: str | None = None, touched: datetime | None = None, **incident
+) -> None:
+    inc = await _incident(db, **incident)
     db.add(
         IncidentArchiveDelivery(
-            destination="sp", incident_id=inc.id, state=state, attempts=attempts, last_error=error, remote_items={}
+            destination="sp",
+            incident_id=inc.id,
+            state=state,
+            attempts=attempts,
+            last_error=error,
+            remote_items={},
+            updated_at=touched or NOW,
         )
     )
     await db.commit()
@@ -73,6 +83,21 @@ async def test_a_pending_delivery_counts_once_it_is_in_its_six_hour_backoff(db_s
     assert (item.area, item.count) == ("archive", 1)
 
 
+async def test_a_pending_delivery_nobody_touched_for_six_hours_counts(db_session):
+    """No credentials: the worker claims nothing, so the row never gets an error or an attempt."""
+    await _delivery(db_session, state="pending", touched=NOW - timedelta(hours=1))
+    assert await attention.attention_items(db_session, connectors=[]) == []
+    await _delivery(db_session, state="pending", touched=NOW - timedelta(hours=7))
+    [item] = await attention.attention_items(db_session, connectors=[])
+    assert (item.area, item.count) == ("archive", 1)
+
+
+async def test_an_einsatz_reopened_or_made_an_uebung_owes_no_filing(db_session):
+    await _delivery(db_session, state="failed", error="401", is_archived=False)
+    await _delivery(db_session, state="failed", error="401", is_exercise=True)
+    assert await attention.attention_items(db_session, connectors=[]) == []
+
+
 async def test_failed_print_jobs_of_the_last_day(db_session):
     await _print_job(db_session, finished=NOW - timedelta(hours=30))
     assert await attention.attention_items(db_session, connectors=[]) == []
@@ -100,12 +125,25 @@ async def test_client_errors_show_on_the_card_but_never_fail_the_heartbeat(db_se
     assert attention.heartbeat_items(items) == []
 
 
-async def test_a_reported_client_error_lands_on_the_list(client, db_session):
-    connector_state.reset_memo()
-    r = await client.post("/api/diag/client-error", json={"kind": "error", "message": "TypeError: boom\n  at x"})
-    assert r.status_code == 204
+async def test_a_reported_client_error_lands_on_the_list_once_a_minute(client, db_session, monkeypatch):
+    monkeypatch.setattr(diag, "_client_error_row_at", float("-inf"))
+    for message in ("TypeError: boom\n  at x", "RangeError: other"):
+        r = await client.post("/api/diag/client-error", json={"kind": "error", "message": message})
+        assert r.status_code == 204
     items = await attention.attention_items(db_session, connectors=[])
+    # the second report, a different message, inside the minute: logged, but not written
     assert [(i.area, i.error) for i in items] == [("client_errors", "TypeError: boom")]
+
+
+async def test_a_client_error_row_that_cannot_be_written_never_fails_the_report(client, monkeypatch):
+    monkeypatch.setattr(diag, "_client_error_row_at", float("-inf"))
+
+    async def _broken(*args, **kwargs):
+        raise RuntimeError("database gone")
+
+    monkeypatch.setattr(connector_state, "record", _broken)
+    r = await client.post("/api/diag/client-error", json={"kind": "error", "message": "TypeError: boom"})
+    assert r.status_code == 204
 
 
 async def test_the_system_snapshot_carries_the_list(client, admin_login, db_session):
@@ -115,10 +153,7 @@ async def test_the_system_snapshot_carries_the_list(client, admin_login, db_sess
     assert [(i["area"], i["count"]) for i in body["attention"]] == [("archive", 1)]
 
 
-async def test_the_heartbeat_fails_the_monitor_with_the_list_as_its_body(
-    monkeypatch, engine, session_factory, db_session
-):
-    await _print_job(db_session, finished=NOW - timedelta(minutes=10), error="Papierstau")
+def _recording_client(monkeypatch) -> list[tuple[str, str, bytes | None]]:
     sent: list[tuple[str, str, bytes | None]] = []
 
     class _Client:
@@ -138,12 +173,37 @@ async def test_the_heartbeat_fails_the_monitor_with_the_list_as_its_body(
             sent.append(("POST", url, content))
 
     monkeypatch.setattr(scheduler, "httpx", SimpleNamespace(AsyncClient=_Client))
+    return sent
+
+
+async def test_the_heartbeat_fails_the_monitor_with_the_list_as_its_body(
+    monkeypatch, engine, session_factory, db_session
+):
+    await _print_job(db_session, finished=NOW - timedelta(minutes=10), error="Papierstau")
+    sent = _recording_client(monkeypatch)
     monkeypatch.setattr(scheduler, "engine", engine)
     monkeypatch.setattr(scheduler, "async_session_maker", session_factory)
-    monkeypatch.setattr(settings, "healthcheck_ping_url", "https://hc.example/ping/abc/")
+    monkeypatch.setattr(settings, "healthcheck_ping_url", "https://hc.example/ping/abc/?rid=7")
 
     await scheduler._heartbeat()
 
     [(method, url, body)] = sent
-    assert (method, url) == ("POST", "https://hc.example/ping/abc/fail")
-    assert body is not None and "Drucken: 1" in body.decode() and "Papierstau" in body.decode()
+    assert (method, url) == ("POST", "https://hc.example/ping/abc/fail?rid=7")
+    # the mail leaves the station: what and since, never the stored error text
+    assert body is not None and "Drucken: 1" in body.decode() and "Papierstau" not in body.decode()
+
+
+async def test_a_stalled_attention_list_still_lets_the_success_ping_out(monkeypatch, engine, session_factory):
+    async def _stalled(db, **kw):
+        await asyncio.Event().wait()
+
+    sent = _recording_client(monkeypatch)
+    monkeypatch.setattr(attention, "attention_items", _stalled)
+    monkeypatch.setattr(scheduler, "HEARTBEAT_ATTENTION_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(scheduler, "engine", engine)
+    monkeypatch.setattr(scheduler, "async_session_maker", session_factory)
+    monkeypatch.setattr(settings, "healthcheck_ping_url", "https://hc.example/ping/abc")
+
+    await scheduler._heartbeat()
+
+    assert sent == [("GET", "https://hc.example/ping/abc", None)]

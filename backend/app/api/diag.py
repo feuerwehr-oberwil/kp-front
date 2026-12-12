@@ -34,6 +34,8 @@ becomes a source of errors is worse than no sink.
 """
 
 import logging
+import time
+from contextlib import suppress
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -61,6 +63,9 @@ router = APIRouter(prefix="/diag", tags=["diag"])
 CLIENT_ERROR_BURST = 60
 CLIENT_ERROR_PER_MINUTE = 20
 client_error_limiter = CaptureLimiter(lambda: (float(CLIENT_ERROR_BURST), CLIENT_ERROR_PER_MINUTE / 60.0))
+#: The attention list's client-error row is written at most this often, whoever reports.
+CLIENT_ERROR_ROW_SECONDS = 60
+_client_error_row_at = float("-inf")
 
 # One log RECORD per report, on ONE line: Railway (like most log shippers) splits on newlines,
 # and on 23.09. the stack and the component stack of every report landed as separate,
@@ -232,19 +237,22 @@ async def report_client_error(
     recent.record(error=error, release=payload.build or settings.version, device=scrub.device_class(ua))
 
     # …and the last one where the admin sees it without an export: the «Braucht Aufmerksamkeit»
-    # card (app/attention.py, hunt 11.12.2026). The sanitised first line, throttled like the
-    # Traccar sweep; a status row that cannot be written never fails the report.
+    # card (app/attention.py, hunt 11.12.2026). The sanitised first line, at most one write per
+    # CLIENT_ERROR_ROW_SECONDS for ALL callers – the endpoint takes no login, so the gate is set
+    # before the first await and does not read the message. A status row that cannot be written
+    # never fails the report.
+    global _client_error_row_at
+    now = time.monotonic()
+    if now - _client_error_row_at < CLIENT_ERROR_ROW_SECONDS:
+        return
+    _client_error_row_at = now
     first_line = (str(error.get("message") or "").splitlines() or [kind])[0][:200]
     try:
-        if await connector_state.record(
-            db,
-            connector_state.CLIENT_ERRORS,
-            ok=False,
-            error=first_line,
-            throttle_seconds=connector_state.TRACCAR_THROTTLE_SECONDS,
-        ):
-            await db.commit()
+        await connector_state.record(db, connector_state.CLIENT_ERRORS, ok=False, error=first_line)
+        await db.commit()
     except Exception:
+        with suppress(Exception):
+            await db.rollback()
         logger.warning("client error not recorded for the attention list", exc_info=True)
 
 

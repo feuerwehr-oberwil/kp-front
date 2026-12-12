@@ -12,6 +12,7 @@ import logging
 import time
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -786,6 +787,10 @@ async def _demo_reset() -> None:
         logger.exception("Demo reset sweep failed")
 
 
+#: The attention list's read inside the 60 s heartbeat: past this the ping goes out as success.
+HEARTBEAT_ATTENTION_TIMEOUT_SECONDS = 5
+
+
 async def _heartbeat() -> None:
     """Dead-man's-switch: ping an external check URL (healthchecks.io / cron-monitor) on a short
     cadence. If the app or its event loop dies, the pings stop and the monitor alerts — catching
@@ -813,11 +818,15 @@ async def _heartbeat() -> None:
     # ⚠️ …and a station that runs but needs a person is not «up» either (hunt 11.12.2026,
     # kp-front-1): with something on the «Braucht Aufmerksamkeit» list the ping goes to `/fail`
     # (the Healthchecks convention) with the list as its body, so the alert mail says WHY.
+    # The list is read under a deadline: a stalled query must not swallow the ping itself.
     from .attention import attention_items, heartbeat_items
 
-    try:
+    async def read() -> list:
         async with async_session_maker() as db:
-            concerns = heartbeat_items(await attention_items(db))
+            return heartbeat_items(await attention_items(db))
+
+    try:
+        concerns = await asyncio.wait_for(read(), timeout=HEARTBEAT_ATTENTION_TIMEOUT_SECONDS)
     except Exception:
         logger.warning("Heartbeat: attention list unreadable (pinging success)", exc_info=True)
         concerns = []
@@ -825,7 +834,9 @@ async def _heartbeat() -> None:
         async with httpx.AsyncClient(timeout=10) as client:
             if concerns:
                 body = "\n".join(item.line() for item in concerns)
-                await client.post(url.rstrip("/") + "/fail", content=body.encode())
+                parts = urlsplit(url)
+                fail = parts._replace(path=parts.path.rstrip("/") + "/fail").geturl()
+                await client.post(fail, content=body.encode())
             else:
                 await client.get(url)
     except Exception:  # noqa: BLE001 — fail-open: a dead monitor must not disturb the app
