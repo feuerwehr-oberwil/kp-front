@@ -692,8 +692,9 @@ void everySyncedFieldHasASlot
  *  (kind, symbol, role, relay), its look — is ONE fact, its SHAPE, across all its bodies: a sheet
  *  object's map body is baked from its sheet body, and a shape stitched from two devices is a
  *  third shape nobody drew (Sol r1 S3/S4, r2 S1: a hose moved on the Plan here and its label
- *  dragged on the Karte there left the Karte on the old path). */
-const OWN_FIELDS = new Set(['label', 'subtitle', 'notes', 'fields', 'caption', 'text', 'abschnittLeiter', 'abschnittAuftrag', 'count'])
+ *  dragged on the Karte there left the Karte on the old path). A Leitung's `person` is written
+ *  on it like its label (Sol r4 S3). */
+const OWN_FIELDS = new Set(['label', 'subtitle', 'notes', 'fields', 'caption', 'text', 'abschnittLeiter', 'abschnittAuftrag', 'count', 'person'])
 const BODIES = ['entity', 'drawing', 'sheet'] as const
 
 /** One body's fields, a sheet's anno flattened beside its plan. */
@@ -744,11 +745,14 @@ function mergeTacticalBodies(ancestor: TacticalObject, mine: TacticalObject, the
   if (shapeM && shapeT && !eq(sm, st)) { clash.mine.shape = sm; clash.theirs.shape = st }
   const base = shapeT && !shapeM ? theirs : mine
   const out: TacticalObject = { ...base }
+  const sheetKind = (mine.sheet?.anno ?? theirs.sheet?.anno ?? ancestor.sheet?.anno)?.kind
+  // a malformed body (a sheet without its anno) is no body here: carried as the shape's side holds it
+  const has = (o: TacticalObject, b: (typeof BODIES)[number]) => isObj(o[b]) && (b !== 'sheet' || isObj(o.sheet?.anno))
   for (const b of BODIES) {
-    const body = base[b]
-    // a malformed body (a sheet without its anno) is carried as the shape's side holds it
-    if (!isObj(body) || (b === 'sheet' && !isObj(base.sheet?.anno))) continue
-    const sheetKind = base.sheet?.anno?.kind
+    // ⚠️ the clash is read on every body ANY side has, the merge written on the bodies the shape
+    // has: both merge directions then report the same facts, so one clash is one Verlauf row
+    // whichever device merges it (Sol r4 S2)
+    if (![ancestor, mine, theirs].some((o) => has(o, b))) continue
     const [fa, fm, ft] = [ownView(ancestor, b, sheetKind), ownView(mine, b, sheetKind), ownView(theirs, b, sheetKind)]
     const own: Record<string, unknown> = {}
     for (const k of OWN_FIELDS) {
@@ -756,9 +760,13 @@ function mergeTacticalBodies(ancestor: TacticalObject, mine: TacticalObject, the
       own[k] = changedT && !changedM ? ft[k] : changedM ? fm[k] : (bodyFields(base, b) ?? {})[k]
       if (changedM && changedT && !eq(fm[k], ft[k])) { clash.mine[`${b}.${k}`] = fm[k] ?? null; clash.theirs[`${b}.${k}`] = ft[k] ?? null }
     }
+    if (!has(base, b)) continue
     const sheet = b === 'sheet' ? base.sheet : undefined
-    const target: Record<string, unknown> = { ...(sheet ? sheet.anno : body) }
+    const target: Record<string, unknown> = { ...(sheet ? sheet.anno : base[b]) }
     for (const k of OWN_FIELDS) { if (own[k] === undefined) delete target[k]; else target[k] = own[k] }
+    // a Wand carries nobody: the switch clears the person (grundriss · wallRolePatch), and a name
+    // written meanwhile on the Leitung does not ride onto the wall
+    if (target.role === 'wand') delete target.person
     Object.assign(out, { [b]: sheet ? { ...sheet, anno: target } : target })
   }
   if (Object.keys(clash.mine).length) report(clash)

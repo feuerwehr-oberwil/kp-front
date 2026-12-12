@@ -469,6 +469,33 @@ describe('mergeWorkspace — a map object both devices changed merges body by bo
     expect(reported).toHaveLength(1)
   })
 
+  // Sol r4 S2: the same clash merged from either device is the same report, sides swapped
+  it('a move + rename on both, one of them onto a Plan: the same clash from either side', () => {
+    const base = { objects: [{ id: 'e1', entity: ent({ label: 'A' }) }] }
+    const mine = { objects: [{ id: 'e1', entity: ent({ label: 'B', coord: [7.6, 47.6] }) }] }
+    const theirs = { objects: [{ id: 'e1', sheet: { planId: 'p1', anno: { id: 'e1', kind: 'symbol', x: 0.5, y: 0.5, label: 'C' } }, entity: ent({ label: 'C', coord: [7.7, 47.7] }) }] }
+    const here = run(base, mine, theirs).reported, there = run(base, theirs, mine).reported
+    expect(here).toHaveLength(1)
+    expect(here[0].mine).toEqual(there[0].theirs)
+    expect(here[0].theirs).toEqual(there[0].mine)
+  })
+
+  // Sol r4 S3: the Leitung's «Person» is written on it, not part of where it runs
+  it('a line moved here and its «Person» set there both stand', () => {
+    const line = (coords: number[][], extra: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'line', coords, ...extra })
+    const { out, reported } = run({ drawings: [line([[0, 0], [1, 1]])] },
+      { drawings: [line([[0, 0], [2, 2]])] }, { drawings: [line([[0, 0], [1, 1]], { person: 'Frei Nico' })] })
+    expect(out.drawings).toEqual([line([[0, 0], [2, 2]], { person: 'Frei Nico' })])
+    expect(reported).toEqual([])
+  })
+
+  it('…but a line switched to a Wand meanwhile carries nobody', () => {
+    const line = (extra: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'line', coords: [[0, 0], [1, 1]], ...extra })
+    const { out } = run({ drawings: [line({ person: 'Meier Anna' })] },
+      { drawings: [line({ role: 'wand' })] }, { drawings: [line({ person: 'Frei Nico' })] })
+    expect(out.drawings).toEqual([line({ role: 'wand' })])
+  })
+
   // Sol r2 S3: two different clashes on one object are two rows
   it('reports the clashing shapes, so two different clashes are two different reports', () => {
     const at = (coord: number[]) => run({ entities: [ent()] }, { entities: [ent({ coord })] }, { entities: [ent({ coord: [8, 48] })] }).reported
