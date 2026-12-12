@@ -1127,7 +1127,7 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
       { t: '2026-07-06T10:00:00Z', bar: 300, kind: 'entry' },
       { t: '2026-07-06T10:04:00Z', bar: 280, kind: 'contact' },
     ] }), rows)
-    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, 'late')
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, { t: '2026-07-06T10:04:00Z', bar: 280, kind: 'contact' })
     expect(rows.map((r) => r.text)).toEqual([
       `Atemschutz-Alarm beendet: Trupp Fabich Mischa – Funkkontakt um ${formatTime(new Date('2026-07-06T10:04:00Z'))} Uhr, verspätet übermittelt`,
     ])

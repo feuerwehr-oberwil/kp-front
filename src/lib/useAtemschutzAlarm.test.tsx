@@ -339,7 +339,7 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
 
     it('⚠️ the contact at minute 4, delivered with a later one, ends the alarm as late', () => {
       const late = trupp({ lastContactTime: new Date(T0 + 5 * 60_000).toISOString(), readings: [contact(T0 + 4 * 60_000), contact(T0 + 5 * 60_000)] })
-      expect(run([opened], late).mock.calls).toEqual([['t1', new Date(T0).toISOString(), late, false, 'late']])
+      expect(run([opened], late).mock.calls).toEqual([['t1', new Date(T0).toISOString(), late, false, contact(T0 + 4 * 60_000)]])
     })
 
     it('a contact made after the opening row ends it as before', () => {
@@ -358,7 +358,25 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
 
     it('a line this session opened is judged by its own crossing, before its row reaches the record', () => {
       const late = trupp({ lastContactTime: new Date(T0 + 4 * 60_000).toISOString(), readings: [contact(T0 + 4 * 60_000)] })
-      expect(run([], late).mock.calls).toEqual([['t1', new Date(T0).toISOString(), late, false, 'late']])
+      expect(run([], late).mock.calls).toEqual([['t1', new Date(T0).toISOString(), late, false, contact(T0 + 4 * 60_000)]])
+    })
+
+    // Sol r4 S1: the report that ENDED the line is judged and named – here the Funkkontakt, not the
+    // later Druckmeldung that came in with it; live and after a reload alike
+    const batch = trupp({ lastContactTime: new Date(T0 + 7 * 60_000).toISOString(),
+      readings: [contact(T0 + 4 * 60_000), { t: new Date(T0 + 7 * 60_000).toISOString(), bar: 250, kind: 'pressure' }] })
+    it('a Funkkontakt from minute 4 and a Druckmeldung from minute 7 synced in together: the Funkkontakt, late', () => {
+      expect(run([opened], batch).mock.calls).toEqual([['t1', new Date(T0).toISOString(), batch, false, contact(T0 + 4 * 60_000)]])
+    })
+
+    it('…and the same when the line is recovered from the record after a reload', () => {
+      vi.setSystemTime(T0 + 8 * 60_000)
+      const logAlarmCleared = vi.fn()
+      render(<AtemschutzAlarmHost trupps={[batch]} muted active logAlarm={() => {}} logAlarmCleared={logAlarmCleared}
+        journal={[opened]} intervalMin={5} graceSec={60} onState={() => {}} />)
+      act(() => { vi.advanceTimersByTime(1000) })
+      expect(logAlarmCleared).toHaveBeenCalledTimes(1)
+      expect(logAlarmCleared.mock.calls[0][4]).toEqual(contact(T0 + 4 * 60_000))
     })
   })
 
