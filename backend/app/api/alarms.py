@@ -69,16 +69,18 @@ async def intake(
             detail=f"source '{payload.source}' ist reserviert (Divera nutzt die eigene Integration)",
         )
 
-    # ⚠️ Both identities are locked up front, in one order (Sol r1 S4): a request whose own
-    # identity is another's upstream would otherwise take the two locks the other way round.
     own = (payload.source, payload.source_id) if payload.source_id is not None else None
+    if own is not None:
+        await lock_alarm_identity(db, *own)
+    # ⚠️ The upstream alarm is NOT locked (Sol r2 S1): a Divera poll holds that alarm's lock and
+    # the Einsatz it updates, and a hand-over holding it while it writes its row to that Einsatz
+    # could deadlock with it. Without the lock, a hand-over that races the very poll opening the
+    # Einsatz for its alarm opens its own, as before this fix – the rare case, never a wrong one.
     upstream = (
         (payload.upstream_source, payload.upstream_id)
         if payload.upstream_source is not None and payload.upstream_id is not None
         else None
     )
-    for identity in sorted({i for i in (own, upstream) if i is not None}):
-        await lock_alarm_identity(db, *identity)
 
     # ⚠️ A HAND-OVER of an alarm this app holds already (hunt 11.12.2026, kp-front-X1). Both apps
     # poll the same Divera account: KP Front opened its Einsatz for the alarm, and KP Rück's «An KP
