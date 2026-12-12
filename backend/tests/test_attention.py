@@ -2,6 +2,7 @@
 admin System tab and the heartbeat."""
 
 import asyncio
+import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -138,19 +139,16 @@ async def test_a_webhook_that_works_again_still_names_the_event_it_lost_for_a_da
 
 # Astra hunt kp-front-14: a Rapport the Ablage could not keep was a log line only
 async def test_each_einsatz_whose_rapport_the_ablage_could_not_keep_is_counted(db_session):
-    old, new = (NOW - timedelta(days=3)).isoformat(), (NOW - timedelta(hours=1)).isoformat()
-    misses = {"a": {"at": old, "error": "Brand: OSError"}, "b": {"at": new, "error": "Ölspur: OSError"}}
-    await connector_state.record(
-        db_session, connector_state.REPORT_KEEP, ok=False, error="Ölspur: OSError", detail={"missed": misses}
-    )
-    await db_session.commit()
+    async def missed(incident_id: uuid.UUID, error: str) -> None:
+        name = connector_state.report_keep_name(incident_id)
+        await connector_state.record(db_session, name, ok=False, error=error, detail={"incident": str(incident_id)})
+        await db_session.commit()
+
+    await missed((await _incident(db_session)).id, "Brand: OSError")
+    await missed((await _incident(db_session)).id, "Ölspur: OSError")
+    await missed(uuid.uuid4(), "Gelöscht: OSError")  # a deleted Einsatz owes nothing
     [item] = await attention.attention_items(db_session, connectors=[])
-    assert (item.area, item.count, item.since, item.error) == (
-        "report_keep",
-        2,
-        NOW - timedelta(days=3),
-        "Ölspur: OSError",
-    )
+    assert (item.area, item.count, item.error) == ("report_keep", 2, "Ölspur: OSError")
     assert attention.heartbeat_items([item]) == [item]
 
 

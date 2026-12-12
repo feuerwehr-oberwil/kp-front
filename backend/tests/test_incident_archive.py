@@ -671,6 +671,10 @@ async def test_a_rapport_the_ablage_could_not_keep_is_listed_until_a_later_keep_
     await _report(client, inc, summary="Ölspur gebunden, Strasse gereinigt.")  # the download still answers 200
     assert await listed() == [("report_keep", 1, "Ölspur Hauptstrasse 4: OSError")]
     monkeypatch.setattr(storage_mod, "aput_bytes", put)
+    with monkeypatch.context() as off:  # the Ablage switched off keeps nothing, so it clears nothing
+        off.setattr(archive, "active", lambda config: [])
+        await _report(client, inc, summary="Ölspur gebunden, Strasse gereinigt.")
+    assert await listed() == [("report_keep", 1, "Ölspur Hauptstrasse 4: OSError")]
     await _report(client, inc, summary="Ölspur gebunden, Strasse gereinigt.")  # kept this time
     assert await listed() == []
 

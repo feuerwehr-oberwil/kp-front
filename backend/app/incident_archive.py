@@ -45,7 +45,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import httpx
-from sqlalchemy import and_, case, literal, or_, select, update
+from sqlalchemy import and_, case, delete, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from . import connector_state, storage
@@ -189,21 +189,22 @@ def report_content_sha(data: ReportPayload) -> str:
     return hashlib.sha256(data.model_dump_json(exclude={"generatedAt"}).encode()).hexdigest()
 
 
-async def keep_report(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> None:
+async def keep_report(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> bool:
     """Keep the Rapport-PDF just composed for ``inc`` as the one the Ablage files (only while the
-    Ablage is on). A closed Einsatz is enqueued when its content changed.
+    Ablage is on). A closed Einsatz is enqueued when its content changed. Returns whether the
+    Ablage now holds this Rapport (False: the Ablage is off).
 
     ⚠️ Best-effort for its caller: the download / print must never fail because of the Ablage –
     the callers run this in a savepoint and swallow what it raises."""
     if not active(await archive_config(db)):
-        return
+        return False
     # Serialize with legacy print recovery and another compose: a newer PDF must be able to
     # replace the recovered copy, never lose its insert to that copy in the best-effort wrapper.
     await db.refresh(inc, with_for_update=True)
     sha = report_content_sha(data)
     row = await db.get(IncidentArchiveReport, inc.id)
     if row is not None and row.content_sha == sha:
-        return
+        return True
     key = storage.new_key(f"incident-archive/{inc.id}", ".pdf")
     await storage.aput_bytes(key, pdf)
     storage.created_in_transaction(db, key)
@@ -223,55 +224,34 @@ async def keep_report(db: AsyncSession, inc: Incident, data: ReportPayload, pdf:
     # must survive the caller's commit (Sol r1 S2 on kp-front-14)
     if old_key != key:
         storage.delete_after_commit(db, old_key)
+    return True
 
 
 async def keep_report_safely(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> None:
     """``keep_report`` in a savepoint: whatever goes wrong is logged and rolled back alone.
 
-    A failure is also noted per Einsatz in ``connector_state.REPORT_KEEP`` (Astra hunt
-    kp-front-14): the Ablage holds an older Rapport or none, and «Braucht Aufmerksamkeit»
-    (app/attention.py) says so until a later keep of that Einsatz works. The caller's transaction
-    commits the note with the download."""
+    A failure is also noted in this Einsatz's own ``connector_state.report_keep_name`` row (Astra
+    hunt kp-front-14): the Ablage holds an older Rapport or none, and «Braucht Aufmerksamkeit»
+    (app/attention.py) says so until a later keep of that Einsatz works and deletes the row. The
+    caller's transaction commits the note with the download."""
     # read before the savepoint: a rolled-back savepoint may expire `inc`, and an async session
     # cannot lazy-load it back inside the except
     title, incident_id = inc.title, inc.id
+    name = connector_state.report_keep_name(incident_id)
     try:
         async with db.begin_nested():
-            await keep_report(db, inc, data, pdf)
-        miss = None
+            kept = await keep_report(db, inc, data, pdf)
+            if kept:
+                await db.execute(delete(ConnectorState).where(ConnectorState.name == name))
     except Exception as exc:  # the Rapport the person asked for goes out regardless
         logger.exception("Einsatz-Ablage: could not keep the Rapport-PDF of %s", incident_id)
-        miss = {
-            "at": datetime.now(UTC).isoformat(),
-            "error": f"{title or 'Einsatz'}: {connector_state.safe_error(exc)}",
-        }
-    try:
-        async with db.begin_nested():
-            await _note_report_miss(db, str(incident_id), miss)
-    except Exception:  # noting the miss must not fail the download either
-        logger.warning("Einsatz-Ablage: could not note the Rapport keep of %s", incident_id, exc_info=True)
-
-
-async def _note_report_miss(db: AsyncSession, incident_id: str, miss: dict | None) -> None:
-    """Add (``miss``) or clear (None) this Einsatz in ``REPORT_KEEP``'s ``detail.missed``.
-
-    A keep that works and finds nothing to clear writes nothing: the common case costs one read
-    and no lock. The row is locked before the change, so two Rapports at once lose no entry."""
-    misses = (
-        (await connector_state.states(db, (connector_state.REPORT_KEEP,)))[connector_state.REPORT_KEEP]["counts"] or {}
-    ).get("missed") or {}
-    if miss is None and incident_id not in misses:
-        return
-    q = select(ConnectorState).where(ConnectorState.name == connector_state.REPORT_KEEP).with_for_update()
-    locked = (await db.execute(q.execution_options(populate_existing=True))).scalar_one_or_none()
-    misses = dict(((locked.detail if locked else None) or {}).get("missed") or {})
-    if miss is None:
-        misses.pop(incident_id, None)
-    else:
-        misses[incident_id] = miss
-    latest = max(misses.values(), key=lambda m: m["at"], default=None)
-    error = latest["error"] if latest else None
-    await connector_state.record(db, connector_state.REPORT_KEEP, ok=not misses, error=error, detail={"missed": misses})
+        try:
+            async with db.begin_nested():
+                error = f"{title or 'Einsatz'}: {connector_state.safe_error(exc)}"
+                detail = {"incident": str(incident_id)}
+                await connector_state.record(db, name, ok=False, error=error, detail=detail)
+        except Exception:  # noting the miss must not fail the download either
+            logger.warning("Einsatz-Ablage: could not note the missed Rapport of %s", incident_id, exc_info=True)
 
 
 # --- names ---------------------------------------------------------------------------------------

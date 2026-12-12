@@ -17,7 +17,7 @@ Each source is one query on state the app already keeps:
   nothing). Only for an Einsatz that still owes its filing – reopened or made an Übung, it
   owes nothing (incident_archive · is_filed).
 * **Rapport nicht gespeichert** – each Einsatz whose newest Rapport-PDF the Ablage could not keep
-  (``connector_state.REPORT_KEEP`` · ``detail.missed``), until a later keep of that Einsatz works.
+  (its ``connector_state.report_keep_name`` row), until a later keep of that Einsatz works.
   The download went out, so nothing else says the Ablage holds an older Rapport or none (Astra
   hunt kp-front-14).
 * **Drucken** – print jobs ``failed`` in the last ``PRINT_WINDOW``.
@@ -41,11 +41,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import Uuid, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import connector_state
-from .models import Incident, IncidentArchiveDelivery, PrintJob
+from .models import ConnectorState, Incident, IncidentArchiveDelivery, PrintJob
 
 #: A pending delivery that failed this often has failed for more than 6 h: the backoff waits
 #: 1 · 5 · 15 · 60 · 360 min (object_visit_sharepoint · BACKOFF_SECONDS), so the 6th try comes
@@ -135,10 +135,20 @@ async def attention_items(db: AsyncSession, *, connectors: list[dict] | None = N
         ).scalar()
         items.append(Item("archive", count, oldest, error))
 
-    kept = (await connector_state.states(db, (connector_state.REPORT_KEEP,)))[connector_state.REPORT_KEEP]
-    if misses := list(((kept["counts"] or {}).get("missed") or {}).values()):
-        oldest = min(_parsed(m["at"]) or now for m in misses)
-        items.append(Item("report_keep", len(misses), oldest, kept["lastError"]))
+    # one row per Einsatz (connector_state · report_keep_name); a deleted Einsatz owes nothing
+    misses = (
+        await db.execute(
+            select(ConnectorState.last_attempt_at, ConnectorState.last_error)
+            .join(Incident, Incident.id == ConnectorState.detail["incident"].astext.cast(Uuid))
+            .where(
+                ConnectorState.name.startswith(connector_state.REPORT_KEEP_PREFIX),
+                ConnectorState.last_error.is_not(None),
+            )
+            .order_by(ConnectorState.last_attempt_at.desc())
+        )
+    ).all()
+    if misses:
+        items.append(Item("report_keep", len(misses), misses[-1].last_attempt_at, misses[0].last_error))
 
     job = PrintJob
     failed = and_(job.status == "failed", job.finished_at >= now - PRINT_WINDOW)
