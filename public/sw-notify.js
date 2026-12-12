@@ -47,10 +47,12 @@ self.addEventListener('push', (event) => {
 // by side – a stalled one must not use up the push's short run time before the other starts:
 //   · the registration, by its own endpoint + keys (POST /api/push/subscriptions/renew, which
 //     needs no session — a dead browser profile receives nothing and still expires);
-//   · the login, by the refresh cookie (POST /api/auth/refresh rotates it for another 90 days).
-//     ONLY while no window of the app is open: an open app keeps its own session, and a sign-out
-//     there could otherwise race a refresh answer that sets the cookies again. A PIN reset or a
-//     deactivated account still ends the session at once (the refresh answers 401).
+//   · the login, by the refresh cookie (POST /api/auth/refresh rotates it for another 90 days),
+//     under the page's cookie lock (src/lib/authLock.ts, same name): a refresh answer cannot land
+//     after a sign-out or a sign-in there and set the old cookies again. Bounded, so a stalled
+//     request never holds the page's own refresh for long. `X-Incident-Link: off`: a link cookie
+//     left in the browser does not make it link traffic. A PIN reset or a deactivated account
+//     still ends the session at once (the refresh answers 401).
 // Fail-silent: offline, logged out or refused, nothing here is worth an error.
 async function renewOnPush() {
   await Promise.allSettled([renewRegistration(), renewLogin()])
@@ -59,17 +61,30 @@ async function renewOnPush() {
 async function renewRegistration() {
   const sub = await self.registration.pushManager.getSubscription()
   if (!sub) return
+  // sessionless – no cookie, so no session (or link) can get in its way
   await fetch('/api/push/subscriptions/renew', {
     method: 'POST',
+    credentials: 'omit',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(sub),
   })
 }
 
+const AUTH_LOCK = 'kp-auth-cookies'
+const REFRESH_TIMEOUT_MS = 10000
+
 async function renewLogin() {
-  const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-  if (open.length) return
-  await fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin' })
+  const refresh = async () => {
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), REFRESH_TIMEOUT_MS)
+    try {
+      await fetch('/api/auth/refresh', {
+        method: 'POST', credentials: 'same-origin', headers: { 'X-Incident-Link': 'off' }, signal: abort.signal,
+      })
+    } finally { clearTimeout(timer) }
+  }
+  const locks = self.navigator && self.navigator.locks
+  await (locks ? locks.request(AUTH_LOCK, refresh) : refresh())
 }
 
 self.addEventListener('notificationclick', (event) => {

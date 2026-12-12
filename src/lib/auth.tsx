@@ -9,6 +9,7 @@ import { syncMediaCacheAuth } from './authMediaCache'
 import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceSync'
 import { linkPageOwnsSession } from './linkMode'
 import { forgetPushRegistration } from './push'
+import { withAuthLock } from './authLock'
 import { appConfig } from '../config/appConfig'
 
 // The demo's public PIN (shown to every visitor) — used to auto-sign-in on demo instances so
@@ -387,7 +388,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Throws ApiError on a bad PIN (401) or cooldown (429) so LoginScreen can show
   // the backend's German `detail` (and disable the pad on a Retry-After).
   const login = async (userId: string, pin: string) => {
-    const u = await apiPost<AuthUser>('/api/auth/login', { user_id: userId, pin })
+    // under the cookie lock, like the sign-out below: a push's refresh answer cannot land after it (lib/authLock)
+    const u = await withAuthLock(() => apiPost<AuthUser>('/api/auth/login', { user_id: userId, pin }))
     signInEpoch.current++
     // ⚠️ Re-read the deployment config now that there IS a session, and BEFORE the user is
     // adopted: adopting mounts the app. A caller without a session gets the public parts only
@@ -414,7 +416,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // This browser stops receiving alarms for the account it leaves. Beside the logout, not
     // awaited: the POST leaves at once with the cookies of the session being ended, as always.
     void forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
-    try { await apiPost('/api/auth/logout') } catch { /* best-effort — clear locally regardless */ }
+    try { await withAuthLock(() => apiPost('/api/auth/logout')) } catch { /* best-effort — clear locally regardless */ }
     // Signing out is a refusal the operator asked for: the caches close behind it exactly as
     // they do on a server-side revocation, and unsynced edits wait for the same user's return.
     denySession()

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
+import { AUTH_LOCK } from './authLock'
 
 // public/sw-notify.js run in a fake worker scope: a delivered push shows its notification FIRST,
 // then renews the push registration and the login (hunt 11.12.2026, kp-front-3).
@@ -7,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 type Handler = (event: Record<string, unknown>) => void
 const source = readFileSync(new URL('../../public/sw-notify.js', import.meta.url), 'utf8')
 
-function worker({ subscribed = true, offline = false, windows = 0, renewHangs = false } = {}) {
+function worker({ subscribed = true, offline = false, renewHangs = false, locks = false } = {}) {
   const handlers = new Map<string, Handler>()
   const order: string[] = []
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
@@ -25,8 +26,8 @@ function worker({ subscribed = true, offline = false, windows = 0, renewHangs = 
       showNotification: async (title: string) => { order.push(`show ${title}`) },
       pushManager: { getSubscription: async () => (subscribed ? sub : null) },
     },
-    clients: { matchAll: async () => Array.from({ length: windows }, () => ({})) },
-    navigator: {},
+    clients: { matchAll: async () => [] },
+    navigator: locks ? { locks: { request: async (name: string, run: () => Promise<unknown>) => { order.push(`lock ${name}`); return run() } } } : {},
   }
   new Function('self', 'fetch', source)(self, fetchMock)
   /** dispatch a push; `settle` false: return once the microtasks ran, without waiting for the end */
@@ -56,10 +57,15 @@ describe('sw-notify · a delivered push renews registration and login', () => {
     expect(w.order).toContain('fetch /api/auth/refresh')
   })
 
-  it('an open app window keeps its own session: no refresh from the worker', async () => {
-    const w = worker({ windows: 1 })
+  it('refreshes under the page\'s cookie lock, never as link traffic; renews without cookies', async () => {
+    const w = worker({ locks: true })
     await w.push({ title: 'Neuer Einsatz', tag: 'divera-1' })
-    expect(w.order).toEqual(['show Neuer Einsatz', 'fetch /api/push/subscriptions/renew'])
+    const at = w.order.indexOf(`lock ${AUTH_LOCK}`) // the page's lock, by the same name
+    expect(at).toBeGreaterThan(0)
+    expect(w.order.indexOf('fetch /api/auth/refresh')).toBeGreaterThan(at)
+    const calls = new Map(w.fetchMock.mock.calls.map(([url, init]) => [url, init]))
+    expect(calls.get('/api/auth/refresh')).toMatchObject({ headers: { 'X-Incident-Link': 'off' } })
+    expect(calls.get('/api/push/subscriptions/renew')).toMatchObject({ credentials: 'omit' })
   })
 
   it('offline or without a registration, the alarm still shows and nothing throws', async () => {
