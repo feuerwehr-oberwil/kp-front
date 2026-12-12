@@ -272,7 +272,7 @@ is created there, so `incident.created` does not fire; this does:
 ```jsonc
 {
   "event": "alarm.attached",
-  "incident": { "id": "…", "title": "Übung Atemschutz", "source": "manual" },
+  "incident": { "id": "…", "title": "Übung Atemschutz", "source": "manual", "is_exercise": true },
   "alarm":    { "source": "divera", "source_ref": "36591264" }
 }
 ```
@@ -281,6 +281,7 @@ The attached alarm sits in its own block because the incident's own `source`/`so
 describe how the *Einsatz* was opened, which after an attach is no longer where its times
 come from. Everything a sender holds pending for `alarm.source_ref` now belongs to
 `incident.id` – the same flush as above, for the case where the incident already existed.
+`is_exercise` is `true` when that incident is an Übung – a real alarm attached to a drill.
 
 ### Example adapter: kp-rueck thermal QR slip
 

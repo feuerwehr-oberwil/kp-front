@@ -748,6 +748,80 @@ describe('mergeWorkspace — reportMeta Zeiten grid', () => {
     expect(out.reportMeta.gruppen.map((g) => g.id).sort()).toEqual(['g1', 'g2'])
   })
 
+  // Astra hunt kp-front-5 (12.12.2026): two devices typed different times for the TLF while
+  // apart. A concurrent add of the same vehicle used to keep one device's row whole.
+  it('two devices adding different times to one vehicle keep all of them', () => {
+    const base = { reportMeta: { fahrzeuge: [] } }
+    const a = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', manual: true }] } }
+    const b = { reportMeta: { fahrzeuge: [{ id: 'tlf', vorOrt: '2026-12-12T03:03:00Z', zurueck: '2026-12-12T03:35:00Z', manual: true }] } }
+    for (const [m, t] of [[a, b], [b, a]]) {
+      const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z',
+        vorOrt: '2026-12-12T03:03:00Z', zurueck: '2026-12-12T03:35:00Z', manual: true }])
+    }
+  })
+
+  it('a time cleared on one device stays cleared while the other adds another field', () => {
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', vorOrt: '2026-12-12T03:09:00Z' }] } }
+    const cleared = { reportMeta: { fahrzeuge: [{ id: 'tlf', vorOrt: '2026-12-12T03:09:00Z', manual: true }] } }
+    const added = { reportMeta: { fahrzeuge: [{ ...base.reportMeta.fahrzeuge[0], zurueck: '2026-12-12T03:35:00Z', manual: true }] } }
+    for (const [m, t] of [[cleared, added], [added, cleared]]) {
+      const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', vorOrt: '2026-12-12T03:09:00Z', zurueck: '2026-12-12T03:35:00Z', manual: true }])
+    }
+  })
+
+  it('clearing the only time of a row keeps a time the other side added meanwhile', () => {
+    // the operator clears the Ausrückzeit (setFahrzeugZeit drops the empty row) while the GPS
+    // stamps Vor-Ort on the server (Sol review r1)
+    const g0 = { zone: 'away' }, g1 = { zone: 'scene', an: '2026-12-12T03:09:00Z', owns: ['vorOrt'] }
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', gps: g0 }] } }
+    const gps = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', vorOrt: '2026-12-12T03:09:00Z', gps: g1 }] } }
+    // the row dropped, or kept by the server as {id, gps}
+    for (const cleared of [{ reportMeta: { fahrzeuge: [] } }, { reportMeta: { fahrzeuge: [{ id: 'tlf', gps: g0 }] } }]) {
+      for (const [m, t] of [[cleared, gps], [gps, cleared]]) {
+        const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+        // the Vor-Ort stays the machine's: no `manual` to block the Zurück stamp (Sol review r4)
+        expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', vorOrt: '2026-12-12T03:09:00Z', gps: g1 }])
+      }
+    }
+  })
+
+  it('clearing the only time of a machine row keeps a time the other side typed, protected', () => {
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z' }] } }
+    const cleared = { reportMeta: { fahrzeuge: [] } }
+    const typed = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', zurueck: '2026-12-12T03:35:00Z', manual: true }] } }
+    for (const [m, t] of [[cleared, typed], [typed, cleared]]) {
+      const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', zurueck: '2026-12-12T03:35:00Z', manual: true }])
+    }
+  })
+
+  it('a row the server kept as {id, gps} after the last time was cleared does not strip a new manual time', () => {
+    // Sol review r3: the server stores the cleared row with its GPS block, not as a missing row
+    const g = { zone: 'scene' }
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', manual: true, gps: g }] } }
+    const cleared = { reportMeta: { fahrzeuge: [{ id: 'tlf', gps: g }] } }
+    const added = { reportMeta: { fahrzeuge: [{ ...base.reportMeta.fahrzeuge[0], zurueck: '2026-12-12T03:35:00Z' }] } }
+    for (const [m, t] of [[cleared, added], [added, cleared]]) {
+      const out = mergeWorkspace(base, m, t) as { reportMeta: { fahrzeuge: Record<string, unknown>[] } }
+      expect(out.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', zurueck: '2026-12-12T03:35:00Z', manual: true, gps: g }])
+    }
+  })
+
+  it('a row cleared to nothing on both sides goes, `manual` marker and all', () => {
+    const base = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', vorOrt: '2026-12-12T03:09:00Z', manual: true }] } }
+    const a = { reportMeta: { fahrzeuge: [{ id: 'tlf', vorOrt: '2026-12-12T03:09:00Z', manual: true }] } }
+    const b = { reportMeta: { fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-12-12T03:02:00Z', manual: true }] } }
+    const out = mergeWorkspace(base, a, b) as { reportMeta: { fahrzeuge?: unknown[] } }
+    expect(out.reportMeta.fahrzeuge ?? []).toEqual([])
+    // …and with a GPS block left, the row stays without a `manual` that would block the next stamp
+    const g = { zone: 'scene' }
+    const withGps = (r: Record<string, unknown>) => ({ reportMeta: { fahrzeuge: [{ ...r, gps: g }] } })
+    const out2 = mergeWorkspace(withGps(base.reportMeta.fahrzeuge[0]), withGps(a.reportMeta.fahrzeuge[0]), withGps(b.reportMeta.fahrzeuge[0])) as { reportMeta: { fahrzeuge: unknown[] } }
+    expect(out2.reportMeta.fahrzeuge).toEqual([{ id: 'tlf', gps: g }])
+  })
+
   it('clearing the last field of a row still removes it', () => {
     const base = { reportMeta: { fahrzeuge: [{ id: 'pio', vorOrt: '2026-08-31T20:14:00Z' }] } }
     const mine = { reportMeta: { fahrzeuge: [] } } // operator cleared the field
