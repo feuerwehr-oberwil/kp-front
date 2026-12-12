@@ -109,7 +109,6 @@ export function WorkspaceSheets({
             <SaveStatusNow store={saveStatus}>{(saved) => <OfflineReadiness
               probeUrls={offlineProbeUrls}
               symbolsReady={sym.ready}
-              planCount={offlineProbeUrls.plans.length}
               objectLabel={manualObject?.name ?? null}
               weatherOk={liveWeather.data != null}
               weatherError={liveWeather.error != null}

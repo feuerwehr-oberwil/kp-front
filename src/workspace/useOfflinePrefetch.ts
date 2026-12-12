@@ -169,10 +169,10 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       // host would hang it for ever), so «fertig» said nothing about «geklappt»: tapped in the
       // Magazin on dead WLAN this toasted a green «Karte offline verfügbar (0 Kacheln)», and the
       // one figure that contradicted it stood in a bracket nobody reads at 03:10. Green is now
-      // earned: it needs every FETCHABLE tile AND every plan/Ebene to have come back — a 404 is
-      // not a miss (the tile does not exist at a layer's edge; «Weiterladen» could never fill
-      // it, so counting it kept «Teilweise geladen» on screen for ever). Only retryable
-      // failures (network/5xx) make the download partial. And all-404 with zero hits is its own
+      // earned: it needs every FETCHABLE tile AND every plan/Ebene to have come back — a tile's
+      // 404 is not a miss (the tile does not exist at a layer's edge; «Weiterladen» could never
+      // fill it, so counting it kept «Teilweise geladen» on screen for ever). Network/5xx
+      // failures and a plan or Ebene that answers 404 make the download partial. And all-404 with zero hits is its own
       // sentence: the source has no coverage here (or the Kachel-URL is wrong) — «kein Netz»
       // would mis-describe a host that answered every single request.
       const co = appConfig.copy.offline

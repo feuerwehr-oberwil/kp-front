@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { OfflineReadiness } from './OfflineReadiness'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate } from '../../lib/format'
@@ -16,7 +16,7 @@ vi.mock('../../lib/tileStore', () => ({ hasTile }))
 
 const base = {
   probeUrls: { tiles: [], plans: [], references: [] },
-  symbolsReady: true, planCount: 0, objectLabel: null,
+  symbolsReady: true, objectLabel: null,
   weatherOk: false, weatherError: false, personnelCount: 0,
   syncStatus: 'synced' as const, lastSyncedAt: null,
   onLoadAll: async () => true, onCancel: () => {},
@@ -50,7 +50,7 @@ describe('OfflineReadiness · Pläne', () => {
   afterEach(() => { vi.unstubAllGlobals() })
   it('checks every plan PDF and says how many are on the device', async () => {
     vi.stubGlobal('caches', { match: async (u: string) => (u === '/modul1.pdf' ? new Response('') : undefined) })
-    render(<OfflineReadiness {...base} planCount={2} objectLabel="Schloss" loading={false} progress={null}
+    render(<OfflineReadiness {...base} objectLabel="Schloss" loading={false} progress={null}
       probeUrls={{ tiles: [], plans: ['/modul1.pdf', '/modul2.pdf'], references: [] }} />)
     expect(await screen.findByText('1/2 geladen')).toBeTruthy()
   })
@@ -62,12 +62,13 @@ describe('OfflineReadiness · after «Alles laden»', () => {
   const sheet = async (cachedPlans: string[], whole = true) => {
     hasTile.mockImplementation(async (u: string) => u.startsWith('/tile/'))
     vi.stubGlobal('caches', { match: async (u: string) => (cachedPlans.includes(u) ? new Response('') : undefined) })
-    const props = { ...base, planCount: 2, objectLabel: 'Schloss', progress: null, onLoadAll: async () => whole,
+    const props = { ...base, objectLabel: 'Schloss', progress: null, onLoadAll: async () => whole,
       probeUrls: { tiles: ['/tile/14/1/1'], plans: ['/modul1.pdf', '/modul2.pdf'], references: [] } }
     const view = render(<OfflineReadiness {...props} loading={false} />)
     fireEvent.click(screen.getByRole('button', { name: new RegExp(appConfig.copy.offline.loadAll) }))
     view.rerender(<OfflineReadiness {...props} loading />)
     view.rerender(<OfflineReadiness {...props} loading={false} />)
+    return { ...view, props }
   }
   it('ticks «bereit» when the download came back whole and every plan is on the device', async () => {
     await sheet(['/modul1.pdf', '/modul2.pdf'])
@@ -75,6 +76,15 @@ describe('OfflineReadiness · after «Alles laden»', () => {
   })
   it('leaves the tick out after a partial download, every probed row green or not (Sol r2 S2)', async () => {
     await sheet(['/modul1.pdf', '/modul2.pdf'], false)
+    await screen.findByText(fillTemplate(appConfig.copy.offline.geoAllReady, { n: 2 }))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+  it('leaves the tick out when a later self-warm ends (Sol r3 S1)', async () => {
+    const view = await sheet(['/modul1.pdf', '/modul2.pdf'])
+    expect(await screen.findByRole('status')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull(), { timeout: 3000 })
+    view.rerender(<OfflineReadiness {...view.props} loading />)
+    view.rerender(<OfflineReadiness {...view.props} loading={false} />)
     await screen.findByText(fillTemplate(appConfig.copy.offline.geoAllReady, { n: 2 }))
     expect(screen.queryByRole('status')).toBeNull()
   })

@@ -1,5 +1,5 @@
 import { ShellLoader } from '../ShellLoader'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '../../lib/icons'
 import { SyncGlyph } from '../SyncGlyph'
 import { fillTemplate, fmtFileSize } from '../../lib/format'
@@ -58,7 +58,7 @@ type Coverage = { cached: number; total: number }
 const short = (s: ReadyState): boolean => s === 'missing' || s === 'online'
 
 export function OfflineReadiness({
-  probeUrls, symbolsReady, planCount, objectLabel,
+  probeUrls, symbolsReady, objectLabel,
   weatherOk, weatherError, personnelCount, syncStatus, lastSyncedAt,
   onLoadAll, onCancel, loading, progress,
 }: {
@@ -66,7 +66,6 @@ export function OfflineReadiness({
    *  tile across all base subdomains (any hit = cached); references = every vector/raster layer. */
   probeUrls: { tiles: string[]; plans: string[]; references: string[] }
   symbolsReady: boolean
-  planCount: number
   objectLabel: string | null
   weatherOk: boolean
   weatherError: boolean
@@ -145,21 +144,17 @@ export function OfflineReadiness({
   // authority on WHAT is ready (a partial download also toasts its own warning); this only closes
   // the gesture, and only while the rows say everything is there (Sol r1 S1 on kp-front-9: a PDF
   // that answered 404 flashed «bereit»). Not persisted: reopening the sheet later shows the rows.
-  const [justLoaded, setJustLoaded] = useState(false)
-  // …and only after a download that came back whole – not a cancel, not «Teilweise geladen»
-  // over a tile the rows do not probe (Sol r2 S2 on kp-front-9)
-  const [loadedWhole, setLoadedWhole] = useState(false)
-  const loadAll = () => { setLoadedWhole(false); void onLoadAll().then(setLoadedWhole, () => setLoadedWhole(false)) }
-  const wasLoading = useRef(loading)
+  // …and only after THIS sheet's «Alles laden» came back whole – not a cancel, not «Teilweise
+  // geladen» over a tile the rows do not probe, not a later self-warm (Sol r2 S2, r3 S1 on
+  // kp-front-9). Holds the time of that load; 0 = no tick.
+  const [loadedAt, setLoadedAt] = useState(0)
+  const justLoaded = loadedAt > 0
+  const loadAll = () => { setLoadedAt(0); void onLoadAll().then((whole) => { if (whole) setLoadedAt(Date.now()) }, () => {}) }
   useEffect(() => {
-    const was = wasLoading.current
-    wasLoading.current = loading
-    if (was && !loading) {
-      setJustLoaded(true)
-      const t = setTimeout(() => setJustLoaded(false), 2500)
-      return () => clearTimeout(t)
-    }
-  }, [loading])
+    if (!loadedAt) return
+    const t = setTimeout(() => setLoadedAt(0), 2500)
+    return () => clearTimeout(t)
+  }, [loadedAt])
 
   const o = appConfig.copy.offline
   const probed = (v: boolean | undefined, readyNote: string): { s: ReadyState; n: string } =>
@@ -173,6 +168,7 @@ export function OfflineReadiness({
         : c.cached >= c.total ? { s: 'ready', n: fillTemplate(o.geoAllReady, { n: c.total }) }
           : { s: 'online', n: fillTemplate(o.geoSome, { cached: c.cached, total: c.total }) }
   // every plan PDF of the Objekt (Astra hunt kp-front-9: the first one stood for all of them)
+  const planCount = probeUrls.plans.length
   const plan = planCount === 0 ? { s: 'missing' as ReadyState, n: o.noObject } : covered(probe.plan)
   // every Leitungs/Hydranten layer
   const geo = probeUrls.references.length === 0 ? { s: 'missing' as ReadyState, n: o.noLayer } : covered(probe.geo)
@@ -276,7 +272,7 @@ export function OfflineReadiness({
             </span>
           </div>
         </div>
-      ) : justLoaded && loadedWhole && overall === 'ok' ? (
+      ) : justLoaded && overall === 'ok' ? (
         <div className="or-done" role="status">
           <SyncGlyph done label={o.ready} />
           <span>{o.ready}</span>
