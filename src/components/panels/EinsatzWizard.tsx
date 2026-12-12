@@ -505,6 +505,15 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     // nothing was touched — closing is the honest outcome, and it skips a write that would
     // otherwise re-stamp the record for no reason
     if (patch && !Object.keys(patch).length) { cancel(); return }
+    if (!edit) {
+      // the draft holds the time this attempt sends (see `sentAlarm`) before it goes out: a
+      // failure, a reload or a close keeps it; an edit while it is on its way rewrites the draft
+      // through the effect above; a success or «Abbrechen» clears it (Sol r1 S1)
+      sentAlarm.current = true
+      const kept = formNow()
+      keepDraft(draftKey, kept)
+      if (coord) keptCoord.set(kept, coord)
+    }
     try {
       const inc = edit && patch ? await patchIncident(edit.id, patch) : await createIncident(full)
       // no «Einsatz erstellt» toast (toast diet, 17.11.2026): the Einsatz opening IS the answer
@@ -512,13 +521,6 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       onCreated(inc)
     } catch (e) {
       toast(e instanceof ApiError ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'fail' })
-      if (!edit) {
-        // the draft keeps the time this attempt sent (see `sentAlarm`) – now, as a close may follow
-        sentAlarm.current = true
-        const kept = formNow()
-        keepDraft(draftKey, kept)
-        if (coord) keptCoord.set(kept, coord)
-      }
       setBusy(false)
       // a close that could not save still closes: the toast says why, the draft keeps the edit
       if (dismissing) close()

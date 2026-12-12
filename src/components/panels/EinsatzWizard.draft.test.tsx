@@ -105,6 +105,9 @@ describe('a new Einsatz whose create failed', () => {
     await vi.waitFor(() => expect(createIncident).toHaveBeenCalledOnce())
     const sent = vi.mocked(createIncident).mock.calls[0][0].started_at
     first.unmount()
+    // the reload-proof copy holds it too, not only the in-memory one (Sol r1 S2)
+    const stored = Object.keys(sessionStorage).find((k) => k.endsWith('einsatz-wizard:new'))
+    expect(JSON.parse(sessionStorage.getItem(stored ?? '') ?? '{}').alarmiertAt).toBe(sent)
 
     vi.setSystemTime(new Date('2026-12-12T00:56:00Z'))
     vi.mocked(createIncident).mockResolvedValueOnce({ id: 'n' } as Awaited<ReturnType<typeof createIncident>>)
