@@ -381,8 +381,34 @@ describe('mergeWorkspace — a map object both devices changed merges body by bo
     expect(out.entities).toEqual([ent({ label: 'TLF 1' })])
     expect(reported).toHaveLength(1)
     expect(reported[0].key).toBe('e1|object')
-    expect(reported[0].mine).toMatchObject({ kind: 'object', label: 'TLF', symbol: 'FW TLF' })
-    expect(reported[0].theirs).toMatchObject({ kind: 'object', label: 'TLF' })
+    expect(reported[0].mine).toEqual({ kind: 'object', label: 'TLF', symbol: 'FW TLF', values: { 'entity.label': 'TLF 1' } })
+    expect(reported[0].theirs).toEqual({ kind: 'object', label: 'TLF', symbol: 'FW TLF', values: { 'entity.label': 'TLF Nord' } })
+  })
+
+  // Sol r1 S5: the report carries the diverged facts alone, so an unrelated edit beside them
+  // does not make the same clash a second Verlauf row
+  it('reports the same clash the same way whatever else changed beside it', () => {
+    const plain = run({ entities: [ent({ label: 'TLF' })] }, { entities: [ent({ label: 'TLF 1' })] }, { entities: [ent({ label: 'TLF Nord' })] })
+    const rotated = run({ entities: [ent({ label: 'TLF' })] }, { entities: [ent({ label: 'TLF 1' })] }, { entities: [ent({ label: 'TLF Nord', rotation: 90 })] })
+    expect(rotated.reported).toEqual(plain.reported)
+  })
+
+  // Sol r1 S4: which way a line runs and how it pumps are one fact with its path
+  it('a line reversed here and its relay edited there is never stitched: mine whole, reported', () => {
+    const line = (coords: number[][], extra: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'line', coords, ...extra })
+    const { out, reported } = run({ drawings: [line([[0, 0], [1, 1]], { relay: { reverse: false } })] },
+      { drawings: [line([[1, 1], [0, 0]], { relay: { reverse: false } })] },
+      { drawings: [line([[0, 0], [1, 1]], { relay: { reverse: true } })] })
+    expect(out.drawings).toEqual([line([[1, 1], [0, 0]], { relay: { reverse: false } })])
+    expect(reported).toHaveLength(1)
+  })
+
+  // Sol r1 S3: a move to another plan is an anchor change, never merged with a move on the old one
+  it('a move to another plan here and a move on the old plan there: mine whole, reported', () => {
+    const obj = (planId: string, x: number) => ({ id: 'e1', sheet: { planId, anno: { id: 'e1', kind: 'symbol', x, y: 0.5 } } })
+    const { out, reported } = run({ objects: [obj('p1', 0.5)] }, { objects: [obj('p1', 0.6)] }, { objects: [obj('p2', 0.2)] })
+    expect(out.objects).toEqual([obj('p1', 0.6)])
+    expect(reported).toHaveLength(1)
   })
 
   it('where a line stands is ONE fact: two moves are never stitched into a third path', () => {

@@ -686,35 +686,46 @@ type SyncedWithoutSlot = Exclude<SyncedKey, keyof InitialState | 'entities' | 'd
 const everySyncedFieldHasASlot: [SyncedWithoutSlot] extends [never] ? true : SyncedWithoutSlot = true
 void everySyncedFieldHasASlot
 
-/** How one body of a tactical object (an Entity, a Drawing, a sheet anno) divides into facts for
- *  the per-field merge: WHERE it stands is one fact — a point, a path, a docking, a line's ends —
- *  so a position is never stitched from two devices. Every other field is a fact of its own. The
- *  Messpunkt rows are a union (withMergedSymbolReadings), never a divergence. */
-const BODY_UNITS: readonly FieldUnit[] = [
-  { keys: ['coord', 'coords', 'radiusM', 'startAttachment', 'endAttachment', 'dockedTo', 'pts', 'x', 'y'] },
-  { keys: ['readings'], quiet: true },
-]
+/** The fields of a body (an Entity, a Drawing, a sheet anno) that stand on their own: what the
+ *  object is CALLED and what is written on it. Every other field — where it stands and on which
+ *  storey, which way a line runs, what the object is (kind, symbol, role, relay), its look — is
+ *  ONE fact, so a body is never stitched from two devices into a third shape (Sol r1, S4: a line
+ *  reversed here and its relay edited there pumped from the wrong end). */
+const OWN_FIELDS = new Set(['label', 'subtitle', 'notes', 'fields', 'caption', 'text', 'abschnittLeiter', 'abschnittAuftrag', 'count'])
+
+/** A clash the object merge reports: what both sides hold for the facts that diverged. */
+type Clash = { mine: Record<string, unknown>; theirs: Record<string, unknown> }
 
 /**
  * Both sides changed the same object with their hands (hunt 11.12.2026, kp-front-8). Whole-object
  * last-writer-wins handed the object to the device that FLUSHED last: a tablet back from 40 min
  * offline put its 40-minute-old object over everything the other device did to it since. Now each
  * body (map, sheet) is three-way merged on its own, and a body both sides changed field by field
- * (BODY_UNITS): a move on the Plan and a label on the Karte both stand. A fact both changed to
- * different values stays LWW-mine and is REPORTED (`report`), so the Verlauf names the object, as it
- * does for a Trupp or a Tafel cell. A change of WHICH bodies the object has (a drag that flips the
- * anchor between Karte and Plan) cannot be merged field by field: the whole object is mine then,
- * reported when the other side changed it too.
+ * (OWN_FIELDS, the rest as one fact): a move on the Plan and a label on the Karte both stand. A
+ * fact both changed to different values stays LWW-mine and is REPORTED (`report`, with both sides'
+ * values of the diverged fields only), so the Verlauf names the object, as it does for a Trupp or
+ * a Tafel cell. A change of WHERE the object is anchored — which bodies it has, or the sheet's plan
+ * (a drag that flips the anchor, a move to another plan) — cannot be merged field by field: the
+ * whole object is mine then, and reported.
  */
-function mergeTacticalBodies(ancestor: TacticalObject, mine: TacticalObject, theirs: TacticalObject, report: () => void): TacticalObject {
+function mergeTacticalBodies(ancestor: TacticalObject, mine: TacticalObject, theirs: TacticalObject, report: (c: Clash) => void): TacticalObject {
   const bodies = ['entity', 'drawing', 'sheet'] as const
-  const shape = (o: TacticalObject) => bodies.map((b) => (o[b] ? '1' : '0')).join('')
-  if (shape(mine) !== shape(theirs) || shape(mine) !== shape(ancestor)) { report(); return mine }
-  let diverged = false
-  const fields = (a: object, m: object, t: object) => {
-    const r = mergeFields(a as Record<string, unknown>, m as Record<string, unknown>, t as Record<string, unknown>, BODY_UNITS)
-    if (r.diverged.length) diverged = true
-    return r.merged
+  const anchor = (o: TacticalObject) => `${bodies.map((b) => (o[b] ? '1' : '0')).join('')}:${o.sheet?.planId ?? ''}`
+  if (anchor(mine) !== anchor(ancestor) || anchor(theirs) !== anchor(ancestor)) {
+    report({ mine: { anchor: anchor(mine) }, theirs: { anchor: anchor(theirs) } })
+    return mine
+  }
+  const clash: Clash = { mine: {}, theirs: {} }
+  const fields = (where: string, a: object, m: object, t: object) => {
+    const [ra, rm, rt] = [a, m, t] as Record<string, unknown>[]
+    const shape = [...new Set([...Object.keys(ra), ...Object.keys(rm), ...Object.keys(rt)])].filter((k) => !OWN_FIELDS.has(k) && k !== 'readings')
+    const { merged, diverged } = mergeFields(ra, rm, rt, [{ keys: shape }, { keys: ['readings'], quiet: true }])
+    for (const u of diverged) for (const k of u.keys) {
+      if (eq(rm[k], rt[k])) continue
+      clash.mine[`${where}.${k}`] = rm[k] ?? null
+      clash.theirs[`${where}.${k}`] = rt[k] ?? null
+    }
+    return merged
   }
   const out: TacticalObject = { ...mine }
   for (const b of bodies) {
@@ -723,14 +734,11 @@ function mergeTacticalBodies(ancestor: TacticalObject, mine: TacticalObject, the
     if (eq(m, a)) { Object.assign(out, { [b]: t }); continue }
     if (b === 'sheet') {
       const [sa, sm, st] = [a as NonNullable<TacticalObject['sheet']>, m as NonNullable<TacticalObject['sheet']>, t as NonNullable<TacticalObject['sheet']>]
-      // a sheet body moved to another plan on one side: the plan and the sheet coords are one fact
-      if (sm.planId !== st.planId && sm.planId !== sa.planId && st.planId !== sa.planId) { diverged = true; continue }
-      const planId = pick3(sa.planId, sm.planId, st.planId)
-      const anno = isObj(sa.anno) && isObj(sm.anno) && isObj(st.anno) ? fields(sa.anno, sm.anno, st.anno) as unknown as BoardAnno : sm.anno
-      out.sheet = { ...sm, planId, anno }
-    } else Object.assign(out, { [b]: fields(a, m, t) })
+      // one plan on all three sides (anchor above); a malformed anno is mine as it stands
+      if (isObj(sa.anno) && isObj(sm.anno) && isObj(st.anno)) out.sheet = { ...sm, anno: fields(b, sa.anno, sm.anno, st.anno) as unknown as BoardAnno }
+    } else Object.assign(out, { [b]: fields(b, a, m, t) })
   }
-  if (diverged) report()
+  if (Object.keys(clash.mine).length) report(clash)
   return out
 }
 
@@ -787,11 +795,12 @@ function resolveTactical(ancestor: TacticalObject, mine: TacticalObject, theirs:
   const theirsMachine = followerOnlyChange(ancestor, theirs)
   const won = mineMachine !== theirsMachine ? (mineMachine ? theirs : mine)
     : mineMachine ? mine
-    : mergeTacticalBodies(ancestor, mine, theirs, () => {
-      // named as the ANCESTOR named it, and both sides whole: the two devices that may merge the
-      // same episode see «mine» and «theirs» swapped, and must still mint one row (conflictSignature)
+    : mergeTacticalBodies(ancestor, mine, theirs, (c) => {
+      // named as the ANCESTOR named it, with each side's values of the diverged facts alone: the
+      // two devices that may merge the same episode see «mine» and «theirs» swapped, and an
+      // unrelated edit beside it must not make it a new one — both still mint one row (conflictSignature)
       const name = tacticalName(ancestor)
-      onFormConflict?.({ key: `${mine.id}|object`, mine: { kind: 'object', ...name, object: mine }, theirs: { kind: 'object', ...name, object: theirs } })
+      onFormConflict?.({ key: `${mine.id}|object`, mine: { kind: 'object', ...name, values: c.mine }, theirs: { kind: 'object', ...name, values: c.theirs } })
     })
   return withMergedSymbolReadings(won, ancestor, mine, theirs)
 }
