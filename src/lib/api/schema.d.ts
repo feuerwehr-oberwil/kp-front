@@ -1407,6 +1407,11 @@ export interface paths {
          *     routing (`/api/alarms/milestones`) follows it there via `taken_incident_id`.
          *     The incident's own title/address/coords are deliberately NOT touched — the
          *     alarm's Meldung lands as a Verlauf row instead.
+         *
+         *     ⚠️ Onto an Übung only with `?exercise=true` (Astra hunt kp-front-3, 12.12.2026): the client
+         *     asked «zur Übung hinzufügen?» and the operator said yes. A real alarm attached to a drill
+         *     went where the drill went, and an editor may delete a drill (api/incidents · delete_incident,
+         *     which now hands its attached alarms back to the pool).
          */
         post: operations["attach_api_divera_pool__divera_id__attach__incident_id__post"];
         delete?: never;
@@ -11409,7 +11414,9 @@ export interface operations {
     };
     attach_api_divera_pool__divera_id__attach__incident_id__post: {
         parameters: {
-            query?: never;
+            query?: {
+                exercise?: boolean;
+            };
             header?: never;
             path: {
                 divera_id: number;

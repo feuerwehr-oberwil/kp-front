@@ -942,6 +942,20 @@ async def undo_alarm_update(
 # its audit chain, so do not widen this to editors, individual production rows, or a mutable
 # history shortcut. Revisit external deletion evidence/retention policy before offering managed
 # hosting; the current trust boundary is one station operating its own deployment.
+async def _release_attached_alarms(db: AsyncSession, inc: Incident) -> None:
+    """A deleted Übung hands the alarms ATTACHED to it back to the pool (Astra hunt kp-front-3,
+    12.12.2026): a real alarm attached to the drill by mistake reappears as a new alarm instead of
+    staying taken by nothing (the foreign key only goes NULL). The alarm the drill was opened
+    FROM goes with it – that alarm was the drill."""
+    from ..models import DiveraEmergency
+
+    own = int(inc.source_ref) if inc.source == "divera" and (inc.source_ref or "").isdigit() else inc.divera_id
+    q = update(DiveraEmergency).where(DiveraEmergency.taken_incident_id == inc.id)
+    if own is not None:
+        q = q.where(DiveraEmergency.divera_id != own)
+    await db.execute(q.values(is_taken=False, taken_incident_id=None))
+
+
 @router.delete("/{incident_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_incident(
     incident_id: uuid.UUID,
@@ -984,7 +998,8 @@ async def delete_incident(
     # ⚠️ `exercise_since_creation`, not `is_exercise`: the flag is an Einsatzdaten field, so
     # «flip to Übung, then delete» used to hard-delete a real Einsatz without the key (RBAC audit
     # S1, 22.10.2026). A real Einsatz marked Übung later takes the admin door like any other.
-    if not (inc.is_exercise and inc.exercise_since_creation):
+    drill = inc.is_exercise and inc.exercise_since_creation
+    if not drill:
         if not await _admin_session_valid(admin_session):
             raise HTTPException(
                 status_code=403,
@@ -1032,5 +1047,7 @@ async def delete_incident(
         storage.delete_after_commit(db, key + ".thumb.jpg")
         # …and a photo's Tafel page rendition (api/media · page_key), by the same reasoning.
         storage.delete_after_commit(db, key + ".page.jpg")
+    if drill:
+        await _release_attached_alarms(db, inc)
     await db.delete(inc)
     await db.flush()

@@ -703,19 +703,22 @@ function IncidentApp() {
   // The banner only renders mid-incident, so the target is always the Einsatz being worked;
   // to attach to a different open incident, switch there first. Confirm-with-context (not a
   // picker sheet): the Meldung lands in the Verlauf, milestones follow, title/pin unchanged.
+  // ⚠️ Onto an Übung the dialog says so (Astra hunt kp-front-3): «zu diesem Einsatz» sent a real
+  // alarm into a drill, and the server refuses that attach unless the client says it asked.
   const attachToActive = useCallback(async (a: DiveraAlarm) => {
     if (!activeMeta) return
     const ix = appConfig.copy.intake
+    const exercise = !!activeMeta.is_exercise
     const ok = await confirmDialog({
-      title: fillTemplate(ix.attachConfirmTitle, { alarm: a.title }),
-      message: ix.attachHint,
-      confirmLabel: ix.attachConfirm,
+      title: fillTemplate(exercise ? ix.attachExerciseTitle : ix.attachConfirmTitle, { alarm: a.title, incident: activeMeta.title }),
+      message: exercise ? ix.attachExerciseHint : ix.attachHint,
+      confirmLabel: exercise ? ix.attachExerciseConfirm : ix.attachConfirm,
       cancelLabel: appConfig.copy.cancel,
     })
     if (!ok) return
     try {
       // no «hinzugefügt» toast: the banner goes and the Meldung lands in the Verlauf
-      await attachDiveraAlarm(a.divera_id, activeMeta.id)
+      await attachDiveraAlarm(a.divera_id, activeMeta.id, { exercise })
     } catch (e) {
       toast(actFailedText(e, ix.attachError), { icon: 'warn', tone: 'fail' })
     } finally {
@@ -1092,7 +1095,7 @@ function IncidentApp() {
           taking={taking}
           // ⚠️ «Anhängen» only onto an Einsatz that is RUNNING (review of #235): attached to a closed
           // one, the dispatch's Zeiten and Meldung would land in a closed record
-          attachFirst={activeMeta.source === 'manual' && isIncidentRunning(activeMeta)}
+          attachFirst={activeMeta.source === 'manual' && !activeMeta.is_exercise && isIncidentRunning(activeMeta)}
           onTake={(a) => void takeAndOpen(a)}
           onAttach={isIncidentRunning(activeMeta) ? (a) => void attachToActive(a) : undefined}
         />

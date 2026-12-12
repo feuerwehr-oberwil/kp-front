@@ -4465,7 +4465,7 @@
           "divera"
         ],
         "summary": "Attach",
-        "description": "Attach a pool alarm to an EXISTING incident instead of opening a new one.\n\nThe dispatch center may split one physical Einsatz into several Divera alarms\n(re-worded group dispatches, Nachalarm); taking each would create duplicate\nincidents (2026-07-15: PIO's GPS milestones landed in a duplicate nobody had\nopen). Attach marks the alarm taken against the existing incident, so milestone\nrouting (`/api/alarms/milestones`) follows it there via `taken_incident_id`.\nThe incident's own title/address/coords are deliberately NOT touched — the\nalarm's Meldung lands as a Verlauf row instead.",
+        "description": "Attach a pool alarm to an EXISTING incident instead of opening a new one.\n\nThe dispatch center may split one physical Einsatz into several Divera alarms\n(re-worded group dispatches, Nachalarm); taking each would create duplicate\nincidents (2026-07-15: PIO's GPS milestones landed in a duplicate nobody had\nopen). Attach marks the alarm taken against the existing incident, so milestone\nrouting (`/api/alarms/milestones`) follows it there via `taken_incident_id`.\nThe incident's own title/address/coords are deliberately NOT touched — the\nalarm's Meldung lands as a Verlauf row instead.\n\n⚠️ Onto an Übung only with `?exercise=true` (Astra hunt kp-front-3, 12.12.2026): the client\nasked «zur Übung hinzufügen?» and the operator said yes. A real alarm attached to a drill\nwent where the drill went, and an editor may delete a drill (api/incidents · delete_incident,\nwhich now hands its attached alarms back to the pool).",
         "operationId": "attach_api_divera_pool__divera_id__attach__incident_id__post",
         "parameters": [
           {
@@ -4485,6 +4485,16 @@
               "type": "string",
               "format": "uuid",
               "title": "Incident Id"
+            }
+          },
+          {
+            "name": "exercise",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Exercise"
             }
           },
           {

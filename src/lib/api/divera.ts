@@ -22,9 +22,11 @@ export async function takeDiveraAlarm(diveraId: number): Promise<{ incident: Inc
 }
 /** Attach a pool alarm to an EXISTING incident (split/Nachalarm dispatch) instead of
  *  opening a duplicate: the alarm's Meldung lands in the Verlauf and its GPS milestones
- *  follow to this incident; the incident's own title/location stay untouched. */
-export const attachDiveraAlarm = (diveraId: number, incidentId: string) =>
-  apiPost<{ ok: boolean; incident_id: string }>(`/api/divera/pool/${diveraId}/attach/${incidentId}`, {})
+ *  follow to this incident; the incident's own title/location stay untouched. `exercise`: the
+ *  operator confirmed the target is an Übung – without it the server refuses one (409). */
+export const attachDiveraAlarm = (diveraId: number, incidentId: string, { exercise = false } = {}) =>
+  apiPost<{ ok: boolean; incident_id: string }>(
+    `/api/divera/pool/${diveraId}/attach/${incidentId}${exercise ? '?exercise=true' : ''}`, {})
 
 /** Who answered the Divera alarm, yes / no and nothing else (owner, 09.10.2026). The server maps
  *  Divera users onto OUR personnel ids and sends only those; anybody not on the Mannschaftsliste

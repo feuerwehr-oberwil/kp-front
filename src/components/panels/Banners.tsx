@@ -27,10 +27,12 @@ import { useAlarmMessage } from '../../lib/useAlarmMessage'
 // Einsatz menu – as an alarm nobody opened, until it is taken or 3 h old (owner, 17.11.2026;
 // lib/diveraDismiss · waitingAlarms). No toast.
 //
-// One exception to «take leads» (`attachFirst`): an Einsatz started by hand — the Übung above
-// all — has no alarm behind it, so its Zeiten stay empty until one is attached and taking this
-// dispatch would open a second Einsatz next to the one the crew is in. There, «Zu Einsatz» is
-// the filled action. Same two buttons, swapped emphasis; nothing is hidden either way.
+// One exception to «take leads» (`attachFirst`): a real Einsatz started by hand has no alarm
+// behind it, so its Zeiten stay empty until one is attached and taking this dispatch would open a
+// second Einsatz next to the one the crew is in. There, «Zu Einsatz» is the filled action. Not
+// for an Übung (Astra hunt kp-front-3, 12.12.2026): a real alarm during a drill is a real
+// Einsatz, and attached to the drill it went where the drill went – deleted with it. Same two
+// buttons, swapped emphasis; nothing is hidden either way.
 export function IncomingAlarmBanner({ alarms, dismissed, taking, attachFirst, onTake, onAttach, onDismiss }: {
   alarms: DiveraAlarm[]
   /** the alarms whose row was ✕-ed on this device (lib/diveraDismiss) – App's one set, shared
