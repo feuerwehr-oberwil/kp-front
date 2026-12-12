@@ -40,7 +40,7 @@ export function IncomingAlarmBanner({ alarms, dismissed, taking, attachFirst, on
   dismissed: ReadonlySet<number>
   /** divera_id currently being taken (disables its button) */
   taking: number | null
-  /** The open Einsatz was started by hand (Übung included), so no alarm routes anything to it
+  /** The open Einsatz is a real one started by hand (never an Übung, kp-front-3), so no alarm routes anything to it
    *  yet: its Zeiten stay empty until one is attached, and a take would put this dispatch in a
    *  SECOND Einsatz beside the one the crew is working in. So «Zu Einsatz» leads and Öffnen
    *  follows — one tap, and the times land where the operator is looking. */
