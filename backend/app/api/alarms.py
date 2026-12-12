@@ -18,14 +18,21 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..alarms import create_incident_from_alarm, find_by_source_ref, incident_for_divera_alarm, lock_alarm_identity
+from .. import audit
+from ..alarms import (
+    create_incident_from_alarm,
+    find_by_source_ref,
+    free_pool_row_or_holder,
+    incident_for_divera_alarm,
+    lock_alarm_identity,
+)
 from ..auth.secret_token import SecretGate
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
-from ..database import execute_dml, get_db
+from ..database import dialect_insert, execute_dml, get_db
 from ..deployment_config import read_config
 from ..live_wait import notify_after_commit, workspace_topic
-from ..models import Incident, JournalEntry
+from ..models import DiveraEmergency, Incident, JournalEntry
 from ..push import notify_new_alarm
 from ..schemas import RESERVED_ALARM_SOURCES, AlarmIn, AlarmOut, MilestonesIn, MilestonesOut
 
@@ -71,10 +78,10 @@ async def intake(
     own = (payload.source, payload.source_id) if payload.source_id is not None else None
     if own is not None:
         await lock_alarm_identity(db, *own)
-    # ⚠️ The upstream alarm is NOT locked (Sol r2 S1): a Divera poll holds that alarm's lock and
-    # the Einsatz it updates, and a hand-over holding it while it writes its row to that Einsatz
-    # could deadlock with it. Without the lock, a hand-over that races the very poll opening the
-    # Einsatz for its alarm opens its own, as before this fix – the rare case, never a wrong one.
+    # ⚠️ The upstream alarm's lock is NOT taken (Sol r2 S1): a Divera poll holds that alarm's lock
+    # and the Einsatz it updates, and a hand-over holding it while it writes its row to that
+    # Einsatz could deadlock with it. A hand-over that would OPEN an Einsatz claims the Divera
+    # alarm's pool row instead (`_claim_divera_alarm`), and the pool's unique index decides.
     upstream = (
         (payload.upstream_source, payload.upstream_id)
         if payload.upstream_source is not None and payload.upstream_id is not None
@@ -113,6 +120,19 @@ async def intake(
             response.status_code = status.HTTP_200_OK
             return AlarmOut(incident_id=existing.id, created=False)
 
+    # ⚠️ …and a hand-over that comes FIRST (Astra hunt wave 2, 12.12.2026 – the owner: alarms are
+    # always joined): KP Rück hands over a Divera card before this app opened that alarm, or
+    # while its poll is opening it. The hand-over takes the alarm's pool row, so the poll finds
+    # it taken and opens no second Einsatz; its milestones follow the row here.
+    divera_id = _divera_id(*upstream) if upstream is not None else None
+    claim: DiveraEmergency | None = None
+    if divera_id is not None:
+        claim, held = await _claim_divera_alarm(db, divera_id, payload)
+        if held is not None:
+            await _note_handover(db, held.id, payload)
+            response.status_code = status.HTTP_200_OK
+            return AlarmOut(incident_id=held.id, created=False)
+
     inc = await create_incident_from_alarm(
         db,
         source=payload.source,
@@ -130,6 +150,23 @@ async def intake(
     # Einsatz holds by then still lands here, where the first one did (CodeRabbit on #986).
     if upstream is not None and own is not None:
         await _note_handover(db, inc.id, payload)
+    if claim is not None:
+        from ..webhooks import notify_alarm_attached  # lazy, as in api/divera · attach
+
+        claim.is_taken = True
+        claim.taken_incident_id = inc.id
+        # the Divera alarm routes here now: a receiver holding its milestones learns it at once,
+        # not on its next retry – the creation event names only the sender's card (Sol r1 S3)
+        await notify_alarm_attached(db, inc, "divera", str(claim.divera_id))
+        # …and the Divera alarm is this Einsatz's own: its later updates come as «Alarm
+        # aktualisiert» (alarm_update · owns_alarm), unlike an attached Nachalarm (Sol r2 S1)
+        await audit.append_event(
+            db,
+            incident_id=inc.id,
+            op_type="divera.update",
+            source="divera",
+            payload={"divera_id": claim.divera_id, "opened": True},
+        )
     await notify_new_alarm(
         db,
         tag=f"alarm-{payload.source}-{payload.source_id}",
@@ -142,11 +179,48 @@ async def intake(
 
 async def _incident_for_upstream(db: AsyncSession, source: str, ref: str) -> Incident | None:
     """The Einsatz that holds the upstream alarm `(source, ref)` – for Divera also one the alarm
-    was attached to (alarms · incident_for_divera_alarm). A Divera id outside the column's range
-    (a 32-bit integer) is no alarm here; leading zeros are no other alarm (CodeRabbit on #986)."""
-    if source == "divera" and ref.isascii() and ref.isdigit() and int(ref) <= _MAX_DIVERA_ID:
-        return await incident_for_divera_alarm(db, int(ref))
+    was attached to (alarms · incident_for_divera_alarm)."""
+    divera_id = _divera_id(source, ref)
+    if divera_id is not None:
+        return await incident_for_divera_alarm(db, divera_id)
     return await find_by_source_ref(db, source, ref)
+
+
+def _divera_id(source: str, ref: str) -> int | None:
+    """The Divera alarm id an upstream pair names, or None. An id outside the column's range (a
+    32-bit integer) is no alarm here; leading zeros are no other alarm (CodeRabbit on #986)."""
+    if source == "divera" and ref.isascii() and ref.isdigit() and int(ref) <= _MAX_DIVERA_ID:
+        return int(ref)
+    return None
+
+
+async def _claim_divera_alarm(
+    db: AsyncSession, divera_id: int, payload: AlarmIn
+) -> tuple[DiveraEmergency | None, Incident | None]:
+    """Take the Divera alarm's pool row for the Einsatz this hand-over is about to open:
+    `(row, None)` – the caller points it at the new Einsatz. If another Einsatz holds the alarm
+    by now (the poll opened it, an editor attached it), `(None, that Einsatz)` – join it.
+
+    The row is inserted when the poll has not seen the alarm yet, from the hand-over's fields;
+    the poll's next refresh mirrors Divera's own until the Einsatz is worked (divera ·
+    upsert_emergency). The unique index on `divera_id` decides against the poll: an insert
+    racing the poll's waits for its commit and then reads the Einsatz it opened. Against a
+    take, an attach or an Einsatz-Link, the free row's lock does (alarms ·
+    free_pool_row_or_holder). A pooled row (held back while another Einsatz ran, or hidden) or
+    one whose Einsatz was deleted is claimed."""
+    await db.execute(
+        dialect_insert(db)(DiveraEmergency)
+        .values(
+            divera_id=divera_id,
+            title=payload.title or "(ohne Titel)",
+            text=payload.text,
+            address=payload.address,
+            lat=payload.lat,
+            lng=payload.lng,
+        )
+        .on_conflict_do_nothing(index_elements=["divera_id"])
+    )
+    return await free_pool_row_or_holder(db, divera_id)
 
 
 #: `divera_id` is an Integer column.

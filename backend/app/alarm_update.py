@@ -63,9 +63,24 @@ def _coord(lat: Any, lng: Any) -> tuple[float, float] | None:
     return None if abs(la) < 1e-6 and abs(ln) < 1e-6 else (la, ln)
 
 
-def is_own_alarm(inc: Incident, divera_id: int) -> bool:
-    """The Einsatz was opened FROM this alarm – an attached Nachalarm is not its own."""
-    return inc.source == "divera" and inc.source_ref == str(divera_id)
+async def owns_alarm(db: AsyncSession, inc: Incident, divera_id: int) -> bool:
+    """The Einsatz was opened FROM this alarm – an attached Nachalarm is not its own. Opened
+    from it: by Divera itself, or by a KP Rück hand-over that took the alarm before it came
+    (api/alarms · intake writes a `divera.update` with `opened`, Sol r2 S1). Only that
+    server-written event counts – no user, source `divera` – never a client's (Sol r4 S3)."""
+    if inc.source == "divera":
+        return inc.source_ref == str(divera_id)
+    payloads = (
+        await db.execute(
+            select(IncidentEvent.payload_json).where(
+                IncidentEvent.incident_id == inc.id,
+                IncidentEvent.op_type == "divera.update",
+                IncidentEvent.source == "divera",
+                IncidentEvent.user_id.is_(None),
+            )
+        )
+    ).scalars()
+    return any(isinstance(p, dict) and p.get("opened") is True and p.get("divera_id") == divera_id for p in payloads)
 
 
 def changed_fields(inc: Incident, alarm: dict[str, Any]) -> list[str]:

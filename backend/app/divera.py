@@ -273,7 +273,16 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
         # Only the transaction that atomically claimed this Divera id may auto-open or push.
         return await db.get(DiveraEmergency, inserted_id)
 
+    # ⚠️ Read without a lock, on purpose (Sol r5 S1): one poll refreshes many alarms in one
+    # transaction and holds an Einsatz once it records an «Alarm aktualisiert»; locking a free
+    # row here as well would deadlock with an attach (Einsatz, then row). The price: a hand-over
+    # that claims this row in the same instant can leave this refresh's update unoffered.
     existing = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == payload.id))).scalar_one()
+    # A row a KP Rück hand-over inserted first (api/alarms · _claim_divera_alarm) has no Divera
+    # number or birth time yet. Both are the alarm's facts, not its words: filled whatever the
+    # Einsatz's state – the Rapport and the statistics export read the number (Sol r1 S1).
+    existing.divera_number = existing.divera_number or payload.number
+    existing.ts_create = existing.ts_create or payload.ts_create
 
     # `is_taken` used to mean «a human decided to work this», which is why a taken row
     # was frozen against later Divera edits. Since alarms auto-open on arrival
@@ -290,9 +299,6 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
         existing.address = payload.address
         existing.lat = payload.lat
         existing.lng = payload.lng
-        # ts_create is the alarm's birth time — an update never moves it, it only fills
-        # it in for a row that arrived before the sender started sending it.
-        existing.ts_create = existing.ts_create or payload.ts_create
         existing.ts_update = payload.ts_update
         existing.raw_payload_json = payload.model_dump()
     # «Alarm aktualisiert»: an update of the alarm an open Einsatz was opened FROM waits on that
@@ -301,7 +307,7 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
     # its own stamp and does nothing twice. An attached alarm's update stays a pool matter.
     if advanced and existing.taken_incident_id is not None:
         inc = await db.get(Incident, existing.taken_incident_id)
-        if inc is not None and inc.is_open and alarm_update.is_own_alarm(inc, payload.id):
+        if inc is not None and inc.is_open and await alarm_update.owns_alarm(db, inc, payload.id):
             await alarm_update.record(db, inc, payload)
     return None
 
