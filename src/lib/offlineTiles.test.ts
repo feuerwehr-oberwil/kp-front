@@ -65,6 +65,14 @@ describe('predownloadArea reports HITS, not attempts', () => {
     expect(res.failed).toBe(0)
   })
 
+  // Astra hunt kp-front-9 (cold test 3): the overview arrived, the second plan PDF answered 404,
+  // and the download read as complete (failed === 0)
+  it('files a missing plan PDF under failed – only a TILE may be missing for good', async () => {
+    stubFetch((url) => (url === '/modul2.pdf' ? 'notfound' : 'ok'))
+    const res = await predownloadArea({ ...opts, warmUrls: ['/modul1.pdf', '/modul2.pdf'] })
+    expect(res).toMatchObject({ warmFetched: 1, warmTotal: 2, notFound: 0, failed: 1 })
+  })
+
   it('files a 5xx under failed — a «Weiterladen» can still fetch it', async () => {
     stubFetch((url) => (url.endsWith('.pdf') ? 'ok' : 'servererror'))
     const res = await predownloadArea({ ...opts, warmUrls: ['/plan.pdf'] })

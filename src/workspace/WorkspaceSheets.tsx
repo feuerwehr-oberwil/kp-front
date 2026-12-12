@@ -33,7 +33,7 @@ export interface WorkspaceSheetsProps {
    *  its Offline part (M9, 13.11.2026: «Offline-Bereitschaft» is no sheet of its own any more) */
   offlineReadyOpen: boolean
   setOfflineReadyOpen: Dispatch<SetStateAction<boolean>>
-  offlineProbeUrls: { tiles: string[]; plan: string; references: string[] }
+  offlineProbeUrls: { tiles: string[]; plans: string[]; references: string[] }
   sym: ReturnType<typeof useSymbols>
   backendPlans: Record<string, string>
   manualObject: { id: string; name: string; address?: string | null; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef> } | null

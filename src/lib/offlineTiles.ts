@@ -178,13 +178,15 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
       // ⚠️ `fetch` resolving is not «the tile is cached». A 404 or a 502 resolves perfectly
       // happily, and counting it as a hit is how «1240 Kacheln» came to mean «1240 attempts».
       // Opaque responses (status 0) are never produced here — the request is cors-only.
-      // A 404 is its own bucket: the tile does not EXIST (out of coverage at a layer's edge),
-      // which is final — filing it under «failed» kept «Teilweise geladen» on screen for ever
-      // over an area that was as complete as it can get.
+      // A TILE's 404 is its own bucket: the tile does not EXIST (out of coverage at a layer's
+      // edge), which is final — filing it under «failed» kept «Teilweise geladen» on screen for
+      // ever over an area that was as complete as it can get. A plan PDF or an Ebene that answers
+      // 404 is MISSING (Astra hunt kp-front-9, 12.12.2026: one PDF of two came back 404 and the
+      // download still counted as complete).
       if (res.ok) {
         if (isTile) tilesFetched++
         else warmFetched++
-      } else if (res.status === 404) notFound++
+      } else if (res.status === 404 && isTile) notFound++
       else failed++
     } catch {
       /* offline / no CORS / blocked — skip; SW caches whatever succeeds. The MISS is reported

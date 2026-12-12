@@ -52,6 +52,11 @@ function fmtAgo(ms: number | null): string {
   return fillTemplate(o.agoHour, { n: h })
 }
 
+/** How many of a set of URLs the device holds. */
+type Coverage = { cached: number; total: number }
+/** A row that is not whole: nothing, or only part (a partial set used to pass as «ok»). */
+const short = (s: ReadyState): boolean => s === 'missing' || s === 'online'
+
 export function OfflineReadiness({
   probeUrls, symbolsReady, planCount, objectLabel,
   weatherOk, weatherError, personnelCount, syncStatus, lastSyncedAt,
@@ -59,7 +64,7 @@ export function OfflineReadiness({
 }: {
   /** URLs probed against the SW Cache for real offline presence. tiles = the incident-centre
    *  tile across all base subdomains (any hit = cached); references = every vector/raster layer. */
-  probeUrls: { tiles: string[]; plan: string | null; references: string[] }
+  probeUrls: { tiles: string[]; plans: string[]; references: string[] }
   symbolsReady: boolean
   planCount: number
   objectLabel: string | null
@@ -82,8 +87,9 @@ export function OfflineReadiness({
   const browserOnly = !isStandalone()
   // Probe the Cache Storage for the runtime-cached resources (tiles/plans/geojson). undefined
   // while probing → 'unknown'; re-run after a load via the nonce so the rows update live.
-  const [probe, setProbe] = useState<{ tile?: boolean; plan?: boolean; geo?: { cached: number; total: number } }>({})
+  const [probe, setProbe] = useState<{ tile?: boolean; plan?: Coverage; geo?: Coverage }>({})
   const referenceKey = probeUrls.references.join(',')
+  const planKey = probeUrls.plans.join(',')
   useEffect(() => {
     if (browserOnly) return // no readiness list is rendered there — don't probe for it
     let alive = true
@@ -100,20 +106,21 @@ export function OfflineReadiness({
       return hasTile(url).catch(() => false)
     }
     void (async () => {
-      const [tileHits, plan] = await Promise.all([
+      const coverage = async (urls: string[]): Promise<Coverage | undefined> => {
+        if (!urls.length) return undefined
+        const hits = await Promise.all(urls.map((u) => has(u)))
+        return { cached: hits.filter(Boolean).length, total: urls.length }
+      }
+      const [tileHits, plan, geo] = await Promise.all([
         Promise.all(probeUrls.tiles.map((u) => has(u))),
-        has(probeUrls.plan),
+        coverage(probeUrls.plans),
+        coverage(probeUrls.references),
       ])
       const tile = probeUrls.tiles.length ? tileHits.some(Boolean) : undefined
-      let geo: { cached: number; total: number } | undefined
-      if (probeUrls.references.length) {
-        const hits = await Promise.all(probeUrls.references.map((u) => has(u)))
-        geo = { cached: hits.filter(Boolean).length, total: probeUrls.references.length }
-      }
       if (alive) setProbe({ tile, plan, geo })
     })()
     return () => { alive = false }
-  }, [probeUrls.tiles.join(','), probeUrls.plan, referenceKey, loading, progress?.done])
+  }, [probeUrls.tiles.join(','), planKey, referenceKey, loading, progress?.done])
 
   // Free space is itself a readiness fact, and the one nothing used to report: a full device
   // caches NOTHING for offline no matter how green every other row is. Re-probed after a load so
@@ -153,25 +160,22 @@ export function OfflineReadiness({
     v === undefined ? { s: 'unknown', n: o.checking } : v ? { s: 'ready', n: readyNote } : { s: 'missing', n: o.notLoaded }
 
   const tile = probed(probe.tile, o.ready)
-  const plan = planCount === 0
-    ? { s: 'missing' as ReadyState, n: o.noObject }
-    : probed(probe.plan, o.ready)
-  // every Leitungs/Hydranten layer: all cached → bereit, some → "X/N geladen", none → nicht geladen
-  const geo: { s: ReadyState; n: string } = probeUrls.references.length === 0
-    ? { s: 'missing', n: o.noLayer }
-    : probe.geo === undefined
-      ? { s: 'unknown', n: o.checking }
-      : probe.geo.cached === 0
-        ? { s: 'missing', n: o.notLoaded }
-        : probe.geo.cached >= probe.geo.total
-          ? { s: 'ready', n: fillTemplate(o.geoAllReady, { n: probe.geo.total }) }
-          : { s: 'online', n: fillTemplate(o.geoSome, { cached: probe.geo.cached, total: probe.geo.total }) }
+  /** all cached → bereit, some → "X/N geladen", none → nicht geladen */
+  const covered = (c: Coverage | undefined): { s: ReadyState; n: string } =>
+    c === undefined ? { s: 'unknown', n: o.checking }
+      : c.cached === 0 ? { s: 'missing', n: o.notLoaded }
+        : c.cached >= c.total ? { s: 'ready', n: fillTemplate(o.geoAllReady, { n: c.total }) }
+          : { s: 'online', n: fillTemplate(o.geoSome, { cached: c.cached, total: c.total }) }
+  // every plan PDF of the Objekt (Astra hunt kp-front-9: the first one stood for all of them)
+  const plan = planCount === 0 ? { s: 'missing' as ReadyState, n: o.noObject } : covered(probe.plan)
+  // every Leitungs/Hydranten layer
+  const geo = probeUrls.references.length === 0 ? { s: 'missing' as ReadyState, n: o.noLayer } : covered(probe.geo)
   // the Einstellungen' summary (panels/deviceState): no map stored, or storage refusing writes =
   // nothing offline, the operator is needed; a browser tab, a plan or a layer missing is a hint
   useReportOfflineState(browserOnly ? 'warn'
     : degraded || tile.s === 'missing' ? 'red'
       : tile.s === 'unknown' ? null
-        : (plan.s === 'missing' && planCount > 0) || (geo.s === 'missing' && probeUrls.references.length > 0) ? 'warn' : 'ok')
+        : (planCount > 0 && short(plan.s)) || (probeUrls.references.length > 0 && short(geo.s)) ? 'warn' : 'ok')
 
   const syncMark = syncStatus === 'synced'
     ? <Icon id="check" />

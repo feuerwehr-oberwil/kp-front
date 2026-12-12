@@ -10,9 +10,10 @@ import { appConfig } from '../../config/appConfig'
 // installed-app view, so the readiness list (and the bar) renders instead of the browser card
 vi.mock('../../lib/installPrompt', () => ({ isStandalone: () => true, getInstallPlatform: () => 'ios' }))
 vi.mock('../../lib/storageBudget', () => ({ estimateStorage: async () => null }))
+vi.mock('../../lib/tileStore', () => ({ hasTile: async () => false }))
 
 const base = {
-  probeUrls: { tiles: [], plan: null, references: [] },
+  probeUrls: { tiles: [], plans: [], references: [] },
   symbolsReady: true, planCount: 0, objectLabel: null,
   weatherOk: false, weatherError: false, personnelCount: 0,
   syncStatus: 'synced' as const, lastSyncedAt: null,
@@ -38,5 +39,17 @@ describe('OfflineReadiness · Abbrechen', () => {
     render(<OfflineReadiness {...base} loading={false} progress={null} />)
     expect(screen.queryByRole('button', { name: appConfig.copy.offline.cancel })).toBeNull()
     expect(screen.getByRole('button', { name: new RegExp(appConfig.copy.offline.loadAll) })).toBeTruthy()
+  })
+})
+
+// Astra hunt kp-front-9: «Pläne» probed the FIRST plan PDF only, so an Objekt with a missing second
+// module read «bereit»
+describe('OfflineReadiness · Pläne', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+  it('checks every plan PDF and says how many are on the device', async () => {
+    vi.stubGlobal('caches', { match: async (u: string) => (u === '/modul1.pdf' ? new Response('') : undefined) })
+    render(<OfflineReadiness {...base} planCount={2} objectLabel="Schloss" loading={false} progress={null}
+      probeUrls={{ tiles: [], plans: ['/modul1.pdf', '/modul2.pdf'], references: [] }} />)
+    expect(await screen.findByText('1/2 geladen')).toBeTruthy()
   })
 })

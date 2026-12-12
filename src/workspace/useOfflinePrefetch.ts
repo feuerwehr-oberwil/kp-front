@@ -256,7 +256,9 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
     const y = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z)
     return {
       tiles,
-      plan: Object.values(backendPlans)[0] ?? null,
+      // EVERY plan PDF the download warms, not a sample (Astra hunt kp-front-9): one list for
+      // the download and the check, so a missing second module cannot read «bereit»
+      plans: Object.values(backendPlans),
       // Every vector and raster reference layer. Raster layers use one representative centre
       // tile; vector layers use the incident crop. These are exact URLs from the warm pass.
       references: [
