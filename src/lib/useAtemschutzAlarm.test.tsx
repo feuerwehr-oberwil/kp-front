@@ -312,7 +312,106 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
     expect(logAlarm).toHaveBeenCalledTimes(1)
     rerender(el(10))
     act(() => { vi.advanceTimersByTime(1000) })
-    expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), trupp(), false, true]])
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), trupp(), false, 'setting']])
+  })
+
+  // hunt 11.12.2026, kp-front-2: this device crossed the deadline on a STALE copy — the Funkkontakt
+  // was made before the alarm on another device and reaches this one only now. The end row says so.
+  describe('a report made before the alarm was raised ends it as LATE', () => {
+    const contact = (ms: number) => ({ t: new Date(ms).toISOString(), bar: 280, kind: 'contact' as const })
+    // the opening row as the record holds it, written when this device crossed (minute 6)
+    const opened: TimelineEvent = { id: `azal-t1-${new Date(T0).toISOString()}`, t: '', at: new Date(T0 + 6 * 60_000).toISOString(), icon: 'warn', text: '', kind: 'team', subjectId: 't1' }
+    /** crosses at minute 6, then shows each Trupp in turn with the record `journal` */
+    const run = (journal: TimelineEvent[], ...shown: Trupp[]) => {
+      const logAlarmCleared = vi.fn()
+      const el = (t: Trupp, rows: TimelineEvent[]) => (
+        <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={() => {}} logAlarmCleared={logAlarmCleared}
+          journal={rows} intervalMin={5} graceSec={60} onState={() => {}} />
+      )
+      const { rerender } = render(el(trupp(), []))
+      act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
+      for (const t of shown) {
+        rerender(el(t, journal))
+        act(() => { vi.advanceTimersByTime(1000) })
+      }
+      return logAlarmCleared
+    }
+
+    it('⚠️ the contact at minute 4, delivered with a later one, ends the alarm as late', () => {
+      const late = trupp({ lastContactTime: new Date(T0 + 5 * 60_000).toISOString(), readings: [contact(T0 + 4 * 60_000), contact(T0 + 5 * 60_000)] })
+      expect(run([opened], late).mock.calls).toEqual([['t1', new Date(T0).toISOString(), late, false, contact(T0 + 4 * 60_000)]])
+    })
+
+    it('a contact made after the opening row ends it as before', () => {
+      const fresh = trupp({ lastContactTime: new Date(T0 + 6 * 60_000 + 3000).toISOString(), readings: [contact(T0 + 6 * 60_000 + 3000)] })
+      expect(run([opened], fresh).mock.calls).toEqual([['t1', new Date(T0).toISOString(), fresh]])
+    })
+
+    // Sol r3 S2: a Druckmeldung at the Alarmdruck keeps tier 2, so it never ended the line
+    it('an Alarmdruck reading from minute 4 keeps the line open, and the Austritt after the opening ends it as before', () => {
+      const p = new Date(T0 + 4 * 60_000).toISOString()
+      const low = trupp({ lastContactTime: p, lastPressureTime: p, lastPressureBar: 50, readings: [{ t: p, bar: 50, kind: 'alarm' }] })
+      const exit = new Date(T0 + 7 * 60_000).toISOString()
+      const out = { ...low, status: 'raus' as const, exitTime: exit, readings: [...low.readings ?? [], { t: exit, bar: 40, kind: 'exit' as const }] }
+      expect(run([opened], low, out).mock.calls).toEqual([['t1', new Date(T0).toISOString(), out]])
+    })
+
+    it('a line this session opened is judged by its own crossing, before its row reaches the record', () => {
+      const late = trupp({ lastContactTime: new Date(T0 + 4 * 60_000).toISOString(), readings: [contact(T0 + 4 * 60_000)] })
+      expect(run([], late).mock.calls).toEqual([['t1', new Date(T0).toISOString(), late, false, contact(T0 + 4 * 60_000)]])
+    })
+
+    // Sol r4 S1: the report that ENDED the line is judged and named – here the Funkkontakt, not the
+    // later Druckmeldung that came in with it; live and after a reload alike
+    const batch = trupp({ lastContactTime: new Date(T0 + 7 * 60_000).toISOString(),
+      readings: [contact(T0 + 4 * 60_000), { t: new Date(T0 + 7 * 60_000).toISOString(), bar: 250, kind: 'pressure' }] })
+    it('a Funkkontakt from minute 4 and a Druckmeldung from minute 7 synced in together: the Funkkontakt, late', () => {
+      expect(run([opened], batch).mock.calls).toEqual([['t1', new Date(T0).toISOString(), batch, false, contact(T0 + 4 * 60_000)]])
+    })
+
+    // Sol r5 S1: an 80-bar Druck stood at the Alarmdruck (100) until the Rückzug lowered the line (50)
+    it('a Druck at the Alarmdruck, then a Rückzug, both before the alarm: the Rückzug ended it', () => {
+      const at = (min: number) => new Date(T0 + min * 60_000).toISOString()
+      const rz = { t: at(5), bar: 80, kind: 'rueckzug' as const }
+      const t = trupp({ status: 'rueckzug', lastContactTime: at(5), lastPressureTime: at(4), lastPressureBar: 80,
+        readings: [{ t: at(4), bar: 80, kind: 'alarm' }, rz] })
+      expect(run([opened], t).mock.calls).toEqual([['t1', new Date(T0).toISOString(), t, false, rz]])
+    })
+
+    // CodeRabbit on #984: the cylinder read at the PA upgrade is the bar the later reports stand on
+    it('a Trupp upgraded to Atemschutz before its contact: the contact at minute 4 ends it, late', () => {
+      const at = (min: number) => new Date(T0 + min * 60_000).toISOString()
+      const t = trupp({ lastContactTime: at(4), readings: [{ t: at(0), bar: 0, kind: 'entry' }, { t: at(1), bar: 300, kind: 'paOn' }, contact(T0 + 4 * 60_000)] })
+      expect(run([opened], t).mock.calls).toEqual([['t1', new Date(T0).toISOString(), t, false, contact(T0 + 4 * 60_000)]])
+    })
+
+    // CodeRabbit on #984: a Rückzug of the LAST deployment does not lower this one's line
+    it('a Rückzug before a re-entry: an 80-bar Druck in this run still stands at the Alarmdruck', () => {
+      const at = (min: number) => new Date(T0 + min * 60_000).toISOString()
+      const low = trupp({ lastContactTime: at(4), lastPressureTime: at(4), lastPressureBar: 80,
+        readings: [{ t: at(-20), bar: 300, kind: 'entry' }, { t: at(-12), bar: 120, kind: 'rueckzug' }, { t: at(-10), bar: 110, kind: 'exit' },
+          { t: at(0), bar: 300, kind: 'entry' }, { t: at(4), bar: 80, kind: 'pressure' }] })
+      const out = { ...low, status: 'raus' as const, exitTime: at(7), readings: [...low.readings ?? [], { t: at(7), bar: 70, kind: 'exit' as const }] }
+      expect(run([opened], low, out).mock.calls).toEqual([['t1', new Date(T0).toISOString(), out]])
+    })
+
+    // CodeRabbit on #984: a Notfall holds the plain line at tier 2 – no report under it ended it
+    it('a contact made under a Notfall does not end the plain line as late', () => {
+      const at = (min: number) => new Date(T0 + min * 60_000).toISOString()
+      const t = trupp({ status: 'raus', exitTime: at(7), lastContactTime: at(4),
+        readings: [{ t: at(3), bar: 200, kind: 'notfall' }, contact(T0 + 4 * 60_000), { t: at(7), bar: 180, kind: 'exit' }, { t: at(8), bar: 180, kind: 'notfallEnde' }] })
+      expect(run([opened], t).mock.calls).toEqual([['t1', new Date(T0).toISOString(), t]])
+    })
+
+    it('…and the same when the line is recovered from the record after a reload', () => {
+      vi.setSystemTime(T0 + 8 * 60_000)
+      const logAlarmCleared = vi.fn()
+      render(<AtemschutzAlarmHost trupps={[batch]} muted active logAlarm={() => {}} logAlarmCleared={logAlarmCleared}
+        journal={[opened]} intervalMin={5} graceSec={60} onState={() => {}} />)
+      act(() => { vi.advanceTimersByTime(1000) })
+      expect(logAlarmCleared).toHaveBeenCalledTimes(1)
+      expect(logAlarmCleared.mock.calls[0][4]).toEqual(contact(T0 + 4 * 60_000))
+    })
   })
 
   it('closes nothing it never opened — a Trupp that simply comes out writes no alarm row', () => {
@@ -519,7 +618,7 @@ describe('AtemschutzAlarmHost · the contact deadline under a Notfall writes its
     wait(PAST)
     expect(logAlarm).toHaveBeenCalledTimes(1)
     show(trupp({ notfallAt }), { intervalMin: 10 })
-    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), trupp({ notfallAt }), true, true]])
+    expect(logAlarmCleared.mock.calls).toEqual([['t1', iso(T0), trupp({ notfallAt }), true, 'setting']])
   })
 
   it('an Alarmdruck still hides «Überfällig» (owner, 05.12.2026)', () => {
@@ -645,7 +744,9 @@ describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf',
   it('credits a line of an earlier turnus to the first report after it, not the latest one', () => {
     const contact = { t: iso(T0 - 2 * 60_000), bar: 250, kind: 'contact' as const }
     const pressure = { t: iso(T0), bar: 200, kind: 'pressure' as const }
-    const { logAlarmCleared } = setup(trupp({ readings: [contact, pressure] }), [row(`azal-t1-${turnus}`)])
+    // the line opened at its deadline, before the contact (one made before it would end it as late)
+    const opened = { ...row(`azal-t1-${turnus}`), at: iso(T0 - 4 * 60_000) }
+    const { logAlarmCleared } = setup(trupp({ readings: [contact, pressure] }), [opened])
     expect(logAlarmCleared.mock.calls).toEqual([['t1', turnus, trupp({ readings: [contact] })]])
   })
 
@@ -783,7 +884,7 @@ it('an alarm a setting ended during a replay keeps that cause until its end is w
   const reached = trupp({ lastContactTime: new Date(Date.now()).toISOString() })
   rerender(el(reached, 10, true))
   act(() => { vi.advanceTimersByTime(1000) })
-  expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), reached, false, true]])
+  expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), reached, false, 'setting']])
 })
 
 // Sol r2 S6: a Notfall raised during the replay lifts the tier, not the contact deadline
@@ -803,5 +904,5 @@ it('a setting end held by a replay survives a Notfall raised meanwhile', () => {
   const reached = trupp({ lastContactTime: new Date(Date.now()).toISOString() })
   rerender(el(reached, 10, true))
   act(() => { vi.advanceTimersByTime(1000) })
-  expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), reached, false, true]])
+  expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), reached, false, 'setting']])
 })

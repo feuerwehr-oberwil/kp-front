@@ -1,4 +1,4 @@
-import type { Trupp } from '../../types'
+import type { Trupp, TruppReading } from '../../types'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate, formatTime } from '../format'
 import { atemschutzDoctrine } from '../deploymentConfig'
@@ -479,9 +479,12 @@ export function truppClockActions(deps: ClockDeps) {
    *  the record holds a Druckmeldung. Idempotent the same way, on the same turnus. `notfall` ends
    *  the Notfall line (see logTruppAlarm) and reads past the Notfall's own readings: «Raus» under a
    *  Notfall writes `exit` and then `notfallEnde`, and the end is the Austritt.
-   *  `setting`: no report ended it — a setting moved the deadline past the clock (the engine knows
-   *  that, useAtemschutzAlarm · endedBySetting), and the row says so instead of naming a reading. */
-  const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp, notfall = false, setting = false) => {
+   *  `end: 'setting'`: no report ended it — a setting moved the deadline past the clock (the engine
+   *  knows that, useAtemschutzAlarm · endedBySetting), and the row says so instead of naming a reading.
+   *  `end` a reading: the report that ended the line, made BEFORE the alarm was raised and
+   *  delivered after it (useAtemschutzAlarm · lateReport) — the row names that report with its own
+   *  time (hunt 11.12.2026, kp-front-2). */
+  const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp, notfall = false, end?: 'setting' | TruppReading) => {
     // ⚠️ THE TRUPP THE ALARM ENGINE SAW, not this hook's state (F1, 26.09.2026). The engine runs on
     // the Tafel with the reopen's clock restart already laid over it (IncidentWorkspace
     // `alarmTrupps`, derived from the reopen ROW), while the restart is written into `trupps` by
@@ -501,6 +504,8 @@ export function truppClockActions(deps: ClockDeps) {
     const first = notfall
       ? tr?.readings?.find((r) => (r.kind in az.alarmClearedBy || r.kind === 'alarm') && Date.parse(r.t) > from)?.kind
       : undefined
+    // …and a late end names the report the engine judged, at its own time
+    const late = typeof end === 'object' ? end : undefined
     // ⚠️ …unless the clock was RESTARTED by «Wieder öffnen» (D5, 25.09.2026): then nobody reached
     // the crew, and the last reading's «Funkkontakt» would put a radio call on paper that never
     // happened. The restart says what it was.
@@ -513,10 +518,13 @@ export function truppClockActions(deps: ClockDeps) {
     // wrong cause: nothing is written.
     if (restarted && tr!.contactBeforeRestart != null && tr!.contactBeforeRestart !== turnus) return
     // …a reading AT the Alarmdruck is a Druckmeldung too (the Notfall line's clock runs past it)
-    const cause = first ?? last
-    const by = notfall && cause === 'alarm' ? 'pressure' : cause
+    const cause = late?.kind ?? first ?? last
+    const by = (notfall || late) && cause === 'alarm' ? 'pressure' : cause
+    const named = (by && az.alarmClearedBy[by]) || az.alarmClearedOther
     const reason = restarted ? az.alarmClearedByReopen
-      : setting ? az.alarmClearedBySetting : (by && az.alarmClearedBy[by]) || az.alarmClearedOther
+      : end === 'setting' ? az.alarmClearedBySetting
+      : late ? fillTemplate(az.alarmClearedLate, { reason: named, time: formatTime(new Date(late.t)) })
+      : named
     const rowId = alarmRowId('end', id, turnus, notfall)
     log('radio', fillTemplate(notfall ? az.notfall.logAlarmCleared : az.logAlarmCleared, { name: tr ? truppLogName(tr) : '', reason }), 'team',
       undefined, undefined, { rowId, subjectId: id })

@@ -487,6 +487,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     contactViaLinkLong: 'last contact {time} via link',
     alarmRowNow: 'Now',
     alarmClearedBySetting: 'setting changed',
+    alarmClearedLate: '{reason} at {time}, delivered late',
   },
   lineDecor: {
     W: 'Water',

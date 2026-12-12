@@ -5,9 +5,9 @@
 //   - independent additions to different objects all survive (ordered by server appearance);
 //   - edits to the SAME object are last-writer-wins (the device flushing later wins) — except
 //     Trupps, which merge field-level (mergeTrupp) because an SCBA record must never lose a
-//     pressure reading to a concurrent radio contact, and Anwesenheit entries, Zeitplan shifts
-//     and a live vehicle's override row, which merge per field (mergeFields) so two devices
-//     saving different fields of one record in the same second both keep their edit;
+//     pressure reading to a concurrent radio contact, and Anwesenheit entries, Zeitplan shifts,
+//     a live vehicle's override row and the map/Plan objects, which merge per field (mergeFields,
+//     mergeTacticalBodies) so two devices saving different fields of one record both keep their edit;
 //   - a delete BEATS a concurrent edit — the object stays gone, no resurrection;
 //   - two devices that minted the same «Trupp N» at once end with ONE holder of the number, the
 //     others renumbered from the one counter (lib/truppNumbers — the last step of mergeWorkspace).
@@ -521,7 +521,7 @@ function mergeReportMeta(
 }
 
 // (per-plan board merging is gone — since schema 2 the board is a derived view of the merged
-// `objects` collection, so a plan's annos merge as whole objects like everything else)
+// `objects` collection, so a plan's annos merge with their objects – resolveTactical)
 
 // --- The merge policy: one row per field of the blob -----------------------------------------
 //
@@ -686,12 +686,122 @@ type SyncedWithoutSlot = Exclude<SyncedKey, keyof InitialState | 'entities' | 'd
 const everySyncedFieldHasASlot: [SyncedWithoutSlot] extends [never] ? true : SyncedWithoutSlot = true
 void everySyncedFieldHasASlot
 
+/** The fields of a body (an Entity, a Drawing, a sheet anno) that stand on their own: what the
+ *  object is CALLED and what is written on it. Everything else of the object — which bodies it
+ *  has and on which plan, where each stands and on which storey, which way a line runs, what it is
+ *  (kind, symbol, role, relay), its look — is ONE fact, its SHAPE, across all its bodies: a sheet
+ *  object's map body is baked from its sheet body, and a shape stitched from two devices is a
+ *  third shape nobody drew (Sol r1 S3/S4, r2 S1: a hose moved on the Plan here and its label
+ *  dragged on the Karte there left the Karte on the old path). A Leitung's `person` is written
+ *  on it like its label (Sol r4 S3). */
+const OWN_FIELDS = new Set(['label', 'subtitle', 'notes', 'fields', 'caption', 'text', 'abschnittLeiter', 'abschnittAuftrag', 'count', 'person'])
+const BODIES = ['entity', 'drawing', 'sheet'] as const
+
+/** One body's fields, a sheet's anno flattened beside its plan. */
+const bodyFields = (o: TacticalObject, b: (typeof BODIES)[number]): Record<string, unknown> | undefined => {
+  if (b !== 'sheet') return o[b] as unknown as Record<string, unknown> | undefined
+  return o.sheet && { ...(isObj(o.sheet.anno) ? o.sheet.anno : {}), '@plan': o.sheet.planId }
+}
+/** A body's own fields as a side WITHOUT that body last held them: its sibling body's (Sol r3 S1).
+ *  A drag between Karte and Plan builds the new body from the one it leaves — the label copied
+ *  across is no edit, and a rename made meanwhile on the other device lands on it. A note's or a
+ *  Trupp chip's anno writes its label as `text` (tacticalObjects · bakeGeoBody). */
+const TEXT_ANNOS = new Set(['text', 'resource'])
+/** The own fields a drag onto a Plan carries into the sheet body (planProjection · projectObject):
+ *  all of a symbol's; a note's or Trupp chip's label (as `text`); a Leitung's or Fläche's label and
+ *  person. A field that does not cross – a Fläche's Abschnitt-Leiter – is no clear on the sheet
+ *  (CodeRabbit on #984). */
+const crossesToSheet = (o: TacticalObject, k: string) =>
+  o.entity ? o.entity.kind === 'symbol' || k === 'label' : k === 'label' || k === 'person'
+function ownView(o: TacticalObject, b: (typeof BODIES)[number], sheetKind: unknown): Record<string, unknown> {
+  const f = bodyFields(o, b)
+  if (f) return f
+  const anno = isObj(o.sheet?.anno) ? o.sheet.anno : undefined
+  const from = b === 'sheet' ? (o.entity ?? o.drawing) : anno
+  const own: Record<string, unknown> = Object.fromEntries(Object.entries(from ?? {})
+    .filter(([k]) => OWN_FIELDS.has(k) && (b !== 'sheet' || crossesToSheet(o, k))))
+  // the anno's kind: the merged sheet body's when that body is the one missing here
+  if (!TEXT_ANNOS.has(String(b === 'sheet' ? sheetKind : anno?.kind))) return own
+  const { label, text, ...rest } = own
+  return b === 'sheet' ? { ...rest, text: label } : { ...rest, label: text ?? label }
+}
+/** The object's shape: every body's fields but its own ones (and the Messpunkt rows, a union). */
+const shapeOf = (o: TacticalObject) => Object.fromEntries(BODIES.map((b) => {
+  const f = bodyFields(o, b)
+  return [b, f && Object.fromEntries(Object.entries(f).filter(([k]) => !OWN_FIELDS.has(k) && k !== 'readings'))]
+}))
+
+/** A clash the object merge reports: what both sides hold for the facts that diverged. */
+type Clash = { mine: Record<string, unknown>; theirs: Record<string, unknown> }
+
 /**
- * Both sides changed the same tactical object: whole-object last-writer-wins (mine) — EXCEPT where
- * one side's change is only the live-GPS follower's (traced coords, `lastSafe`, a pause) and the
- * other's is not. Then the hand's change wins, whichever side it came from (24.09.2026, D3):
- * another device polling the same vehicle feed would otherwise write its follower sample over a
- * «Zurück auf Stand am Einsatzort» or an «Am Einsatzort lösen», and the drive came back.
+ * Both sides changed the same object with their hands (hunt 11.12.2026, kp-front-8). Whole-object
+ * last-writer-wins handed the object to the device that FLUSHED last: a tablet back from 40 min
+ * offline put its 40-minute-old object over everything the other device did to it since, a label
+ * written meanwhile included. Now the object's SHAPE (above) comes whole from the side that
+ * changed it — mine if both did — and each of its own fields (OWN_FIELDS) from the side that
+ * changed that field, on every body the shape has: a move here and a label there both stand.
+ * Whatever both changed to different values stays LWW-mine and is REPORTED (`report`, with both
+ * sides' values of the diverged facts alone), so the Verlauf names the object, as it does for a
+ * Trupp or a Tafel cell.
+ */
+function mergeTacticalBodies(ancestor: TacticalObject, mine: TacticalObject, theirs: TacticalObject, report: (c: Clash) => void): TacticalObject {
+  const clash: Clash = { mine: {}, theirs: {} }
+  const [sa, sm, st] = [shapeOf(ancestor), shapeOf(mine), shapeOf(theirs)]
+  const shapeM = !eq(sm, sa), shapeT = !eq(st, sa)
+  if (shapeM && shapeT && !eq(sm, st)) { clash.mine.shape = sm; clash.theirs.shape = st }
+  const base = shapeT && !shapeM ? theirs : mine
+  const out: TacticalObject = { ...base }
+  const sheetKind = (mine.sheet?.anno ?? theirs.sheet?.anno ?? ancestor.sheet?.anno)?.kind
+  // a malformed body (a sheet without its anno) is no body here: carried as the shape's side holds it
+  const has = (o: TacticalObject, b: (typeof BODIES)[number]) => isObj(o[b]) && (b !== 'sheet' || isObj(o.sheet?.anno))
+  for (const b of BODIES) {
+    // ⚠️ the clash is read on every body ANY side has, the merge written on the bodies the shape
+    // has: both merge directions then report the same facts, so one clash is one Verlauf row
+    // whichever device merges it (Sol r4 S2)
+    if (![ancestor, mine, theirs].some((o) => has(o, b))) continue
+    const [fa, fm, ft] = [ownView(ancestor, b, sheetKind), ownView(mine, b, sheetKind), ownView(theirs, b, sheetKind)]
+    const own: Record<string, unknown> = {}
+    /** one value three ways: the side that changed it, mine if both did – then reported under `key` */
+    const pick = (key: string, a: unknown, m: unknown, t: unknown, kept: unknown) => {
+      const changedM = !eq(m, a), changedT = !eq(t, a)
+      if (changedM && changedT && !eq(m, t)) { clash.mine[key] = m ?? null; clash.theirs[key] = t ?? null }
+      return changedT && !changedM ? t : changedM ? m : kept
+    }
+    const held = bodyFields(base, b) ?? {}
+    for (const k of OWN_FIELDS) {
+      const [a, m, t, kept] = [fa[k], fm[k], ft[k], held[k]]
+      // a set of named entries (a symbol's details: Fahrer, Herkunft, …) merges entry by entry (Sol r5)
+      if ([a, m, t].every((v) => v === undefined || isObj(v)) && (isObj(m) || isObj(t))) {
+        const [ra, rm, rt, rk] = [a, m, t, kept].map((v) => (isObj(v) ? v : {}))
+        const entries = [...new Set([...Object.keys(ra), ...Object.keys(rm), ...Object.keys(rt)])]
+          .map((e) => [e, pick(`${b}.${k}.${e}`, ra[e], rm[e], rt[e], rk[e])] as const)
+          .filter(([, v]) => v !== undefined)
+        own[k] = Object.fromEntries(entries)
+        continue
+      }
+      own[k] = pick(`${b}.${k}`, a, m, t, kept)
+    }
+    if (!has(base, b)) continue
+    const sheet = b === 'sheet' ? base.sheet : undefined
+    const target: Record<string, unknown> = { ...(sheet ? sheet.anno : base[b]) }
+    for (const k of OWN_FIELDS) { if (own[k] === undefined) delete target[k]; else target[k] = own[k] }
+    // a Wand carries nobody: the switch clears the person (grundriss · wallRolePatch), and a name
+    // written meanwhile on the Leitung does not ride onto the wall
+    if (target.role === 'wand') delete target.person
+    Object.assign(out, { [b]: sheet ? { ...sheet, anno: target } : target })
+  }
+  if (Object.keys(clash.mine).length) report(clash)
+  return out
+}
+
+/**
+ * Both sides changed the same tactical object: merged body by body and field by field
+ * (mergeTacticalBodies) — EXCEPT where one side's change is only the live-GPS follower's (traced
+ * coords, `lastSafe`, a pause) and the other's is not. Then the hand's change wins, whichever side
+ * it came from (24.09.2026, D3): another device polling the same vehicle feed would otherwise write
+ * its follower sample over a «Zurück auf Stand am Einsatzort» or an «Am Einsatzort lösen», and the
+ * drive came back. Two follower changes stay mine.
  */
 function resolveTactical(ancestor: TacticalObject, mine: TacticalObject, theirs: TacticalObject, onFormConflict?: (c: RecordConflict) => void): TacticalObject {
   // …and a Tafel PAGE is merged cell by cell (lib/boardFormMerge, review of #338): two devices
@@ -736,7 +846,23 @@ function resolveTactical(ancestor: TacticalObject, mine: TacticalObject, theirs:
   }
   const mineMachine = followerOnlyChange(ancestor, mine)
   const theirsMachine = followerOnlyChange(ancestor, theirs)
-  return withMergedSymbolReadings(mineMachine && !theirsMachine ? theirs : mine, ancestor, mine, theirs)
+  const won = mineMachine !== theirsMachine ? (mineMachine ? theirs : mine)
+    : mineMachine ? mine
+    : mergeTacticalBodies(ancestor, mine, theirs, (c) => {
+      // named as the ANCESTOR named it, with each side's values of the diverged facts alone: the
+      // two devices that may merge the same episode see «mine» and «theirs» swapped, and an
+      // unrelated edit beside it must not make it a new one — both still mint one row (conflictSignature)
+      const name = tacticalName(ancestor)
+      onFormConflict?.({ key: `${mine.id}|object`, mine: { kind: 'object', ...name, values: c.mine }, theirs: { kind: 'object', ...name, values: c.theirs } })
+    })
+  return withMergedSymbolReadings(won, ancestor, mine, theirs)
+}
+
+/** What a reader calls the object: its own label or text, else its symbol (the row words it). */
+function tacticalName(o: TacticalObject): { label?: string; symbol?: string } {
+  const b: { label?: unknown; text?: unknown; symbol?: unknown } = o.entity ?? o.drawing ?? o.sheet?.anno ?? {}
+  const label = [b.label, b.text].find((v): v is string => typeof v === 'string' && v.trim() !== '')
+  return { label: label?.trim(), symbol: typeof b.symbol === 'string' ? b.symbol : undefined }
 }
 
 /** The Messpunkt rows of a body: only a `symbol` carries them, and only a list of rows counts.
@@ -789,8 +915,8 @@ function withMergedSymbolReadings(won: TacticalObject, base: TacticalObject, min
  * ⚠️ A key this build does not know is LOST: only mine's keys are carried, and mine is this build's
  * own payload, which never holds one. So a new key bumps WORKSPACE_SCHEMA_VERSION
  * (lib/workspaceManifest.json), and the server refuses the older build's save instead.
- * (Same-object field-level edits remain LWW-mine for every collection except trupps, attendance and
- * shifts — see the documented limitation in the tests, mergeTrupp and mergeFields.)
+ * (Same-object field-level edits remain LWW-mine for every collection except trupps, attendance,
+ * shifts and the tactical objects — see mergeTrupp, mergeFields and mergeTacticalBodies.)
  *
  * `onAttendanceConflict` (optional) reports every attendance key BOTH sides changed to different
  * values (same person, divergent entries — e.g. QR capture vs. KP tablet). The merge result is

@@ -242,7 +242,8 @@ POSTs this JSON:
     "lat": 47.5, "lng": 7.5,
     "source": "leitstelle", "source_ref": "X-1",
     "started_at": "2026-07-08T14:32:00+00:00",
-    "auto_opened": true
+    "auto_opened": true,
+    "is_exercise": false
   },
   "capture_url": "https://front.example.org/e/<token>"   // null unless PUBLIC_URL is set
                                                           // AND the Erfassungs-Poster is active
@@ -250,6 +251,9 @@ POSTs this JSON:
 ```
 
 Set `PUBLIC_URL` (env) to the deployment's public origin so `capture_url` can be composed.
+
+`is_exercise` is `true` for an Übung. An Übung opened by hand fires this event too, so a
+receiver that acts on every event (a slip printer) must leave it alone on `true`.
 
 `source_ref` is the **upstream's own id** for the alarm (the `source_id` a generic intake
 sent, or the Divera alarm id) – `null` for manually created incidents. It is what lets a
@@ -298,6 +302,8 @@ async def incident_created(req: Request):
     if p.get("event") != "incident.created":
         return {"ok": True}  # an attach is not a new Einsatz — one slip per Einsatz
     inc, url = p["incident"], p.get("capture_url")
+    if inc.get("is_exercise"):
+        return {"ok": True}  # an Übung prints no slip
     label = f"{inc['title']}\n{inc.get('address') or ''}\nAlarm: {inc['started_at'][11:16]}"
     # kp-rueck's endpoint has a TRAILING SLASH, requires `title`, calls the payload field
     # `qr_content`, and is editor-gated — so the receiver needs a logged-in kp-rueck session

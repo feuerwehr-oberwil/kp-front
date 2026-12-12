@@ -103,6 +103,10 @@ def build_incident_payload(inc: Incident, capture_token: str | None) -> dict:
             "source_ref": inc.source_ref,
             "started_at": inc.started_at.isoformat() if inc.started_at else None,
             "auto_opened": inc.auto_opened,
+            # An Übung opens an Einsatz like any other and fires this event too. A receiver that
+            # acts on every event (a slip printer) needs the flag to leave a drill alone, as every
+            # other outbound path of the app already does (hunt 11.12.2026, kp-front-5).
+            "is_exercise": bool(inc.is_exercise),
         },
         "capture_url": capture_url,
     }

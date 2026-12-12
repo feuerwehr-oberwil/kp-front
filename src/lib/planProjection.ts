@@ -216,6 +216,9 @@ function projectOntoSheet(o: TacticalObject, plan: PlanFit, margin: number): Boa
     labelDy: labelAt && mid ? labelAt.y - mid[1] : undefined,
     teilstueck: d.teilstueck, content: d.content, lineNo: d.lineNo, floorTag: d.floorTag,
     truppId: d.truppId,
+    // …and the plain person on the Leitung: a drag onto the Plan must not read as clearing it
+    // (types · Drawing.person; the object merge weighs it as a written field)
+    person: d.person,
     // a Wand drawn on the Karte is a Wand on the sheet too (lib/grundriss · wallRolePatch)
     role: d.role,
     // …and a Leitung keeps its hose and Wassertransport assumptions (lib/hydraulics)

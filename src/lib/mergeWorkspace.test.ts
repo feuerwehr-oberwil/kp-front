@@ -346,31 +346,185 @@ describe('mergeWorkspace – checklist ticks merge per tick (05.11.2026)', () =>
   })
 })
 
-describe('mergeById — documented LWW data-loss (whole-object replacement, non-Trupp collections)', () => {
-  // For every collection EXCEPT trupps, attendance and shifts the merge is per-OBJECT LWW with
-  // WHOLE-OBJECT replacement — it does NOT merge field-by-field within a single object. So when
-  // two devices concurrently edit DIFFERENT fields of the SAME object, the later writer
-  // ("mine") replaces the object wholesale and the other device's field change is silently
-  // lost. These lock that documented limitation in (see memory: KP Front sync limitations /
-  // per-object LWW). Trupps are the deliberate exception — see the field-level suite below.
+describe('mergeById — whole-object LWW without a resolver', () => {
+  // mergeById ALONE replaces a same-id object wholesale (mine). Every collection that needs more
+  // passes a resolver: trupps, attendance, shifts — and the tactical objects (below).
   it('loses one side when two devices edit different fields of the same object', () => {
     const base = [o('a', { label: 'Tank', floor: 0 })]
     const theirs = [o('a', { label: 'Tank', floor: 3 })] // they only changed floor
     const mine = [o('a', { label: 'TLF', floor: 0 })]    // I only changed the label
     const [merged] = mergeById(base, mine, theirs)
-    // mine wins wholesale: my label survives but THEIR floor edit is gone (not 3).
-    // The whole object is replaced, so floor is my 0, NOT their concurrent 3.
     expect(merged).toEqual(o('a', { label: 'TLF', floor: 0 }))
   })
+})
 
-  it('whole-blob: a concurrent field edit on the same entity is dropped at the workspace level too', () => {
-    const base = { entities: [o('e1', { label: 'A', rotation: 0 })] }
-    const theirs = { entities: [o('e1', { label: 'A', rotation: 90 })] } // they rotated it
-    const mine = { entities: [o('e1', { label: 'B', rotation: 0 })] }    // I renamed it
-    const merged = mergeWorkspace(base, mine, theirs) as { entities: { label: string; rotation: number }[] }
-    expect(merged.entities).toHaveLength(1)
-    expect(merged.entities[0].label).toBe('B')      // my rename survives
-    expect(merged.entities[0].rotation).toBe(0)     // their concurrent rotation is lost (not 90)
+// hunt 11.12.2026, kp-front-8: the device that flushed LAST used to win a map object wholesale —
+// a tablet back from 40 min offline put its old object over everything done to it since.
+describe('mergeWorkspace — a map object both devices changed merges body by body, field by field', () => {
+  const ent = (extra: Record<string, unknown> = {}) => ({ id: 'e1', kind: 'symbol', layer: 'taktisch', coord: [7.55, 47.51], symbol: 'FW TLF', ...extra })
+  const run = (base: Record<string, unknown>, mine: Record<string, unknown>, theirs: Record<string, unknown>) => {
+    const reported: RecordConflict[] = []
+    const out = mergeWorkspace(base, mine, theirs, undefined, undefined, { onFormConflict: (c) => reported.push(c) })
+    return { out, reported }
+  }
+
+  it('a rename here and a rotation there both stand, and nothing is reported', () => {
+    const { out, reported } = run({ entities: [ent({ label: 'A', rotation: 0 })] },
+      { entities: [ent({ label: 'B', rotation: 0 })] }, { entities: [ent({ label: 'A', rotation: 90 })] })
+    expect(out.entities).toEqual([ent({ label: 'B', rotation: 90 })])
+    expect(reported).toEqual([])
+  })
+
+  it('a fact both changed keeps mine and is reported, named as the ancestor named it', () => {
+    const { out, reported } = run({ entities: [ent({ label: 'TLF' })] },
+      { entities: [ent({ label: 'TLF 1' })] }, { entities: [ent({ label: 'TLF Nord' })] })
+    expect(out.entities).toEqual([ent({ label: 'TLF 1' })])
+    expect(reported).toHaveLength(1)
+    expect(reported[0].key).toBe('e1|object')
+    expect(reported[0].mine).toEqual({ kind: 'object', label: 'TLF', symbol: 'FW TLF', values: { 'entity.label': 'TLF 1' } })
+    expect(reported[0].theirs).toEqual({ kind: 'object', label: 'TLF', symbol: 'FW TLF', values: { 'entity.label': 'TLF Nord' } })
+  })
+
+  // Sol r1 S5: the report carries the diverged facts alone, so an unrelated edit beside them
+  // does not make the same clash a second Verlauf row
+  it('reports the same clash the same way whatever else changed beside it', () => {
+    const plain = run({ entities: [ent({ label: 'TLF' })] }, { entities: [ent({ label: 'TLF 1' })] }, { entities: [ent({ label: 'TLF Nord' })] })
+    const rotated = run({ entities: [ent({ label: 'TLF' })] }, { entities: [ent({ label: 'TLF 1' })] }, { entities: [ent({ label: 'TLF Nord', rotation: 90 })] })
+    expect(rotated.reported).toEqual(plain.reported)
+  })
+
+  // Sol r1 S4: which way a line runs and how it pumps are one fact with its path
+  it('a line reversed here and its relay edited there is never stitched: mine whole, reported', () => {
+    const line = (coords: number[][], extra: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'line', coords, ...extra })
+    const { out, reported } = run({ drawings: [line([[0, 0], [1, 1]], { relay: { reverse: false } })] },
+      { drawings: [line([[1, 1], [0, 0]], { relay: { reverse: false } })] },
+      { drawings: [line([[0, 0], [1, 1]], { relay: { reverse: true } })] })
+    expect(out.drawings).toEqual([line([[1, 1], [0, 0]], { relay: { reverse: false } })])
+    expect(reported).toHaveLength(1)
+  })
+
+  // Sol r1 S3: a move to another plan is an anchor change, never merged with a move on the old one
+  it('a move to another plan here and a move on the old plan there: mine whole, reported', () => {
+    const obj = (planId: string, x: number) => ({ id: 'e1', sheet: { planId, anno: { id: 'e1', kind: 'symbol', x, y: 0.5 } } })
+    const { out, reported } = run({ objects: [obj('p1', 0.5)] }, { objects: [obj('p1', 0.6)] }, { objects: [obj('p2', 0.2)] })
+    expect(out.objects).toEqual([obj('p1', 0.6)])
+    expect(reported).toHaveLength(1)
+  })
+
+  it('where a line stands is ONE fact: two moves are never stitched into a third path', () => {
+    const line = (coords: number[][], extra: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'line', coords, ...extra })
+    const { out, reported } = run({ drawings: [line([[0, 0], [1, 1]])] },
+      { drawings: [line([[0, 0], [2, 2]], { color: 'red' })] }, { drawings: [line([[5, 5], [1, 1]])] })
+    expect(out.drawings).toEqual([line([[0, 0], [2, 2]], { color: 'red' })])
+    expect(reported).toHaveLength(1)
+  })
+
+  it('a move on the Plan and a label on the Karte of one sheet object both stand', () => {
+    const obj = (anno: Record<string, unknown>, entity: Record<string, unknown>) =>
+      ({ id: 'e1', sheet: { planId: 'p1', anno: { id: 'e1', kind: 'symbol', x: 0.5, y: 0.5, ...anno } }, entity: ent(entity) })
+    const { out, reported } = run({ objects: [obj({}, {})] },
+      { objects: [obj({ label: 'Leiter' }, { label: 'Leiter' })] },
+      { objects: [obj({ x: 0.7 }, { coord: [7.56, 47.52] })] })
+    expect(out.objects).toEqual([obj({ label: 'Leiter', x: 0.7 }, { label: 'Leiter', coord: [7.56, 47.52] })])
+    expect(reported).toEqual([])
+  })
+
+  // Sol r3 S1: the label a drag copies into the new body is no edit — a rename meanwhile lands on both
+  it('a drag from the Karte onto a Plan here and a rename there: the Plan shows the new name too', () => {
+    const anno = (label: string) => ({ id: 'e1', kind: 'symbol', x: 0.5, y: 0.5, label })
+    const { out, reported } = run({ objects: [{ id: 'e1', entity: ent({ label: 'A' }) }] },
+      { objects: [{ id: 'e1', entity: ent({ label: 'B' }) }] },
+      { objects: [{ id: 'e1', sheet: { planId: 'p1', anno: anno('A') }, entity: ent({ label: 'A' }) }] })
+    expect(out.objects).toEqual([{ id: 'e1', sheet: { planId: 'p1', anno: anno('B') }, entity: ent({ label: 'B' }) }])
+    expect(reported).toEqual([])
+  })
+
+  it('…and a note\'s anno, which writes its label as `text`, takes the new wording', () => {
+    const note = (label: string) => ({ id: 'n1', kind: 'note', layer: 'taktisch', coord: [7.55, 47.51], label })
+    const anno = (text: string) => ({ id: 'n1', kind: 'text', x: 0.5, y: 0.5, text })
+    const { out, reported } = run({ objects: [{ id: 'n1', entity: note('Sammelplatz') }] },
+      { objects: [{ id: 'n1', entity: note('Sammelplatz Nord') }] },
+      { objects: [{ id: 'n1', sheet: { planId: 'p1', anno: anno('Sammelplatz') }, entity: note('Sammelplatz') }] })
+    expect(out.objects).toEqual([{ id: 'n1', sheet: { planId: 'p1', anno: anno('Sammelplatz Nord') }, entity: note('Sammelplatz Nord') }])
+    expect(reported).toEqual([])
+  })
+
+  // CodeRabbit on #984: a field the Plan does not carry is no clear made by the drag
+  it('a Fläche dragged onto a Plan here and its Abschnitt-Leiter changed there: no clash, the new Leiter stands', () => {
+    const pts = [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]]
+    const area = (abschnittLeiter: string) =>
+      ({ id: 'a1', kind: 'polygon', coords: [[7, 47], [7.1, 47], [7.1, 47.1]], label: 'Abschnitt Nord', abschnittLeiter })
+    const { out, reported } = run({ objects: [{ id: 'a1', drawing: area('Anna') }] },
+      { objects: [{ id: 'a1', drawing: area('Bea') }] },
+      { objects: [{ id: 'a1', sheet: { planId: 'p1', anno: { id: 'a1', kind: 'area', pts, label: 'Abschnitt Nord' } }, drawing: area('Anna') }] })
+    expect(reported).toEqual([])
+    expect(out.objects).toEqual([{ id: 'a1', sheet: { planId: 'p1', anno: { id: 'a1', kind: 'area', pts, label: 'Abschnitt Nord' } }, drawing: area('Bea') }])
+  })
+
+  it('a drag that flips the anchor keeps its shape whole, and a label written meanwhile', () => {
+    const sheet = { planId: 'p1', anno: { id: 'e1', kind: 'symbol', x: 0.5, y: 0.5 } }
+    const { out, reported } = run({ objects: [{ id: 'e1', sheet, entity: ent() }] },
+      { objects: [{ id: 'e1', entity: ent({ coord: [7.6, 47.6] }) }] }, // dragged on the Karte: geo is truth now
+      { objects: [{ id: 'e1', sheet, entity: ent({ label: 'B' }) }] })
+    expect(out.objects).toEqual([{ id: 'e1', entity: ent({ coord: [7.6, 47.6], label: 'B' }) }])
+    expect(reported).toEqual([])
+  })
+
+  // Sol r2 S1: a sheet object's map body is baked from its sheet body — one shape, never two sides'
+  it('a hose moved on the Plan here and its label dragged on the Karte there: one side\'s shape, reported', () => {
+    const hose = (pts: number[][], coords: number[][], labelDx = 0) =>
+      ({ id: 'h1', sheet: { planId: 'p1', anno: { id: 'h1', kind: 'draw', pts } }, drawing: { id: 'h1', kind: 'line', coords, labelDx } })
+    const { out, reported } = run({ objects: [hose([[0, 0], [1, 1]], [[7, 47], [7.1, 47.1]])] },
+      { objects: [hose([[0, 0], [1, 1]], [[7, 47], [7.1, 47.1]], 12)] }, // label dragged on the Karte
+      { objects: [hose([[0, 0], [2, 2]], [[7, 47], [7.2, 47.2]])] }) // moved on the Plan, re-baked
+    expect(out.objects).toEqual([hose([[0, 0], [1, 1]], [[7, 47], [7.1, 47.1]], 12)])
+    expect(reported).toHaveLength(1)
+  })
+
+  // Sol r4 S2: the same clash merged from either device is the same report, sides swapped
+  it('a move + rename on both, one of them onto a Plan: the same clash from either side', () => {
+    const base = { objects: [{ id: 'e1', entity: ent({ label: 'A' }) }] }
+    const mine = { objects: [{ id: 'e1', entity: ent({ label: 'B', coord: [7.6, 47.6] }) }] }
+    const theirs = { objects: [{ id: 'e1', sheet: { planId: 'p1', anno: { id: 'e1', kind: 'symbol', x: 0.5, y: 0.5, label: 'C' } }, entity: ent({ label: 'C', coord: [7.7, 47.7] }) }] }
+    const here = run(base, mine, theirs).reported, there = run(base, theirs, mine).reported
+    expect(here).toHaveLength(1)
+    expect(here[0].mine).toEqual(there[0].theirs)
+    expect(here[0].theirs).toEqual(there[0].mine)
+  })
+
+  // Sol r4 S3: the Leitung's «Person» is written on it, not part of where it runs
+  it('a line moved here and its «Person» set there both stand', () => {
+    const line = (coords: number[][], extra: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'line', coords, ...extra })
+    const { out, reported } = run({ drawings: [line([[0, 0], [1, 1]])] },
+      { drawings: [line([[0, 0], [2, 2]])] }, { drawings: [line([[0, 0], [1, 1]], { person: 'Frei Nico' })] })
+    expect(out.drawings).toEqual([line([[0, 0], [2, 2]], { person: 'Frei Nico' })])
+    expect(reported).toEqual([])
+  })
+
+  it('…but a line switched to a Wand meanwhile carries nobody', () => {
+    const line = (extra: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'line', coords: [[0, 0], [1, 1]], ...extra })
+    const { out } = run({ drawings: [line({ person: 'Meier Anna' })] },
+      { drawings: [line({ role: 'wand' })] }, { drawings: [line({ person: 'Frei Nico' })] })
+    expect(out.drawings).toEqual([line({ role: 'wand' })])
+  })
+
+  // Sol r5 S3: a symbol's details are named entries – Fahrer here and Herkunft there both stand
+  it('two details written on two devices both stand; one both wrote is the only clash', () => {
+    const { out, reported } = run({ entities: [ent({ fields: { fahrer: 'Meier' } })] },
+      { entities: [ent({ fields: { fahrer: 'Müller' } })] },
+      { entities: [ent({ fields: { fahrer: 'Meier', herkunft: 'Allschwil' } })] })
+    expect(out.entities).toEqual([ent({ fields: { fahrer: 'Müller', herkunft: 'Allschwil' } })])
+    expect(reported).toEqual([])
+    const both = run({ entities: [ent({ fields: { fahrer: 'Meier' } })] },
+      { entities: [ent({ fields: { fahrer: 'Müller', herkunft: 'Basel' } })] },
+      { entities: [ent({ fields: { fahrer: 'Meier', herkunft: 'Allschwil' } })] })
+    expect(both.reported[0].mine).toEqual(expect.objectContaining({ values: { 'entity.fields.herkunft': 'Basel' } }))
+  })
+
+  // Sol r2 S3: two different clashes on one object are two rows
+  it('reports the clashing shapes, so two different clashes are two different reports', () => {
+    const at = (coord: number[]) => run({ entities: [ent()] }, { entities: [ent({ coord })] }, { entities: [ent({ coord: [8, 48] })] }).reported
+    expect(at([7.6, 47.6])).not.toEqual(at([7.7, 47.7]))
   })
 })
 
