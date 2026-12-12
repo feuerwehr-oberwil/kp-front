@@ -73,8 +73,9 @@ export function OfflineReadiness({
   personnelCount: number
   syncStatus: SyncStatus
   lastSyncedAt: number | null
-  /** warm everything cacheable (tiles, plans, symbols, geojson) + refresh the roster */
-  onLoadAll: () => void
+  /** warm everything cacheable (tiles, plans, symbols, geojson) + refresh the roster; true when
+   *  every fetchable part came back (workspace/useOfflinePrefetch · downloadOffline) */
+  onLoadAll: () => Promise<boolean>
   /** abort a running download — what is already stored stays stored, the button returns */
   onCancel: () => void
   loading: boolean
@@ -145,6 +146,10 @@ export function OfflineReadiness({
   // the gesture, and only while the rows say everything is there (Sol r1 S1 on kp-front-9: a PDF
   // that answered 404 flashed «bereit»). Not persisted: reopening the sheet later shows the rows.
   const [justLoaded, setJustLoaded] = useState(false)
+  // …and only after a download that came back whole – not a cancel, not «Teilweise geladen»
+  // over a tile the rows do not probe (Sol r2 S2 on kp-front-9)
+  const [loadedWhole, setLoadedWhole] = useState(false)
+  const loadAll = () => { setLoadedWhole(false); void onLoadAll().then(setLoadedWhole, () => setLoadedWhole(false)) }
   const wasLoading = useRef(loading)
   useEffect(() => {
     const was = wasLoading.current
@@ -271,13 +276,13 @@ export function OfflineReadiness({
             </span>
           </div>
         </div>
-      ) : justLoaded && overall === 'ok' ? (
+      ) : justLoaded && loadedWhole && overall === 'ok' ? (
         <div className="or-done" role="status">
           <SyncGlyph done label={o.ready} />
           <span>{o.ready}</span>
         </div>
       ) : (
-        <button className="or-load" onClick={onLoadAll}>
+        <button className="or-load" onClick={loadAll}>
           <Icon id="map" /> {o.loadAll}
         </button>
       )}

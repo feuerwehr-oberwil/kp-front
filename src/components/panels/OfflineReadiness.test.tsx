@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { OfflineReadiness } from './OfflineReadiness'
 import { appConfig } from '../../config/appConfig'
+import { fillTemplate } from '../../lib/format'
 
 // The one thing pinned here: a running download has a way out. «Abbrechen» stands beside the
 // percentage while the bar is up, calls the caller's abort, and is gone with the bar.
@@ -18,7 +19,7 @@ const base = {
   symbolsReady: true, planCount: 0, objectLabel: null,
   weatherOk: false, weatherError: false, personnelCount: 0,
   syncStatus: 'synced' as const, lastSyncedAt: null,
-  onLoadAll: () => {}, onCancel: () => {},
+  onLoadAll: async () => true, onCancel: () => {},
 }
 
 afterEach(cleanup)
@@ -58,20 +59,27 @@ describe('OfflineReadiness · Pläne', () => {
 // Sol r1 S1 on kp-front-9: the tick after «Alles laden» said «bereit» over a plan that answered 404
 describe('OfflineReadiness · after «Alles laden»', () => {
   afterEach(() => { vi.unstubAllGlobals(); hasTile.mockReset() })
-  const sheet = (cachedPlans: string[]) => {
+  const sheet = async (cachedPlans: string[], whole = true) => {
     hasTile.mockImplementation(async (u: string) => u.startsWith('/tile/'))
     vi.stubGlobal('caches', { match: async (u: string) => (cachedPlans.includes(u) ? new Response('') : undefined) })
-    const props = { ...base, planCount: 2, objectLabel: 'Schloss', progress: null,
+    const props = { ...base, planCount: 2, objectLabel: 'Schloss', progress: null, onLoadAll: async () => whole,
       probeUrls: { tiles: ['/tile/14/1/1'], plans: ['/modul1.pdf', '/modul2.pdf'], references: [] } }
-    const view = render(<OfflineReadiness {...props} loading />)
+    const view = render(<OfflineReadiness {...props} loading={false} />)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(appConfig.copy.offline.loadAll) }))
+    view.rerender(<OfflineReadiness {...props} loading />)
     view.rerender(<OfflineReadiness {...props} loading={false} />)
   }
-  it('ticks «bereit» when every plan is on the device', async () => {
-    sheet(['/modul1.pdf', '/modul2.pdf'])
+  it('ticks «bereit» when the download came back whole and every plan is on the device', async () => {
+    await sheet(['/modul1.pdf', '/modul2.pdf'])
     expect(await screen.findByRole('status')).toBeTruthy()
   })
+  it('leaves the tick out after a partial download, every probed row green or not (Sol r2 S2)', async () => {
+    await sheet(['/modul1.pdf', '/modul2.pdf'], false)
+    await screen.findByText(fillTemplate(appConfig.copy.offline.geoAllReady, { n: 2 }))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
   it('leaves the tick out while a plan is missing', async () => {
-    sheet(['/modul1.pdf'])
+    await sheet(['/modul1.pdf'])
     await screen.findByText('1/2 geladen')
     expect(screen.queryByRole('status')).toBeNull()
   })
