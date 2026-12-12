@@ -163,6 +163,8 @@ async def test_attach_announces_which_alarm_now_routes_here(client, db_session, 
     assert payload["alarm"] == {"source": "divera", "source_ref": str(em.divera_id)}
     assert payload["incident"]["id"] == str(inc.id)
     assert payload["incident"]["source"] == "manual"
+    # …and that the Einsatz it now routes to is an Übung, like incident.created says
+    assert payload["incident"]["is_exercise"] is True
 
 
 async def test_a_refused_attach_announces_nothing(client, db_session, editor, capture_deliveries):

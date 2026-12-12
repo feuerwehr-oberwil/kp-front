@@ -500,9 +500,25 @@ const humanTrupp = (o: HasId): unknown => {
  * stayed empty. Merged by id, a machine-written row and a hand-typed one survive each other,
  * and `manual` keeps meaning what it means on the server: human beats machine, per row.
  *
+ * ⚠️ …and one row both sides changed merges PER TIME (Astra hunt kp-front-5, 12.12.2026): the
+ * tablet types the TLF's Ausrückzeit while the phone types its Vor-Ort- and Zurück-Zeit, and
+ * the whole-row «mine wins» kept one device's times. A row both sides ADDED merges against an
+ * empty row, so the same holds before either reached the server. A cleared time stays cleared
+ * (mergeRecord · delete wins) — a row one side removed counts as its times cleared (its `gps`
+ * kept), a `manual` with no time left goes, and so does a row left with nothing. Both sides typing the same time differently stays
+ * LWW-mine.
+ *
  * Every other reportMeta field is a scalar or a small value object edited as a unit, so the
  * flat merge is right for them and stays.
  */
+/** A Zeiten row's `manual` without a time to protect would only block the machine's next stamp
+ *  (backend api/alarms · apply_milestones skips a manual row) — so it goes with the last time. */
+const withoutBareManual = (r: HasId): HasId => {
+  if (!('manual' in r) || ['ausgerueckt', 'vorOrt', 'zurueck', 'alarmedAt'].some((k) => r[k])) return r
+  const { manual: _m, ...rest } = r
+  return rest as HasId
+}
+
 function mergeReportMeta(
   base: Record<string, unknown>,
   mine: Record<string, unknown>,
@@ -513,7 +529,25 @@ function mergeReportMeta(
   if (Object.keys(done).length) out.linksDone = done
   else delete out.linksDone
   for (const k of ['gruppen', 'fahrzeuge'] as const) {
-    const rows = mergeById(asList(base[k]), asList(mine[k]), asList(theirs[k]))
+    const b = asList(base[k]), m = asList(mine[k]), t = asList(theirs[k])
+    // A row both sides ADDED merges against an empty row, not LWW-mine (see above)
+    const known = new Set(b.map((r) => r.id)), theirIds = new Set(t.map((r) => r.id))
+    const addedBoth = m.filter((r) => theirIds.has(r.id) && !known.has(r.id)).map((r) => ({ id: r.id }))
+    // …and a row one side REMOVED (setFahrzeugZeit drops a row whose last time was cleared) is
+    // that side clearing its times — the row it would have kept, `manual` stamped, `gps` as it
+    // was — while the other side's new time (the GPS's Vor-Ort) and GPS block stay
+    const baseRow = new Map(b.map((r) => [r.id, r]))
+    const cleared = (gone: HasId[], other: HasId[]) => {
+      const ids = new Set(gone.map((r) => r.id))
+      return other.filter((r) => known.has(r.id) && !ids.has(r.id)).map((r) => {
+        const { ausgerueckt: _a, vorOrt: _v, zurueck: _z, alarmedAt: _g, ...rest } = baseRow.get(r.id) ?? r
+        return { ...rest, manual: true }
+      })
+    }
+    const rows = mergeById([...b, ...addedBoth], [...m, ...cleared(m, t)], [...t, ...cleared(t, m)],
+      (a, mm, tt) => ({ ...mergeRecord(a, mm, tt), id: a.id }))
+      .map(withoutBareManual)
+      .filter((r) => Object.keys(r).some((key) => key !== 'id')) // a row left with nothing goes
     if (rows.length) out[k] = rows
     else delete out[k]
   }
