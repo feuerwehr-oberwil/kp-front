@@ -18,8 +18,9 @@ function latest(readings: readonly TruppReading[], kinds: readonly Kind[]): Trup
   return rows[rows.length - 1]
 }
 
-/** The rows that reset the safety clock (types · TruppReading.kind: a Rückzug or a resume is a Kontakt too). */
-const CONTACT: readonly Kind[] = ['entry', 'contact', 'pressure', 'alarm', 'rueckzug', 'resume']
+/** The rows that reset the safety clock (types · TruppReading.kind: a Rückzug, a resume and a
+ *  `paOn` are a Kontakt too). Spelled out here, not imported: the oracle must not share the card's list. */
+const CONTACT: readonly Kind[] = ['entry', 'contact', 'pressure', 'alarm', 'rueckzug', 'resume', 'paOn']
 
 /** What the log alone says: how long since the last contact while the crew is inside, and since
  *  when the standing Notfall runs. A `registered` row opens a run held outside (Sicherungstrupp).
