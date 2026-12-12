@@ -28,6 +28,8 @@ export interface PinPadProps {
   /** The identity row above the dots: a back button on the login screen, the member whose
    *  PIN is being changed in the admin sheet. */
   header?: ReactNode
+  /** One quiet line under the keys that stays while the user types — the login's «PIN vergessen?». */
+  note?: string
 }
 
 /**
@@ -42,7 +44,7 @@ export interface PinPadProps {
  * count off a successful ✓ login anyway. Painted with `.pin-*` in src/styles/12-login.css.
  */
 export function PinPad({
-  value, onChange, onSubmit, disabled = false, message, tone = 'error', header,
+  value, onChange, onSubmit, disabled = false, message, tone = 'error', header, note,
 }: PinPadProps) {
   const press = (digit: string) => {
     if (disabled || value.length >= PIN_MAX_LENGTH) return
@@ -119,6 +121,8 @@ export function PinPad({
           )
         })}
       </div>
+
+      {note && <p className="pin-note">{note}</p>}
     </div>
   )
 }

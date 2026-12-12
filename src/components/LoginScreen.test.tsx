@@ -131,6 +131,19 @@ describe('LoginScreen — auto-login at the remembered PIN length', () => {
     expect(JSON.parse(localStorage.getItem('kp.pinlen')!)).toEqual({ u1: 8 }) // re-learned
   })
 
+  // hunt 11.12.2026, kp-front-3: a PIN typed once, months ago — the pad says who resets one
+  it('after a wrong PIN says who resets one, and keeps saying it while the next try is typed', async () => {
+    login.mockRejectedValueOnce(await pinWrong())
+    await openPad()
+    expect(screen.queryByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeNull()
+    typePin('123457')
+    fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }))
+    await act(async () => {})
+    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeTruthy()
+    typePin('1')
+    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeTruthy()
+  })
+
   it('ends the pad with ⌫ on the left and ✓ on the right of the 0', async () => {
     await openPad()
     const lastRow = [...document.querySelectorAll('.pin-grid > *')].slice(-3)

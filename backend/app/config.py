@@ -136,6 +136,8 @@ class Settings(BaseSettings):
     # «Wer bist du?» + PIN on nearly every alarm, and an alarm push the app cannot open into a live
     # session is a notification, not an alarm. Rotation and revocation rules are unchanged: every
     # refresh mints a one-time successor, a PIN reset or a role change ends the session at once.
+    # The service worker refreshes on every delivered push (public/sw-notify.js · renewOnPush), so a
+    # phone that receives alarms stays signed in however long it goes unopened (hunt 11.12.2026).
     refresh_token_expire_days: int = 90
     # How long a just-rotated refresh token is still answered — with the SAME successor, never a
     # second one (auth/security · successor_jti). Covers a rotation whose answer never arrived:
