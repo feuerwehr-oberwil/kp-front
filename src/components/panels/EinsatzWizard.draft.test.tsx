@@ -31,7 +31,7 @@ vi.mock('./_shared', async (orig) => ({
 }))
 
 const { EinsatzWizard } = await import('./EinsatzWizard')
-const { getIncident, patchIncident } = await import('../../lib/incidents')
+const { createIncident, getIncident, patchIncident } = await import('../../lib/incidents')
 const ix = appConfig.copy.intake
 afterEach(() => { cleanup(); clearAllDrafts() })
 
@@ -90,6 +90,32 @@ describe('«Einsatz eröffnen» closed by an outside tap', () => {
 
 // UX pattern sweep 29.11.2026, block 4: «Einsatzdaten bearbeiten» is an EDIT sheet – any close
 // (✕, a tap beside, Esc, back – the Sheet hands them all to onClose) SAVES; only «Abbrechen» discards
+// Astra hunt kp-front-7 (12.12.2026): «Server nicht erreichbar», a reload 40 minutes later, and
+// the retry sent the reload's «now» as the Alarmierungszeit.
+describe('a new Einsatz whose create failed', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('retries with the Alarmierungszeit the first attempt sent', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-12T00:16:00Z'))
+    vi.mocked(createIncident).mockRejectedValueOnce(new Error('offline'))
+    const first = open()
+    fireEvent.change(stichwort(), { target: { value: 'Kellerbrand' } })
+    fireEvent.click(screen.getByRole('button', { name: ix.open }))
+    await vi.waitFor(() => expect(createIncident).toHaveBeenCalledOnce())
+    const sent = vi.mocked(createIncident).mock.calls[0][0].started_at
+    first.unmount()
+
+    vi.setSystemTime(new Date('2026-12-12T00:56:00Z'))
+    vi.mocked(createIncident).mockResolvedValueOnce({ id: 'n' } as Awaited<ReturnType<typeof createIncident>>)
+    open()
+    fireEvent.click(screen.getByRole('button', { name: ix.open }))
+    await vi.waitFor(() => expect(createIncident).toHaveBeenCalledTimes(2))
+    expect(sent).toBe('2026-12-12T00:16:00.000Z')
+    expect(vi.mocked(createIncident).mock.calls[1][0].started_at).toBe(sent)
+  })
+})
+
 describe('«Einsatzdaten bearbeiten» closed by the ✕', () => {
   const a = { id: 'a', title: 'Gebäudebrand', address: 'Schulstrasse 4', started_at: '2026-09-18T03:14:00.000Z' } as IncidentMeta
   const close = () => fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))

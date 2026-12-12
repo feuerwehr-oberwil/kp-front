@@ -175,6 +175,10 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // which `asIso` reads as the same local instant.
   const [openedAlarm] = useState(() => edit ? edit.started_at : new Date().toISOString())
   const [alarmiertAt, setAlarmiertAt] = useState(() => asIso(draft?.alarmiertAt) ?? openedAlarm)
+  // ⚠️ …and once a create was SENT, the time it sent is the Alarmierungszeit, touched or not
+  // (Astra hunt kp-front-7, 12.12.2026): «Server nicht erreichbar», a reload, and the draft came
+  // back with a fresh «now» – the retry filed the wait as the alarm time.
+  const sentAlarm = useRef(false)
   // a NEW Einsatz's category defaults to the first VKF type (Brandbekämpfung) so the dropdown is
   // never empty; the list is the server's (`categoryLabels`), the option text translated per
   // locale. A correction opens on the stored one, none included: the default was written into an
@@ -210,7 +214,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     tookDispatchAddress: tookDispatchAddress || undefined,
     awaitingAddressPin: lookupAddress ? true : undefined,
     text: textTouched.current ? text : undefined,
-    alarmiertAt: alarmiertAt !== openedAlarm ? alarmiertAt : undefined,
+    alarmiertAt: alarmiertAt !== openedAlarm || sentAlarm.current ? alarmiertAt : undefined,
   }), [title, address, kategorie, isExercise, tookDispatchAddress, coord, lookupAddress, text, alarmiertAt, openedAlarm])
   /** did the operator change anything since the sheet opened – the draft's and the close's test */
   const touched = useCallback((fields: WizardText) => tookDispatchAddress || wizardChanged({ ...fields, coord }, opened),
@@ -508,6 +512,13 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
       onCreated(inc)
     } catch (e) {
       toast(e instanceof ApiError ? e.detail : edit ? ix.errorUpdate : ix.errorCreate, { icon: 'warn', tone: 'fail' })
+      if (!edit) {
+        // the draft keeps the time this attempt sent (see `sentAlarm`) – now, as a close may follow
+        sentAlarm.current = true
+        const kept = formNow()
+        keepDraft(draftKey, kept)
+        if (coord) keptCoord.set(kept, coord)
+      }
       setBusy(false)
       // a close that could not save still closes: the toast says why, the draft keeps the edit
       if (dismissing) close()
