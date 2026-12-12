@@ -459,13 +459,18 @@ export default defineConfig(({ mode }) => {
               // symbol/geojson entries of the rule below within one Einsatz.
               // ⚠️ Listed FIRST: Workbox takes the first matching route.
               // ⚠️ And purged with the others on an explicit denial (public/sw-media-cache.js).
+              // ⚠️ No `maxAgeSeconds` (Astra hunt kp-front-8, 12.12.2026): the worker refused a
+              // copy older than 90 days by its Date header while the plan lamp (karte/availability
+              // · openPlanProbe) still said «auf dem Gerät» — the tablet unused for a quarter, in a
+              // cellar without signal. The bytes of a revision never go stale; `maxEntries` bounds
+              // the cache, and an evicted copy is gone for the lamp as well.
               urlPattern: /\/api\/reference\/plan(%3A|:)[^?]*\?(?:[^#]*&)?v=\d+/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'reference-plans',
                 plugins: [referenceSessionPlugin],
                 cacheableResponse: { statuses: [200] },
-                expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 90 },
+                expiration: { maxEntries: 60 },
               },
             },
             {

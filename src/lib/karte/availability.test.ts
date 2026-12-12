@@ -274,3 +274,20 @@ describe('the register answers kept on the device', () => {
     expect(noteBuildingAsked(['a', 'b', 'c'], 'd', 3)).toEqual({ index: ['d', 'a', 'b'], drop: ['c'] })
   })
 })
+
+// Astra hunt kp-front-8 (12.12.2026): Workbox's ExpirationPlugin refuses a cached response older
+// than `maxAgeSeconds` by its Date header — offline, the plan did not open while this lamp
+// (openPlanProbe · cache.match) still said «auf dem Gerät». A pinned revision is immutable, so
+// its cache keeps no age limit at all; `maxEntries` alone bounds it, and an evicted entry is
+// gone from `cache.match` too, so the lamp and the worker agree.
+describe('the pinned-plan cache', () => {
+  it('has no age limit the lamp cannot see', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('../../../vite.config.ts', import.meta.url), 'utf8')
+    const from = src.indexOf("cacheName: 'reference-plans'")
+    const block = src.slice(from, src.indexOf('urlPattern:', from)) // this route only
+    const expiration = /expiration:\s*\{([^}]*)\}/.exec(block)?.[1] ?? ''
+    expect(expiration).toMatch(/maxEntries/)
+    expect(expiration).not.toMatch(/maxAgeSeconds/)
+  })
+})
