@@ -193,6 +193,11 @@ async def test_the_heartbeat_fails_the_monitor_with_the_list_as_its_body(
     assert body is not None and "Drucken: 1" in body.decode() and "Papierstau" not in body.decode()
 
 
+def test_the_monitor_line_never_carries_an_error_text():
+    item = attention.Item("connector", 1, None, "Snapshot refused: Nr. 4711 unknown", connector="roster_snapshot")
+    assert item.line() == "Verbindung roster_snapshot: fehlgeschlagen"
+
+
 async def test_a_stalled_attention_list_still_lets_the_success_ping_out(monkeypatch, engine, session_factory):
     async def _stalled(db, **kw):
         await asyncio.Event().wait()

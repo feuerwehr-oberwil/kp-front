@@ -12,7 +12,7 @@ list, read by two outlets, no new system:
 Each source is one query on state the app already keeps:
 
 * **Einsatz-Ablage** – a delivery ``failed`` (a person has to look), still ``pending`` with an
-  error after ``ARCHIVE_STUCK_ATTEMPTS`` tries (from there it retries only every 6 h), or
+  error after ``ARCHIVE_STUCK_ATTEMPTS`` tries (failing for more than 6 h), or
   ``pending`` and untouched for ``ARCHIVE_STUCK_AFTER`` (no credentials: the worker claims
   nothing). Only for an Einsatz that still owes its filing – reopened or made an Übung, it
   owes nothing (incident_archive · is_filed).
@@ -26,7 +26,8 @@ Each source is one query on state the app already keeps:
   phone is no station outage.
 
 The monitor's mail leaves the station (``Item.line``): it names the area, count and time only.
-The error text stays on the card – an Ablage error can carry an Einsatz's SharePoint path.
+The error texts stay on the card – an Ablage error can carry an Einsatz's SharePoint path, a
+refused roster snapshot a personnel number.
 """
 
 from dataclasses import dataclass
@@ -39,8 +40,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from . import connector_state
 from .models import Incident, IncidentArchiveDelivery, PrintJob
 
-#: A pending delivery that failed this often is in its 6-hour backoff (incident_archive · backoff).
-ARCHIVE_STUCK_ATTEMPTS = 5
+#: A pending delivery that failed this often has failed for more than 6 h: the backoff waits
+#: 1 · 5 · 15 · 60 · 360 min (object_visit_sharepoint · BACKOFF_SECONDS), so the 6th try comes
+#: 7 h 21 min after the first failure.
+ARCHIVE_STUCK_ATTEMPTS = 6
 #: A pending delivery nobody touched this long is not being worked on.
 ARCHIVE_STUCK_AFTER = timedelta(hours=6)
 #: A failing connector that worked less than this long ago is a blip, not yet a person's job.
@@ -76,9 +79,8 @@ class Item:
         }
 
     def line(self) -> str:
-        """One plain line for the monitor's alert mail (an operator reads it, not a member). Only a
-        connector's error rides along: it is already an operator line (connector_state ·
-        safe_error); the others can carry Einsatz data (module docstring)."""
+        """One plain line for the monitor's alert mail (an operator reads it, not a member).
+        No error text: it can carry Einsatz or personnel data (module docstring)."""
         what = {
             "archive": f"Einsatz-Ablage: {self.count} Einsatz/Einsätze nicht abgelegt",
             "print": f"Drucken: {self.count} Auftrag/Aufträge fehlgeschlagen",
@@ -86,8 +88,7 @@ class Item:
             "client_errors": "App-Fehler auf einem Gerät",
         }[self.area]
         since = f" seit {self.since:%Y-%m-%d %H:%M} UTC" if self.since else ""
-        error = f" – {self.error}" if self.error and self.area == "connector" else ""
-        return what + since + error
+        return what + since
 
 
 async def attention_items(db: AsyncSession, *, connectors: list[dict] | None = None) -> list[Item]:
