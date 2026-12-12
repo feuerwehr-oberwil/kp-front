@@ -299,3 +299,28 @@ describe('hasCrewRows', () => {
     expect(hasCrewRows([row({ icon: 'bell', text: 'Alarm hinzugefügt (12:03): BMA' })])).toBe(true)
   })
 })
+
+// Astra hunt kp-front-X1 (12.12.2026): KP Rück hands a card over with started_at = the card's
+// creation. A card created four hours ago and handed over NOW is new to this tablet — the windows
+// used to read the old alarm time and stayed silent.
+describe('a KP Rück hand-over is as fresh as its receipt here', () => {
+  const handover = inc({ id: 'h', source: 'kp-rueck', auto_opened: true, started_at: '2026-07-08T08:00:00Z', created_at: '2026-07-08T11:59:00Z' })
+  const base = { activeId: null, baselineIds: new Set<string>(), dismissed: new Set<string>(), now: NOW }
+
+  it('raises the banner, asks for the intake review and opens on a cold start', () => {
+    expect(freshAlarmCandidate([handover], base)?.id).toBe('h')
+    expect(needsIntakeReview(handover, { isEditor: true, reviewed: new Set(), now: NOW })).toBe(true)
+    expect(pickBootIncident([inc({ id: 'a', started_at: '2026-07-08T09:00:00Z' }), handover], 'a', { now: NOW, crash: null })?.id).toBe('h')
+  })
+
+  it('orders by receipt: the hand-over just received beats a Divera alarm from an hour ago', () => {
+    const divera = inc({ id: 'd', source: 'divera', started_at: '2026-07-08T11:00:00Z' })
+    expect(freshAlarmCandidate([divera, handover], base)?.id).toBe('h')
+  })
+
+  it('keeps the dismissal and the alarm time of a Divera alarm as they were', () => {
+    expect(freshAlarmCandidate([handover], { ...base, dismissed: new Set(['h']) })).toBeNull()
+    const oldDivera = inc({ id: 'd', source: 'divera', started_at: '2026-07-08T08:00:00Z', created_at: '2026-07-08T11:59:00Z' })
+    expect(freshAlarmCandidate([oldDivera], base)).toBeNull()
+  })
+})
