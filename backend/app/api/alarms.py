@@ -8,6 +8,8 @@ Idempotent on (source, source_id): a retried webhook returns the existing incide
 Fail-closed like the Divera webhook: no ALARM_WEBHOOK_SECRET → 403.
 """
 
+import hashlib
+import re
 import uuid
 from collections.abc import Callable
 from datetime import datetime
@@ -67,28 +69,39 @@ async def intake(
             detail=f"source '{payload.source}' ist reserviert (Divera nutzt die eigene Integration)",
         )
 
-    # Only dedupe when the sender gave us an id to dedupe ON. `source_id` is optional now
-    # (KP Rück always allowed it to be), and matching on None would collapse every
-    # id-less alarm from one source into the first one ever received.
-    if payload.source_id is not None:
-        await lock_alarm_identity(db, payload.source, payload.source_id)
-        existing = await find_by_source_ref(db, payload.source, payload.source_id)
-        if existing is not None:
-            response.status_code = status.HTTP_200_OK
-            return AlarmOut(incident_id=existing.id, created=False)
+    # ⚠️ Both identities are locked up front, in one order (Sol r1 S4): a request whose own
+    # identity is another's upstream would otherwise take the two locks the other way round.
+    own = (payload.source, payload.source_id) if payload.source_id is not None else None
+    upstream = (
+        (payload.upstream_source, payload.upstream_id)
+        if payload.upstream_source is not None and payload.upstream_id is not None
+        else None
+    )
+    for identity in sorted({i for i in (own, upstream) if i is not None}):
+        await lock_alarm_identity(db, *identity)
 
     # ⚠️ A HAND-OVER of an alarm this app holds already (hunt 11.12.2026, kp-front-X1). Both apps
     # poll the same Divera account: KP Front opened its Einsatz for the alarm, and KP Rück's «An KP
     # Front übergeben» on the same card opened a second one – a second «Neuer Einsatz» push, the
     # vehicle times on the first, the FU possibly in the second. With the upstream identity the
     # hand-over lands on the Einsatz that holds it, and the Verlauf says it was handed over.
-    if payload.upstream_source is not None and payload.upstream_id is not None:
-        await lock_alarm_identity(db, payload.upstream_source, payload.upstream_id)
-        held = await _incident_for_upstream(db, payload.upstream_source, payload.upstream_id)
+    # Checked BEFORE the sender's own identity (Sol r1 S1): a replay of a hand-over that opened a
+    # duplicate before this fix lands on the Einsatz that holds the alarm, not on the duplicate.
+    if upstream is not None:
+        held = await _incident_for_upstream(db, *upstream)
         if held is not None:
             await _note_handover(db, held.id, payload)
             response.status_code = status.HTTP_200_OK
             return AlarmOut(incident_id=held.id, created=False)
+
+    # Only dedupe when the sender gave us an id to dedupe ON. `source_id` is optional now
+    # (KP Rück always allowed it to be), and matching on None would collapse every
+    # id-less alarm from one source into the first one ever received.
+    if own is not None:
+        existing = await find_by_source_ref(db, *own)
+        if existing is not None:
+            response.status_code = status.HTTP_200_OK
+            return AlarmOut(incident_id=existing.id, created=False)
 
     inc = await create_incident_from_alarm(
         db,
@@ -115,11 +128,15 @@ async def intake(
 
 async def _incident_for_upstream(db: AsyncSession, source: str, ref: str) -> Incident | None:
     """The Einsatz that holds the upstream alarm `(source, ref)` – for Divera also one the alarm
-    was attached to (alarms · incident_for_divera_alarm)."""
-    if source == "divera" and ref.isdigit():
+    was attached to (alarms · incident_for_divera_alarm). A Divera id outside the column's range
+    (a 32-bit integer) is no alarm here."""
+    if source == "divera" and re.fullmatch(r"[0-9]{1,10}", ref) and int(ref) <= _MAX_DIVERA_ID:
         return await incident_for_divera_alarm(db, int(ref))
     return await find_by_source_ref(db, source, ref)
 
+
+#: `divera_id` is an Integer column.
+_MAX_DIVERA_ID = 2**31 - 1
 
 #: How the hand-over row names a sender; any other sender by its slug.
 _SENDER_NAMES = {"kp-rueck": "KP Rück"}
@@ -127,13 +144,19 @@ _SENDER_NAMES = {"kp-rueck": "KP Rück"}
 
 async def _note_handover(db: AsyncSession, incident_id: uuid.UUID, payload: AlarmIn) -> None:
     """One Verlauf row «Von KP Rück übergeben (Einsatz E-142)» on the Einsatz the hand-over found.
-    Under an id derived from the sender's own identity, so a retried hand-over writes it once
-    (journal · append_rows skips an id it holds)."""
+
+    Under an id derived from the hand-over's identity – the sender's `(source, source_id)`, or
+    without a `source_id` the upstream alarm's – so a retry writes it once (journal · append_rows
+    skips an id it holds). In the server's `sys` namespace (Sol r1 S3): a client can neither
+    retract nor edit it, and the Rapport files it as a system row."""
     from .journal import append_system_row
 
     name = _SENDER_NAMES.get(payload.source, payload.source)
     text = f"Von {name} übergeben" + (f" (Einsatz {payload.number})" if payload.number else "")
-    row_id = f"handover-{payload.source}-{payload.source_id}" if payload.source_id else None
+    parts = (payload.source, payload.source_id or "", payload.upstream_source or "", payload.upstream_id or "")
+    # length-prefixed, like lock_alarm_identity: ("ab", "c") and ("a", "bc") stay apart
+    key = "".join(f"{len(p)}:{p}" for p in parts)
+    row_id = "syshandover" + hashlib.sha256(key.encode()).hexdigest()[:24]
     await append_system_row(db, incident_id, icon="arrow", text=text, row_id=row_id)
 
 

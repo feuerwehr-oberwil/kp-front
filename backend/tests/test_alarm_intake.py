@@ -161,6 +161,44 @@ async def test_a_handover_of_a_held_divera_alarm_lands_on_its_einsatz(client, al
     assert len((await db_session.execute(select(Incident))).scalars().all()) == 1
     assert pushed == []
     assert await _handover_rows(db_session, held.id) == ["Von KP Rück übergeben (Einsatz E-142)"]
+    # a server row: no client can retract or edit it, and the Rapport files it as one
+    rows = (await db_session.execute(select(JournalEntry).where(JournalEntry.incident_id == held.id))).scalars()
+    assert all(r.row_json["id"].startswith("sys") for r in rows if r.row_json["text"].startswith("Von KP Rück"))
+
+
+async def test_a_replayed_handover_that_opened_a_duplicate_before_lands_on_the_held_alarm(
+    client, alarm_secret, db_session
+):
+    """Sol r1 S1: a hand-over sent before this fix opened its own Einsatz. Its replay names the
+    upstream alarm now, and lands on the Einsatz that holds it, not on the duplicate."""
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    duplicate = Incident(title="Brand Dachstock", source="kp-rueck", source_ref=HANDOVER["source_id"], status="offen")
+    db_session.add_all([held, duplicate])
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.json() == {"incident_id": str(held.id), "created": False}
+    assert await _handover_rows(db_session, held.id) == ["Von KP Rück übergeben (Einsatz E-142)"]
+
+
+async def test_a_handover_without_its_own_id_still_writes_one_row(client, alarm_secret, db_session):
+    """Sol r1 S6: the row id falls back to the upstream identity."""
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    db_session.add(held)
+    await db_session.commit()
+    payload = {k: v for k, v in HANDOVER.items() if k != "source_id"}
+    for _ in range(2):
+        r = await client.post("/api/alarms?secret=alarm-secret-123", json=payload)
+        assert r.json() == {"incident_id": str(held.id), "created": False}
+    assert await _handover_rows(db_session, held.id) == ["Von KP Rück übergeben (Einsatz E-142)"]
+
+
+async def test_a_divera_id_past_the_column_range_matches_nothing(client, alarm_secret, db_session):
+    """Sol r1 S5: no 500 for a numeric id the Integer column cannot hold, nor for non-ASCII digits."""
+    for ref in ("99999999999999999999", "٣٦٥"):
+        r = await client.post(
+            "/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "source_id": ref, "upstream_id": ref}
+        )
+        assert r.status_code == 201, r.text
 
 
 async def test_a_handover_follows_a_divera_alarm_attached_to_an_einsatz(client, alarm_secret, db_session):

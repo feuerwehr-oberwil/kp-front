@@ -4611,6 +4611,10 @@ export interface components {
             started_at?: string | null;
             /** Number */
             number?: string | null;
+            /** Upstream Source */
+            upstream_source?: string | null;
+            /** Upstream Id */
+            upstream_id?: string | null;
         };
         /**
          * AlarmKeywordCategories
