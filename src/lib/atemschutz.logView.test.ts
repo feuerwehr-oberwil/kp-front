@@ -13,26 +13,38 @@ import type { Trupp, TruppReading } from '../types'
 type Kind = TruppReading['kind']
 
 /** The latest row of `kinds` by its own time – not by array position, which the merge decides. */
-function latest(readings: readonly TruppReading[], kinds: readonly Kind[]): Kind | undefined {
+function latest(readings: readonly TruppReading[], kinds: readonly Kind[]): TruppReading | undefined {
   const rows = readings.filter((r) => kinds.includes(r.kind)).sort((a, b) => Date.parse(a.t) - Date.parse(b.t))
-  return rows[rows.length - 1]?.kind
+  return rows[rows.length - 1]
 }
 
-/** What the log alone says. A `registered` row opens a run held outside (Sicherungstrupp).
+/** The rows that reset the safety clock (types · TruppReading.kind: a Rückzug or a resume is a Kontakt too). */
+const CONTACT: readonly Kind[] = ['entry', 'contact', 'pressure', 'alarm', 'rueckzug', 'resume']
+
+/** What the log alone says: how long since the last contact while the crew is inside, and since
+ *  when the standing Notfall runs. A `registered` row opens a run held outside (Sicherungstrupp).
+ *  Times, not flags: a merge that brings back an older contact or the first Notfall's trigger
+ *  still shows a clock and a banner, only the wrong ones (Sol r2 S1, S2).
  *  ⚠️ Reads the rows by their time, so it assumes each device acts in causal order: an end logged
  *  at 03:36 for a Notfall raised at 03:01 would also end another device's Notfall of 03:35. The
  *  cases below keep to that order (Sol r1 S3). */
-function logView(t: Trupp) {
+function logView(t: Trupp, now: number) {
   const readings = t.readings ?? []
+  const inside = latest(readings, ['registered', 'entry', 'exit'])?.kind === 'entry'
+  const contact = latest(readings, CONTACT)
+  const notfall = latest(readings, ['notfall', 'notfallEnde'])
   return {
-    inside: latest(readings, ['registered', 'entry', 'exit']) === 'entry',
-    notfall: latest(readings, ['notfall', 'notfallEnde']) === 'notfall',
+    contactSec: inside && contact ? Math.round((now - Date.parse(contact.t)) / 1000) : null,
+    notfallSince: notfall?.kind === 'notfall' ? notfall.t : null,
   }
 }
 
-/** What the card shows: the running contact clock and the Notfall banner. */
+/** What the card shows: the running contact clock and the Notfall banner's start. */
 function cardView(t: Trupp, now: number) {
-  return { inside: deriveTruppLive(t, now, 10, 60).sinceContactSec != null, notfall: truppInNotfall(t) }
+  return {
+    contactSec: deriveTruppLive(t, now, 10, 60).sinceContactSec,
+    notfallSince: truppInNotfall(t) ? (t.notfallAt ?? null) : null,
+  }
 }
 
 const at = (hhmm: string) => `2026-12-12T${hhmm}:00.000Z`
@@ -62,7 +74,7 @@ const cases: { name: string; base: Trupp; tablet: Trupp; phone: Trupp; expect: R
     tablet: outAt('03:02'),
     phone: trupp({ entryTime: at('03:35'), lastContactTime: at('03:35'),
       readings: [...entered, row('03:03', 'exit'), row('03:35', 'entry')] }),
-    expect: { inside: true, notfall: false },
+    expect: { contactSec: 5 * 60, notfallSince: null }, // in again since 03:35
   },
   {
     // kp-front-2: both devices end the Notfall, the phone raises a second one at 03:35
@@ -71,7 +83,7 @@ const cases: { name: string; base: Trupp; tablet: Trupp; phone: Trupp; expect: R
     tablet: notfallEnded('03:02'),
     phone: trupp({ ...notfall, notfallAt: at('03:35'),
       readings: [...notfallRows, row('03:03', 'notfallEnde'), row('03:35', 'notfall')] }),
-    expect: { inside: true, notfall: true },
+    expect: { contactSec: 40 * 60, notfallSince: at('03:35') }, // no contact since the entry at 03:00
   },
 ]
 
@@ -83,10 +95,9 @@ describe('the Atemschutz card against a view derived from the log (B1, first ste
         const out = merged(c.base, mine, theirs)
         // both devices' rows survive the merge – a merge that kept one side only would still agree
         // with its own log (Sol r1 S1)
-        const kept = (out.readings ?? []).map((r) => `${r.t} ${r.kind}`)
-        for (const r of [...(mine.readings ?? []), ...(theirs.readings ?? [])]) expect(kept).toContain(`${r.t} ${r.kind}`)
-        expect(logView(out)).toEqual(c.expect)
-        expect(cardView(out, now)).toEqual(logView(out))
+        for (const r of [...(mine.readings ?? []), ...(theirs.readings ?? [])]) expect(out.readings).toContainEqual(r)
+        expect(logView(out, now)).toEqual(c.expect)
+        expect(cardView(out, now)).toEqual(logView(out, now))
       }
     })
   }
