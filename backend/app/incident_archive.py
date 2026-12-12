@@ -241,8 +241,6 @@ async def keep_report_safely(db: AsyncSession, inc: Incident, data: ReportPayloa
     try:
         async with db.begin_nested():
             kept = await keep_report(db, inc, data, pdf)
-            if kept:
-                await db.execute(delete(ConnectorState).where(ConnectorState.name == name))
     except Exception as exc:  # the Rapport the person asked for goes out regardless
         logger.exception("Einsatz-Ablage: could not keep the Rapport-PDF of %s", incident_id)
         try:
@@ -252,6 +250,16 @@ async def keep_report_safely(db: AsyncSession, inc: Incident, data: ReportPayloa
                 await connector_state.record(db, name, ok=False, error=error, detail=detail)
         except Exception:  # noting the miss must not fail the download either
             logger.warning("Einsatz-Ablage: could not note the missed Rapport of %s", incident_id, exc_info=True)
+        return
+    if not kept:
+        return
+    # its own savepoint: a failed clear must not roll the keep back (the older PDF is already
+    # queued for deletion at commit – Sol r3 S1 on kp-front-14)
+    try:
+        async with db.begin_nested():
+            await db.execute(delete(ConnectorState).where(ConnectorState.name == name))
+    except Exception:
+        logger.warning("Einsatz-Ablage: could not clear the missed Rapport of %s", incident_id, exc_info=True)
 
 
 # --- names ---------------------------------------------------------------------------------------
