@@ -22,7 +22,7 @@ from sqlalchemy.orm import defer
 
 from .. import alarm_update, audit, incident_archive, live_wait, storage
 from ..alarm_validation import validate_trupp
-from ..alarms import is_demo_deployment
+from ..alarms import find_by_source_ref, is_demo_deployment
 from ..auth.dependencies import (
     CurrentAtemschutzWriter,
     CurrentEditor,
@@ -945,16 +945,21 @@ async def undo_alarm_update(
 async def _release_attached_alarms(db: AsyncSession, inc: Incident) -> None:
     """A deleted Übung hands the alarms ATTACHED to it back to the pool (Astra hunt kp-front-3,
     12.12.2026): a real alarm attached to the drill by mistake reappears as a new alarm instead of
-    staying taken by nothing (the foreign key only goes NULL). The alarm the drill was opened
-    FROM goes with it – that alarm was the drill."""
+    staying taken by nothing (the foreign key only goes NULL). An alarm that has its own Einsatz
+    already (opened and then attached by a race, Sol r3 S1) points back to that Einsatz instead –
+    in the pool, its «Öffnen» would hit that Einsatz's source reference. The alarm the drill was
+    opened FROM goes with it – that alarm was the drill."""
     from ..models import DiveraEmergency
 
     ref = inc.source_ref or ""
     own = int(ref) if inc.source == "divera" and ref.isdigit() else inc.divera_id
-    q = update(DiveraEmergency).where(DiveraEmergency.taken_incident_id == inc.id)
+    q = select(DiveraEmergency).where(DiveraEmergency.taken_incident_id == inc.id)
     if own is not None:
         q = q.where(DiveraEmergency.divera_id != own)
-    await db.execute(q.values(is_taken=False, taken_incident_id=None))
+    for em in (await db.execute(q)).scalars():
+        opened = await find_by_source_ref(db, "divera", str(em.divera_id))
+        em.taken_incident_id = opened.id if opened is not None else None
+        em.is_taken = opened is not None
 
 
 @router.delete("/{incident_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -148,6 +148,21 @@ async def test_a_real_einsatz_marked_uebung_later_releases_too(client, db_sessio
     assert (attached.is_taken, attached.taken_incident_id) == (False, None)
 
 
+async def test_a_deleted_uebung_hands_an_alarm_with_its_own_einsatz_back_to_that_einsatz(client, db_session, editor):
+    """Sol r3 S1: a take and an attach raced, so the drill holds an alarm that has its own Einsatz.
+    Back in the pool its «Öffnen» would hit that Einsatz's source reference; it points there."""
+    real = Incident(title="Brand", source="divera", source_ref="36123199", status="offen")
+    drill = Incident(title="Übung", source="manual", status="offen", is_exercise=True, exercise_since_creation=True)
+    db_session.add_all([real, drill])
+    await db_session.commit()
+    em = await _pool_alarm(db_session, divera_id=36123199, is_taken=True, taken_incident_id=drill.id)
+    real_id = real.id
+    await _login(client, editor)
+    assert (await client.delete(f"/api/incidents/{drill.id}")).status_code == 204
+    await db_session.refresh(em)
+    assert (em.is_taken, em.taken_incident_id) == (True, real_id)
+
+
 async def test_milestones_follow_attached_alarm(client, db_session, editor, monkeypatch):
     from app.config import settings
 
