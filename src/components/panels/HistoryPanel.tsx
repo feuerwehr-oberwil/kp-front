@@ -215,8 +215,9 @@ export function HistoryPanel({ onClose, onOpen, onArchive, windowDays }: {
                   { value: 'exercise', label: h.filterExercise },
                 ],
               },
-              // only where there is a choice to make – one Einsatzart filters nothing
-              ...(types.length > 1 ? [
+              // only where there is a choice to make: one Einsatzart filters something only beside
+              // rows without one (Sol r3 on kp-front-X4 – two spellings folded into one)
+              ...(types.length > 1 || (types.length === 1 && sorted.some((i) => !i.type?.trim())) ? [
                 { kind: 'head' as const, label: h.filterType },
                 {
                   kind: 'radio' as const,
