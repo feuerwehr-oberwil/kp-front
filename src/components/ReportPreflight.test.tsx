@@ -194,7 +194,7 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
     />
   )
   const message = () => screen.getByText(P.alarmMessage, { selector: 'dt' }).nextElementSibling
-  afterEach(() => { vi.mocked(getIncidentMeta).mockReset().mockImplementation(async () => ({ text: '' }) as never) })
+  afterEach(() => { vi.mocked(getIncidentMeta).mockReset() })
 
   it('says «nicht geladen» on a failed read, and «Erneut laden» fetches it', async () => {
     vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
@@ -209,6 +209,30 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
     await act(async () => {})
     expect(message()?.textContent).toBe('Brand Keller')
     expect(onEditDispatch).not.toHaveBeenCalled() // the retry is not a tap on the card
+  })
+
+  it('keeps the retry on screen and focused while it runs, and a second press does nothing', async () => {
+    let answer: (v: unknown) => void = () => {}
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockImplementationOnce(() => new Promise((_r, no) => { answer = no }) as never)
+    render(sheet('inc-6d'))
+    await act(async () => {})
+    const retry = within(message() as HTMLElement).getByRole('button', { name: P.alarmReload })
+    retry.focus()
+    fireEvent.keyDown(retry, { key: 'Enter' })
+    fireEvent.keyDown(retry, { key: 'Enter' })
+    await act(async () => {})
+    expect(document.activeElement).toBe(retry)
+    expect(getIncidentMeta).toHaveBeenCalledTimes(2)
+    await act(async () => { answer(new Error('503')) })
+    expect(document.activeElement).toBe(retry)
+  })
+
+  it('says «Nicht erfasst» for a saved Alarmmeldung that holds no message, without a read', async () => {
+    render(<ReportPreflight incident={{ ...incident, id: 'inc-6e' }} reportMeta={{ alarmText: 'Ausrückeordnung: 1. TLF → 2. PIO' }} events={[]} canEdit={false}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} onEditDispatch={onEditDispatch} />)
+    await act(async () => {})
+    expect(getIncidentMeta).not.toHaveBeenCalled()
+    expect(message()?.textContent).toBe(P.notRecorded)
   })
 
   it('says nothing while the first read is out, and «Nicht erfasst» only after a read that worked', async () => {

@@ -606,7 +606,13 @@ export function ReportPreflight({
       .catch(() => { if (alive) setAlarmLoad('failed') })
     return () => { alive = false }
   }, [incident.id, reportMeta.alarmText, alarmTry])
-  const retryAlarm = () => { setAlarmLoad('loading'); setAlarmTry((n) => n + 1) }
+  // a retry keeps its control on screen until the answer is in (Sol r2 S2): a keyboard user stays
+  // on it, and a second press while it runs does nothing
+  const retryAlarm = () => { if (alarmLoad === 'loading') return; setAlarmLoad('loading'); setAlarmTry((n) => n + 1) }
+  /** where the Alarmmeldung read stands: a saved Alarmmeldung needs no read (Sol r2 S3 – one holding
+   *  only an Ausrückeordnung said nothing at all) */
+  const alarmState = reportMeta.alarmText ? 'ok' : alarmLoad
+  const alarmRetrying = alarmState === 'loading' && alarmTry > 0
 
   // Header «Ausgerückt» is DERIVED (first physical departure) once any per-vehicle time
   // exists; the manual field stays authoritative only while there is no vehicle data.
@@ -1571,10 +1577,10 @@ export function ReportPreflight({
                       role="button" span like the heading above, for the same two reasons: the
                       fieldset is disabled on a read-only Rapport, and a click must not reach the
                       card's Einsatzdaten editor. */}
-                  <dd>{alarm.message || (alarmLoad === 'failed'
+                  <dd>{alarm.message || (alarmState === 'failed' || alarmRetrying
                     ? <>
                         <span className="report-meta-missing"><Icon id="warn" />{P.alarmNotLoaded}</span>{' '}
-                        <span role="button" tabIndex={0} className="report-meta-retry"
+                        <span role="button" tabIndex={0} className="report-meta-retry" aria-disabled={alarmRetrying || undefined}
                           onClick={(e) => { e.stopPropagation(); retryAlarm() }}
                           onKeyDown={(e) => {
                             if (e.key !== 'Enter' && e.key !== ' ') return
@@ -1583,7 +1589,7 @@ export function ReportPreflight({
                             retryAlarm()
                           }}>{P.alarmReload}</span>
                       </>
-                    : alarmLoad === 'ok' && <span className="report-meta-empty">{P.notRecorded}</span>)}</dd>
+                    : alarmState === 'ok' && <span className="report-meta-empty">{P.notRecorded}</span>)}</dd>
                 </div>
                 {alarm.vehicleOrder && (
                   <div><dt>{P.vehicleOrder}</dt><dd>{alarm.vehicleOrder}</dd></div>
