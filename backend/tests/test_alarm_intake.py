@@ -180,6 +180,24 @@ async def test_a_replayed_handover_that_opened_a_duplicate_before_lands_on_the_h
     assert await _handover_rows(db_session, held.id) == ["Von KP Rück übergeben (Einsatz E-142)"]
 
 
+async def test_a_retry_that_no_longer_names_the_upstream_alarm_lands_on_the_same_einsatz(
+    client, alarm_secret, db_session
+):
+    """The answer to a hand-over got lost; before the retry a second alarm was merged into the
+    card, so KP Rück sends no upstream pair. The retry still lands where the first one did
+    (kp-rueck builder's Sol r2 S8)."""
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    db_session.add(held)
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.json() == {"incident_id": str(held.id), "created": False}
+    bare = {k: v for k, v in HANDOVER.items() if not k.startswith("upstream_")}
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=bare)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"incident_id": str(held.id), "created": False}
+    assert len((await db_session.execute(select(Incident))).scalars().all()) == 1
+
+
 async def test_a_handover_without_its_own_id_still_writes_one_row(client, alarm_secret, db_session):
     """Sol r1 S6: the row id falls back to the upstream identity."""
     held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")

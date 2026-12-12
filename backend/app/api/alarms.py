@@ -26,7 +26,7 @@ from ..credentials import load as load_credentials
 from ..database import execute_dml, get_db
 from ..deployment_config import read_config
 from ..live_wait import notify_after_commit, workspace_topic
-from ..models import Incident
+from ..models import Incident, JournalEntry
 from ..push import notify_new_alarm
 from ..schemas import RESERVED_ALARM_SOURCES, AlarmIn, AlarmOut, MilestonesIn, MilestonesOut
 
@@ -100,7 +100,7 @@ async def intake(
     # (KP Rück always allowed it to be), and matching on None would collapse every
     # id-less alarm from one source into the first one ever received.
     if own is not None:
-        existing = await find_by_source_ref(db, *own)
+        existing = await find_by_source_ref(db, *own) or await _incident_handed_over(db, payload)
         if existing is not None:
             response.status_code = status.HTTP_200_OK
             return AlarmOut(incident_id=existing.id, created=False)
@@ -144,19 +144,21 @@ _MAX_DIVERA_ID = 2**31 - 1
 _SENDER_NAMES = {"kp-rueck": "KP Rück"}
 
 
-async def _note_handover(db: AsyncSession, incident_id: uuid.UUID, payload: AlarmIn) -> None:
-    """One Verlauf row «Von KP Rück übergeben (Einsatz E-142)» on the Einsatz the hand-over found.
+async def _incident_handed_over(db: AsyncSession, payload: AlarmIn) -> Incident | None:
+    """The Einsatz an earlier hand-over with this `(source, source_id)` landed on – found by its
+    Verlauf row. A retry after a lost answer may no longer name the upstream alarm (KP Rück
+    sends none once a second alarm is merged into the card), and must not open a second Einsatz
+    (kp-rueck builder's Sol r2 S8). The sender's own lock serialises the two."""
+    row_id = _handover_row_id(payload)
+    incident_id = (
+        await db.execute(select(JournalEntry.incident_id).where(JournalEntry.client_id == row_id).limit(1))
+    ).scalar()
+    return await db.get(Incident, incident_id) if incident_id is not None else None
 
-    Under an id derived from the hand-over's identity – the sender's `(source, source_id)`, or
-    without a `source_id` the upstream alarm's – so a retry writes it once (journal · append_rows
-    skips an id it holds). In the server's `sys` namespace (Sol r1 S3): a client can neither
-    retract nor edit it, and the Rapport files it as a system row."""
-    from .journal import append_system_row
 
-    name = _SENDER_NAMES.get(payload.source, payload.source)
-    text = f"Von {name} übergeben" + (f" (Einsatz {payload.number})" if payload.number else "")
-    # the sender's own identity; without one the upstream alarm's, a Divera id in its number form
-    # («036591264» is 36591264, Sol r3 S3)
+def _handover_row_id(payload: AlarmIn) -> str:
+    """The hand-over row's id: the sender's `(source, source_id)`, or without a `source_id` the
+    upstream alarm's, a Divera id in its number form («036591264» is 36591264, Sol r3 S3)."""
     up_id = payload.upstream_id or ""
     if payload.upstream_source == "divera" and up_id.isascii() and up_id.isdigit():
         up_id = str(int(up_id))
@@ -167,8 +169,21 @@ async def _note_handover(db: AsyncSession, incident_id: uuid.UUID, payload: Alar
     )
     # length-prefixed, like lock_alarm_identity: ("ab", "c") and ("a", "bc") stay apart
     key = "".join(f"{len(p)}:{p}" for p in parts)
-    row_id = "syshandover" + hashlib.sha256(key.encode()).hexdigest()[:24]
-    await append_system_row(db, incident_id, icon="arrow", text=text, row_id=row_id)
+    return "syshandover" + hashlib.sha256(key.encode()).hexdigest()[:24]
+
+
+async def _note_handover(db: AsyncSession, incident_id: uuid.UUID, payload: AlarmIn) -> None:
+    """One Verlauf row «Von KP Rück übergeben (Einsatz E-142)» on the Einsatz the hand-over found.
+
+    Under an id derived from the hand-over's identity (`_handover_row_id`), so a retry writes it
+    once (journal · append_rows skips an id it holds) and a retry without the upstream alarm
+    finds its Einsatz (`_incident_handed_over`). In the server's `sys` namespace (Sol r1 S3): a
+    client can neither retract nor edit it, and the Rapport files it as a system row."""
+    from .journal import append_system_row
+
+    name = _SENDER_NAMES.get(payload.source, payload.source)
+    text = f"Von {name} übergeben" + (f" (Einsatz {payload.number})" if payload.number else "")
+    await append_system_row(db, incident_id, icon="arrow", text=text, row_id=_handover_row_id(payload))
 
 
 # --- Milestone enrichment --------------------------------------------------------------
