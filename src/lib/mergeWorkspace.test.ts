@@ -429,6 +429,26 @@ describe('mergeWorkspace — a map object both devices changed merges body by bo
     expect(reported).toEqual([])
   })
 
+  // Sol r3 S1: the label a drag copies into the new body is no edit — a rename meanwhile lands on both
+  it('a drag from the Karte onto a Plan here and a rename there: the Plan shows the new name too', () => {
+    const anno = (label: string) => ({ id: 'e1', kind: 'symbol', x: 0.5, y: 0.5, label })
+    const { out, reported } = run({ objects: [{ id: 'e1', entity: ent({ label: 'A' }) }] },
+      { objects: [{ id: 'e1', entity: ent({ label: 'B' }) }] },
+      { objects: [{ id: 'e1', sheet: { planId: 'p1', anno: anno('A') }, entity: ent({ label: 'A' }) }] })
+    expect(out.objects).toEqual([{ id: 'e1', sheet: { planId: 'p1', anno: anno('B') }, entity: ent({ label: 'B' }) }])
+    expect(reported).toEqual([])
+  })
+
+  it('…and a note\'s anno, which writes its label as `text`, takes the new wording', () => {
+    const note = (label: string) => ({ id: 'n1', kind: 'note', layer: 'taktisch', coord: [7.55, 47.51], label })
+    const anno = (text: string) => ({ id: 'n1', kind: 'text', x: 0.5, y: 0.5, text })
+    const { out, reported } = run({ objects: [{ id: 'n1', entity: note('Sammelplatz') }] },
+      { objects: [{ id: 'n1', entity: note('Sammelplatz Nord') }] },
+      { objects: [{ id: 'n1', sheet: { planId: 'p1', anno: anno('Sammelplatz') }, entity: note('Sammelplatz') }] })
+    expect(out.objects).toEqual([{ id: 'n1', sheet: { planId: 'p1', anno: anno('Sammelplatz Nord') }, entity: note('Sammelplatz Nord') }])
+    expect(reported).toEqual([])
+  })
+
   it('a drag that flips the anchor keeps its shape whole, and a label written meanwhile', () => {
     const sheet = { planId: 'p1', anno: { id: 'e1', kind: 'symbol', x: 0.5, y: 0.5 } }
     const { out, reported } = run({ objects: [{ id: 'e1', sheet, entity: ent() }] },

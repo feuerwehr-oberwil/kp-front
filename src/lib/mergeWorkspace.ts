@@ -701,6 +701,22 @@ const bodyFields = (o: TacticalObject, b: (typeof BODIES)[number]): Record<strin
   if (b !== 'sheet') return o[b] as unknown as Record<string, unknown> | undefined
   return o.sheet && { ...(isObj(o.sheet.anno) ? o.sheet.anno : {}), '@plan': o.sheet.planId }
 }
+/** A body's own fields as a side WITHOUT that body last held them: its sibling body's (Sol r3 S1).
+ *  A drag between Karte and Plan builds the new body from the one it leaves — the label copied
+ *  across is no edit, and a rename made meanwhile on the other device lands on it. A note's or a
+ *  Trupp chip's anno writes its label as `text` (tacticalObjects · bakeGeoBody). */
+const TEXT_ANNOS = new Set(['text', 'resource'])
+function ownView(o: TacticalObject, b: (typeof BODIES)[number], sheetKind: unknown): Record<string, unknown> {
+  const f = bodyFields(o, b)
+  if (f) return f
+  const anno = isObj(o.sheet?.anno) ? o.sheet.anno : undefined
+  const from = b === 'sheet' ? (o.entity ?? o.drawing) : anno
+  const own: Record<string, unknown> = Object.fromEntries(Object.entries(from ?? {}).filter(([k]) => OWN_FIELDS.has(k)))
+  // the anno's kind: the merged sheet body's when that body is the one missing here
+  if (!TEXT_ANNOS.has(String(b === 'sheet' ? sheetKind : anno?.kind))) return own
+  const { label, text, ...rest } = own
+  return b === 'sheet' ? { ...rest, text: label } : { ...rest, label: text ?? label }
+}
 /** The object's shape: every body's fields but its own ones (and the Messpunkt rows, a union). */
 const shapeOf = (o: TacticalObject) => Object.fromEntries(BODIES.map((b) => {
   const f = bodyFields(o, b)
@@ -732,7 +748,8 @@ function mergeTacticalBodies(ancestor: TacticalObject, mine: TacticalObject, the
     const body = base[b]
     // a malformed body (a sheet without its anno) is carried as the shape's side holds it
     if (!isObj(body) || (b === 'sheet' && !isObj(base.sheet?.anno))) continue
-    const [fa, fm, ft] = [bodyFields(ancestor, b) ?? {}, bodyFields(mine, b) ?? {}, bodyFields(theirs, b) ?? {}]
+    const sheetKind = base.sheet?.anno?.kind
+    const [fa, fm, ft] = [ownView(ancestor, b, sheetKind), ownView(mine, b, sheetKind), ownView(theirs, b, sheetKind)]
     const own: Record<string, unknown> = {}
     for (const k of OWN_FIELDS) {
       const changedM = !eq(fm[k], fa[k]), changedT = !eq(ft[k], fa[k])
