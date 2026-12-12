@@ -949,7 +949,8 @@ async def _release_attached_alarms(db: AsyncSession, inc: Incident) -> None:
     FROM goes with it – that alarm was the drill."""
     from ..models import DiveraEmergency
 
-    own = int(inc.source_ref) if inc.source == "divera" and (inc.source_ref or "").isdigit() else inc.divera_id
+    ref = inc.source_ref or ""
+    own = int(ref) if inc.source == "divera" and ref.isdigit() else inc.divera_id
     q = update(DiveraEmergency).where(DiveraEmergency.taken_incident_id == inc.id)
     if own is not None:
         q = q.where(DiveraEmergency.divera_id != own)
@@ -992,14 +993,15 @@ async def delete_incident(
     ⚠️ The deletion is logged at WARNING before it happens, because the audit chain that would
     otherwise record it is one of the things being deleted.
     """
-    inc = await get_incident_or_404(db, incident_id)
+    # locked: an attach landing while this delete runs waits, and then finds no Einsatz – the
+    # release below cannot miss its alarm (Sol r1 S1)
+    inc = await get_incident_or_404(db, incident_id, lock=True)
     if await is_demo_deployment(db):
         raise HTTPException(status_code=403, detail="In der Demo können Einsätze nicht gelöscht werden.")
     # ⚠️ `exercise_since_creation`, not `is_exercise`: the flag is an Einsatzdaten field, so
     # «flip to Übung, then delete» used to hard-delete a real Einsatz without the key (RBAC audit
     # S1, 22.10.2026). A real Einsatz marked Übung later takes the admin door like any other.
-    drill = inc.is_exercise and inc.exercise_since_creation
-    if not drill:
+    if not (inc.is_exercise and inc.exercise_since_creation):
         if not await _admin_session_valid(admin_session):
             raise HTTPException(
                 status_code=403,
@@ -1047,7 +1049,8 @@ async def delete_incident(
         storage.delete_after_commit(db, key + ".thumb.jpg")
         # …and a photo's Tafel page rendition (api/media · page_key), by the same reasoning.
         storage.delete_after_commit(db, key + ".page.jpg")
-    if drill:
+    # any Übung, the admin's door included (Sol r1 S4): an alarm attached to a drill is not the drill
+    if inc.is_exercise:
         await _release_attached_alarms(db, inc)
     await db.delete(inc)
     await db.flush()

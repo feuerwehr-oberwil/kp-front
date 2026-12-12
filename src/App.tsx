@@ -708,7 +708,8 @@ function IncidentApp() {
   const attachToActive = useCallback(async (a: DiveraAlarm) => {
     if (!activeMeta) return
     const ix = appConfig.copy.intake
-    const exercise = !!activeMeta.is_exercise
+    // the list poll's copy first: another tablet may have made it an Übung since (Sol r1 S2)
+    const exercise = !!(incidents?.find((i) => i.id === activeMeta.id) ?? activeMeta).is_exercise
     const ok = await confirmDialog({
       title: fillTemplate(exercise ? ix.attachExerciseTitle : ix.attachConfirmTitle, { alarm: a.title, incident: activeMeta.title }),
       message: exercise ? ix.attachExerciseHint : ix.attachHint,
@@ -724,7 +725,7 @@ function IncidentApp() {
     } finally {
       void refreshPool()
     }
-  }, [activeMeta, refreshPool])
+  }, [activeMeta, incidents, refreshPool])
 
   /** Show an already-saved incident's new facts without remounting anything — the active meta
    *  and its row in the list, no location/center change. Used by the Einsatzdaten correction.
@@ -1095,7 +1096,7 @@ function IncidentApp() {
           taking={taking}
           // ⚠️ «Anhängen» only onto an Einsatz that is RUNNING (review of #235): attached to a closed
           // one, the dispatch's Zeiten and Meldung would land in a closed record
-          attachFirst={activeMeta.source === 'manual' && !activeMeta.is_exercise && isIncidentRunning(activeMeta)}
+          attachFirst={activeMeta.source === 'manual' && !activeListed?.is_exercise && isIncidentRunning(activeMeta)}
           onTake={(a) => void takeAndOpen(a)}
           onAttach={isIncidentRunning(activeMeta) ? (a) => void attachToActive(a) : undefined}
         />

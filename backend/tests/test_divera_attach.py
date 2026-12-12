@@ -137,6 +137,17 @@ async def test_a_deleted_uebung_hands_its_attached_alarms_back_to_the_pool(clien
     assert own.is_taken is True
 
 
+async def test_a_real_einsatz_marked_uebung_later_releases_too(client, db_session, editor, admin_login):
+    """Sol r1 S4: through the admin's door as well – an alarm attached to a drill is not the drill."""
+    marked = await _incident(db_session, is_exercise=True, exercise_since_creation=False, is_archived=True)
+    attached = await _pool_alarm(db_session, is_taken=True, taken_incident_id=marked.id)
+    await _login(client, editor)
+    await admin_login(client)
+    assert (await client.delete(f"/api/incidents/{marked.id}")).status_code == 204
+    await db_session.refresh(attached)
+    assert (attached.is_taken, attached.taken_incident_id) == (False, None)
+
+
 async def test_milestones_follow_attached_alarm(client, db_session, editor, monkeypatch):
     from app.config import settings
 

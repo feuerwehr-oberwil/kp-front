@@ -324,12 +324,14 @@ async def attach(
     asked «zur Übung hinzufügen?» and the operator said yes. A real alarm attached to a drill
     went where the drill went, and an editor may delete a drill (api/incidents · delete_incident,
     which now hands its attached alarms back to the pool)."""
+    # The Einsatz first, locked: an Übung being deleted meanwhile hands its alarms back to the
+    # pool, and this attach must not land between its release and its delete (Sol r1 S1)
+    inc = await get_incident_or_404(db, incident_id, lock=True)
     em = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id))).scalar_one_or_none()
     if em is None:
         raise HTTPException(status_code=404, detail="Alarm nicht im Pool")
     if em.is_taken:
         raise HTTPException(status_code=409, detail="Alarm bereits übernommen")
-    inc = await get_incident_or_404(db, incident_id)
     if inc.is_archived:
         raise HTTPException(status_code=409, detail="Einsatz ist archiviert")
     if inc.is_exercise and not exercise:
