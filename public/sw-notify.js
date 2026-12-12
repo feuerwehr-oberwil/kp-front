@@ -43,28 +43,33 @@ self.addEventListener('push', (event) => {
 // login lives 90 days and the push registration 180, both renewed only when somebody opens the
 // app: a member who had not opened it for three months tapped «Neuer Einsatz» onto a PIN pad, and
 // from day 180 the server stopped sending to the phone at all, telling nobody. So every delivered
-// push renews both, AFTER the notification is up (a renewal never delays or blocks an alarm):
+// push renews both, AFTER the notification is up (a renewal never delays or blocks an alarm), side
+// by side – a stalled one must not use up the push's short run time before the other starts:
 //   · the registration, by its own endpoint + keys (POST /api/push/subscriptions/renew, which
 //     needs no session — a dead browser profile receives nothing and still expires);
-//   · the login, by the refresh cookie (POST /api/auth/refresh rotates it for another 90 days;
-//     the rotation grace covers a page refreshing at the same moment). A PIN reset or a
+//   · the login, by the refresh cookie (POST /api/auth/refresh rotates it for another 90 days).
+//     ONLY while no window of the app is open: an open app keeps its own session, and a sign-out
+//     there could otherwise race a refresh answer that sets the cookies again. A PIN reset or a
 //     deactivated account still ends the session at once (the refresh answers 401).
 // Fail-silent: offline, logged out or refused, nothing here is worth an error.
 async function renewOnPush() {
-  try {
-    const sub = await self.registration.pushManager.getSubscription()
-    const json = sub && sub.toJSON()
-    if (json && json.endpoint && json.keys) {
-      await fetch('/api/push/subscriptions/renew', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } }),
-      })
-    }
-  } catch { /* offline or refused: the next push tries again */ }
-  try {
-    await fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin' })
-  } catch { /* offline: the next push tries again */ }
+  await Promise.allSettled([renewRegistration(), renewLogin()])
+}
+
+async function renewRegistration() {
+  const sub = await self.registration.pushManager.getSubscription()
+  if (!sub) return
+  await fetch('/api/push/subscriptions/renew', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(sub),
+  })
+}
+
+async function renewLogin() {
+  const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  if (open.length) return
+  await fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin' })
 }
 
 self.addEventListener('notificationclick', (event) => {

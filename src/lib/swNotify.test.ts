@@ -7,15 +7,17 @@ import { describe, expect, it, vi } from 'vitest'
 type Handler = (event: Record<string, unknown>) => void
 const source = readFileSync(new URL('../../public/sw-notify.js', import.meta.url), 'utf8')
 
-function worker({ subscribed = true, offline = false } = {}) {
+function worker({ subscribed = true, offline = false, windows = 0, renewHangs = false } = {}) {
   const handlers = new Map<string, Handler>()
   const order: string[] = []
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     order.push(`fetch ${url}`)
     if (offline) throw new TypeError('Load failed')
+    if (renewHangs && url.endsWith('/renew')) return new Promise<Response>(() => {})
     void init
     return new Response('{}', { status: 200 })
   })
+  // a PushSubscription serialises through its toJSON (JSON.stringify)
   const sub = { toJSON: () => ({ endpoint: 'https://push.example/abc', expirationTime: null, keys: { p256dh: 'P', auth: 'A' } }) }
   const self = {
     addEventListener: (type: string, h: Handler) => { handlers.set(type, h) },
@@ -23,14 +25,16 @@ function worker({ subscribed = true, offline = false } = {}) {
       showNotification: async (title: string) => { order.push(`show ${title}`) },
       pushManager: { getSubscription: async () => (subscribed ? sub : null) },
     },
-    clients: { matchAll: async () => [] },
+    clients: { matchAll: async () => Array.from({ length: windows }, () => ({})) },
     navigator: {},
   }
   new Function('self', 'fetch', source)(self, fetchMock)
-  const push = async (data: Record<string, unknown>) => {
+  /** dispatch a push; `settle` false: return once the microtasks ran, without waiting for the end */
+  const push = async (data: Record<string, unknown>, settle = true) => {
     const waits: Promise<unknown>[] = []
     handlers.get('push')!({ data: { json: () => data }, waitUntil: (p: Promise<unknown>) => { waits.push(p) } })
-    await Promise.all(waits)
+    if (settle) await Promise.all(waits)
+    else for (let i = 0; i < 20; i++) await Promise.resolve()
   }
   return { push, fetchMock, order }
 }
@@ -39,10 +43,23 @@ describe('sw-notify · a delivered push renews registration and login', () => {
   it('shows the alarm first, then renews the registration by its keys and refreshes the login', async () => {
     const w = worker()
     await w.push({ title: 'Neuer Einsatz', tag: 'divera-1' })
-    expect(w.order).toEqual(['show Neuer Einsatz', 'fetch /api/push/subscriptions/renew', 'fetch /api/auth/refresh'])
-    const [, renew] = w.fetchMock.mock.calls[0]
-    expect(JSON.parse(String(renew?.body))).toEqual({ endpoint: 'https://push.example/abc', keys: { p256dh: 'P', auth: 'A' } })
-    expect(w.fetchMock.mock.calls[1][1]).toMatchObject({ method: 'POST', credentials: 'same-origin' })
+    expect(w.order[0]).toBe('show Neuer Einsatz')
+    expect(w.order.slice(1).sort()).toEqual(['fetch /api/auth/refresh', 'fetch /api/push/subscriptions/renew'])
+    const renew = w.fetchMock.mock.calls.find(([url]) => url.endsWith('/renew'))
+    expect(JSON.parse(String(renew?.[1]?.body))).toMatchObject({ endpoint: 'https://push.example/abc', keys: { p256dh: 'P', auth: 'A' } })
+    expect(w.fetchMock.mock.calls.find(([url]) => url.endsWith('/refresh'))?.[1]).toMatchObject({ method: 'POST', credentials: 'same-origin' })
+  })
+
+  it('a renewal that hangs does not hold the login refresh back', async () => {
+    const w = worker({ renewHangs: true })
+    await w.push({ title: 'Neuer Einsatz', tag: 'divera-1' }, false)
+    expect(w.order).toContain('fetch /api/auth/refresh')
+  })
+
+  it('an open app window keeps its own session: no refresh from the worker', async () => {
+    const w = worker({ windows: 1 })
+    await w.push({ title: 'Neuer Einsatz', tag: 'divera-1' })
+    expect(w.order).toEqual(['show Neuer Einsatz', 'fetch /api/push/subscriptions/renew'])
   })
 
   it('offline or without a registration, the alarm still shows and nothing throws', async () => {
