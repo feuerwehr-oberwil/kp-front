@@ -8,7 +8,7 @@ import type { MapRef } from 'react-map-gl/maplibre'
 import { appConfig } from '../config/appConfig'
 import { offlineRadiusM as stationOfflineRadiusM } from '../lib/deploymentConfig'
 import { cartoRasterTiles } from '../lib/carto'
-import { LABEL_WARM_BYTES, labelWarmUrls } from '../lib/basemapLabels'
+import { LABEL_WARM_BYTES, labelTileUrls, labelWarmUrls } from '../lib/basemapLabels'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { isStorageDegraded } from '../lib/idb'
 import { isStandalone } from '../lib/installPrompt'
@@ -33,6 +33,10 @@ export interface OfflinePrefetchInputs {
 function activeBaseTiles(base: LayerDef | undefined, night: boolean): string[] | undefined {
   return night && base?.nightTiles?.length ? base.nightTiles : base?.tiles
 }
+
+/** The Objekt's plan PDFs, each once: a combined Modul 2/3 is one PDF under two keys (Sol r1 S5
+ *  on kp-front-9) – the download and the check (whose plan list the count reads) use this one list. */
+const planUrls = (backendPlans: Record<string, string>): string[] => [...new Set(Object.values(backendPlans))]
 
 export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backendPlans }: OfflinePrefetchInputs) {
   const night = useNightTheme()
@@ -93,7 +97,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
     // …and the street names over an unlabelled base: a handful of z14 vector tiles + the glyphs
     const labelUrls = base?.labels ? labelWarmUrls(bounds) : []
     const warmUrls = [
-      ...Object.values(backendPlans),
+      ...planUrls(backendPlans),
       ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
       ...labelUrls,
     ]
@@ -153,6 +157,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
         maxZoom: 17,
         cap,
         warmUrls,
+        edgeUrls: base?.labels ? labelTileUrls(bounds) : [],
         signal: ctrl.signal,
         onProgress: (done, total) => {
           const pct = total ? Math.floor((done / total) * 100) : 0
@@ -164,10 +169,10 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       // host would hang it for ever), so «fertig» said nothing about «geklappt»: tapped in the
       // Magazin on dead WLAN this toasted a green «Karte offline verfügbar (0 Kacheln)», and the
       // one figure that contradicted it stood in a bracket nobody reads at 03:10. Green is now
-      // earned: it needs every FETCHABLE tile AND every plan/Ebene to have come back — a 404 is
-      // not a miss (the tile does not exist at a layer's edge; «Weiterladen» could never fill
-      // it, so counting it kept «Teilweise geladen» on screen for ever). Only retryable
-      // failures (network/5xx) make the download partial. And all-404 with zero hits is its own
+      // earned: it needs every FETCHABLE tile AND every plan/Ebene to have come back — a tile's
+      // 404 is not a miss (the tile does not exist at a layer's edge; «Weiterladen» could never
+      // fill it, so counting it kept «Teilweise geladen» on screen for ever). Network/5xx
+      // failures and a plan or Ebene that answers 404 make the download partial. And all-404 with zero hits is its own
       // sentence: the source has no coverage here (or the Kachel-URL is wrong) — «kein Netz»
       // would mis-describe a host that answered every single request.
       const co = appConfig.copy.offline
@@ -175,11 +180,13 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       const retry = { label: co.dlRetry, onClick: () => { void downloadOfflineRef.current() } }
       const complete = res.failed === 0
       if (quiet) return complete // self-warm: the Offline-Bereitschaft sheet reports the resulting truth
-      if (got === 0 && res.failed > 0) {
-        toast(co.dlNone, { icon: 'map', tone: 'fail', action: retry })
-      } else if (got === 0 && res.notFound > 0) {
+      // a 404 first: a host that answered is no «kein Netz», even when a plan PDF 404'd as well
+      // (CodeRabbit on #999) – without a network nothing answers at all
+      if (got === 0 && res.notFound > 0) {
         // no retry offer: every request was answered, retrying returns the same 404s
         toast(co.dlNoCoverage, { icon: 'map', tone: 'fail' })
+      } else if (got === 0 && res.failed > 0) {
+        toast(co.dlNone, { icon: 'map', tone: 'fail', action: retry })
       } else if (res.failed > 0) {
         // capped AND partial: keep saying «Ausschnitt begrenzt», or «Weiterladen» promises
         // tiles the cap will exclude again
@@ -256,7 +263,9 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
     const y = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z)
     return {
       tiles,
-      plan: Object.values(backendPlans)[0] ?? null,
+      // EVERY plan PDF the download warms, not a sample (Astra hunt kp-front-9): one list for
+      // the download and the check, so a missing second module cannot read «bereit»
+      plans: planUrls(backendPlans),
       // Every vector and raster reference layer. Raster layers use one representative centre
       // tile; vector layers use the incident crop. These are exact URLs from the warm pass.
       references: [

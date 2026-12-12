@@ -231,6 +231,23 @@ describe('offlineLine', () => {
     expect(offlineLine(null)).toBe('Offline – gespeicherte Daten werden angezeigt.')
   })
 
+  // Astra hunt kp-front-15: day 93, the stored login three days past – the line said «Offline» only
+  it('says how old the station data is past a day, and that the login has run out', async () => {
+    const { noteStationData, noteSessionUntil } = await import('./offlineFacts')
+    vi.setSystemTime(new Date(2026, 11, 12, 15, 0))
+    try {
+      noteStationData(new Date(2026, 8, 10, 8, 12).getTime())
+      noteSessionUntil(new Date(2026, 11, 9, 8, 0).toISOString())
+      expect(offlineLine(null)).toBe('Offline – gespeicherte Daten werden angezeigt. Stationsdaten vom 10.09. 08:12. Für den Abgleich voraussichtlich neu anmelden.')
+      noteStationData(new Date(2026, 11, 12, 9, 0).getTime()) // today's: nothing to say
+      noteSessionUntil(new Date(2026, 11, 30).toISOString())
+      expect(offlineLine(null)).toBe('Offline – gespeicherte Daten werden angezeigt.')
+    } finally {
+      noteStationData(null)
+      noteSessionUntil(null)
+    }
+  })
+
   it('loses the time when another Einsatz is on screen, and leaves any other note alone', () => {
     vi.setSystemTime(new Date(2026, 10, 27, 15, 0))
     const shown = offlineLine(new Date(2026, 10, 27, 14, 5).getTime())

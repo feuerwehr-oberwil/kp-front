@@ -7,6 +7,7 @@ import { notifyAccountKnown } from './accountKnown'
 import { USER_CACHE } from './userCache'
 import { syncMediaCacheAuth } from './authMediaCache'
 import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceSync'
+import { noteSessionUntil } from './offlineFacts'
 import { linkPageOwnsSession } from './linkMode'
 import { forgetPushRegistration } from './push'
 import { appConfig } from '../config/appConfig'
@@ -129,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    *  the cache) run before ours would, and would read against a stale owner. */
   const adoptUser = useCallback((u: AuthUser | null) => {
     setWorkspaceCacheOwner(u?.id ?? null)
+    noteSessionUntil(u?.session_until)
     setUser(u)
   }, [])
 

@@ -567,7 +567,7 @@ function IncidentApp() {
         return
       }
       const { list, offline } = booted
-      if (offline) setListNote(appConfig.copy.incidentSwitcher.bootOffline)
+      if (offline) setListNote(offlineLine(null))
       setIncidents(list)
       // The decision table lives in lib/karte/home · bootPlan (tested there), in this order:
       // · a launch INTO Objektbesuche (a deep link, a reload on /besuche) — or into «Karte &
