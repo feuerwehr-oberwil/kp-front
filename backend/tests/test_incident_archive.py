@@ -650,6 +650,24 @@ async def test_a_lost_rapport_upload_never_hands_its_name_to_a_newer_rapport(
     ]
 
 
+# Astra hunt kp-front-14: a corrected Rapport that failed to save left the old one filed, silently
+async def test_a_rapport_the_ablage_could_not_keep_still_downloads_and_is_listed(
+    client, editor, drive, db_session, monkeypatch
+):
+    from app import attention
+
+    inc = await _incident(client, editor)
+
+    async def full_disk(key, data):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(storage_mod, "aput_bytes", full_disk)
+    await _report(client, inc)  # the download still answers 200
+    db_session.expire_all()
+    items = await attention.attention_items(db_session, connectors=[])
+    assert [(i.area, i.error) for i in items] == [("report_keep", "Ölspur Hauptstrasse 4: OSError")]
+
+
 # hunt 24.11.2026, records-rapport F1: v2 filed after the lost try was forgotten, so the third
 # Rapport counted two filed reports and replaced v2 – the station lost that copy
 async def test_a_third_rapport_after_a_lost_upload_keeps_the_second(client, editor, drive, session_factory, db_session):

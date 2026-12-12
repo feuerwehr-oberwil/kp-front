@@ -590,8 +590,9 @@ This checks the service's data layer; an independent HTTPS check is still needed
 a broken public route or certificate.
 A station that runs but needs a person is reported too: while the «Braucht Aufmerksamkeit» list
 (`backend/app/attention.py`, the first card at `/admin` → System) holds an item – Einsätze the
-Einsatz-Ablage could not file, a print job failed in the last 24 h, a configured connector offline
-for 30 min – the job POSTs to `<ping URL>/fail` with the list as the body, so the monitor alerts
+Einsatz-Ablage could not file, a newer Rapport it could not keep, a print job failed in the last
+24 h, a configured connector offline for 30 min, a webhook message that never arrived in the last
+24 h – the job POSTs to `<ping URL>/fail` with the list as the body, so the monitor alerts
 and its mail says why (area, count and since; the error texts stay on the card, as an Ablage
 error can carry an Einsatz's SharePoint path). That is the healthchecks.io convention; a monitor without a `/fail`
 endpoint sees no ping and alerts after its grace time. Client errors stay on the card only.

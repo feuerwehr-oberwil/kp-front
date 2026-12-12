@@ -5,9 +5,9 @@ import { connectorLabel } from './connectorLabel'
 
 /** One row of `/api/system` · `attention` (backend app/attention.py · Item). */
 export interface AttentionItem {
-  area: 'archive' | 'print' | 'connector' | 'client_errors'
+  area: 'archive' | 'report_keep' | 'print' | 'connector' | 'webhook_missed' | 'client_errors'
   count: number
-  /** ISO: the oldest affected Einsatz, the first failed job, the connector's last success, the last report */
+  /** ISO: the oldest affected Einsatz, the miss (report_keep, webhook_missed), the first failed job, the connector's last success, the last report */
   since: string | null
   error: string | null
   connector: string | null
@@ -28,12 +28,16 @@ function rowText(item: AttentionItem): string {
   switch (item.area) {
     case 'archive':
       return fillTemplate(item.count === 1 ? C.attentionArchiveOne : C.attentionArchiveMany, { count: item.count, since })
+    case 'report_keep':
+      return fillTemplate(C.attentionReportKeep, { since })
     case 'print':
       return fillTemplate(item.count === 1 ? C.attentionPrintOne : C.attentionPrintMany, { count: item.count })
     case 'connector':
       return fillTemplate(since ? C.attentionConnectorSince : C.attentionConnector, {
         name: connectorLabel(item.connector ?? '', item.detail, item.detail), since,
       })
+    case 'webhook_missed':
+      return fillTemplate(C.attentionWebhookMissed, { name: connectorLabel(item.connector ?? '', item.detail, item.detail), since })
     case 'client_errors':
       return fillTemplate(C.attentionClientErrors, { since })
   }

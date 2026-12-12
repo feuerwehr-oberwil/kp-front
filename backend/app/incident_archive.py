@@ -48,7 +48,7 @@ import httpx
 from sqlalchemy import and_, case, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from . import storage
+from . import connector_state, storage
 from .credentials import load as load_credentials
 from .database import async_session_maker
 from .deployment_config import read_config
@@ -221,12 +221,25 @@ async def keep_report(db: AsyncSession, inc: Incident, data: ReportPayload, pdf:
 
 
 async def keep_report_safely(db: AsyncSession, inc: Incident, data: ReportPayload, pdf: bytes) -> None:
-    """``keep_report`` in a savepoint: whatever goes wrong is logged and rolled back alone."""
+    """``keep_report`` in a savepoint: whatever goes wrong is logged and rolled back alone.
+
+    A failure is also noted in ``connector_state.REPORT_KEEP`` (Astra hunt kp-front-14): the
+    Ablage still holds the older Rapport, and «Braucht Aufmerksamkeit» (app/attention.py) says so.
+    The caller's transaction commits it with the download."""
+    # read before the savepoint: a rolled-back savepoint may expire `inc`, and an async session
+    # cannot lazy-load it back inside the except
+    title, incident_id = inc.title, inc.id
     try:
         async with db.begin_nested():
             await keep_report(db, inc, data, pdf)
-    except Exception:  # the Rapport the person asked for goes out regardless
-        logger.exception("Einsatz-Ablage: could not keep the Rapport-PDF of %s", inc.id)
+    except Exception as exc:  # the Rapport the person asked for goes out regardless
+        logger.exception("Einsatz-Ablage: could not keep the Rapport-PDF of %s", incident_id)
+        try:
+            async with db.begin_nested():
+                error = f"{title or 'Einsatz'}: {connector_state.safe_error(exc)}"
+                await connector_state.record(db, connector_state.REPORT_KEEP, ok=False, error=error)
+        except Exception:  # noting the miss must not fail the download either
+            logger.warning("Einsatz-Ablage: could not note the missed Rapport of %s", incident_id, exc_info=True)
 
 
 # --- names ---------------------------------------------------------------------------------------

@@ -45,6 +45,12 @@ ROSTER_SNAPSHOT = "roster_snapshot"
 #: Not in NAMES: the System tab's connector table does not list it.
 CLIENT_ERRORS = "client_errors"
 
+#: The last Rapport-PDF the Einsatz-Ablage could not keep (incident_archive · keep_report_safely).
+#: The download goes out regardless, so nothing else would say that the Ablage still holds the
+#: older Rapport (Astra hunt kp-front-14). Only failures are written; like CLIENT_ERRORS, not in
+#: NAMES.
+REPORT_KEEP = "report_keep"
+
 #: Every connector this table knows about, in the order a status surface reads best.
 NAMES = (DIVERA_ALARMS, TRACCAR, DIVERA_PERSONNEL, ROSTER_SNAPSHOT)
 
