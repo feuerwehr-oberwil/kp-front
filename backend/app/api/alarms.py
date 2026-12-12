@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import audit
+from .. import alarm_update, audit
 from ..alarms import (
     create_incident_from_alarm,
     find_by_source_ref,
@@ -94,6 +94,7 @@ async def intake(
     if own is not None:
         earlier = await _incident_handed_over(db, payload)
         if earlier is not None:
+            await _offer_address(db, earlier, payload)
             response.status_code = status.HTTP_200_OK
             return AlarmOut(incident_id=earlier.id, created=False)
 
@@ -108,6 +109,7 @@ async def intake(
         held = await _incident_for_upstream(db, *upstream)
         if held is not None:
             await _note_handover(db, held.id, payload)
+            await _offer_address(db, held, payload)
             response.status_code = status.HTTP_200_OK
             return AlarmOut(incident_id=held.id, created=False)
 
@@ -117,6 +119,8 @@ async def intake(
     if own is not None:
         existing = await find_by_source_ref(db, *own)
         if existing is not None:
+            # a repeat of a card entered by hand, without an upstream alarm (Sol r1 S1 on X6)
+            await _offer_address(db, existing, payload)
             response.status_code = status.HTTP_200_OK
             return AlarmOut(incident_id=existing.id, created=False)
 
@@ -130,6 +134,7 @@ async def intake(
         claim, held = await _claim_divera_alarm(db, divera_id, payload)
         if held is not None:
             await _note_handover(db, held.id, payload)
+            await _offer_address(db, held, payload)
             response.status_code = status.HTTP_200_OK
             return AlarmOut(incident_id=held.id, created=False)
 
@@ -150,6 +155,8 @@ async def intake(
     # Einsatz holds by then still lands here, where the first one did (CodeRabbit on #986).
     if upstream is not None and own is not None:
         await _note_handover(db, inc.id, payload)
+    if _is_handover(payload):
+        await alarm_update.note_handover_opened(db, inc, _handover_row_id(payload), payload)
     if claim is not None:
         from ..webhooks import notify_alarm_attached  # lazy, as in api/divera · attach
 
@@ -226,8 +233,31 @@ async def _claim_divera_alarm(
 #: `divera_id` is an Integer column.
 _MAX_DIVERA_ID = 2**31 - 1
 
-#: How the hand-over row names a sender; any other sender by its slug.
+#: The apps that hand over an alarm, as the hand-over row names them; any other sender by its slug.
 _SENDER_NAMES = {"kp-rueck": "KP Rück"}
+
+
+def _sender_name(payload: AlarmIn) -> str:
+    return _SENDER_NAMES.get(payload.source, payload.source)
+
+
+def _is_handover(payload: AlarmIn) -> bool:
+    """An alarm another app hands over: it names its upstream alarm, or comes from a hand-over app."""
+    return payload.upstream_source is not None or payload.source in _SENDER_NAMES
+
+
+async def _offer_address(db: AsyncSession, inc: Incident, payload: AlarmIn) -> None:
+    """A hand-over that lands on an Einsatz already here, with another address – a repeat after
+    a correction in KP Rück, or the Divera alarm's Einsatz (Astra hunt kp-front-X6): offered to
+    the crew as «Alarm aktualisiert», never applied by itself. A closed Einsatz is left alone,
+    as for a Divera update. Only from a hand-over (Sol r2 S2): another sender's repeat stays the
+    idempotent answer it always was."""
+    if not _is_handover(payload):
+        return
+    # under the Einsatz's lock, read fresh: a close that committed meanwhile wins (Sol r5 S2)
+    await db.refresh(inc, with_for_update=True)
+    if inc.is_open:
+        await alarm_update.record_handover(db, inc, _sender_name(payload), _handover_row_id(payload), payload)
 
 
 async def _incident_handed_over(db: AsyncSession, payload: AlarmIn) -> Incident | None:
@@ -267,8 +297,7 @@ async def _note_handover(db: AsyncSession, incident_id: uuid.UUID, payload: Alar
     client can neither retract nor edit it, and the Rapport files it as a system row."""
     from .journal import append_system_row
 
-    name = _SENDER_NAMES.get(payload.source, payload.source)
-    text = f"Von {name} übergeben" + (f" (Einsatz {payload.number})" if payload.number else "")
+    text = f"Von {_sender_name(payload)} übergeben" + (f" (Einsatz {payload.number})" if payload.number else "")
     await append_system_row(db, incident_id, icon="arrow", text=text, row_id=_handover_row_id(payload))
 
 

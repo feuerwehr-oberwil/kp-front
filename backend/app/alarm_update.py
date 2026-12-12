@@ -25,8 +25,12 @@ the Einsatz as it stands); one identical to what the Einsatz already has stores 
 «Übernehmen» label never go stale. Accept, hide, show and undo write the Verlauf row server-side,
 so every device and the Rapport see the same decision.
 
-Only Divera has this path: the generic intake (api/alarms) and FireHub drop a repeated
-delivery of a known alarm, and carry no update stamp to tell a follow-up from a retry.
+Divera has this path, and one more sender: a hand-over from KP Rück (api/alarms · intake) that
+lands on an Einsatz which is already here – a repeat, or the Divera alarm's own Einsatz – with
+another address (Astra hunt kp-front-X6): an operator corrected the entrance there. Only the
+address is compared (`record_handover`): title and text are the sender's own wording and would
+differ every time. The generic intake drops any other repeated delivery, and FireHub all of
+them: they carry no update stamp to tell a follow-up from a retry.
 """
 
 from datetime import UTC, datetime
@@ -38,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from . import audit
 from .geocode import geocode
 from .models import Incident, IncidentEvent
-from .schemas import DiveraWebhookPayload
+from .schemas import AlarmIn, DiveraWebhookPayload
 
 AlarmField = Literal["title", "address", "text"]
 #: the order the row and the Verlauf name them in
@@ -49,6 +53,9 @@ LABELS: dict[str, str] = {"address": "Adresse", "title": "Stichwort", "text": "M
 _EDIT_KEYS: dict[str, tuple[str, ...]] = {"address": ("address", "lat", "lng"), "title": ("title",), "text": ("text",)}
 #: the audit source of this module's own writes – NOT a hand edit (see `hand_edited`)
 SOURCE = "alarm_update"
+#: The event that keeps what each hand-over card said last (`record_handover`): its retry writes
+#: nothing twice.
+HANDOVER_OP = "alarm.handover"
 
 
 def _norm(v: Any) -> str:
@@ -85,9 +92,12 @@ async def owns_alarm(db: AsyncSession, inc: Incident, divera_id: int) -> bool:
 
 def changed_fields(inc: Incident, alarm: dict[str, Any]) -> list[str]:
     """The fields whose alarm value differs from the Einsatz's (whitespace-insensitive).
-    An alarm without a title says nothing about the title."""
+    An alarm without a title says nothing about the title; a field the alarm does not carry at
+    all (a hand-over's title and text, `record_handover`) says nothing either."""
     return [
-        f for f in FIELDS if (f != "title" or _norm(alarm.get(f))) and _norm(alarm.get(f)) != _norm(getattr(inc, f))
+        f
+        for f in FIELDS
+        if f in alarm and (f != "title" or _norm(alarm.get(f))) and _norm(alarm.get(f)) != _norm(getattr(inc, f))
     ]
 
 
@@ -199,6 +209,12 @@ async def record(db: AsyncSession, inc: Incident, payload: DiveraWebhookPayload)
         "lat": payload.lat,
         "lng": payload.lng,
     }
+    # A hand-over's address waits and this update does not move the address: it stays on offer
+    # beside the new words (Sol r5 S1 on kp-front-X6). A new Divera address replaces it.
+    carried: dict[str, Any] = {}
+    if handover_pending(inc) and _norm(payload.address) == _norm(inc.address):
+        carried = {k: rec["alarm"][k] for k in ("address", "lat", "lng") if rec and k in rec["alarm"]}
+        alarm = {**alarm, **carried}
     if not changed_fields(inc, alarm):
         # nothing new for the Einsatz – a pending older update is superseded by this one, and
         # the stamp stays: a hand edit made later must not turn this same update into a row
@@ -210,9 +226,13 @@ async def record(db: AsyncSession, inc: Incident, payload: DiveraWebhookPayload)
         "ts_update": payload.ts_update,
         "alarm": alarm,
         "fields": [],
+        **({"handover": rec["handover"], "covered": rec.get("covered", {})} if carried and rec else {}),
     }
     await refresh(db, inc)
-    await _verlauf(db, inc, f"Alarm aktualisiert: {describe(inc.alarm_update_json['fields'])}")
+    news = [f for f in inc.alarm_update_json["fields"] if not (carried and f["field"] == "address")]
+    if not news:
+        return
+    await _verlauf(db, inc, f"Alarm aktualisiert: {describe(news)}")
     await audit.append_event(
         db,
         incident_id=inc.id,
@@ -220,6 +240,94 @@ async def record(db: AsyncSession, inc: Incident, payload: DiveraWebhookPayload)
         source="divera",
         payload={"divera_id": payload.id, "alarm_update": "pending", "ts_update": payload.ts_update},
     )
+
+
+def handover_pending(inc: Incident) -> bool:
+    """A hand-over's address waits on the Einsatz (`record_handover`), open or folded."""
+    rec = inc.alarm_update_json
+    return handover_answered(inc) and isinstance(rec, dict) and rec.get("state") in ("pending", "hidden")
+
+
+def handover_answered(inc: Incident) -> bool:
+    """A hand-over's address was offered here and not withdrawn – waiting, folded or taken."""
+    rec = inc.alarm_update_json
+    return isinstance(rec, dict) and bool(rec.get("handover"))
+
+
+def _received(card: str, payload: AlarmIn) -> dict[str, Any]:
+    """The `HANDOVER_OP` payload: what one card (the hand-over's identity) said last."""
+    return {"card": card, "address": payload.address, "lat": payload.lat, "lng": payload.lng}
+
+
+async def note_handover_opened(db: AsyncSession, inc: Incident, card: str, payload: AlarmIn) -> None:
+    """The address a hand-over opened its Einsatz with is the card's first word: a retry of it
+    after the crew edited the address offers nothing (Sol r3 S1)."""
+    if _norm(payload.address):
+        await audit.append_event(
+            db, incident_id=inc.id, op_type=HANDOVER_OP, source=SOURCE, payload=_received(card, payload)
+        )
+
+
+async def record_handover(db: AsyncSession, inc: Incident, sender: str, card: str, payload: AlarmIn) -> None:
+    """Keep the address of a hand-over that landed on an Einsatz already here as its pending
+    «Alarm aktualisiert» when it differs (Astra hunt kp-front-X6): the crew takes it
+    («Übernehmen») or keeps its own (✕), as for a Divera update. Only the address and its pin,
+    and a hand-over without an address says nothing: see the module docstring.
+
+    Per card (`card`, the hand-over's identity): what the card said last is a `HANDOVER_OP`
+    event, so a retry of it writes nothing – never undoes a decision made on it, never offers
+    the card's old address over a crew's edit (Sol r1 S2, r3 S1). Something new from the card:
+    another address joins a pending Divera update rather than replacing it (Sol r2 S3); the
+    Einsatz's own address withdraws the offer this card made, and only that one (Sol r2 S1, r3
+    S2), and a Divera address it covered comes back (Sol r4 S2). A Divera update's stamp is kept, so the poll does not replay an older Divera update
+    over this one. ⚠️ A late retry of an OLDER correction after a newer one is taken as new:
+    without a sequence number it reads like a correction back to that address."""
+    if not _norm(payload.address):
+        return
+    got = {"address": payload.address, "lat": payload.lat, "lng": payload.lng}
+    said = (
+        await db.execute(
+            select(IncidentEvent.payload_json)
+            .where(IncidentEvent.incident_id == inc.id, IncidentEvent.op_type == HANDOVER_OP)
+            .order_by(IncidentEvent.seq)
+        )
+    ).scalars()
+    last = next((e for e in reversed(list(said)) if isinstance(e, dict) and e.get("card") == card), None)
+    if last == _received(card, payload):
+        return
+    await audit.append_event(
+        db, incident_id=inc.id, op_type=HANDOVER_OP, source=SOURCE, payload=_received(card, payload)
+    )
+    rec = inc.alarm_update_json if isinstance(inc.alarm_update_json, dict) else {}
+    if changed_fields(inc, got):
+        # a pending Divera update keeps its own fields; a dismissed one stays dismissed. The
+        # Divera address this one covers is kept aside, for a withdrawal (Sol r4 S2).
+        kept = rec["alarm"] if rec.get("state") == "pending" else {}
+        covered = rec.get("covered") if rec.get("handover") else {k: kept[k] for k in got if k in kept}
+        inc.alarm_update_json = {
+            "state": "pending",
+            "at": datetime.now(UTC).isoformat(),
+            "ts_update": rec.get("ts_update"),
+            "alarm": {**kept, **got},
+            "fields": [],
+            "handover": card,
+            "covered": covered or {},
+        }
+        await refresh(db, inc)
+        address = [f for f in inc.alarm_update_json["fields"] if f["field"] == "address"]
+        await _verlauf(db, inc, f"Von {sender} aktualisiert: {describe(address)}")
+    elif rec.get("handover") == card and rec.get("state") in ("pending", "hidden"):
+        # the card took its correction back: the Einsatz holds that address already. The rest
+        # (a Divera update's fields) is re-diffed as pending, then keeps its state (Sol r3 S3).
+        withdrawn = rec["alarm"].get("address")
+        rest = {**{k: v for k, v in rec["alarm"].items() if k not in got}, **rec.get("covered", {})}
+        inc.alarm_update_json = {**rec, "state": "pending", "alarm": rest, "handover": None, "covered": {}}
+        await refresh(db, inc)
+        left = inc.alarm_update_json
+        inc.alarm_update_json = (
+            {**left, "state": rec["state"]} if left["fields"] else {"state": "same", "ts_update": rec.get("ts_update")}
+        )
+        await _verlauf(db, inc, f"Von {sender} zurückgenommen: Adresse {withdrawn}")
 
 
 async def accept(db: AsyncSession, inc: Incident, only: list[AlarmField] | None, user_id: Any) -> list[str]:
