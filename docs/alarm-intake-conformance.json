@@ -126,6 +126,18 @@
       "why": "The exercise generator's slug. Reserved in both.",
       "accept": false,
       "payload": { "source": "training", "title": "Test" }
+    },
+    {
+      "name": "hand-over with the upstream alarm's identity",
+      "why": "A hand-over from the other app names the alarm it came from (upstream_source + upstream_id). Both apps accept the pair. KP Front answers with the Einsatz that already holds that alarm instead of opening a second one; without such an Einsatz it opens its own. KP Rück accepts the pair and ignores it.",
+      "accept": true,
+      "payload": { "source": "kp-rueck", "source_id": "7d1f0c9e-0000-4000-8000-000000000142", "title": "Brand Dachstock", "upstream_source": "divera", "upstream_id": "36591264" }
+    },
+    {
+      "name": "upstream_source without upstream_id",
+      "why": "Half an identity matches nothing. Both or neither, in both apps.",
+      "accept": false,
+      "payload": { "source": "kp-rueck", "source_id": "7d1f0c9e-0000-4000-8000-000000000142", "title": "Brand Dachstock", "upstream_source": "divera" }
     }
   ],
   "divergent": [

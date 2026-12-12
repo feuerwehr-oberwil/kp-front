@@ -42,6 +42,14 @@ attends is kept out of the statistics afterwards (`editor_opened_at`,
   look (`api/alarms.py`): every redelivery – a retry, a timeout your side, a webhook fired twice
   – **creates another incident**. Send the upstream's own alarm id unless you genuinely have
   none.
+- **A hand-over names the alarm it came from.** When KP Rück hands an Einsatz over, it sends
+  `upstream_source` + `upstream_id` – the alarm's identity in the system both apps got it from
+  (`divera` + the Divera alarm id, or another intake's `source` + `source_id`). If an Einsatz
+  here already holds that alarm, the hand-over joins it: `200`, `"created": false`, that
+  Einsatz's id, one Verlauf row «Von KP Rück übergeben (Einsatz …)» and no second push. Without
+  such an Einsatz it opens its own, as before. Both fields or neither (`422`). Only that order is
+  covered: a hand-over that arrives BEFORE KP Front opened the same Divera alarm still yields two
+  Einsätze (hunt 11.12.2026, kp-front-X1).
 - `type`/`priority` fall back to the same keyword inference the Divera path uses – the alarm
   keyword vocabulary is not vendor-specific, and a station whose dispatch words differ replaces
   it from its deployment config (`alarmKeywords`, [`CONFIGURATION.md §1a`](CONFIGURATION.md)).
@@ -100,6 +108,7 @@ payloads have drifted. If you are writing one sender for both, stay inside the p
 | `lat` + `lng` | ✅ | WGS84, both or neither |
 | `type`, `priority`, `started_at` | KP Front only | Ignored by KP Rück |
 | `number` | KP Rück only | Ignored by KP Front |
+| `upstream_source` + `upstream_id` | ✅ | Both or neither; `upstream_source` follows the `source` rule, `upstream_id` ≤128 chars. Names the alarm a hand-over came from, so the receiver joins the Einsatz that holds it |
 
 Avoid the union of both reserved `source` slugs: `divera`, `feld`, `intake`, `manual`,
 `migrated`, `operator`, `training` – the seven in

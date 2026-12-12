@@ -124,6 +124,156 @@ async def test_intake_accepts_kp_ruecks_payload(client, alarm_secret, db_session
     assert incidents[0].source_ref is None
 
 
+# --- the hand-over of an alarm this app holds (hunt 11.12.2026, kp-front-X1) ---------------
+
+HANDOVER = {
+    "source": "kp-rueck",
+    "source_id": "7d1f0c9e-0000-4000-8000-000000000142",
+    "title": "Brand Dachstock",
+    "number": "E-142",
+    "upstream_source": "divera",
+    "upstream_id": "36591264",
+}
+
+
+async def _handover_rows(db, incident_id) -> list[str]:
+    rows = (await db.execute(select(JournalEntry).where(JournalEntry.incident_id == incident_id))).scalars().all()
+    return [r.row_json["text"] for r in rows if r.row_json["text"].startswith("Von KP Rück")]
+
+
+async def test_a_handover_of_a_held_divera_alarm_lands_on_its_einsatz(client, alarm_secret, db_session, monkeypatch):
+    """KP Rück hands over a card that came from a Divera alarm this app opened already: no
+    second Einsatz, no second «Neuer Einsatz» push, one Verlauf row – and a retry writes no second."""
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen", auto_opened=True)
+    db_session.add(held)
+    await db_session.commit()
+    pushed: list[str] = []
+
+    async def fake_push(db, *, tag, **_kw):
+        pushed.append(tag)
+
+    monkeypatch.setattr("app.api.alarms.notify_new_alarm", fake_push)
+
+    for _ in range(2):
+        r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+        assert r.status_code == 200, r.text
+        assert r.json() == {"incident_id": str(held.id), "created": False}
+    assert len((await db_session.execute(select(Incident))).scalars().all()) == 1
+    assert pushed == []
+    assert await _handover_rows(db_session, held.id) == ["Von KP Rück übergeben (Einsatz E-142)"]
+    # a server row: no client can retract or edit it, and the Rapport files it as one
+    rows = (await db_session.execute(select(JournalEntry).where(JournalEntry.incident_id == held.id))).scalars()
+    assert all(r.row_json["id"].startswith("sys") for r in rows if r.row_json["text"].startswith("Von KP Rück"))
+
+
+async def test_a_replayed_handover_that_opened_a_duplicate_before_lands_on_the_held_alarm(
+    client, alarm_secret, db_session
+):
+    """Sol r1 S1: a hand-over sent before this fix opened its own Einsatz. Its replay names the
+    upstream alarm now, and lands on the Einsatz that holds it, not on the duplicate."""
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    duplicate = Incident(title="Brand Dachstock", source="kp-rueck", source_ref=HANDOVER["source_id"], status="offen")
+    db_session.add_all([held, duplicate])
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.json() == {"incident_id": str(held.id), "created": False}
+    assert await _handover_rows(db_session, held.id) == ["Von KP Rück übergeben (Einsatz E-142)"]
+
+
+async def test_a_retry_that_no_longer_names_the_upstream_alarm_lands_on_the_same_einsatz(
+    client, alarm_secret, db_session
+):
+    """The answer to a hand-over got lost; before the retry a second alarm was merged into the
+    card, so KP Rück sends no upstream pair. The retry still lands where the first one did
+    (kp-rueck builder's Sol r2 S8)."""
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    db_session.add(held)
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.json() == {"incident_id": str(held.id), "created": False}
+    bare = {k: v for k, v in HANDOVER.items() if not k.startswith("upstream_")}
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=bare)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"incident_id": str(held.id), "created": False}
+    assert len((await db_session.execute(select(Incident))).scalars().all()) == 1
+
+
+async def test_a_retry_that_names_another_upstream_alarm_stays_on_the_first_einsatz(client, alarm_secret, db_session):
+    """The answer got lost, and the card's alarm was swapped for another one this app also holds.
+    The retry is the same hand-over: it stays where the first one landed (kp-rueck Sol r3 S8)."""
+    first = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    other = Incident(title="Ölspur", source="divera", source_ref="36591265", status="offen")
+    db_session.add_all([first, other])
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.json() == {"incident_id": str(first.id), "created": False}
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "upstream_id": "36591265"})
+    assert r.json() == {"incident_id": str(first.id), "created": False}
+    assert await _handover_rows(db_session, other.id) == []
+
+
+async def test_a_handover_without_its_own_id_still_writes_one_row(client, alarm_secret, db_session):
+    """Sol r1 S6: the row id falls back to the upstream identity."""
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    db_session.add(held)
+    await db_session.commit()
+    payload = {k: v for k, v in HANDOVER.items() if k != "source_id"}
+    for _ in range(2):
+        r = await client.post("/api/alarms?secret=alarm-secret-123", json=payload)
+        assert r.json() == {"incident_id": str(held.id), "created": False}
+    assert await _handover_rows(db_session, held.id) == ["Von KP Rück übergeben (Einsatz E-142)"]
+
+
+async def test_a_divera_id_past_the_column_range_matches_nothing(client, alarm_secret, db_session):
+    """Sol r1 S5: no 500 for a numeric id the Integer column cannot hold, nor for non-ASCII digits."""
+    for ref in ("99999999999999999999", "٣٦٥"):
+        r = await client.post(
+            "/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "source_id": ref, "upstream_id": ref}
+        )
+        assert r.status_code == 201, r.text
+
+
+async def test_a_handover_follows_a_divera_alarm_attached_to_an_einsatz(client, alarm_secret, db_session):
+    """The alarm was attached to an Einsatz opened by hand (an Übung, a split dispatch)."""
+    by_hand = Incident(title="Übung", source="manual", status="offen", is_exercise=True)
+    db_session.add(by_hand)
+    await db_session.flush()
+    db_session.add(
+        DiveraEmergency(divera_id=36591264, title="Brand Dachstock", is_taken=True, taken_incident_id=by_hand.id)
+    )
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.json() == {"incident_id": str(by_hand.id), "created": False}
+
+
+async def test_a_handover_of_an_alarm_this_app_does_not_hold_opens_its_einsatz(client, alarm_secret, db_session):
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.status_code == 201, r.text
+    inc = (await db_session.execute(select(Incident))).scalar_one()
+    assert (inc.source, inc.source_ref) == ("kp-rueck", HANDOVER["source_id"])
+    # the answer got lost, and meanwhile this app opened the alarm itself: the retry stays here
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    db_session.add(held)
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.json() == {"incident_id": str(inc.id), "created": False}
+    assert await _handover_rows(db_session, held.id) == []
+
+
+async def test_a_divera_id_with_leading_zeros_is_the_same_alarm(client, alarm_secret, db_session):
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    db_session.add(held)
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "upstream_id": "00036591264"})
+    assert r.json() == {"incident_id": str(held.id), "created": False}
+
+
+async def test_half_an_upstream_identity_is_refused(client, alarm_secret):
+    for half in ({"upstream_source": "divera"}, {"upstream_id": "36591264"}):
+        r = await client.post("/api/alarms?secret=alarm-secret-123", json={"title": "Brand", **half})
+        assert r.status_code == 422, half
+
+
 async def test_intake_without_source_id_cannot_dedupe_and_says_so_by_creating_two(client, alarm_secret, db_session):
     """No id to dedupe on means no dedupe — not "dedupe against everything from this source".
 
