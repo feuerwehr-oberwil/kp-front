@@ -4,7 +4,7 @@
 2026-11-15 (owner decisions): a difference warns and uploads the pictures, it no longer fails the check
 **Audience:** anyone whose PR gets the «Visual differs» warning, and whoever accepts a new baseline
 
-Every PR shoots twenty-one frozen states of the app and compares them pixel by pixel with the baselines
+Every PR shoots twenty-two frozen states of the app and compares them pixel by pixel with the baselines
 committed in `e2e/visual/baseline/`. Unit tests and the e2e specs assert what someone thought to
 name; a screenshot catches the rest: a merged visual pass that a later merge silently undid (#231
 was lost from staging that way, 26.09.2026), a token that changed under a surface, a bar that
@@ -38,6 +38,7 @@ five hours in.
 | `alarm-karte-phone-landscape` | 844×390 | the Karte on a phone held sideways with an overdue Trupp: the compact alarm row, «Zum Trupp» on the title's line |
 | `kiosk-tablet` | 1180×820 | the kiosk login (signed out) |
 | `login-phone` | 390×844 | the login roster on a phone, from a fixed roster: a long name that wraps, a role account without its repeated tag |
+| `login-pin-wrong-phone` | 390×844 | the PIN pad after one wrong PIN: the error and «PIN vergessen? Die Verwaltung setzt sie neu.» under the keys |
 
 ## Keeping it deterministic
 

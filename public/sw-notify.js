@@ -35,8 +35,64 @@ self.addEventListener('push', (event) => {
         try { await self.navigator.setAppBadge(1) } catch { /* not supported */ }
       }
     }
+    await renewOnPush()
   })())
 })
+
+// ⚠️ A phone that RECEIVES alarms stays able to OPEN them (hunt 11.12.2026, kp-front-3). The
+// login lives 90 days and the push registration 180, both renewed only when somebody opens the
+// app: a member who had not opened it for three months tapped «Neuer Einsatz» onto a PIN pad, and
+// from day 180 the server stopped sending to the phone at all, telling nobody. So every delivered
+// push renews both, AFTER the notification is up (a renewal never delays or blocks an alarm), side
+// by side – a stalled one must not use up the push's short run time before the other starts:
+//   · the registration, by its own endpoint + keys (POST /api/push/subscriptions/renew, which
+//     needs no session — a dead browser profile receives nothing and still expires);
+//   · the login, by the refresh cookie (POST /api/auth/refresh rotates it for another 90 days),
+//     under the page's cookie lock (src/lib/authLock.ts, same name): a refresh answer cannot land
+//     after a sign-out or a sign-in there and set the old cookies again. `X-Incident-Link: off`: a
+//     link cookie left in the browser does not make it link traffic. An answer lost on the way is
+//     asked for once more – the server answers a repeat within its rotation grace with the same
+//     successor. A PIN reset or a deactivated account still ends the session at once (401).
+// ONE deadline over all of it – the wait for the lock included – so a stalled request or a page
+// holding the lock never keeps the push event open past its short run time.
+// Fail-silent: offline, logged out or refused, nothing here is worth an error.
+const AUTH_LOCK = 'kp-auth-cookies'
+const RENEW_DEADLINE_MS = 10000
+
+async function renewOnPush() {
+  const deadline = new AbortController()
+  const timer = setTimeout(() => deadline.abort(), RENEW_DEADLINE_MS)
+  try {
+    await Promise.allSettled([renewRegistration(deadline.signal), renewLogin(deadline.signal)])
+  } finally { clearTimeout(timer) }
+}
+
+async function renewRegistration(signal) {
+  const sub = await self.registration.pushManager.getSubscription()
+  if (!sub) return
+  // sessionless – no cookie, so no session (or link) can get in its way
+  await fetch('/api/push/subscriptions/renew', {
+    method: 'POST',
+    credentials: 'omit',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(sub),
+    signal,
+  })
+}
+
+async function renewLogin(signal) {
+  const refresh = () => fetch('/api/auth/refresh', {
+    method: 'POST', credentials: 'same-origin', headers: { 'X-Incident-Link': 'off' }, signal,
+  })
+  const twice = async () => {
+    try { await refresh() } catch (e) {
+      if (signal.aborted) throw e
+      await refresh() // the answer was lost, not refused
+    }
+  }
+  const locks = self.navigator && self.navigator.locks
+  await (locks ? locks.request(AUTH_LOCK, { signal }, twice) : twice())
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()

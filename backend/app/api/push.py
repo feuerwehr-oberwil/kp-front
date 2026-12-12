@@ -165,6 +165,10 @@ async def renew(body: SubscriptionIn, db: AsyncSession = Depends(get_db)) -> dic
     registration — a caller who presents all three IS that browser. Nothing is created and no
     owner changes: an unknown endpoint or a key mismatch answers the same 404, so this cannot be
     used to probe which endpoints exist. The row keeps its user (and so its alarm audience).
+
+    Callers: the readiness card's button, and the service worker on every delivered push
+    (public/sw-notify.js · renewOnPush, hunt 11.12.2026) – a phone that still receives alarms
+    stays in the audience without being opened.
     """
     endpoint = body.endpoint.strip()
     row = (await db.execute(select(PushSubscription).where(PushSubscription.endpoint == endpoint))).scalar_one_or_none()

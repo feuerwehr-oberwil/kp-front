@@ -273,6 +273,10 @@ function LoginPinPad({ user, onLogin, onBack }: {
 }) {
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // a wrong PIN was typed on this visit to the pad: from then on the pad says who resets one
+  // (hunt 11.12.2026, kp-front-3 — a group account's PIN typed once, months ago, is easily
+  // forgotten, and the only hint sat in the help, behind this very login)
+  const [missed, setMissed] = useState(false)
   const [busy, setBusy] = useState(false)
   // read once per mount; repeated misses at it disarm it for this visit to the pad, or a PIN
   // that grew LONGER after a reset could never be typed past its old remembered length
@@ -310,6 +314,7 @@ function LoginPinPad({ user, onLogin, onBack }: {
       setPin('') // wipe the failed attempt so the next try starts clean
       if (e instanceof ApiError) {
         setError(e.detail)
+        if (e.status === 401) setMissed(true)
         if (e.status === 429) {
           const secs = e.retryAfter ?? 5
           setLockedUntil(Date.now() + secs * 1000)
@@ -333,6 +338,7 @@ function LoginPinPad({ user, onLogin, onBack }: {
       onSubmit={(full) => void submit(full)}
       disabled={disabled}
       message={error ?? (locked ? appConfig.copy.login.pleaseWait : undefined)}
+      note={missed ? appConfig.copy.login.pinForgotten : undefined}
       header={
         <button className="pin-backuser" onClick={onBack}>
           <Icon id="chevron" />
