@@ -251,6 +251,21 @@ async def test_a_handover_of_an_alarm_this_app_does_not_hold_opens_its_einsatz(c
     assert r.status_code == 201, r.text
     inc = (await db_session.execute(select(Incident))).scalar_one()
     assert (inc.source, inc.source_ref) == ("kp-rueck", HANDOVER["source_id"])
+    # the answer got lost, and meanwhile this app opened the alarm itself: the retry stays here
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    db_session.add(held)
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json=HANDOVER)
+    assert r.json() == {"incident_id": str(inc.id), "created": False}
+    assert await _handover_rows(db_session, held.id) == []
+
+
+async def test_a_divera_id_with_leading_zeros_is_the_same_alarm(client, alarm_secret, db_session):
+    held = Incident(title="Brand Dachstock", source="divera", source_ref="36591264", status="offen")
+    db_session.add(held)
+    await db_session.commit()
+    r = await client.post("/api/alarms?secret=alarm-secret-123", json={**HANDOVER, "upstream_id": "00036591264"})
+    assert r.json() == {"incident_id": str(held.id), "created": False}
 
 
 async def test_half_an_upstream_identity_is_refused(client, alarm_secret):

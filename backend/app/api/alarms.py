@@ -9,7 +9,6 @@ Fail-closed like the Divera webhook: no ALARM_WEBHOOK_SECRET → 403.
 """
 
 import hashlib
-import re
 import uuid
 from collections.abc import Callable
 from datetime import datetime
@@ -127,6 +126,10 @@ async def intake(
         priority=payload.priority,
         started_at=payload.started_at,
     )
+    # A hand-over that opens its own Einsatz marks it too: a retry naming an alarm another
+    # Einsatz holds by then still lands here, where the first one did (CodeRabbit on #986).
+    if upstream is not None and own is not None:
+        await _note_handover(db, inc.id, payload)
     await notify_new_alarm(
         db,
         tag=f"alarm-{payload.source}-{payload.source_id}",
@@ -140,8 +143,8 @@ async def intake(
 async def _incident_for_upstream(db: AsyncSession, source: str, ref: str) -> Incident | None:
     """The Einsatz that holds the upstream alarm `(source, ref)` – for Divera also one the alarm
     was attached to (alarms · incident_for_divera_alarm). A Divera id outside the column's range
-    (a 32-bit integer) is no alarm here."""
-    if source == "divera" and re.fullmatch(r"[0-9]{1,10}", ref) and int(ref) <= _MAX_DIVERA_ID:
+    (a 32-bit integer) is no alarm here; leading zeros are no other alarm (CodeRabbit on #986)."""
+    if source == "divera" and ref.isascii() and ref.isdigit() and int(ref) <= _MAX_DIVERA_ID:
         return await incident_for_divera_alarm(db, int(ref))
     return await find_by_source_ref(db, source, ref)
 
