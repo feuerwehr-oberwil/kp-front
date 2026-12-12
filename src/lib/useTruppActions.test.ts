@@ -1120,7 +1120,7 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
   })
 
   // hunt 11.12.2026, kp-front-2: a report made before the alarm and delivered after it ended the
-  // alarm (useAtemschutzAlarm · deliveredLate) — the row names THAT report at its own time
+  // alarm (useAtemschutzAlarm · lateReport) — the row names THAT report at its own time
   it('names the report on time and its time when it reached the device late', () => {
     const rows: { text: string; id?: string }[] = []
     const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [

@@ -1026,7 +1026,7 @@ export const atemschutzCopy = {
     alarmClearedBySetting: 'Einstellung geändert',
     // …und wenn der Bericht, der den Alarm beendet hat, schon VOR dem Alarm gemacht wurde und nur zu
     // spät ankam (ein Gerät ohne Verbindung, eine veraltete Kopie): die Zeile sagt, wann der Trupp
-    // wirklich erreicht wurde (useAtemschutzAlarm · deliveredLate)
+    // wirklich erreicht wurde (useAtemschutzAlarm · lateReport)
     alarmClearedLate: '{reason} um {time} Uhr, verspätet übermittelt',
   },
   // FKS hose-line device-letter labels (line decoration editor + tooltips)
