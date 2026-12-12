@@ -265,14 +265,14 @@ export default function CaptureApp() {
 
   // the overwhelmingly common case is "we just came back from THE incident" — skip the
   // picker screen entirely (one less decision); Zurück still reaches the list. The list
-  // may now carry stale unreported backlog rows, so the pick is the single FRESH incident
-  // (autoOpenTarget), not simply the single listed one.
+  // may carry stale unreported backlog rows, so the pick is autoOpenTarget's: the single
+  // running Einsatz, else the single fresh one. Never from a hidden tab (Sol r2 S1): a list read
+  // in the background could pick an Übung a real Einsatz joins before the crew looks; the read
+  // on return (useResumingPoll) re-runs this with the list as it is then.
   useEffect(() => {
-    if (autoOpened.current || incident || !incidents) return
+    if (autoOpened.current || incident || !incidents || document.hidden) return
     const target = autoOpenTarget(incidents, Date.now())
-    if (!target) return
-    autoOpened.current = true
-    void openIncident(target)
+    if (target) void openIncident(target)
   }, [incidents, incident, openIncident])
 
   // freshness poll for the KP latch — ONLY while it's still false (latched forever once
