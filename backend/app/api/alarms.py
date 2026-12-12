@@ -17,14 +17,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..alarms import create_incident_from_alarm, find_by_source_ref, lock_alarm_identity
+from ..alarms import create_incident_from_alarm, find_by_source_ref, incident_for_divera_alarm, lock_alarm_identity
 from ..auth.secret_token import SecretGate
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
 from ..database import execute_dml, get_db
 from ..deployment_config import read_config
 from ..live_wait import notify_after_commit, workspace_topic
-from ..models import DiveraEmergency, Incident
+from ..models import Incident
 from ..push import notify_new_alarm
 from ..schemas import RESERVED_ALARM_SOURCES, AlarmIn, AlarmOut, MilestonesIn, MilestonesOut
 
@@ -77,6 +77,19 @@ async def intake(
             response.status_code = status.HTTP_200_OK
             return AlarmOut(incident_id=existing.id, created=False)
 
+    # ⚠️ A HAND-OVER of an alarm this app holds already (hunt 11.12.2026, kp-front-X1). Both apps
+    # poll the same Divera account: KP Front opened its Einsatz for the alarm, and KP Rück's «An KP
+    # Front übergeben» on the same card opened a second one – a second «Neuer Einsatz» push, the
+    # vehicle times on the first, the FU possibly in the second. With the upstream identity the
+    # hand-over lands on the Einsatz that holds it, and the Verlauf says it was handed over.
+    if payload.upstream_source is not None and payload.upstream_id is not None:
+        await lock_alarm_identity(db, payload.upstream_source, payload.upstream_id)
+        held = await _incident_for_upstream(db, payload.upstream_source, payload.upstream_id)
+        if held is not None:
+            await _note_handover(db, held.id, payload)
+            response.status_code = status.HTTP_200_OK
+            return AlarmOut(incident_id=held.id, created=False)
+
     inc = await create_incident_from_alarm(
         db,
         source=payload.source,
@@ -98,6 +111,30 @@ async def intake(
         target=None,
     )
     return AlarmOut(incident_id=inc.id, created=True)
+
+
+async def _incident_for_upstream(db: AsyncSession, source: str, ref: str) -> Incident | None:
+    """The Einsatz that holds the upstream alarm `(source, ref)` – for Divera also one the alarm
+    was attached to (alarms · incident_for_divera_alarm)."""
+    if source == "divera" and ref.isdigit():
+        return await incident_for_divera_alarm(db, int(ref))
+    return await find_by_source_ref(db, source, ref)
+
+
+#: How the hand-over row names a sender; any other sender by its slug.
+_SENDER_NAMES = {"kp-rueck": "KP Rück"}
+
+
+async def _note_handover(db: AsyncSession, incident_id: uuid.UUID, payload: AlarmIn) -> None:
+    """One Verlauf row «Von KP Rück übergeben (Einsatz E-142)» on the Einsatz the hand-over found.
+    Under an id derived from the sender's own identity, so a retried hand-over writes it once
+    (journal · append_rows skips an id it holds)."""
+    from .journal import append_system_row
+
+    name = _SENDER_NAMES.get(payload.source, payload.source)
+    text = f"Von {name} übergeben" + (f" (Einsatz {payload.number})" if payload.number else "")
+    row_id = f"handover-{payload.source}-{payload.source_id}" if payload.source_id else None
+    await append_system_row(db, incident_id, icon="arrow", text=text, row_id=row_id)
 
 
 # --- Milestone enrichment --------------------------------------------------------------
@@ -267,25 +304,7 @@ async def milestones(
 
     inc: Incident | None = None
     if payload.divera_id is not None:
-        inc = (
-            await db.execute(
-                select(Incident).where(Incident.source == "divera", Incident.source_ref == str(payload.divera_id))
-            )
-        ).scalar_one_or_none()
-        if inc is None:  # compatibility with incidents created before the provenance migration
-            inc = (
-                await db.execute(select(Incident).where(Incident.divera_id == payload.divera_id))
-            ).scalar_one_or_none()
-        if inc is None:
-            # Alarm attached to an existing incident (POST /divera/pool/…/attach/…) instead
-            # of opening its own: follow the pool entry's taken_incident_id so a split
-            # dispatch's milestones land where the crew actually works (2026-07-15: PIO's
-            # times went to a duplicate incident because each Divera alarm routed itself).
-            em = (
-                await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == payload.divera_id))
-            ).scalar_one_or_none()
-            if em is not None and em.taken_incident_id is not None:
-                inc = await db.get(Incident, em.taken_incident_id)
+        inc = await incident_for_divera_alarm(db, payload.divera_id)
     elif payload.source and payload.source_id:
         inc = await find_by_source_ref(db, payload.source, payload.source_id)
     else:

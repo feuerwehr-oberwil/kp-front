@@ -28,7 +28,7 @@ from . import audit, live_wait
 from .config import settings
 from .deployment_config import read_config
 from .geocode import geocode
-from .models import Incident
+from .models import DiveraEmergency, Incident
 from .schemas import AlarmsConfig
 from .transaction_hooks import after_completion
 from .vehicle_presence import last_activity
@@ -159,6 +159,23 @@ async def find_by_source_ref(db: AsyncSession, source: str, source_ref: str) -> 
     return (
         await db.execute(select(Incident).where(Incident.source == source, Incident.source_ref == source_ref))
     ).scalar_one_or_none()
+
+
+async def incident_for_divera_alarm(db: AsyncSession, divera_id: int) -> Incident | None:
+    """The Einsatz a Divera alarm belongs to: the one it opened, or – when it was attached to an
+    existing one (POST /divera/pool/…/attach/…, a split dispatch, an Übung opened by hand) – the
+    one its pool entry was taken into. Shared by the milestones (whose times must land where the
+    crew works, 2026-07-15) and the hand-over dedupe (api/alarms · intake)."""
+    inc = await find_by_source_ref(db, "divera", str(divera_id))
+    if inc is None:  # compatibility with incidents created before the provenance migration
+        inc = (await db.execute(select(Incident).where(Incident.divera_id == divera_id))).scalar_one_or_none()
+    if inc is None:
+        em = (
+            await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id))
+        ).scalar_one_or_none()
+        if em is not None and em.taken_incident_id is not None:
+            inc = await db.get(Incident, em.taken_incident_id)
+    return inc
 
 
 async def create_incident_from_alarm(

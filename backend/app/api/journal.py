@@ -171,6 +171,7 @@ async def append_system_row(
     lifecycle: str | None = None,
     subject: str | None = None,
     at: datetime | None = None,
+    row_id: str | None = None,
 ) -> None:
     """Server-authored boundary row (Einsatz abgeschlossen / wiedereröffnet). `t` stays empty —
     clients localise the display time from `at` (the server clock is UTC).
@@ -182,14 +183,17 @@ async def append_system_row(
     `at`: the moment the row records, when that is not now (an alarm milestone reported late,
     records-rapport F7) – the arrival is kept as `writtenAt` (types · TimelineEvent.writtenAt),
     and a row that arrives while the Einsatz is closed is a Nachtrag like any late device row
-    (`receivedAfterClose`, see append_journal)."""
+    (`receivedAfterClose`, see append_journal).
+
+    `row_id`: a derived id for a row that must be written once however often its cause repeats
+    (a retried hand-over, api/alarms · _note_handover) – append_rows skips an id it holds."""
     if lifecycle == "closed":
         from .. import presentation
 
         await presentation.end_for_close(db, incident_id)
     now = datetime.now(UTC)
     row: dict = {
-        "id": f"sys{uuid.uuid4().hex[:12]}",
+        "id": row_id or f"sys{uuid.uuid4().hex[:12]}",
         "t": "",
         "at": (at or now).isoformat(),
         "icon": icon,
