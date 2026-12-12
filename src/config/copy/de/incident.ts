@@ -35,6 +35,9 @@ export const incidentCopy = {
     bootOffline: 'Offline – gespeicherte Daten werden angezeigt.',
     // …with the time of the stored copy on screen (lib/bootWait · offlineLine): «14:05», «26.11. 23:50» on another day
     bootOfflineAt: 'Offline – gespeicherte Daten von {time} werden angezeigt.',
+    // …and how old the station's data and the login are (lib/offlineFacts, Astra hunt kp-front-15)
+    bootOfflineStation: 'Stationsdaten vom {time}.',
+    bootOfflineRelogin: 'Für den Abgleich voraussichtlich neu anmelden.',
     // Boot: the server REFUSED the list (not silence — that takes the cached list above); the
     // launcher then shows no Einsätze and this says why
     bootListFailed: 'Einsatzliste nicht geladen',
