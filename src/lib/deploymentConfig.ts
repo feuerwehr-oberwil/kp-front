@@ -480,10 +480,10 @@ async function fetchDeploymentConfig(): Promise<DeploymentConfig> {
       // since this tab read its own, and writing this tab's snapshot back would undo that.
       if (fetched.partial) void idbUpdate<DeploymentConfig>(CACHE_KEY, (current) => mergePartial(current ?? {}, fetched))
       else {
-        void idbSet(CACHE_KEY, stored)
+        // the stamp follows the copy it dates, never ahead of it (Sol r1 S4 on kp-front-15)
         const at = Date.now()
         noteStationData(at)
-        void idbSet(SAVED_AT_KEY, at)
+        void idbSet(CACHE_KEY, stored).then((durable) => { if (durable) void idbSet(SAVED_AT_KEY, at) })
       }
     }
     return next

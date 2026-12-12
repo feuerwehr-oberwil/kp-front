@@ -73,6 +73,12 @@ describe('predownloadArea reports HITS, not attempts', () => {
     expect(res).toMatchObject({ warmFetched: 1, warmTotal: 2, notFound: 0, failed: 1 })
   })
 
+  it('files a label tile that answers 404 as not there, like a tile (Sol r1 S6)', async () => {
+    stubFetch((url) => (url === '/labels/14/1/1.pbf' ? 'notfound' : 'ok'))
+    const res = await predownloadArea({ ...opts, warmUrls: ['/plan.pdf', '/labels/14/1/1.pbf'], edgeUrls: ['/labels/14/1/1.pbf'] })
+    expect(res).toMatchObject({ notFound: 1, failed: 0 })
+  })
+
   it('files a 5xx under failed — a «Weiterladen» can still fetch it', async () => {
     stubFetch((url) => (url.endsWith('.pdf') ? 'ok' : 'servererror'))
     const res = await predownloadArea({ ...opts, warmUrls: ['/plan.pdf'] })

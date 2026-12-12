@@ -142,7 +142,8 @@ export function OfflineReadiness({
   // nothing saying it worked. For a moment the bar's place speaks the sync-glyph vocabulary
   // instead — closed ring, tick, «bereit» — before the button returns. The rows above stay the
   // authority on WHAT is ready (a partial download also toasts its own warning); this only closes
-  // the gesture. Not persisted: reopening the sheet later shows the rows, not a stale tick.
+  // the gesture, and only while the rows say everything is there (Sol r1 S1 on kp-front-9: a PDF
+  // that answered 404 flashed «bereit»). Not persisted: reopening the sheet later shows the rows.
   const [justLoaded, setJustLoaded] = useState(false)
   const wasLoading = useRef(loading)
   useEffect(() => {
@@ -172,10 +173,11 @@ export function OfflineReadiness({
   const geo = probeUrls.references.length === 0 ? { s: 'missing' as ReadyState, n: o.noLayer } : covered(probe.geo)
   // the Einstellungen' summary (panels/deviceState): no map stored, or storage refusing writes =
   // nothing offline, the operator is needed; a browser tab, a plan or a layer missing is a hint
-  useReportOfflineState(browserOnly ? 'warn'
+  const overall = browserOnly ? 'warn'
     : degraded || tile.s === 'missing' ? 'red'
       : tile.s === 'unknown' ? null
-        : (planCount > 0 && short(plan.s)) || (probeUrls.references.length > 0 && short(geo.s)) ? 'warn' : 'ok')
+        : (planCount > 0 && short(plan.s)) || (probeUrls.references.length > 0 && short(geo.s)) ? 'warn' : 'ok'
+  useReportOfflineState(overall)
 
   const syncMark = syncStatus === 'synced'
     ? <Icon id="check" />
@@ -269,7 +271,7 @@ export function OfflineReadiness({
             </span>
           </div>
         </div>
-      ) : justLoaded ? (
+      ) : justLoaded && overall === 'ok' ? (
         <div className="or-done" role="status">
           <SyncGlyph done label={o.ready} />
           <span>{o.ready}</span>

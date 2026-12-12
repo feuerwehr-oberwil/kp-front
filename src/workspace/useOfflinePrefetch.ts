@@ -34,6 +34,10 @@ function activeBaseTiles(base: LayerDef | undefined, night: boolean): string[] |
   return night && base?.nightTiles?.length ? base.nightTiles : base?.tiles
 }
 
+/** The Objekt's plan PDFs, each once: a combined Modul 2/3 is one PDF under two keys (Sol r1 S5
+ *  on kp-front-9) – the download, the check and the count read this one list. */
+export const planUrls = (backendPlans: Record<string, string>): string[] => [...new Set(Object.values(backendPlans))]
+
 export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backendPlans }: OfflinePrefetchInputs) {
   const night = useNightTheme()
   // PWA: pre-download the current map area + plans/symbols/geodata so the base map and
@@ -93,7 +97,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
     // …and the street names over an unlabelled base: a handful of z14 vector tiles + the glyphs
     const labelUrls = base?.labels ? labelWarmUrls(bounds) : []
     const warmUrls = [
-      ...Object.values(backendPlans),
+      ...planUrls(backendPlans),
       ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
       ...labelUrls,
     ]
@@ -153,6 +157,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
         maxZoom: 17,
         cap,
         warmUrls,
+        edgeUrls: labelUrls,
         signal: ctrl.signal,
         onProgress: (done, total) => {
           const pct = total ? Math.floor((done / total) * 100) : 0
@@ -258,7 +263,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       tiles,
       // EVERY plan PDF the download warms, not a sample (Astra hunt kp-front-9): one list for
       // the download and the check, so a missing second module cannot read «bereit»
-      plans: Object.values(backendPlans),
+      plans: planUrls(backendPlans),
       // Every vector and raster reference layer. Raster layers use one representative centre
       // tile; vector layers use the incident crop. These are exact URLs from the warm pass.
       references: [

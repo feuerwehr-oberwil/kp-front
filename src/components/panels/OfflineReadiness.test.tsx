@@ -10,7 +10,8 @@ import { appConfig } from '../../config/appConfig'
 // installed-app view, so the readiness list (and the bar) renders instead of the browser card
 vi.mock('../../lib/installPrompt', () => ({ isStandalone: () => true, getInstallPlatform: () => 'ios' }))
 vi.mock('../../lib/storageBudget', () => ({ estimateStorage: async () => null }))
-vi.mock('../../lib/tileStore', () => ({ hasTile: async () => false }))
+const { hasTile } = vi.hoisted(() => ({ hasTile: vi.fn(async (_u: string) => false) }))
+vi.mock('../../lib/tileStore', () => ({ hasTile }))
 
 const base = {
   probeUrls: { tiles: [], plans: [], references: [] },
@@ -51,5 +52,27 @@ describe('OfflineReadiness · Pläne', () => {
     render(<OfflineReadiness {...base} planCount={2} objectLabel="Schloss" loading={false} progress={null}
       probeUrls={{ tiles: [], plans: ['/modul1.pdf', '/modul2.pdf'], references: [] }} />)
     expect(await screen.findByText('1/2 geladen')).toBeTruthy()
+  })
+})
+
+// Sol r1 S1 on kp-front-9: the tick after «Alles laden» said «bereit» over a plan that answered 404
+describe('OfflineReadiness · after «Alles laden»', () => {
+  afterEach(() => { vi.unstubAllGlobals(); hasTile.mockReset() })
+  const sheet = (cachedPlans: string[]) => {
+    hasTile.mockImplementation(async (u: string) => u.startsWith('/tile/'))
+    vi.stubGlobal('caches', { match: async (u: string) => (cachedPlans.includes(u) ? new Response('') : undefined) })
+    const props = { ...base, planCount: 2, objectLabel: 'Schloss', progress: null,
+      probeUrls: { tiles: ['/tile/14/1/1'], plans: ['/modul1.pdf', '/modul2.pdf'], references: [] } }
+    const view = render(<OfflineReadiness {...props} loading />)
+    view.rerender(<OfflineReadiness {...props} loading={false} />)
+  }
+  it('ticks «bereit» when every plan is on the device', async () => {
+    sheet(['/modul1.pdf', '/modul2.pdf'])
+    expect(await screen.findByRole('status')).toBeTruthy()
+  })
+  it('leaves the tick out while a plan is missing', async () => {
+    sheet(['/modul1.pdf'])
+    await screen.findByText('1/2 geladen')
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })

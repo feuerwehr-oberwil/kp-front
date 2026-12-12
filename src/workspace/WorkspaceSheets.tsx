@@ -19,6 +19,7 @@ import type { useSymbols } from '../lib/useSymbols'
 import type { useWeather } from '../lib/useWeather'
 import type { ShareLinkKind } from '../lib/viewLink'
 import type { Person, CaptionMode } from '../types'
+import { planUrls } from './useOfflinePrefetch'
 
 export interface WorkspaceSheetsProps {
   helpOpen: boolean
@@ -110,7 +111,7 @@ export function WorkspaceSheets({
             <SaveStatusNow store={saveStatus}>{(saved) => <OfflineReadiness
               probeUrls={offlineProbeUrls}
               symbolsReady={sym.ready}
-              planCount={Object.keys(backendPlans).length}
+              planCount={planUrls(backendPlans).length}
               objectLabel={manualObject?.name ?? null}
               weatherOk={liveWeather.data != null}
               weatherError={liveWeather.error != null}
