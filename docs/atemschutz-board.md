@@ -590,11 +590,12 @@ and its clock still runs from the alarm's own contact – is named as such, «Ei
 (`useAtemschutzAlarm · endedBySetting`), never as a Funkkontakt nobody made.
 
 A device on a STALE copy (it, or the Überwacher's tablet, was offline) still rings at the deadline
-– that fails safe and stays. But when the report that ends the line was made at or before the
-deadline, and before the opening row, it only arrived late: the end row names that report at its
-own time, «… beendet: Trupp … – Funkkontakt um 13:37, verspätet übermittelt»
-(`useAtemschutzAlarm · metInTime`, hunt 11.12.2026). The pair then reads as a connection artefact,
-not as a crew out of contact until the reconnect.
+– that fails safe and stays. But when the report that ends the line was made before the line's
+opening row, the alarm's device was missing it: the end row names that report at its own time,
+«… beendet: Trupp … – Funkkontakt um 13:37 Uhr, verspätet übermittelt»
+(`useAtemschutzAlarm · deliveredLate`, hunt 11.12.2026). The pair then reads as a connection
+artefact, not as a crew out of contact until the reconnect. No deadline is weighed: both halves of
+the sentence are facts the record holds.
 
 The engine's memory of the lines it opened is session state, so after a reload or a remount it
 recovers them from the Verlauf (`useAtemschutzAlarm · recoverLines`, `atemschutzAlarmRows ·

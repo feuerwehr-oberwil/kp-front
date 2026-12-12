@@ -481,9 +481,9 @@ export function truppClockActions(deps: ClockDeps) {
    *  Notfall writes `exit` and then `notfallEnde`, and the end is the Austritt.
    *  `end: 'setting'`: no report ended it — a setting moved the deadline past the clock (the engine
    *  knows that, useAtemschutzAlarm · endedBySetting), and the row says so instead of naming a reading.
-   *  `end: 'late'`: the first report after the turnus was made BEFORE the deadline and reached this
-   *  device only after it (useAtemschutzAlarm · metInTime) — the alarm was the connection's, not the
-   *  crew's, and the row names that report with its own time (hunt 11.12.2026, kp-front-2). */
+   *  `end: 'late'`: the first report after the turnus was made BEFORE the alarm was raised and
+   *  reached the device only after it (useAtemschutzAlarm · deliveredLate) — the row names that
+   *  report with its own time (hunt 11.12.2026, kp-front-2). */
   const logTruppAlarmCleared = (id: string, turnus: string, seen?: Trupp, notfall = false, end?: 'setting' | 'late') => {
     // ⚠️ THE TRUPP THE ALARM ENGINE SAW, not this hook's state (F1, 26.09.2026). The engine runs on
     // the Tafel with the reopen's clock restart already laid over it (IncidentWorkspace
@@ -502,7 +502,7 @@ export function truppClockActions(deps: ClockDeps) {
     // (a legacy empty contact stamp: the clock counts from the entry)
     const from = Date.parse(turnus || tr?.entryTime || '')
     const firstReading = tr?.readings?.find((r) => (r.kind in az.alarmClearedBy || r.kind === 'alarm') && Date.parse(r.t) > from)
-    // …and a late end is credited to that same first report: it is the one that met the deadline
+    // …and a late end is credited to that same first report: the one the alarm's device was missing
     const first = notfall || end === 'late' ? firstReading?.kind : undefined
     // ⚠️ …unless the clock was RESTARTED by «Wieder öffnen» (D5, 25.09.2026): then nobody reached
     // the crew, and the last reading's «Funkkontakt» would put a radio call on paper that never

@@ -1119,8 +1119,8 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     ])
   })
 
-  // hunt 11.12.2026, kp-front-2: a report made before the deadline and delivered after it ended the
-  // alarm (useAtemschutzAlarm · metInTime) — the row names THAT report, the first after the turnus, at its own time
+  // hunt 11.12.2026, kp-front-2: a report made before the alarm and delivered after it ended the
+  // alarm (useAtemschutzAlarm · deliveredLate) — the row names THAT report, the first after the turnus, at its own time
   it('names the report on time and its time when it reached the device late', () => {
     const rows: { text: string; id?: string }[] = []
     const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [
@@ -1130,7 +1130,7 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     ] }), rows)
     actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, 'late')
     expect(rows.map((r) => r.text)).toEqual([
-      `Atemschutz-Alarm beendet: Trupp Fabich Mischa – Funkkontakt um ${formatTime(new Date('2026-07-06T10:04:00Z'))}, verspätet übermittelt`,
+      `Atemschutz-Alarm beendet: Trupp Fabich Mischa – Funkkontakt um ${formatTime(new Date('2026-07-06T10:04:00Z'))} Uhr, verspätet übermittelt`,
     ])
     expect(rows[0].id).toBe('azcl-T1-2026-07-06T10:00:00Z')
   })

@@ -316,38 +316,38 @@ describe('AtemschutzAlarmHost · the überfällig line is written once per real 
   })
 
   // hunt 11.12.2026, kp-front-2: this device crossed the deadline on a STALE copy — the Funkkontakt
-  // was made in time on another device and reaches this one only now. The end row says so.
-  it('⚠️ ends an alarm as LATE when the report that ends it was made before the deadline', () => {
-    const logAlarm = vi.fn()
-    const logAlarmCleared = vi.fn()
-    const el = (t: Trupp) => (
-      <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={logAlarm} logAlarmCleared={logAlarmCleared}
-        intervalMin={5} graceSec={60} onState={() => {}} />
-    )
-    const { rerender } = render(el(trupp()))
-    act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
-    expect(logAlarm).toHaveBeenCalledTimes(1)
+  // was made before the alarm on another device and reaches this one only now. The end row says so.
+  describe('a report made before the alarm was raised ends it as LATE', () => {
     const contact = (ms: number) => ({ t: new Date(ms).toISOString(), bar: 280, kind: 'contact' as const })
-    // a contact at minute 4 – inside the 5 min + 60 s deadline – and a later one, delivered together
-    const late = trupp({ lastContactTime: new Date(T0 + 5 * 60_000).toISOString(), readings: [contact(T0 + 4 * 60_000), contact(T0 + 5 * 60_000)] })
-    rerender(el(late))
-    act(() => { vi.advanceTimersByTime(1000) })
-    expect(logAlarmCleared.mock.calls).toEqual([['t1', new Date(T0).toISOString(), late, false, 'late']])
-  })
+    // the opening row as the record holds it, written when this device crossed (minute 6)
+    const opened: TimelineEvent = { id: `azal-t1-${new Date(T0).toISOString()}`, t: '', at: new Date(T0 + 6 * 60_000).toISOString(), icon: 'warn', text: '', kind: 'team', subjectId: 't1' }
+    const run = (reached: Trupp, journal: TimelineEvent[]) => {
+      const logAlarmCleared = vi.fn()
+      const el = (t: Trupp, rows: TimelineEvent[]) => (
+        <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={() => {}} logAlarmCleared={logAlarmCleared}
+          journal={rows} intervalMin={5} graceSec={60} onState={() => {}} />
+      )
+      const { rerender } = render(el(trupp(), []))
+      act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
+      rerender(el(reached, journal))
+      act(() => { vi.advanceTimersByTime(1000) })
+      return logAlarmCleared
+    }
 
-  it('a report made after the deadline ends the alarm as before, not as late', () => {
-    const logAlarmCleared = vi.fn()
-    const el = (t: Trupp) => (
-      <AtemschutzAlarmHost trupps={[t]} muted active logAlarm={() => {}} logAlarmCleared={logAlarmCleared}
-        intervalMin={5} graceSec={60} onState={() => {}} />
-    )
-    const { rerender } = render(el(trupp()))
-    act(() => { vi.advanceTimersByTime(6 * 60_000 + 2000) })
-    const at = new Date(T0 + 6 * 60_000 + 1000).toISOString()
-    rerender(el(trupp({ lastContactTime: at, readings: [{ t: at, bar: 280, kind: 'contact' }] })))
-    act(() => { vi.advanceTimersByTime(1000) })
-    expect(logAlarmCleared).toHaveBeenCalledTimes(1)
-    expect(logAlarmCleared.mock.calls[0][4]).toBeUndefined()
+    it('⚠️ the contact at minute 4, delivered with a later one, ends the alarm as late', () => {
+      const late = trupp({ lastContactTime: new Date(T0 + 5 * 60_000).toISOString(), readings: [contact(T0 + 4 * 60_000), contact(T0 + 5 * 60_000)] })
+      expect(run(late, [opened]).mock.calls).toEqual([['t1', new Date(T0).toISOString(), late, false, 'late']])
+    })
+
+    it('a contact made after the opening row ends it as before', () => {
+      const fresh = trupp({ lastContactTime: new Date(T0 + 6 * 60_000 + 3000).toISOString(), readings: [contact(T0 + 6 * 60_000 + 3000)] })
+      expect(run(fresh, [opened]).mock.calls).toEqual([['t1', new Date(T0).toISOString(), fresh]])
+    })
+
+    it('a line this session opened is judged by its own crossing, before its row reaches the record', () => {
+      const late = trupp({ lastContactTime: new Date(T0 + 4 * 60_000).toISOString(), readings: [contact(T0 + 4 * 60_000)] })
+      expect(run(late, []).mock.calls).toEqual([['t1', new Date(T0).toISOString(), late, false, 'late']])
+    })
   })
 
   it('closes nothing it never opened — a Trupp that simply comes out writes no alarm row', () => {
@@ -680,7 +680,9 @@ describe('AtemschutzAlarmHost · the open lines are recovered from the Verlauf',
   it('credits a line of an earlier turnus to the first report after it, not the latest one', () => {
     const contact = { t: iso(T0 - 2 * 60_000), bar: 250, kind: 'contact' as const }
     const pressure = { t: iso(T0), bar: 200, kind: 'pressure' as const }
-    const { logAlarmCleared } = setup(trupp({ readings: [contact, pressure] }), [row(`azal-t1-${turnus}`)])
+    // the line opened at its deadline, before the contact (one made before it would end it as late)
+    const opened = { ...row(`azal-t1-${turnus}`), at: iso(T0 - 4 * 60_000) }
+    const { logAlarmCleared } = setup(trupp({ readings: [contact, pressure] }), [opened])
     expect(logAlarmCleared.mock.calls).toEqual([['t1', turnus, trupp({ readings: [contact] })]])
   })
 

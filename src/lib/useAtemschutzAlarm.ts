@@ -42,20 +42,21 @@ function firstReportAfter(t: Trupp, turnus: string): number {
   return (t.readings ?? []).findIndex((r) => (r.kind in by || r.kind === 'alarm') && Date.parse(r.t) > from)
 }
 
-/** ⚠️ The alarm of `turnus` was the CONNECTION's, not the crew's (hunt 11.12.2026, kp-front-2): the
- *  first report after the turnus was made at or before the deadline (`deadlineMs` after it), and
- *  before the alarm's opening row (`openedAt`, when the record holds it), and reached this device
- *  only later — the Überwacher's tablet was offline, or this one was, and its engine crossed the
- *  deadline on a stale copy. The tone on stale data stays (it fails safe); the end row then names
- *  that report with its own time, «verspätet übermittelt», so the record does not read as a crew
- *  that was out of contact until the reconnect (useTruppActions · logTruppAlarmCleared). The
- *  opening row guards a deadline a setting moved since: a report after the alarm was raised is
- *  never late. A clock restarted by «Wieder öffnen» is never late either: no report ended it. */
-function metInTime(t: Trupp, turnus: string, deadlineMs: number, openedAt?: number): boolean {
-  if (t.contactRestartedAt && t.contactBeforeRestart === turnus) return false
+/** ⚠️ The report that ends the alarm of `turnus` was made BEFORE the alarm was raised (hunt
+ *  11.12.2026, kp-front-2): the first report after the turnus predates the alarm's opening row
+ *  (`openedAt`). The device that opened the alarm did not have it then — it, or the Überwacher's
+ *  tablet, was offline, and its engine crossed the deadline on a stale copy. The tone on stale data
+ *  stays (it fails safe); the end row then names that report at its own time, «verspätet
+ *  übermittelt», so the record does not read as a crew out of contact until the reconnect
+ *  (useTruppActions · logTruppAlarmCleared). Both halves of that sentence are facts the record
+ *  holds, so no deadline is weighed: a setting changed since, or the clock's rounding, cannot make
+ *  it wrong (Sol r2). Without a known opening (the record's row, or this session's own crossing)
+ *  nothing is claimed. A clock restarted
+ *  by «Wieder öffnen» is never late: no report ended it. */
+function deliveredLate(t: Trupp, turnus: string, openedAt: number | undefined): boolean {
+  if (openedAt === undefined || (t.contactRestartedAt && t.contactBeforeRestart === turnus)) return false
   const first = t.readings?.[firstReportAfter(t, turnus)]
-  const at = first ? Date.parse(first.t) : NaN
-  return at <= Date.parse(turnus || t.entryTime || '') + deadlineMs && !(openedAt !== undefined && at >= openedAt)
+  return !!first && Date.parse(first.t) < openedAt
 }
 
 const cfg = appConfig.atemschutz
@@ -99,7 +100,7 @@ export function useAtemschutzAlarm({
   /** …and the line that says the alarm is over. Same turnus, same idempotency. */
   /** `seen` is the Trupp exactly as THIS evaluation saw it — restart markers included (F1, 26.09.).
    *  `end`: 'setting' – a setting ended it, not the crew (endedBySetting); 'late' – a report made
-   *  in time ended it, delivered after the deadline (metInTime). */
+   *  before the alarm was raised ended it, delivered late (deliveredLate). */
   logAlarmCleared?: (id: string, turnus: string, seen?: Trupp, notfall?: boolean, end?: 'setting' | 'late') => void
   /** the two writers are absent only FOR NOW — a replay of a running Einsatz on a device that
    *  writes the Trupps: the lines it would write are owed and written once they are back */
@@ -169,13 +170,18 @@ export function useAtemschutzAlarm({
   const record = useMemo(() => ({
     open: openAlarmLines(journal ?? []),
     ids: new Set(journal?.map((r) => r.id)),
-    // when each opening row was written — a report made after it never ended its alarm late (metInTime)
-    openedAt: new Map((journal ?? []).filter((r) => r.id.startsWith('azal-') && Number.isFinite(Date.parse(r.at ?? '')))
-      .map((r) => [r.id, Date.parse(r.at!)])),
+    // when each opening row was written — a report made before it ended its alarm late (deliveredLate)
+    openedAt: new Map((journal ?? []).flatMap((r) => {
+      const at = Date.parse(r.at ?? '')
+      return r.id.startsWith('azal-') && Number.isFinite(at) ? [[r.id, at] as const] : []
+    })),
   }), [journal])
   /** the lines (by opening row id) this session ended — never taken over again while their end row
    *  is still on its way into `journal` */
   const endedLines = useRef<Set<string>>(new Set())
+  /** when THIS session wrote an opening row (by its id) — its own row may not be in `journal` yet
+   *  when the line ends; the record's copy wins once it is (deliveredLate) */
+  const openedAtHere = useRef<Map<string, number>>(new Map())
   /** the lines (by opening row id) this session took over from the record — let go without a row
    *  once another device's end row for them arrives. A line the session then writes itself is its
    *  own again (`openedHere`). */
@@ -225,11 +231,13 @@ export function useAtemschutzAlarm({
      * line further up — this row names it AS the end of the alarm. Nothing is quittiert by
      * hand: an acknowledgement that is not the crew actually being reached would be a second,
      * weaker kind of proof on a document whose whole purpose is the first kind. */
-    /** Write the end of `t`'s line of `turnus`, saying how it ended when that was not a report on
-     *  time: a setting (`bySetting`), or a report made in time and delivered late (metInTime) */
+    /** Write the end of `t`'s line of `turnus`, saying how it ended when that was not a fresh
+     *  report: a setting (`bySetting`), or a report made before the alarm and delivered late
+     *  (deliveredLate) */
     const endLine = (t: Trupp, turnus: string, seen: Trupp, notfall: boolean, bySetting = false) => {
-      const openedAt = record.openedAt.get(alarmRowId('open', t.id, turnus, notfall))
-      const end = bySetting ? 'setting' : metInTime(t, turnus, (intervalMin * 60 + graceSec) * 1000, openedAt) ? 'late' : undefined
+      const id = alarmRowId('open', t.id, turnus, notfall)
+      const end = bySetting ? 'setting'
+        : deliveredLate(t, turnus, record.openedAt.get(id) ?? openedAtHere.current.get(id)) ? 'late' : undefined
       if (end) logAlarmCleared?.(t.id, turnus, seen, notfall, end)
       else if (notfall) logAlarmCleared?.(t.id, turnus, seen, true)
       else logAlarmCleared?.(t.id, turnus, seen)
@@ -394,6 +402,7 @@ export function useAtemschutzAlarm({
           alarmedFor.current.set(t.id, turnus)
           // …this session opens it, even when the record brought the same row this tick (Sol r3 S2)
           adopted.current.delete(alarmRowId('open', t.id, turnus, false))
+          openedAtHere.current.set(alarmRowId('open', t.id, turnus, false), now)
           logAlarm?.(t.id, 'ueberfaellig', turnus) // crossed into overdue → record once PER TURNUS
         } else owedFor.current.set(t.id, turnus)
       }
@@ -425,6 +434,7 @@ export function useAtemschutzAlarm({
           nfOwed.current.delete(t.id)
           nfOpen.current.set(t.id, { turnus, since })
           adopted.current.delete(alarmRowId('open', t.id, turnus, true))
+          openedAtHere.current.set(alarmRowId('open', t.id, turnus, true), now)
           logAlarm(t.id, 'ueberfaellig', turnus, true)
         } else if (logHeld) nfOwed.current.set(t.id, turnus)
       }
