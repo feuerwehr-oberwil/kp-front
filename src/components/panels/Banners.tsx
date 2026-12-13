@@ -27,10 +27,12 @@ import { useAlarmMessage } from '../../lib/useAlarmMessage'
 // Einsatz menu – as an alarm nobody opened, until it is taken or 3 h old (owner, 17.11.2026;
 // lib/diveraDismiss · waitingAlarms). No toast.
 //
-// One exception to «take leads» (`attachFirst`): an Einsatz started by hand — the Übung above
-// all — has no alarm behind it, so its Zeiten stay empty until one is attached and taking this
-// dispatch would open a second Einsatz next to the one the crew is in. There, «Zu Einsatz» is
-// the filled action. Same two buttons, swapped emphasis; nothing is hidden either way.
+// One exception to «take leads» (`attachFirst`): a real Einsatz started by hand has no alarm
+// behind it, so its Zeiten stay empty until one is attached and taking this dispatch would open a
+// second Einsatz next to the one the crew is in. There, «Zu Einsatz» is the filled action. Not
+// for an Übung (Astra hunt kp-front-3, 12.12.2026): a real alarm during a drill is a real
+// Einsatz, and attached to the drill it went where the drill went – deleted with it. Same two
+// buttons, swapped emphasis; nothing is hidden either way.
 export function IncomingAlarmBanner({ alarms, dismissed, taking, attachFirst, onTake, onAttach, onDismiss }: {
   alarms: DiveraAlarm[]
   /** the alarms whose row was ✕-ed on this device (lib/diveraDismiss) – App's one set, shared
@@ -38,7 +40,7 @@ export function IncomingAlarmBanner({ alarms, dismissed, taking, attachFirst, on
   dismissed: ReadonlySet<number>
   /** divera_id currently being taken (disables its button) */
   taking: number | null
-  /** The open Einsatz was started by hand (Übung included), so no alarm routes anything to it
+  /** The open Einsatz is a real one started by hand (never an Übung, kp-front-3), so no alarm routes anything to it
    *  yet: its Zeiten stay empty until one is attached, and a take would put this dispatch in a
    *  SECOND Einsatz beside the one the crew is working in. So «Zu Einsatz» leads and Öffnen
    *  follows — one tap, and the times land where the operator is looking. */

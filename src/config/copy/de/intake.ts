@@ -66,6 +66,10 @@ export const intakeCopy = {
     attachConfirmTitle: '«{alarm}» zu diesem Einsatz hinzufügen?',
     attachHint: 'Die Meldung landet im Verlauf, GPS-Zeiten folgen automatisch. Stichwort und Standort des Einsatzes bleiben unverändert.',
     attachConfirm: 'Hinzufügen',
+    // …onto an Übung: a real alarm needs its own Einsatz (Astra hunt kp-front-3)
+    attachExerciseTitle: '«{alarm}» zur Übung «{incident}» hinzufügen?',
+    attachExerciseHint: 'Nur für einen Übungsalarm. Ein echter Alarm braucht einen eigenen Einsatz – dann «Öffnen».',
+    attachExerciseConfirm: 'Zur Übung hinzufügen',
     attachError: 'Alarm nicht angehängt – er bleibt in der Liste, erneut «Zu Einsatz»',
     newDiveraAlarm: 'Neuer Alarm',
     hide: 'Ausblenden',
