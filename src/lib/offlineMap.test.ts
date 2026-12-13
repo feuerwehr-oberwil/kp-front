@@ -119,6 +119,7 @@ it('an area the source does not cover says so, even when the plan PDF answered 4
     incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], backendPlans: { modul1: '/plan.pdf' }, planDocs: [],
   }))
   await act(async () => { await h.result.current.downloadOffline() })
-  expect(toast).toHaveBeenCalledWith(appConfig.copy.offline.dlNoCoverage, expect.anything())  // …and the readiness sheet learns that the server lacks the PDF (mock pick kpf-07 C)
-  expect(h.result.current.offlineProbeUrls.plans).toEqual([{ url: '/plan.pdf', name: 'plan.pdf', gone: true }])
+  expect(toast).toHaveBeenCalledWith(appConfig.copy.offline.dlNoCoverage, expect.anything())
+  // …and the readiness sheet learns that the server lacks the PDF (mock pick kpf-07 C)
+  expect(h.result.current.offlineProbeUrls.plans).toEqual([{ url: '/plan.pdf', name: 'M1 · Übersicht', gone: true }])
 })

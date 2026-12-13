@@ -72,6 +72,20 @@ describe('OfflineReadiness · Pläne', () => {
     expect(line('Modul 2 · Zugänge')).toBe(o.notLoaded)
     expect(line('Modul 6 · Keller')).toBe(o.planGone)
   })
+
+  it('a changed plan list borrows no hit: a new PDF reads «wird geprüft» until its own probe is back', async () => {
+    let second = false
+    vi.stubGlobal('caches', { match: (u: string) => (second ? new Promise(() => {}) : Promise.resolve(u === '/modul1.pdf' ? new Response('') : undefined)) })
+    const o = appConfig.copy.offline
+    const { rerender } = render(<OfflineReadiness {...base} objectLabel="Schloss" loading={false} progress={null}
+      probeUrls={{ tiles: [], plans: twoPlans, references: [] }} />)
+    await screen.findByText('1/2 geladen')
+    second = true
+    rerender(<OfflineReadiness {...base} objectLabel="Schloss" loading={false} progress={null}
+      probeUrls={{ tiles: [], plans: [{ url: '/modul9.pdf', name: 'Modul 9 · Dach', gone: false }, twoPlans[1]], references: [] }} />)
+    const line = (name: string) => screen.getByText(name).closest('.or-sub')?.querySelector('.or-note')?.textContent
+    expect(line('Modul 9 · Dach')).toBe(o.checking)
+  })
 })
 
 // Sol r1 S1 on kp-front-9: the tick after «Alles laden» said «bereit» over a plan that answered 404

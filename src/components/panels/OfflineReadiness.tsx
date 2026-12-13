@@ -115,8 +115,9 @@ export function OfflineReadiness({
 
   // Probe the Cache Storage for the runtime-cached resources (tiles/plans/geojson). undefined
   // while probing → 'unknown'; re-run after a load via the nonce so the rows update live.
-  // `plan` per PDF (in probeUrls.plans order): the sub-rows read each, the «Pläne» row their sum
-  const [probe, setProbe] = useState<{ tile?: boolean; plan?: (boolean | undefined)[]; geo?: Coverage }>({})
+  // `plan` per PDF URL: the sub-rows read each, the «Pläne» row their sum. By URL, not position –
+  // a changed plan list must not borrow another PDF's hit until its own probe is back (Sol r1 S2)
+  const [probe, setProbe] = useState<{ tile?: boolean; plan?: Record<string, boolean | undefined>; geo?: Coverage }>({})
   const referenceKey = probeUrls.references.join(',')
   const planKey = probeUrls.plans.map((p) => p.url).join(',')
   useEffect(() => {
@@ -140,12 +141,13 @@ export function OfflineReadiness({
         const hits = await Promise.all(urls.map((u) => has(u)))
         return { cached: hits.filter(Boolean).length, total: urls.length }
       }
-      const [tileHits, plan, geo] = await Promise.all([
+      const [tileHits, planHits, geo] = await Promise.all([
         Promise.all(probeUrls.tiles.map((u) => has(u))),
         Promise.all(probeUrls.plans.map((p) => has(p.url))),
         coverage(probeUrls.references),
       ])
       const tile = probeUrls.tiles.length ? tileHits.some(Boolean) : undefined
+      const plan = Object.fromEntries(probeUrls.plans.map((p, i) => [p.url, planHits[i]]))
       if (alive) setProbe({ tile, plan, geo })
     })()
     return () => { alive = false }
@@ -182,8 +184,12 @@ export function OfflineReadiness({
           : { s: 'online', n: fillTemplate(o.geoSome, { cached: c.cached, total: c.total }) }
   // every plan PDF of the Objekt (Astra hunt kp-front-9: the first one stood for all of them)
   const planCount = probeUrls.plans.length
+  // the hits of THIS list – none yet while a probe of the current URLs is out
+  const probedPlans = probe.plan
+  const planHits = probedPlans && probeUrls.plans.every((p) => p.url in probedPlans)
+    ? probeUrls.plans.map((p) => probedPlans[p.url]) : undefined
   const plan = planCount === 0 ? { s: 'missing' as ReadyState, n: o.noObject }
-    : covered(probe.plan && { cached: probe.plan.filter(Boolean).length, total: planCount })
+    : covered(planHits && { cached: planHits.filter(Boolean).length, total: planCount })
   /** one plan PDF's line: «bereit», «nicht auf dem Server – Verwaltung melden» (a 404 – no retry
    *  fixes it), else «nicht geladen» */
   const planLine = (p: OfflinePlan, hit: boolean | undefined): { s: ReadyState; n: string; tone?: ReadyState } =>
@@ -260,7 +266,7 @@ export function OfflineReadiness({
         <ReadyRow label={`${o.rowMap}${probeUrls.tiles.length ? '' : ` (${o.noLayer})`}`} state={probeUrls.tiles.length ? tile.s : 'unknown'} note={tile.n} />
         <ReadyRow label={planCount > 0 ? `${o.rowPlans} · ${objectLabel ?? `${planCount}`}` : o.rowPlans} state={plan.s} note={plan.n} />
         {probeUrls.plans.map((p, i) => {
-          const l = planLine(p, probe.plan?.[i])
+          const l = planLine(p, planHits?.[i])
           return <ReadyRow key={p.url} sub label={p.name} state={l.s} note={l.n} noteState={l.tone} />
         })}
         <ReadyRow label={o.rowLeitung} state={geo.s} note={geo.n} />

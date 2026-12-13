@@ -458,10 +458,10 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
                 })()}
               </div>
               {/* Offline: how old the station's data is and whether the login has run out, under
-                  the «Offline» pill (mock pick kpf-08 A, 13.12.2026 – a tablet back after three
+                  the «Offline» pill, whatever else the pill says – unsaved edits too (mock pick kpf-08 A, 13.12.2026 – a tablet back after three
                   months said «Offline» and nothing else; the launcher's line says the same,
                   lib/bootWait · offlineLine). The head's «Offline» chip opens this menu. */}
-              {shown === 'offline' && <CardOfflineAge now={now} />}
+              {!online && <CardOfflineAge now={now} />}
               {/* the closed pill's fold: the sentence, then the exits on one line — «Wieder öffnen»
                   first and wider, the tile family of the card's own acts (neutral since M2: a button
                   is not a state) */}

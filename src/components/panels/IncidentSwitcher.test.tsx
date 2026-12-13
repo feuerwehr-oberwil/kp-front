@@ -256,6 +256,19 @@ describe('IncidentSwitcher · card acts', () => {
       noteSessionUntil(null)
     }
   })
+
+  it('says the data age offline with unsaved edits too (the pill then says «pending»)', async () => {
+    const { noteStationData } = await import('../../lib/offlineFacts')
+    try {
+      noteStationData(Date.now() - 90 * 24 * 3600_000)
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      renderActive({ active, syncStatus: 'pending' })
+      expect(document.querySelector('.ip-card-age strong')?.textContent).toMatch(/^Stationsdaten vom /)
+    } finally {
+      act(() => { window.dispatchEvent(new Event('online')) })
+      noteStationData(null)
+    }
+  })
 })
 
 // M6 A (13.11.2026): a session that writes nothing here says «Nur ansehen» in the ✓'s slot, and

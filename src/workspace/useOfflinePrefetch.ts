@@ -18,6 +18,7 @@ import { WARM_BYTES, estimateStorage, fittedTileCap, prefetchFit, tileBytesFor }
 import { confirmDialog, toast } from '../lib/ui'
 import { useOnline } from '../lib/useOnline'
 import { M_PER_DEG_EQUATOR, mPerDegLng } from '../lib/metresPerDegree'
+import { moduleCatalogue } from '../lib/planOrder'
 import type { OfflinePlan } from '../components/panels/OfflineReadiness'
 import type { LayerDef, LngLat, PlanDocument } from '../types'
 
@@ -42,13 +43,16 @@ function activeBaseTiles(base: LayerDef | undefined, night: boolean): string[] |
  *  on kp-front-9) – the download and the check (whose plan list the count reads) use this one list. */
 const planUrls = (backendPlans: Record<string, string>): string[] => [...new Set(Object.values(backendPlans))]
 
-/** A plan PDF's name on the readiness sheet: its sheet's «Modul 2-3 · Zugänge & Gefahren», else
- *  the file name. */
-function planName(url: string, docs: readonly PlanDocument[]): string {
-  const doc = docs.find((d) => d.imageUrl === url)
-  if (doc) return doc.title && doc.title !== doc.code ? `${doc.code} · ${doc.title}` : doc.code
-  const file = url.split('?')[0].split('/').pop() ?? url
-  try { return decodeURIComponent(file) } catch { return file }
+/** A plan PDF's name on the readiness sheet, found by its MODULE KEY(S) – the URL is a dataset
+ *  id, and a sheet may show a pinned older revision or sit behind «Gebäude» (Sol r1 S1): the
+ *  sheet's «Modul 2/3 · Zugang & Objekt», else the station's module of that key, else the key. */
+export function planName(url: string, backendPlans: Record<string, string>, docs: readonly PlanDocument[]): string {
+  const keys = Object.keys(backendPlans).filter((k) => backendPlans[k] === url)
+  const label = (code: string, title?: string | null) => (title && title !== code ? `${code} · ${title}` : code)
+  const doc = docs.find((d) => keys.includes(d.id)) ?? docs.find((d) => d.imageUrl === url)
+  if (doc) return label(doc.code, doc.title)
+  const mod = moduleCatalogue().find((m) => keys.includes(m.id))
+  return mod?.code ? label(mod.code, mod.title) : keys[0] ?? url
 }
 
 export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backendPlans, planDocs }: OfflinePrefetchInputs) {
@@ -283,7 +287,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       // EVERY plan PDF the download warms, not a sample (Astra hunt kp-front-9): one list for
       // the download and the check, so a missing second module cannot read «bereit». Each with
       // its name and whether the server lacks it (mock pick kpf-07 C, 13.12.2026)
-      plans: planUrls(backendPlans).map((url): OfflinePlan => ({ url, name: planName(url, planDocs), gone: gonePlans.has(url) })),
+      plans: planUrls(backendPlans).map((url): OfflinePlan => ({ url, name: planName(url, backendPlans, planDocs), gone: gonePlans.has(url) })),
       // Every vector and raster reference layer. Raster layers use one representative centre
       // tile; vector layers use the incident crop. These are exact URLs from the warm pass.
       references: [
