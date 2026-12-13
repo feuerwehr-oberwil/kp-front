@@ -91,6 +91,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     empty: 'Aucune intervention pour le moment.',
     noLocation: 'sans lieu',
     kpRueckNumber: 'KP Rück · intervention {n}',
+    kpRueckRef: 'KP Rück · {n}',
     noHitsAll: 'Aucun résultat pour «{q}» – recherche dans les {n} interventions.',
     noHitsAllOne: 'Aucun résultat pour «{q}» – recherche dans 1 intervention.',
     noHitsIn: 'Aucun résultat pour «{q}» – recherche dans {n} interventions.',

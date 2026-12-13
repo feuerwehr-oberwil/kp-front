@@ -28,7 +28,8 @@ export interface EinsatzRowFacts {
   is_archived?: boolean
   /** the sender (`IncidentMeta.source`) and its own Einsatz number: a KP Rück hand-over leads
    *  the place with «KP Rück · Einsatz 14» – the number the KP says on the radio, and the one
-   *  thing that tells three «Wasser im Keller» of one storm night apart (mock pick kpf-05 A) */
+   *  thing that tells three «Wasser im Keller» of one storm night apart (mock pick kpf-05 A). The
+   *  number is the sender's free text: «14» reads «Einsatz 14», «E-142» stays as it is */
   source?: string
   source_number?: string | null
 }
@@ -60,7 +61,7 @@ export function EinsatzRow({ incident: i, when, alarm, tag, onClick, disabled, c
         </span>
       )}
       sub={i.source === 'kp-rueck' && i.source_number
-        ? <><strong className="einsatz-row-origin">{fillTemplate(appConfig.copy.history.kpRueckNumber, { n: i.source_number })}</strong>{' · '}{shortAddress(i.address) ?? appConfig.copy.history.noLocation}</>
+        ? <><strong className="einsatz-row-origin">{fillTemplate(/^\d+$/.test(i.source_number) ? appConfig.copy.history.kpRueckNumber : appConfig.copy.history.kpRueckRef, { n: i.source_number })}</strong>{' · '}{shortAddress(i.address) ?? appConfig.copy.history.noLocation}</>
         : shortAddress(i.address) ?? appConfig.copy.history.noLocation}>
       {when && <span className="list-row-sub einsatz-row-when">{when}</span>}
       {alarm && <span className="einsatz-row-alarm" title={alarm.names}><Icon id="warn" />{alarm.word}</span>}

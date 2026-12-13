@@ -97,11 +97,24 @@ describe('«Alle Einsätze» – KP Rück number and the searched count', () => 
   it('a KP Rück hand-over leads its place with «KP Rück · Einsatz 14»; another source does not', async () => {
     listIncidents.mockResolvedValue([
       meta({ id: 'r', title: 'Wasser im Keller', source: 'kp-rueck', source_number: '14', address: 'Langegasse 8' }),
+      meta({ id: 's', title: 'Wasser im Keller', source: 'kp-rueck', source_number: 'Einsatz 15' }),
+      meta({ id: 'e', title: 'BMA Schulhaus', source: 'kp-rueck', source_number: 'E-142' }),
       meta({ id: 'd', title: 'BMA', source: 'divera', source_number: '7' }),
     ])
     render(<HistoryPanel onClose={() => {}} onOpen={() => {}} />)
     expect(await screen.findByText('KP Rück · Einsatz 14')).toBeTruthy()
+    // the sender's number is free text: one that names itself gets no second «Einsatz»
+    expect(screen.getByText('KP Rück · Einsatz 15')).toBeTruthy()
+    expect(screen.getByText('KP Rück · E-142')).toBeTruthy()
     expect(screen.queryByText('KP Rück · Einsatz 7')).toBeNull()
+  })
+
+  it('one Einsatz in a narrowed window is «gesucht in 1 Einsatz»', async () => {
+    listIncidents.mockResolvedValue([meta({ id: 'a' })])
+    render(<HistoryPanel onClose={() => {}} onOpen={() => {}} windowDays={7} />)
+    await screen.findAllByText('Zimmerbrand')
+    fireEvent.change(screen.getByPlaceholderText(h.searchPlaceholder), { target: { value: 'Bruderholz' } })
+    expect(screen.getByText('Keine Treffer für «Bruderholz» – gesucht in 1 Einsatz.')).toBeTruthy()
   })
 
   it('«Keine Treffer» names the whole history it searched – and only that', async () => {

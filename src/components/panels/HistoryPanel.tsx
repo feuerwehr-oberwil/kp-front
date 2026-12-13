@@ -161,12 +161,13 @@ export function HistoryPanel({ onClose, onOpen, onArchive, windowDays }: {
       .filter((x): x is string => !!x).map((x) => x.replace(/ /g, '\u00a0')).join(' · ')
   }
   // «Keine Treffer» says how much it searched (mock pick kpf-06 B, 13.12.2026) – only over a list
-  // the server gave whole: «in allen» for the full history, «in N» for a narrowed window. A
+  // the server gave whole: «in allen» for the full history, «in N» for a narrowed window, «in 1
+  // Einsatz» for one either way. A
   // filter or the offline copy keep the plain line (the strip, or the offline note, says why).
   const noHitsLine = (q: string): string => {
     if (state !== 'ok' || filterOn) return fillTemplate(appConfig.copy.noHits, { q })
     const n = sorted.length
-    const line = windowDays != null ? h.noHitsIn : n === 1 ? h.noHitsAllOne : h.noHitsAll
+    const line = n === 1 ? h.noHitsAllOne : windowDays != null ? h.noHitsIn : h.noHitsAll
     return fillTemplate(line, { q, n })
   }
   // one ListGroup per time group, and «Zuletzt abgeschlossen» on top of them (lib/historyGroups)
