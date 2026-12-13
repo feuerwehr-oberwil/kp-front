@@ -8,7 +8,7 @@ prüfen» names the reason. No backfill: older rows have no answer, and NULL rea
 from the alarm or a person», which keeps them as they are.
 
 Revision ID: b3d5f7a9c1e2
-Revises: a4c7e2d9b1f6
+Revises: b6d2e8f4a1c3
 Create Date: 2026-12-13 12:00:00.000000
 """
 
@@ -20,7 +20,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "b3d5f7a9c1e2"
-down_revision: str | None = "a4c7e2d9b1f6"
+down_revision: str | None = "b6d2e8f4a1c3"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
