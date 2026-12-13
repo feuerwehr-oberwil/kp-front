@@ -210,14 +210,18 @@ function MissingFact() {
  * confirm (lib/abschlussOpen). A row JUMPS to the thing it names, a full 44px row, and that is all
  * it does (owner, 11.11.2026: «just open the position» – the one-tap answers are gone).
  */
-function ControlOpenList({ missing, onGo }: {
+function ControlOpenList({ missing, onGo, alarm }: {
   missing: AbschlussStep[]
   onGo: (step: AbschlussStep) => void
+  /** the failed Alarmmeldung read (ReportPreflight · alarmOpen): first row, its tap is the retry */
+  alarm?: () => void
 }) {
   const rows = abschlussOpenItems(missing.map((step) => ({ kind: 'step' as const, step })), { step: onGo })
+  const P = appConfig.copy.preflight
   // THE list row in its rail density (ListRow, LISTS.8): the label and the › of a row that goes
   return (
     <ListCard look="rail">
+      {alarm && <ListRow key="alarm" className="rp-control-alarm" title={P.alarmNotLoaded} sub={P.alarmOpenSub} onClick={alarm} />}
       {rows.map((it, i) => <ListRow key={missing[i]} title={it.label} onClick={it.onClick} />)}
     </ListCard>
   )
@@ -613,6 +617,11 @@ export function ReportPreflight({
    *  only an Ausrückeordnung said nothing at all) */
   const alarmState = reportMeta.alarmText ? 'ok' : alarmLoad
   const alarmRetrying = alarmState === 'loading' && alarmTry > 0
+  /** The failed read is one more «noch offen» on THIS Rapport (mock pick kpf-09 C, 13.12.2026;
+   *  owner: «just like a required field»): the chip counts it, its list names it, the print's ask
+   *  lists it, and a PDF made anyway says «nicht geladen» instead of an empty field. Not an
+   *  AbschlussStep: the workspace's doors (badge, Abschluss) never made this read and cannot know. */
+  const alarmOpen = alarmState === 'failed'
 
   // Header «Ausgerückt» is DERIVED (first physical departure) once any per-vehicle time
   // exists; the manual field stays authoritative only while there is no vehicle data.
@@ -765,7 +774,8 @@ export function ReportPreflight({
   const buildDraft = (over: Partial<ReportMeta> = {}): ReportDraft => {
     const generatedAt = new Date().toISOString()
     return {
-      meta: { ...meta, ...over }, generatedAt,
+      // a failed Alarmmeldung read prints as «nicht geladen», never as an empty field (alarmOpen)
+      meta: { ...meta, ...(alarmOpen && !meta.alarmText ? { alarmText: appConfig.copy.preflight.alarmNotLoadedPdf } : {}), ...over }, generatedAt,
       proof: { ...proof, checkedAt: proof.checkedAt || generatedAt },
       // krokiAt travels with the draft so the printed caption dates the PICTURE, not the print
       // — and only when the reconstruction for it is what prints (useKrokiMoment · printedAt)
@@ -879,7 +889,7 @@ export function ReportPreflight({
     // building is the version that gets filed, so the gap is said out loud once, by name,
     // before it goes. Same words the Abschluss confirm uses; the only difference is that this
     // one is a warning and that one is a decision.
-    if (missing.length) {
+    if (missing.length || alarmOpen) {
       /* The rows are the Abschluss confirm's (31.10.2026, lib/abschlussOpen · abschlussSheet): the
          same order, each row a jump to its field – the same jump the «noch offen» chip makes – and
          tapping one resolves the ask false: nothing prints while the operator is off filling it in.
@@ -888,7 +898,9 @@ export function ReportPreflight({
          Zwischenausdruck, the crew is the Tafel's business), the pending uploads because the
          operator is about to walk away (here the Kontrolle chip says them). Nor is the Einsatzende
          pre-filled with «jetzt» – the close writes that one; printing sets no end. */
-      const { items } = abschlussSheet(missing.map((step) => ({ kind: 'step' as const, step })), { step: guideTo })
+      const { items: stepItems } = abschlussSheet(missing.map((step) => ({ kind: 'step' as const, step })), { step: guideTo })
+      // the failed Alarmmeldung read leads (it stands first on the page); its tap is the retry
+      const items = alarmOpen ? [{ label: P.alarmNotLoaded, sub: P.alarmOpenSub, onClick: retryAlarm }, ...stepItems] : stepItems
       const ok = await confirmDialog({
         title: P.exportIncompleteTitle,
         message: P.exportIncompleteLead,
@@ -1081,7 +1093,9 @@ export function ReportPreflight({
    * chips to var(--tap) was tried and reverted (four 44px pills take over the head, and once the
    * strip wraps the pads of two rows overlap); one control can be 44px, four in a strip cannot.
    * So the narrow form became the only form: «⚠ 4 noch offen» opens the list of doors. */
-  const openInControl = missing.length > 0
+  const openInControl = missing.length > 0 || alarmOpen
+  /** the chip's «n offen»: the Mindestangaben plus the failed Alarmmeldung read (alarmOpen) */
+  const openCount = missing.length + (alarmOpen ? 1 : 0)
 
   // «Einsatz abschliessen» is bookkeeping, not the artefact: it stamps report_done_at and
   // archives. The PDF is its own (primary) action — decoupled by decision 2026-07-08 after
@@ -1247,17 +1261,18 @@ export function ReportPreflight({
                 ariaLabel={P.controlHead}
                 trigger={(
                   <button type="button" className={cx('rp-state', 'head-tile', 'amber')}
-                    title={`${P.controlHead}: ${controlChipLabel(missing.length, checking ? 0 : warnCount)}`}>
+                    title={`${P.controlHead}: ${controlChipLabel(openCount, checking ? 0 : warnCount)}`}>
                     <Icon id="warn" />
                     {/* always in words («4 offen · 1 Hinweis») — no folded bare count (RP_FOLD) */}
-                    <span className="rp-state-label" data-fit-check>{controlChipLabel(missing.length, checking ? 0 : warnCount)}</span>
+                    <span className="rp-state-label" data-fit-check>{controlChipLabel(openCount, checking ? 0 : warnCount)}</span>
                   </button>
                 )}
               >
                 {openInControl && (
                   <div className="rp-control-open">
                     <div className="rp-control-open-head">{P.controlOpenHead}</div>
-                    <ControlOpenList missing={missing} onGo={(st) => { setControlOpen(false); guideTo(st) }} />
+                    <ControlOpenList missing={missing} onGo={(st) => { setControlOpen(false); guideTo(st) }}
+                      alarm={alarmOpen ? () => { setControlOpen(false); retryAlarm() } : undefined} />
                   </div>
                 )}
                 {missTx > 0 && (

@@ -245,6 +245,49 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
     expect(message()?.textContent).toBe(P.notRecorded)
   })
 
+  // mock pick kpf-09 C (13.12.2026), owner: «just like a required field»: the failed read is one
+  // more «noch offen» – counted on the chip, a row in its list and in the print's ask, and a PDF made
+  // anyway says «nicht geladen» where the message would stand
+  const editable = (id: string) => (
+    <>
+      <Overlays />
+      <ReportPreflight
+        incident={{ ...incident, id }} reportMeta={{}} events={[]}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1}
+        onSaveMeta={() => {}}
+      />
+    </>
+  )
+  const openCount = () => Number(/(\d+)/.exec(document.querySelector('.rp-state-label')?.textContent ?? '')?.[1])
+
+  it('counts a failed read on the «offen» chip, and its row there is the retry', async () => {
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    render(editable('inc-6f'))
+    await act(async () => {})
+    const withAlarm = openCount()
+    fireEvent.click(document.querySelector('.rp-state') as HTMLElement)
+    const list = document.querySelector('.rp-control-open') as HTMLElement
+    const row = within(list).getByRole('button', { name: new RegExp(P.alarmNotLoaded) })
+    expect(row.textContent).toContain(P.alarmOpenSub)
+    await act(async () => { fireEvent.click(row) })
+    expect(getIncidentMeta).toHaveBeenCalledTimes(2)
+    expect(message()?.textContent).toBe('Brand Keller')
+    expect(openCount()).toBe(withAlarm - 1)
+  })
+
+  it('lists a failed read in the print ask, and a PDF made anyway says «nicht geladen»', async () => {
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503'))
+    render(editable('inc-6g'))
+    await act(async () => {})
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
+    const ask = screen.getByRole('alertdialog')
+    const rows = within(ask).getAllByRole('button').filter((b) => b.closest('.confirm-list'))
+    expect(rows[0].textContent).toContain(P.alarmNotLoaded)
+    await act(async () => { fireEvent.click(within(ask).getByRole('button', { name: P.pdfFull })) })
+    const calls = vi.mocked(downloadDirectReportPdf).mock.calls
+    expect(calls[calls.length - 1][0].draft.meta.alarmText).toBe(P.alarmNotLoadedPdf)
+  })
+
   it('keeps the last message it read when the sheet opens again during an outage', async () => {
     vi.mocked(getIncidentMeta).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
     render(sheet('inc-6b'))

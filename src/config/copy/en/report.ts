@@ -179,6 +179,10 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     notRecorded: 'Not recorded',
     alarmNotLoaded: 'Alarm message not loaded',
     alarmReload: 'Reload',
+    /** the failed read as a «noch offen» row (chip list, print ask) – its tap is the retry */
+    alarmOpenSub: 'Reload – otherwise the PDF says «not loaded»',
+    /** what a PDF printed after a failed read says in the Alarmmeldung field */
+    alarmNotLoadedPdf: 'not loaded',
     summaryLabel: 'Summary',
     summaryPlaceholder: 'What happened / what was found?',
     einsatzleiterLabel: 'Incident commander',
