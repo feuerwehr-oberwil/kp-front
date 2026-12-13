@@ -205,6 +205,8 @@ async def test_a_reloaded_manifest_keeps_the_replaced_plan_under_its_old_version
     await admin_login(client)
     r = await client.get(f"/api/reference/plan:{OBJ_ID}:modul1", params={"v": 1})
     assert r.status_code == 200 and r.content == PDF
+    r = await client.get(f"/api/reference/plan:{OBJ_ID}:modul1", params={"v": 2})
+    assert r.status_code == 200 and r.content == PDF_V2
 
 
 # --- fail-closed: unconfigured store -----------------------------------------------------

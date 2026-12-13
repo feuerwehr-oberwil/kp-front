@@ -475,6 +475,7 @@ async def _load(manifest_path: Path, objects: list[ObjectEntry]) -> WriteResult:
         # locks 1 and 3 of `plans` › the lock order: this bumps plan versions of many objects
         await lock_plan_maintenance(db)
         await lock_object_plans(db, *(o.object_id for o in objects))
+        sites: list[tuple[ObjectEntry, ObjectSite, bool]] = []
         for o in objects:
             oid = o.object_id
             existing = (await db.execute(select(ObjectSite).where(ObjectSite.id == oid))).scalar_one_or_none()
@@ -485,6 +486,7 @@ async def _load(manifest_path: Path, objects: list[ObjectEntry]) -> WriteResult:
                 res.created.append(o.name)
             else:
                 res.updated.append(o.name)
+            sites.append((o, existing, is_new))
             existing.name = o.name
             existing.address = o.address
             if existing.position_source != "station":  # «Lage korrigieren» in /admin wins over a reload
@@ -500,13 +502,15 @@ async def _load(manifest_path: Path, objects: list[ObjectEntry]) -> WriteResult:
                 existing.remarks = clean_measures(o.remarks)
             if o.measuresSource is not None:
                 existing.measures_source = o.measuresSource.strip() or None
-            await db.flush()  # attach_refs and store_plan look the object up in the database
+        # ONE flush for all objects, before refs and plans look them up: a per-object flush would
+        # trip the unique source_key when a manifest hands a key from a later object to an earlier one
+        await db.flush()
+        for o, site, is_new in sites:
             if o.refs:
-                await attach_refs(db, oid, [(r.source, r.id) for r in o.refs])
-
+                await attach_refs(db, site.id, [(r.source, r.id) for r in o.refs])
             for p in o.plans:
                 data = _resolve(manifest_path, p).read_bytes()
-                await store_plan(db, existing, p.module, data, title=p.title, source_note=p.sourceNote)
+                await store_plan(db, site, p.module, data, title=p.title, source_note=p.sourceNote)
                 res.plans_written += 1
             print(f"  {'+' if is_new else '~'} {o.name}  ({len(o.plans)} plan PDF(s))")
         await db.commit()
