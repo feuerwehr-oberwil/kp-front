@@ -940,7 +940,8 @@
   }
 
   /* (the map picker is full screen on every width since 30.10.2026 – 14-intake · .mp-sheet) */
-  .rp-control { max-height: var(--rp-control-room, 46dvh); }
+  /* no FAB to measure against (a phone held sideways): the positioner's room, as on a tablet */
+  .rp-control { max-height: var(--rp-control-room, var(--available-height, 46dvh)); }
 
   /* One bounded list above the object map, with rows retaining their own height. */
   .pp-sheet .pp-body { flex: 1 1 auto; min-height: 0; overflow: hidden; }

@@ -3689,8 +3689,10 @@ function IncidentWorkspaceView({
           ⚠️ A RUNNING RECORDING is never hidden (sweep #10, lead call): the FAB is the only place
           that says a voice memo is being taken and the only way to stop it, so an open panel or
           the composer does not unmount it, and the CSS that yields it to a tool's dock, the armed
-          pill or a detail sheet lets `.rec` stay (15-mobile · «while a tool-option dock …»). */}
-      {isPhone && !phoneLandscape && !readOnly && !linkScoped && (voice.recording || (!composerOpen && !panel)) && (
+          pill or a detail sheet lets `.rec` stay (15-mobile · «while a tool-option dock …»).
+          A phone held sideways has no FAB (owner's mock pick kpf-01 A: the top bar carries
+          «Eintrag») – except while it records, for the same reason. */}
+      {isPhone && !readOnly && !linkScoped && (voice.recording || (!phoneLandscape && !composerOpen && !panel)) && (
         <FabEntry
           recording={voice.recording}
           recStartedAt={voice.recStartedAt}
