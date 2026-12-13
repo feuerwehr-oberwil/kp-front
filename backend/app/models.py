@@ -122,6 +122,9 @@ class Incident(Base):
     source: Mapped[str] = mapped_column(String(16), nullable=False)  # 'divera' | 'manual' | 'migrated' | intake slug
     # Foreign alarm id for generic (non-Divera) intake sources; dedupe key per source.
     source_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The sender's own Einsatz number as people say it («Einsatz 14», «E-142» – AlarmIn.number),
+    # for search (Astra hunt kp-front-X5, 12.12.2026). Display only: `source_ref` stays the identity.
+    source_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Created by an alarm without a human (auto-open / generic intake) — only such incidents
     # are eligible for the untouched-auto-archive sweep.
     # NB: plain-string server_default — `text` here is the Text column above, not sqlalchemy.text
@@ -1362,6 +1365,9 @@ class ConnectorState(Base):
       the scheduled tick and by «Jetzt abrufen».
     * ``webhook:<hash>`` — one row per outbound alarm webhook receiver (app/webhooks.py), named
       by a hash of its URL so the token is not stored, written once its delivery has ended.
+    * ``rapport:<incident id hex[:24]>`` — one row per Einsatz whose newest Rapport-PDF the
+      Einsatz-Ablage could not keep (app/incident_archive.py · keep_report_safely); deleted
+      by the next keep of that Einsatz that works.
 
     ``detail`` carries the connector-specific numbers the UI shows beside the timestamps (the
     personnel sync's added/updated/deactivated, and the stale members a 'safe' level leaves
@@ -1375,6 +1381,8 @@ class ConnectorState(Base):
 
     #: 'divera_alarms' | 'traccar' | 'divera_personnel' | 'roster_snapshot' (app/connector_state.py)
     #: | 'webhook:<sha256(url)[:24]>' (app/webhooks.py · receiver_state_name)
+    #: | 'client_errors' (the last error a device reported, api/diag · app/attention.py)
+    #: | 'rapport:<incident id hex[:24]>' (connector_state · report_keep_name)
     name: Mapped[str] = mapped_column(String(32), primary_key=True)
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: NEVER touched by a failed run, and never by a run that fetched nothing.

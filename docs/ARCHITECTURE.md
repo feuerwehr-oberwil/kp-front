@@ -247,7 +247,7 @@ the registrations).
 | `vehicle_samples` | 30 s | GPS track + «vor Ort» / «verlassen» (table above) |
 | `weather_observe` | 10 min | weather record + wind shift (table above) |
 | `push_sweep` | 30 s | Web Push for überfällige Trupps, Alarmdruck and due Wiedervorlagen (`push.py`) |
-| `heartbeat` | 60 s | the dead-man's-switch ping to `HEALTHCHECK_PING_URL`, only if `/ready`'s data-layer check passes |
+| `heartbeat` | 60 s | the dead-man's-switch ping to `HEALTHCHECK_PING_URL`, only if `/ready`'s data-layer check passes; to `…/fail` with the «Braucht Aufmerksamkeit» list while it is not empty (`attention.py`) |
 | `sharepoint_pull` | 60 s tick | station data from SharePoint into the existing importers ([`sharepoint-connector.md`](sharepoint-connector.md)) |
 | `object_visit_delivery` | 30 s | files Objektbesuche into SharePoint ([`object-visits-sharepoint.md`](object-visits-sharepoint.md)) |
 | `incident_archive` | 30 s | files closed Einsätze – photos, Rapport-PDF, Sprachnotizen, Beilagen – into SharePoint ([`incident-archive.md`](incident-archive.md)) |

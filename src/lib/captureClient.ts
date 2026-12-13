@@ -15,6 +15,7 @@ import { currentLineFor } from './mittel'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, hhmm, unitLabel } from './format'
 import { newId } from './ids'
+import { isIncidentRunning } from './incidentRunning'
 import { jsonEqual } from './jsonEqual'
 import { linkSessionHeaders } from './linkMode'
 import { isFreshSampleSource, noteServerTime, serverNowIso } from './serverClock'
@@ -383,16 +384,27 @@ function _applyAction(ws: Workspace | null, action: CaptureAction, nowIso: strin
 /**
  * Which incident the capture view opens without asking. The list now carries the whole
  * unreported backlog (any age), so "exactly one listed" is no longer the same as "the one
- * we just came back from": auto-open the single FRESH incident (started within the default
- * capture window) even when stale backlog rows sit below it. A lone backlog incident still
- * opens directly — with one row the picker adds nothing. Ties/ambiguity → show the list.
+ * we just came back from". A lone incident opens directly — with one row the picker adds
+ * nothing. Else the single RUNNING one; with none running, the single FRESH one (started within
+ * the default capture window) above stale backlog rows. Ties/ambiguity → show the list.
+ *
+ * ⚠️ Running before age (Astra hunt kp-front-10, 12.12.2026): a relief crew scanned for an
+ * Einsatz 13 h in, and a one-hour-old Übung was the single «fresh» row – they landed in the
+ * drill. Two running (real and Übung, or two calls) ask «Welcher Einsatz?».
  */
 export const CAPTURE_FRESH_MS = 12 * 60 * 60 * 1000 // mirrors alarms.captureWindowHours default
 export function autoOpenTarget(incidents: IncidentMeta[], nowMs: number): IncidentMeta | null {
   if (incidents.length === 1) return incidents[0]
-  const fresh = incidents.filter((i) => nowMs - Date.parse(i.started_at) < CAPTURE_FRESH_MS)
+  const running = incidents.filter(isIncidentRunning)
+  if (running.length) return running.length === 1 ? running[0] : null
+  const fresh = incidents.filter((i) => isCurrentCapture(i, nowMs))
   return fresh.length === 1 ? fresh[0] : null
 }
+
+/** The picker's «current» group: running, or started within the capture window – a long
+ *  Einsatz still running is no backlog row (kp-front-10). */
+export const isCurrentCapture = (i: IncidentMeta, nowMs: number): boolean =>
+  isIncidentRunning(i) || nowMs - Date.parse(i.started_at) < CAPTURE_FRESH_MS
 
 export class CaptureError extends Error {
   constructor(public status: number, message: string) { super(message) }

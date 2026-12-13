@@ -18,7 +18,7 @@ vi.mock('../../lib/ui', async (orig) => ({
 }))
 vi.mock('../../lib/incidents', async (orig) => ({
   ...(await orig<typeof import('../../lib/incidents')>()),
-  listIncidents: () => listIncidents(),
+  listAllIncidents: () => listIncidents(),
   readCachedIncidentList: () => readCachedIncidentList(),
 }))
 

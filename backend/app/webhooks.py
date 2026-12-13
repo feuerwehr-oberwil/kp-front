@@ -25,6 +25,7 @@ import asyncio
 import hashlib
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 from functools import partial
 from urllib.parse import urlsplit
 
@@ -103,6 +104,10 @@ def build_incident_payload(inc: Incident, capture_token: str | None) -> dict:
             "source_ref": inc.source_ref,
             "started_at": inc.started_at.isoformat() if inc.started_at else None,
             "auto_opened": inc.auto_opened,
+            # An Übung opens an Einsatz like any other and fires this event too. A receiver that
+            # acts on every event (a slip printer) needs the flag to leave a drill alone, as every
+            # other outbound path of the app already does (hunt 11.12.2026, kp-front-5).
+            "is_exercise": bool(inc.is_exercise),
         },
         "capture_url": capture_url,
     }
@@ -116,10 +121,13 @@ def build_alarm_attached_payload(inc: Incident, source: str, source_ref: str) ->
     manually created one or an Übung, whose own `source`/`source_ref` say nothing about the
     alarm. So the alarm rides in its own block: a receiver holding something pending for
     THAT alarm learns where it belongs now, instead of waiting out its retry cadence.
+
+    `is_exercise` as on `incident.created`: a real alarm attached to an Übung lands in a drill,
+    and a receiver that acts on the attach needs to know (Astra hunt kp-front-11, 12.12.2026).
     """
     return {
         "event": "alarm.attached",
-        "incident": {"id": str(inc.id), "title": inc.title, "source": inc.source},
+        "incident": {"id": str(inc.id), "title": inc.title, "source": inc.source, "is_exercise": bool(inc.is_exercise)},
         "alarm": {"source": source, "source_ref": source_ref},
     }
 
@@ -151,7 +159,11 @@ async def _deliver(url: str, payload: dict) -> None:
 
 async def _record(url: str, payload: dict, *, ok: bool, error: str | None) -> None:
     """Store one ended delivery's result for the System card. Never raises: the delivery it
-    reports on is already over, and a status row is worth less than the alarm."""
+    reports on is already over, and a status row is worth less than the alarm.
+
+    The last delivery that gave up stays in ``detail.missed`` (``at``, ``event``, ``error``) when
+    a later one works (Astra hunt kp-front-17): that event never reached the receiver, and
+    «Braucht Aufmerksamkeit» (app/attention.py · MISSED_WINDOW) keeps saying so for a day."""
     try:
         name = receiver_state_name(url)
         async with (
@@ -160,7 +172,13 @@ async def _record(url: str, payload: dict, *, ok: bool, error: str | None) -> No
             asyncio.timeout(RECORD_DEADLINE_S),
             _record_locks.setdefault(name, asyncio.Lock()),
         ):
-            await connector_state.record(db, name, ok=ok, error=error, detail={"event": payload.get("event")})
+            event = payload.get("event")
+            if ok:
+                missed = ((await connector_state.states(db, (name,)))[name]["counts"] or {}).get("missed")
+            else:
+                missed = {"at": datetime.now(UTC).isoformat(), "event": event, "error": error}
+            detail = {"event": event} | ({"missed": missed} if missed else {})
+            await connector_state.record(db, name, ok=ok, error=error, detail=detail)
             await db.commit()
     except Exception:  # noqa: BLE001 — reporting must never become a failure of its own
         logger.warning("Could not record the webhook result for %s", receiver_host(url))

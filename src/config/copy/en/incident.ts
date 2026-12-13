@@ -28,6 +28,8 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     clockSkewToast: 'This device\'s clock is off by {n} minutes – check recorded times.',
     bootOffline: 'Offline – showing saved data.',
     bootOfflineAt: 'Offline – showing data saved at {time}.',
+    bootOfflineStation: 'Station data from {time}.',
+    bootOfflineRelogin: 'You will probably need to sign in again to sync.',
     bootListFailed: 'Incident list not loaded',
     openFailed: 'Incident not opened – nothing lost, tap again',
     openFailedNoCache: 'This incident is not saved on this device – needs network',

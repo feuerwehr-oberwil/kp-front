@@ -72,6 +72,10 @@
    value's own regular weight, led by the chip's small ⚠ – the warning stands where the gap is. */
 .report-meta-missing { display: inline-flex; align-items: baseline; gap: var(--sp-1); color: var(--amber-strong); }
 .report-meta-missing > .i { flex: none; align-self: center; }
+/* «Erneut laden» beside a dispatch text that could not be read (ReportPreflight · retryAlarm):
+   a word in the link ink on the gloved 44px floor, not a <button> – see the component. */
+.report-meta-retry { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-2); color: var(--blue-strong); font-weight: var(--fw-bold); cursor: pointer; }
+.report-meta-retry:focus-visible { outline: 2px solid var(--blue-strong); outline-offset: 2px; border-radius: var(--r-ctl); }
 /* A Rapport field on a session that cannot change it (ReportPreflight · ReadOut): the dispatch
    block's read-out type above, in the field's own place. `flex: 1` so a Kontaktperson's call
    button still sits at the end of its line. */

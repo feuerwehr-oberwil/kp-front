@@ -28,7 +28,7 @@ from . import audit, live_wait
 from .config import settings
 from .deployment_config import read_config
 from .geocode import geocode
-from .models import Incident
+from .models import DiveraEmergency, Incident
 from .schemas import AlarmsConfig
 from .transaction_hooks import after_completion
 from .vehicle_presence import last_activity
@@ -95,6 +95,25 @@ class ParkedAlarm:
     running: list[Incident]
 
 
+async def free_pool_row_or_holder(db: AsyncSession, divera_id: int) -> tuple[DiveraEmergency | None, Incident | None]:
+    """A Divera alarm's pool row, LOCKED, while no Einsatz holds it – else `(None, the holder)`;
+    `(None, None)` when the pool has no such alarm.
+
+    Every path that turns a pool row into an Einsatz or attaches it (Einsatz-Link, take, attach,
+    the KP Rück hand-over) reads it here, so two of them cannot both find it free and open two
+    Einsätze (Astra hunt wave 2, Sol r3 S1 – the owner: alarms are always joined). Only a FREE
+    row is locked: a Divera update of the holder locks the Einsatz before it writes the row, and
+    a path that locked a held row first and then wrote the Einsatz could deadlock with it."""
+    row = select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id)
+    free = (
+        await db.execute(row.where(DiveraEmergency.taken_incident_id.is_(None)).with_for_update())
+    ).scalar_one_or_none()
+    if free is not None:
+        return free, None
+    taken = (await db.execute(row.with_only_columns(DiveraEmergency.taken_incident_id))).scalar_one_or_none()
+    return None, (await db.get(Incident, taken) if taken is not None else None)
+
+
 async def open_pooled_alarm(
     db: AsyncSession, *, source: str, ref: str, may_open: bool = True
 ) -> Incident | ParkedAlarm | None:
@@ -121,17 +140,17 @@ async def open_pooled_alarm(
         return None
 
     from .divera import open_emergency, running_real_incidents  # lazy — avoids an import cycle
-    from .models import DiveraEmergency
 
-    em = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id))).scalar_one_or_none()
-    if em is None or em.is_archived:
-        return None
-    if em.taken_incident_id is not None:
+    em, holder = await free_pool_row_or_holder(db, divera_id)
+    if holder is not None:
         # Already open — or ATTACHED to a running Einsatz (split dispatch), in which case the
         # alarm's own (source, ref) names no incident at all and the pool row is the only
         # thing that knows where the alarm went. Send the responder to the Einsatz that
-        # absorbed it rather than to a dead end.
-        return await db.get(Incident, em.taken_incident_id)
+        # absorbed it rather than to a dead end. Before the archive check: a hand-over may
+        # have opened an alarm somebody had hidden from the pool (Sol r3 S3).
+        return holder
+    if em is None or em.is_archived:
+        return None
     if em.is_taken or await is_demo_deployment(db):
         return None
 
@@ -161,6 +180,23 @@ async def find_by_source_ref(db: AsyncSession, source: str, source_ref: str) -> 
     ).scalar_one_or_none()
 
 
+async def incident_for_divera_alarm(db: AsyncSession, divera_id: int) -> Incident | None:
+    """The Einsatz a Divera alarm belongs to: the one it opened, or – when it was attached to an
+    existing one (POST /divera/pool/…/attach/…, a split dispatch, an Übung opened by hand) – the
+    one its pool entry was taken into. Shared by the milestones (whose times must land where the
+    crew works, 2026-07-15) and the hand-over dedupe (api/alarms · intake)."""
+    inc = await find_by_source_ref(db, "divera", str(divera_id))
+    if inc is None:  # compatibility with incidents created before the provenance migration
+        inc = (await db.execute(select(Incident).where(Incident.divera_id == divera_id))).scalar_one_or_none()
+    if inc is None:
+        em = (
+            await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id))
+        ).scalar_one_or_none()
+        if em is not None and em.taken_incident_id is not None:
+            inc = await db.get(Incident, em.taken_incident_id)
+    return inc
+
+
 async def create_incident_from_alarm(
     db: AsyncSession,
     *,
@@ -173,6 +209,7 @@ async def create_incident_from_alarm(
     type_: str | None = None,
     priority: str | None = None,
     source_ref: str | None = None,
+    source_number: str | None = None,
     divera_id: int | None = None,
     started_at: datetime | None = None,
     started_at_source: str = "alarm",
@@ -186,7 +223,7 @@ async def create_incident_from_alarm(
     the server default — the insert time — and the provenance stays NULL to say so, because
     the alternative is publishing «when the webhook arrived» as an alarm time.
     """
-    from .divera import active_vocabulary, detect_type, infer_priority  # lazy — avoids an import cycle
+    from .divera import active_vocabulary, detect_type, infer_priority, own_category_label  # lazy — import cycle
 
     title = title or "(ohne Titel)"
     # The deployment's own alarm words if it set any, else the shipped default. Resolved once
@@ -208,8 +245,9 @@ async def create_incident_from_alarm(
         divera_id=divera_id if source == "divera" else None,
         source=source,
         source_ref=source_ref,
+        source_number=source_number,
         title=title,
-        type=type_ or detect_type(title, vocab=vocab),
+        type=own_category_label(type_) or detect_type(title, vocab=vocab),
         priority=priority or infer_priority(title, text, vocab=vocab),
         text=text,
         address=address,
