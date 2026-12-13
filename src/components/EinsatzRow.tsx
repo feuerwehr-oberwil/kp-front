@@ -3,7 +3,7 @@ import { ListRow } from './ListRow'
 import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { shortAddress } from '../lib/deploymentConfig'
-import { fillTemplate } from '../lib/format'
+import { kpRueckRef } from '../lib/historyGroups'
 
 // THE row of an Einsatz in a list (duck sweep LISTS.2, 17.11.2026). An Einsatz was drawn four
 // ways – the Einsatz menu, «Alle Einsätze», the Meldeleiste and the standing link's chooser – and
@@ -28,8 +28,8 @@ export interface EinsatzRowFacts {
   is_archived?: boolean
   /** the sender (`IncidentMeta.source`) and its own Einsatz number: a KP Rück hand-over leads
    *  the place with «KP Rück · Einsatz 14» – the number the KP says on the radio, and the one
-   *  thing that tells three «Wasser im Keller» of one storm night apart (mock pick kpf-05 A). The
-   *  number is the sender's free text: «14» reads «Einsatz 14», «E-142» stays as it is */
+   *  thing that tells three «Wasser im Keller» of one storm night apart (lib/historyGroups ·
+   *  kpRueckRef, mock pick kpf-05 A) */
   source?: string
   source_number?: string | null
 }
@@ -50,6 +50,7 @@ export function EinsatzRow({ incident: i, when, alarm, tag, onClick, disabled, c
   disabled?: boolean
   className?: string
 }) {
+  const origin = kpRueckRef(i)
   return (
     <ListRow className={className} onClick={onClick} disabled={disabled}
       title={(
@@ -60,8 +61,8 @@ export function EinsatzRow({ incident: i, when, alarm, tag, onClick, disabled, c
           {tag && <span className="ip-badge ip-badge-tag">{tag}</span>}
         </span>
       )}
-      sub={i.source === 'kp-rueck' && i.source_number
-        ? <><strong className="einsatz-row-origin">{fillTemplate(/^\d+$/.test(i.source_number) ? appConfig.copy.history.kpRueckNumber : appConfig.copy.history.kpRueckRef, { n: i.source_number })}</strong>{' · '}{shortAddress(i.address) ?? appConfig.copy.history.noLocation}</>
+      sub={origin
+        ? <><strong className="einsatz-row-origin">{origin}</strong>{' · '}{shortAddress(i.address) ?? appConfig.copy.history.noLocation}</>
         : shortAddress(i.address) ?? appConfig.copy.history.noLocation}>
       {when && <span className="list-row-sub einsatz-row-when">{when}</span>}
       {alarm && <span className="einsatz-row-alarm" title={alarm.names}><Icon id="warn" />{alarm.word}</span>}

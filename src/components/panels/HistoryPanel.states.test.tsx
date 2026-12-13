@@ -107,6 +107,10 @@ describe('«Alle Einsätze» – KP Rück number and the searched count', () => 
     expect(screen.getByText('KP Rück · Einsatz 15')).toBeTruthy()
     expect(screen.getByText('KP Rück · E-142')).toBeTruthy()
     expect(screen.queryByText('KP Rück · Einsatz 7')).toBeNull()
+    // …and the search finds a card by what it shows, as by the raw number
+    fireEvent.change(screen.getByPlaceholderText(h.searchPlaceholder), { target: { value: 'Einsatz 14' } })
+    expect(screen.getByText('KP Rück · Einsatz 14')).toBeTruthy()
+    expect(screen.queryByText('KP Rück · E-142')).toBeNull()
   })
 
   it('one Einsatz in a narrowed window is «gesucht in 1 Einsatz»', async () => {
