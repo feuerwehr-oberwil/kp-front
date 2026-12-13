@@ -1375,6 +1375,7 @@ class ConnectorState(Base):
 
     #: 'divera_alarms' | 'traccar' | 'divera_personnel' | 'roster_snapshot' (app/connector_state.py)
     #: | 'webhook:<sha256(url)[:24]>' (app/webhooks.py · receiver_state_name)
+    #: | 'client_errors' (the last error a device reported, api/diag · app/attention.py)
     name: Mapped[str] = mapped_column(String(32), primary_key=True)
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: NEVER touched by a failed run, and never by a run that fetched nothing.

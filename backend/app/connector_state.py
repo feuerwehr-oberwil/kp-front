@@ -40,6 +40,11 @@ DIVERA_PERSONNEL = "divera_personnel"
 #: the «unchanged, skip» memo. Losing it costs one idempotent re-apply, nothing more.
 ROSTER_SNAPSHOT = "roster_snapshot"
 
+#: The last error a device reported (api/diag · report_client_error). No connector – one row so
+#: the «Braucht Aufmerksamkeit» list (app/attention.py) can name it without a table of its own.
+#: Not in NAMES: the System tab's connector table does not list it.
+CLIENT_ERRORS = "client_errors"
+
 #: Every connector this table knows about, in the order a status surface reads best.
 NAMES = (DIVERA_ALARMS, TRACCAR, DIVERA_PERSONNEL, ROSTER_SNAPSHOT)
 
