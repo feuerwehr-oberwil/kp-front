@@ -155,13 +155,17 @@ for (const state of STATES) {
 /** The signed-out login. `roster` replaces the stack's own: `login-phone` serves a long one-word
  *  account name with a soft hyphen that wraps at the compound («Führungs-/unterstützung») instead of «…unterstützu…», and a role account named
  *  after its role, whose tile drops the tag that would repeat it (sweep 03.12.2026). */
-const LOGINS: { name: string; device: typeof TABLET | typeof PHONE; roster?: RosterEntry[] }[] = [
+const LOGIN_ROSTER: RosterEntry[] = [
+  { id: 'v1', display_name: 'Führungs\u00ADunterstützung', color: '#2f6fb5', role: 'editor' },
+  { id: 'v2', display_name: 'Einsatzleiter', color: '#c4161c', role: 'el' },
+  { id: 'v3', display_name: 'Keller Anna', color: null, role: 'viewer' },
+]
+/** `pinWrong`: the PIN pad after one wrong PIN – the error and «PIN vergessen? …» under the keys
+ *  (hunt 11.12.2026, kp-front-3). The login answers 401 from a route; nothing reaches the stack. */
+const LOGINS: { name: string; device: typeof TABLET | typeof PHONE; roster?: RosterEntry[]; pinWrong?: boolean }[] = [
   { name: 'kiosk-tablet', device: TABLET },
-  { name: 'login-phone', device: PHONE, roster: [
-    { id: 'v1', display_name: 'Führungs\u00ADunterstützung', color: '#2f6fb5', role: 'editor' },
-    { id: 'v2', display_name: 'Einsatzleiter', color: '#c4161c', role: 'el' },
-    { id: 'v3', display_name: 'Keller Anna', color: null, role: 'viewer' },
-  ] },
+  { name: 'login-phone', device: PHONE, roster: LOGIN_ROSTER },
+  { name: 'login-pin-wrong-phone', device: PHONE, roster: LOGIN_ROSTER, pinWrong: true },
 ]
 
 for (const login of LOGINS) {
@@ -173,6 +177,13 @@ for (const login of LOGINS) {
     await startClock(page)
     await page.goto('/')
     await page.locator('.roster-tile').first().waitFor()
+    if (login.pinWrong) {
+      await page.route('**/api/auth/login', (route) => route.fulfill({ status: 401, json: { detail: 'Falsche PIN' } }))
+      await page.locator('.roster-tile').last().click()
+      for (const d of '123456') await page.getByRole('button', { name: d, exact: true }).click()
+      await page.getByRole('button', { name: 'Anmelden' }).click()
+      await page.locator('.pin-note').waitFor()
+    }
     await settled(page)
     await expect(page).toHaveScreenshot(`${login.name}.png`)
     await closeFrozen(context)

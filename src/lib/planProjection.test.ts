@@ -55,6 +55,12 @@ describe('projectOnto — what a sheet shows of the Karte', () => {
     expect(a.radiusN).toBeCloseTo(0.25, 4)
   })
 
+  // Sol r5 S2: the object merge weighs `person` as a written field – a drag must not read as clearing it
+  it('a Leitung keeps its plain person on the sheet', () => {
+    const a = projectOnto(drawn({ id: 'l1', kind: 'line', coords: [coordEast(10), coordEast(60)], person: 'Frei Nico' }), PLAN)!
+    expect(a.person).toBe('Frei Nico')
+  })
+
   it('a Fläche whose vertices are all just off the paper still meets it', () => {
     const around = drawn({ id: 'a1', kind: 'area', coords: [coordEast(-40), coordEast(140), [mEast(50).lng, ORIGIN.lat - 0.002]] })
     expect(projectOnto(around, PLAN)).not.toBeNull()

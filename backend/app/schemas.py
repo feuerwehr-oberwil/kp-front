@@ -794,8 +794,17 @@ class AlarmIn(BaseModel):
     # The sender's Einsatz number as people say it ("E-123", KP Rück's card number). Stored as
     # `Incident.source_number` for search (Astra hunt kp-front-X5, 12.12.2026); never an identity.
     number: str | None = Field(default=None, max_length=50)
+    # The UPSTREAM alarm this one hands over (hunt 11.12.2026, kp-front-X1): KP Rück hands a card
+    # over under its own identity (`source` kp-rueck, `source_id` its card id), and a card that
+    # came from a Divera alarm is an alarm this app has usually opened already. With the pair
+    # (e.g. `divera` + the Divera alarm id) the intake answers with that Einsatz instead of opening
+    # a second one (api/alarms · intake). Both or neither; `upstream_source` is the same slug shape
+    # as `source`, and a reserved slug is allowed here – it names where the alarm came from, not
+    # who sends it. Pinned in docs/alarm-intake-conformance.json, which KP Rück mirrors.
+    upstream_source: str | None = Field(default=None, min_length=1, max_length=16, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    upstream_id: str | None = Field(default=None, min_length=1, max_length=128)
 
-    @field_validator("title", "text", "address", "source_id", "number", mode="before")
+    @field_validator("title", "text", "address", "source_id", "number", "upstream_id", mode="before")
     @classmethod
     def strip_strings(cls, v: object) -> object:
         """Trim, and treat an all-whitespace value as absent — as KP Rück already did.
@@ -813,6 +822,13 @@ class AlarmIn(BaseModel):
         if not isinstance(v, str):
             return v
         return v.strip() or None
+
+    @model_validator(mode="after")
+    def upstream_pair(self) -> "AlarmIn":
+        """An upstream identity is a source AND an id – half of one matches nothing."""
+        if (self.upstream_source is None) != (self.upstream_id is None):
+            raise ValueError("upstream_source und upstream_id nur gemeinsam")
+        return self
 
 
 class AlarmOut(BaseModel):

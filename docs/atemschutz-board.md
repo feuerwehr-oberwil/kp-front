@@ -537,7 +537,11 @@ reworded.
   toast, and on the link a row until its ✕.
 - *Sync*: `notfallAt` merges per field; two devices holding at once raise ONE Notfall from the
   EARLIER hold (`mergeWorkspace · mergeTrupp`); «beendet» on one side survives an unrelated edit
-  on the other.
+  on the other, and ends only the trigger that device saw – a Notfall the other device raised
+  since stays (a LATER trigger; the earlier-hold rule only ever moves it back). A crew sent back
+  in on one device keeps its new run when the other device's late «Raus» belongs to the old one
+  (`newRunSide`). The save push announces a later trigger as a new Notfall, an earlier one as
+  the same Notfall moved (`push · notfall_changes`).
 - *Review of #300 (09.10.2026)*: a CLOSED Einsatz pushes no Atemschutz alarm at all, Notfall
   included (sweep and save path — nobody can end it on a frozen Tafel); two simultaneous holds
   keep ONE `notfall` reading (the earlier) and the moved trigger is claimed, never pushed again;
@@ -588,6 +592,16 @@ what ended it, read off the Trupp's own readings (`truppActions/clock · logTrup
 SETTING that ends it – a longer Funkkontakt-Intervall or Nachfrist, while the Trupp is still inside
 and its clock still runs from the alarm's own contact – is named as such, «Einstellung geändert»
 (`useAtemschutzAlarm · endedBySetting`), never as a Funkkontakt nobody made.
+
+A device on a STALE copy (it, or the Überwacher's tablet, was offline) still rings at the deadline
+– that fails safe and stays. But when the report that ended the line was made before the line's
+opening row, the alarm's device was missing it: the end row names that report at its own time,
+«… beendet: Trupp … – Funkkontakt um 13:37 Uhr, verspätet übermittelt»
+(`useAtemschutzAlarm · lateReport`, hunt 11.12.2026). The report that ended it (`endReport`): on a
+Notfall line the first report after its turnus; on a plain line the first one after which no
+Alarmdruck stands, or the Austritt. The pair then reads as a connection artefact, not as a crew
+out of contact until the reconnect. No deadline is weighed: both halves of the sentence are facts
+the record holds.
 
 The engine's memory of the lines it opened is session state, so after a reload or a remount it
 recovers them from the Verlauf (`useAtemschutzAlarm · recoverLines`, `atemschutzAlarmRows ·

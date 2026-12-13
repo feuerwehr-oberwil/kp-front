@@ -42,6 +42,14 @@ attends is kept out of the statistics afterwards (`editor_opened_at`,
   look (`api/alarms.py`): every redelivery – a retry, a timeout your side, a webhook fired twice
   – **creates another incident**. Send the upstream's own alarm id unless you genuinely have
   none.
+- **A hand-over names the alarm it came from.** When KP Rück hands an Einsatz over, it sends
+  `upstream_source` + `upstream_id` – the alarm's identity in the system both apps got it from
+  (`divera` + the Divera alarm id, or another intake's `source` + `source_id`). If an Einsatz
+  here already holds that alarm, the hand-over joins it: `200`, `"created": false`, that
+  Einsatz's id, one Verlauf row «Von KP Rück übergeben (Einsatz …)» and no second push. Without
+  such an Einsatz it opens its own, as before. Both fields or neither (`422`). Only that order is
+  covered: a hand-over that arrives BEFORE KP Front opened the same Divera alarm still yields two
+  Einsätze (hunt 11.12.2026, kp-front-X1).
 - `type`/`priority` fall back to the same keyword inference the Divera path uses – the alarm
   keyword vocabulary is not vendor-specific, and a station whose dispatch words differ replaces
   it from its deployment config (`alarmKeywords`, [`CONFIGURATION.md §1a`](CONFIGURATION.md)).
@@ -100,6 +108,7 @@ payloads have drifted. If you are writing one sender for both, stay inside the p
 | `lat` + `lng` | ✅ | WGS84, both or neither |
 | `type`, `priority`, `started_at` | KP Front only | Ignored by KP Rück |
 | `number` | ✅ | KP Front keeps it for search («Alle Einsätze»); never an identity |
+| `upstream_source` + `upstream_id` | ✅ | Both or neither; `upstream_source` follows the `source` rule, `upstream_id` ≤128 chars. Names the alarm a hand-over came from, so the receiver joins the Einsatz that holds it |
 
 Avoid the union of both reserved `source` slugs: `divera`, `feld`, `intake`, `manual`,
 `migrated`, `operator`, `training` – the seven in
@@ -242,7 +251,8 @@ POSTs this JSON:
     "lat": 47.5, "lng": 7.5,
     "source": "leitstelle", "source_ref": "X-1",
     "started_at": "2026-07-08T14:32:00+00:00",
-    "auto_opened": true
+    "auto_opened": true,
+    "is_exercise": false
   },
   "capture_url": "https://front.example.org/e/<token>"   // null unless PUBLIC_URL is set
                                                           // AND the Erfassungs-Poster is active
@@ -250,6 +260,9 @@ POSTs this JSON:
 ```
 
 Set `PUBLIC_URL` (env) to the deployment's public origin so `capture_url` can be composed.
+
+`is_exercise` is `true` for an Übung. An Übung opened by hand fires this event too, so a
+receiver that acts on every event (a slip printer) must leave it alone on `true`.
 
 `source_ref` is the **upstream's own id** for the alarm (the `source_id` a generic intake
 sent, or the Divera alarm id) – `null` for manually created incidents. It is what lets a
@@ -268,7 +281,7 @@ is created there, so `incident.created` does not fire; this does:
 ```jsonc
 {
   "event": "alarm.attached",
-  "incident": { "id": "…", "title": "Übung Atemschutz", "source": "manual" },
+  "incident": { "id": "…", "title": "Übung Atemschutz", "source": "manual", "is_exercise": true },
   "alarm":    { "source": "divera", "source_ref": "36591264" }
 }
 ```
@@ -277,6 +290,7 @@ The attached alarm sits in its own block because the incident's own `source`/`so
 describe how the *Einsatz* was opened, which after an attach is no longer where its times
 come from. Everything a sender holds pending for `alarm.source_ref` now belongs to
 `incident.id` – the same flush as above, for the case where the incident already existed.
+`is_exercise` is `true` when that incident is an Übung – a real alarm attached to a drill.
 
 ### Example adapter: kp-rueck thermal QR slip
 
@@ -298,6 +312,8 @@ async def incident_created(req: Request):
     if p.get("event") != "incident.created":
         return {"ok": True}  # an attach is not a new Einsatz — one slip per Einsatz
     inc, url = p["incident"], p.get("capture_url")
+    if inc.get("is_exercise"):
+        return {"ok": True}  # an Übung prints no slip
     label = f"{inc['title']}\n{inc.get('address') or ''}\nAlarm: {inc['started_at'][11:16]}"
     # kp-rueck's endpoint has a TRAILING SLASH, requires `title`, calls the payload field
     # `qr_content`, and is editor-gated — so the receiver needs a logged-in kp-rueck session
