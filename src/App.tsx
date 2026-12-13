@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './app.css'
 import { IconSprite } from './lib/icons'
 import { demoSeedRebase } from './lib/workspace'
@@ -786,11 +786,12 @@ function IncidentApp() {
   // every device while hidden, a row for 3 h after it came, for whoever keeps the Einsatzdaten –
   // the same gate as the AlarmUpdateBanner below. «Zeigen» makes it pending again (the row).
   const activeListed = activeMeta ? incidents?.find((i) => i.id === activeMeta.id) ?? activeMeta : null
-  // a «no_fit» that took back the guessed pin reaches the open workspace (lib/incidentAlerts · withPinRemoval)
-  useEffect(() => {
-    const reflected = activeMeta && activeListed && withPinRemoval(activeMeta, activeListed)
-    if (reflected) setActiveMeta(reflected)
-  }, [activeListed, activeMeta])
+  // The open Einsatz as its workspace and the Einsatzdaten form see it: with a guess removal the
+  // list watch brought (lib/incidentAlerts · withPinRemoval). Steady between list answers.
+  const openMeta = useMemo(
+    () => (activeMeta && activeListed ? withPinRemoval(activeMeta, activeListed) ?? activeMeta : activeMeta),
+    [activeMeta, activeListed],
+  )
   const hiddenUpdate = activeListed && (isEditor || isEl) && isIncidentRunning(activeListed)
     && alarmUpdateHidden(activeListed)
   const einsatzFolded: FoldedMenuRow[] = hiddenUpdate ? [{
@@ -834,8 +835,8 @@ function IncidentApp() {
     onReactivateActive: canLifecycle && activeMeta?.is_archived ? () => reactivateById(activeMeta.id) : undefined,
     onBackFromArchive: activeMeta?.is_archived ? () => void backFromArchive() : undefined,
     onOpenCoverDone: clearCover,
-    onReviewDone: () => { if (activeMeta) markReviewed(activeMeta.id, activeMeta.address_pin_removed_at) },
-    onEditMeta: () => { if (activeMeta) setEditMeta(activeMeta) },
+    onReviewDone: () => { if (openMeta) markReviewed(openMeta.id, openMeta.address_pin_removed_at) },
+    onEditMeta: () => { if (openMeta) setEditMeta(openMeta) },
     onUndoTake: () => { if (takeUndo && takeUndo.id === activeMeta?.id) void undoTake(takeUndo.id, takeUndo.back) },
     onTakeAlarm: (a: DiveraAlarm) => void takeAndOpen(a),
   })
@@ -965,7 +966,7 @@ function IncidentApp() {
           and the alarm's rows stand in the strip over that surface (IncidentWorkspace · covered;
           lead decision 16.10.2026). One element in one place, so covering and uncovering never
           remount it. */}
-      {(screen === 'einsatz' || (einsatzBehind && !linkScoped)) && activeId && activeMeta && syncRef.current ? (
+      {(screen === 'einsatz' || (einsatzBehind && !linkScoped)) && activeId && openMeta && syncRef.current ? (
         <ErrorBoundary
           /* Keyed on activeId ONLY (not `remount`): a background remount — the live-follow
              poll, a resolved 409 calling onServerWorkspace — must NOT reset a latched crash,
@@ -980,7 +981,7 @@ function IncidentApp() {
         <IncidentWorkspace
           key={`${activeId}:${remount}`}
           {...workspaceDoors}
-          incidentMeta={activeMeta}
+          incidentMeta={openMeta}
           incidents={workspaceIncidents}
           workspace={workspace}
           sync={syncRef.current}
@@ -991,19 +992,19 @@ function IncidentApp() {
           menuAlarms={menuAlarms}
           menuFolded={menuFolded}
           abschlussRef={abschlussHereRef}
-          lifecycleElsewhere={lifecycleElsewhere?.id === activeMeta.id ? lifecycleElsewhere : null}
+          lifecycleElsewhere={lifecycleElsewhere?.id === openMeta.id ? lifecycleElsewhere : null}
           openCover={coverId === activeId}
           needsReview={
-            reviewPendingId === activeMeta.id ||
+            reviewPendingId === openMeta.id ||
             // `intakeReviewedAt` = somebody already checked this Einsatz on another device. This
             // is the blob as it stood when the Einsatz was opened; the live poll lands inside the
             // workspace, which gates the banner on the same field.
-            needsIntakeReview(activeMeta, {
+            needsIntakeReview(openMeta, {
               isEditor, reviewed: reviewedIncidents, reviewedAt: typeof workspace?.intakeReviewedAt === 'string' ? workspace.intakeReviewedAt : undefined, now: Date.now(),
             })
           }
-          reviewedLocallyAt={reviewedStamp?.id === activeMeta.id ? reviewedStamp.at : undefined}
-          takeUndoable={takeUndo?.id === activeMeta.id}
+          reviewedLocallyAt={reviewedStamp?.id === openMeta.id ? reviewedStamp.at : undefined}
+          takeUndoable={takeUndo?.id === openMeta.id}
         />
         </ErrorBoundary>
       ) : screen === 'einsatz' ? (
