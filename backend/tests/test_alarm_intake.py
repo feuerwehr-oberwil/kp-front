@@ -684,12 +684,22 @@ async def test_sweep_counts_a_kp_rueck_handover_from_its_receipt(db_session):
     handover = _incident(source="kp-rueck", source_ref="c1", auto_opened=True, workspace_rev=0, started_at=card_start)
     drill = _incident(source="kp-rueck", source_ref="c2", is_exercise=True, workspace_rev=0, started_at=drill_start)
     alarm = _incident(source_ref="a1", auto_opened=True, workspace_rev=0, started_at=card_start)
-    db_session.add_all([handover, drill, alarm])
+    # a hand-over RECEIVED eight days ago and never touched is swept as before
+    received_long_ago = _incident(
+        source="kp-rueck",
+        source_ref="c3",
+        auto_opened=True,
+        workspace_rev=0,
+        started_at=card_start,
+        created_at=card_start,
+    )
+    db_session.add_all([handover, drill, alarm, received_long_ago])
     await db_session.commit()
 
-    assert await auto_archive_sweep(db_session) == 1
-    await db_session.refresh(alarm)
-    assert alarm.is_archived is True
+    assert await auto_archive_sweep(db_session) == 2
+    for inc in (alarm, received_long_ago):
+        await db_session.refresh(inc)
+        assert inc.is_archived is True
 
 
 async def test_sweep_closes_an_exercise_twelve_hours_after_its_last_human_change(db_session):
