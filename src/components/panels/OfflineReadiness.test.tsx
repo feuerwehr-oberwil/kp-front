@@ -23,6 +23,10 @@ const base = {
 }
 
 afterEach(cleanup)
+const twoPlans = [
+  { url: '/modul1.pdf', name: 'Modul 1 · Übersicht', gone: false },
+  { url: '/modul2.pdf', name: 'Modul 2 · Zugänge', gone: false },
+]
 
 describe('OfflineReadiness · Abbrechen', () => {
   it('offers «Abbrechen» beside the percentage while loading, and it aborts', () => {
@@ -51,8 +55,22 @@ describe('OfflineReadiness · Pläne', () => {
   it('checks every plan PDF and says how many are on the device', async () => {
     vi.stubGlobal('caches', { match: async (u: string) => (u === '/modul1.pdf' ? new Response('') : undefined) })
     render(<OfflineReadiness {...base} objectLabel="Schloss" loading={false} progress={null}
-      probeUrls={{ tiles: [], plans: ['/modul1.pdf', '/modul2.pdf'], references: [] }} />)
+      probeUrls={{ tiles: [], plans: twoPlans, references: [] }} />)
     expect(await screen.findByText('1/2 geladen')).toBeTruthy()
+  })
+
+  // mock pick kpf-07 C (13.12.2026): one line per plan, with the reason when it is missing
+  it('names each plan with its state, and a 404 «nicht auf dem Server – Verwaltung melden»', async () => {
+    vi.stubGlobal('caches', { match: async (u: string) => (u === '/modul1.pdf' ? new Response('') : undefined) })
+    const o = appConfig.copy.offline
+    const plans = [...twoPlans, { url: '/modul6.pdf', name: 'Modul 6 · Keller', gone: true }]
+    render(<OfflineReadiness {...base} objectLabel="Schloss" loading={false} progress={null}
+      probeUrls={{ tiles: [], plans, references: [] }} />)
+    await screen.findByText('1/3 geladen')
+    const line = (name: string) => screen.getByText(name).closest('.or-sub')?.querySelector('.or-note')?.textContent
+    expect(line('Modul 1 · Übersicht')).toBe(o.ready)
+    expect(line('Modul 2 · Zugänge')).toBe(o.notLoaded)
+    expect(line('Modul 6 · Keller')).toBe(o.planGone)
   })
 })
 
@@ -63,7 +81,7 @@ describe('OfflineReadiness · after «Alles laden»', () => {
     hasTile.mockImplementation(async (u: string) => u.startsWith('/tile/'))
     vi.stubGlobal('caches', { match: async (u: string) => (cachedPlans.includes(u) ? new Response('') : undefined) })
     const props = { ...base, objectLabel: 'Schloss', progress: null, onLoadAll: async () => whole,
-      probeUrls: { tiles: ['/tile/14/1/1'], plans: ['/modul1.pdf', '/modul2.pdf'], references: [] } }
+      probeUrls: { tiles: ['/tile/14/1/1'], plans: twoPlans, references: [] } }
     const view = render(<OfflineReadiness {...props} loading={false} />)
     fireEvent.click(screen.getByRole('button', { name: new RegExp(appConfig.copy.offline.loadAll) }))
     view.rerender(<OfflineReadiness {...props} loading />)
@@ -95,7 +113,7 @@ describe('OfflineReadiness · after «Alles laden»', () => {
     let finish = () => {}
     const onLoadAll = () => new Promise<boolean>((done) => { finish = () => { cached.push('/modul2.pdf'); done(true) } })
     const props = { ...base, objectLabel: 'Schloss', progress: null, onLoadAll,
-      probeUrls: { tiles: ['/tile/14/1/1'], plans: ['/modul1.pdf', '/modul2.pdf'], references: [] } }
+      probeUrls: { tiles: ['/tile/14/1/1'], plans: twoPlans, references: [] } }
     const view = render(<OfflineReadiness {...props} loading={false} />)
     fireEvent.click(screen.getByRole('button', { name: new RegExp(appConfig.copy.offline.loadAll) }))
     view.rerender(<OfflineReadiness {...props} loading />)

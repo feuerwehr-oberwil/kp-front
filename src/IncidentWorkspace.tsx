@@ -1151,7 +1151,7 @@ function IncidentWorkspaceView({
   // PWA: the Offline-Vorbereitung — the incident box, the warm download and its probe URLs
   // (workspace/useOfflinePrefetch).
   const { withGeoBbox, online, offlineProgress, cancelOffline, downloadOffline, offlineProbeUrls } = useOfflinePrefetch({
-    incidentId: incidentMeta.id, center: incidentView.center, mapRef, layers, backendPlans,
+    incidentId: incidentMeta.id, center: incidentView.center, mapRef, layers, backendPlans, planDocs: resolvedPlanDocs,
   })
   // the Gebäude (floor-stack) document only exists once a building is picked; it sits
   // directly after «Umrisse» (the OSM outline you pick the building from) in the CATALOG —

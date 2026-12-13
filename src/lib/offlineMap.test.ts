@@ -92,7 +92,7 @@ it('offline preparation downloads the basemap that the night map shows', async (
   const cached = new Set<string>()
   vi.stubGlobal('fetch', async (url: string) => { cached.add(url); return new Response(null, { status: 200 }) })
   const h = renderHook(() => useOfflinePrefetch({
-    incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], backendPlans: {},
+    incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], backendPlans: {}, planDocs: [],
   }))
   await act(async () => h.result.current.downloadOffline({ quiet: true }))
   const probes = h.result.current.offlineProbeUrls.tiles
@@ -116,8 +116,9 @@ it('an area the source does not cover says so, even when the plan PDF answered 4
   const mapRef = { current: { getMap: () => ({}) } as unknown as MapRef }
   vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
   const h = renderHook(() => useOfflinePrefetch({
-    incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], backendPlans: { modul1: '/plan.pdf' },
+    incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], backendPlans: { modul1: '/plan.pdf' }, planDocs: [],
   }))
   await act(async () => { await h.result.current.downloadOffline() })
-  expect(toast).toHaveBeenCalledWith(appConfig.copy.offline.dlNoCoverage, expect.anything())
+  expect(toast).toHaveBeenCalledWith(appConfig.copy.offline.dlNoCoverage, expect.anything())  // …and the readiness sheet learns that the server lacks the PDF (mock pick kpf-07 C)
+  expect(h.result.current.offlineProbeUrls.plans).toEqual([{ url: '/plan.pdf', name: 'plan.pdf', gone: true }])
 })

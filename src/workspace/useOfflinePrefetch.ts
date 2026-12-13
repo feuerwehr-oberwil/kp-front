@@ -18,7 +18,8 @@ import { WARM_BYTES, estimateStorage, fittedTileCap, prefetchFit, tileBytesFor }
 import { confirmDialog, toast } from '../lib/ui'
 import { useOnline } from '../lib/useOnline'
 import { M_PER_DEG_EQUATOR, mPerDegLng } from '../lib/metresPerDegree'
-import type { LayerDef, LngLat } from '../types'
+import type { OfflinePlan } from '../components/panels/OfflineReadiness'
+import type { LayerDef, LngLat, PlanDocument } from '../types'
 
 export interface OfflinePrefetchInputs {
   incidentId: string
@@ -26,6 +27,9 @@ export interface OfflinePrefetchInputs {
   mapRef: RefObject<MapRef | null>
   layers: LayerDef[]
   backendPlans: Record<string, string>
+  /** the Objekt's plan sheets (useObjectPlans · resolvedPlanDocs) – the names the readiness
+   *  sheet gives each plan PDF */
+  planDocs: readonly PlanDocument[]
 }
 
 /** The tiles the map draws for `base` right now – its dark variant at night, as MapLayers swaps
@@ -38,7 +42,16 @@ function activeBaseTiles(base: LayerDef | undefined, night: boolean): string[] |
  *  on kp-front-9) – the download and the check (whose plan list the count reads) use this one list. */
 const planUrls = (backendPlans: Record<string, string>): string[] => [...new Set(Object.values(backendPlans))]
 
-export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backendPlans }: OfflinePrefetchInputs) {
+/** A plan PDF's name on the readiness sheet: its sheet's «Modul 2-3 · Zugänge & Gefahren», else
+ *  the file name. */
+function planName(url: string, docs: readonly PlanDocument[]): string {
+  const doc = docs.find((d) => d.imageUrl === url)
+  if (doc) return doc.title && doc.title !== doc.code ? `${doc.code} · ${doc.title}` : doc.code
+  const file = url.split('?')[0].split('/').pop() ?? url
+  try { return decodeURIComponent(file) } catch { return file }
+}
+
+export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backendPlans, planDocs }: OfflinePrefetchInputs) {
   const night = useNightTheme()
   // PWA: pre-download the current map area + plans/symbols/geodata so the base map and
   // reference data render offline at the scene (delivers the `offline`/`cachedTiles` promise).
@@ -69,6 +82,9 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
   const online = useOnline()
 
   const [offlineProgress, setOfflineProgress] = useState<{ done: number; total: number } | null>(null)
+  // the plan PDFs the last download found missing on the server (404) – the sheet names them
+  // «nicht auf dem Server» (offlineTiles · gone); kept until the next download answers
+  const [gonePlans, setGonePlans] = useState<ReadonlySet<string>>(() => new Set())
   // The running download's controller. Aborting stops the tile workers (offlineTiles · signal);
   // `cancelOffline` is what the sheet's «Abbrechen» will call, and the unmount effect below
   // calls it so an Einsatz switch does not leave three workers pulling tiles for a map nobody
@@ -175,6 +191,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       // failures and a plan or Ebene that answers 404 make the download partial. And all-404 with zero hits is its own
       // sentence: the source has no coverage here (or the Kachel-URL is wrong) — «kein Netz»
       // would mis-describe a host that answered every single request.
+      setGonePlans(new Set(res.gone))
       const co = appConfig.copy.offline
       const got = res.fetched + res.warmFetched
       const retry = { label: co.dlRetry, onClick: () => { void downloadOfflineRef.current() } }
@@ -264,8 +281,9 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
     return {
       tiles,
       // EVERY plan PDF the download warms, not a sample (Astra hunt kp-front-9): one list for
-      // the download and the check, so a missing second module cannot read «bereit»
-      plans: planUrls(backendPlans),
+      // the download and the check, so a missing second module cannot read «bereit». Each with
+      // its name and whether the server lacks it (mock pick kpf-07 C, 13.12.2026)
+      plans: planUrls(backendPlans).map((url): OfflinePlan => ({ url, name: planName(url, planDocs), gone: gonePlans.has(url) })),
       // Every vector and raster reference layer. Raster layers use one representative centre
       // tile; vector layers use the incident crop. These are exact URLs from the warm pass.
       references: [
@@ -276,6 +294,6 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
         }),
       ],
     }
-  }, [layers, center, backendPlans, withGeoBbox, night])
+  }, [layers, center, backendPlans, planDocs, gonePlans, withGeoBbox, night])
   return { incidentBounds, withGeoBbox, online, offlineProgress, cancelOffline, downloadOffline, offlineProbeUrls }
 }

@@ -476,6 +476,11 @@
 .or-note.or-ready { color: var(--green-strong); }
 .or-note.or-online { color: var(--amber-strong); }
 .or-note.or-missing { color: var(--ink-dim); }
+/* one plan PDF under «Pläne»: indented under the row's label, quieter, and its long reason
+   («nicht auf dem Server – Verwaltung melden») wraps instead of squeezing the name away */
+.or-row.or-sub { min-height: 0; padding-left: 34px; }
+.or-sub .or-label { font-weight: var(--fw-regular); color: var(--ink-dim); }
+.or-sub .or-note { flex: 0 1 auto; text-align: right; }
 /* browser-tab state: the readiness list is replaced by why it isn't one (see the component) */
 /* 12 round and an 8 gap: the 14px title «Offline zuverlässig als installierte App» stays one line at 375 */
 .or-browser { display: flex; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-ctl);
