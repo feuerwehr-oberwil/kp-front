@@ -492,7 +492,8 @@ async def _load(manifest_path: Path, objects: list[ObjectEntry]) -> WriteResult:
             if existing.position_source != "station":  # «Lage korrigieren» in /admin wins over a reload
                 existing.lat = o.lat
                 existing.lng = o.lng
-            existing.source_key = o.sourceKey
+            if existing.source_key != o.sourceKey:
+                existing.source_key = None  # the new key lands after the first flush (below)
             existing.source_note = o.sourceNote
             if o.folder is not None:
                 existing.filing_folder = o.folder.strip() or None
@@ -502,8 +503,12 @@ async def _load(manifest_path: Path, objects: list[ObjectEntry]) -> WriteResult:
                 existing.remarks = clean_measures(o.remarks)
             if o.measuresSource is not None:
                 existing.measures_source = o.measuresSource.strip() or None
-        # ONE flush for all objects, before refs and plans look them up: a per-object flush would
-        # trip the unique source_key when a manifest hands a key from a later object to an earlier one
+        # A manifest may hand a source_key from one object to another, and the unique index sees
+        # each row as it is written: clear every moving key, flush, then assign the new keys. Refs
+        # and plans look the objects up in the database, so both flushes come before them.
+        await db.flush()
+        for o, site, _ in sites:
+            site.source_key = o.sourceKey
         await db.flush()
         for o, site, is_new in sites:
             if o.refs:
