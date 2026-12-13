@@ -24,7 +24,7 @@ vi.mock('../lib/printRelay', async (orig) => ({
 vi.mock('../lib/incidents', async (orig) => ({
   ...(await orig<typeof import('../lib/incidents')>()),
   verifyChain: vi.fn(async () => ({ intact: true, broken_at_seq: null, count: 0, head: null })),
-  getIncident: vi.fn(async () => ({ text: '' })),
+  getIncidentMeta: vi.fn(async () => ({ text: '' })),
 }))
 vi.mock('../lib/replay', async (orig) => ({
   ...(await orig<typeof import('../lib/replay')>()),
