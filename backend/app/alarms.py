@@ -95,6 +95,25 @@ class ParkedAlarm:
     running: list[Incident]
 
 
+async def free_pool_row_or_holder(db: AsyncSession, divera_id: int) -> tuple[DiveraEmergency | None, Incident | None]:
+    """A Divera alarm's pool row, LOCKED, while no Einsatz holds it – else `(None, the holder)`;
+    `(None, None)` when the pool has no such alarm.
+
+    Every path that turns a pool row into an Einsatz or attaches it (Einsatz-Link, take, attach,
+    the KP Rück hand-over) reads it here, so two of them cannot both find it free and open two
+    Einsätze (Astra hunt wave 2, Sol r3 S1 – the owner: alarms are always joined). Only a FREE
+    row is locked: a Divera update of the holder locks the Einsatz before it writes the row, and
+    a path that locked a held row first and then wrote the Einsatz could deadlock with it."""
+    row = select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id)
+    free = (
+        await db.execute(row.where(DiveraEmergency.taken_incident_id.is_(None)).with_for_update())
+    ).scalar_one_or_none()
+    if free is not None:
+        return free, None
+    taken = (await db.execute(row.with_only_columns(DiveraEmergency.taken_incident_id))).scalar_one_or_none()
+    return None, (await db.get(Incident, taken) if taken is not None else None)
+
+
 async def open_pooled_alarm(
     db: AsyncSession, *, source: str, ref: str, may_open: bool = True
 ) -> Incident | ParkedAlarm | None:
@@ -121,17 +140,17 @@ async def open_pooled_alarm(
         return None
 
     from .divera import open_emergency, running_real_incidents  # lazy — avoids an import cycle
-    from .models import DiveraEmergency
 
-    em = (await db.execute(select(DiveraEmergency).where(DiveraEmergency.divera_id == divera_id))).scalar_one_or_none()
-    if em is None or em.is_archived:
-        return None
-    if em.taken_incident_id is not None:
+    em, holder = await free_pool_row_or_holder(db, divera_id)
+    if holder is not None:
         # Already open — or ATTACHED to a running Einsatz (split dispatch), in which case the
         # alarm's own (source, ref) names no incident at all and the pool row is the only
         # thing that knows where the alarm went. Send the responder to the Einsatz that
-        # absorbed it rather than to a dead end.
-        return await db.get(Incident, em.taken_incident_id)
+        # absorbed it rather than to a dead end. Before the archive check: a hand-over may
+        # have opened an alarm somebody had hidden from the pool (Sol r3 S3).
+        return holder
+    if em is None or em.is_archived:
+        return None
     if em.is_taken or await is_demo_deployment(db):
         return None
 
