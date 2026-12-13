@@ -4,7 +4,7 @@ import { useTruppActions, truppEditChanges, handOrder, nextTruppOrder, LAGE_TARG
 import type { BoardDoc, Drawing, Entity, LineAttachment, Trupp, TruppFields } from '../types'
 import { appConfig } from '../config/appConfig'
 import { anyTruppInField, estimatePressure, isAtemschutzTrupp, truppNeverDeployed } from './atemschutz'
-import { fillTemplate } from './format'
+import { fillTemplate, formatTime } from './format'
 import type { Doc } from './workspace'
 import { objectsFromLegacy } from './tacticalObjects'
 import { createUndoTimeline } from './undoTimeline'
@@ -1111,12 +1111,27 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
   it('names the SETTING when a setting ended the alarm, not a report that never came', () => {
     const rows: { text: string; id?: string }[] = []
     const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [{ t: '2026-07-06T10:00:00Z', bar: 300, kind: 'entry' }] }), rows)
-    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, true)
-    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, true, true)
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, 'setting')
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, true, 'setting')
     expect(rows.map((r) => r.text)).toEqual([
       'Atemschutz-Alarm beendet: Trupp Fabich Mischa – Einstellung geändert',
       'Atemschutz-Alarm (Notfall) beendet: Trupp Fabich Mischa – Einstellung geändert',
     ])
+  })
+
+  // hunt 11.12.2026, kp-front-2: a report made before the alarm and delivered after it ended the
+  // alarm (useAtemschutzAlarm · lateReport) — the row names THAT report at its own time
+  it('names the report on time and its time when it reached the device late', () => {
+    const rows: { text: string; id?: string }[] = []
+    const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [
+      { t: '2026-07-06T10:00:00Z', bar: 300, kind: 'entry' },
+      { t: '2026-07-06T10:04:00Z', bar: 280, kind: 'contact' },
+    ] }), rows)
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, { t: '2026-07-06T10:04:00Z', bar: 280, kind: 'contact' })
+    expect(rows.map((r) => r.text)).toEqual([
+      `Atemschutz-Alarm beendet: Trupp Fabich Mischa – Funkkontakt um ${formatTime(new Date('2026-07-06T10:04:00Z'))} Uhr, verspätet übermittelt`,
+    ])
+    expect(rows[0].id).toBe('azcl-T1-2026-07-06T10:00:00Z')
   })
 
   // D5
