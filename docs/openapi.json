@@ -19996,6 +19996,17 @@
             ],
             "title": "Source Ref"
           },
+          "source_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Number"
+          },
           "auto_opened": {
             "type": "boolean",
             "title": "Auto Opened",
@@ -20285,6 +20296,17 @@
               }
             ],
             "title": "Source Ref"
+          },
+          "source_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Number"
           },
           "auto_opened": {
             "type": "boolean",

@@ -174,7 +174,9 @@ async def list_incidents(
         q = q.where(Incident.is_archived.is_(archived))
     if user is not None and is_viewer(user):
         q = q.where(viewer_window_clause(await viewer_history(db)))  # running + the last days (auth/viewer_scope)
-    q = q.order_by(Incident.started_at.desc()).limit(limit).offset(skip)
+    # `id` breaks a tie of `started_at`, so a page edge never splits an order the next page
+    # reads differently (lib/api/incidents · listAllIncidents pages through `skip`)
+    q = q.order_by(Incident.started_at.desc(), Incident.id.desc()).limit(limit).offset(skip)
     rows = list((await db.execute(q)).scalars())
     due = await _atemschutz_due(db, [i.id for i in rows if i.is_open])
     ended = await _report_ended(db, [i.id for i in rows if not i.is_open])

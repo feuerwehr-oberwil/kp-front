@@ -9,7 +9,7 @@ import { fillTemplate } from '../lib/format'
 
 vi.mock('../lib/incidents', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/incidents')>()),
-  listIncidents: async () => [{
+  listAllIncidents: async () => [{
     id: 'a1', title: 'Brand Scheune', status: 'abgeschlossen', is_archived: true, is_exercise: false,
     address: 'Musterweg 1', started_at: '2026-09-20T10:00:00Z',
   }],

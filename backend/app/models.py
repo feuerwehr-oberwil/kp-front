@@ -122,6 +122,9 @@ class Incident(Base):
     source: Mapped[str] = mapped_column(String(16), nullable=False)  # 'divera' | 'manual' | 'migrated' | intake slug
     # Foreign alarm id for generic (non-Divera) intake sources; dedupe key per source.
     source_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The sender's own Einsatz number as people say it («Einsatz 14», «E-142» – AlarmIn.number),
+    # for search (Astra hunt kp-front-X5, 12.12.2026). Display only: `source_ref` stays the identity.
+    source_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Created by an alarm without a human (auto-open / generic intake) — only such incidents
     # are eligible for the untouched-auto-archive sweep.
     # NB: plain-string server_default — `text` here is the Text column above, not sqlalchemy.text

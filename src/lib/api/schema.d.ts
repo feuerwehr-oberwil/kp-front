@@ -6020,6 +6020,8 @@ export interface components {
             source: string;
             /** Source Ref */
             source_ref?: string | null;
+            /** Source Number */
+            source_number?: string | null;
             /**
              * Auto Opened
              * @default false
@@ -6120,6 +6122,8 @@ export interface components {
             source: string;
             /** Source Ref */
             source_ref?: string | null;
+            /** Source Number */
+            source_number?: string | null;
             /**
              * Auto Opened
              * @default false

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { appConfig } from '../../config/appConfig'
 import { HistoryPanel } from './HistoryPanel'
-import type { IncidentMeta } from '../../lib/incidents'
+import { listAllIncidents, type IncidentMeta } from '../../lib/incidents'
 
 // ONE status tag (29.09.2026, owner: «we just need tags to say an emergency is closed. open is
 // the default state»): a closed Einsatz says «Abgeschlossen», a running one — «offen» or
@@ -18,7 +18,7 @@ const meta = (id: string, over: Partial<IncidentMeta>): IncidentMeta => ({
 
 vi.mock('../../lib/incidents', async (orig) => ({
   ...(await orig<typeof import('../../lib/incidents')>()),
-  listIncidents: vi.fn(async () => [
+  listAllIncidents: vi.fn(async () => [
     meta('Brand A', { status: 'offen' }),
     meta('Brand B', { status: 'in_arbeit' }),
     meta('Brand C', { status: 'abgeschlossen', is_archived: true, started_at: '2026-09-01T08:00:00Z' }),
@@ -66,5 +66,26 @@ describe('HistoryPanel filter', () => {
     fireEvent.click(screen.getByRole('button', { name: F.showAll }))
     await screen.findByText('Brand A')
     expect(screen.queryByText(F.filtered)).toBeNull()
+  })
+})
+
+// Sol r3 on Astra hunt kp-front-X4: two BMA spellings fold into one Einsatzart – beside rows
+// without one, that Einsatzart still filters, so the choice stays
+describe('HistoryPanel Einsatzart filter', () => {
+  it('offers one folded Einsatzart beside rows without one', async () => {
+    vi.mocked(listAllIncidents).mockResolvedValueOnce([
+      meta('BMA Schule', { type: 'BMA / Unechte Alarme' }),
+      meta('BMA Spital', { type: 'BMA / unechte Alarme' }),
+      meta('Ohne Art', {}),
+    ])
+    render(<HistoryPanel onClose={() => {}} onOpen={() => {}} />)
+    await screen.findByText('Ohne Art')
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.history.filterAria }))
+    const bma = await screen.findAllByRole('menuitemradio', { name: /^BMA/i })
+    expect(bma).toHaveLength(1)
+    fireEvent.click(bma[0])
+    await waitFor(() => expect(screen.queryByText('Ohne Art')).toBeNull())
+    expect(screen.getByText('BMA Schule')).toBeTruthy()
+    expect(screen.getByText('BMA Spital')).toBeTruthy()
   })
 })
