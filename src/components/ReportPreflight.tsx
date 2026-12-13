@@ -839,9 +839,10 @@ export function ReportPreflight({
    *  the Einsatz is still open, and nobody archives one unless they know they have to.
    *  ⚠️ `undefined` while ANY Mindestangabe is missing — printing a half-filled sheet to finish
    *  by hand, or a Zwischenausdruck taken mid-Einsatz, must never suggest closing the Einsatz.
-   *  Same condition the Band under the head uses, so the two can't disagree. */
+   *  Same condition the Band under the head uses, so the two can't disagree – the failed
+   *  Alarmmeldung read (alarmOpen) included. */
   const completeOffer = (): ToastAction | undefined =>
-    onComplete && !missing.length ? { label: A.complete, onClick: () => void complete() } : undefined
+    onComplete && !missing.length && !alarmOpen ? { label: A.complete, onClick: () => void complete() } : undefined
   // The paper of one press, for the PDF and the printer alike (useReportOutput). The draft is
   // built at the press; the arguments and the signatures settle in the promise.
   const paperOf = (also: Partial<ReportMeta>): Promise<DirectReportArgs> => {
@@ -906,7 +907,9 @@ export function ReportPreflight({
         title: P.exportIncompleteTitle,
         message: P.exportIncompleteLead,
         items,
-        note: P.exportIncompleteMsg,
+        // «the open fields stay empty, fill them in by hand» – a Mindestangabe's; the Alarmmeldung
+        // has no field on the paper
+        note: missing.length ? P.exportIncompleteMsg : undefined,
         confirmLabel: action === 'print' ? R.send : P.pdfFull,
         cancelLabel: appConfig.copy.cancel,
       })
@@ -1123,7 +1126,7 @@ export function ReportPreflight({
   // ⚠️ A paper made before the Nachtrag of a reopened Einsatz is no paper here (owner pick UX
   // journeys B3·18, 25.11.2026, lib/reportNachtrag): the band asks for the PDF again.
   const paperCurrent = !!meta.reportMadeAt && !paperOld
-  const closeReady = !!onComplete && paperCurrent && missing.length === 0
+  const closeReady = !!onComplete && paperCurrent && openCount === 0
   // …and ONE step earlier (owner pick 15B, 28.10.2026): everything recorded, no PDF yet – the band
   // names the next step, «Einsatzrapport (PDF) erstellen». No «Später» on it (15x): it goes away by
   // itself once the PDF exists, and the head's green close takes over (`closeReady`).

@@ -289,16 +289,20 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
     expect(downloadDirectReportPdf).not.toHaveBeenCalled()
   })
 
-  it('does not say «alle Angaben erfasst» while the read failed', async () => {
-    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503'))
+  it('says neither «alle Angaben erfasst» nor the ready band while the read failed, and both after a retry', async () => {
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
     // every Mindestangabe set, so the failed read is the one open point
     const done = { summary: 'Brand gelöscht', einsatzleiter: 'Muster Anna', endedAt: '2026-09-14T09:00:00.000Z',
       kontaktpersonNone: true, rueckmeldungNone: true }
     render(<ReportPreflight incident={{ ...incident, id: 'inc-6h' }} reportMeta={done as never} events={[]}
-      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} />)
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} onComplete={async () => true} />)
     await act(async () => {})
-    expect(screen.queryByText(P.headAllRecorded)).toBeNull()
     expect(openCount()).toBe(1)
+    expect(screen.queryByText(P.headAllRecorded)).toBeNull()
+    expect(screen.queryByText(P.bandReady)).toBeNull()
+    await act(async () => { fireEvent.click(within(message() as HTMLElement).getByRole('button', { name: P.alarmReload })) })
+    expect(screen.getByText(P.headAllRecorded)).toBeTruthy()
+    expect(screen.getByText(P.bandReady)).toBeTruthy()
   })
 
   it('keeps the last message it read when the sheet opens again during an outage', async () => {
