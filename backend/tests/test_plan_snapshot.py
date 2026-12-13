@@ -7,7 +7,8 @@ Contract under test:
   vanishes from the index is never deleted;
 - the upload path's size cap applies to the pull too: an oversize plan is skipped with a log,
   not a crash, and the rest of the run continues;
-- both doors write the same `plan:<obj>:<module>` dataset through the same code path.
+- every door (upload, pull, `admin_objects load`) writes the same `plan:<obj>:<module>` dataset
+  through the same code path.
 
 The store is a `httpx.MockTransport` — no network, no credentials, no provider.
 """
@@ -20,6 +21,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from app import admin_objects
 from app import storage as storage_mod
 from app.config import settings
 from app.models import ObjectSite, ReferenceDataset
@@ -184,6 +186,25 @@ async def test_both_doors_write_the_same_dataset(client, admin_login, db_session
     after = await _dataset(db_session, f"plan:{OBJ_ID}:modul1")
     assert after.source_type == "snapshot" and after.current_version == version_before + 1
     assert storage_mod.get_bytes(after.storage_key) == PDF_V2
+
+
+async def test_a_reloaded_manifest_keeps_the_replaced_plan_under_its_old_version(
+    client, admin_login, isolated_storage, tmp_path, session_factory, monkeypatch
+):
+    """`admin_objects load` is the third door: a replacement it writes must pin the outgoing
+    bytes like an upload does, or an Einsatz bound to `?v=1` gets the new sheet – cached forever."""
+    monkeypatch.setattr(admin_objects, "async_session_maker", session_factory)
+    manifest = tmp_path / "objects.manifest.json"
+    manifest.write_text(
+        json.dumps([{"id": str(OBJ_ID), "name": "Schulhaus", "plans": [{"module": "modul1", "file": "m1.pdf"}]}])
+    )
+    for data in (PDF, PDF_V2):
+        (tmp_path / "m1.pdf").write_bytes(data)
+        await admin_objects._load(manifest, admin_objects._read_manifest(manifest))
+
+    await admin_login(client)
+    r = await client.get(f"/api/reference/plan:{OBJ_ID}:modul1", params={"v": 1})
+    assert r.status_code == 200 and r.content == PDF
 
 
 # --- fail-closed: unconfigured store -----------------------------------------------------
