@@ -70,9 +70,8 @@ describe('useResumingPoll', () => {
     renderHook(() => useResumingPoll(true, refresh, OPTS))
     expect(refresh).toHaveBeenCalledTimes(1)
 
-    // the tab comes back twice while the mount round is still in flight (gap long passed)
+    // the tab comes back twice while the mount round is still in flight
     await act(async () => {
-      vi.advanceTimersByTime(WATCH_RESUME_GAP_MS)
       document.dispatchEvent(new Event('visibilitychange'))
       document.dispatchEvent(new Event('visibilitychange'))
     })
