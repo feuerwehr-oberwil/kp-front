@@ -1106,12 +1106,15 @@ export function ReportPreflight({
   // then «Einsatzrapport (PDF)» → «PDF» — until it fits; the Kontrolle chip's words are never cut
   // (`data-fit-check`). It was a breakpoint (words above 1080px, icons below). Where even that does
   // not fit (a phone with something open) the head takes two rows: title + chip, then the actions.
-  const headRef = useRef<HTMLElement>(null)
-  // a phone held sideways: the head scrolls with the form (see `head` below)
+  // a phone held sideways: the head scrolls with the form (see `head` below). One ref per place:
+  // a move mounts a new head, and a new ref object is what moves the fit's observers onto it
   const headInBody = useMediaQuery(PHONE_LANDSCAPE_QUERY)
+  const headTopRef = useRef<HTMLElement>(null)
+  const headBodyRef = useRef<HTMLElement>(null)
+  const headRef = headInBody ? headBodyRef : headTopRef
   usePageHeadFit(headRef, [
     missing.length, warnCount, checking, controlOk, closeReady, printStatus?.available, printStatus?.online,
-    printBusy, pdfBusy, headInBody, // a move remounts the head: fit the new one
+    printBusy, pdfBusy,
   ].join('|'))
 
   // What the signing sheet shows beside the pad (ReportSignatures): which Einsatz, from when to
