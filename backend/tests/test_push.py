@@ -1146,6 +1146,19 @@ class TestNotfallOnSave:
         assert [a["id"] for a in ended] == ["b"]
         assert notfall_changes(None, "garbage") == ([], [])
 
+    def test_a_later_trigger_is_a_new_notfall_and_an_earlier_one_the_same_moved(self):
+        # an offline device's one save carries «Notfall beendet» and a new hold; the merge of two
+        # simultaneous holds only ever moves the trigger back (Astra hunt kp-front-2, 12.12.2026)
+        from app.push import notfall_changes
+
+        before = [trupp("a", None, notfallAt="2026-07-02T14:08:00Z")]
+        raised, _ = notfall_changes(before, [trupp("a", None, notfallAt="2026-07-02T14:30:00Z")])
+        assert "moved" not in raised[0]
+        raised, _ = notfall_changes(before, [trupp("a", None, notfallAt="2026-07-02T14:07:00Z")])
+        assert raised[0]["moved"] is True
+        # …and the same moment spelled differently is a re-save, not a raise
+        assert notfall_changes(before, [trupp("a", None, notfallAt="2026-07-02T14:08:00.000Z")]) == ([], [])
+
     def test_raus_ends_the_notfall_like_a_held_end(self):
         # «Raus» on a crew in a Notfall clears ``notfallAt`` in the same save (owner, 10.10.2026):
         # the server reads it exactly as a held «Notfall beendet» — one end push, and the sweep

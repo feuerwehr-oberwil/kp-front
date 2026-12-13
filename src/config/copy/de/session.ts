@@ -38,6 +38,8 @@ export const sessionCopy = {
     unsentMore: 'und {n} weitere',
     unsentBody: 'Sie liegen nur auf diesem Gerät und werden erst synchronisiert, wenn sich dieses Konto hier anmeldet.',
     loginFailed: 'Nicht angemeldet – PIN erneut eingeben',
+    // unter dem Ziffernblock, sobald eine PIN falsch war – wer sie neu setzt (LoginScreen · LoginPinPad)
+    pinForgotten: 'PIN vergessen? Die Verwaltung setzt sie neu.',
     // the PIN was right but the station's config did not load on a device that never held it
     configFailed: 'Stationsdaten nicht geladen – PIN erneut eingeben',
     pleaseWait: 'Bitte kurz warten …',

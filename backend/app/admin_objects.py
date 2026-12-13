@@ -60,7 +60,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import storage
 from .admin_cli import add_push_args, admin_client, fail, require_push_target
 from .admin_manifest import template_hint
 from .building_facts import clean_measures
@@ -70,7 +69,7 @@ from .models import (
     ReferenceDataset,
 )
 from .object_visits import attach_refs
-from .plans import lock_object_plans, lock_plan_maintenance
+from .plans import lock_object_plans, lock_plan_maintenance, store_plan
 
 
 class PlanEntry(BaseModel):
@@ -467,12 +466,16 @@ def _put_retrying_busy(c: Any, url: str, **kw: Any) -> Any:
 
 
 async def _load(manifest_path: Path, objects: list[ObjectEntry]) -> WriteResult:
-    """Upsert objects + copy their PDFs into the local store."""
+    """Upsert objects + copy their PDFs into the local store.
+
+    Each PDF goes through `plans.store_plan`, the same write as an upload (and so as `push`): a
+    replaced plan keeps its old revision, so an Einsatz pinned to `?v=N` keeps its own bytes."""
     res = WriteResult()
     async with async_session_maker() as db:
         # locks 1 and 3 of `plans` › the lock order: this bumps plan versions of many objects
         await lock_plan_maintenance(db)
         await lock_object_plans(db, *(o.object_id for o in objects))
+        sites: list[tuple[ObjectEntry, ObjectSite, bool]] = []
         for o in objects:
             oid = o.object_id
             existing = (await db.execute(select(ObjectSite).where(ObjectSite.id == oid))).scalar_one_or_none()
@@ -483,12 +486,14 @@ async def _load(manifest_path: Path, objects: list[ObjectEntry]) -> WriteResult:
                 res.created.append(o.name)
             else:
                 res.updated.append(o.name)
+            sites.append((o, existing, is_new))
             existing.name = o.name
             existing.address = o.address
             if existing.position_source != "station":  # «Lage korrigieren» in /admin wins over a reload
                 existing.lat = o.lat
                 existing.lng = o.lng
-            existing.source_key = o.sourceKey
+            if existing.source_key != o.sourceKey:
+                existing.source_key = None  # the new key lands after the first flush (below)
             existing.source_note = o.sourceNote
             if o.folder is not None:
                 existing.filing_folder = o.folder.strip() or None
@@ -498,34 +503,19 @@ async def _load(manifest_path: Path, objects: list[ObjectEntry]) -> WriteResult:
                 existing.remarks = clean_measures(o.remarks)
             if o.measuresSource is not None:
                 existing.measures_source = o.measuresSource.strip() or None
+        # A manifest may hand a source_key from one object to another, and the unique index sees
+        # each row as it is written: clear every moving key, flush, then assign the new keys. Refs
+        # and plans look the objects up in the database, so both flushes come before them.
+        await db.flush()
+        for o, site, _ in sites:
+            site.source_key = o.sourceKey
+        await db.flush()
+        for o, site, is_new in sites:
             if o.refs:
-                await db.flush()
-                await attach_refs(db, oid, [(r.source, r.id) for r in o.refs])
-
+                await attach_refs(db, site.id, [(r.source, r.id) for r in o.refs])
             for p in o.plans:
-                ds_id = f"plan:{oid}:{p.module}"
-                src = _resolve(manifest_path, p)
-                data = src.read_bytes()
-                key = storage.new_key(f"plans/{oid}", f"-{p.module}.pdf")
-                storage.put_bytes(key, data)
-                ds = (
-                    await db.execute(select(ReferenceDataset).where(ReferenceDataset.id == ds_id))
-                ).scalar_one_or_none()
-                storage.replaced_in_transaction(db, new_key=key, old_key=ds.storage_key if ds is not None else None)
-                if ds is None:
-                    ds = ReferenceDataset(id=ds_id, object_id=oid, module=p.module, kind="pdf")
-                    db.add(ds)
-                else:
-                    ds.current_version += 1
-                ds.object_id = oid
-                ds.module = p.module
-                ds.kind = "pdf"
-                ds.title = p.title or ds.title or f"{o.name} – {p.module}"
-                ds.source_type = "uploaded"
-                ds.source_note = p.sourceNote if p.sourceNote is not None else ds.source_note
-                ds.storage_key = key
-                ds.content_type = "application/pdf"
-                ds.size_bytes = len(data)
+                data = _resolve(manifest_path, p).read_bytes()
+                await store_plan(db, site, p.module, data, title=p.title, source_note=p.sourceNote)
                 res.plans_written += 1
             print(f"  {'+' if is_new else '~'} {o.name}  ({len(o.plans)} plan PDF(s))")
         await db.commit()

@@ -66,6 +66,14 @@ describe('applyAction', () => {
     expect(next.reportMeta).toEqual({ summary: 'BMA', endedAt: NOW, kontaktperson: 'Frau Muster' })
   })
 
+  it('setZeit edits one row of the list it is applied to, so another device\'s rows stand', () => {
+    // the page loaded before the phone typed the TLF's Vor-Ort; saveAction re-reads, then applies
+    const fresh = { reportMeta: { fahrzeuge: [{ id: 'tlf', vorOrt: NOW }], gruppen: [{ id: 'g1', alarmedAt: NOW }] } }
+    let next = applyAction(fresh, { kind: 'setZeit', grid: 'fahrzeuge', id: 'dlk', iso: NOW }, NOW)
+    next = applyAction(next, { kind: 'setZeit', grid: 'gruppen', id: 'g1', iso: null }, NOW)
+    expect(next.reportMeta).toEqual({ fahrzeuge: [{ id: 'tlf', vorOrt: NOW }, { id: 'dlk', ausgerueckt: NOW, manual: true }] })
+  })
+
   it('setTimes refines an existing entry and never creates one', () => {
     const ws = { attendance: { p1: { status: 'left', checkedInAt: NOW, leftAt: NOW, displayNameSnapshot: 'Meier' } } }
     const next = applyAction(ws, { kind: 'setTimes', personId: 'p1', to: '2026-07-08T15:30:00Z' }, NOW)
@@ -141,6 +149,15 @@ describe('autoOpenTarget', () => {
   })
   it('empty list → nothing to open', () => {
     expect(autoOpenTarget([], now)).toBeNull()
+  })
+
+  // Astra hunt kp-front-10: a relief crew scans 13 h into an Einsatz; a one-hour-old Übung is open
+  const running = (id: string, ago: number, more = {}) => ({ ...inc(id, ago), status: 'in_arbeit', is_archived: false, ...more })
+  it('the one running Einsatz opens, however long it runs, above a fresh closed row', () => {
+    expect(autoOpenTarget([{ ...inc('closed', 1), status: 'abgeschlossen' }, running('long', 13)], now)?.id).toBe('long')
+  })
+  it('two running (a long Einsatz and a fresh Übung) → ask', () => {
+    expect(autoOpenTarget([running('drill', 1, { is_exercise: true }), running('long', 13)], now)).toBeNull()
   })
 })
 

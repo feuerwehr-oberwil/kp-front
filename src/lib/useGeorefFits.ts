@@ -18,7 +18,7 @@ import { setGeorefLinkedHandler, useGeorefStorage } from './georefMode'
 import { planPreviewUrl, regionInkBox } from './pdfRaster'
 import { stackGroundFit } from './stackFit'
 import { floorPackOf, packBuildingDoc, PACK_TRIM_MS, sheetFloorsOf, trimmedPackFrame } from './floorPackBinding'
-import { buildingPackBinding } from './buildingPackBinding'
+import { stackPackBinding } from './buildingPackBinding'
 import { tileAspectOf } from './whiteboard'
 import { fillTemplate } from './format'
 
@@ -150,10 +150,7 @@ export function useGeorefFits({
   // plan id, so its tile ink bakes onto the Karte and the Karte's objects land on their storey
   // tile. It comes from the BUILDING, not from a station reference – so it stays out of the
   // reference bookkeeping below (signature, Verlauf rows) and re-bakes silently on its own effect.
-  const packBinding = useMemo(() => building?.pack
-    ? buildingPackBinding(building, planBindings)
-    : planBindings.find((binding) => binding.objectId === activeObjectId && binding.floors?.length) ?? null,
-  [building, planBindings, activeObjectId])
+  const packBinding = useMemo(() => stackPackBinding(building, planBindings, activeObjectId), [building, planBindings, activeObjectId])
   const floorPack = useMemo(() => floorPackOf(packBinding ? [packBinding] : [], packBinding?.objectId), [packBinding])
   useEffect(() => {
     if (building?.pack && !building.pack.bindingId && packBinding && canWriteBlob) {

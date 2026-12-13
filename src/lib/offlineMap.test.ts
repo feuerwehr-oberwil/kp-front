@@ -9,11 +9,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { MapLayers } from '../components/MapLayers'
 import { useOfflinePrefetch } from '../workspace/useOfflinePrefetch'
-import type { LayerDef } from '../types'
+import type { LayerDef, PlanDocument } from '../types'
+import type { IncidentPlanBinding } from './incidentPlanBindings'
 import { __resetLayerData } from './layerData'
 import { missingTiles } from './karte/availability'
 import { predownloadArea, tilesForBounds } from './offlineTiles'
 import { appConfig } from '../config/appConfig'
+
+const sheet = (id: string, imageUrl: string): PlanDocument => ({ id, code: id, title: id, subtitle: '', imageUrl, orientation: 'landscape' })
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }))
 vi.mock('./ui', async (real) => ({ ...await real<typeof import('./ui')>(), toast }))
@@ -92,7 +95,7 @@ it('offline preparation downloads the basemap that the night map shows', async (
   const cached = new Set<string>()
   vi.stubGlobal('fetch', async (url: string) => { cached.add(url); return new Response(null, { status: 200 }) })
   const h = renderHook(() => useOfflinePrefetch({
-    incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], backendPlans: {}, planDocs: [],
+    incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], planDocs: [], packBinding: null,
   }))
   await act(async () => h.result.current.downloadOffline({ quiet: true }))
   const probes = h.result.current.offlineProbeUrls.tiles
@@ -116,10 +119,29 @@ it('an area the source does not cover says so, even when the plan PDF answered 4
   const mapRef = { current: { getMap: () => ({}) } as unknown as MapRef }
   vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
   const h = renderHook(() => useOfflinePrefetch({
-    incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], backendPlans: { modul1: '/plan.pdf' }, planDocs: [],
+    incidentId: 'example', center: [7.55, 47.5], mapRef, layers: [base], planDocs: [{ ...sheet('modul1', '/plan.pdf'), code: 'M1', title: 'Übersicht' }], packBinding: null,
   }))
   await act(async () => { await h.result.current.downloadOffline() })
   expect(toast).toHaveBeenCalledWith(appConfig.copy.offline.dlNoCoverage, expect.anything())
   // …and the readiness sheet learns that the server lacks the PDF (mock pick kpf-07 C)
   expect(h.result.current.offlineProbeUrls.plans).toEqual([{ url: '/plan.pdf', name: 'M1 · Übersicht', gone: true }])
+})
+
+// #999 Sol r3 S2: the download and the check take the plans as the Einsatz opens them – a sheet
+// on the revision it pinned (not the catalogue's newer one) and the Gebäude stack's floor pack,
+// even when that pack's module is hidden from the rail or belongs to an object picked before
+it('offline plans are the pinned sheets and the Gebäude pack, not the catalogue', () => {
+  const pack = {
+    id: 'object:old:plan:modul6', objectId: 'old', planId: 'modul6', datasetId: 'plan:old:modul6', planVersion: 2,
+    page: 0, title: 'Modul 6', georef: { pairs: [] }, source: 'none', floors: [{ index: 0, page: 0, name: 'EG' }],
+  } satisfies IncidentPlanBinding
+  const pinned = '/api/reference/plan%3Ahouse%3Amodul2?v=3'
+  const h = renderHook(() => useOfflinePrefetch({
+    incidentId: 'example', center: [7.55, 47.5], mapRef: { current: null }, layers: [],
+    planDocs: [sheet('modul2', pinned), sheet('tafel', '')], packBinding: pack,
+  }))
+  expect(h.result.current.offlineProbeUrls.plans).toEqual([
+    { url: pinned, name: 'modul2', gone: false },
+    { url: '/api/reference/plan%3Aold%3Amodul6?v=2', name: 'M6 · Gebäudepläne', gone: false },
+  ])
 })

@@ -21,16 +21,20 @@ import { M_PER_DEG_EQUATOR, mPerDegLng } from '../lib/metresPerDegree'
 import { moduleCatalogue } from '../lib/planOrder'
 import type { OfflinePlan } from '../components/panels/OfflineReadiness'
 import type { LayerDef, LngLat, PlanDocument } from '../types'
+import type { IncidentPlanBinding } from '../lib/incidentPlanBindings'
+import { referenceUrl } from '../lib/incidents'
 
 export interface OfflinePrefetchInputs {
   incidentId: string
   center: LngLat
   mapRef: RefObject<MapRef | null>
   layers: LayerDef[]
-  backendPlans: Record<string, string>
-  /** the Objekt's plan sheets (useObjectPlans · resolvedPlanDocs) – the names the readiness
-   *  sheet gives each plan PDF */
-  planDocs: readonly PlanDocument[]
+  /** the rail's plan sheets as the Einsatz opens them – a bound sheet on its pinned `?v=` revision
+   *  (lib/useObjectPlans · resolvedPlanDocs) */
+  planDocs: PlanDocument[]
+  /** the floor pack the Gebäude stack shows (lib/buildingPackBinding · stackPackBinding): its
+   *  module can be hidden from the rail, or belong to an object picked before */
+  packBinding: IncidentPlanBinding | null
 }
 
 /** The tiles the map draws for `base` right now – its dark variant at night, as MapLayers swaps
@@ -39,24 +43,28 @@ function activeBaseTiles(base: LayerDef | undefined, night: boolean): string[] |
   return night && base?.nightTiles?.length ? base.nightTiles : base?.tiles
 }
 
-/** The Objekt's plan PDFs, each once: a combined Modul 2/3 is one PDF under two keys (Sol r1 S5
- *  on kp-front-9) – the download and the check (whose plan list the count reads) use this one list. */
-const planUrls = (backendPlans: Record<string, string>): string[] => [...new Set(Object.values(backendPlans))]
-
-/** A plan PDF's name on the readiness sheet, found by its MODULE KEY(S) – the URL is a dataset
- *  id, and a sheet may show a pinned older revision or sit behind «Gebäude» (Sol r1 S1): the
- *  sheet's «Modul 2/3 · Zugang & Objekt», else the station's module of that key, else the key. */
-export function planName(url: string, backendPlans: Record<string, string>, docs: readonly PlanDocument[]): string {
-  const keys = Object.keys(backendPlans).filter((k) => backendPlans[k] === url)
+/** The plan PDFs the Einsatz opens, each once, with the name the readiness sheet gives it: the
+ *  URLs the rail and the Gebäude stack ask for, not the object catalogue's current ones (a plan
+ *  replaced after the Einsatz pinned it would be warmed in the wrong revision). A sheet is named
+ *  by itself («Modul 2/3 · Zugang & Objekt»), the floor pack by the station's module of its key
+ *  (mock pick kpf-07 C). The download and the check (whose plan list the count reads) use this
+ *  one list (Sol r1 S5 on kp-front-9). */
+export function offlinePlans(docs: readonly PlanDocument[], pack: IncidentPlanBinding | null): { url: string; name: string }[] {
   const label = (code: string, title?: string | null) => (title && title !== code ? `${code} · ${title}` : code)
-  const doc = docs.find((d) => keys.includes(d.id)) ?? docs.find((d) => d.imageUrl === url)
-  if (doc) return label(doc.code, doc.title)
-  const mod = moduleCatalogue().find((m) => keys.includes(m.id))
-  return mod?.code ? label(mod.code, mod.title) : keys[0] ?? url
+  const named = new Map<string, string>()
+  for (const d of docs) if (d.imageUrl && !named.has(d.imageUrl)) named.set(d.imageUrl, label(d.code, d.title))
+  if (pack) {
+    const url = referenceUrl(pack.datasetId, pack.planVersion)
+    const mod = moduleCatalogue().find((m) => m.id === pack.planId)
+    if (!named.has(url)) named.set(url, mod?.code ? label(mod.code, mod.title) : pack.title || pack.planId)
+  }
+  return [...named].map(([url, name]) => ({ url, name }))
 }
 
-export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backendPlans, planDocs }: OfflinePrefetchInputs) {
+export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDocs, packBinding }: OfflinePrefetchInputs) {
   const night = useNightTheme()
+  const namedPlans = useMemo(() => offlinePlans(planDocs, packBinding), [planDocs, packBinding])
+  const plans = useMemo(() => namedPlans.map((p) => p.url), [namedPlans])
   // PWA: pre-download the current map area + plans/symbols/geodata so the base map and
   // reference data render offline at the scene (delivers the `offline`/`cachedTiles` promise).
   // One box around the incident (the STATION's radius, `map.offlineRadiusM`, default 1200 m –
@@ -111,13 +119,13 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
     const templates = active?.every(bulkFetchAllowed) ? active : cartoRasterTiles('rastertiles/voyager', ['a'])
     const rasterOverlays = layers.filter((l) => !l.base && l.tiles?.length).map((l) => l.tiles as string[])
     const bounds = incidentBounds
-    // warm: per-object plan PDFs and the geojson overlays cropped to the box. NOT the symbol
-    // library — it is a bundled asset (Workbox precaches every .json in the build) and the app
-    // stopped reading the backend's copy of it entirely (lib/useSymbols · 01.09.).
+    // warm: the Einsatz's plan PDFs (pinned revisions) and the geojson overlays cropped to the
+    // box. NOT the symbol library — it is a bundled asset (Workbox precaches every .json in the
+    // build) and the app stopped reading the backend's copy of it entirely (lib/useSymbols · 01.09.).
     // …and the street names over an unlabelled base: a handful of z14 vector tiles + the glyphs
     const labelUrls = base?.labels ? labelWarmUrls(bounds) : []
     const warmUrls = [
-      ...planUrls(backendPlans),
+      ...plans,
       ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
       ...labelUrls,
     ]
@@ -225,7 +233,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
         setOfflineProgress(null)
       }
     }
-  }, [layers, backendPlans, incidentBounds, withGeoBbox, mapRef, night])
+  }, [layers, plans, incidentBounds, withGeoBbox, mapRef, night])
   // «Weiterladen» / «Nochmals» re-runs the same download. Through a ref because the action rides
   // on a toast that outlives the render it was made in, and the callback cannot name itself.
   const downloadOfflineRef = useRef(downloadOffline)
@@ -235,8 +243,8 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
   // Einsatz is open (long enough for the map, plans and layer list to have settled), the same
   // download runs quietly — installed app only, exactly like the sheet's own reasoning: a
   // browser tab's cache is evicted too readily to call it «bereit». Re-armed when what there is
-  // to warm changes (another Objekt's plans, a new Leitungs-Ebene), so a plan attached mid-
-  // incident still gets pulled; the signature keeps one warm per state, not one per minute.
+  // to warm changes (another Objekt's plans or revision, a new Leitungs-Ebene), so a plan
+  // attached mid-incident still gets pulled; the signature keeps one warm per state, not one per minute.
   // Always on in the installed app since 13.11.2026 (the «Offline-Vorbereitung» switch went,
   // owner pick PLACE.7); the button in the Offline-Bereitschaft sheet stays.
   // …and re-armed when the station changes the offline radius (29.08.): the readiness probe
@@ -246,7 +254,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
   // …and the tiles the map shows (its dark variant at night): only a style that asks for other
   // tiles owes another pass
   const warmBase = activeBaseTiles(layers.find((l) => l.base && l.visible), night)?.join(' ') ?? ''
-  const offlineWarmSig = `${incidentId}|${warmBase}|${center.join(',')}|${offlineRadiusM}|${Object.values(backendPlans).sort().join(',')}|${layers.filter((l) => l.geojson || (!l.base && l.tiles?.length)).map((l) => l.id).join(',')}`
+  const offlineWarmSig = `${incidentId}|${warmBase}|${center.join(',')}|${offlineRadiusM}|${[...plans].sort().join(',')}|${layers.filter((l) => l.geojson || (!l.base && l.tiles?.length)).map((l) => l.id).join(',')}`
   const offlineWarmed = useRef('')
   useEffect(() => {
     if (!isStandalone()) return
@@ -287,7 +295,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
       // EVERY plan PDF the download warms, not a sample (Astra hunt kp-front-9): one list for
       // the download and the check, so a missing second module cannot read «bereit». Each with
       // its name and whether the server lacks it (mock pick kpf-07 C, 13.12.2026)
-      plans: planUrls(backendPlans).map((url): OfflinePlan => ({ url, name: planName(url, backendPlans, planDocs), gone: gonePlans.has(url) })),
+      plans: namedPlans.map((p): OfflinePlan => ({ ...p, gone: gonePlans.has(p.url) })),
       // Every vector and raster reference layer. Raster layers use one representative centre
       // tile; vector layers use the incident crop. These are exact URLs from the warm pass.
       references: [
@@ -298,6 +306,6 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, backend
         }),
       ],
     }
-  }, [layers, center, backendPlans, planDocs, gonePlans, withGeoBbox, night])
+  }, [layers, center, namedPlans, gonePlans, withGeoBbox, night])
   return { incidentBounds, withGeoBbox, online, offlineProgress, cancelOffline, downloadOffline, offlineProbeUrls }
 }
