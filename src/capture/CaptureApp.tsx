@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { applyCaptureConfig, getDeploymentConfig } from '../lib/deploymentConfig'
 import { scrollBehavior } from '../lib/reducedMotion'
-import { fillTemplate, stripUnprintable, compareText, fmtWhen } from '../lib/format'
+import { fillTemplate, stripUnprintable, compareText, fmtWhen, formatTime } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
 import { Button } from '../components/Button'
 import { cx } from '../lib/cx'
@@ -208,12 +208,16 @@ export default function CaptureApp() {
 
   /** the list on screen was read while the tab was visible – only such a list may auto-open */
   const listReadVisible = useRef(false)
+  /** when the list was last read – the empty poster says it (mock pick kpf-04 C, 13.12.2026) */
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null)
   const load = useCallback(async () => {
     if (!token) { setError(appConfig.copy.capture.invalid); return }
     try {
       const visible = !document.hidden
+      let listAt = new Date()
       const [list, people, parts] = await Promise.all([
-        captureApi.incidents(token), captureApi.roster(token), captureApi.config(token),
+        captureApi.incidents(token).then((l) => { listAt = new Date(); return l }),
+        captureApi.roster(token), captureApi.config(token),
       ])
       // Before the state below re-renders the form: its pickers (Fahrzeuge, Alarmgruppen,
       // Material, Partner, rank order) and the Rapport-PDF read these parts off the config, and
@@ -221,6 +225,7 @@ export default function CaptureApp() {
       applyCaptureConfig(parts)
       listReadVisible.current = visible
       setIncidents(list)
+      setCheckedAt(listAt)
       setRoster(people)
       setError(null)
     } catch (e) {
@@ -236,14 +241,37 @@ export default function CaptureApp() {
   // while one is opening – the form's target never changes by itself. A failed read keeps the
   // list it has (useResumingPoll).
   const picking = !!token && !incident && !opening && incidents !== null && !error
-  const refreshList = useCallback(async () => {
-    if (!token) return
-    const visible = !document.hidden
-    const list = await captureApi.incidents(token)
-    listReadVisible.current = visible
-    setIncidents(list)
+  /** the list read in flight, if any – «Jetzt prüfen» waits for it rather than for nothing */
+  const listRead = useRef<Promise<void> | null>(null)
+  /** list reads that came back – a tap that adds none failed, and says so */
+  const goodReads = useRef(0)
+  const refreshList = useCallback(() => {
+    const read = (async () => {
+      if (!token) return
+      const visible = !document.hidden
+      const list = await captureApi.incidents(token)
+      listReadVisible.current = visible
+      setIncidents(list)
+      setCheckedAt(new Date())
+      goodReads.current++
+    })()
+    listRead.current = read
+    read.finally(() => { if (listRead.current === read) listRead.current = null }).catch(() => {})
+    return read
   }, [token])
-  useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
+  const checkList = useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
+  // «Jetzt prüfen» on the empty poster: the same guarded round as the poll, by hand. A tap while
+  // a poll reads (the guard drops the tap's own round) stays busy until that read is back.
+  const [checking, setChecking] = useState(false)
+  // A failed tap says so (the poll's own failures stay quiet: it keeps the list it has).
+  const checkNow = () => {
+    setChecking(true)
+    const before = goodReads.current
+    void (listRead.current ?? checkList()).catch(() => {}).finally(() => {
+      setChecking(false)
+      if (goodReads.current === before) toast(C.listCheckFailed, { icon: 'warn', tone: 'fail', kind: 'list-check' }) // one at a time
+    })
+  }
 
   // clock-skew watch: any /api/capture/* response may carry X-Server-Time — a device clock
   // minutes off silently corrupts every erfasste Zeit, so say it (non-blocking, header
@@ -831,6 +859,13 @@ export default function CaptureApp() {
           <div className="cv-card cv-center">
             <p>{C.noIncidents}</p>
             <p className="cv-hint">{C.noIncidentsHint}</p>
+            {/* the list re-reads by itself (useResumingPoll above) – say so, with the time of the
+                last good read, so the crew does not reload or fall back to paper too early */}
+            <div className="cv-live-check">
+              <p className="cv-kp-live"><span className="cv-kp-dot" aria-hidden="true" />{C.listLive}</p>
+              {checkedAt && <p className="cv-hint">{fillTemplate(C.listCheckedAt, { time: formatTime(checkedAt) })}</p>}
+              <Button onClick={checkNow} disabled={checking}>{checking ? C.listChecking : C.listCheckNow}</Button>
+            </div>
           </div>
         )}
         {/* Two groups, not one flat list: the list carries the fresh Einsatz AND the whole
