@@ -420,21 +420,24 @@ function IncidentWorkspaceView({
     for (const d of init.doc.drawings) pts.push(...drawingExtent(d))
     return pts.length >= 2 ? pts : undefined  // <2 → MapView keeps the incident-centred default
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
-  const incidentView: Incident = useMemo(() => ({
-    type: incidentMeta.type ?? '',
-    title: incidentMeta.title,
-    address: incidentMeta.address ?? '',
-    // center precedence: this incident's own coordinate → the deployment's configured
-    // default view (/api/config map.defaultView; WGS84 `center`, else LV95 `centerLv95`
-    // converted to WGS84 — the backend rejects both being set) → the neutral bundled
-    // fallback center (Switzerland centroid; only hit by a config-less/public build).
-    // 0/0 = "no location" (Divera convention; older rows stored it verbatim) — fall back
-    // like a missing coordinate instead of centring map + weather on Null Island.
-    center: (incidentMeta.lng != null && incidentMeta.lat != null && (incidentMeta.lng !== 0 || incidentMeta.lat !== 0)
-      ? [incidentMeta.lng, incidentMeta.lat]
-      : deploymentDefaultCenter() ?? demoIncident.center) as LngLat,
-    startedAt: incidentMeta.started_at, durationSec: 0, offline: false, cachedTiles: 0, recording: false, recDurationSec: 0,
-  }), [incidentMeta])
+  const incidentView: Incident = useMemo(() => {
+    // 0/0 = "no location" (Divera convention; older rows stored it verbatim) — treated like a
+    // missing coordinate instead of centring map + weather on Null Island.
+    const own: LngLat | null = incidentMeta.lng != null && incidentMeta.lat != null && (incidentMeta.lng !== 0 || incidentMeta.lat !== 0)
+      ? [incidentMeta.lng, incidentMeta.lat] : null
+    return {
+      type: incidentMeta.type ?? '',
+      title: incidentMeta.title,
+      address: incidentMeta.address ?? '',
+      // center precedence: this incident's own coordinate → the deployment's configured
+      // default view (/api/config map.defaultView; WGS84 `center`, else LV95 `centerLv95`
+      // converted to WGS84 — the backend rejects both being set) → the neutral bundled
+      // fallback center (Switzerland centroid; only hit by a config-less/public build).
+      center: own ?? deploymentDefaultCenter() ?? demoIncident.center,
+      located: own != null,
+      startedAt: incidentMeta.started_at, durationSec: 0, offline: false, cachedTiles: 0, recording: false, recDurationSec: 0,
+    }
+  }, [incidentMeta])
 
   // Cross-visibility QR → KP: the QR-usage counters live on the incident meta, and the
   // FRESHEST copy comes from the 30 s incident-list watch (`incidents`) — `incidentMeta`

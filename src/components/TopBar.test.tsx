@@ -17,7 +17,7 @@ afterEach(() => {
 })
 
 const INCIDENT: Incident = {
-  type: 'Brand', title: 'Brand Hauptstrasse', address: 'Hauptstrasse 1', center: [7.55, 47.51],
+  type: 'Brand', title: 'Brand Hauptstrasse', address: 'Hauptstrasse 1', center: [7.55, 47.51], located: true,
   startedAt: '2026-11-06T10:00:00Z', durationSec: 0, offline: false, cachedTiles: 0, recording: false, recDurationSec: 0,
 }
 const STARTED = '2026-11-06T10:00:00Z'
