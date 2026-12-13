@@ -33,15 +33,14 @@ export interface WorkspaceSheetsProps {
    *  its Offline part (M9, 13.11.2026: «Offline-Bereitschaft» is no sheet of its own any more) */
   offlineReadyOpen: boolean
   setOfflineReadyOpen: Dispatch<SetStateAction<boolean>>
-  offlineProbeUrls: { tiles: string[]; plan: string; references: string[] }
+  offlineProbeUrls: { tiles: string[]; plans: string[]; references: string[] }
   sym: ReturnType<typeof useSymbols>
-  backendPlans: Record<string, string>
   manualObject: { id: string; name: string; address?: string | null; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef> } | null
   liveWeather: ReturnType<typeof useWeather>
   personnel: Person[]
   /** the Einsatz's save state (lib/saveStatus), read by the Offline part alone */
   saveStatus: SaveStatusStore
-  downloadOffline: (opts?: { quiet?: boolean }) => Promise<unknown>
+  downloadOffline: (opts?: { quiet?: boolean }) => Promise<boolean>
   reloadPersonnel: () => Promise<void>
   cancelOffline: () => void
   offlineProgress: { done: number; total: number } | null
@@ -74,7 +73,7 @@ export interface WorkspaceSheetsProps {
 
 export function WorkspaceSheets({
   helpOpen, setHelpOpen, shareLink, incidentMeta, setShareLink, setAtemschutzLinkOn, installGuideOpen,
-  setInstallGuideOpen, offlineReadyOpen, setOfflineReadyOpen, offlineProbeUrls, sym, backendPlans,
+  setInstallGuideOpen, offlineReadyOpen, setOfflineReadyOpen, offlineProbeUrls, sym,
   manualObject, liveWeather, personnel, saveStatus, downloadOffline,
   reloadPersonnel, cancelOffline, offlineProgress, settingsOpen, feedbackOpen, sharePick, shareParent,
   setSettingsOpen, symbolScale, setSymbolScale, symbolCaptions, setSymbolCaptions, railLabels,
@@ -110,14 +109,13 @@ export function WorkspaceSheets({
             <SaveStatusNow store={saveStatus}>{(saved) => <OfflineReadiness
               probeUrls={offlineProbeUrls}
               symbolsReady={sym.ready}
-              planCount={Object.keys(backendPlans).length}
               objectLabel={manualObject?.name ?? null}
               weatherOk={liveWeather.data != null}
               weatherError={liveWeather.error != null}
               personnelCount={personnel.length}
               syncStatus={saved.badge}
               lastSyncedAt={saved.lastSyncedAt}
-              onLoadAll={() => { void downloadOffline(); void reloadPersonnel() }}
+              onLoadAll={() => { void reloadPersonnel(); return downloadOffline() }}
               onCancel={cancelOffline}
               loading={offlineProgress != null}
               progress={offlineProgress}

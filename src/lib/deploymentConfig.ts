@@ -355,12 +355,15 @@ export type AlarmGroup = In<'AlarmGroup'>
 
 import { apiGet } from './api'
 import { idbGet, idbSet, idbUpdate } from './idb'
+import { noteStationData, offlineFacts } from './offlineFacts'
 import { lv95ToWgs84 } from './geo'
 import { appConfig } from '../config/appConfig'
 import { DEFAULT_ATTENDANCE_MERGE_GAP_MIN } from './attendanceIntervals'
 import type { LayerDef, PlanDocument } from '../types'
 
 const CACHE_KEY = 'kp-front-deployment-config'
+/** when the durable copy last took a FULL read (lib/offlineFacts) */
+const SAVED_AT_KEY = 'kp-front-deployment-config:savedAt'
 
 // Module-level resolved singleton. Read sites call getDeploymentConfig() which returns
 // this — it stays {} until loadDeploymentConfig() resolves at boot (before first render),
@@ -476,7 +479,12 @@ async function fetchDeploymentConfig(): Promise<DeploymentConfig> {
       // is merged into the copy AS IT IS NOW: another tab may have stored a newer document
       // since this tab read its own, and writing this tab's snapshot back would undo that.
       if (fetched.partial) void idbUpdate<DeploymentConfig>(CACHE_KEY, (current) => mergePartial(current ?? {}, fetched))
-      else void idbSet(CACHE_KEY, stored)
+      else {
+        // the stamp follows the copy it dates, never ahead of it (Sol r1 S4 on kp-front-15)
+        const at = Date.now()
+        noteStationData(at)
+        void idbSet(CACHE_KEY, stored).then((durable) => { if (durable) void idbSet(SAVED_AT_KEY, at) })
+      }
     }
     return next
   } catch {
@@ -550,6 +558,8 @@ export async function bootDeploymentConfig(
   const cached = await readCache()
   if (cached) {
     setStored(cached)
+    // a full read since this page started is newer than the stored stamp
+    void idbGet<number>(SAVED_AT_KEY).then((at) => { if (typeof at === 'number' && offlineFacts().stationAt == null) noteStationData(at) }).catch(() => {})
     void loadDeploymentConfig().then(onFresh)
     return cached
   }

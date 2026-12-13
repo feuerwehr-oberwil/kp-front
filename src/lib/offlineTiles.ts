@@ -125,6 +125,8 @@ export interface PredownloadOpts {
   maxZoom?: number
   cap?: number // hard tile-count limit (avoid runaway downloads)
   warmUrls?: string[] // extra same-origin URLs (plans, symbols, geojson)
+  /** warm URLs that, like a tile, may not exist at a coverage edge (the label tiles): a 404 is final */
+  edgeUrls?: readonly string[]
   onProgress?: (done: number, total: number) => void
   concurrency?: number
   /** Abort: no further request is issued, the in-flight ones are cut, and the promise REJECTS
@@ -156,6 +158,7 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
     ...(opts.overlayTemplates ?? []).flatMap((templates) => templates.length ? urlsFor(templates) : []),
   ]
   const warm = opts.warmUrls ?? []
+  const edge = new Set(opts.edgeUrls ?? [])
   // Weight each warm item so the bar reflects real time: tiles (many, fast) fill ~70% and the
   // slow SEQUENTIAL warm phase (few, large) fills the rest — instead of snapping to ~97% on the
   // tiles then crawling through the warm tail (which read as "stuck at 99%").
@@ -178,13 +181,15 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
       // ⚠️ `fetch` resolving is not «the tile is cached». A 404 or a 502 resolves perfectly
       // happily, and counting it as a hit is how «1240 Kacheln» came to mean «1240 attempts».
       // Opaque responses (status 0) are never produced here — the request is cors-only.
-      // A 404 is its own bucket: the tile does not EXIST (out of coverage at a layer's edge),
-      // which is final — filing it under «failed» kept «Teilweise geladen» on screen for ever
-      // over an area that was as complete as it can get.
+      // A TILE's 404 is its own bucket: the tile does not EXIST (out of coverage at a layer's
+      // edge), which is final — filing it under «failed» kept «Teilweise geladen» on screen for
+      // ever over an area that was as complete as it can get. A plan PDF or an Ebene that answers
+      // 404 is MISSING (Astra hunt kp-front-9, 12.12.2026: one PDF of two came back 404 and the
+      // download still counted as complete); a label tile (`edgeUrls`) is a tile here.
       if (res.ok) {
         if (isTile) tilesFetched++
         else warmFetched++
-      } else if (res.status === 404) notFound++
+      } else if (res.status === 404 && (isTile || edge.has(url))) notFound++
       else failed++
     } catch {
       /* offline / no CORS / blocked — skip; SW caches whatever succeeds. The MISS is reported
