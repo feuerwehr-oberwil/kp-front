@@ -120,10 +120,13 @@ def build_alarm_attached_payload(inc: Incident, source: str, source_ref: str) ->
     manually created one or an Übung, whose own `source`/`source_ref` say nothing about the
     alarm. So the alarm rides in its own block: a receiver holding something pending for
     THAT alarm learns where it belongs now, instead of waiting out its retry cadence.
+
+    `is_exercise` as on `incident.created`: a real alarm attached to an Übung lands in a drill,
+    and a receiver that acts on the attach needs to know (Astra hunt kp-front-11, 12.12.2026).
     """
     return {
         "event": "alarm.attached",
-        "incident": {"id": str(inc.id), "title": inc.title, "source": inc.source},
+        "incident": {"id": str(inc.id), "title": inc.title, "source": inc.source, "is_exercise": bool(inc.is_exercise)},
         "alarm": {"source": source, "source_ref": source_ref},
     }
 
