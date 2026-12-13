@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from weakref import WeakValueDictionary
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import audit, live_wait
@@ -283,6 +283,22 @@ def _aware(dt: datetime | None) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
+#: The sender slug of a KP Rück hand-over (KP Rück's backend/app/services/kp_front_handoff.py · SOURCE).
+_HANDOVER_SOURCE = "kp-rueck"
+
+
+def _news_at(i: Incident) -> datetime:
+    """When an Einsatz became news on this deployment – what the sweep's alarm clocks count from.
+    The alarm time for everything but a KP Rück hand-over, which carries the CARD's creation as its
+    start: a card created a week ago and handed over now is new here. For a hand-over it is our
+    receipt (`created_at`) – the frontend's `newsAt` (lib/incidentAlerts) reads the same."""
+    return _aware(i.created_at if i.source == _HANDOVER_SOURCE else i.started_at)
+
+
+#: `_news_at` in SQL, for the sweep's pre-select.
+_news_at_sql = case((Incident.source == _HANDOVER_SOURCE, Incident.created_at), else_=Incident.started_at)
+
+
 async def auto_archive_sweep(db: AsyncSession) -> int:
     """Archive the incidents nobody is coming back to. Three clocks, deliberately separate.
 
@@ -295,6 +311,8 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
     * ``alarms.staleIncidentDays`` — incidents that WERE worked on and then never closed.
       Closing is a deliberate act, and an operator who does not know it exists never performs
       it, so these accumulate forever. Much longer clock, because this one sweeps real work.
+
+    The first two count from `_news_at`: a KP Rück hand-over from our receipt, not the card's age.
 
     All archive REVERSIBLY (Wieder öffnen) and none stamps ``report_done_at``: the Rapport
     was not finished, and the record must never claim otherwise. Each carries its own Verlauf
@@ -314,8 +332,8 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
             (
                 "Einsatz automatisch archiviert (nicht verwendet)",
                 cut,
-                lambda i, cut: bool(i.auto_opened) and i.workspace_rev == 0 and _aware(i.started_at) < cut,
-                and_(Incident.auto_opened.is_(True), Incident.workspace_rev == 0, Incident.started_at < cut),
+                lambda i, cut: bool(i.auto_opened) and i.workspace_rev == 0 and _news_at(i) < cut,
+                and_(Incident.auto_opened.is_(True), Incident.workspace_rev == 0, _news_at_sql < cut),
                 # the intake's own events (incident.create, a Divera update) are nobody touching it
                 True,
             )
@@ -326,8 +344,8 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
             (
                 "Automatisch abgeschlossen (Übung)",
                 cut,
-                lambda i, cut: bool(i.is_exercise) and _aware(i.started_at) < cut,
-                and_(Incident.is_exercise.is_(True), Incident.started_at < cut),
+                lambda i, cut: bool(i.is_exercise) and _news_at(i) < cut,
+                and_(Incident.is_exercise.is_(True), _news_at_sql < cut),
                 False,
             )
         )
@@ -384,7 +402,7 @@ async def auto_archive_sweep(db: AsyncSession) -> int:
             continue
         why = None
         for text, cut, applies, _sql, humans_only in clocks:
-            if applies(inc, cut) and await last_activity(db, inc.id, inc.started_at, humans_only=humans_only) < cut:
+            if applies(inc, cut) and await last_activity(db, inc.id, _news_at(inc), humans_only=humans_only) < cut:
                 why = text
                 break
         if why is None:
