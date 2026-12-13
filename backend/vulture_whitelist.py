@@ -53,6 +53,7 @@ ReportLinkConfig  # unused class (app/schemas.py:2045)
 # Mapped tables and columns: the ORM and Alembic need them even when no code reads them by name
 # (IncidentPerson: legacy table kept on purpose, see its comment).
 last_login  # unused variable (app/models.py:74)
+address_pin_removed_at  # unused variable (app/models.py:168)
 capture_last_at  # unused variable (app/models.py:182)
 IncidentPerson  # unused class (app/models.py:297)
 position  # unused variable (app/models.py:308)
@@ -61,6 +62,7 @@ responses_at  # unused variable (app/models.py:338)
 metadata_json  # unused variable (app/models.py:388)
 
 # Set on an ORM row or a response model: SQLAlchemy writes it, pydantic serialises it.
+_.address_pin_removed_at  # unused attribute (app/api/alarms.py:291)
 _.registers  # unused attribute (app/api/building.py:63)
 _.registers  # unused attribute (app/api/building.py:65)
 _.registers  # unused attribute (app/api/building.py:67)
@@ -221,6 +223,7 @@ session_until  # unused variable (app/schemas.py:64)
 last_login  # unused variable (app/schemas.py:84)
 report_ended_at  # unused variable (app/schemas.py:249)
 capture_last_at  # unused variable (app/schemas.py:255)
+address_pin_removed_at  # unused variable (app/schemas.py:344)
 atemschutz_due  # unused variable (app/schemas.py:263)
 latest_seq  # unused variable (app/schemas.py:596)
 tech_name  # unused variable (app/schemas.py:794)

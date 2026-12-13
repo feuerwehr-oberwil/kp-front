@@ -229,6 +229,7 @@ async def take(
         address=address,
         lat=lat,
         lng=lng,
+        address_pin="guess" if geocoded else None,
         source="divera",
         source_ref=str(em.divera_id),
         status="offen",
@@ -290,6 +291,8 @@ async def _apply_corrections(
     if o.lat is not None and o.lng is not None:
         inc.lat, inc.lng = o.lat, o.lng
         changed["coord"] = [o.lng, o.lat]
+        if inc.address_pin == "guess":
+            inc.address_pin = None  # a person's pin now (models · Incident.address_pin)
     if not changed:
         return
     await db.flush()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { freshAlarmCandidate, hasCrewRows, needsIntakeReview, pickBootIncident, sameForWorkspace, sameIncidentList, shouldReopenClosed, undoTakeReturn } from './incidentAlerts'
+import { freshAlarmCandidate, hasCrewRows, needsIntakeReview, pickBootIncident, pinTakenBackAfterReview, sameForWorkspace, sameIncidentList, shouldReopenClosed, undoTakeReturn, withPinRemoval } from './incidentAlerts'
 import type { IncidentMeta } from './incidents'
 import type { TimelineEvent } from '../types'
 
@@ -233,6 +233,36 @@ describe('sameForWorkspace', () => {
     expect(sameForWorkspace([a], [inc({ id: 'a', atemschutz_due: [{ id: 't', name: 'A', reason: 'contact' }] })], 'a')).toBe(false)
     expect(sameForWorkspace([a], [inc({ id: 'a', title: 'Brand B3' })], 'a')).toBe(false)
     expect(sameForWorkspace([a], [a, b], 'a')).toBe(false)
+  })
+})
+
+// Sol S6, 13.12.2026: a «no_fit» that took back the guessed pin after «Passt» brings the row back
+describe('pinTakenBackAfterReview', () => {
+  const taken = inc({ address_pin: 'no_fit', address_pin_removed_at: '2026-07-08T11:10:00Z' })
+
+  it('is true when the guess went after the crew confirmed the Einsatzdaten', () => {
+    expect(pinTakenBackAfterReview(taken, '2026-07-08T11:05:00Z')).toBe(true)
+  })
+
+  it('is false once «Passt» moved the stamp past it, before any review, or with a pin again', () => {
+    expect(pinTakenBackAfterReview(taken, '2026-07-08T11:12:00Z')).toBe(false)
+    expect(pinTakenBackAfterReview(taken, undefined)).toBe(false)
+    expect(pinTakenBackAfterReview({ ...taken, lat: 47.5, lng: 7.5 }, '2026-07-08T11:05:00Z')).toBe(false)
+    expect(pinTakenBackAfterReview(inc({ address_pin: 'no_fit' }), '2026-07-08T11:05:00Z')).toBe(false)
+  })
+})
+
+describe('withPinRemoval', () => {
+  const open = inc({ lat: 47.51, lng: 7.56, address_pin: 'guess' })
+  const listed = inc({ address_pin: 'no_fit', address_pin_removed_at: '2026-07-08T11:10:00Z' })
+
+  it('brings the list watch\'s removal into the open Einsatz', () => {
+    expect(withPinRemoval(open, listed)).toMatchObject({ lat: null, lng: null, address_pin: 'no_fit', address_pin_removed_at: listed.address_pin_removed_at })
+  })
+
+  it('changes nothing without a new removal', () => {
+    expect(withPinRemoval(open, open)).toBeNull()
+    expect(withPinRemoval({ ...open, address_pin_removed_at: listed.address_pin_removed_at }, listed)).toBeNull()
   })
 })
 

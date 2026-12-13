@@ -234,10 +234,12 @@ async def create_incident_from_alarm(
     # generic-intake sender) — clearing it lets the address geocoder below take over.
     if lat is not None and lng is not None and abs(lat) < 1e-6 and abs(lng) < 1e-6:
         lat = lng = None
+    address_pin = None
     if (lat is None or lng is None) and address:
         coords = await geocode(address)
         if coords:
             lat, lng = coords
+            address_pin = "guess"  # our first hit – the alarm source may still say none fits
     if source == "divera" and source_ref is None and divera_id is not None:
         source_ref = str(divera_id)
     inc = Incident(
@@ -253,6 +255,7 @@ async def create_incident_from_alarm(
         address=address,
         lat=lat,
         lng=lng,
+        address_pin=address_pin,
         status="offen",
         auto_opened=True,
         created_by=None,

@@ -17,7 +17,8 @@ The stored record, one JSON object::
     fields     [{field, current, alarm, edited}] – what differs from the Einsatz right now;
                `edited` = the crew changed that field by hand (a `meta.change` from the
                Einsatzdaten panel), so «Übernehmen» leaves it alone
-    before     after an accept: the values it overwrote, for «Rückgängig»
+    before     after an accept: the values it overwrote, for «Rückgängig» (a taken address
+               also its pin and the pin's `address_pin`)
 
 A later update replaces the record whatever its state (the row shows the latest alarm against
 the Einsatz as it stands); one identical to what the Einsatz already has stores nothing.
@@ -60,6 +61,28 @@ HANDOVER_OP = "alarm.handover"
 
 def _norm(v: Any) -> str:
     return " ".join(str(v or "").split())
+
+
+def same_address(a: str | None, b: str | None) -> bool:
+    """Two spellings of one address (whitespace-insensitive) – never two blanks."""
+    return bool(_norm(a)) and _norm(a) == _norm(b)
+
+
+#: how many «no_fit» addresses an Einsatz remembers (models · Incident.address_no_fit)
+_NO_FIT_KEEP = 8
+
+
+def remember_no_fit(inc: Incident, address: str) -> None:
+    """Keep that the alerting system found no geocoder hit fitting `address`. A list, so a late
+    verdict about one address never pushes out the verdict about another."""
+    said, known = _norm(address), list(inc.address_no_fit or [])
+    if said and said not in known:
+        inc.address_no_fit = [*known, said][-_NO_FIT_KEEP:]
+
+
+def no_fit_for(inc: Incident, address: str | None) -> bool:
+    """The alerting system said no geocoder hit fits `address` – a pin for it would be a guess."""
+    return bool(_norm(address)) and _norm(address) in (inc.address_no_fit or [])
 
 
 def _coord(lat: Any, lng: Any) -> tuple[float, float] | None:
@@ -335,7 +358,8 @@ async def accept(db: AsyncSession, inc: Incident, only: list[AlarmField] | None,
 
     Without `only`: every changed field nobody edited by hand. With it: exactly those (an
     explicit choice outranks a hand edit). Taking the address moves the pin – the alarm's own
-    coordinate, else the address geocoded, else no pin (as the open path does). A new title is
+    coordinate, else the address geocoded, else no pin (as the open path does); no geocode when
+    the alerting system already said no hit fits that address (api/alarms · _no_fitting_pin). A new title is
     title text only: Einsatzart and priority stay what they are."""
     await refresh(db, inc)
     rec = inc.alarm_update_json
@@ -351,10 +375,15 @@ async def accept(db: AsyncSession, inc: Incident, only: list[AlarmField] | None,
         before[f] = getattr(inc, f)
         setattr(inc, f, alarm.get(f))
     if "address" in take:
-        before["lat"], before["lng"] = _float(inc.lat), _float(inc.lng)
+        # the pin's provenance goes back with the pin on «Rückgängig» (models · Incident.address_pin)
+        before["lat"], before["lng"], before["address_pin"] = _float(inc.lat), _float(inc.lng), inc.address_pin
         coord = _coord(alarm.get("lat"), alarm.get("lng"))
-        if coord is None and inc.address:
+        inc.address_pin = None
+        if coord is None and no_fit_for(inc, inc.address):
+            inc.address_pin = "no_fit"  # the alerting system found no hit that fits: no guess
+        elif coord is None and inc.address:
             coord = await geocode(inc.address)
+            inc.address_pin = "guess" if coord else None
         inc.lat, inc.lng = coord if coord else (None, None)
     changed = {
         k: {"from": v, "to": _float(getattr(inc, k)) if k in ("lat", "lng") else getattr(inc, k)}
@@ -412,11 +441,15 @@ async def show(db: AsyncSession, inc: Incident, user_id: Any) -> bool:
 
 
 async def undo(db: AsyncSession, inc: Incident, user_id: Any) -> bool:
-    """«Rückgängig» after an accept: the overwritten values back, the update pending again."""
+    """«Rückgängig» after an accept: the overwritten values back, the update pending again – a
+    guessed pin only while no «no_fit» has come for its address meanwhile."""
     rec = inc.alarm_update_json
     if not isinstance(rec, dict) or rec.get("state") != "taken" or not rec.get("before"):
         return False
-    before = rec["before"]
+    before = dict(rec["before"])
+    if before.get("address_pin") == "guess" and no_fit_for(inc, before.get("address")):
+        # a guess for an address the alerting system has since said no hit fits: back without it
+        before.update(lat=None, lng=None, address_pin="no_fit")
     changed = {
         k: {"from": _float(getattr(inc, k)) if k in ("lat", "lng") else getattr(inc, k), "to": v}
         for k, v in before.items()

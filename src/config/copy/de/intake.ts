@@ -79,6 +79,10 @@ export const intakeCopy = {
     // Bearbeiten, bestätigt wird mit «Passt».
     reviewTitle: 'Einsatzdaten prüfen',
     noLocationOnMap: 'Kein Standort – auf Karte setzen',
+    // kein Punkt, weil die Alarmquelle keinen passenden Geocoder-Treffer fand (anderes Haus,
+    // andere Gemeinde; Incident.address_pin «no_fit»): die Zeile nennt den Grund, darunter die Adresse
+    noFittingPin: 'Adresse nicht eindeutig – kein Kartenpunkt',
+    addressOnMap: '{address} – auf Karte setzen',
     ok: 'Passt',
     // «Alarm aktualisiert» (15.11.2026, Mock Variante A): die Leitstelle meldet für ein offenes
     // Einsatz nach. Nichts wird automatisch überschrieben – die Zeile zeigt alt → neu, die Mannschaft

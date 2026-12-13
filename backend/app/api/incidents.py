@@ -651,7 +651,9 @@ async def put_workspace_record(
 # stamp the close sends with it. What stays editor-only is `status` – and creating and deleting
 # an Einsatz, which are other routes. ⚠️ Keep in step with what that panel PATCHes: a field it
 # sends and this set omits is a 403 on the whole save, not a partly-applied correction.
-EL_META_FIELDS = frozenset({"title", "type", "priority", "text", "address", "lat", "lng", "started_at", "is_exercise"})
+EL_META_FIELDS = frozenset(
+    {"title", "type", "priority", "text", "address", "lat", "lng", "address_pin", "started_at", "is_exercise"}
+)
 EL_LIFECYCLE_FIELDS = frozenset({"is_archived", "report_done_at"})
 
 
@@ -711,8 +713,17 @@ async def patch_incident(
     # reconstruction needs, and the frontend already documents `meta.change` as covering «a person
     # changing the record» (lib/replay.ts); until now only one field made that true.
     before = {k: getattr(inc, k) for k in _TRACKED_META}
+    guessed = data.pop("address_pin", None) == "guess"
     for k, v in data.items():
         setattr(inc, k, v)
+    if guessed and inc.lat is not None and alarm_update.no_fit_for(inc, inc.address):
+        # the form's geocode of an address the alerting system said no hit fits: no pin then
+        inc.lat = inc.lng = None
+        inc.address_pin = "no_fit"
+    elif guessed and inc.lat is not None:
+        inc.address_pin = "guess"  # a later «no_fit» for this address takes it back
+    elif ("lat" in data or "lng" in data) and inc.address_pin == "guess":
+        inc.address_pin = None  # a person's pin now – «no_fit» must not take it back
     changed = {
         k: {"from": _json_safe(before[k]), "to": _json_safe(getattr(inc, k))}
         for k in _TRACKED_META

@@ -154,6 +154,21 @@ class Incident(Base):
     # deployment whose alerting system does not send origins all produce NULL — and none of
     # them mean "not a real alarm". A consumer that treats NULL as suspicious is wrong.
     alarm_origin: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Where a pin no person set came from, or why there is none (schemas · AddressPin):
+    # «guess» – this app geocoded the address itself when the alarm opened the Einsatz (the
+    # geocoder's first hit, which may be another house); «no_fit» – the alerting system found no
+    # geocoder hit that fits the address (milestone `address_pin`), so the guess was taken back
+    # and «Einsatzdaten prüfen» names the reason. NULL: the pin came from the alarm or a person.
+    # A person's coordinate retires «guess» (patch_incident), so «no_fit» never removes their pin.
+    address_pin: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # The addresses the alerting system said no geocoder hit fits (api/alarms · _no_fitting_pin),
+    # whitespace-normalised, the latest few. «no_fit» applies only while one is the Einsatz's
+    # address – also to an alarm update's address taken later or a «Rückgängig» back to one
+    # (alarm_update · accept, undo), which then gets no guess of its own.
+    address_no_fit: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    # When a «no_fit» took back this app's guess. Later than the shared «Einsatzdaten geprüft»
+    # stamp, it puts «Einsatzdaten prüfen» up again: the pin the crew confirmed is gone.
+    address_pin_removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # When it was closed THIS time (D2, 25.09.2026): stamped on every close, where `closed_at`
     # keeps the first. The Einsatzende, the Einsatzdauer and the end of the Anwesenheit default
