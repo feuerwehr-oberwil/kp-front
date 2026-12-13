@@ -66,9 +66,6 @@ describe('object plans bind before field use', () => {
     await waitFor(() => expect(hook.result.current.resolvedPlanDocs.some((plan) => plan.id === 'modul2')).toBe(true))
     const plan = hook.result.current.resolvedPlanDocs.find((candidate) => candidate.id === 'modul2')
     expect(plan).toMatchObject({ imageUrl: '/api/reference/plan%3Ahouse%3Amodul2?v=3', georefAspect: 1.6 })
-    // …and the offline download warms that revision, not the catalogue's newer one
-    expect(hook.result.current.backendPlans.modul2).toBe('/api/reference/plan%3Ahouse%3Amodul2?v=4')
-    expect(hook.result.current.pinnedPlans.modul2).toBe('/api/reference/plan%3Ahouse%3Amodul2?v=3')
     expect(metadata).not.toHaveBeenCalled()
     hook.unmount()
   })

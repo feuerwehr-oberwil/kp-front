@@ -100,12 +100,9 @@ function planCatalog(): { modules: PlanDocument[]; surfaces: PlanDocument[] } {
  * without one, only the non-module surfaces (Umrisse, Tafel) show — no PDFs ship in the repo.
  *  - `autoInfo` (internal) = the nearest/address-matched object, surfaced automatically.
  *  - `manualObject` = a deliberate pick via the PlanPicker that overrides the auto-surface until reset.
- * `backendPlans` (manual ?? auto) is the effective module→URL map from the object catalogue (and
- * `backendTitles` the parallel module→label map); `pinnedPlans` is the same map with each bound
- * sheet on the revision the Einsatz pinned – the URLs the rail opens and the offline download
- * warms (workspace/useOfflinePrefetch); `resolvedPlanDocs` is the plan-doc list with module PDFs
- * swapped in, the OSM "Umgebung" outline re-centred, and data-labelled tiles for any Modul 4/5
- * sub-sheets.
+ * `backendPlans` (manual ?? auto) is the effective module→URL map (and `backendTitles` the parallel
+ * module→label map); `resolvedPlanDocs` is the plan-doc list with module PDFs swapped in, the OSM
+ * "Umgebung" outline re-centred, and data-labelled tiles for any Modul 4/5 sub-sheets.
  *
  * `onActivePlan` lets `pickObject` jump to the chosen object's first module without coupling the
  * hook to App's navigation state.
@@ -268,18 +265,6 @@ export function useObjectPlans(
   const bindingRef = useRef(bindingOpts)
   bindingRef.current = bindingOpts
 
-  // The module→URL map the Einsatz opens: a bound sheet keeps ITS revision, whatever the station
-  // has published since; a sheet not bound yet (the bind pass is out, or failed offline) the
-  // catalogue's current one.
-  const bound = useMemo(() => new Map(effectiveBindings.map((b) => [b.id, b])), [effectiveBindings])
-  const pinnedPlans = useMemo(() => {
-    if (!activeObjectId) return backendPlans
-    return Object.fromEntries(Object.entries(backendPlans).map(([id, url]) => {
-      const binding = bound.get(objectPlanGeorefKey(activeObjectId, id))
-      return [id, binding ? referenceUrl(binding.datasetId, binding.planVersion) : url]
-    }))
-  }, [backendPlans, bound, activeObjectId])
-
   // Plan docs for THIS incident:
   //  - module PDFs (modul1/2/3/6) only appear when a near Einsatzobjekt actually provides them — so a
   //    far incident no longer shows the Wehrlin plans everywhere;
@@ -295,9 +280,10 @@ export function useObjectPlans(
           .filter((p) => /^modul(\d+)[-_/]\d+/.test(p.id) && !!backendPlans[p.id])
           .flatMap((p) => Array.from(p.id.matchAll(/\d+/g), (n) => `modul${n[0]}`)),
       )
-      // A bound sheet is pinned: the incident keeps ITS revision's bytes (`pinnedPlans`), fit and
-      // shape. `georefKey` then routes to the binding rather than the station document
-      // (stationPlanScale · georefForPlan branches on the `incident:` prefix).
+      // A bound sheet is pinned: the incident keeps ITS revision's bytes, fit and shape, whatever
+      // the station has published since. `georefKey` then routes to the binding rather than the
+      // station document (stationPlanScale · georefForPlan branches on the `incident:` prefix).
+      const bound = new Map(effectiveBindings.map((b) => [b.id, b]))
       const pin = (p: PlanDocument): PlanDocument => {
         if (!activeObjectId) return { ...p, georefKey: p.id }
         const sheetKey = objectPlanGeorefKey(activeObjectId, p.id)
@@ -305,6 +291,7 @@ export function useObjectPlans(
         if (!binding) return { ...p, georefKey: sheetKey }
         return {
           ...p,
+          imageUrl: referenceUrl(binding.datasetId, binding.planVersion),
           georefKey: incidentGeorefKey(incidentId, binding.id),
           ...(binding.aspect ? { georefAspect: binding.aspect } : {}),
         }
@@ -319,12 +306,12 @@ export function useObjectPlans(
         .filter((p) => !!backendPlans[p.id] && !combined.has(p.id) && !hidden(p.id))
         // the tile's name is the module key's (`planLabel`), whatever code the catalogue gives it
         // («M4», «W»): one name in the rail, the chooser, the Karte and on a visit (owner, 27.10.2026)
-        .map((p) => pin({ ...p, code: planLabel(p.id, p.code), imageUrl: pinnedPlans[p.id], viewer: moduleViewer(p.id) }))
+        .map((p) => pin({ ...p, code: planLabel(p.id, p.code), imageUrl: backendPlans[p.id], viewer: moduleViewer(p.id) }))
       // Modul 4 / Modul-5 sub-slots the backend provides but the catalog has no tile for
       const known = new Set(catalogModules.map((p) => p.id))
       const extras = Object.keys(backendPlans)
         .filter((id) => !known.has(id) && /^modul\d/.test(id) && !combined.has(id) && !hidden(id))
-        .map((id) => pin({ ...extraModuleDoc(id, pinnedPlans[id], backendTitles[id]), viewer: moduleViewer(id) }))
+        .map((id) => pin({ ...extraModuleDoc(id, backendPlans[id], backendTitles[id]), viewer: moduleViewer(id) }))
       // ⚠️ ONE order for the module tiles, the SAME the Verwaltung lists them in (lib/planOrder):
       // the number on the paper plan leads, so «M4» sits before «M5»/«ZUS»/«M6» whatever the
       // station document's `order` field says. Sorting the catalogue tiles and the synthesized
@@ -336,7 +323,7 @@ export function useObjectPlans(
       const surfaceDocs = surfaces.map((p) => (p.osm ? { ...p, osm: { ...p.osm, center } } : p))
       return [...moduleTiles, ...surfaceDocs]
     },
-    [backendPlans, pinnedPlans, backendTitles, center, activeObjectId, effectiveBindings, bound, incidentId],
+    [backendPlans, backendTitles, center, activeObjectId, effectiveBindings, incidentId],
   )
 
   // surface the nearest Einsatzobjekt's module plans (served from the backend) onto the
@@ -557,5 +544,5 @@ export function useObjectPlans(
   // …with the object's id, so the plan surface can remember its banner per Einsatz and object
   const activeObjectNearby = manualObject || !autoInfo.nearby ? null : { ...autoInfo.nearby, objectId: autoInfo.id ?? '' }
   const plansSettled = autoSettled && (!pickedObjectId || manualObject?.id === pickedObjectId || manualSettledFor === pickedObjectId)
-  return { plansSettled, backendPlans, pinnedPlans, resolvedPlanDocs, effectiveBindings, manualObject, activeObjectId, activeObjectName, activeObjectAddress, activeObjectNearby, pickObject, resetObject }
+  return { plansSettled, backendPlans, resolvedPlanDocs, effectiveBindings, manualObject, activeObjectId, activeObjectName, activeObjectAddress, activeObjectNearby, pickObject, resetObject }
 }
