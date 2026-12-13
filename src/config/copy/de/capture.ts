@@ -29,6 +29,7 @@ export const captureCopy = {
     listCheckedAt: 'Zuletzt geprüft {time} Uhr',
     listCheckNow: 'Jetzt prüfen',
     listChecking: 'Wird geprüft …',
+    listCheckFailed: 'Prüfen ging nicht – die Liste versucht es weiter von selbst.',
     searchName: 'Name suchen …',
     // Schnellfilter neben der Suche: alle, die schon abgehakt sind – gekommen wie gegangen
     filterRecorded: 'Erfasste {n}',

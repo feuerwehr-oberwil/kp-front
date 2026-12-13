@@ -243,6 +243,8 @@ export default function CaptureApp() {
   const picking = !!token && !incident && !opening && incidents !== null && !error
   /** the list read in flight, if any – «Jetzt prüfen» waits for it rather than for nothing */
   const listRead = useRef<Promise<void> | null>(null)
+  /** list reads that came back – a tap that adds none failed, and says so */
+  const goodReads = useRef(0)
   const refreshList = useCallback(() => {
     const read = (async () => {
       if (!token) return
@@ -251,6 +253,7 @@ export default function CaptureApp() {
       listReadVisible.current = visible
       setIncidents(list)
       setCheckedAt(new Date())
+      goodReads.current++
     })()
     listRead.current = read
     read.finally(() => { if (listRead.current === read) listRead.current = null }).catch(() => {})
@@ -260,9 +263,14 @@ export default function CaptureApp() {
   // «Jetzt prüfen» on the empty poster: the same guarded round as the poll, by hand. A tap while
   // a poll reads (the guard drops the tap's own round) stays busy until that read is back.
   const [checking, setChecking] = useState(false)
+  // A failed tap says so (the poll's own failures stay quiet: it keeps the list it has).
   const checkNow = () => {
     setChecking(true)
-    void (listRead.current ?? checkList()).catch(() => {}).finally(() => setChecking(false))
+    const before = goodReads.current
+    void (listRead.current ?? checkList()).catch(() => {}).finally(() => {
+      setChecking(false)
+      if (goodReads.current === before) toast(C.listCheckFailed, { icon: 'warn', tone: 'fail' })
+    })
   }
 
   // clock-skew watch: any /api/capture/* response may carry X-Server-Time — a device clock

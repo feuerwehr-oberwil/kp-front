@@ -13,6 +13,7 @@ export const captureCopy: Localizable<Pick<Copy, 'capture' | 'capturePdf'>> = {
     listCheckedAt: 'Ultimo controllo {time}',
     listCheckNow: 'Controlla ora',
     listChecking: 'Controllo …',
+    listCheckFailed: 'Controllo non riuscito – l’elenco riprova da solo.',
     searchName: 'Cerca nome …',
     filterRecorded: 'Registrati {n}',
     back: 'Indietro',

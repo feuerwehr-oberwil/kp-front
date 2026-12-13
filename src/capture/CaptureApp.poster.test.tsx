@@ -45,4 +45,15 @@ describe('CaptureApp · the empty poster', () => {
     answer([])
     await screen.findByRole('button', { name: C.listCheckNow })
   })
+
+  it('a failed tap says so; the time stays the last good read', async () => {
+    render(<CaptureApp />)
+    await screen.findByText(C.listLive)
+    await waitFor(() => expect(vi.mocked(captureApi.incidents).mock.calls.length).toBe(2))
+    const shown = screen.getByText(/^Zuletzt geprüft/).textContent
+    vi.mocked(captureApi.incidents).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fireEvent.click(screen.getByRole('button', { name: C.listCheckNow }))
+    expect(await screen.findByText(C.listCheckFailed)).toBeTruthy()
+    expect(screen.getByText(/^Zuletzt geprüft/).textContent).toBe(shown)
+  })
 })
