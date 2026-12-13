@@ -36,7 +36,7 @@ import type { AttendanceEntry, MittelEntry } from '../types'
 import type { PartnerContact, ReportMeta } from '../lib/workspace'
 import { Combo } from '../components/Combo'
 import { DateTimeField } from '../components/TimeField'
-import { fahrzeugRows, gruppenRows, setFahrzeugZeit, setGruppeZeit } from '../lib/alarmzeiten'
+import { fahrzeugRows, gruppenRows } from '../lib/alarmzeiten'
 import { serverNow } from '../lib/serverClock'
 import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
@@ -758,15 +758,15 @@ export default function CaptureApp() {
   const fahrzeugeCfg = getDeploymentConfig().fleet?.vehicles ?? []
   // Both grids take the instant the picker showed, date included — the same control and the same
   // rule as the EL's Rapport form (docs/rapport.md › Times); null clears the row.
+  // One row per save (`setZeit`), not the whole list this page loaded: a time another device
+  // wrote meanwhile stays.
   const onGruppeZeit = (id: string, iso: string | null) => {
     if (!incident) return
-    const next = setGruppeZeit(rm?.gruppen, id, iso)
-    void run({ kind: 'setMeta', patch: { gruppen: next.length ? next : undefined } })
+    void run({ kind: 'setZeit', grid: 'gruppen', id, iso })
   }
   const onFahrzeugZeit = (id: string, iso: string | null) => {
     if (!incident) return
-    const next = setFahrzeugZeit(rm?.fahrzeuge, id, 'ausgerueckt', iso)
-    void run({ kind: 'setMeta', patch: { fahrzeuge: next.length ? next : undefined } })
+    void run({ kind: 'setZeit', grid: 'fahrzeuge', id, iso })
   }
 
   // A section with nothing in it is a dead end: the header promises content and the body
