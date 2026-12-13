@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { applyCaptureConfig, getDeploymentConfig } from '../lib/deploymentConfig'
 import { scrollBehavior } from '../lib/reducedMotion'
-import { fillTemplate, stripUnprintable, compareText, fmtWhen } from '../lib/format'
+import { fillTemplate, stripUnprintable, compareText, fmtWhen, formatTime } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
 import { Button } from '../components/Button'
 import { cx } from '../lib/cx'
@@ -208,6 +208,8 @@ export default function CaptureApp() {
 
   /** the list on screen was read while the tab was visible – only such a list may auto-open */
   const listReadVisible = useRef(false)
+  /** when the list was last read – the empty poster says it (mock pick kpf-04 C, 13.12.2026) */
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null)
   const load = useCallback(async () => {
     if (!token) { setError(appConfig.copy.capture.invalid); return }
     try {
@@ -221,6 +223,7 @@ export default function CaptureApp() {
       applyCaptureConfig(parts)
       listReadVisible.current = visible
       setIncidents(list)
+      setCheckedAt(new Date())
       setRoster(people)
       setError(null)
     } catch (e) {
@@ -242,8 +245,12 @@ export default function CaptureApp() {
     const list = await captureApi.incidents(token)
     listReadVisible.current = visible
     setIncidents(list)
+    setCheckedAt(new Date())
   }, [token])
-  useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
+  const checkList = useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
+  // «Jetzt prüfen» on the empty poster: the same guarded round as the poll, by hand
+  const [checking, setChecking] = useState(false)
+  const checkNow = () => { setChecking(true); void checkList().finally(() => setChecking(false)) }
 
   // clock-skew watch: any /api/capture/* response may carry X-Server-Time — a device clock
   // minutes off silently corrupts every erfasste Zeit, so say it (non-blocking, header
@@ -831,6 +838,13 @@ export default function CaptureApp() {
           <div className="cv-card cv-center">
             <p>{C.noIncidents}</p>
             <p className="cv-hint">{C.noIncidentsHint}</p>
+            {/* the list re-reads by itself (useResumingPoll above) – say so, with the time of the
+                last good read, so the crew does not reload or fall back to paper too early */}
+            <div className="cv-live-check">
+              <p className="cv-kp-live"><span className="cv-kp-dot" aria-hidden="true" />{C.listLive}</p>
+              {checkedAt && <p className="cv-hint">{fillTemplate(C.listCheckedAt, { time: formatTime(checkedAt) })}</p>}
+              <Button onClick={checkNow} disabled={checking}>{checking ? C.listChecking : C.listCheckNow}</Button>
+            </div>
           </div>
         )}
         {/* Two groups, not one flat list: the list carries the fresh Einsatz AND the whole
