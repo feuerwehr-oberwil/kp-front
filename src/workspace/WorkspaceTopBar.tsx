@@ -197,9 +197,12 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
           action: { label: appConfig.copy.tabLock.takeOver, onClick: onTakeOverTab },
         })
       : undefined,
-    onHoldStart: linkScoped ? undefined : startVoiceMemo,
+    // a hold records into the Verlauf: none starts on a tab that cannot write it (a lost lock
+    // keeps the tap above, which offers to take the lock over). The stop stays: a lock lost
+    // mid-hold must still end the recording.
+    onHoldStart: linkScoped || readOnly ? undefined : startVoiceMemo,
     onHoldEnd: linkScoped ? undefined : stopVoice,
-    onHoldPhoto: linkScoped ? undefined : startQuickPhoto,
+    onHoldPhoto: linkScoped || readOnly ? undefined : startQuickPhoto,
     onUndo: (e: ReactMouseEvent<HTMLButtonElement>) => onHistoryPress('undo')(e),
     onRedo: (e: ReactMouseEvent<HTMLButtonElement>) => onHistoryPress('redo')(e),
     // …and the chip lands ON the urgent Trupp's card, like every other way in (Meldeleiste,

@@ -175,7 +175,5 @@ export function useHeadFit(
       })
     if (ref.current) ro?.observe(ref.current, { box: 'border-box' })
     return () => { window.removeEventListener('resize', on); mo?.disconnect(); ro?.disconnect() }
-    // `key` too: a caller that moves its head (ReportPreflight on a phone turned sideways) mounts a
-    // new element, and the observers must follow it
-  }, [ref, key, fitNow, observeSize])
+  }, [ref, fitNow, observeSize])
 }
