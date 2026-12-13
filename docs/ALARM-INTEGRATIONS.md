@@ -51,6 +51,16 @@ attends is kept out of the statistics afterwards (`editor_opened_at`,
   alarm reaches KP Front afterwards (or while its poll is opening it), it joins the hand-over's
   Einsatz instead of opening a second one, and its vehicle times land there. Both fields or
   neither (`422`). (Hunt 11.12.2026 kp-front-X1; both orders since 12.12.2026.)
+  A hand-over that lands on an Einsatz already here – a joined one, or a repeat of the same
+  hand-over – with another `address` changes nothing by itself: the crew gets «Alarm
+  aktualisiert» to take the address and its pin, or keep its own (Astra hunt kp-front-X6). Its
+  title and text are never compared – they are the sender's own wording. The same address is
+  offered once per card – a retry of what the card said last offers nothing, even after the crew
+  edited the address; it joins a pending Divera update; the card back at the Einsatz's own
+  address withdraws its offer (and a Divera address it covered is on offer again). Divera's first
+  delivery of an alarm the hand-over opened never replaces a correction offered before it; without
+  one it is offered like an update (an address the hand-over lacked). A later Divera update that
+  keeps the address leaves a waiting correction on offer beside its new words. Another sender's repeat stays idempotent.
 - `type`/`priority` fall back to the same keyword inference the Divera path uses – the alarm
   keyword vocabulary is not vendor-specific, and a station whose dispatch words differ replaces
   it from its deployment config (`alarmKeywords`, [`CONFIGURATION.md §1a`](CONFIGURATION.md)).
