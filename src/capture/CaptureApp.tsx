@@ -214,8 +214,10 @@ export default function CaptureApp() {
     if (!token) { setError(appConfig.copy.capture.invalid); return }
     try {
       const visible = !document.hidden
+      let listAt = new Date()
       const [list, people, parts] = await Promise.all([
-        captureApi.incidents(token), captureApi.roster(token), captureApi.config(token),
+        captureApi.incidents(token).then((l) => { listAt = new Date(); return l }),
+        captureApi.roster(token), captureApi.config(token),
       ])
       // Before the state below re-renders the form: its pickers (Fahrzeuge, Alarmgruppen,
       // Material, Partner, rank order) and the Rapport-PDF read these parts off the config, and
@@ -223,7 +225,7 @@ export default function CaptureApp() {
       applyCaptureConfig(parts)
       listReadVisible.current = visible
       setIncidents(list)
-      setCheckedAt(new Date())
+      setCheckedAt(listAt)
       setRoster(people)
       setError(null)
     } catch (e) {
@@ -239,18 +241,29 @@ export default function CaptureApp() {
   // while one is opening – the form's target never changes by itself. A failed read keeps the
   // list it has (useResumingPoll).
   const picking = !!token && !incident && !opening && incidents !== null && !error
-  const refreshList = useCallback(async () => {
-    if (!token) return
-    const visible = !document.hidden
-    const list = await captureApi.incidents(token)
-    listReadVisible.current = visible
-    setIncidents(list)
-    setCheckedAt(new Date())
+  /** the list read in flight, if any – «Jetzt prüfen» waits for it rather than for nothing */
+  const listRead = useRef<Promise<void> | null>(null)
+  const refreshList = useCallback(() => {
+    const read = (async () => {
+      if (!token) return
+      const visible = !document.hidden
+      const list = await captureApi.incidents(token)
+      listReadVisible.current = visible
+      setIncidents(list)
+      setCheckedAt(new Date())
+    })()
+    listRead.current = read
+    read.finally(() => { if (listRead.current === read) listRead.current = null }).catch(() => {})
+    return read
   }, [token])
   const checkList = useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
-  // «Jetzt prüfen» on the empty poster: the same guarded round as the poll, by hand
+  // «Jetzt prüfen» on the empty poster: the same guarded round as the poll, by hand. A tap while
+  // a poll reads (the guard drops the tap's own round) stays busy until that read is back.
   const [checking, setChecking] = useState(false)
-  const checkNow = () => { setChecking(true); void checkList().finally(() => setChecking(false)) }
+  const checkNow = () => {
+    setChecking(true)
+    void (listRead.current ?? checkList()).catch(() => {}).finally(() => setChecking(false))
+  }
 
   // clock-skew watch: any /api/capture/* response may carry X-Server-Time — a device clock
   // minutes off silently corrupts every erfasste Zeit, so say it (non-blocking, header

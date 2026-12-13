@@ -30,4 +30,19 @@ describe('CaptureApp · the empty poster', () => {
     await waitFor(() => expect(vi.mocked(captureApi.incidents).mock.calls.length).toBe(reads + 1))
     await screen.findByRole('button', { name: C.listCheckNow }) // back from «Wird geprüft …»
   })
+
+  it('a tap while a poll reads stays «Wird geprüft …» until that read is back', async () => {
+    let answer: (list: []) => void = () => {}
+    vi.mocked(captureApi.incidents)
+      .mockResolvedValueOnce([]) // the page's first load
+      .mockImplementationOnce(() => new Promise((done) => { answer = done })) // the poll's first round
+    render(<CaptureApp />)
+    await screen.findByText(C.listLive)
+    await waitFor(() => expect(vi.mocked(captureApi.incidents).mock.calls.length).toBe(2))
+    fireEvent.click(screen.getByRole('button', { name: C.listCheckNow }))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.getByRole('button', { name: C.listChecking })).toBeTruthy()
+    answer([])
+    await screen.findByRole('button', { name: C.listCheckNow })
+  })
 })
