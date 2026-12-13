@@ -3330,6 +3330,10 @@ export interface paths {
          *     registration — a caller who presents all three IS that browser. Nothing is created and no
          *     owner changes: an unknown endpoint or a key mismatch answers the same 404, so this cannot be
          *     used to probe which endpoints exist. The row keeps its user (and so its alarm audience).
+         *
+         *     Callers: the readiness card's button, and the service worker on every delivered push
+         *     (public/sw-notify.js · renewOnPush, hunt 11.12.2026) – a phone that still receives alarms
+         *     stays in the audience without being opened.
          */
         post: operations["renew_api_push_subscriptions_renew_post"];
         delete?: never;

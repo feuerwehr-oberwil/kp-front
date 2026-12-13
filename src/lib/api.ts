@@ -7,6 +7,7 @@ import { appConfig } from '../config/appConfig'
 import { isFreshSampleSource, noteServerTime } from './serverClock'
 import { noteAnswered, noteUnreached } from './connectivity'
 import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
+import { withAuthLock } from './authLock'
 
 // Base URL: empty in dev (Vite proxies /api to the backend), or a fully-qualified
 // origin in a deployment that talks to the backend cross-origin.
@@ -316,7 +317,8 @@ type RefreshOutcome = 'ok' | 'refused' | 'unreachable'
 let refreshInFlight: Promise<RefreshOutcome> | null = null
 function tryRefresh(): Promise<RefreshOutcome> {
   if (!refreshInFlight) {
-    refreshInFlight = rawFetch('/api/auth/refresh', { method: 'POST' })
+    // under the cookie lock: the service worker refreshes on a delivered push (lib/authLock)
+    refreshInFlight = withAuthLock(() => rawFetch('/api/auth/refresh', { method: 'POST' }))
       .then((r): RefreshOutcome => r.ok ? 'ok' : r.status === 401 || r.status === 403 ? 'refused' : 'unreachable')
       .catch((): RefreshOutcome => 'unreachable')
       .finally(() => { refreshInFlight = null })
