@@ -41,13 +41,14 @@ import { serverNow } from '../lib/serverClock'
 import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import {
-  CAPTURE_FRESH_MS, CaptureError, attendanceForPickedName, attendanceForTypedName, autoOpenTarget, captureApi,
+  CaptureError, attendanceForPickedName, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
   isNetworkFailure, nextGuestId, onServerTime, saveAction, withTimeout, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
 import {
   makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
+import { useResumingPoll } from '../lib/useResumingPoll'
 import { MaterialSection, type MatProbe } from './MaterialSection'
 import { ZeitenSection } from './ZeitenSection'
 import { AngabenSection } from './AngabenSection'
@@ -205,9 +206,12 @@ export default function CaptureApp() {
     }))
   }
 
+  /** the list on screen was read while the tab was visible – only such a list may auto-open */
+  const listReadVisible = useRef(false)
   const load = useCallback(async () => {
     if (!token) { setError(appConfig.copy.capture.invalid); return }
     try {
+      const visible = !document.hidden
       const [list, people, parts] = await Promise.all([
         captureApi.incidents(token), captureApi.roster(token), captureApi.config(token),
       ])
@@ -215,6 +219,7 @@ export default function CaptureApp() {
       // Material, Partner, rank order) and the Rapport-PDF read these parts off the config, and
       // this page has no session — `/api/config` gave it the branding only.
       applyCaptureConfig(parts)
+      listReadVisible.current = visible
       setIncidents(list)
       setRoster(people)
       setError(null)
@@ -223,6 +228,22 @@ export default function CaptureApp() {
     }
   }, [token])
   useEffect(() => { void load() }, [load])
+
+  // ⚠️ The picker re-reads the list while it is on screen (Astra hunt kp-front-16, 12.12.2026):
+  // a crew that scanned a minute before the KP opened the Einsatz stood on «Zurzeit kein
+  // erfassbarer Einsatz» until somebody reloaded. Every KP_POLL_MS and on every return to the
+  // tab (no gap: the crew comes back to see whether it opened); never under an open Einsatz, nor
+  // while one is opening – the form's target never changes by itself. A failed read keeps the
+  // list it has (useResumingPoll).
+  const picking = !!token && !incident && !opening && incidents !== null && !error
+  const refreshList = useCallback(async () => {
+    if (!token) return
+    const visible = !document.hidden
+    const list = await captureApi.incidents(token)
+    listReadVisible.current = visible
+    setIncidents(list)
+  }, [token])
+  useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
 
   // clock-skew watch: any /api/capture/* response may carry X-Server-Time — a device clock
   // minutes off silently corrupts every erfasste Zeit, so say it (non-blocking, header
@@ -235,8 +256,11 @@ export default function CaptureApp() {
     return () => onServerTime(null)
   }, [])
 
+  /** the one-time auto-open below has run, or a row was tapped first */
+  const autoOpened = useRef(false)
   const openIncident = useCallback(async (i: IncidentMeta) => {
     if (!token) return
+    autoOpened.current = true // a tapped row is the pick: no later auto-open races it
     setOpening(true) // splash while the workspace fetches — a tapped row must react at once
     try {
       const { workspace } = await captureApi.workspace(token, i.id)
@@ -251,15 +275,14 @@ export default function CaptureApp() {
 
   // the overwhelmingly common case is "we just came back from THE incident" — skip the
   // picker screen entirely (one less decision); Zurück still reaches the list. The list
-  // may now carry stale unreported backlog rows, so the pick is the single FRESH incident
-  // (autoOpenTarget), not simply the single listed one.
-  const autoOpened = useRef(false)
+  // may carry stale unreported backlog rows, so the pick is autoOpenTarget's: the single
+  // running Einsatz, else the single fresh one. Never from a hidden tab, nor from a list read
+  // while it was hidden (Sol r2 S1, r3 S1): such a read could pick an Übung a real Einsatz joins
+  // before the crew looks. A read started after the return re-runs this with the list as it is.
   useEffect(() => {
-    if (autoOpened.current || incident || !incidents) return
+    if (autoOpened.current || incident || !incidents || document.hidden || !listReadVisible.current) return
     const target = autoOpenTarget(incidents, Date.now())
-    if (!target) return
-    autoOpened.current = true
-    void openIncident(target)
+    if (target) void openIncident(target)
   }, [incidents, incident, openIncident])
 
   // freshness poll for the KP latch — ONLY while it's still false (latched forever once
@@ -816,8 +839,8 @@ export default function CaptureApp() {
             only appears when a group actually has rows (the common case is one row, no
             headers at all). */}
         {([
-          [C.groupCurrent, incidents.filter((i) => Date.now() - Date.parse(i.started_at) < CAPTURE_FRESH_MS)],
-          [C.groupBacklog, incidents.filter((i) => Date.now() - Date.parse(i.started_at) >= CAPTURE_FRESH_MS)],
+          [C.groupCurrent, incidents.filter((i) => isCurrentCapture(i, Date.now()))],
+          [C.groupBacklog, incidents.filter((i) => !isCurrentCapture(i, Date.now()))],
         ] as const).map(([label, rows]) => rows.length === 0 ? null : (
           <div key={label} className="cv-list">
             {incidents.length > 1 && <div className="cv-list-head">{label}</div>}

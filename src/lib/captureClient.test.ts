@@ -142,6 +142,15 @@ describe('autoOpenTarget', () => {
   it('empty list → nothing to open', () => {
     expect(autoOpenTarget([], now)).toBeNull()
   })
+
+  // Astra hunt kp-front-10: a relief crew scans 13 h into an Einsatz; a one-hour-old Übung is open
+  const running = (id: string, ago: number, more = {}) => ({ ...inc(id, ago), status: 'in_arbeit', is_archived: false, ...more })
+  it('the one running Einsatz opens, however long it runs, above a fresh closed row', () => {
+    expect(autoOpenTarget([{ ...inc('closed', 1), status: 'abgeschlossen' }, running('long', 13)], now)?.id).toBe('long')
+  })
+  it('two running (a long Einsatz and a fresh Übung) → ask', () => {
+    expect(autoOpenTarget([running('drill', 1, { is_exercise: true }), running('long', 13)], now)).toBeNull()
+  })
 })
 
 // Rapport-Beilagen from the poster: the photo bytes go through the capture media route, this
