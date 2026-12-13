@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { stubMatchMedia } from './test/dom.test-utils'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import type { BoardAnno, Entity, MittelEntry } from './types'
 import { AUTH, SYM, rec, registerHarnessHooks, lastMap, lastBoard, meta, truck, workspaceTree, settle, mount, key, mode, openPlan, boardIds, type WsProps } from './IncidentWorkspace.harness.setup'
@@ -100,11 +100,12 @@ describe('(a) the keyboard routes by surface', () => {
   // r2-q16 (13.12.2026): with no coordinate of its own (no pin yet, or «Adresse nicht eindeutig»
   // took the guess back) the map opens at the station's default centre – the Einsatzort ring
   // there would claim an address that is not
-  it('no coordinate of its own, no Einsatzort ring', async () => {
-    await mount()
+  it('no coordinate of its own, no Einsatzort ring – also when the pin goes while the map is open', async () => {
+    const m = meta()
+    const { rerender } = render(workspaceTree(m, {}).tree)
+    await settle()
     expect(lastMap().showOrigin).toBe(true)
-    cleanup()
-    render(workspaceTree({ ...meta(), lat: null, lng: null }, {}).tree)
+    rerender(workspaceTree({ ...m, lat: null, lng: null }, {}).tree)
     await settle()
     expect(lastMap().showOrigin).toBe(false)
   })
