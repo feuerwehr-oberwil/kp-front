@@ -713,6 +713,8 @@ async def patch_incident(
     before = {k: getattr(inc, k) for k in _TRACKED_META}
     for k, v in data.items():
         setattr(inc, k, v)
+    if ("lat" in data or "lng" in data) and inc.address_pin == "guess":
+        inc.address_pin = None  # a person's pin now – «no_fit» must not take it back
     changed = {
         k: {"from": _json_safe(before[k]), "to": _json_safe(getattr(inc, k))}
         for k in _TRACKED_META

@@ -455,6 +455,24 @@ async def _apply_and_store(
     return out
 
 
+async def _no_fitting_pin(db: AsyncSession, inc: Incident) -> None:
+    """The alerting system found no geocoder hit that fits the alarm's address: take back the
+    pin this app guessed on open (its first hit, often the other house) and mark the Einsatz, so
+    «Einsatzdaten prüfen» names why there is no pin. A pin from the alarm or a person stays
+    (models · Incident.address_pin). Recorded like the take's own geocode, as `divera.update`."""
+    if inc.address_pin == "guess":
+        guessed = [float(inc.lat), float(inc.lng)] if inc.lat is not None and inc.lng is not None else None
+        inc.lat = inc.lng = None
+        await audit.append_event(
+            db,
+            incident_id=inc.id,
+            op_type="divera.update",
+            source="divera",
+            payload={"address_pin": "no_fit", "removed_lat_lng": guessed},
+        )
+    inc.address_pin = "no_fit"
+
+
 @router.post("/milestones", response_model=MilestonesOut)
 async def milestones(
     payload: MilestonesIn,
@@ -498,6 +516,8 @@ async def milestones(
     # pending assignment made above it.
     if payload.origin and inc.alarm_origin is None:
         inc.alarm_origin = payload.origin
+    if payload.address_pin == "no_fit" and inc.address_pin != "no_fit":
+        await _no_fitting_pin(db, inc)
     if changed:
         from .journal import append_system_row
 

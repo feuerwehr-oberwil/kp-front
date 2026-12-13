@@ -353,8 +353,10 @@ async def accept(db: AsyncSession, inc: Incident, only: list[AlarmField] | None,
     if "address" in take:
         before["lat"], before["lng"] = _float(inc.lat), _float(inc.lng)
         coord = _coord(alarm.get("lat"), alarm.get("lng"))
+        inc.address_pin = None
         if coord is None and inc.address:
             coord = await geocode(inc.address)
+            inc.address_pin = "guess" if coord else None
         inc.lat, inc.lng = coord if coord else (None, None)
     changed = {
         k: {"from": v, "to": _float(getattr(inc, k)) if k in ("lat", "lng") else getattr(inc, k)}

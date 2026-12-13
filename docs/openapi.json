@@ -20151,6 +20151,21 @@
               }
             ]
           },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "guess",
+                  "no_fit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
+          },
           "text": {
             "anyOf": [
               {
@@ -20451,6 +20466,21 @@
                 "type": "null"
               }
             ]
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "guess",
+                  "no_fit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
           }
         },
         "type": "object",
@@ -21042,6 +21072,18 @@
               }
             ],
             "title": "Origin"
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "no_fit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
           }
         },
         "type": "object",

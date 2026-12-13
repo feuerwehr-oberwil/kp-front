@@ -8,7 +8,7 @@ import { alarmUpdateRow } from '../../lib/alarmUpdate'
 import { ApiError } from '../../lib/api'
 import { toast, undoToast } from '../../lib/ui'
 import { realCoord } from './_shared'
-import { fmtWhen, timeOfDay } from '../../lib/format'
+import { fillTemplate, fmtWhen, timeOfDay } from '../../lib/format'
 import { useAlarmMessage } from '../../lib/useAlarmMessage'
 
 // ⚠️ None of the four below paints anything any more (23.08.). Each publishes ONE record into
@@ -188,6 +188,9 @@ export function ReviewBanner({ meta, onEdit, onDone, onUndo }: {
 }) {
   const ix = appConfig.copy.intake
   const hasLoc = realCoord(meta.lng, meta.lat) != null
+  // No pin because the alarm source found no geocoder hit that fits the address (backend ·
+  // Incident.address_pin): the row names that reason, and the address to set by hand under it.
+  const noFit = !hasLoc && meta.address_pin === 'no_fit'
   const message = useAlarmMessage(meta.id, meta.updated_at)
   // ⚠️ Yields to a pending alarm (23.08.). «Passt» confirms the dispatch's guesses for the Einsatz
   // you are IN — asking that while an unopened alarm is still on the strip invites confirming one
@@ -200,7 +203,8 @@ export function ReviewBanner({ meta, onEdit, onDone, onUndo }: {
     tone: hasLoc ? 'info' : 'warn',
     icon: hasLoc ? 'flag' : 'warn',
     title: ix.reviewTitle,
-    sub: hasLoc ? ix.fromDivera : ix.noLocationOnMap,
+    sub: hasLoc ? ix.fromDivera : noFit ? [{ b: ix.noFittingPin }] : ix.noLocationOnMap,
+    sub2: noFit ? (meta.address ? fillTemplate(ix.addressOnMap, { address: meta.address }) : ix.noLocationOnMap) : undefined,
     // the Stichwort stands even while the text loads or when the alarm carried no words of its own
     quote: { head: meta.title, text: message ?? '' },
     actions: [

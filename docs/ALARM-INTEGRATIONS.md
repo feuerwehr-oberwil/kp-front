@@ -167,6 +167,15 @@ the first milestone carrying it wins and no later one rewrites it, for the same 
 Omitting it is normal and means *unknown*, not *no*. Senders that cannot know the origin —
 notably a fallback relay running while the main service is unreachable — simply leave it out.
 
+**`address_pin` (optional)** – `"no_fit"` when the sender's geocoders answered but no hit fits
+the alarm's street, town and house (another house, another town), so the sender set no pin. The
+alarm usually opens its Einsatz here before the sender has geocoded, and this app then pins its
+own geocoder's first hit – often that other house. On `"no_fit"` that guess is taken back
+(`Incident.address_pin` `"guess"` → no coordinate, one `divera.update` audit event), and the
+«Einsatzdaten prüfen» row says «Adresse nicht eindeutig – kein Kartenpunkt». A pin from the alarm
+or one a person set stays. A body may carry only this field (no `groups`/`vehicles`): it answers
+`"applied": 0`, like `origin`.
+
 ### FireHub (Tercero) – `POST /api/firehub/webhook`
 
 FireHub has **no** public REST API for our use case, but it fires **station-configured

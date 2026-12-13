@@ -283,6 +283,11 @@ class AlarmUpdateAccept(BaseModel):
     fields: list[Literal["title", "address", "text"]] | None = None
 
 
+#: models · Incident.address_pin – «guess»: this app's own geocode pinned the alarm's address;
+#: «no_fit»: the alerting system found no geocoder hit that fits it, so there is no pin.
+AddressPin = Literal["guess", "no_fit"]
+
+
 class IncidentMeta(BaseModel):
     """List/metadata view — never carries the workspace blob."""
 
@@ -331,6 +336,8 @@ class IncidentMeta(BaseModel):
     #: a Divera update of the alarm this Einsatz came from, waiting for the crew (models ·
     #: Incident.alarm_update) – rides the list poll, so every device sees it within a tick
     alarm_update: AlarmUpdateOut | None = None
+    #: models · Incident.address_pin – «no_fit» makes «Einsatzdaten prüfen» name why there is no pin
+    address_pin: AddressPin | None = None
 
 
 class IncidentFull(IncidentMeta):
@@ -965,6 +972,10 @@ class MilestonesIn(BaseModel):
     #: (``Incident.alarm_origin``); omitting it is normal and means «unknown», not «no».
     #: Same charset rule as ``AlarmIn.source``: a short lowercase identifier.
     origin: str | None = Field(default=None, min_length=1, max_length=32, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    #: «no_fit»: the alerting system's geocoders answered, but no hit fits the alarm's street,
+    #: town and house – it set no pin, and this app must not pin its own first hit either. Takes
+    #: back a pin this app guessed (``Incident.address_pin`` «guess»), never one a person set.
+    address_pin: Literal["no_fit"] | None = None
 
 
 class MilestonesOut(BaseModel):

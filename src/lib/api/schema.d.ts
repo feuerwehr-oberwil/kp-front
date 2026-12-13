@@ -6081,6 +6081,8 @@ export interface components {
              */
             atemschutz_due?: components["schemas"]["AtemschutzDue"][];
             alarm_update?: components["schemas"]["AlarmUpdateOut"] | null;
+            /** Address Pin */
+            address_pin?: ("guess" | "no_fit") | null;
             /** Text */
             text?: string | null;
             /** Details Json */
@@ -6183,6 +6185,8 @@ export interface components {
              */
             atemschutz_due?: components["schemas"]["AtemschutzDue"][];
             alarm_update?: components["schemas"]["AlarmUpdateOut"] | null;
+            /** Address Pin */
+            address_pin?: ("guess" | "no_fit") | null;
         };
         /**
          * IncidentPatch
@@ -6367,6 +6371,8 @@ export interface components {
             vehicles?: components["schemas"]["MilestoneVehicle"][];
             /** Origin */
             origin?: string | null;
+            /** Address Pin */
+            address_pin?: "no_fit" | null;
         };
         /** MilestonesOut */
         MilestonesOut: {
