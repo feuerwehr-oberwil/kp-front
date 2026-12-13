@@ -1491,6 +1491,12 @@ button.rp-sign-row:disabled { cursor: default; }
 .cv-card h2 { font: var(--fw-bold) var(--fs-3) var(--body); color: var(--ink); margin: 0; display: flex; justify-content: space-between; align-items: baseline; }
 .cv-center { align-items: center; text-align: center; padding: 32px 16px; color: var(--ink-faint); }
 .cv-hint { font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink-dim); margin: 0; }
+/* the empty poster's «live» block (mock pick kpf-04 C): under a hairline, dot line, the time of
+   the last read and «Jetzt prüfen», all on the card's centre axis */
+.cv-live-check { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); align-self: stretch;
+  margin-top: var(--sp-1); padding-top: var(--sp-4); border-top: 1px solid var(--glass-edge); }
+.cv-live-check .cv-kp-live { margin: 0; }
+.cv-live-check .ip-btn { margin-top: var(--sp-1); }
 /* the notice's own line is its TITLE: the darkest ink on the card, the hint under it grey. It was
    a bare <p> in the card's --ink-faint, so the title read lighter than its own explanation
    (UI sweep 07.10.2026, the Stations-Terminal's «nicht eingerichtet»). The glyph keeps the faint. */
@@ -2677,3 +2683,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
   :root:has(.cv-shell) .toaster {
     top: auto; bottom: max(28px, calc(16px + env(safe-area-inset-bottom))); flex-direction: column-reverse; }
 }
+
+/* a KP Rück hand-over's «KP Rück · Einsatz 14» before the place (EinsatzRow, mock pick kpf-05 A):
+   the sub-line's own voice, only bolder – the number the KP says on the radio, found by eye */
+.einsatz-row-origin { font-weight: var(--fw-bold); color: var(--ink); }

@@ -11,10 +11,12 @@ import type { IncidentMeta, Workspace } from './incidents'
 import type { DeploymentConfig } from './deploymentConfig'
 import { closePresence, currentIntervalIndex, isPresent, openPresence, setIntervalTime } from './attendanceIntervals'
 import { ortOf } from './attendanceOrt'
+import { setFahrzeugZeit, setGruppeZeit } from './alarmzeiten'
 import { currentLineFor } from './mittel'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, hhmm, unitLabel } from './format'
 import { newId } from './ids'
+import { isIncidentRunning } from './incidentRunning'
 import { jsonEqual } from './jsonEqual'
 import { linkSessionHeaders } from './linkMode'
 import { isFreshSampleSource, noteServerTime, serverNowIso } from './serverClock'
@@ -42,6 +44,10 @@ export type CaptureAction =
    *  per-incident field the Anwesenheit view writes; presence itself stays untouched */
   | { kind: 'setAttendanceNote'; personId: string; note?: string }
   | { kind: 'setMeta'; patch: Partial<ReportMeta> }
+  /** One row of the Zeiten grid (a group's alarm time, a vehicle's Ausrückzeit; null clears it).
+   *  Its own action, not a `setMeta` with the whole array: `saveAction` applies it to the list it
+   *  has just re-read, so a row another device wrote since this page loaded stays. */
+  | { kind: 'setZeit'; grid: 'gruppen' | 'fahrzeuge'; id: string; iso: string | null }
   /** `by` is what the tablet fills with the signed-in name. The poster has none — it stopped
    *  asking «Wer erfasst?» (2026-08-15) — so its lines carry no author and say «(QR)» instead. */
   | { kind: 'setMittel'; materialId?: string; label: string; unit: string; sourceId?: string; sourceLabel?: string; menge: number; by?: string }
@@ -132,7 +138,8 @@ export function captureJournalRows(
       return [row('attach', C.logAttachmentAdd)]
     case 'removeAttachment':
       return [row('attach', C.logAttachmentRemove)]
-    case 'setMeta': {
+    case 'setMeta':
+    case 'setZeit': {
       // the tablet's rule, word for word (IncidentWorkspace · saveReportMeta): the scalar fields
       // share one row, each structured statement («Partnerorganisation Polizei ergänzt») is a row
       // of its own. «Erfasser» is bookkeeping about the capture and yields nothing.
@@ -367,6 +374,14 @@ function _applyAction(ws: Workspace | null, action: CaptureAction, nowIso: strin
     base.reportMeta = { ...((base.reportMeta as Record<string, unknown> | undefined) ?? {}), ...action.patch }
     return base
   }
+  if (action.kind === 'setZeit') {
+    const rm = (base.reportMeta as ReportMeta | undefined) ?? {}
+    const rows = action.grid === 'gruppen'
+      ? setGruppeZeit(rm.gruppen, action.id, action.iso)
+      : setFahrzeugZeit(rm.fahrzeuge, action.id, 'ausgerueckt', action.iso)
+    base.reportMeta = { ...rm, [action.grid]: rows.length ? rows : undefined }
+    return base
+  }
   // setMittel: append-only running total, no-op when unchanged (mirrors App.saveMittel)
   const mittel = [...((base.mittel as MittelEntry[] | undefined) ?? [])]
   const menge = Math.max(0, Math.round(action.menge))
@@ -383,16 +398,27 @@ function _applyAction(ws: Workspace | null, action: CaptureAction, nowIso: strin
 /**
  * Which incident the capture view opens without asking. The list now carries the whole
  * unreported backlog (any age), so "exactly one listed" is no longer the same as "the one
- * we just came back from": auto-open the single FRESH incident (started within the default
- * capture window) even when stale backlog rows sit below it. A lone backlog incident still
- * opens directly — with one row the picker adds nothing. Ties/ambiguity → show the list.
+ * we just came back from". A lone incident opens directly — with one row the picker adds
+ * nothing. Else the single RUNNING one; with none running, the single FRESH one (started within
+ * the default capture window) above stale backlog rows. Ties/ambiguity → show the list.
+ *
+ * ⚠️ Running before age (Astra hunt kp-front-10, 12.12.2026): a relief crew scanned for an
+ * Einsatz 13 h in, and a one-hour-old Übung was the single «fresh» row – they landed in the
+ * drill. Two running (real and Übung, or two calls) ask «Welcher Einsatz?».
  */
 export const CAPTURE_FRESH_MS = 12 * 60 * 60 * 1000 // mirrors alarms.captureWindowHours default
 export function autoOpenTarget(incidents: IncidentMeta[], nowMs: number): IncidentMeta | null {
   if (incidents.length === 1) return incidents[0]
-  const fresh = incidents.filter((i) => nowMs - Date.parse(i.started_at) < CAPTURE_FRESH_MS)
+  const running = incidents.filter(isIncidentRunning)
+  if (running.length) return running.length === 1 ? running[0] : null
+  const fresh = incidents.filter((i) => isCurrentCapture(i, nowMs))
   return fresh.length === 1 ? fresh[0] : null
 }
+
+/** The picker's «current» group: running, or started within the capture window – a long
+ *  Einsatz still running is no backlog row (kp-front-10). */
+export const isCurrentCapture = (i: IncidentMeta, nowMs: number): boolean =>
+  isIncidentRunning(i) || nowMs - Date.parse(i.started_at) < CAPTURE_FRESH_MS
 
 export class CaptureError extends Error {
   constructor(public status: number, message: string) { super(message) }
@@ -550,7 +576,7 @@ async function logCaptureAction(
   const meta = (ws: Workspace | null) => (ws as { reportMeta?: ReportMeta } | null)?.reportMeta ?? {}
   let rows: TimelineEvent[] = []
   try {
-    if (action.kind === 'setMeta') {
+    if (action.kind === 'setMeta' || action.kind === 'setZeit') {
       const { changedReportMetaLines } = await import('./report')
       ctx.metaLines = changedReportMetaLines(meta(before), meta(after))
     }

@@ -194,7 +194,10 @@ the technical block and the number of crash entries the file holds, before you d
 
 **Nowhere on its own.** A crash is written to your server's log and held in a small in-memory
 buffer on your server (`backend/app/telemetry/recent.py`, the last 50, cleared on restart).
-Both copies are yours, and neither moves on its own. Nothing about it is stored in the database.
+Both copies are yours, and neither moves on its own. The database keeps one line: the sanitised
+first line of the latest crash, at most once a minute, in the connector-status table, so the
+Verwaltung's «Braucht Aufmerksamkeit» card can show it for 24 hours (`backend/app/attention.py`).
+The next crash overwrites it. It never goes into the heartbeat's alert.
 
 ## Getting a bug report to the maintainer
 

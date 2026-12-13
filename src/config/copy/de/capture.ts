@@ -24,6 +24,12 @@ export const captureCopy = {
     invalid: 'Link ungültig oder Erfassung deaktiviert.',
     noIncidents: 'Zurzeit kein erfassbarer Einsatz.',
     noIncidentsHint: 'Hier erscheinen laufende und noch nicht rapportierte Einsätze. Fehlt euer Einsatz? Auf dem Papier-Erfassungsblatt notieren oder der Einsatzleitung melden – sie kann ihn später nachtragen.',
+    // the empty list re-reads by itself (mock pick kpf-04 C, 13.12.2026)
+    listLive: 'Ein neuer Einsatz erscheint von selbst.',
+    listCheckedAt: 'Zuletzt geprüft {time} Uhr',
+    listCheckNow: 'Jetzt prüfen',
+    listChecking: 'Wird geprüft …',
+    listCheckFailed: 'Prüfen ging nicht – die Liste versucht es weiter von selbst.',
     searchName: 'Name suchen …',
     // Schnellfilter neben der Suche: alle, die schon abgehakt sind – gekommen wie gegangen
     filterRecorded: 'Erfasste {n}',

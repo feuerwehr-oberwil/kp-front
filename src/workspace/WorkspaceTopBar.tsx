@@ -10,6 +10,7 @@
 // identity (lib/useSteadyFns). A new prop must be one of the two, or it renders the bar on every
 // workspace commit. A late language or station config reaches the parts through lib/useLateText.
 
+import { flushSync } from 'react-dom'
 import { memo, useMemo, useSyncExternalStore, type ComponentProps, type Dispatch, type SetStateAction, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { IncidentSwitcher, type AppMenuAlarms, type FoldedMenuRow } from '../components/panels'
 import { linkPageOwnsSession } from '../lib/linkMode'
@@ -25,6 +26,7 @@ import { installOffered } from '../lib/installPolicy'
 import { isStandalone, getInstallPlatform } from '../lib/installPrompt'
 import { confirmLogout } from '../lib/logoutConfirm'
 import { toast } from '../lib/ui'
+import { primeKeyboard } from '../lib/keyboardPrime'
 import type { useIsPhone } from '../lib/useIsPhone'
 import { useLateText } from '../lib/useLateText'
 import { useSteadyFns } from '../lib/useSteadyFns'
@@ -187,15 +189,20 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
     // (the same «Hier bearbeiten» the banner carries, for when the banner is scrolled away).
     // Editor AND el: both write the Verlauf, so both get the banner (WorkspaceMeldungen).
     onAddEntry: linkScoped ? undefined
-      : !readOnly ? () => setComposerOpen(true)
+      // a phone (held sideways it has no FAB) opens it the FAB's way: the keyboard comes up in
+      // the same tap (IncidentWorkspace · FabEntry onTap, lib/keyboardPrime)
+      : !readOnly ? (isPhone ? () => { primeKeyboard(); flushSync(() => setComposerOpen(true)) } : () => setComposerOpen(true))
       : tabLockLost && (isEditor || user?.role === 'el') ? () => toast(appConfig.copy.tabLock.hint, {
           icon: 'info', kind: 'tab-lock', // each «Eintrag» tap used to add one
           action: { label: appConfig.copy.tabLock.takeOver, onClick: onTakeOverTab },
         })
       : undefined,
-    onHoldStart: linkScoped ? undefined : startVoiceMemo,
+    // a hold records into the Verlauf: none starts on a tab that cannot write it (a lost lock
+    // keeps the tap above, which offers to take the lock over). The stop stays: a lock lost
+    // mid-hold must still end the recording.
+    onHoldStart: linkScoped || readOnly ? undefined : startVoiceMemo,
     onHoldEnd: linkScoped ? undefined : stopVoice,
-    onHoldPhoto: linkScoped ? undefined : startQuickPhoto,
+    onHoldPhoto: linkScoped || readOnly ? undefined : startQuickPhoto,
     onUndo: (e: ReactMouseEvent<HTMLButtonElement>) => onHistoryPress('undo')(e),
     onRedo: (e: ReactMouseEvent<HTMLButtonElement>) => onHistoryPress('redo')(e),
     // …and the chip lands ON the urgent Trupp's card, like every other way in (Meldeleiste,

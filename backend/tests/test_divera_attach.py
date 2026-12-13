@@ -109,6 +109,60 @@ async def test_attach_rejects_invalid_targets(client, db_session, editor, case):
         assert em.is_taken is (case == "taken")
 
 
+async def test_attach_onto_an_uebung_needs_the_operator_to_have_said_so(client, db_session, editor):
+    """Astra hunt kp-front-3: «zu diesem Einsatz» sent a real alarm into a drill. The client asks
+    «zur Übung hinzufügen?» and says so; without it the server refuses."""
+    drill = await _incident(db_session, is_exercise=True, exercise_since_creation=True)
+    em = await _pool_alarm(db_session)
+    await _login(client, editor)
+    r = await client.post(f"/api/divera/pool/{em.divera_id}/attach/{drill.id}")
+    assert r.status_code == 409, r.text
+    await db_session.refresh(em)
+    assert em.is_taken is False
+    r = await client.post(f"/api/divera/pool/{em.divera_id}/attach/{drill.id}?exercise=true")
+    assert r.status_code == 200, r.text
+
+
+async def test_a_deleted_uebung_hands_its_attached_alarms_back_to_the_pool(client, db_session, editor):
+    """…and a drill deleted by an editor no longer takes an attached alarm with it. The alarm the
+    drill was opened FROM goes with the drill."""
+    drill = await _incident(db_session, is_exercise=True, exercise_since_creation=True, source_ref="36123165")
+    own = await _pool_alarm(db_session, divera_id=36123165, is_taken=True, taken_incident_id=drill.id)
+    attached = await _pool_alarm(db_session, is_taken=True, taken_incident_id=drill.id)
+    await _login(client, editor)
+    assert (await client.delete(f"/api/incidents/{drill.id}")).status_code == 204
+    pool = await client.get("/api/divera/pool")
+    assert [a["divera_id"] for a in pool.json()] == [attached.divera_id]
+    await db_session.refresh(own)
+    assert own.is_taken is True
+
+
+async def test_a_real_einsatz_marked_uebung_later_releases_too(client, db_session, editor, admin_login):
+    """Sol r1 S4: through the admin's door as well – an alarm attached to a drill is not the drill."""
+    marked = await _incident(db_session, is_exercise=True, exercise_since_creation=False, is_archived=True)
+    attached = await _pool_alarm(db_session, is_taken=True, taken_incident_id=marked.id)
+    await _login(client, editor)
+    await admin_login(client)
+    assert (await client.delete(f"/api/incidents/{marked.id}")).status_code == 204
+    await db_session.refresh(attached)
+    assert (attached.is_taken, attached.taken_incident_id) == (False, None)
+
+
+async def test_a_deleted_uebung_hands_an_alarm_with_its_own_einsatz_back_to_that_einsatz(client, db_session, editor):
+    """Sol r3 S1: a take and an attach raced, so the drill holds an alarm that has its own Einsatz.
+    Back in the pool its «Öffnen» would hit that Einsatz's source reference; it points there."""
+    real = Incident(title="Brand", source="divera", source_ref="36123199", status="offen")
+    drill = Incident(title="Übung", source="manual", status="offen", is_exercise=True, exercise_since_creation=True)
+    db_session.add_all([real, drill])
+    await db_session.commit()
+    em = await _pool_alarm(db_session, divera_id=36123199, is_taken=True, taken_incident_id=drill.id)
+    real_id = real.id
+    await _login(client, editor)
+    assert (await client.delete(f"/api/incidents/{drill.id}")).status_code == 204
+    await db_session.refresh(em)
+    assert (em.is_taken, em.taken_incident_id) == (True, real_id)
+
+
 async def test_milestones_follow_attached_alarm(client, db_session, editor, monkeypatch):
     from app.config import settings
 

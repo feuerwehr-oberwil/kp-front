@@ -82,6 +82,7 @@ import { useIncidentPlanBindings } from './lib/useIncidentPlanBindings'
 import { buildLabel } from './lib/buildInfo'
 import { consumeJustUpdated } from './lib/swUpdate'
 import { useIsPhone, useMediaQuery } from './lib/useIsPhone'
+import { PHONE_LANDSCAPE_QUERY } from './lib/breakpoints'
 import { onReachable } from './lib/connectivity'
 import { Splash } from './components/Splash'
 import { NavRail } from './components/NavRail'
@@ -132,7 +133,7 @@ import { PlanPicker } from './components/PlanPicker'
 import { fetchShareLink } from './lib/viewLink'
 import { useBuildingInfo } from './lib/useBuildingInfo'
 import { useBuildingFirstOpen } from './lib/buildingFirstOpen'
-import { hasCrewRows } from './lib/incidentAlerts'
+import { hasCrewRows, pinTakenBackAfterReview } from './lib/incidentAlerts'
 import { useWeather } from './lib/useWeather'
 import { einsatzRadarStore, useKarteWeather } from './workspace/useKarteWeather'
 import { useBootCover } from './lib/bootCover'
@@ -192,6 +193,7 @@ import { MapControls } from './workspace/MapControls'
 import { WorkspaceTopBar } from './workspace/WorkspaceTopBar'
 import { MapStage } from './workspace/MapStage'
 import { usePlanStacks } from './workspace/usePlanStacks'
+import { stackPackBinding } from './lib/buildingPackBinding'
 import { useGebaeudeActions } from './workspace/useGebaeudeActions'
 import { useJournalWriters } from './workspace/useJournalWriters'
 import { type UndoTopLost, useWorkspaceBlob } from './workspace/useWorkspaceBlob'
@@ -352,6 +354,9 @@ function IncidentWorkspaceView({
    *  loop: ↶ takes the Kontakt back, the Trupp is überfällig again, the pair is gone again. The
    *  Einsatzuhr yields to the chip now; the history pair never does. */
   const topBarUndoHidden = useMediaQuery('(max-width: 359px)')
+  // a phone held sideways: «Eintrag» stands in the head bar, as on the tablet, and no FAB is drawn
+  // (owner's mock pick kpf-01 A, 13.12.2026; 15-mobile · «A PHONE HELD SIDEWAYS»)
+  const phoneLandscape = useMediaQuery(PHONE_LANDSCAPE_QUERY)
   // Time-travel replay is a read-only past view: while active it locks ALL editing
   // (folded into both readOnly and tacticalLocked) and swaps the live doc for the
   // reconstructed state. Owned by useReplay; `active` feeds the lock derivations below.
@@ -1140,7 +1145,7 @@ function IncidentWorkspaceView({
     legacyPlanIds,
     preserveLegacy,
   }, undoHist)
-  const { plansSettled, backendPlans, resolvedPlanDocs, manualObject, pickObject, resetObject, activeObjectId } = objectPlans
+  const { plansSettled, resolvedPlanDocs, manualObject, pickObject, resetObject, activeObjectId } = objectPlans
 
   // The Gebäude-Steckbrief (KP Front F5) — a chip in the Karte's and the plan's bottom-left chip
   // row (BuildingFloat): fetched with the Einsatz so it is cached for offline before anybody taps it. Only the operator's MANUAL pick is passed — without
@@ -1149,9 +1154,11 @@ function IncidentWorkspaceView({
   const buildingInfo = useBuildingInfo(incidentMeta, manualObject?.id ?? null, liveFeeds)
 
   // PWA: the Offline-Vorbereitung — the incident box, the warm download and its probe URLs
-  // (workspace/useOfflinePrefetch).
+  // (workspace/useOfflinePrefetch) – its plans are the sheets as THIS Einsatz opens them, and the
+  // Gebäude stack's floor pack
+  const offlinePack = useMemo(() => stackPackBinding(building, planBindings, activeObjectId), [building, planBindings, activeObjectId])
   const { withGeoBbox, online, offlineProgress, cancelOffline, downloadOffline, offlineProbeUrls } = useOfflinePrefetch({
-    incidentId: incidentMeta.id, center: incidentView.center, mapRef, layers, backendPlans,
+    incidentId: incidentMeta.id, center: incidentView.center, mapRef, layers, planDocs: resolvedPlanDocs, packBinding: offlinePack,
   })
   // the Gebäude (floor-stack) document only exists once a building is picked; it sits
   // directly after «Umrisse» (the OSM outline you pick the building from) in the CATALOG —
@@ -1495,7 +1502,10 @@ function IncidentWorkspaceView({
   // ⚠️ …and not while «Einsatzdaten prüfen» stands (owner pick «One at a time», 03.12.2026): the
   // phone stacked both cards and lost the map. Check the data, then the building – it opens the
   // moment «Passt» (or a saved correction, or another device's) retires the row.
-  const reviewShown = needsReview && !readOnly && !intakeReviewedAt
+  // …or again, when a late «no_fit» took back the pin the crew had confirmed (lib/incidentAlerts ·
+  // pinTakenBackAfterReview) – the same row, for whoever may answer it (the stamp effect below)
+  const reviewShown = !readOnly && ((needsReview && !intakeReviewedAt) ||
+    (isEditor && !isEl && pinTakenBackAfterReview(incidentMeta, intakeReviewedAt)))
   const buildingFirst = useBuildingFirstOpen(incidentMeta.id, buildingInfo,
     coverPhase === 'off' && mode === 'map' && running && !replayActive && !asLink && !tabLockLost && !reviewShown)
   const openWeatherDetails = useCallback(() => {
@@ -1612,14 +1622,18 @@ function IncidentWorkspaceView({
   // not to the tablet it was answered on (lib/incidentAlerts), and this component is the only
   // writer of the incident's blob — so whichever way it was answered here (App's markReviewed
   // takes both «Passt» and a saved correction) the stamp goes out with the next save and every
-  // other device drops the banner on its next poll. Auto-opened Einsätze only: a hand-typed one
-  // was never up for review, and stamping it would dirty the blob for nothing.
+  // other device drops the banner on its next poll. Einsätze from an alarm only (auto-opened or
+  // taken from Divera – a late «no_fit» can bring the row back on either, pinTakenBackAfterReview):
+  // a hand-typed one was never up for review, and stamping it would dirty the blob for nothing.
+  // A stamp as late as this device's review stands; an older one moves on – «Passt» on the row a
+  // late «no_fit» brought back has to carry the stamp past the removal.
   useEffect(() => {
     // `isEl` too: the stamp lives outside the record slice, so an el write would only ever
     // reach this device — the banner would drop here and stand everywhere else, a silent lie
-    if (!canWriteRecord || isEl || !reviewedLocallyAt || intakeReviewedAt || !incidentMeta.auto_opened) return
+    if (!canWriteRecord || isEl || !reviewedLocallyAt || !(incidentMeta.auto_opened || incidentMeta.source === 'divera')) return
+    if (intakeReviewedAt && Date.parse(intakeReviewedAt) >= Date.parse(reviewedLocallyAt)) return
     setIntakeReviewedAt(reviewedLocallyAt)
-  }, [canWriteRecord, isEl, reviewedLocallyAt, intakeReviewedAt, incidentMeta.auto_opened, setIntakeReviewedAt])
+  }, [canWriteRecord, isEl, reviewedLocallyAt, intakeReviewedAt, incidentMeta.auto_opened, incidentMeta.source, setIntakeReviewedAt])
 
   // Keep the screen awake while an incident workspace is open (this component only mounts for an
   // open incident) — so the map never dims/sleeps mid-operation on a station/vehicle tablet.
@@ -3467,8 +3481,8 @@ function IncidentWorkspaceView({
         setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,
         setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
         releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
-        setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, needsReview,
-        readOnly, intakeReviewedAt, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
+        setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, reviewShown,
+        readOnly, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
         saveStatus, exportEntries, syncNow, onUndoTake: takeUndoable && !workEntered ? onUndoTake : undefined,
       }} />
 
@@ -3663,7 +3677,7 @@ function IncidentWorkspaceView({
       )}
       <WorkspaceSheets {...{
         helpOpen, setHelpOpen, shareLink, incidentMeta, setShareLink, setAtemschutzLinkOn, installGuideOpen,
-        setInstallGuideOpen, offlineReadyOpen, setOfflineReadyOpen, offlineProbeUrls, sym, backendPlans,
+        setInstallGuideOpen, offlineReadyOpen, setOfflineReadyOpen, offlineProbeUrls, sym,
         manualObject, liveWeather, personnel, saveStatus, downloadOffline,
         reloadPersonnel, cancelOffline, offlineProgress, settingsOpen, feedbackOpen, sharePick, shareParent,
         setSettingsOpen, symbolScale, setSymbolScale, symbolCaptions, setSymbolCaptions, railLabels,
@@ -3685,8 +3699,10 @@ function IncidentWorkspaceView({
           ⚠️ A RUNNING RECORDING is never hidden (sweep #10, lead call): the FAB is the only place
           that says a voice memo is being taken and the only way to stop it, so an open panel or
           the composer does not unmount it, and the CSS that yields it to a tool's dock, the armed
-          pill or a detail sheet lets `.rec` stay (15-mobile · «while a tool-option dock …»). */}
-      {isPhone && !readOnly && !linkScoped && (voice.recording || (!composerOpen && !panel)) && (
+          pill or a detail sheet lets `.rec` stay (15-mobile · «while a tool-option dock …»).
+          A phone held sideways has no FAB (owner's mock pick kpf-01 A: the top bar carries
+          «Eintrag») – except while it records, for the same reason. */}
+      {isPhone && !readOnly && !linkScoped && (voice.recording || (!phoneLandscape && !composerOpen && !panel)) && (
         <FabEntry
           recording={voice.recording}
           recStartedAt={voice.recStartedAt}
