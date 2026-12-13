@@ -5,7 +5,7 @@
 // (lib/bootWait · offlineLine, and the Einsatz menu's card – panels/IncidentSwitcher).
 
 import { appConfig } from '../config/appConfig'
-import { fillTemplate, fmtWhen } from './format'
+import { fillTemplate, formatTime, localeDate } from './format'
 
 let stationAt: number | null = null
 let sessionUntil: number | null = null
@@ -30,7 +30,8 @@ export function offlineAge(now = Date.now(), minAgeMs = DAY_MS): { station: stri
   const C = appConfig.copy.incidentSwitcher
   return {
     station: stationAt != null && now - stationAt > minAgeMs
-      ? fillTemplate(C.bootOfflineStation, { time: fmtWhen(new Date(stationAt).toISOString(), { todayShort: true }) })
+      // always with the day – «vom 08:12» for a same-day save reads like a time, not a date
+      ? fillTemplate(C.bootOfflineStation, { time: `${localeDate(stationAt, { day: '2-digit', month: '2-digit' })} ${formatTime(new Date(stationAt))}` })
       : null,
     relogin: sessionUntil != null && sessionUntil <= now ? C.bootOfflineRelogin : null,
   }

@@ -260,9 +260,10 @@ describe('IncidentSwitcher · card acts', () => {
   it('says the data age, however fresh, when a sync found no server on a connected device', async () => {
     const { noteStationData } = await import('../../lib/offlineFacts')
     try {
-      noteStationData(Date.now() - 3600_000)
+      noteStationData(Date.now() - 60_000)
       renderActive({ active, syncStatus: 'offline' })
-      expect(document.querySelector('.ip-card-age strong')?.textContent).toMatch(/^Stationsdaten vom /)
+      // a same-day save keeps its day: «vom 13.12. 08:12.», never «vom 08:12.»
+      expect(document.querySelector('.ip-card-age strong')?.textContent).toMatch(/^Stationsdaten vom \d\d\.\d\d\. \d\d:\d\d\.$/)
     } finally {
       noteStationData(null)
     }
