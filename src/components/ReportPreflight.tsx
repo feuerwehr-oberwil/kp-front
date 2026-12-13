@@ -211,14 +211,18 @@ function MissingFact() {
  * confirm (lib/abschlussOpen). A row JUMPS to the thing it names, a full 44px row, and that is all
  * it does (owner, 11.11.2026: «just open the position» – the one-tap answers are gone).
  */
-function ControlOpenList({ missing, onGo }: {
+function ControlOpenList({ missing, onGo, alarm }: {
   missing: AbschlussStep[]
   onGo: (step: AbschlussStep) => void
+  /** the failed Alarmmeldung read (ReportPreflight · alarmOpen): first row, its tap is the retry */
+  alarm?: () => void
 }) {
   const rows = abschlussOpenItems(missing.map((step) => ({ kind: 'step' as const, step })), { step: onGo })
+  const P = appConfig.copy.preflight
   // THE list row in its rail density (ListRow, LISTS.8): the label and the › of a row that goes
   return (
     <ListCard look="rail">
+      {alarm && <ListRow key="alarm" title={P.alarmNotLoaded} sub={P.alarmReload} onClick={alarm} />}
       {rows.map((it, i) => <ListRow key={missing[i]} title={it.label} onClick={it.onClick} />)}
     </ListCard>
   )
@@ -614,6 +618,14 @@ export function ReportPreflight({
    *  only an Ausrückeordnung said nothing at all) */
   const alarmState = reportMeta.alarmText ? 'ok' : alarmLoad
   const alarmRetrying = alarmState === 'loading' && alarmTry > 0
+  /** The failed read is one more «noch offen» on THIS Rapport (mock pick kpf-09 C, 13.12.2026;
+   *  owner: «just like a required field»): the chip counts it, its list names it with «Erneut
+   *  laden», the print's ask lists it, and the head does not say «alle Angaben erfasst». Not an
+   *  AbschlussStep: the workspace's doors (badge, Abschluss) never made this read and cannot know.
+   *  ⚠️ The PDF has no Alarmmeldung field (backend report/compose.py), so nothing is written into
+   *  the draft for it – the pick's «nicht geladen» on the paper had no field to fill (Sol r1 S1).
+   *  A retry stays open until it is answered: «alle Angaben erfasst» waits for a good read (Sol r3 S1). */
+  const alarmOpen = alarmState === 'failed' || alarmRetrying
 
   // Header «Ausgerückt» is DERIVED (first physical departure) once any per-vehicle time
   // exists; the manual field stays authoritative only while there is no vehicle data.
@@ -829,9 +841,10 @@ export function ReportPreflight({
    *  the Einsatz is still open, and nobody archives one unless they know they have to.
    *  ⚠️ `undefined` while ANY Mindestangabe is missing — printing a half-filled sheet to finish
    *  by hand, or a Zwischenausdruck taken mid-Einsatz, must never suggest closing the Einsatz.
-   *  Same condition the Band under the head uses, so the two can't disagree. */
+   *  Same condition the Band under the head uses, so the two can't disagree – the failed
+   *  Alarmmeldung read (alarmOpen) included. */
   const completeOffer = (): ToastAction | undefined =>
-    onComplete && !missing.length ? { label: A.complete, onClick: () => void complete() } : undefined
+    onComplete && !missing.length && !alarmOpen ? { label: A.complete, onClick: () => void complete() } : undefined
   // The paper of one press, for the PDF and the printer alike (useReportOutput). The draft is
   // built at the press; the arguments and the signatures settle in the promise.
   const paperOf = (also: Partial<ReportMeta>): Promise<DirectReportArgs> => {
@@ -880,7 +893,7 @@ export function ReportPreflight({
     // building is the version that gets filed, so the gap is said out loud once, by name,
     // before it goes. Same words the Abschluss confirm uses; the only difference is that this
     // one is a warning and that one is a decision.
-    if (missing.length) {
+    if (missing.length || alarmOpen) {
       /* The rows are the Abschluss confirm's (31.10.2026, lib/abschlussOpen · abschlussSheet): the
          same order, each row a jump to its field – the same jump the «noch offen» chip makes – and
          tapping one resolves the ask false: nothing prints while the operator is off filling it in.
@@ -889,12 +902,16 @@ export function ReportPreflight({
          Zwischenausdruck, the crew is the Tafel's business), the pending uploads because the
          operator is about to walk away (here the Kontrolle chip says them). Nor is the Einsatzende
          pre-filled with «jetzt» – the close writes that one; printing sets no end. */
-      const { items } = abschlussSheet(missing.map((step) => ({ kind: 'step' as const, step })), { step: guideTo })
+      const { items: stepItems } = abschlussSheet(missing.map((step) => ({ kind: 'step' as const, step })), { step: guideTo })
+      // the failed Alarmmeldung read leads (it stands first on the page); its tap is the retry
+      const items = alarmOpen ? [{ label: P.alarmNotLoaded, sub: P.alarmReload, onClick: retryAlarm }, ...stepItems] : stepItems
       const ok = await confirmDialog({
         title: P.exportIncompleteTitle,
         message: P.exportIncompleteLead,
         items,
-        note: P.exportIncompleteMsg,
+        // «the open fields stay empty, fill them in by hand» – a Mindestangabe's; the Alarmmeldung
+        // has no field on the paper
+        note: missing.length ? P.exportIncompleteMsg : undefined,
         confirmLabel: action === 'print' ? R.send : P.pdfFull,
         cancelLabel: appConfig.copy.cancel,
       })
@@ -1082,7 +1099,9 @@ export function ReportPreflight({
    * chips to var(--tap) was tried and reverted (four 44px pills take over the head, and once the
    * strip wraps the pads of two rows overlap); one control can be 44px, four in a strip cannot.
    * So the narrow form became the only form: «⚠ 4 noch offen» opens the list of doors. */
-  const openInControl = missing.length > 0
+  const openInControl = missing.length > 0 || alarmOpen
+  /** the chip's «n offen»: the Mindestangaben plus the failed Alarmmeldung read (alarmOpen) */
+  const openCount = missing.length + (alarmOpen ? 1 : 0)
 
   // «Einsatz abschliessen» is bookkeeping, not the artefact: it stamps report_done_at and
   // archives. The PDF is its own (primary) action — decoupled by decision 2026-07-08 after
@@ -1109,11 +1128,11 @@ export function ReportPreflight({
   // ⚠️ A paper made before the Nachtrag of a reopened Einsatz is no paper here (owner pick UX
   // journeys B3·18, 25.11.2026, lib/reportNachtrag): the band asks for the PDF again.
   const paperCurrent = !!meta.reportMadeAt && !paperOld
-  const closeReady = !!onComplete && paperCurrent && missing.length === 0
+  const closeReady = !!onComplete && paperCurrent && openCount === 0
   // …and ONE step earlier (owner pick 15B, 28.10.2026): everything recorded, no PDF yet – the band
   // names the next step, «Einsatzrapport (PDF) erstellen». No «Später» on it (15x): it goes away by
   // itself once the PDF exists, and the head's green close takes over (`closeReady`).
-  const showReadyBand = !!onComplete && canEdit && !paperCurrent && missing.length === 0
+  const showReadyBand = !!onComplete && canEdit && !paperCurrent && openCount === 0
 
   // The guide strip (owner pick 14 «top strip», 28.10.2026). A jump from the «n offen» list (or
   // from the «Angaben fehlen noch» confirm) remembers WHERE it went; the strip under the head then
@@ -1181,7 +1200,7 @@ export function ReportPreflight({
             actions row (see `openInControl`), at every width — the chips that stood here are
             gone (23.09.2026). The «n Personen · m Positionen» read-out that led this line went
             on 19.09.2026. ⚠️ Not rendered EMPTY: an empty <p> still takes its margin. */}
-        {missing.length === 0 && (
+        {openCount === 0 && (
           <p className="rp-head-sum" data-fit-check>
             <span className="rp-head-done"><Icon id="check" />{P.headAllRecorded}</span>
           </p>
@@ -1237,17 +1256,18 @@ export function ReportPreflight({
             ariaLabel={P.controlHead}
             trigger={(
               <button type="button" className={cx('rp-state', 'head-tile', 'amber')}
-                title={`${P.controlHead}: ${controlChipLabel(missing.length, checking ? 0 : warnCount)}`}>
+                title={`${P.controlHead}: ${controlChipLabel(openCount, checking ? 0 : warnCount)}`}>
                 <Icon id="warn" />
                 {/* always in words («4 offen · 1 Hinweis») — no folded bare count (RP_FOLD) */}
-                <span className="rp-state-label" data-fit-check>{controlChipLabel(missing.length, checking ? 0 : warnCount)}</span>
+                <span className="rp-state-label" data-fit-check>{controlChipLabel(openCount, checking ? 0 : warnCount)}</span>
               </button>
             )}
           >
             {openInControl && (
               <div className="rp-control-open">
                 <div className="rp-control-open-head">{P.controlOpenHead}</div>
-                <ControlOpenList missing={missing} onGo={(st) => { setControlOpen(false); guideTo(st) }} />
+                <ControlOpenList missing={missing} onGo={(st) => { setControlOpen(false); guideTo(st) }}
+                  alarm={alarmOpen ? () => { setControlOpen(false); retryAlarm() } : undefined} />
               </div>
             )}
             {missTx > 0 && (
