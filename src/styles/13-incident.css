@@ -198,7 +198,7 @@
 .ip-card-closed-say small { display: block; margin-top: 2px; font-size: var(--fs-1); color: var(--ink-faint); }
 /* the offline card's data age (IncidentSwitcher · CardOfflineAge): ⚠ beside a bold fact, the
    login hint under it in the quieter ink */
-.ip-card-age { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0;
+.ip-card-age { display: flex; align-items: flex-start; gap: var(--sp-2); margin: var(--sp-3) 0 0;
   font: var(--fw-bold) var(--fs-2)/var(--lh-1) var(--body); color: var(--ink); }
 .ip-card-age .i { flex: none; margin-top: 2px; color: var(--amber-strong); }
 .ip-card-age small { display: block; margin-top: 2px; font-weight: var(--fw-regular); color: var(--ink-dim); }
@@ -484,7 +484,7 @@
 .or-note.or-missing { color: var(--ink-dim); }
 /* one plan PDF under «Pläne»: indented under the row's label, quieter, and its long reason
    («nicht auf dem Server – Verwaltung melden») wraps instead of squeezing the name away */
-.or-row.or-sub { min-height: 0; padding-left: 34px; }
+.or-row.or-sub { min-height: 0; padding-left: var(--sp-6); }
 .or-sub .or-label { font-weight: var(--fw-regular); color: var(--ink-dim); }
 .or-sub .or-note { flex: 0 1 auto; text-align: right; }
 /* browser-tab state: the readiness list is replaced by why it isn't one (see the component) */
