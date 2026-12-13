@@ -2,6 +2,7 @@
 admin System tab and the heartbeat."""
 
 import asyncio
+import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -115,6 +116,40 @@ async def test_a_connector_counts_after_half_an_hour_without_success_and_never_t
     ]
     [item] = await attention.attention_items(db_session, connectors=rows)
     assert (item.area, item.connector, item.error) == ("connector", "divera_alarms", "401")
+
+
+# Astra hunt kp-front-17: the next good delivery cleared the error, so the lost event was never listed
+async def test_a_webhook_that_works_again_still_names_the_event_it_lost_for_a_day(db_session):
+    def hook(state: str, missed_at: datetime | None) -> dict:
+        missed = {"at": missed_at.isoformat(), "event": "incident.created", "error": "HTTP 503"} if missed_at else None
+        row = _connector("outbound_webhook", last_success=NOW, error="HTTP 503") | {"state": state, "detail": "hook.ch"}
+        return row | {"counts": {"event": "alarm.attached"} | ({"missed": missed} if missed else {})}
+
+    [item] = await attention.attention_items(db_session, connectors=[hook("online", NOW - timedelta(hours=1))])
+    assert (item.area, item.connector, item.detail, item.error) == (
+        "webhook_missed",
+        "outbound_webhook",
+        "hook.ch",
+        "HTTP 503",
+    )
+    assert attention.heartbeat_items([item]) == [item]
+    assert await attention.attention_items(db_session, connectors=[hook("online", NOW - timedelta(hours=30))]) == []
+    assert await attention.attention_items(db_session, connectors=[hook("online", None)]) == []
+
+
+# Astra hunt kp-front-14: a Rapport the Ablage could not keep was a log line only
+async def test_each_einsatz_whose_rapport_the_ablage_could_not_keep_is_counted(db_session):
+    async def missed(incident_id: uuid.UUID, error: str) -> None:
+        name = connector_state.report_keep_name(incident_id)
+        await connector_state.record(db_session, name, ok=False, error=error, detail={"incident": str(incident_id)})
+        await db_session.commit()
+
+    await missed((await _incident(db_session)).id, "Brand: OSError")
+    await missed((await _incident(db_session)).id, "Ölspur: OSError")
+    await missed(uuid.uuid4(), "Gelöscht: OSError")  # a deleted Einsatz owes nothing
+    [item] = await attention.attention_items(db_session, connectors=[])
+    assert (item.area, item.count, item.error) == ("report_keep", 2, "Ölspur: OSError")
+    assert attention.heartbeat_items([item]) == [item]
 
 
 async def test_client_errors_show_on_the_card_but_never_fail_the_heartbeat(db_session):
