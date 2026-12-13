@@ -149,6 +149,8 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     noLayer: 'no layer',
     rowPlans: 'Plans',
     noObject: 'no object',
+    /** a plan PDF that answered 404: no retry fixes it, the station's Verwaltung must */
+    planGone: 'not on the server – tell the admin',
     rowLeitung: 'Reference layers',
     geoAllReady: 'all {n} ready',
     geoSome: '{cached}/{total} loaded',

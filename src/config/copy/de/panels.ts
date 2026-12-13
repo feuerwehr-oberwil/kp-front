@@ -295,6 +295,8 @@ export const panelsCopy = {
     noLayer: 'keine Ebene',
     rowPlans: 'Pläne',
     noObject: 'kein Objekt',
+    /** a plan PDF that answered 404: no retry fixes it, the station's Verwaltung must */
+    planGone: 'nicht auf dem Server – Verwaltung melden',
     rowLeitung: 'Referenzebenen',
     geoAllReady: 'alle {n} bereit',
     geoSome: '{cached}/{total} geladen',

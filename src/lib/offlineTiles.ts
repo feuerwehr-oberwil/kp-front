@@ -112,6 +112,10 @@ export interface PredownloadResult {
   /** requests (tiles + warm) that failed retryably — a network error or a 5xx. These are the
    *  only ones «Weiterladen» can still fetch. */
   failed: number
+  /** the warm URLs (not `edgeUrls`) that answered 404 – a plan PDF the server does not have.
+   *  Counted under `failed`; listed so the Offline-Bereitschaft can say «nicht auf dem Server»
+   *  instead of offering a retry that returns the same 404 (mock pick kpf-07 C, 13.12.2026). */
+  gone: string[]
   capped: boolean
 }
 
@@ -169,6 +173,7 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
   let warmFetched = 0
   let notFound = 0
   let failed = 0
+  const gone: string[] = []
 
   const fetchOne = async (url: string, weight: number, isTile: boolean) => {
     try {
@@ -190,7 +195,10 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
         if (isTile) tilesFetched++
         else warmFetched++
       } else if (res.status === 404 && (isTile || edge.has(url))) notFound++
-      else failed++
+      else {
+        failed++
+        if (res.status === 404) gone.push(url)
+      }
     } catch {
       /* offline / no CORS / blocked — skip; SW caches whatever succeeds. The MISS is reported
          through the result counts, so the caller can say what did and did not arrive. */
@@ -227,5 +235,5 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
   await runPool(warm, 1, warmW, false, 150)
   if (opts.signal?.aborted) throw opts.signal.reason ?? new DOMException('Download abgebrochen', 'AbortError')
 
-  return { fetched: tilesFetched, total: tileUrls.length, warmFetched, warmTotal: warm.length, notFound, failed, capped }
+  return { fetched: tilesFetched, total: tileUrls.length, warmFetched, warmTotal: warm.length, notFound, failed, gone, capped }
 }
