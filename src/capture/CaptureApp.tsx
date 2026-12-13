@@ -269,7 +269,7 @@ export default function CaptureApp() {
     const before = goodReads.current
     void (listRead.current ?? checkList()).catch(() => {}).finally(() => {
       setChecking(false)
-      if (goodReads.current === before) toast(C.listCheckFailed, { icon: 'warn', tone: 'fail' })
+      if (goodReads.current === before) toast(C.listCheckFailed, { icon: 'warn', tone: 'fail', kind: 'list-check' }) // one at a time
     })
   }
 
