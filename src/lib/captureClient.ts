@@ -11,6 +11,7 @@ import type { IncidentMeta, Workspace } from './incidents'
 import type { DeploymentConfig } from './deploymentConfig'
 import { closePresence, currentIntervalIndex, isPresent, openPresence, setIntervalTime } from './attendanceIntervals'
 import { ortOf } from './attendanceOrt'
+import { setFahrzeugZeit, setGruppeZeit } from './alarmzeiten'
 import { currentLineFor } from './mittel'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate, hhmm, unitLabel } from './format'
@@ -43,6 +44,10 @@ export type CaptureAction =
    *  per-incident field the Anwesenheit view writes; presence itself stays untouched */
   | { kind: 'setAttendanceNote'; personId: string; note?: string }
   | { kind: 'setMeta'; patch: Partial<ReportMeta> }
+  /** One row of the Zeiten grid (a group's alarm time, a vehicle's Ausrückzeit; null clears it).
+   *  Its own action, not a `setMeta` with the whole array: `saveAction` applies it to the list it
+   *  has just re-read, so a row another device wrote since this page loaded stays. */
+  | { kind: 'setZeit'; grid: 'gruppen' | 'fahrzeuge'; id: string; iso: string | null }
   /** `by` is what the tablet fills with the signed-in name. The poster has none — it stopped
    *  asking «Wer erfasst?» (2026-08-15) — so its lines carry no author and say «(QR)» instead. */
   | { kind: 'setMittel'; materialId?: string; label: string; unit: string; sourceId?: string; sourceLabel?: string; menge: number; by?: string }
@@ -133,7 +138,8 @@ export function captureJournalRows(
       return [row('attach', C.logAttachmentAdd)]
     case 'removeAttachment':
       return [row('attach', C.logAttachmentRemove)]
-    case 'setMeta': {
+    case 'setMeta':
+    case 'setZeit': {
       // the tablet's rule, word for word (IncidentWorkspace · saveReportMeta): the scalar fields
       // share one row, each structured statement («Partnerorganisation Polizei ergänzt») is a row
       // of its own. «Erfasser» is bookkeeping about the capture and yields nothing.
@@ -368,6 +374,14 @@ function _applyAction(ws: Workspace | null, action: CaptureAction, nowIso: strin
     base.reportMeta = { ...((base.reportMeta as Record<string, unknown> | undefined) ?? {}), ...action.patch }
     return base
   }
+  if (action.kind === 'setZeit') {
+    const rm = (base.reportMeta as ReportMeta | undefined) ?? {}
+    const rows = action.grid === 'gruppen'
+      ? setGruppeZeit(rm.gruppen, action.id, action.iso)
+      : setFahrzeugZeit(rm.fahrzeuge, action.id, 'ausgerueckt', action.iso)
+    base.reportMeta = { ...rm, [action.grid]: rows.length ? rows : undefined }
+    return base
+  }
   // setMittel: append-only running total, no-op when unchanged (mirrors App.saveMittel)
   const mittel = [...((base.mittel as MittelEntry[] | undefined) ?? [])]
   const menge = Math.max(0, Math.round(action.menge))
@@ -562,7 +576,7 @@ async function logCaptureAction(
   const meta = (ws: Workspace | null) => (ws as { reportMeta?: ReportMeta } | null)?.reportMeta ?? {}
   let rows: TimelineEvent[] = []
   try {
-    if (action.kind === 'setMeta') {
+    if (action.kind === 'setMeta' || action.kind === 'setZeit') {
       const { changedReportMetaLines } = await import('./report')
       ctx.metaLines = changedReportMetaLines(meta(before), meta(after))
     }
