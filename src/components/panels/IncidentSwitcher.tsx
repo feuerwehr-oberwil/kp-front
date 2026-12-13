@@ -7,6 +7,7 @@ import { appConfig } from '../../config/appConfig'
 import { toast } from '../../lib/ui'
 import { SyncGlyph } from '../SyncGlyph'
 import { useOnline } from '../../lib/useOnline'
+import { offlineAge } from '../../lib/offlineFacts'
 import { closeTimeOf, type IncidentMeta, type SyncStatus } from '../../lib/incidents'
 import type { ReactivateResult } from '../../types'
 import { useIsPhone } from '../../lib/useIsPhone'
@@ -52,6 +53,21 @@ function CardAlarmMessage({ id, updatedAt }: { id: string; updatedAt: string }) 
 /** The Einsatz pill in the top bar and its Einsatz-Menü. `memo`: the bar hands it steady
  *  handlers (workspace/WorkspaceTopBar), so a workspace commit renders it only when it shows
  *  something new. */
+/** The Einsatz card's ⚠ «Stationsdaten vom …» + «Für den Abgleich voraussichtlich neu anmelden.»
+ *  (lib/offlineFacts · offlineAge) – the first fact in bold, the second under it; nothing when
+ *  both are fresh. */
+function CardOfflineAge({ now }: { now: number }) {
+  const lines = Object.values(offlineAge(now)).filter((l): l is string => l != null)
+  if (!lines.length) return null
+  const [head, ...rest] = lines
+  return (
+    <p className="ip-card-age" role="status">
+      <Icon id="warn" />
+      <span><strong>{head}</strong>{rest.map((l) => <small key={l}>{l}</small>)}</span>
+    </p>
+  )
+}
+
 export const IncidentSwitcher = memo(function IncidentSwitcher({
   active, incidents, isEditor, syncStatus, lastSyncedAt, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
   onBackFromArchive, onReactivate, viewOnly = null,
@@ -441,6 +457,11 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
                   return <span className="ip-card-pill" title={title}>{body}</span>
                 })()}
               </div>
+              {/* Offline: how old the station's data is and whether the login has run out, under
+                  the «Offline» pill (mock pick kpf-08 A, 13.12.2026 – a tablet back after three
+                  months said «Offline» and nothing else; the launcher's line says the same,
+                  lib/bootWait · offlineLine). The head's «Offline» chip opens this menu. */}
+              {shown === 'offline' && <CardOfflineAge now={now} />}
               {/* the closed pill's fold: the sentence, then the exits on one line — «Wieder öffnen»
                   first and wider, the tile family of the card's own acts (neutral since M2: a button
                   is not a state) */}

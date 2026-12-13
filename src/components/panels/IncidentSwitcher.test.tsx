@@ -235,6 +235,27 @@ describe('IncidentSwitcher · card acts', () => {
     expect(glyph(cp.share)).toBe('#share-ios')
     expect(glyph(cp.archive)).toBe('#archive')
   })
+
+  // mock pick kpf-08 A (13.12.2026): offline, the card says how old the station's data is and
+  // that the login has run out – under «Offline», and only while offline
+  it('says the data age and the sign-in hint under «Offline», and nothing once online', async () => {
+    const { noteStationData, noteSessionUntil } = await import('../../lib/offlineFacts')
+    const age = () => document.querySelector('.ip-card-age')
+    try {
+      noteStationData(Date.now() - 90 * 24 * 3600_000)
+      noteSessionUntil(new Date(Date.now() - 3600_000).toISOString())
+      act(() => { window.dispatchEvent(new Event('offline')) })
+      renderActive({ active })
+      expect(age()?.querySelector('strong')?.textContent).toMatch(/^Stationsdaten vom /)
+      expect(age()?.querySelector('small')?.textContent).toBe(cp.bootOfflineRelogin)
+      act(() => { window.dispatchEvent(new Event('online')) })
+      expect(age()).toBeNull()
+    } finally {
+      act(() => { window.dispatchEvent(new Event('online')) })
+      noteStationData(null)
+      noteSessionUntil(null)
+    }
+  })
 })
 
 // M6 A (13.11.2026): a session that writes nothing here says «Nur ansehen» in the ✓'s slot, and
