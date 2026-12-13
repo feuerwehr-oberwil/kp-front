@@ -20166,6 +20166,18 @@
             ],
             "title": "Address Pin"
           },
+          "address_pin_removed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin Removed At"
+          },
           "text": {
             "anyOf": [
               {
@@ -20481,6 +20493,18 @@
               }
             ],
             "title": "Address Pin"
+          },
+          "address_pin_removed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin Removed At"
           }
         },
         "type": "object",
@@ -21084,6 +21108,18 @@
               }
             ],
             "title": "Address Pin"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
           }
         },
         "type": "object",

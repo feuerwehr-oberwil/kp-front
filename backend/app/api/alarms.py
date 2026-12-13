@@ -11,7 +11,7 @@ Fail-closed like the Divera webhook: no ALARM_WEBHOOK_SECRET → 403.
 import hashlib
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
@@ -455,14 +455,26 @@ async def _apply_and_store(
     return out
 
 
-async def _no_fitting_pin(db: AsyncSession, inc: Incident) -> None:
-    """The alerting system found no geocoder hit that fits the alarm's address: take back the
-    pin this app guessed on open (its first hit, often the other house) and mark the Einsatz, so
-    «Einsatzdaten prüfen» names why there is no pin. A pin from the alarm or a person stays
-    (models · Incident.address_pin). Recorded like the take's own geocode, as `divera.update`."""
+async def _no_fitting_pin(db: AsyncSession, inc: Incident, address: str) -> None:
+    """The alerting system found no geocoder hit that fits `address`: when that is still the
+    Einsatz's address, take back the pin this app guessed on open (its first hit, often the other
+    house) and mark the Einsatz, so «Einsatzdaten prüfen» names why there is no pin. A pin from
+    the alarm or a person stays (models · Incident.address_pin). Another address – an older one
+    the crew has since replaced, or an alarm update's not yet taken – is only remembered
+    (`address_no_fit`, read by alarm_update · accept). Recorded like the take's own geocode, as
+    `divera.update`.
+
+    ⚠️ Locks the row and re-reads it first: a person's pin saved after the lookup above, or a
+    retry of this same webhook, must be seen before the guess is judged – not erased, not
+    recorded twice."""
+    await db.refresh(inc, with_for_update=True)
+    inc.address_no_fit = address
+    if not alarm_update.same_address(address, inc.address) or inc.address_pin == "no_fit":
+        return
     if inc.address_pin == "guess":
         guessed = [float(inc.lat), float(inc.lng)] if inc.lat is not None and inc.lng is not None else None
         inc.lat = inc.lng = None
+        inc.address_pin_removed_at = datetime.now(UTC)
         await audit.append_event(
             db,
             incident_id=inc.id,
@@ -486,8 +498,14 @@ async def milestones(
     _check_secret(request, x_webhook_secret)
 
     inc: Incident | None = None
+    # the Einsatz was opened from this alarm – not one it was attached to (see below)
+    own = True
     if payload.divera_id is not None:
         inc = await incident_for_divera_alarm(db, payload.divera_id)
+        # Not opened from this alarm: the helper followed the pool entry it was attached by.
+        own = inc is not None and (
+            (inc.source == "divera" and inc.source_ref == str(payload.divera_id)) or inc.divera_id == payload.divera_id
+        )
     elif payload.source and payload.source_id:
         inc = await find_by_source_ref(db, payload.source, payload.source_id)
     else:
@@ -503,6 +521,12 @@ async def milestones(
     # A racing client PUT can win LWW on these keys; the next milestone heals it.
     changed, journal_texts = await _apply_and_store(db, inc.id, payload, group_labels, vehicle_labels)
 
+    # «No geocoder hit fits» is about the alarm's own address: an alarm attached to another
+    # Einsatz brings its times there, never its address verdict. Before the origin below: the
+    # row is re-read there, which would drop an assignment still pending.
+    if payload.address_pin == "no_fit" and payload.address and own:
+        await _no_fitting_pin(db, inc, payload.address)
+
     # Where the alarm came in from. WRITE-ONCE: stamped by whichever milestone carries it
     # first and never rewritten, for the same reason `editor_opened_at` is a latch —
     # provenance is not an editable field, and a late edit from an alerting system must not
@@ -516,8 +540,6 @@ async def milestones(
     # pending assignment made above it.
     if payload.origin and inc.alarm_origin is None:
         inc.alarm_origin = payload.origin
-    if payload.address_pin == "no_fit" and inc.address_pin != "no_fit":
-        await _no_fitting_pin(db, inc)
     if changed:
         from .journal import append_system_row
 

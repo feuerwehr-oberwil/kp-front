@@ -6083,6 +6083,8 @@ export interface components {
             alarm_update?: components["schemas"]["AlarmUpdateOut"] | null;
             /** Address Pin */
             address_pin?: ("guess" | "no_fit") | null;
+            /** Address Pin Removed At */
+            address_pin_removed_at?: string | null;
             /** Text */
             text?: string | null;
             /** Details Json */
@@ -6187,6 +6189,8 @@ export interface components {
             alarm_update?: components["schemas"]["AlarmUpdateOut"] | null;
             /** Address Pin */
             address_pin?: ("guess" | "no_fit") | null;
+            /** Address Pin Removed At */
+            address_pin_removed_at?: string | null;
         };
         /**
          * IncidentPatch
@@ -6373,6 +6377,8 @@ export interface components {
             origin?: string | null;
             /** Address Pin */
             address_pin?: "no_fit" | null;
+            /** Address */
+            address?: string | null;
         };
         /** MilestonesOut */
         MilestonesOut: {

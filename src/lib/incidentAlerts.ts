@@ -245,6 +245,18 @@ export function needsIntakeReview(
   return opts.now - newsAt(inc) < INCIDENT_ALERT_MAX_AGE_MS
 }
 
+/**
+ * A late «no_fit» took back the pin this app had guessed AFTER the crew confirmed the
+ * Einsatzdaten (backend · Incident.address_pin_removed_at, later than `reviewedAt`, the shared
+ * stamp): the pin they confirmed is gone, so «Einsatzdaten prüfen» stands again and names why
+ * (Sol S6, 13.12.2026). «Passt» moves the stamp past the removal; a pin set by anyone ends it.
+ */
+export function pinTakenBackAfterReview(inc: IncidentMeta, reviewedAt: string | undefined): boolean {
+  const removed = inc.address_pin_removed_at
+  return inc.address_pin === 'no_fit' && inc.lat == null && inc.lng == null && !!removed && !!reviewedAt &&
+    ts(removed) > ts(reviewedAt)
+}
+
 /** Where «Rückgängig» on a one-tap take returns to: the Einsatz that was open BEFORE the take, if
  *  it is still in the open list — otherwise null, which is home. Never «the first one in the
  *  list»: with an Übung and a real Einsatz open that was the other one, silently (sweep

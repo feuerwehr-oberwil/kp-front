@@ -201,6 +201,10 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   const [coord, setCoord] = useState<[number, number] | null>(() =>
     (draft && keptCoord.get(draft)) ?? (draft?.clearPin ? null : realCoord(edit?.lng, edit?.lat)),
   )
+  // The operator chose the point here (map, «Hier», an address hit, an object). That is their pin
+  // even on the coordinate the Einsatz already had: the save sends it, so the server stops
+  // treating a guessed pin as a guess (backend · Incident.address_pin; Sol S5, 13.12.2026).
+  const [placedPin, setPlacedPin] = useState(false)
   // Übung — stats-excluded + deletable. A Probealarm that opened itself gets retro-tagged here.
   const [isExercise, setIsExercise] = useState(draft?.isExercise ?? !!edit?.is_exercise)
   const [busy, setBusy] = useState(false)
@@ -218,8 +222,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     alarmiertAt: alarmiertAt !== openedAlarm || sentAlarm.current ? alarmiertAt : undefined,
   }), [title, address, kategorie, isExercise, tookDispatchAddress, coord, lookupAddress, text, alarmiertAt, openedAlarm])
   /** did the operator change anything since the sheet opened – the draft's and the close's test */
-  const touched = useCallback((fields: WizardText) => tookDispatchAddress || wizardChanged({ ...fields, coord }, opened),
-    [tookDispatchAddress, coord, opened])
+  const touched = useCallback((fields: WizardText) => tookDispatchAddress || placedPin || wizardChanged({ ...fields, coord }, opened),
+    [tookDispatchAddress, placedPin, coord, opened])
   useEffect(() => {
     const fields = formNow()
     if (touched(fields)) {
@@ -360,7 +364,7 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
   // map-click fills the nearest registered address, not just bare coords)
   const applyPicked = (c: [number, number]) => {
     const seq = newPlace()
-    setLookupAddress(null); setCoord(c); setMapOpen(false); closeMenu()
+    setLookupAddress(null); setCoord(c); setPlacedPin(true); setMapOpen(false); closeMenu()
     // ⚠️ Fills a BLANK address only — the same rule the Rapport uses for the Kroki-seeded
     // Einsatzleiter. A nudge of the map pin used to overwrite an address somebody had just
     // typed by hand, and a typed address is a statement; a reverse-geocode is a guess.
@@ -432,14 +436,14 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
 
   const pickHit = (h: GeoHit) => {
     newPlace()
-    setLookupAddress(null); setAddress(h.label); setCoord([h.lng, h.lat]); closeMenu(); setHits([])
+    setLookupAddress(null); setAddress(h.label); setCoord([h.lng, h.lat]); setPlacedPin(true); closeMenu(); setHits([])
   }
   const pickObject = (o: ObjectWithPlans) => {
     newPlace()
     setLookupAddress(null)
     if (!title.trim()) setTitle(o.name)
     if (o.address) setAddress(o.address)
-    if (o.lng != null && o.lat != null) setCoord([o.lng, o.lat])
+    if (o.lng != null && o.lat != null) { setCoord([o.lng, o.lat]); setPlacedPin(true) }
     closeMenu()
   }
 
@@ -503,6 +507,8 @@ export function EinsatzWizard({ edit, nearCoord, onClose, onCreated }: {
     // Taking the dispatch explicitly selects this whole location. Another tablet may have
     // moved its pin since opening, even when both chosen coordinates equal the original ones.
     if (patch && tookDispatchAddress) Object.assign(patch, { address: full.address, lng: coord?.[0] ?? null, lat: coord?.[1] ?? null })
+    // …and so does a point the operator placed, even on the coordinate it already had (`placedPin`)
+    else if (patch && placedPin && coord) Object.assign(patch, { lng: coord[0], lat: coord[1] })
     // nothing was touched — closing is the honest outcome, and it skips a write that would
     // otherwise re-stamp the record for no reason
     if (patch && !Object.keys(patch).length) { cancel(); return }

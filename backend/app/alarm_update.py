@@ -17,7 +17,8 @@ The stored record, one JSON object::
     fields     [{field, current, alarm, edited}] – what differs from the Einsatz right now;
                `edited` = the crew changed that field by hand (a `meta.change` from the
                Einsatzdaten panel), so «Übernehmen» leaves it alone
-    before     after an accept: the values it overwrote, for «Rückgängig»
+    before     after an accept: the values it overwrote, for «Rückgängig» (a taken address
+               also its pin and the pin's `address_pin`)
 
 A later update replaces the record whatever its state (the row shows the latest alarm against
 the Einsatz as it stands); one identical to what the Einsatz already has stores nothing.
@@ -60,6 +61,11 @@ HANDOVER_OP = "alarm.handover"
 
 def _norm(v: Any) -> str:
     return " ".join(str(v or "").split())
+
+
+def same_address(a: str | None, b: str | None) -> bool:
+    """Two spellings of one address (whitespace-insensitive) – never two blanks."""
+    return bool(_norm(a)) and _norm(a) == _norm(b)
 
 
 def _coord(lat: Any, lng: Any) -> tuple[float, float] | None:
@@ -335,7 +341,8 @@ async def accept(db: AsyncSession, inc: Incident, only: list[AlarmField] | None,
 
     Without `only`: every changed field nobody edited by hand. With it: exactly those (an
     explicit choice outranks a hand edit). Taking the address moves the pin – the alarm's own
-    coordinate, else the address geocoded, else no pin (as the open path does). A new title is
+    coordinate, else the address geocoded, else no pin (as the open path does); no geocode when
+    the alerting system already said no hit fits that address (api/alarms · _no_fitting_pin). A new title is
     title text only: Einsatzart and priority stay what they are."""
     await refresh(db, inc)
     rec = inc.alarm_update_json
@@ -351,10 +358,13 @@ async def accept(db: AsyncSession, inc: Incident, only: list[AlarmField] | None,
         before[f] = getattr(inc, f)
         setattr(inc, f, alarm.get(f))
     if "address" in take:
-        before["lat"], before["lng"] = _float(inc.lat), _float(inc.lng)
+        # the pin's provenance goes back with the pin on «Rückgängig» (models · Incident.address_pin)
+        before["lat"], before["lng"], before["address_pin"] = _float(inc.lat), _float(inc.lng), inc.address_pin
         coord = _coord(alarm.get("lat"), alarm.get("lng"))
         inc.address_pin = None
-        if coord is None and inc.address:
+        if coord is None and same_address(inc.address, inc.address_no_fit):
+            inc.address_pin = "no_fit"  # the alerting system found no hit that fits: no guess
+        elif coord is None and inc.address:
             coord = await geocode(inc.address)
             inc.address_pin = "guess" if coord else None
         inc.lat, inc.lng = coord if coord else (None, None)

@@ -111,6 +111,19 @@ describe('«Noch kein Standort»', () => {
   })
 })
 
+// Sol S5, 13.12.2026: an Einsatz pinned by this app's own guess (backend · Incident.address_pin)
+// keeps «guess» until a person's coordinate arrives – a point chosen on the same spot is one.
+describe('a point chosen on the coordinate the Einsatz already has', () => {
+  it('is saved, so the pin becomes the operator\'s', async () => {
+    vi.mocked(patchIncident).mockClear().mockImplementation(() => new Promise(() => {}))
+    render(<EinsatzWizard edit={meta({ address: DEPOT.address, lng: DEPOT.lng, lat: DEPOT.lat })} onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: 'Tramdepot' } })
+    fireEvent.click(await screen.findByRole('button', { name: /Tramdepot/ }))
+    fireEvent.click(screen.getByText(ix.save))
+    expect(patchIncident).toHaveBeenCalledWith(BASE.id, { lng: DEPOT.lng, lat: DEPOT.lat })
+  })
+})
+
 describe('saving dispatch corrections', () => {
   afterEach(() => { vi.mocked(geocodeSearch).mockReset().mockResolvedValue([HIT]) })
   const edit: IncidentMeta = { ...meta({}), type: 'Brand', alarm_update: {

@@ -176,6 +176,15 @@ own geocoder's first hit – often that other house. On `"no_fit"` that guess is
 or one a person set stays. A body may carry only this field (no `groups`/`vehicles`): it answers
 `"applied": 0`, like `origin`.
 
+**`address` (with `address_pin`)** – the address the verdict is about, as the sender geocoded it.
+`"no_fit"` applies only while that is the Einsatz's address (whitespace-insensitive): a queued
+verdict about an address the crew has since replaced changes nothing. One about an alarm update's
+address not yet taken is kept, so taking that update sets no guess of its own. Without `address`,
+`"no_fit"` is ignored. Only the Einsatz opened from the reporting alarm takes it: an alarm attached
+to another Einsatz brings its times there, never its address verdict. When the guess goes after
+the crew confirmed the Einsatzdaten, «Einsatzdaten prüfen» stands again
+(`Incident.address_pin_removed_at`).
+
 ### FireHub (Tercero) – `POST /api/firehub/webhook`
 
 FireHub has **no** public REST API for our use case, but it fires **station-configured

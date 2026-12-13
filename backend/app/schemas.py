@@ -338,6 +338,9 @@ class IncidentMeta(BaseModel):
     alarm_update: AlarmUpdateOut | None = None
     #: models · Incident.address_pin – «no_fit» makes «Einsatzdaten prüfen» name why there is no pin
     address_pin: AddressPin | None = None
+    #: models · Incident.address_pin_removed_at – a «no_fit» took back the guess at this time;
+    #: later than the crew's review, «Einsatzdaten prüfen» stands again
+    address_pin_removed_at: datetime | None = None
 
 
 class IncidentFull(IncidentMeta):
@@ -976,6 +979,9 @@ class MilestonesIn(BaseModel):
     #: town and house – it set no pin, and this app must not pin its own first hit either. Takes
     #: back a pin this app guessed (``Incident.address_pin`` «guess»), never one a person set.
     address_pin: Literal["no_fit"] | None = None
+    #: The address the «no_fit» is about, as the alerting system geocoded it. It applies only while
+    #: that is the Einsatz's address (or once an alarm update brings it); without it, it is ignored.
+    address: str | None = Field(default=None, max_length=1000)
 
 
 class MilestonesOut(BaseModel):

@@ -74,9 +74,9 @@ export interface WorkspaceMeldungenProps {
   followingPresentation: boolean
   user: AuthUser | null
   onTakeOverTab: () => void
-  needsReview: boolean
+  /** «Einsatzdaten prüfen» stands (IncidentWorkspace · reviewShown) */
+  reviewShown: boolean
   readOnly: boolean
-  intakeReviewedAt: string | undefined
   onEditMeta: () => void
   onReviewDone: () => void
   /** «Rückgängig» on the review row – only while this device's fresh take may still be undone */
@@ -98,8 +98,8 @@ export function WorkspaceMeldungen({
   setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,
   setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
   releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
-  setRapportReturn, openRapport, tabLockLost, followingPresentation, user, onTakeOverTab, needsReview,
-  readOnly, intakeReviewedAt, onEditMeta, onReviewDone, onUndoTake, azAlarmActive, truppPlace, setTruppStatus,
+  setRapportReturn, openRapport, tabLockLost, followingPresentation, user, onTakeOverTab, reviewShown,
+  readOnly, onEditMeta, onReviewDone, onUndoTake, azAlarmActive, truppPlace, setTruppStatus,
   saveStatus, exportEntries, syncNow,
 }: WorkspaceMeldungenProps) {
   // renders the Meldeleiste only when the row comes or goes, not on every save
@@ -254,10 +254,10 @@ export function WorkspaceMeldungen({
           wizard between the crew and the Lage, which is the whole point (2026-08-02). */}
       {/* ⚠️ …and it is asked ONCE of the crew, not once of every device: `intakeReviewedAt` is the
           shared stamp on the workspace blob (lib/workspace). App decides `needsReview` from the
-          blob as it stood when the Einsatz was opened — the live-follow poll only lands HERE, so
-          this is the gate that retires the banner mid-Einsatz the moment someone else confirms on
-          their tablet. */}
-      {needsReview && !readOnly && !intakeReviewedAt && (
+          blob as it stood when the Einsatz was opened — the live-follow poll only lands in the
+          workspace, so its `reviewShown` is the gate that retires the banner mid-Einsatz the
+          moment someone else confirms on their tablet. */}
+      {reviewShown && (
         <ReviewBanner meta={incidentMeta} onEdit={onEditMeta} onDone={onReviewDone} onUndo={onUndoTake} />
       )}
     </>

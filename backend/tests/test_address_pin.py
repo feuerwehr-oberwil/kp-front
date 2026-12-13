@@ -9,12 +9,16 @@ the Einsatz says why it has no pin. A pin from the alarm or a person always stay
 from datetime import UTC, datetime
 
 import pytest
+from sqlalchemy import func, select
 
-from app import alarms
-from app.models import Incident
+from app import alarm_update, alarms
+from app.api import alarms as alarms_api
+from app.models import DiveraEmergency, Incident, IncidentEvent
 
 SECRET = "hook-secret-123"
 GUESS = (47.5101, 7.5602)
+ADDRESS = "Oberwil (BL), Mühlemattstrasse 37"
+REFINED = "Oberwil (BL), Mühlemattstrasse 25"
 
 
 @pytest.fixture(autouse=True)
@@ -27,7 +31,7 @@ def _secret(monkeypatch):
 async def _incident(db_session, **kw) -> Incident:
     inc = Incident(
         title="Brand Gebäude",
-        address="Oberwil (BL), Mühlemattstrasse 37",
+        address=ADDRESS,
         source="divera",
         source_ref="4711",
         status="offen",
@@ -40,14 +44,31 @@ async def _incident(db_session, **kw) -> Incident:
     return inc
 
 
-async def _no_fit(client):
+async def _no_fit(client, address: str = ADDRESS, divera_id: int = 4711):
     r = await client.post(
         "/api/alarms/milestones",
-        json={"divera_id": 4711, "address_pin": "no_fit"},
+        json={"divera_id": divera_id, "address_pin": "no_fit", "address": address},
         headers={"X-Webhook-Secret": SECRET},
     )
     assert r.status_code == 200, r.text
     assert r.json()["applied"] == 0
+
+
+async def _login(client, editor) -> None:
+    r = await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
+    assert r.status_code == 200
+
+
+async def _pending_update(db_session, inc: Incident, address: str) -> None:
+    """A Divera follow-up with another address and no coordinate waits on the Einsatz."""
+    inc.alarm_update_json = {
+        "state": "pending",
+        "at": datetime.now(UTC).isoformat(),
+        "ts_update": 2,
+        "alarm": {"title": None, "text": None, "address": address, "lat": None, "lng": None},
+        "fields": [],
+    }
+    await db_session.commit()
 
 
 async def test_auto_open_marks_its_own_geocode_as_a_guess(db_session, session_factory, monkeypatch):
@@ -58,16 +79,105 @@ async def test_auto_open_marks_its_own_geocode_as_a_guess(db_session, session_fa
     # the alarm vocabulary lookup opens its own session (divera · active_vocabulary)
     monkeypatch.setattr("app.database.async_session_maker", session_factory)
     inc = await alarms.create_incident_from_alarm(
-        db_session, source="divera", title="Brand Gebäude", address="Oberwil (BL), Mühlemattstrasse 37", divera_id=4711
+        db_session, source="divera", title="Brand Gebäude", address=ADDRESS, divera_id=4711
     )
     assert (inc.lat, inc.lng, inc.address_pin) == (*GUESS, "guess")
 
 
-async def test_no_fit_takes_back_the_guess(client, db_session):
+async def test_no_fit_takes_back_the_guess_once(client, db_session):
     inc = await _incident(db_session, lat=GUESS[0], lng=GUESS[1], address_pin="guess")
     await _no_fit(client)
+    await _no_fit(client)  # the sender's retry
     await db_session.refresh(inc)
     assert (inc.lat, inc.lng, inc.address_pin) == (None, None, "no_fit")
+    assert inc.address_pin_removed_at is not None
+    events = select(func.count()).where(IncidentEvent.incident_id == inc.id, IncidentEvent.op_type == "divera.update")
+    assert (await db_session.execute(events)).scalar_one() == 1
+
+
+async def test_a_persons_pin_saved_during_the_webhook_stays(client, db_session, session_factory, monkeypatch):
+    """S1 (Sol, 13.12.2026): the guess is judged on the row as it stands, locked – a pin a person
+    saves after the webhook looked the Einsatz up is theirs."""
+    inc = await _incident(db_session, lat=GUESS[0], lng=GUESS[1], address_pin="guess")
+    apply_and_store = alarms_api._apply_and_store
+
+    async def a_person_pins_meanwhile(*args, **kw):
+        out = await apply_and_store(*args, **kw)
+        async with session_factory() as other:
+            row = await other.get(Incident, inc.id)
+            row.lat, row.lng, row.address_pin = 47.52, 7.57, None
+            await other.commit()
+        return out
+
+    monkeypatch.setattr(alarms_api, "_apply_and_store", a_person_pins_meanwhile)
+    await _no_fit(client)
+    await db_session.refresh(inc)
+    assert (float(inc.lat), float(inc.lng), inc.address_pin) == (47.52, 7.57, "no_fit")
+
+
+async def test_no_fit_of_another_address_keeps_the_guess(client, db_session):
+    """S2: a queued verdict about the address before the crew took the refined one."""
+    inc = await _incident(db_session, lat=GUESS[0], lng=GUESS[1], address_pin="guess")
+    await _no_fit(client, address=REFINED)
+    await db_session.refresh(inc)
+    assert (float(inc.lat), float(inc.lng), inc.address_pin) == (*GUESS, "guess")
+
+
+async def test_no_fit_without_its_address_is_ignored(client, db_session):
+    inc = await _incident(db_session, lat=GUESS[0], lng=GUESS[1], address_pin="guess")
+    r = await client.post(
+        "/api/alarms/milestones",
+        json={"divera_id": 4711, "address_pin": "no_fit"},
+        headers={"X-Webhook-Secret": SECRET},
+    )
+    assert r.status_code == 200, r.text
+    await db_session.refresh(inc)
+    assert inc.address_pin == "guess"
+
+
+async def test_an_update_taken_after_its_no_fit_gets_no_guess(client, db_session, editor, monkeypatch):
+    """S2: the refined address had no fitting hit before the crew took it – no own geocode then."""
+
+    async def geocode(_address):
+        raise AssertionError("no geocode for an address without a fitting hit")
+
+    monkeypatch.setattr(alarm_update, "geocode", geocode)
+    inc = await _incident(db_session, lat=GUESS[0], lng=GUESS[1], address_pin="guess")
+    await _no_fit(client, address=REFINED)
+    await _pending_update(db_session, inc, REFINED)
+    await _login(client, editor)
+    r = await client.post(f"/api/incidents/{inc.id}/alarm-update/accept")
+    assert r.status_code == 200, r.text
+    assert (r.json()["address"], r.json()["lat"], r.json()["address_pin"]) == (REFINED, None, "no_fit")
+
+
+async def test_an_attached_alarms_no_fit_leaves_the_einsatz_alone(client, db_session):
+    """S3: a Nachalarm attached to this Einsatz brings its times here, not its address verdict."""
+    inc = await _incident(db_session, lat=GUESS[0], lng=GUESS[1], address_pin="guess")
+    db_session.add(DiveraEmergency(divera_id=4712, title="Nachalarm", is_taken=True, taken_incident_id=inc.id))
+    await db_session.commit()
+    await _no_fit(client, divera_id=4712)
+    await db_session.refresh(inc)
+    assert (float(inc.lat), inc.address_pin) == (GUESS[0], "guess")
+
+
+async def test_undo_of_a_taken_update_gives_the_persons_pin_back_as_theirs(client, db_session, editor, monkeypatch):
+    """S4: «Rückgängig» restores the pin's provenance with the pin – a later «no_fit» keeps it."""
+
+    async def geocode(_address):
+        return GUESS
+
+    monkeypatch.setattr(alarm_update, "geocode", geocode)
+    inc = await _incident(db_session, lat=47.52, lng=7.57)
+    await _pending_update(db_session, inc, REFINED)
+    await _login(client, editor)
+    r = await client.post(f"/api/incidents/{inc.id}/alarm-update/accept")
+    assert r.json()["address_pin"] == "guess"
+    r = await client.post(f"/api/incidents/{inc.id}/alarm-update/undo")
+    assert (r.json()["address"], r.json()["lat"], r.json()["address_pin"]) == (ADDRESS, 47.52, None)
+    await _no_fit(client)
+    await db_session.refresh(inc)
+    assert (float(inc.lat), inc.address_pin) == (47.52, "no_fit")
 
 
 async def test_no_fit_keeps_a_pin_from_the_alarm_or_a_person(client, db_session):
@@ -79,8 +189,7 @@ async def test_no_fit_keeps_a_pin_from_the_alarm_or_a_person(client, db_session)
 
 async def test_a_persons_pin_retires_the_guess(client, db_session, editor):
     inc = await _incident(db_session, lat=GUESS[0], lng=GUESS[1], address_pin="guess")
-    r = await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})
-    assert r.status_code == 200
+    await _login(client, editor)
     r = await client.patch(f"/api/incidents/{inc.id}", json={"lat": 47.52, "lng": 7.57})
     assert r.status_code == 200, r.text
     assert r.json()["address_pin"] is None

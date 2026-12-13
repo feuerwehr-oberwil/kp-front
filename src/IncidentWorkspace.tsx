@@ -132,7 +132,7 @@ import { PlanPicker } from './components/PlanPicker'
 import { fetchShareLink } from './lib/viewLink'
 import { useBuildingInfo } from './lib/useBuildingInfo'
 import { useBuildingFirstOpen } from './lib/buildingFirstOpen'
-import { hasCrewRows } from './lib/incidentAlerts'
+import { hasCrewRows, pinTakenBackAfterReview } from './lib/incidentAlerts'
 import { useWeather } from './lib/useWeather'
 import { einsatzRadarStore, useKarteWeather } from './workspace/useKarteWeather'
 import { useBootCover } from './lib/bootCover'
@@ -1495,7 +1495,10 @@ function IncidentWorkspaceView({
   // ⚠️ …and not while «Einsatzdaten prüfen» stands (owner pick «One at a time», 03.12.2026): the
   // phone stacked both cards and lost the map. Check the data, then the building – it opens the
   // moment «Passt» (or a saved correction, or another device's) retires the row.
-  const reviewShown = needsReview && !readOnly && !intakeReviewedAt
+  // …or again, when a late «no_fit» took back the pin the crew had confirmed (lib/incidentAlerts ·
+  // pinTakenBackAfterReview) – the same row, for whoever may answer it (the stamp effect below)
+  const reviewShown = !readOnly && ((needsReview && !intakeReviewedAt) ||
+    (isEditor && !isEl && pinTakenBackAfterReview(incidentMeta, intakeReviewedAt)))
   const buildingFirst = useBuildingFirstOpen(incidentMeta.id, buildingInfo,
     coverPhase === 'off' && mode === 'map' && running && !replayActive && !asLink && !tabLockLost && !reviewShown)
   const openWeatherDetails = useCallback(() => {
@@ -1617,7 +1620,10 @@ function IncidentWorkspaceView({
   useEffect(() => {
     // `isEl` too: the stamp lives outside the record slice, so an el write would only ever
     // reach this device — the banner would drop here and stand everywhere else, a silent lie
-    if (!canWriteRecord || isEl || !reviewedLocallyAt || intakeReviewedAt || !incidentMeta.auto_opened) return
+    // A stamp as late as this device's review stands; an older one moves on – «Passt» on the row a
+    // late «no_fit» brought back (pinTakenBackAfterReview) has to carry the stamp past the removal.
+    if (!canWriteRecord || isEl || !reviewedLocallyAt || !incidentMeta.auto_opened) return
+    if (intakeReviewedAt && Date.parse(intakeReviewedAt) >= Date.parse(reviewedLocallyAt)) return
     setIntakeReviewedAt(reviewedLocallyAt)
   }, [canWriteRecord, isEl, reviewedLocallyAt, intakeReviewedAt, incidentMeta.auto_opened, setIntakeReviewedAt])
 
@@ -3467,8 +3473,8 @@ function IncidentWorkspaceView({
         setNoBasemap, setOfflineReadyOpen, trupps, azAlarm, canEditTrupps, azIntervalMin, azGraceSec, mode,
         setAzRowsShown, muteAtemschutz, setMode, setPanel, setTruppFocus, mapUI, tacticalLocked, gpsMeld,
         releaseOnSite, revertAll, followAll, replayActive, exitReplay, canEndAzAlarm, incidentMeta, journal, rapportReturn,
-        setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, needsReview,
-        readOnly, intakeReviewedAt, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
+        setRapportReturn, openRapport, tabLockLost, followingPresentation: isFollower(presentation.follow), user, onTakeOverTab, reviewShown,
+        readOnly, onEditMeta, onReviewDone, azAlarmActive, truppPlace, setTruppStatus,
         saveStatus, exportEntries, syncNow, onUndoTake: takeUndoable && !workEntered ? onUndoTake : undefined,
       }} />
 

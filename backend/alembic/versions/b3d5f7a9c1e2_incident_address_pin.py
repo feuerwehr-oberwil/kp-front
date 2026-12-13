@@ -1,6 +1,7 @@
 """incidents.address_pin – where a pin no person set came from, or why there is none
 
-One additive NULLable column (models · Incident.address_pin). «guess»: this app geocoded the
+Three additive NULLable columns (models · Incident.address_pin, address_no_fit,
+address_pin_removed_at). «guess»: this app geocoded the
 alarm's address itself on open (its first hit). «no_fit»: the alerting system found no geocoder
 hit that fits the address (milestone `address_pin`), so the guess is taken back and «Einsatzdaten
 prüfen» names the reason. No backfill: older rows have no answer, and NULL reads as «the pin came
@@ -25,7 +26,11 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.add_column("incidents", sa.Column("address_pin", sa.String(length=16), nullable=True))
+    op.add_column("incidents", sa.Column("address_no_fit", sa.Text(), nullable=True))
+    op.add_column("incidents", sa.Column("address_pin_removed_at", sa.DateTime(timezone=True), nullable=True))
 
 
 def downgrade() -> None:
+    op.drop_column("incidents", "address_pin_removed_at")
+    op.drop_column("incidents", "address_no_fit")
     op.drop_column("incidents", "address_pin")
