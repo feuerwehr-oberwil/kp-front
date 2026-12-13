@@ -301,6 +301,17 @@
   .ml-row.t-alarm.sub2:has(.ml-open.plain) .ml-sub { display: none; }
   .ml-row.t-alarm.sub2:has(.ml-open.plain) .ml-title { -webkit-line-clamp: 1; line-clamp: 1; }
   .ml-row.t-alarm.sub2:has(.ml-open.plain) .ml-act { order: 0; flex: none; }
+  /* …and every plain row the same way (owner's mock pick kpf-01 A, 13.12.2026: «Kein
+     Sicherungstrupp bereit · 3 Trupps drin [Bestimmen]» took 105px of a 390px screen): glyph, title,
+     «· sub-line» and the buttons on ONE line. A quote, a two-line sub-line or a sentence that must
+     not be cut (`wrap`) keeps its rows. */
+  .ml-row:not(.quote, .sub2, .wrap) { flex-wrap: nowrap; min-height: 0; padding-block: var(--sp-1); }
+  .ml-row:not(.quote, .sub2, .wrap) .ml-txt { flex-direction: row; justify-content: flex-start; align-items: baseline; gap: var(--sp-1); }
+  .ml-row:not(.quote, .sub2, .wrap) .ml-title { flex: 0 1 auto; min-width: 0; -webkit-line-clamp: 1; line-clamp: 1; }
+  .ml-row:not(.quote, .sub2, .wrap) .ml-sub { flex: 0 1 auto; min-width: 0; }
+  .ml-row:not(.quote, .sub2, .wrap) .ml-sub::before { content: '· '; }
+  .ml-row:not(.quote, .sub2, .wrap) .ml-act { order: 0; flex: none; flex-wrap: nowrap; }
+  .ml-row:not(.quote, .sub2, .wrap) .ml-act .ml-btn { flex: none; }
 }
 
 /* pinned to both edges (NOT left:50% + translate: an auto-width fixed box only gets the

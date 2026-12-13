@@ -82,6 +82,7 @@ import { useIncidentPlanBindings } from './lib/useIncidentPlanBindings'
 import { buildLabel } from './lib/buildInfo'
 import { consumeJustUpdated } from './lib/swUpdate'
 import { useIsPhone, useMediaQuery } from './lib/useIsPhone'
+import { PHONE_LANDSCAPE_QUERY } from './lib/breakpoints'
 import { onReachable } from './lib/connectivity'
 import { Splash } from './components/Splash'
 import { NavRail } from './components/NavRail'
@@ -352,6 +353,9 @@ function IncidentWorkspaceView({
    *  loop: ↶ takes the Kontakt back, the Trupp is überfällig again, the pair is gone again. The
    *  Einsatzuhr yields to the chip now; the history pair never does. */
   const topBarUndoHidden = useMediaQuery('(max-width: 359px)')
+  // a phone held sideways: «Eintrag» stands in the head bar, as on the tablet, and no FAB is drawn
+  // (owner's mock pick kpf-01 A, 13.12.2026; 15-mobile · «A PHONE HELD SIDEWAYS»)
+  const phoneLandscape = useMediaQuery(PHONE_LANDSCAPE_QUERY)
   // Time-travel replay is a read-only past view: while active it locks ALL editing
   // (folded into both readOnly and tacticalLocked) and swaps the live doc for the
   // reconstructed state. Owned by useReplay; `active` feeds the lock derivations below.
@@ -3686,7 +3690,7 @@ function IncidentWorkspaceView({
           that says a voice memo is being taken and the only way to stop it, so an open panel or
           the composer does not unmount it, and the CSS that yields it to a tool's dock, the armed
           pill or a detail sheet lets `.rec` stay (15-mobile · «while a tool-option dock …»). */}
-      {isPhone && !readOnly && !linkScoped && (voice.recording || (!composerOpen && !panel)) && (
+      {isPhone && !phoneLandscape && !readOnly && !linkScoped && (voice.recording || (!composerOpen && !panel)) && (
         <FabEntry
           recording={voice.recording}
           recStartedAt={voice.recStartedAt}
