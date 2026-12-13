@@ -22,13 +22,14 @@ export const offlineFacts = (): { stationAt: number | null; sessionUntil: number
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** What to say about the device's offline data, each null when there is nothing to say: the
- *  station's data once it is older than a day («Stationsdaten vom 10.09. 08:12.»), and a login
- *  that has run out («Für den Abgleich voraussichtlich neu anmelden.»). Offline use stays open;
- *  only the server can refuse a sync. */
-export function offlineAge(now = Date.now()): { station: string | null; relogin: string | null } {
+ *  station's data once it is older than `minAgeMs` («Stationsdaten vom 10.09. 08:12.») – a day
+ *  for the launcher's line, any age on the Einsatz card (mock pick kpf-08 A) – and a login that
+ *  has run out («Für den Abgleich voraussichtlich neu anmelden.»). Offline use stays open; only
+ *  the server can refuse a sync. */
+export function offlineAge(now = Date.now(), minAgeMs = DAY_MS): { station: string | null; relogin: string | null } {
   const C = appConfig.copy.incidentSwitcher
   return {
-    station: stationAt != null && now - stationAt > DAY_MS
+    station: stationAt != null && now - stationAt > minAgeMs
       ? fillTemplate(C.bootOfflineStation, { time: fmtWhen(new Date(stationAt).toISOString(), { todayShort: true }) })
       : null,
     relogin: sessionUntil != null && sessionUntil <= now ? C.bootOfflineRelogin : null,

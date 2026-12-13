@@ -193,9 +193,10 @@ export function OfflineReadiness({
   /** one plan PDF's line: «bereit», «nicht auf dem Server – Verwaltung melden» (a 404 – no retry
    *  fixes it), else «nicht geladen» */
   const planLine = (p: OfflinePlan, hit: boolean | undefined): { s: ReadyState; n: string; tone?: ReadyState } =>
-    hit === undefined ? { s: 'unknown', n: o.checking }
-      : hit ? { s: 'ready', n: o.ready }
-        : p.gone ? { s: 'missing', n: o.planGone, tone: 'online' } : { s: 'missing', n: o.notLoaded }
+    hit ? { s: 'ready', n: o.ready }
+      // the server's 404 is known without the cache: a lookup that failed must not hide it
+      : p.gone ? { s: 'missing', n: o.planGone, tone: 'online' }
+        : hit === undefined ? { s: 'unknown', n: o.checking } : { s: 'missing', n: o.notLoaded }
   // every Leitungs/Hydranten layer
   const geo = probeUrls.references.length === 0 ? { s: 'missing' as ReadyState, n: o.noLayer } : covered(probe.geo)
   // the Einstellungen' summary (panels/deviceState): no map stored, or storage refusing writes =

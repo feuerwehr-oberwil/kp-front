@@ -73,6 +73,14 @@ describe('OfflineReadiness · Pläne', () => {
     expect(line('Modul 6 · Keller')).toBe(o.planGone)
   })
 
+  it('a 404 is said even when the cache lookup itself fails', async () => {
+    vi.stubGlobal('caches', { match: async () => { throw new Error('SecurityError') } })
+    const o = appConfig.copy.offline
+    render(<OfflineReadiness {...base} objectLabel="Schloss" loading={false} progress={null}
+      probeUrls={{ tiles: [], plans: [{ url: '/modul6.pdf', name: 'Modul 6 · Keller', gone: true }], references: [] }} />)
+    await waitFor(() => expect(screen.getByText('Modul 6 · Keller').closest('.or-sub')?.querySelector('.or-note')?.textContent).toBe(o.planGone))
+  })
+
   it('a changed plan list borrows no hit: a new PDF reads «wird geprüft» until its own probe is back', async () => {
     let second = false
     vi.stubGlobal('caches', { match: (u: string) => (second ? new Promise(() => {}) : Promise.resolve(u === '/modul1.pdf' ? new Response('') : undefined)) })

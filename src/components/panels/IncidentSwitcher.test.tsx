@@ -257,6 +257,17 @@ describe('IncidentSwitcher · card acts', () => {
     }
   })
 
+  it('says the data age, however fresh, when a sync found no server on a connected device', async () => {
+    const { noteStationData } = await import('../../lib/offlineFacts')
+    try {
+      noteStationData(Date.now() - 3600_000)
+      renderActive({ active, syncStatus: 'offline' })
+      expect(document.querySelector('.ip-card-age strong')?.textContent).toMatch(/^Stationsdaten vom /)
+    } finally {
+      noteStationData(null)
+    }
+  })
+
   it('says the data age offline with unsaved edits too (the pill then says «pending»)', async () => {
     const { noteStationData } = await import('../../lib/offlineFacts')
     try {
