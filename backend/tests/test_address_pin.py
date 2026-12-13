@@ -268,3 +268,46 @@ async def test_the_removal_reads_later_than_a_review_from_a_fast_clock(client, d
     await _no_fit(client)
     await db_session.refresh(inc)
     assert inc.address_pin_removed_at > ahead
+
+
+async def test_a_handover_that_opened_from_the_alarm_takes_its_no_fit(client, db_session):
+    """KP Rück opened the Einsatz before the Divera poll and took the alarm (`divera.update` with
+    `opened`, alarm_update · owns_alarm): the alarm is the opener's own, its verdict applies."""
+    from app import audit
+
+    inc = Incident(
+        title="Brand Gebäude",
+        address=ADDRESS,
+        source="kp-rueck",
+        source_ref="7d1f0c9e-0000-4000-8000-000000000142",
+        status="offen",
+        started_at=datetime(2026, 12, 13, 2, 14, tzinfo=UTC),
+        lat=GUESS[0],
+        lng=GUESS[1],
+        address_pin="guess",
+    )
+    db_session.add(inc)
+    await db_session.flush()
+    db_session.add(DiveraEmergency(divera_id=4713, title="Brand", is_taken=True, taken_incident_id=inc.id))
+    await audit.append_event(
+        db_session,
+        incident_id=inc.id,
+        op_type="divera.update",
+        source="divera",
+        payload={"opened": True, "divera_id": 4713},
+    )
+    await db_session.commit()
+
+    await _no_fit(client, divera_id=4713)
+
+    await db_session.refresh(inc)
+    assert (inc.lat, inc.address_pin) == (None, "no_fit")
+
+
+def test_each_removal_reads_later_than_the_one_before():
+    """A tablet clock ahead of the server's: a second removal before server time catches up must
+    still advance, or an open map keeps the second guess (incidentAlerts · withPinRemoval)."""
+    ahead = datetime.now(UTC) + timedelta(minutes=5)
+    ws = {"intakeReviewedAt": ahead.isoformat()}
+    first = alarms_api._after_review(ws, None)
+    assert alarms_api._after_review(ws, first) > first

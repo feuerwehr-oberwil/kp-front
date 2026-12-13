@@ -455,19 +455,32 @@ async def _apply_and_store(
     return out
 
 
-def _after_review(ws: dict | None) -> datetime:
+async def _opened_from(db: AsyncSession, inc: Incident, divera_id: int | None) -> bool:
+    """The Einsatz was opened from the alarm that sent this milestone – by Divera, by a KP Rück
+    hand-over that took it first (alarm_update · owns_alarm), or under the pre-provenance
+    `divera_id` – not attached to it as a Nachalarm. A source+source_id sender is its own."""
+    if divera_id is None:
+        return True
+    return inc.divera_id == divera_id or await alarm_update.owns_alarm(db, inc, divera_id)
+
+
+def _after_review(ws: dict | None, last_removed: datetime | None) -> datetime:
     """When a guess is taken back: now, or just after the crew's «Einsatzdaten geprüft» stamp
     (workspace `intakeReviewedAt`, a tablet's clock) when that clock ran ahead of this server's –
     the removal must read as later than the review it undoes (lib/incidentAlerts ·
-    pinTakenBackAfterReview)."""
+    pinTakenBackAfterReview) – and always after the previous removal, so an open map sees each
+    one (incidentAlerts · withPinRemoval compares the stamps)."""
     now = datetime.now(UTC)
+    floor = [now]
+    if last_removed is not None and last_removed.tzinfo is not None:
+        floor.append(last_removed + timedelta(milliseconds=1))
     try:
         stamp = datetime.fromisoformat(ws["intakeReviewedAt"]) if isinstance(ws, dict) else None
     except (KeyError, TypeError, ValueError):
-        return now
-    if stamp is None or stamp.tzinfo is None:
-        return now
-    return max(now, stamp + timedelta(milliseconds=1))
+        stamp = None
+    if stamp is not None and stamp.tzinfo is not None:
+        floor.append(stamp + timedelta(milliseconds=1))
+    return max(floor)
 
 
 async def _no_fitting_pin(db: AsyncSession, inc: Incident, address: str) -> None:
@@ -489,7 +502,7 @@ async def _no_fitting_pin(db: AsyncSession, inc: Incident, address: str) -> None
     if inc.address_pin == "guess":
         guessed = [float(inc.lat), float(inc.lng)] if inc.lat is not None and inc.lng is not None else None
         inc.lat = inc.lng = None
-        inc.address_pin_removed_at = _after_review(inc.map_workspace_json)
+        inc.address_pin_removed_at = _after_review(inc.map_workspace_json, inc.address_pin_removed_at)
         await audit.append_event(
             db,
             incident_id=inc.id,
@@ -513,14 +526,8 @@ async def milestones(
     _check_secret(request, x_webhook_secret)
 
     inc: Incident | None = None
-    # the Einsatz was opened from this alarm – not one it was attached to (see below)
-    own = True
     if payload.divera_id is not None:
         inc = await incident_for_divera_alarm(db, payload.divera_id)
-        # Not opened from this alarm: the helper followed the pool entry it was attached by.
-        own = inc is not None and (
-            (inc.source == "divera" and inc.source_ref == str(payload.divera_id)) or inc.divera_id == payload.divera_id
-        )
     elif payload.source and payload.source_id:
         inc = await find_by_source_ref(db, payload.source, payload.source_id)
     else:
@@ -539,7 +546,7 @@ async def milestones(
     # «No geocoder hit fits» is about the alarm's own address: an alarm attached to another
     # Einsatz brings its times there, never its address verdict. Before the origin below: the
     # row is re-read there, which would drop an assignment still pending.
-    if payload.address_pin == "no_fit" and payload.address and own:
+    if payload.address_pin == "no_fit" and payload.address and await _opened_from(db, inc, payload.divera_id):
         await _no_fitting_pin(db, inc, payload.address)
 
     # Where the alarm came in from. WRITE-ONCE: stamped by whichever milestone carries it
