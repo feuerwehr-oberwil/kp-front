@@ -10,6 +10,7 @@ from reportlab.pdfgen.canvas import Canvas
 from sqlalchemy import event, select, text
 
 from app import storage
+from app.admin_objects import _plan_counts
 from app.api.report import resolve_report_assets
 from app.models import DeploymentConfig, ObjectSite, PlanAlignment, PlanAlignmentEvent, PlanRevision, ReferenceDataset
 from app.plans import store_plan
@@ -461,6 +462,19 @@ async def test_store_plan_links_a_legacy_row_to_its_object_before_it_queues_a_jo
     await db_session.commit()
     assert (ds.object_id, ds.module) == (obj.id, "modul1")
     assert len((await db_session.execute(select(PlanAlignment))).scalars().all()) == 1
+
+
+async def test_store_plan_makes_a_geojson_plan_row_a_pdf_that_show_counts(db_session):
+    """A legacy `plan:` row the generic upload stored as JSON has `kind="geojson"`; once its object's
+    upload writes a PDF into it, `admin_objects show` (and every plan reader) must count it."""
+    obj = ObjectSite(name="Altbestand")
+    db_session.add(obj)
+    await db_session.flush()
+    db_session.add(ReferenceDataset(id=f"plan:{obj.id}:modul1", kind="geojson", current_version=1))
+    await db_session.commit()
+    await store_plan(db_session, obj, "modul1", PDF1)
+    await db_session.commit()
+    assert (await _plan_counts(db_session)).get(obj.id) == 1
 
 
 async def _until_waiting(observer, task) -> None:
