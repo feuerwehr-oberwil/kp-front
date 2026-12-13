@@ -221,7 +221,7 @@ function ControlOpenList({ missing, onGo, alarm }: {
   // THE list row in its rail density (ListRow, LISTS.8): the label and the › of a row that goes
   return (
     <ListCard look="rail">
-      {alarm && <ListRow key="alarm" className="rp-control-alarm" title={P.alarmNotLoaded} sub={P.alarmOpenSub} onClick={alarm} />}
+      {alarm && <ListRow key="alarm" title={P.alarmNotLoaded} sub={P.alarmReload} onClick={alarm} />}
       {rows.map((it, i) => <ListRow key={missing[i]} title={it.label} onClick={it.onClick} />)}
     </ListCard>
   )
@@ -618,9 +618,11 @@ export function ReportPreflight({
   const alarmState = reportMeta.alarmText ? 'ok' : alarmLoad
   const alarmRetrying = alarmState === 'loading' && alarmTry > 0
   /** The failed read is one more «noch offen» on THIS Rapport (mock pick kpf-09 C, 13.12.2026;
-   *  owner: «just like a required field»): the chip counts it, its list names it, the print's ask
-   *  lists it, and a PDF made anyway says «nicht geladen» instead of an empty field. Not an
-   *  AbschlussStep: the workspace's doors (badge, Abschluss) never made this read and cannot know. */
+   *  owner: «just like a required field»): the chip counts it, its list names it with «Erneut
+   *  laden», the print's ask lists it, and the head does not say «alle Angaben erfasst». Not an
+   *  AbschlussStep: the workspace's doors (badge, Abschluss) never made this read and cannot know.
+   *  ⚠️ The PDF has no Alarmmeldung field (backend report/compose.py), so nothing is written into
+   *  the draft for it – the pick's «nicht geladen» on the paper had no field to fill (Sol r1 S1). */
   const alarmOpen = alarmState === 'failed'
 
   // Header «Ausgerückt» is DERIVED (first physical departure) once any per-vehicle time
@@ -774,8 +776,7 @@ export function ReportPreflight({
   const buildDraft = (over: Partial<ReportMeta> = {}): ReportDraft => {
     const generatedAt = new Date().toISOString()
     return {
-      // a failed Alarmmeldung read prints as «nicht geladen», never as an empty field (alarmOpen)
-      meta: { ...meta, ...(alarmOpen && !meta.alarmText ? { alarmText: appConfig.copy.preflight.alarmNotLoadedPdf } : {}), ...over }, generatedAt,
+      meta: { ...meta, ...over }, generatedAt,
       proof: { ...proof, checkedAt: proof.checkedAt || generatedAt },
       // krokiAt travels with the draft so the printed caption dates the PICTURE, not the print
       // — and only when the reconstruction for it is what prints (useKrokiMoment · printedAt)
@@ -900,7 +901,7 @@ export function ReportPreflight({
          pre-filled with «jetzt» – the close writes that one; printing sets no end. */
       const { items: stepItems } = abschlussSheet(missing.map((step) => ({ kind: 'step' as const, step })), { step: guideTo })
       // the failed Alarmmeldung read leads (it stands first on the page); its tap is the retry
-      const items = alarmOpen ? [{ label: P.alarmNotLoaded, sub: P.alarmOpenSub, onClick: retryAlarm }, ...stepItems] : stepItems
+      const items = alarmOpen ? [{ label: P.alarmNotLoaded, sub: P.alarmReload, onClick: retryAlarm }, ...stepItems] : stepItems
       const ok = await confirmDialog({
         title: P.exportIncompleteTitle,
         message: P.exportIncompleteLead,
@@ -1126,7 +1127,7 @@ export function ReportPreflight({
   // …and ONE step earlier (owner pick 15B, 28.10.2026): everything recorded, no PDF yet – the band
   // names the next step, «Einsatzrapport (PDF) erstellen». No «Später» on it (15x): it goes away by
   // itself once the PDF exists, and the head's green close takes over (`closeReady`).
-  const showReadyBand = !!onComplete && canEdit && !paperCurrent && missing.length === 0
+  const showReadyBand = !!onComplete && canEdit && !paperCurrent && openCount === 0
 
   // The guide strip (owner pick 14 «top strip», 28.10.2026). A jump from the «n offen» list (or
   // from the «Angaben fehlen noch» confirm) remembers WHERE it went; the strip under the head then
@@ -1205,7 +1206,7 @@ export function ReportPreflight({
                 actions row (see `openInControl`), at every width — the chips that stood here are
                 gone (23.09.2026). The «n Personen · m Positionen» read-out that led this line went
                 on 19.09.2026. ⚠️ Not rendered EMPTY: an empty <p> still takes its margin. */}
-            {missing.length === 0 && (
+            {openCount === 0 && (
               <p className="rp-head-sum" data-fit-check>
                 <span className="rp-head-done"><Icon id="check" />{P.headAllRecorded}</span>
               </p>

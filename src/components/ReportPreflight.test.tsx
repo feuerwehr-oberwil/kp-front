@@ -246,8 +246,8 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
   })
 
   // mock pick kpf-09 C (13.12.2026), owner: «just like a required field»: the failed read is one
-  // more «noch offen» – counted on the chip, a row in its list and in the print's ask, and a PDF made
-  // anyway says «nicht geladen» where the message would stand
+  // more «noch offen» – counted on the chip, a row in its list and in the print's ask, each row the
+  // retry – and the head does not say «alle Angaben erfasst» over it
   const editable = (id: string) => (
     <>
       <Overlays />
@@ -268,24 +268,37 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
     fireEvent.click(document.querySelector('.rp-state') as HTMLElement)
     const list = document.querySelector('.rp-control-open') as HTMLElement
     const row = within(list).getByRole('button', { name: new RegExp(P.alarmNotLoaded) })
-    expect(row.textContent).toContain(P.alarmOpenSub)
+    expect(row.textContent).toContain(P.alarmReload)
     await act(async () => { fireEvent.click(row) })
     expect(getIncidentMeta).toHaveBeenCalledTimes(2)
     expect(message()?.textContent).toBe('Brand Keller')
     expect(openCount()).toBe(withAlarm - 1)
   })
 
-  it('lists a failed read in the print ask, and a PDF made anyway says «nicht geladen»', async () => {
-    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503'))
+  it('leads the print ask with a failed read; its row retries and makes no PDF', async () => {
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
     render(editable('inc-6g'))
     await act(async () => {})
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: P.pdfFull })) })
     const ask = screen.getByRole('alertdialog')
     const rows = within(ask).getAllByRole('button').filter((b) => b.closest('.confirm-list'))
     expect(rows[0].textContent).toContain(P.alarmNotLoaded)
-    await act(async () => { fireEvent.click(within(ask).getByRole('button', { name: P.pdfFull })) })
-    const calls = vi.mocked(downloadDirectReportPdf).mock.calls
-    expect(calls[calls.length - 1][0].draft.meta.alarmText).toBe(P.alarmNotLoadedPdf)
+    await act(async () => { fireEvent.click(rows[0]) })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(getIncidentMeta).toHaveBeenCalledTimes(2)
+    expect(downloadDirectReportPdf).not.toHaveBeenCalled()
+  })
+
+  it('does not say «alle Angaben erfasst» while the read failed', async () => {
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503'))
+    // every Mindestangabe set, so the failed read is the one open point
+    const done = { summary: 'Brand gelöscht', einsatzleiter: 'Muster Anna', endedAt: '2026-09-14T09:00:00.000Z',
+      kontaktpersonNone: true, rueckmeldungNone: true }
+    render(<ReportPreflight incident={{ ...incident, id: 'inc-6h' }} reportMeta={done as never} events={[]}
+      annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} />)
+    await act(async () => {})
+    expect(screen.queryByText(P.headAllRecorded)).toBeNull()
+    expect(openCount()).toBe(1)
   })
 
   it('keeps the last message it read when the sheet opens again during an outage', async () => {

@@ -213,10 +213,6 @@ export const reportCopy = {
     /** the Einsatz's dispatch text could not be read (offline, a server error) – not «Nicht erfasst» */
     alarmNotLoaded: 'Alarmmeldung nicht geladen',
     alarmReload: 'Erneut laden',
-    /** the failed read as a «noch offen» row (chip list, print ask) – its tap is the retry */
-    alarmOpenSub: 'Erneut laden – sonst steht im PDF «nicht geladen»',
-    /** what a PDF printed after a failed read says in the Alarmmeldung field */
-    alarmNotLoadedPdf: 'nicht geladen',
     summaryLabel: 'Kurzbericht',
     summaryPlaceholder: 'Was ist passiert / was wurde angetroffen?',
     einsatzleiterLabel: 'Einsatzleiter',
