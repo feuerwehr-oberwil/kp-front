@@ -90,3 +90,25 @@ describe('«Alle Einsätze» rows', () => {
     }
   })
 })
+
+// mock picks kpf-05 A and kpf-06 B (13.12.2026): the KP Rück number on the card, and how much the
+// search looked through
+describe('«Alle Einsätze» – KP Rück number and the searched count', () => {
+  it('a KP Rück hand-over leads its place with «KP Rück · Einsatz 14»; another source does not', async () => {
+    listIncidents.mockResolvedValue([
+      meta({ id: 'r', title: 'Wasser im Keller', source: 'kp-rueck', source_number: '14', address: 'Langegasse 8' }),
+      meta({ id: 'd', title: 'BMA', source: 'divera', source_number: '7' }),
+    ])
+    render(<HistoryPanel onClose={() => {}} onOpen={() => {}} />)
+    expect(await screen.findByText('KP Rück · Einsatz 14')).toBeTruthy()
+    expect(screen.queryByText('KP Rück · Einsatz 7')).toBeNull()
+  })
+
+  it('«Keine Treffer» names the whole history it searched – and only that', async () => {
+    listIncidents.mockResolvedValue([meta({ id: 'a' }), meta({ id: 'b' }), meta({ id: 'c' })])
+    render(<HistoryPanel onClose={() => {}} onOpen={() => {}} />)
+    await screen.findAllByText('Zimmerbrand')
+    fireEvent.change(screen.getByPlaceholderText(h.searchPlaceholder), { target: { value: 'Bruderholz' } })
+    expect(screen.getByText('Keine Treffer für «Bruderholz» – gesucht in allen 3 Einsätzen.')).toBeTruthy()
+  })
+})

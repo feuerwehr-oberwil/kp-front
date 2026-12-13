@@ -160,6 +160,15 @@ export function HistoryPanel({ onClose, onOpen, onArchive, windowDays }: {
     return [w.day, span, w.durationMs != null ? fmtSpanShort(w.durationMs) : null]
       .filter((x): x is string => !!x).map((x) => x.replace(/ /g, '\u00a0')).join(' · ')
   }
+  // «Keine Treffer» says how much it searched (mock pick kpf-06 B, 13.12.2026) – only over a list
+  // the server gave whole: «in allen» for the full history, «in N» for a narrowed window. A
+  // filter or the offline copy keep the plain line (the strip, or the offline note, says why).
+  const noHitsLine = (q: string): string => {
+    if (state !== 'ok' || filterOn) return fillTemplate(appConfig.copy.noHits, { q })
+    const n = sorted.length
+    const line = windowDays != null ? h.noHitsIn : n === 1 ? h.noHitsAllOne : h.noHitsAll
+    return fillTemplate(line, { q, n })
+  }
   // one ListGroup per time group, and «Zuletzt abgeschlossen» on top of them (lib/historyGroups)
   const groups = historyGroups(shown, now)
   const windowNote = windowDays == null ? null
@@ -242,7 +251,7 @@ export function HistoryPanel({ onClose, onOpen, onArchive, windowDays }: {
       {/* the one no-hit line (LISTS.4): a query says what was searched; only a filter gets the
           shared filter line – its way out is the strip right above */}
       {sorted.length > 0 && shown.length === 0 && (
-        <p className="no-hits">{query.trim() ? fillTemplate(appConfig.copy.noHits, { q: query.trim() }) : appConfig.copy.filterNoHits}</p>
+        <p className="no-hits">{query.trim() ? noHitsLine(query.trim()) : appConfig.copy.filterNoHits}</p>
       )}
       {groups.map(({ key, rows }) => (
         <ListGroup key={key} label={groupTitle(key)} className="ip-hist-group">

@@ -152,6 +152,12 @@ export const incidentCopy = {
     windowNoteRunning: 'Hier stehen nur die laufenden Einsätze.',
     emptyWindow: 'Keine Einsätze.',
     noLocation: 'ohne Ort',
+    // a KP Rück hand-over's own number, bold before the place (mock pick kpf-05 A, 13.12.2026)
+    kpRueckNumber: 'KP Rück · Einsatz {n}',
+    // the no-hit line names what it searched (mock pick kpf-06 B): the list is the whole history
+    noHitsAll: 'Keine Treffer für «{q}» – gesucht in allen {n} Einsätzen.',
+    noHitsAllOne: 'Keine Treffer für «{q}» – gesucht in 1 Einsatz.',
+    noHitsIn: 'Keine Treffer für «{q}» – gesucht in {n} Einsätzen.',
     searchPlaceholder: 'Einsatz suchen …',
     groupOpen: 'Offen',
     groupToday: 'Heute',

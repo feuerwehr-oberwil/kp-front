@@ -2677,3 +2677,7 @@ select.cv-input { appearance: none; -webkit-appearance: none;
   :root:has(.cv-shell) .toaster {
     top: auto; bottom: max(28px, calc(16px + env(safe-area-inset-bottom))); flex-direction: column-reverse; }
 }
+
+/* a KP Rück hand-over's «KP Rück · Einsatz 14» before the place (EinsatzRow, mock pick kpf-05 A):
+   the sub-line's own voice, only bolder – the number the KP says on the radio, found by eye */
+.einsatz-row-origin { font-weight: var(--fw-bold); color: var(--ink); }
