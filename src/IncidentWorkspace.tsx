@@ -192,6 +192,7 @@ import { MapControls } from './workspace/MapControls'
 import { WorkspaceTopBar } from './workspace/WorkspaceTopBar'
 import { MapStage } from './workspace/MapStage'
 import { usePlanStacks } from './workspace/usePlanStacks'
+import { stackPackBinding } from './lib/buildingPackBinding'
 import { useGebaeudeActions } from './workspace/useGebaeudeActions'
 import { useJournalWriters } from './workspace/useJournalWriters'
 import { type UndoTopLost, useWorkspaceBlob } from './workspace/useWorkspaceBlob'
@@ -1140,7 +1141,7 @@ function IncidentWorkspaceView({
     legacyPlanIds,
     preserveLegacy,
   }, undoHist)
-  const { plansSettled, backendPlans, resolvedPlanDocs, manualObject, pickObject, resetObject, activeObjectId } = objectPlans
+  const { plansSettled, resolvedPlanDocs, manualObject, pickObject, resetObject, activeObjectId } = objectPlans
 
   // The Gebäude-Steckbrief (KP Front F5) — a chip in the Karte's and the plan's bottom-left chip
   // row (BuildingFloat): fetched with the Einsatz so it is cached for offline before anybody taps it. Only the operator's MANUAL pick is passed — without
@@ -1149,9 +1150,11 @@ function IncidentWorkspaceView({
   const buildingInfo = useBuildingInfo(incidentMeta, manualObject?.id ?? null, liveFeeds)
 
   // PWA: the Offline-Vorbereitung — the incident box, the warm download and its probe URLs
-  // (workspace/useOfflinePrefetch).
+  // (workspace/useOfflinePrefetch) – its plans are the sheets as THIS Einsatz opens them, and the
+  // Gebäude stack's floor pack
+  const offlinePack = useMemo(() => stackPackBinding(building, planBindings, activeObjectId), [building, planBindings, activeObjectId])
   const { withGeoBbox, online, offlineProgress, cancelOffline, downloadOffline, offlineProbeUrls } = useOfflinePrefetch({
-    incidentId: incidentMeta.id, center: incidentView.center, mapRef, layers, backendPlans,
+    incidentId: incidentMeta.id, center: incidentView.center, mapRef, layers, planDocs: resolvedPlanDocs, packBinding: offlinePack,
   })
   // the Gebäude (floor-stack) document only exists once a building is picked; it sits
   // directly after «Umrisse» (the OSM outline you pick the building from) in the CATALOG —
