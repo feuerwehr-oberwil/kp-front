@@ -381,6 +381,31 @@ describe('ReportPreflight · a signature after an edit', () => {
 // Opening the Rapport is read-only (owner, UX journeys sign-off, 25.11.2026): the Kroki's
 // Einsatzleiter is shown, not stored, and the roster person it names is not filed onto the
 // Anwesenheit. Until then the first look wrote both, and the Verlauf said «Rapportangaben: …».
+// owner's mock pick kpf-01 A (13.12.2026): a phone held sideways scrolls the head away with the
+// form – at 844×390 the standing head and the tabs left the form no room at all
+describe('ReportPreflight · a phone held sideways', () => {
+  it('puts the head inside the scroller, and above it on every other screen', async () => {
+    const sheet = () => (
+      <ReportPreflight incident={incident} reportMeta={{}} events={[]}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={1} onSaveMeta={() => {}} />
+    )
+    const landscape = (on: boolean) => vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: on && query.includes('orientation: landscape'), media: query,
+      addEventListener: () => {}, removeEventListener: () => {},
+    }))
+    landscape(true)
+    render(sheet())
+    await act(async () => {})
+    expect(document.querySelector('.report-preflight-body > .rp-head')).toBeTruthy()
+    cleanup()
+    landscape(false)
+    render(sheet())
+    await act(async () => {})
+    expect(document.querySelector('.report-preflight-body > .rp-head')).toBeNull()
+    expect(document.querySelector('.report-preflight-surface > .rp-head')).toBeTruthy()
+  })
+})
+
 describe('ReportPreflight · opening the Rapport', () => {
   it('writes nothing – the Kroki-named Einsatzleiter only shows', async () => {
     const writes = { onSaveMeta: vi.fn(), onRolePicked: vi.fn(), onAddGuest: vi.fn(), onSign: vi.fn(), onResolveConflict: vi.fn() }

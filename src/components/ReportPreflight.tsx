@@ -65,7 +65,8 @@ import { visibleMittel } from '../lib/mittel'
 import { ClearableInput } from './ClearableInput'
 import { PersonField } from './PersonField'
 import { PhoneTabBar } from './PhoneTabBar'
-import { useIsPhone } from '../lib/useIsPhone'
+import { useIsPhone, useMediaQuery } from '../lib/useIsPhone'
+import { PHONE_LANDSCAPE_QUERY } from '../lib/breakpoints'
 import { journalVocabulary } from '../lib/journalLinks'
 import { CaptureUsageChip, type CaptureUsage } from './CaptureUsageChip'
 import { DateTimeField, When } from './TimeField'
@@ -1129,7 +1130,12 @@ export function ReportPreflight({
   // then «Einsatzrapport (PDF)» → «PDF» — until it fits; the Kontrolle chip's words are never cut
   // (`data-fit-check`). It was a breakpoint (words above 1080px, icons below). Where even that does
   // not fit (a phone with something open) the head takes two rows: title + chip, then the actions.
-  const headRef = useRef<HTMLElement>(null)
+  // a phone held sideways: the head scrolls with the form (see `head` below). One ref per place:
+  // a move mounts a new head, and a new ref object is what moves the fit's observers onto it
+  const headInBody = useMediaQuery(PHONE_LANDSCAPE_QUERY)
+  const headTopRef = useRef<HTMLElement>(null)
+  const headBodyRef = useRef<HTMLElement>(null)
+  const headRef = headInBody ? headBodyRef : headTopRef
   usePageHeadFit(headRef, [
     missing.length, warnCount, checking, controlOk, closeReady, printStatus?.available, printStatus?.online,
     printBusy, pdfBusy,
@@ -1155,6 +1161,275 @@ export function ReportPreflight({
     onSetEndNow: !closed && !endedAt ? () => { const iso = serverNowIso(); setEndedAt(iso); persist({ endedAt: iso }) } : undefined,
   }
 
+  // The head (title, «n offen», PDF/Drucken). A phone held sideways renders it INSIDE the scroller,
+  // so it scrolls away with the form instead of standing over a strip of it (owner's mock pick
+  // kpf-01 A, 13.12.2026: at 844×390 the head and the tabs left the form 0px).
+  const head = (
+    <header ref={headRef} className="rp-head">
+      <div className="rp-head-titles">
+        {/* the nav's own word for this page once the row runs out of everything else */}
+        {/* An Übung says so here too (ENT.9, 17.11.2026): the EL signed an Übung's Rapport on the
+            phone with no sign of it while the PDF printed «ÜBUNG». The one Übung tag, FIRST in
+            the line, so the title is what ellipsises and the word never is. */}
+        <h2 data-fold={RP_FOLD.title} title={P.title}
+          aria-label={incident.is_exercise ? `${P.title} · ${appConfig.copy.exerciseBadge}` : P.title}>
+          {incident.is_exercise && <span className="ip-badge ip-badge-exercise rp-head-exercise" aria-hidden="true">{appConfig.copy.exerciseBadge}</span>}
+          <span className="fold-long">{P.title}</span><span className="fold-short" aria-hidden="true">{appConfig.copy.modes.rapport}</span>
+        </h2>
+        {/* The verdict line under the title says only the GOOD news now: «alle Angaben
+            erfasst». What is still open is counted and listed by the Kontrolle chip in the
+            actions row (see `openInControl`), at every width — the chips that stood here are
+            gone (23.09.2026). The «n Personen · m Positionen» read-out that led this line went
+            on 19.09.2026. ⚠️ Not rendered EMPTY: an empty <p> still takes its margin. */}
+        {missing.length === 0 && (
+          <p className="rp-head-sum" data-fit-check>
+            <span className="rp-head-done"><Icon id="check" />{P.headAllRecorded}</span>
+          </p>
+        )}
+      </div>
+      {/* The controls sit HERE, with the other surfaces' controls, and the readiness state
+          rides with them — that pairing is not decoration. A warning about the record (a
+          broken hash chain, an audio entry with no transcript, a photo still queued) has to
+          be read before the paper exists, so it has to be in the same glance as the button
+          that makes the paper. Putting the buttons up here and leaving the warnings at the
+          bottom of a scrolling form would be exactly the failure the never-behind-a-fold rule
+          prevents; they move together or not at all. */}
+      <div className="rp-head-actions">
+        {/* ⚠️ ONE amber chip (20.09.2026 on a narrow head, 23.09.2026 on every width). «n offen»
+            used to be a Menu of its own beside the Kontrolle chip – two warning triangles side
+            by side, each truncated to «⚠ 1…», and nothing to say which was which. What is still
+            open is the first block of the Kontrolle popover, and the chip names both counts in
+            their own words («4 noch offen · 1 Hinweis», lib/abschlussOpen · controlChipLabel). */}
+        {/* The chip appears ONLY when something is wrong. A green «Alles bereit» spent a
+            control on the most contested row of the surface to announce that nothing had
+            happened — and the line under the title already says whether the Angaben are
+            complete, so it was also the second place to look for the same answer. Worse, a
+            badge that is present and green on every ordinary Einsatz teaches the eye to skip
+            exactly the spot the warning will appear in.
+            Nothing actionable is lost: every state that needs a person is a warning, and a
+            warning still lands here, amber, counted, in the same glance as the button that
+            makes the paper. The Prüfnachweis read-out goes with it while it is intact —
+            the signed paper is the record (app/report · decision E), and «intact» is not
+            news. A BROKEN chain is, and that raises the chip.
+            Not rendered while checking either: a spinner that resolves to nothing a moment
+            later is a flicker on the row, and the check is the app's business, not the
+            operator's. */}
+        {/* The Kontrolle detail is a POPOVER on the chip that opens it, not a band across the
+            page: it is a handful of lines about the record, and a full-width slab pushed the form
+            down every time anything was amiss. Anchored to the chip, so «what is wrong» and «the
+            thing that told me» are the same object. A warning still reaches the operator without
+            it — the chip itself is amber and counts them.
+            Through overlays · Popover, like the print menu beside it — NOT hand-rolled absolute
+            positioning. The hand-rolled version anchored to the chip's own edge, and on a phone
+            the wrapped action row pushes that chip far enough right that a 358px panel opening
+            leftwards from it started at roughly x=−130: the names in the Einsatzstunden warning
+            were cut off the left of the screen, hard-clipped by the surface's `overflow: hidden`.
+            Portalled + collision-aware, the panel is clamped to the viewport instead of to the
+            chip, so no breakpoint has to guess which way it should open.
+            ⚠️ Not for a session that cannot edit the Rapport (`canEdit`, RBAC audit
+            22.10.2026; nor on a closed Einsatz, whose form is read-only): «4 noch offen» is the editor's to-do list, and on the Fahrer tablet it
+            was an amber alarm about work the driver can do nothing about. */}
+        {canEdit && ((!checking && !controlOk) || openInControl) && (
+          <Popover
+            open={controlOpen}
+            onOpenChange={setControlOpen}
+            popupClassName="rp-control"
+            ariaLabel={P.controlHead}
+            trigger={(
+              <button type="button" className={cx('rp-state', 'head-tile', 'amber')}
+                title={`${P.controlHead}: ${controlChipLabel(missing.length, checking ? 0 : warnCount)}`}>
+                <Icon id="warn" />
+                {/* always in words («4 offen · 1 Hinweis») — no folded bare count (RP_FOLD) */}
+                <span className="rp-state-label" data-fit-check>{controlChipLabel(missing.length, checking ? 0 : warnCount)}</span>
+              </button>
+            )}
+          >
+            {openInControl && (
+              <div className="rp-control-open">
+                <div className="rp-control-open-head">{P.controlOpenHead}</div>
+                <ControlOpenList missing={missing} onGo={(st) => { setControlOpen(false); guideTo(st) }} />
+              </div>
+            )}
+            {missTx > 0 && (
+              <p className="form-warn form-warn-amber">
+                <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.missingTranscripts, { n: missTx })}</span>
+                {onFixTranscripts && <button type="button" className="form-warn-act" onClick={onFixTranscripts}>{P.fixTranscripts}</button>}
+              </p>
+            )}
+            {pendingMediaCount > 0 && (
+              <p className="form-warn form-warn-amber">
+                <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.pendingMedia, { n: pendingMediaCount })}</span>
+              </p>
+            )}
+            {/* names them and says WHY — a count of «ohne verwertbare Zeiten» was the version
+                that got printed and that nobody could do anything with. The fix is one tap
+                away, on the Anwesenheit these names come from. */}
+            {unresolvedNames.length > 0 && (
+              <p className="form-warn form-warn-amber">
+                {/* joined on «·», not on a comma: the names read «Müller Hans», so every
+                    name already contains a space, and a comma between them is a weaker
+                    break than the one inside each pair — the run scanned as one long
+                    smear of words. A middot outranks the space and the list falls apart
+                    into people again. */}
+                <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.unresolvedHours, { names: unresolvedNames.join(' · ') })}</span>
+                {onOpenAnwesenheit && <button type="button" className="form-warn-act" onClick={onOpenAnwesenheit}>{A.steps.anwesenheit}</button>}
+              </p>
+            )}
+            {/* only a BROKEN chain is said here (EL phone sweep C7, 10.11.2026): «Hash-Kette
+                intakt», the print's Stand and the plans hint were system talk in a to-do
+                list. The plans are chosen in the PDF ▾ menu, which says what prints. */}
+            {proof.intact === false && (
+              <p className="form-warn form-warn-amber">
+                <Icon id="warn" /> <span className="form-warn-text">{proofLabel(proof)}</span>
+              </p>
+            )}
+          </Popover>
+        )}
+        {/* ⚠️ Every label in this row is wrapped in `.fold-long`, not left as a bare text node:
+            where the one row runs out the head's ladder folds it (lib/pageHeadFit · `RP_FOLD`)
+            and a bare text node cannot be hidden. The label survives as `aria-label` + `title`,
+            so what is dropped is the pixels, never the naming. */}
+        {/* in the chip's place, beside the title (13-incident · .rp-head-close); folded it keeps
+            a WORD («Abschliessen»), never a bare archive box (council 04.11.2026) */}
+        {closeReady && (
+          <button className="ip-btn head-tile go rp-head-close" data-fold={RP_FOLD.tiles} onClick={() => void complete()}
+            aria-label={A.complete} title={A.complete}>
+            <Icon id="archive" /><span className="rp-btn-label fold-long">{A.complete}</span>
+            <span className="rp-btn-short fold-short" aria-hidden="true">{A.completeShort}</span>
+          </button>
+        )}
+        {printStatus?.available && (
+          <button className={`ip-btn head-tile print-send${printStatus.online ? '' : ' offline'}`} disabled={printBusy}
+            data-fold={RP_FOLD.tiles}
+            onClick={() => void startOutput('print')} aria-label={printBusy ? R.sending : printStatus.online ? R.send : `${R.send} · ${R.offline}`}
+            title={printStatus.online ? R.online : R.offline}>
+            {/* glyph + relay dot are ONE child and the words its siblings, so a folded tile
+                stacks the pair OVER the word like «PDF» beside it (13-incident · «fold» re-orders
+                direct children only; round 18.11.2026 #3 – the words sat inside this span and
+                the folded «Drucken» stayed a row). The Zeitplan's «Drucken» has the same shape. */}
+            <span className="print-send-main">
+              {printBusy ? <ShellLoader /> : <Icon id="printer" />}
+              <span className={`dot print-relay-dot${printStatus.online ? ' online' : ''}`} aria-hidden />
+            </span>
+            <span className="rp-btn-label fold-long">{printBusy ? R.sending : R.send}</span>
+            {/* folded it keeps a WORD, like «PDF» beside it (owner pick H1 A, 11.11.2026: a
+                lone glyph in a tile as wide as its neighbours «looks a bit ugly») */}
+            <span className="rp-btn-short fold-short" aria-hidden="true">{R.sendShort}</span>
+            {/* the offline reason is the dot's colour, the button's name and the confirm a
+                press raises — never a second line in the one-row head (13-incident.css) */}
+          </button>
+        )}
+        {/* Press it and it prints, with whatever is set. The ▾ is the second door: the same
+            print again (so the menu is never a dead end for the one who opened it looking
+            for «drucken»), and the way into the section picker. Split rather than two
+            buttons: the arrow belongs TO the PDF button — it modifies it — and a separate
+            ⋮ beside it would have read as the surface's menu. The pair never wraps apart
+            (it is one flex item), so at ≤720px it drops onto its own line intact.
+            ⚠️ One FRAMED tile, not a filled one (27.09.2026, slim sweep · mockup 2): on the
+            phone it reads «PDF ▾» — the word, not a doc glyph whose meaning you had to know
+            (`.rp-btn-short`); the tablet keeps its full label. Same two doors as before. */}
+        <span className="rp-split">
+          <button className="ip-btn head-tile rp-split-main" data-fold={RP_FOLD.tiles} disabled={pdfBusy} onClick={() => void startOutput('pdf')}
+            aria-busy={pdfBusy || undefined} aria-label={pdfBusy ? P.pdfBusy : P.pdfFull} title={pdfBusy ? P.pdfBusy : P.pdfFull}>
+            {/* the glyph stays when the word shortens (pick 24a): folded, the doc OVER «PDF» */}
+            {pdfBusy ? <ShellLoader /> : <Icon id="doc" className="rp-pdf-glyph" />}
+            <span className="rp-btn-label fold-long">{P.pdfFull}</span>
+            <span className="rp-btn-short fold-short">{P.pdfShort}</span>
+          </button>
+          <Menu
+            trigger={
+              <button type="button" className="ip-btn head-tile rp-split-more" aria-label={P.printMenu} title={P.printMenu}>
+                <Icon id="chevron-down" className="chev" />
+              </button>
+            }
+            popupClassName="rp-print-menu rp-pdf-menu"
+            itemClassName={() => 'rp-print-menu-item'}
+            // «Abschnitte» used to be a fold ON the page — a section of the rapport that is
+            // not part of the rapport: it is neither recorded nor printed, it is how the
+            // printing is done, and it was scrolled past on every Einsatz whose defaults were
+            // already right, which is nearly all of them (the seed follows the data).
+            // The sections are IN this menu now, not behind it: «was kommt aufs Papier» is
+            // several decisions in a row, and a dialog to open, tick and close for each one is
+            // the long way round something done while looking at the button that prints. Base
+            // UI keeps the menu open on a checkbox, so the row just flipped is still there.
+            items={[
+              // No «Einsatzrapport (PDF)» row in here. It was meant as a second door for
+              // whoever opened the ▾ looking for «drucken», but the door it repeats is the
+              // button the ▾ is physically attached to — one press to the left, already
+              // pressed to get here. A menu whose first line is the control that opened it
+              // teaches that the two do different things, and they do not.
+              // The ticks need a name. Nine of them under «Einsatzrapport (PDF)» with nothing
+              // saying what they are is a menu that has to be experimented with.
+              { kind: 'head' as const, label: P.sectionsHead },
+              { kind: 'check' as const, label: P.toggleKroki, checked: options.kroki && mapContentCount > 0, disabled: mapContentCount === 0, onChange: (v: boolean) => patchOpt({ kroki: v }) },
+              // Pläne is three-way (mit Anmerkungen / alle / keine) and does not fit a
+              // checkbox, so the menu offers the two that are actually chosen between: the
+              // annotated ones, or all of them. Off is «neither ticked».
+              { kind: 'check' as const, label: fillTemplate(P.plansAnnotated, { n: annotatedPlanCount }), checked: options.annotatedPlans && !options.allPlans, onChange: (v: boolean) => patchOpt({ annotatedPlans: v, allPlans: false }) },
+              { kind: 'check' as const, label: P.plansAll, checked: options.allPlans, onChange: (v: boolean) => patchOpt({ allPlans: v, annotatedPlans: v ? false : options.annotatedPlans }) },
+              // ⚠️ NOT one of the «Pläne»: an Objektplan is reference, the Gebäude is the Einsatz's
+              // own work (Trupp positions per storey). Only storeys that carry something print.
+              { kind: 'check' as const, label: fillTemplate(P.toggleGebaeude, { n: stackFloorCount }), checked: options.gebaeude && stackFloorCount > 0, disabled: stackFloorCount === 0, onChange: (v: boolean) => patchOpt({ gebaeude: v }) },
+              // the Tafel's pages, each kind its own tick (owner, 09.11.2026 – lib/tafelPicks): the
+              // Erste Führung and the Rapport sheet always stand here, disabled while the Tafel has
+              // none (or, the EF, nothing on it), any other kind only while it is on the Tafel
+              ...tafelMenuKinds(tafelKinds).map((k) => ({
+                kind: 'check' as const,
+                label: k.id === EF_PAGE_ID ? P.toggleErsteFuehrung : k.id === RAPPORT_PAGE_ID ? P.toggleRapportPage : fillTemplate(P.toggleTafelPage, { title: k.title, n: k.count }),
+                checked: tafelKindPrints(k, options.tafelPages),
+                disabled: k.count === 0 || (k.id !== RAPPORT_PAGE_ID && !k.filled),
+                onChange: (v: boolean) => patchOpt({ tafelPages: { ...options.tafelPages, [k.id]: v } }),
+              })),
+              ...(tafelSkizze ? [{ kind: 'check' as const, label: P.toggleTafelSkizze, checked: options.tafel !== false, onChange: (v: boolean) => patchOpt({ tafel: v }) }] : []),
+              { kind: 'sep' as const },
+              { kind: 'check' as const, label: fillTemplate(P.toggleAtemschutz, { n: truppCount }), checked: options.atemschutz, onChange: (v: boolean) => patchOpt({ atemschutz: v }) },
+              { kind: 'check' as const, label: fillTemplate(P.toggleAttendance, { n: attendanceCount }), checked: options.attendance, onChange: (v: boolean) => patchOpt({ attendance: v }) },
+              { kind: 'check' as const, label: fillTemplate(P.toggleMittel, { n: mittelCount }), checked: options.mittel, onChange: (v: boolean) => patchOpt({ mittel: v }) },
+              { kind: 'check' as const, label: P.toggleJournal, checked: options.journal, onChange: (v: boolean) => patchOpt({ journal: v }) },
+              // ⚠️ Its own row, with its own count. Folded into «Einsatzjournal» it was invisible:
+              // switching the long log off silently dropped the outstanding items too, and nothing
+              // on the sheet said so. The count is also the diagnostic — «(0)» means the Einsatz
+              // raised none, not that the section is broken.
+              { kind: 'check' as const, label: fillTemplate(P.togglePendenzen, { n: pendenzCount }), checked: options.pendenzen && pendenzCount > 0, disabled: pendenzCount === 0, onChange: (v: boolean) => patchOpt({ pendenzen: v }) },
+              { kind: 'check' as const, label: fillTemplate(P.toggleAttachments, { n: attachments.length }), checked: options.attachments && attachments.length > 0, disabled: attachments.length === 0, onChange: (v: boolean) => patchOpt({ attachments: v }) },
+              { kind: 'sep' as const },
+              { kind: 'check' as const, label: P.toggleDetailedAudit, checked: options.detailedAudit, onChange: (v: boolean) => patchOpt({ detailedAudit: v }) },
+              // the internal Beilage (lib/auswertung): key figures, swimlanes, Lehren on the
+              // LAST sheet, after everything that gets signed — so it comes off the stack
+              // before the rapport leaves the station
+              { kind: 'check' as const, label: P.toggleAuswertung, checked: options.auswertung, onChange: (v: boolean) => patchOpt({ auswertung: v }) },
+              { kind: 'sep' as const },
+              // the Beilagen in ORIGINAL quality — one ZIP with manifest + SHA-256 per file,
+              // for the digital Ablage. An ACTION among the section ticks, so it sits last;
+              // an anchor download, not a navigation (lib/download · downloadUrl) — the
+              // session cookie still does the auth. Absent (404) when the Einsatz has no
+              // stored media — the disabled state mirrors that.
+              {
+                label: P.archiveZip,
+                disabled: !hasStoredMedia,
+                onClick: () => { downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
+              },
+              // the Karte as GeoJSON for Zivilschutz, Polizei, Kanton (lib/lageGeojson): built on
+              // this device from what the Karte shows now – the live Lage, not the Kroki's Stand –
+              // so it works offline. An empty Karte is an empty FeatureCollection, still a valid file.
+              // Off during a Wiedergabe: the scene then holds the past, and the file would call it the Stand.
+              {
+                label: P.geojsonExport,
+                disabled: !scene || !!scene.replay,
+                onClick: () => {
+                  if (scene) downloadLageGeojson({
+                    ...scene, exportedAt: serverNowIso(),
+                    incident: { ...incident, startedAt: reportMeta.startedAt ?? incident.started_at },
+                  })
+                },
+              },
+            ]}
+          />
+        </span>
+      </div>
+    </header>
+  )
+
   return (
     /* A SURFACE, not a dialog. The Rapport is filled in across a whole Einsatz — a sentence
        here, a time there, jump to Anwesenheit because somebody arrived — and it wants the width
@@ -1175,269 +1450,7 @@ export function ReportPreflight({
             chrome, which is what a page inherits when it used to be a sheet. No ✕ either: a
             page is left by choosing another surface in the rail, exactly like Anwesenheit and
             Mittel, and a close button on one of six surfaces asks «closed into what?». */}
-        <header ref={headRef} className="rp-head">
-          <div className="rp-head-titles">
-            {/* the nav's own word for this page once the row runs out of everything else */}
-            {/* An Übung says so here too (ENT.9, 17.11.2026): the EL signed an Übung's Rapport on the
-                phone with no sign of it while the PDF printed «ÜBUNG». The one Übung tag, FIRST in
-                the line, so the title is what ellipsises and the word never is. */}
-            <h2 data-fold={RP_FOLD.title} title={P.title}
-              aria-label={incident.is_exercise ? `${P.title} · ${appConfig.copy.exerciseBadge}` : P.title}>
-              {incident.is_exercise && <span className="ip-badge ip-badge-exercise rp-head-exercise" aria-hidden="true">{appConfig.copy.exerciseBadge}</span>}
-              <span className="fold-long">{P.title}</span><span className="fold-short" aria-hidden="true">{appConfig.copy.modes.rapport}</span>
-            </h2>
-            {/* The verdict line under the title says only the GOOD news now: «alle Angaben
-                erfasst». What is still open is counted and listed by the Kontrolle chip in the
-                actions row (see `openInControl`), at every width — the chips that stood here are
-                gone (23.09.2026). The «n Personen · m Positionen» read-out that led this line went
-                on 19.09.2026. ⚠️ Not rendered EMPTY: an empty <p> still takes its margin. */}
-            {missing.length === 0 && (
-              <p className="rp-head-sum" data-fit-check>
-                <span className="rp-head-done"><Icon id="check" />{P.headAllRecorded}</span>
-              </p>
-            )}
-          </div>
-          {/* The controls sit HERE, with the other surfaces' controls, and the readiness state
-              rides with them — that pairing is not decoration. A warning about the record (a
-              broken hash chain, an audio entry with no transcript, a photo still queued) has to
-              be read before the paper exists, so it has to be in the same glance as the button
-              that makes the paper. Putting the buttons up here and leaving the warnings at the
-              bottom of a scrolling form would be exactly the failure the never-behind-a-fold rule
-              prevents; they move together or not at all. */}
-          <div className="rp-head-actions">
-            {/* ⚠️ ONE amber chip (20.09.2026 on a narrow head, 23.09.2026 on every width). «n offen»
-                used to be a Menu of its own beside the Kontrolle chip – two warning triangles side
-                by side, each truncated to «⚠ 1…», and nothing to say which was which. What is still
-                open is the first block of the Kontrolle popover, and the chip names both counts in
-                their own words («4 noch offen · 1 Hinweis», lib/abschlussOpen · controlChipLabel). */}
-            {/* The chip appears ONLY when something is wrong. A green «Alles bereit» spent a
-                control on the most contested row of the surface to announce that nothing had
-                happened — and the line under the title already says whether the Angaben are
-                complete, so it was also the second place to look for the same answer. Worse, a
-                badge that is present and green on every ordinary Einsatz teaches the eye to skip
-                exactly the spot the warning will appear in.
-                Nothing actionable is lost: every state that needs a person is a warning, and a
-                warning still lands here, amber, counted, in the same glance as the button that
-                makes the paper. The Prüfnachweis read-out goes with it while it is intact —
-                the signed paper is the record (app/report · decision E), and «intact» is not
-                news. A BROKEN chain is, and that raises the chip.
-                Not rendered while checking either: a spinner that resolves to nothing a moment
-                later is a flicker on the row, and the check is the app's business, not the
-                operator's. */}
-            {/* The Kontrolle detail is a POPOVER on the chip that opens it, not a band across the
-                page: it is a handful of lines about the record, and a full-width slab pushed the form
-                down every time anything was amiss. Anchored to the chip, so «what is wrong» and «the
-                thing that told me» are the same object. A warning still reaches the operator without
-                it — the chip itself is amber and counts them.
-                Through overlays · Popover, like the print menu beside it — NOT hand-rolled absolute
-                positioning. The hand-rolled version anchored to the chip's own edge, and on a phone
-                the wrapped action row pushes that chip far enough right that a 358px panel opening
-                leftwards from it started at roughly x=−130: the names in the Einsatzstunden warning
-                were cut off the left of the screen, hard-clipped by the surface's `overflow: hidden`.
-                Portalled + collision-aware, the panel is clamped to the viewport instead of to the
-                chip, so no breakpoint has to guess which way it should open.
-                ⚠️ Not for a session that cannot edit the Rapport (`canEdit`, RBAC audit
-                22.10.2026; nor on a closed Einsatz, whose form is read-only): «4 noch offen» is the editor's to-do list, and on the Fahrer tablet it
-                was an amber alarm about work the driver can do nothing about. */}
-            {canEdit && ((!checking && !controlOk) || openInControl) && (
-              <Popover
-                open={controlOpen}
-                onOpenChange={setControlOpen}
-                popupClassName="rp-control"
-                ariaLabel={P.controlHead}
-                trigger={(
-                  <button type="button" className={cx('rp-state', 'head-tile', 'amber')}
-                    title={`${P.controlHead}: ${controlChipLabel(missing.length, checking ? 0 : warnCount)}`}>
-                    <Icon id="warn" />
-                    {/* always in words («4 offen · 1 Hinweis») — no folded bare count (RP_FOLD) */}
-                    <span className="rp-state-label" data-fit-check>{controlChipLabel(missing.length, checking ? 0 : warnCount)}</span>
-                  </button>
-                )}
-              >
-                {openInControl && (
-                  <div className="rp-control-open">
-                    <div className="rp-control-open-head">{P.controlOpenHead}</div>
-                    <ControlOpenList missing={missing} onGo={(st) => { setControlOpen(false); guideTo(st) }} />
-                  </div>
-                )}
-                {missTx > 0 && (
-                  <p className="form-warn form-warn-amber">
-                    <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.missingTranscripts, { n: missTx })}</span>
-                    {onFixTranscripts && <button type="button" className="form-warn-act" onClick={onFixTranscripts}>{P.fixTranscripts}</button>}
-                  </p>
-                )}
-                {pendingMediaCount > 0 && (
-                  <p className="form-warn form-warn-amber">
-                    <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.pendingMedia, { n: pendingMediaCount })}</span>
-                  </p>
-                )}
-                {/* names them and says WHY — a count of «ohne verwertbare Zeiten» was the version
-                    that got printed and that nobody could do anything with. The fix is one tap
-                    away, on the Anwesenheit these names come from. */}
-                {unresolvedNames.length > 0 && (
-                  <p className="form-warn form-warn-amber">
-                    {/* joined on «·», not on a comma: the names read «Müller Hans», so every
-                        name already contains a space, and a comma between them is a weaker
-                        break than the one inside each pair — the run scanned as one long
-                        smear of words. A middot outranks the space and the list falls apart
-                        into people again. */}
-                    <Icon id="warn" /> <span className="form-warn-text">{fillTemplate(P.unresolvedHours, { names: unresolvedNames.join(' · ') })}</span>
-                    {onOpenAnwesenheit && <button type="button" className="form-warn-act" onClick={onOpenAnwesenheit}>{A.steps.anwesenheit}</button>}
-                  </p>
-                )}
-                {/* only a BROKEN chain is said here (EL phone sweep C7, 10.11.2026): «Hash-Kette
-                    intakt», the print's Stand and the plans hint were system talk in a to-do
-                    list. The plans are chosen in the PDF ▾ menu, which says what prints. */}
-                {proof.intact === false && (
-                  <p className="form-warn form-warn-amber">
-                    <Icon id="warn" /> <span className="form-warn-text">{proofLabel(proof)}</span>
-                  </p>
-                )}
-              </Popover>
-            )}
-            {/* ⚠️ Every label in this row is wrapped in `.fold-long`, not left as a bare text node:
-                where the one row runs out the head's ladder folds it (lib/pageHeadFit · `RP_FOLD`)
-                and a bare text node cannot be hidden. The label survives as `aria-label` + `title`,
-                so what is dropped is the pixels, never the naming. */}
-            {/* in the chip's place, beside the title (13-incident · .rp-head-close); folded it keeps
-                a WORD («Abschliessen»), never a bare archive box (council 04.11.2026) */}
-            {closeReady && (
-              <button className="ip-btn head-tile go rp-head-close" data-fold={RP_FOLD.tiles} onClick={() => void complete()}
-                aria-label={A.complete} title={A.complete}>
-                <Icon id="archive" /><span className="rp-btn-label fold-long">{A.complete}</span>
-                <span className="rp-btn-short fold-short" aria-hidden="true">{A.completeShort}</span>
-              </button>
-            )}
-            {printStatus?.available && (
-              <button className={`ip-btn head-tile print-send${printStatus.online ? '' : ' offline'}`} disabled={printBusy}
-                data-fold={RP_FOLD.tiles}
-                onClick={() => void startOutput('print')} aria-label={printBusy ? R.sending : printStatus.online ? R.send : `${R.send} · ${R.offline}`}
-                title={printStatus.online ? R.online : R.offline}>
-                {/* glyph + relay dot are ONE child and the words its siblings, so a folded tile
-                    stacks the pair OVER the word like «PDF» beside it (13-incident · «fold» re-orders
-                    direct children only; round 18.11.2026 #3 – the words sat inside this span and
-                    the folded «Drucken» stayed a row). The Zeitplan's «Drucken» has the same shape. */}
-                <span className="print-send-main">
-                  {printBusy ? <ShellLoader /> : <Icon id="printer" />}
-                  <span className={`dot print-relay-dot${printStatus.online ? ' online' : ''}`} aria-hidden />
-                </span>
-                <span className="rp-btn-label fold-long">{printBusy ? R.sending : R.send}</span>
-                {/* folded it keeps a WORD, like «PDF» beside it (owner pick H1 A, 11.11.2026: a
-                    lone glyph in a tile as wide as its neighbours «looks a bit ugly») */}
-                <span className="rp-btn-short fold-short" aria-hidden="true">{R.sendShort}</span>
-                {/* the offline reason is the dot's colour, the button's name and the confirm a
-                    press raises — never a second line in the one-row head (13-incident.css) */}
-              </button>
-            )}
-            {/* Press it and it prints, with whatever is set. The ▾ is the second door: the same
-                print again (so the menu is never a dead end for the one who opened it looking
-                for «drucken»), and the way into the section picker. Split rather than two
-                buttons: the arrow belongs TO the PDF button — it modifies it — and a separate
-                ⋮ beside it would have read as the surface's menu. The pair never wraps apart
-                (it is one flex item), so at ≤720px it drops onto its own line intact.
-                ⚠️ One FRAMED tile, not a filled one (27.09.2026, slim sweep · mockup 2): on the
-                phone it reads «PDF ▾» — the word, not a doc glyph whose meaning you had to know
-                (`.rp-btn-short`); the tablet keeps its full label. Same two doors as before. */}
-            <span className="rp-split">
-              <button className="ip-btn head-tile rp-split-main" data-fold={RP_FOLD.tiles} disabled={pdfBusy} onClick={() => void startOutput('pdf')}
-                aria-busy={pdfBusy || undefined} aria-label={pdfBusy ? P.pdfBusy : P.pdfFull} title={pdfBusy ? P.pdfBusy : P.pdfFull}>
-                {/* the glyph stays when the word shortens (pick 24a): folded, the doc OVER «PDF» */}
-                {pdfBusy ? <ShellLoader /> : <Icon id="doc" className="rp-pdf-glyph" />}
-                <span className="rp-btn-label fold-long">{P.pdfFull}</span>
-                <span className="rp-btn-short fold-short">{P.pdfShort}</span>
-              </button>
-              <Menu
-                trigger={
-                  <button type="button" className="ip-btn head-tile rp-split-more" aria-label={P.printMenu} title={P.printMenu}>
-                    <Icon id="chevron-down" className="chev" />
-                  </button>
-                }
-                popupClassName="rp-print-menu rp-pdf-menu"
-                itemClassName={() => 'rp-print-menu-item'}
-                // «Abschnitte» used to be a fold ON the page — a section of the rapport that is
-                // not part of the rapport: it is neither recorded nor printed, it is how the
-                // printing is done, and it was scrolled past on every Einsatz whose defaults were
-                // already right, which is nearly all of them (the seed follows the data).
-                // The sections are IN this menu now, not behind it: «was kommt aufs Papier» is
-                // several decisions in a row, and a dialog to open, tick and close for each one is
-                // the long way round something done while looking at the button that prints. Base
-                // UI keeps the menu open on a checkbox, so the row just flipped is still there.
-                items={[
-                  // No «Einsatzrapport (PDF)» row in here. It was meant as a second door for
-                  // whoever opened the ▾ looking for «drucken», but the door it repeats is the
-                  // button the ▾ is physically attached to — one press to the left, already
-                  // pressed to get here. A menu whose first line is the control that opened it
-                  // teaches that the two do different things, and they do not.
-                  // The ticks need a name. Nine of them under «Einsatzrapport (PDF)» with nothing
-                  // saying what they are is a menu that has to be experimented with.
-                  { kind: 'head' as const, label: P.sectionsHead },
-                  { kind: 'check' as const, label: P.toggleKroki, checked: options.kroki && mapContentCount > 0, disabled: mapContentCount === 0, onChange: (v: boolean) => patchOpt({ kroki: v }) },
-                  // Pläne is three-way (mit Anmerkungen / alle / keine) and does not fit a
-                  // checkbox, so the menu offers the two that are actually chosen between: the
-                  // annotated ones, or all of them. Off is «neither ticked».
-                  { kind: 'check' as const, label: fillTemplate(P.plansAnnotated, { n: annotatedPlanCount }), checked: options.annotatedPlans && !options.allPlans, onChange: (v: boolean) => patchOpt({ annotatedPlans: v, allPlans: false }) },
-                  { kind: 'check' as const, label: P.plansAll, checked: options.allPlans, onChange: (v: boolean) => patchOpt({ allPlans: v, annotatedPlans: v ? false : options.annotatedPlans }) },
-                  // ⚠️ NOT one of the «Pläne»: an Objektplan is reference, the Gebäude is the Einsatz's
-                  // own work (Trupp positions per storey). Only storeys that carry something print.
-                  { kind: 'check' as const, label: fillTemplate(P.toggleGebaeude, { n: stackFloorCount }), checked: options.gebaeude && stackFloorCount > 0, disabled: stackFloorCount === 0, onChange: (v: boolean) => patchOpt({ gebaeude: v }) },
-                  // the Tafel's pages, each kind its own tick (owner, 09.11.2026 – lib/tafelPicks): the
-                  // Erste Führung and the Rapport sheet always stand here, disabled while the Tafel has
-                  // none (or, the EF, nothing on it), any other kind only while it is on the Tafel
-                  ...tafelMenuKinds(tafelKinds).map((k) => ({
-                    kind: 'check' as const,
-                    label: k.id === EF_PAGE_ID ? P.toggleErsteFuehrung : k.id === RAPPORT_PAGE_ID ? P.toggleRapportPage : fillTemplate(P.toggleTafelPage, { title: k.title, n: k.count }),
-                    checked: tafelKindPrints(k, options.tafelPages),
-                    disabled: k.count === 0 || (k.id !== RAPPORT_PAGE_ID && !k.filled),
-                    onChange: (v: boolean) => patchOpt({ tafelPages: { ...options.tafelPages, [k.id]: v } }),
-                  })),
-                  ...(tafelSkizze ? [{ kind: 'check' as const, label: P.toggleTafelSkizze, checked: options.tafel !== false, onChange: (v: boolean) => patchOpt({ tafel: v }) }] : []),
-                  { kind: 'sep' as const },
-                  { kind: 'check' as const, label: fillTemplate(P.toggleAtemschutz, { n: truppCount }), checked: options.atemschutz, onChange: (v: boolean) => patchOpt({ atemschutz: v }) },
-                  { kind: 'check' as const, label: fillTemplate(P.toggleAttendance, { n: attendanceCount }), checked: options.attendance, onChange: (v: boolean) => patchOpt({ attendance: v }) },
-                  { kind: 'check' as const, label: fillTemplate(P.toggleMittel, { n: mittelCount }), checked: options.mittel, onChange: (v: boolean) => patchOpt({ mittel: v }) },
-                  { kind: 'check' as const, label: P.toggleJournal, checked: options.journal, onChange: (v: boolean) => patchOpt({ journal: v }) },
-                  // ⚠️ Its own row, with its own count. Folded into «Einsatzjournal» it was invisible:
-                  // switching the long log off silently dropped the outstanding items too, and nothing
-                  // on the sheet said so. The count is also the diagnostic — «(0)» means the Einsatz
-                  // raised none, not that the section is broken.
-                  { kind: 'check' as const, label: fillTemplate(P.togglePendenzen, { n: pendenzCount }), checked: options.pendenzen && pendenzCount > 0, disabled: pendenzCount === 0, onChange: (v: boolean) => patchOpt({ pendenzen: v }) },
-                  { kind: 'check' as const, label: fillTemplate(P.toggleAttachments, { n: attachments.length }), checked: options.attachments && attachments.length > 0, disabled: attachments.length === 0, onChange: (v: boolean) => patchOpt({ attachments: v }) },
-                  { kind: 'sep' as const },
-                  { kind: 'check' as const, label: P.toggleDetailedAudit, checked: options.detailedAudit, onChange: (v: boolean) => patchOpt({ detailedAudit: v }) },
-                  // the internal Beilage (lib/auswertung): key figures, swimlanes, Lehren on the
-                  // LAST sheet, after everything that gets signed — so it comes off the stack
-                  // before the rapport leaves the station
-                  { kind: 'check' as const, label: P.toggleAuswertung, checked: options.auswertung, onChange: (v: boolean) => patchOpt({ auswertung: v }) },
-                  { kind: 'sep' as const },
-                  // the Beilagen in ORIGINAL quality — one ZIP with manifest + SHA-256 per file,
-                  // for the digital Ablage. An ACTION among the section ticks, so it sits last;
-                  // an anchor download, not a navigation (lib/download · downloadUrl) — the
-                  // session cookie still does the auth. Absent (404) when the Einsatz has no
-                  // stored media — the disabled state mirrors that.
-                  {
-                    label: P.archiveZip,
-                    disabled: !hasStoredMedia,
-                    onClick: () => { downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
-                  },
-                  // the Karte as GeoJSON for Zivilschutz, Polizei, Kanton (lib/lageGeojson): built on
-                  // this device from what the Karte shows now – the live Lage, not the Kroki's Stand –
-                  // so it works offline. An empty Karte is an empty FeatureCollection, still a valid file.
-                  // Off during a Wiedergabe: the scene then holds the past, and the file would call it the Stand.
-                  {
-                    label: P.geojsonExport,
-                    disabled: !scene || !!scene.replay,
-                    onClick: () => {
-                      if (scene) downloadLageGeojson({
-                        ...scene, exportedAt: serverNowIso(),
-                        incident: { ...incident, startedAt: reportMeta.startedAt ?? incident.started_at },
-                      })
-                    },
-                  },
-                ]}
-              />
-            </span>
-          </div>
-        </header>
+        {!headInBody && head}
         {/* #14 · #15: one strip under the head, one size (owner: the band «a bit smaller, same as
             the guide»). Outside the scrolling body, so it stays on screen with the keyboard up.
             ONE of them at a time (owner, 12.11.2026: «either closed or the next step»): a closed
@@ -1501,6 +1514,7 @@ export function ReportPreflight({
           })}
         />
         <div className="ip-body report-preflight-body" data-phone-tab={phoneTab} ref={bodyRef}>
+          {headInBody && head}
           {/* TWO columns on a wide screen (one below 1080px, see app.css), because the rapport is
               worked in two different ways and they interleave: the FORM is typed straight through
               — dispatch readout, Zusammenfassung, the Zeiten, Bemerkungen — while the ROUND-UP
