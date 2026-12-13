@@ -399,14 +399,25 @@ function mergeReadings(base: Readingish[], mine: Readingish[], theirs: Readingis
  *   - `status` + `entryTime` + `exitTime` resolve as ONE unit when both sides moved the status
  *     (see below — a chimera of one side's status with the other's stamps can silence the
  *     contact clock for a crew that is inside);
+ *   - …and the whole run (RUN_FIELDS) follows the side that sent the crew BACK IN (a later
+ *     entryTime) while the other still edited the old run (newRunSide);
+ *   - a removed `notfallAt` stays removed unless the other side holds a LATER trigger than the
+ *     ending device saw — a Notfall raised again survives a late «Notfall beendet»;
  *   - everything else keeps the collection-wide LWW-mine precedence.
  */
 function mergeTrupp(ancestor: HasId, mine: HasId, theirs: HasId): HasId {
   const a = ancestor, m = mine, t = theirs
   const out: HasId = { id: mine.id } // the three share the id (mergeById's key)
+  const reRaised = reRaisedSide(a, m, t)
   for (const k of new Set([...Object.keys(m), ...Object.keys(t)])) {
     if (k === 'readings' || k === 'crewFiled') continue // merged below
     const inA = k in a, inM = k in m, inT = k in t
+    // ⚠️ …except a Notfall raised AGAIN (Astra hunt kp-front-2, 12.12.2026): «Notfall beendet»
+    // deletes the trigger it saw, and a late one from an offline tablet used to delete the newer
+    // Notfall the other device had raised since — the loudest alarm on the board, gone silently.
+    // The end clears only the trigger that device saw; a LATER one stays. An EARLIER one is the
+    // same Notfall, moved back by the two-holds rule below — the end covers it.
+    if (k === 'notfallAt' && inA && inM !== inT && isLater(inM ? m[k] : t[k], a[k])) { out[k] = inM ? m[k] : t[k]; continue }
     if (inA && (!inM || !inT)) continue // a shared field removed on either side → delete wins
     if (!inM) { out[k] = t[k]; continue } // their new field
     if (!inT) { out[k] = m[k]; continue } // my new field
@@ -417,7 +428,9 @@ function mergeTrupp(ancestor: HasId, mine: HasId, theirs: HasId): HasId {
     // ⚠️ …except the Notfall's trigger (F1, 08.10.2026): two devices that held «Notfall» on the
     // same crew within the same seconds raised ONE emergency, and it began at the EARLIER hold —
     // the Notfall clock must never jump forward and lose the seconds the crew has been waiting
-    if (k === 'notfallAt') out[k] = laterIso(m[k], t[k]) === m[k] ? t[k] : m[k]
+    // …unless one side ENDED the Notfall and raised a new one: that is a second emergency, and the
+    // other side's hold belongs to the first (reRaisedSide)
+    if (k === 'notfallAt') out[k] = reRaised ? reRaised[k] : laterIso(m[k], t[k]) === m[k] ? t[k] : m[k]
     else if (TRUPP_TIME_FIELDS.has(k)) out[k] = laterIso(m[k], t[k]) ?? m[k]
     else if (k === 'lowestBar' && typeof m[k] === 'number' && typeof t[k] === 'number') {
       out[k] = Math.min(m[k] as number, t[k] as number)
@@ -442,7 +455,20 @@ function mergeTrupp(ancestor: HasId, mine: HasId, theirs: HasId): HasId {
   // alive, false «raus» kills it), else mine.
   const statusConflict = 'status' in m && 'status' in t &&
     !eq(m.status, t.status) && !eq(m.status, a.status) && !eq(t.status, a.status)
-  if (statusConflict) {
+  const run = newRunSide(a, m, t)
+  if (run) {
+    // ⚠️ One side STARTED A NEW RUN (a later entryTime) while the other still edited the old one
+    // (Astra hunt kp-front-1, 12.12.2026): both devices logged «Raus», one sent the crew back in,
+    // and the late tablet's raus + exitTime used to win beside the new entryTime — status alone
+    // could not see it, because the re-entry put `status` back to the base value. Everything the
+    // old run's edit says about the clock (out, its exit, its last contact and pressure, its Art
+    // and cylinder) is over: the side that went back in owns the run. The old run's rows stay in
+    // the readings union below.
+    for (const k of RUN_FIELDS) {
+      if (run[k] !== undefined) out[k] = run[k]
+      else delete out[k]
+    }
+  } else if (statusConflict) {
     const inField = (s: unknown) => s !== 'angemeldet' && s !== 'raus' // mirrors deriveTruppLive
     const winner = inField(m.status) ? m : inField(t.status) ? t : m
     for (const k of ['status', 'entryTime', 'exitTime']) {
@@ -456,7 +482,7 @@ function mergeTrupp(ancestor: HasId, mine: HasId, theirs: HasId): HasId {
     // ⚠️ Two devices holding «Notfall» at once raised ONE Notfall (the earlier hold, above) — so
     // the losing hold's `notfall` row goes too, or the Trupp's log and the Rapport print it twice
     // (review of #300). Only when both sides raised it: a Notfall ended and raised again keeps both.
-    const raisedBoth = typeof m.notfallAt === 'string' && typeof t.notfallAt === 'string' && m.notfallAt !== t.notfallAt
+    const raisedBoth = !reRaised && typeof m.notfallAt === 'string' && typeof t.notfallAt === 'string' && m.notfallAt !== t.notfallAt
       && !eq(m.notfallAt, a.notfallAt) && !eq(t.notfallAt, a.notfallAt)
     if (raisedBoth) {
       const lost = out.notfallAt === m.notfallAt ? t.notfallAt : m.notfallAt
@@ -469,6 +495,44 @@ function mergeTrupp(ancestor: HasId, mine: HasId, theirs: HasId): HasId {
   const filed = unionCrewFiled(asStrings(a.crewFiled), asStrings(m.crewFiled), asStrings(t.crewFiled))
   if (filed) out.crewFiled = filed
   return out
+}
+
+/** The fields a run owns: what «Wieder einrücken» answers afresh (truppActions/lifecycle ·
+ *  reactivateTrupp — the Art and the cylinder included) and the contact clock reads
+ *  (atemschutz · deriveTruppLive). */
+const RUN_FIELDS = ['status', 'entryTime', 'exitTime', 'lastContactTime', 'lastPressureTime', 'lastPressureBar',
+  'lowestBar', 'entryPressureBar', 'kind'] as const
+
+/** The side that ENDED a Notfall and raised a new one since the base — a «notfallEnde» row the
+ *  base does not have, and a trigger of its own — when only one side did (Sol review r2: the
+ *  earlier-hold rule must not fold a second emergency into the first one's dedup). */
+function reRaisedSide(a: HasId, m: HasId, t: HasId): HasId | undefined {
+  const ends = (o: HasId) => (Array.isArray(o.readings) ? o.readings.filter(isObj) : [])
+    .filter((r) => r.kind === 'notfallEnde').map((r) => String(r.t))
+  const seen = new Set(ends(a))
+  const did = (o: HasId) => typeof o.notfallAt === 'string' && !eq(o.notfallAt, a.notfallAt) && ends(o).some((x) => !seen.has(x))
+  const mDid = did(m), tDid = did(t)
+  return mDid === tDid ? undefined : mDid ? m : t
+}
+
+/** Whether ISO `x` is strictly later than ISO `than`; false when either does not parse. */
+const isLater = (x: unknown, than: unknown): boolean => Date.parse(String(x)) > Date.parse(String(than))
+
+/** The side that went BACK IN — its entryTime later than the base's run — while the other
+ *  side's entryTime stayed, or while the other side's own re-entry had already ended before it
+ *  (its exit before this entry: that run is over, Sol review r2). `undefined` for a first entry
+ *  (no run in the base: the other side's edits belong to the registration and merge per field),
+ *  when neither went in (an Undo moves it back), and for two re-entries both still open, which
+ *  fall to the per-field and status rules. */
+function newRunSide(a: HasId, m: HasId, t: HasId): HasId | undefined {
+  const mIn = isLater(m.entryTime, a.entryTime), tIn = isLater(t.entryTime, a.entryTime)
+  if (mIn && eq(t.entryTime, a.entryTime)) return m
+  if (tIn && eq(m.entryTime, a.entryTime)) return t
+  if (mIn && tIn) {
+    const [w, l] = isLater(m.entryTime, t.entryTime) ? [m, t] : [t, m]
+    if (isLater(w.entryTime, l.exitTime) || eq(w.entryTime, l.exitTime)) return w
+  }
+  return undefined
 }
 
 const asStrings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
