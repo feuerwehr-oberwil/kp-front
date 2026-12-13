@@ -6,7 +6,7 @@ that no hit fits (`address_pin: "no_fit"` on the milestone webhook), that guess 
 the Einsatz says why it has no pin. A pin from the alarm or a person always stays.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select
@@ -196,3 +196,75 @@ async def test_a_persons_pin_retires_the_guess(client, db_session, editor):
     await _no_fit(client)
     await db_session.refresh(inc)
     assert (float(inc.lat), inc.address_pin) == (47.52, "no_fit")
+
+
+# --- Sol round 2 (13.12.2026) ------------------------------------------------------------
+
+
+async def test_undo_back_to_a_guess_its_address_has_no_fit_for_brings_no_pin(client, db_session, editor):
+    """Accept B over A's guess, «no_fit» for A comes meanwhile: «Rückgängig» must not restore it."""
+    inc = await _incident(db_session, lat=GUESS[0], lng=GUESS[1], address_pin="guess")
+    inc.alarm_update_json = {
+        "state": "pending",
+        "at": datetime.now(UTC).isoformat(),
+        "ts_update": 2,
+        "alarm": {"title": None, "text": None, "address": REFINED, "lat": 47.53, "lng": 7.58},
+        "fields": [],
+    }
+    await db_session.commit()
+    await _login(client, editor)
+    assert (await client.post(f"/api/incidents/{inc.id}/alarm-update/accept")).status_code == 200
+    await _no_fit(client, address=ADDRESS)
+    r = await client.post(f"/api/incidents/{inc.id}/alarm-update/undo")
+    assert (r.json()["address"], r.json()["lat"], r.json()["address_pin"]) == (ADDRESS, None, "no_fit")
+
+
+async def test_a_late_verdict_keeps_the_verdict_about_another_address(client, db_session, editor, monkeypatch):
+    """«no_fit» for the refined B, then the delayed one for A: taking B still sets no guess."""
+
+    async def geocode(_address):
+        raise AssertionError("no geocode for an address without a fitting hit")
+
+    monkeypatch.setattr(alarm_update, "geocode", geocode)
+    inc = await _incident(db_session, lat=GUESS[0], lng=GUESS[1], address_pin="guess")
+    await _no_fit(client, address=REFINED)
+    await _no_fit(client, address=ADDRESS)
+    await _pending_update(db_session, inc, REFINED)
+    await _login(client, editor)
+    r = await client.post(f"/api/incidents/{inc.id}/alarm-update/accept")
+    assert (r.json()["lat"], r.json()["address_pin"]) == (None, "no_fit")
+
+
+async def test_the_forms_geocode_of_a_taken_address_is_a_guess(client, db_session, editor):
+    """«Bearbeiten → Übernehmen» saves the form's first hit as a guess: a later «no_fit» takes it back."""
+    inc = await _incident(db_session, lat=47.52, lng=7.57)
+    await _login(client, editor)
+    body = {"address": REFINED, "lat": GUESS[0], "lng": GUESS[1], "address_pin": "guess"}
+    r = await client.patch(f"/api/incidents/{inc.id}", json=body)
+    assert (r.status_code, r.json()["address_pin"]) == (200, "guess")
+    await _no_fit(client, address=REFINED)
+    await db_session.refresh(inc)
+    assert (inc.lat, inc.address_pin) == (None, "no_fit")
+
+
+async def test_the_forms_geocode_after_the_no_fit_saves_no_pin(client, db_session, editor):
+    inc = await _incident(db_session, lat=47.52, lng=7.57)
+    await _no_fit(client, address=REFINED)
+    await _login(client, editor)
+    body = {"address": REFINED, "lat": GUESS[0], "lng": GUESS[1], "address_pin": "guess"}
+    r = await client.patch(f"/api/incidents/{inc.id}", json=body)
+    assert (r.json()["address"], r.json()["lat"], r.json()["address_pin"]) == (REFINED, None, "no_fit")
+
+
+async def test_the_removal_reads_later_than_a_review_from_a_fast_clock(client, db_session):
+    ahead = datetime.now(UTC) + timedelta(minutes=5)
+    inc = await _incident(
+        db_session,
+        lat=GUESS[0],
+        lng=GUESS[1],
+        address_pin="guess",
+        map_workspace_json={"intakeReviewedAt": ahead.isoformat().replace("+00:00", "Z")},
+    )
+    await _no_fit(client)
+    await db_session.refresh(inc)
+    assert inc.address_pin_removed_at > ahead

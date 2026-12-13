@@ -234,6 +234,9 @@ class IncidentPatch(_IncidentInput):
     is_archived: bool | None = None
     is_exercise: bool | None = None
     report_done_at: datetime | None = None
+    #: «guess»: the coordinate of this save is the form's own geocode of a dispatch address it took
+    #: («Bearbeiten → Übernehmen»), not a point a person chose (models · Incident.address_pin)
+    address_pin: Literal["guess"] | None = None
 
     @model_validator(mode="after")
     def _no_null_on_required(self) -> "IncidentPatch":

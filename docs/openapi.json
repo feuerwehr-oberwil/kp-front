@@ -20675,6 +20675,18 @@
               }
             ],
             "title": "Report Done At"
+          },
+          "address_pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "guess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Pin"
           }
         },
         "type": "object",

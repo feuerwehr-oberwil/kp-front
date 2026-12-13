@@ -257,6 +257,18 @@ export function pinTakenBackAfterReview(inc: IncidentMeta, reviewedAt: string | 
     ts(removed) > ts(reviewedAt)
 }
 
+/**
+ * The open Einsatz's meta with a guess removal the list watch brought (backend ·
+ * Incident.address_pin_removed_at), or null when there is none new. The workspace's meta changes
+ * only on open or a correction, so App reflects this one like a correction: the Lage drops the
+ * pin and «Einsatzdaten prüfen» names why (Sol r2, 13.12.2026).
+ */
+export function withPinRemoval(open: IncidentMeta, listed: IncidentMeta): IncidentMeta | null {
+  const removed = listed.address_pin_removed_at
+  if (!removed || removed === open.address_pin_removed_at) return null
+  return { ...open, lat: listed.lat, lng: listed.lng, address_pin: listed.address_pin, address_pin_removed_at: removed }
+}
+
 /** Where «Rückgängig» on a one-tap take returns to: the Einsatz that was open BEFORE the take, if
  *  it is still in the open list — otherwise null, which is home. Never «the first one in the
  *  list»: with an Übung and a real Einsatz open that was the other one, silently (sweep

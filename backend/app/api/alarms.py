@@ -11,7 +11,7 @@ Fail-closed like the Divera webhook: no ALARM_WEBHOOK_SECRET → 403.
 import hashlib
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
@@ -455,26 +455,41 @@ async def _apply_and_store(
     return out
 
 
+def _after_review(ws: dict | None) -> datetime:
+    """When a guess is taken back: now, or just after the crew's «Einsatzdaten geprüft» stamp
+    (workspace `intakeReviewedAt`, a tablet's clock) when that clock ran ahead of this server's –
+    the removal must read as later than the review it undoes (lib/incidentAlerts ·
+    pinTakenBackAfterReview)."""
+    now = datetime.now(UTC)
+    try:
+        stamp = datetime.fromisoformat(ws["intakeReviewedAt"]) if isinstance(ws, dict) else None
+    except (KeyError, TypeError, ValueError):
+        return now
+    if stamp is None or stamp.tzinfo is None:
+        return now
+    return max(now, stamp + timedelta(milliseconds=1))
+
+
 async def _no_fitting_pin(db: AsyncSession, inc: Incident, address: str) -> None:
     """The alerting system found no geocoder hit that fits `address`: when that is still the
     Einsatz's address, take back the pin this app guessed on open (its first hit, often the other
     house) and mark the Einsatz, so «Einsatzdaten prüfen» names why there is no pin. A pin from
     the alarm or a person stays (models · Incident.address_pin). Another address – an older one
     the crew has since replaced, or an alarm update's not yet taken – is only remembered
-    (`address_no_fit`, read by alarm_update · accept). Recorded like the take's own geocode, as
+    (`address_no_fit`, read by alarm_update · accept and undo). Recorded like the take's own geocode, as
     `divera.update`.
 
     ⚠️ Locks the row and re-reads it first: a person's pin saved after the lookup above, or a
     retry of this same webhook, must be seen before the guess is judged – not erased, not
     recorded twice."""
     await db.refresh(inc, with_for_update=True)
-    inc.address_no_fit = address
+    alarm_update.remember_no_fit(inc, address)
     if not alarm_update.same_address(address, inc.address) or inc.address_pin == "no_fit":
         return
     if inc.address_pin == "guess":
         guessed = [float(inc.lat), float(inc.lng)] if inc.lat is not None and inc.lng is not None else None
         inc.lat = inc.lng = None
-        inc.address_pin_removed_at = datetime.now(UTC)
+        inc.address_pin_removed_at = _after_review(inc.map_workspace_json)
         await audit.append_event(
             db,
             incident_id=inc.id,

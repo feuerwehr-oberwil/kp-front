@@ -6223,6 +6223,8 @@ export interface components {
             is_exercise?: boolean | null;
             /** Report Done At */
             report_done_at?: string | null;
+            /** Address Pin */
+            address_pin?: "guess" | null;
         };
         /**
          * JournalAppendIn

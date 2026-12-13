@@ -122,6 +122,18 @@ describe('a point chosen on the coordinate the Einsatz already has', () => {
     fireEvent.click(screen.getByText(ix.save))
     expect(patchIncident).toHaveBeenCalledWith(BASE.id, { lng: DEPOT.lng, lat: DEPOT.lat })
   })
+
+  it('stays chosen in the draft a close keeps', async () => {
+    vi.mocked(patchIncident).mockClear().mockImplementation(() => new Promise(() => {}))
+    const edit = meta({ address: DEPOT.address, lng: DEPOT.lng, lat: DEPOT.lat })
+    const first = render(<EinsatzWizard edit={edit} onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: 'Tramdepot' } })
+    fireEvent.click(await screen.findByRole('button', { name: /Tramdepot/ }))
+    first.unmount() // closed before it could save
+    render(<EinsatzWizard edit={edit} onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.click(screen.getByText(ix.save))
+    expect(patchIncident).toHaveBeenCalledWith(BASE.id, { lng: DEPOT.lng, lat: DEPOT.lat })
+  })
 })
 
 describe('saving dispatch corrections', () => {
@@ -148,9 +160,10 @@ describe('saving dispatch corrections', () => {
     await act(async () => { if (outcome === 'offline') reject(); else resolve(outcome === 'hit' ? [HIT] : []) })
     if (outcome !== 'hit') expect(warning()).toBeTruthy()
     fireEvent.click(screen.getByText(ix.save))
-    expect(patchIncident).toHaveBeenCalledWith(edit.id, {
-      address: 'New street 8', lng: outcome === 'hit' ? HIT.lng : null, lat: outcome === 'hit' ? HIT.lat : null,
-    })
+    // the form's own first hit is a guess (backend · Incident.address_pin), not the operator's point
+    expect(patchIncident).toHaveBeenCalledWith(edit.id, outcome === 'hit'
+      ? { address: 'New street 8', lng: HIT.lng, lat: HIT.lat, address_pin: 'guess' }
+      : { address: 'New street 8', lng: null, lat: null })
   })
   it('resumes a dismissed dispatch lookup and waits for the new answer before saving', async () => {
     let finishFirst!: (value: GeoHit[]) => void
@@ -168,7 +181,7 @@ describe('saving dispatch corrections', () => {
     expect(patchIncident).not.toHaveBeenCalled()
     await act(async () => finishSecond([HIT]))
     fireEvent.click(screen.getByText(ix.save))
-    expect(patchIncident).toHaveBeenCalledWith(edit.id, { address: 'New street 8', lat: HIT.lat, lng: HIT.lng })
+    expect(patchIncident).toHaveBeenCalledWith(edit.id, { address: 'New street 8', lat: HIT.lat, lng: HIT.lng, address_pin: 'guess' })
   })
   it('reopening a completed miss leaves the address unlocated without another lookup', async () => {
     vi.mocked(geocodeSearch).mockResolvedValueOnce([])
@@ -209,7 +222,9 @@ describe('saving dispatch corrections', () => {
     fireEvent.click(screen.getByText(ix.alarmUpdate.take))
     await waitFor(() => expect((screen.getByText(ix.save) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByText(ix.save))
-    expect(patchIncident).toHaveBeenCalledWith(edit.id, { address: 'New street 8', ...coords })
+    expect(patchIncident).toHaveBeenCalledWith(edit.id, {
+      address: 'New street 8', ...coords, ...(source === 'geocoder' ? { address_pin: 'guess' } : {}),
+    })
   })
   it('restores the explicitly accepted pin if the server pin moved before reopening the draft', async () => {
     const update = { ...edit.alarm_update!, lng: BASE.lng, lat: BASE.lat }

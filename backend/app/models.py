@@ -161,10 +161,11 @@ class Incident(Base):
     # and «Einsatzdaten prüfen» names the reason. NULL: the pin came from the alarm or a person.
     # A person's coordinate retires «guess» (patch_incident), so «no_fit» never removes their pin.
     address_pin: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    # The address the alerting system's latest «no_fit» was about (api/alarms · _no_fitting_pin).
-    # «no_fit» applies only while it is the Einsatz's address – also to an alarm update's address
-    # taken later (alarm_update · accept), which then gets no guess of its own.
-    address_no_fit: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The addresses the alerting system said no geocoder hit fits (api/alarms · _no_fitting_pin),
+    # whitespace-normalised, the latest few. «no_fit» applies only while one is the Einsatz's
+    # address – also to an alarm update's address taken later or a «Rückgängig» back to one
+    # (alarm_update · accept, undo), which then gets no guess of its own.
+    address_no_fit: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     # When a «no_fit» took back this app's guess. Later than the shared «Einsatzdaten geprüft»
     # stamp, it puts «Einsatzdaten prüfen» up again: the pin the crew confirmed is gone.
     address_pin_removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

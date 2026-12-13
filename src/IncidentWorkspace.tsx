@@ -1615,17 +1615,18 @@ function IncidentWorkspaceView({
   // not to the tablet it was answered on (lib/incidentAlerts), and this component is the only
   // writer of the incident's blob — so whichever way it was answered here (App's markReviewed
   // takes both «Passt» and a saved correction) the stamp goes out with the next save and every
-  // other device drops the banner on its next poll. Auto-opened Einsätze only: a hand-typed one
-  // was never up for review, and stamping it would dirty the blob for nothing.
+  // other device drops the banner on its next poll. Einsätze from an alarm only (auto-opened or
+  // taken from Divera – a late «no_fit» can bring the row back on either, pinTakenBackAfterReview):
+  // a hand-typed one was never up for review, and stamping it would dirty the blob for nothing.
+  // A stamp as late as this device's review stands; an older one moves on – «Passt» on the row a
+  // late «no_fit» brought back has to carry the stamp past the removal.
   useEffect(() => {
     // `isEl` too: the stamp lives outside the record slice, so an el write would only ever
     // reach this device — the banner would drop here and stand everywhere else, a silent lie
-    // A stamp as late as this device's review stands; an older one moves on – «Passt» on the row a
-    // late «no_fit» brought back (pinTakenBackAfterReview) has to carry the stamp past the removal.
-    if (!canWriteRecord || isEl || !reviewedLocallyAt || !incidentMeta.auto_opened) return
+    if (!canWriteRecord || isEl || !reviewedLocallyAt || !(incidentMeta.auto_opened || incidentMeta.source === 'divera')) return
     if (intakeReviewedAt && Date.parse(intakeReviewedAt) >= Date.parse(reviewedLocallyAt)) return
     setIntakeReviewedAt(reviewedLocallyAt)
-  }, [canWriteRecord, isEl, reviewedLocallyAt, intakeReviewedAt, incidentMeta.auto_opened, setIntakeReviewedAt])
+  }, [canWriteRecord, isEl, reviewedLocallyAt, intakeReviewedAt, incidentMeta.auto_opened, incidentMeta.source, setIntakeReviewedAt])
 
   // Keep the screen awake while an incident workspace is open (this component only mounts for an
   // open incident) — so the map never dims/sleeps mid-operation on a station/vehicle tablet.

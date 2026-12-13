@@ -15,6 +15,7 @@ Create Date: 2026-12-13 12:00:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
@@ -26,7 +27,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.add_column("incidents", sa.Column("address_pin", sa.String(length=16), nullable=True))
-    op.add_column("incidents", sa.Column("address_no_fit", sa.Text(), nullable=True))
+    op.add_column("incidents", sa.Column("address_no_fit", postgresql.JSONB(astext_type=sa.Text()), nullable=True))
     op.add_column("incidents", sa.Column("address_pin_removed_at", sa.DateTime(timezone=True), nullable=True))
 
 
