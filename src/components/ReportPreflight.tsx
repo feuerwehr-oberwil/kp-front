@@ -622,8 +622,9 @@ export function ReportPreflight({
    *  laden», the print's ask lists it, and the head does not say «alle Angaben erfasst». Not an
    *  AbschlussStep: the workspace's doors (badge, Abschluss) never made this read and cannot know.
    *  ⚠️ The PDF has no Alarmmeldung field (backend report/compose.py), so nothing is written into
-   *  the draft for it – the pick's «nicht geladen» on the paper had no field to fill (Sol r1 S1). */
-  const alarmOpen = alarmState === 'failed'
+   *  the draft for it – the pick's «nicht geladen» on the paper had no field to fill (Sol r1 S1).
+   *  A retry stays open until it is answered: «alle Angaben erfasst» waits for a good read (Sol r3 S1). */
+  const alarmOpen = alarmState === 'failed' || alarmRetrying
 
   // Header «Ausgerückt» is DERIVED (first physical departure) once any per-vehicle time
   // exists; the manual field stays authoritative only while there is no vehicle data.

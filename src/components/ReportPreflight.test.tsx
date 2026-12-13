@@ -290,7 +290,7 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
   })
 
   it('says neither «alle Angaben erfasst» nor the ready band while the read failed, and both after a retry', async () => {
-    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce({ text: 'Brand Keller' } as never)
+    vi.mocked(getIncidentMeta).mockRejectedValueOnce(new Error('503'))
     // every Mindestangabe set, so the failed read is the one open point
     const done = { summary: 'Brand gelöscht', einsatzleiter: 'Muster Anna', endedAt: '2026-09-14T09:00:00.000Z',
       kontaktpersonNone: true, rueckmeldungNone: true }
@@ -300,7 +300,14 @@ describe('ReportPreflight · the Alarmmeldung read', () => {
     expect(openCount()).toBe(1)
     expect(screen.queryByText(P.headAllRecorded)).toBeNull()
     expect(screen.queryByText(P.bandReady)).toBeNull()
+    // the retry is out: still open until it is answered
+    let answer: (m: { text: string }) => void = () => {}
+    vi.mocked(getIncidentMeta).mockImplementationOnce(() => new Promise((done) => { answer = done }) as never)
     await act(async () => { fireEvent.click(within(message() as HTMLElement).getByRole('button', { name: P.alarmReload })) })
+    expect(openCount()).toBe(1)
+    expect(screen.queryByText(P.headAllRecorded)).toBeNull()
+    expect(screen.queryByText(P.bandReady)).toBeNull()
+    await act(async () => { answer({ text: 'Brand Keller' }) })
     expect(screen.getByText(P.headAllRecorded)).toBeTruthy()
     expect(screen.getByText(P.bandReady)).toBeTruthy()
   })
