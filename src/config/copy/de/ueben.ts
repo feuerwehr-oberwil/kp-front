@@ -31,6 +31,9 @@ export const uebenCopy = {
       where: 'Kapitel {ch} von {chapters} · {chapter} · Clip {n} von {clips}',
       // the two buttons under the video; {clip} = «3.3 Aufträge und Pendenzen»
       next: 'Weiter: {clip}',
+      nextIn: 'Weiter in {seconds} s',
+      nextNow: 'Jetzt weiter',
+      cancel: 'Abbrechen',
       prev: 'Zurück zu {clip}',
       // into the practice Einsatz
       tryIt: 'Selbst ausprobieren',

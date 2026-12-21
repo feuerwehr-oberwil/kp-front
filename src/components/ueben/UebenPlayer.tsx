@@ -11,6 +11,7 @@
 // its title or by what is said in it (clipSearch) and plays it from that sentence (owner pick 5C,
 // 28.11.2026). On a phone the list follows the clip, ▶ goes full screen and turns the video sideways,
 // and held upright the page says so (owner pick 4B).
+// The site offers five seconds to cancel before the next clip. The last clip stops.
 
 import { Fragment, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
@@ -18,13 +19,14 @@ import { Icon } from '../../lib/icons'
 import { cx } from '../../lib/cx'
 import { fillTemplate } from '../../lib/template'
 import { useIsPhone, useMediaQuery } from '../../lib/useIsPhone'
-import { allClips, clipNo, clipUrl, clock, neighbours, segments, type Clip, type ClipManifest } from '../../lib/ueben/clips'
+import { allClips, clipNo, clipUrl, clock, neighbours, segments, type Clip } from '../../lib/ueben/clips'
 import { markSeen, reachedSeen, readSeen } from '../../lib/ueben/seen'
 import { useClipManifest } from '../../lib/ueben/useClipManifest'
 import { cueParts, useCueLine } from '../../lib/ueben/useCueLine'
 import { searchClips } from '../../lib/ueben/clipSearch'
 import { useClipTexts } from '../../lib/ueben/useClipTexts'
 import { useMediaPlayback } from '../../lib/useMediaPlayback'
+import { useExpire } from '../../lib/useExpire'
 import { scrollBehavior } from '../../lib/reducedMotion'
 import { Button, IconButton } from '../Button'
 import { EmptyState } from '../EmptyState'
@@ -38,7 +40,8 @@ export type UebenTry = { onClick: () => void } | { href: string }
 const SPEEDS = [1, 1.25, 1.5, 2, 3] as const
 type Speed = (typeof SPEEDS)[number]
 
-export function UebenPlayer({ base, start, tryIt, onClose, brand, heading }: {
+export function UebenPlayer({ base, start, tryIt, onClose, brand, heading, autoAdvance }: {
+  autoAdvance?: boolean
   /** the clips' folder (appConfig.ueben.clipsUrl) */
   base: string
   /** the clip to open on (a help link); absent = where this device left off */
@@ -67,7 +70,7 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand, heading }: {
   const [startAt, setStartAt] = useState(0)
   const [jump, setJump] = useState(0)
   const bodyRef = useRef<HTMLDivElement>(null)
-  // the bar's speed and sound outlive a clip; the first clip waits for a tap, every picked one plays
+  // Speed, sound and subtitles carry over. The first clip waits for a tap.
   const [rate, setRate] = useState<Speed>(1)
   const [muted, setMuted] = useState(false)
   const [subs, setSubs] = useState(false)
@@ -112,10 +115,13 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand, heading }: {
   const all = allClips(manifest)
   const clip = all.find((c) => c.id === clipId) ?? all[0]
   const chapter = manifest.chapters.find((c) => c.n === clip?.ch)
-  // a phone does not start the picked clip: its ▶ is the tap that may go full screen and sideways,
-  // so the page goes back up to the video instead
-  const pick = (c: Clip, at = 0) => {
-    setClipId(c.id); setOpenCh(c.ch); setStartAt(at); setJump((n) => n + 1); setAutoPlay(!phone)
+  const { prev, next } = clip ? neighbours(manifest, clip.id) : {}
+  // Keep the same video during continuous playback so fullscreen and permission to play survive.
+  // A manual pick on a phone still waits for the tap that can enter fullscreen.
+  const pick = (c: Clip, at = 0, mode: 'manual' | 'continue' = 'manual') => {
+    setClipId(c.id); setOpenCh(c.ch); setStartAt(at)
+    if (mode === 'manual') setJump((n) => n + 1)
+    setAutoPlay(mode === 'continue' || !phone)
     if (phone) bodyRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() })
   }
   const seenCount = all.filter((c) => seen.has(c.id)).length
@@ -189,11 +195,12 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand, heading }: {
           <main className={s.main}>
             <p className={s.where}>{fillTemplate(C.where, { ch: chapter.n, chapters: manifest.chapters.length, chapter: chapter.title, n: clip.n, clips: chapter.clips.length })}</p>
             <h1 className={s.title}><span className={s.titleNo}>{clipNo(clip)}</span>{clip.title}</h1>
-            <ClipVideo key={`${clip.id}:${jump}`} base={base} clip={clip} autoPlay={autoPlay} startAt={startAt} phone={phone}
+            <ClipVideo key={jump} base={base} clip={clip} autoPlay={autoPlay} startAt={startAt} phone={phone}
+              next={autoAdvance ? next : undefined} onContinue={(c) => pick(c, 0, 'continue')}
               rate={rate} onRate={setRate} muted={muted} onMuted={setMuted} subs={subs} onSubs={setSubs} aspect={aspect} onAspect={setAspect}
               onSeen={() => setSeen((cur) => markSeen(cur, clip.id))} />
             {phone && upright && <p className={s.turn}><Icon id="rotate" />{C.turn}</p>}
-            <ClipNav manifest={manifest} clip={clip} onPick={pick} tryButton={tryButton('primary')} />
+            <ClipNav prev={prev} next={next} onPick={pick} tryButton={tryButton('primary')} />
             {phone && <div className={s.browse}>{browse}</div>}
           </main>
         )}
@@ -203,9 +210,8 @@ export function UebenPlayer({ base, start, tryIt, onClose, brand, heading }: {
 }
 
 /** «‹ 3.1 …» and «Weiter: 3.3 … ›»; after the last clip the way on is «Selbst ausprobieren». */
-function ClipNav({ manifest, clip, onPick, tryButton }: { manifest: ClipManifest; clip: Clip; onPick: (c: Clip) => void; tryButton: ReactNode }) {
+function ClipNav({ prev, next, onPick, tryButton }: { prev?: Clip; next?: Clip; onPick: (c: Clip) => void; tryButton: ReactNode }) {
   const C = appConfig.copy.ueben.player
-  const { prev, next } = neighbours(manifest, clip.id)
   const label = (c: Clip) => `${clipNo(c)} ${c.title}`
   return (
     <div className={s.nav}>
@@ -241,14 +247,41 @@ function enterFullscreen(frame: HTMLDivElement | null, video: (HTMLVideoElement 
       const o = screen.orientation as ScreenOrientation & { lock?: (to: 'landscape') => Promise<void> }
       return o.lock?.('landscape')
     }).catch(() => { /* no full screen or no turning here – the video still plays */ })
-  } else video?.webkitEnterFullscreen?.()
+  } else {
+    // Mobile WebKit can expose the method and still reject fullscreen. Keep playback inline.
+    try { video?.webkitEnterFullscreen?.() } catch { /* the video can still play */ }
+  }
 }
 
-/** The video and our bar under it; keyed on the clip (and each search jump), so it starts fresh at
- *  `startAt`. On a phone (`phone`) ▶ from the start goes full screen, sideways. */
-function ClipVideo({ base, clip, autoPlay, startAt, phone, rate, onRate, muted, onMuted, subs, onSubs, aspect, onAspect, onSeen }: {
+/** Mount only while waiting. Replay, cancellation and manual picks all remove the timer. */
+function NextClip({ clip, onCancel, onContinue }: { clip: Clip; onCancel: () => void; onContinue: () => void }) {
+  const C = appConfig.copy.ueben.player
+  const [seconds, setSeconds] = useState(5)
+  useExpire(seconds, 1000, false, (left) => {
+    if (left === 1) onContinue()
+    else setSeconds(left - 1)
+  })
+
+  return (
+    <div className={s.countdown}>
+      <div className={s.card}>
+        <span role="timer">{fillTemplate(C.nextIn, { seconds })}</span>
+        <strong>{clipNo(clip)} {clip.title}</strong>
+        <div className={s.actions}>
+          <Button onClick={onCancel}>{C.cancel}</Button>
+          <Button variant="primary" onClick={onContinue}>{C.nextNow}<Icon id="chevron" /></Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Manual picks remount the player at `startAt`. Continuing changes the source in place. */
+function ClipVideo({ base, clip, next, onContinue, autoPlay, startAt, phone, rate, onRate, muted, onMuted, subs, onSubs, aspect, onAspect, onSeen }: {
   base: string
   clip: Clip
+  next?: Clip
+  onContinue: (clip: Clip) => void
   autoPlay: boolean
   /** seconds to start at – a search hit's sentence */
   startAt: number
@@ -268,6 +301,7 @@ function ClipVideo({ base, clip, autoPlay, startAt, phone, rate, onRate, muted, 
   const videoRef = useMediaPlayback<HTMLVideoElement>(rate, muted)
   const frame = useRef<HTMLDivElement>(null)
   const [playing, setPlaying] = useState(false)
+  const [waiting, setWaiting] = useState(false)
   const [t, setT] = useState(0)
   const [trackRef, cue] = useCueLine(subs)
   const segs = segments(clip)
@@ -306,20 +340,27 @@ function ClipVideo({ base, clip, autoPlay, startAt, phone, rate, onRate, muted, 
           onLoadedMetadata={(e) => {
             const v = e.currentTarget
             if (v.videoWidth && v.videoHeight) onAspect(v.videoWidth / v.videoHeight)
-            if (startAt > 0) { v.currentTime = startAt; setT(startAt) }
+            v.playbackRate = rate
+            if (startAt > 0) v.currentTime = startAt
+            setT(startAt)
           }}
-          onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+          onPlay={() => { setWaiting(false); setPlaying(true) }} onPause={() => setPlaying(false)}
+          onSeeking={() => setWaiting(false)}
           onTimeUpdate={(e) => {
             const at = e.currentTarget.currentTime
             setT(at)
             if (reachedSeen(at, dur())) onSeen()
           }}
-          onEnded={() => { setPlaying(false); onSeen() }}
+          onEnded={() => { setPlaying(false); onSeen(); setWaiting(!!next) }}
         >
           {/* read by useCueLine; we draw its line (.cue) – the browser never paints a cue */}
           {clip.vtt && <track ref={trackRef} kind="subtitles" srcLang="de" src={clipUrl(base, clip.vtt)} />}
         </video>
-        {cue && <p className={s.cue}>{cueParts(cue).map((p, i) => p.bold ? <b key={i}>{p.text}</b> : <Fragment key={i}>{p.text}</Fragment>)}</p>}
+        {waiting && next && (
+          <NextClip clip={next} onCancel={() => setWaiting(false)}
+            onContinue={() => { setWaiting(false); setT(0); onContinue(next) }} />
+        )}
+        {cue && !waiting && <p className={s.cue}>{cueParts(cue).map((p, i) => p.bold ? <b key={i}>{p.text}</b> : <Fragment key={i}>{p.text}</Fragment>)}</p>}
         <div className={s.bar}>
           <IconButton label={playing ? C.pause : C.play} variant="secondary" className={s.play} onClick={toggle}>
             <Icon id={playing ? 'pause' : 'play'} />

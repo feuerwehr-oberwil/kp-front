@@ -23,7 +23,7 @@
 .sum :global(.ip-hint) { margin: 0; }
 .meter { height: 6px; border-radius: 3px; background: var(--ink-8); margin: var(--sp-2) 0 var(--sp-1); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--green); }
-.list { padding: 0 var(--sp-2) var(--sp-4); }
+.list { --clip-indent: calc(var(--sp-5) - 1px); padding: 0 var(--sp-2) var(--sp-4); }
 
 /* a chapter's number in its circle: ✓ once every clip is seen, red where the clip is */
 .chNo { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
@@ -35,9 +35,9 @@
    from the circle's centre down – heading, then its clips one step further in – so a section
    never reads as a chapter of its own (owner, 28.11.2026). Three classes – the rail card's own row rule (.list-card-rail > .list-row) is two. */
 /* the line reaches 2 px below each row, on through the card's 2 px row gap */
-.list :global(.list-row).clipRow, .section { position: relative; margin-left: 23px; }
+.list :global(.list-row).clipRow, .section { position: relative; margin-left: var(--clip-indent); }
 .list :global(.list-row).clipRow::before, .section::before { content: ''; position: absolute; left: -2px; top: 0; bottom: -2px; width: 2px; background: var(--border); }
-.list :global(.list-row).clipRow { width: calc(100% - 23px); padding-left: var(--sp-6); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; }
+.list :global(.list-row).clipRow { width: calc(100% - var(--clip-indent)); padding-left: var(--sp-6); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; }
 /* a heading inside a long chapter (clips · Section): «Erste Schritte» over its clips */
 .section { margin-block: 0; padding: var(--sp-3) 0 var(--sp-1) var(--sp-3); font: var(--fw-bold) var(--fs-micro)/1.3 var(--body);
   letter-spacing: .04em; text-transform: uppercase; color: var(--ink-faint); }
@@ -55,10 +55,26 @@
 
 /* the stage takes the room that is left; the frame is as wide as the video fits it, bar included */
 .stage { flex: 1 1 auto; min-height: 0; container-type: size; display: flex; justify-content: center; }
-.frame { --bar-h: 56px; position: relative; width: min(100cqw, (100cqh - var(--bar-h)) * var(--aspect)); display: flex; flex-direction: column; }
+.frame { --bar-h: 56px; position: relative; width: min(100cqw, (100cqh - var(--bar-h)) * var(--aspect));
+  display: grid; grid-template: auto auto / minmax(0, 1fr); align-content: start; }
 .video { display: block; width: 100%; height: auto; aspect-ratio: var(--aspect); background: #000; border-radius: var(--r-surface); cursor: pointer; }
-.frame:fullscreen { width: 100%; background: var(--surface); }
-.frame:fullscreen .video { flex: 1; min-height: 0; height: auto; border-radius: 0; object-fit: contain; }
+.frame:fullscreen { width: 100%; background: var(--surface); grid-template-rows: minmax(0, 1fr) auto; }
+.frame:fullscreen .video { min-height: 0; height: 100%; max-height: none; border-radius: 0; object-fit: contain; }
+
+/* The countdown shares the video's grid cell. The controls stay usable below it, including in fullscreen. */
+.countdown { position: absolute; grid-area: 1 / 1 / 2 / 2; inset: 0; display: grid; place-items: center; padding: var(--sp-2);
+  background: rgb(0 0 0 / .52); border-radius: var(--r-surface); overflow: auto; }
+.phone .countdown, .frame:fullscreen .countdown { border-radius: 0; }
+.card { box-sizing: border-box; width: min(100%, 340px); padding: var(--sp-5) var(--sp-3); text-align: center;
+  background: var(--surface); border-radius: var(--r-surface); box-shadow: var(--e4); }
+.card span { font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink-dim); }
+.card strong { display: block; margin-top: var(--sp-1); font: var(--fw-bold) var(--fs-4)/var(--lh-4) var(--body); text-wrap: balance; }
+.actions { margin-top: var(--sp-4); display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: center; }
+@media (max-width: 420px), (max-height: 440px) {
+  .card { padding: var(--sp-3) var(--sp-2); }
+  .card strong { font-size: var(--fs-3); }
+  .actions { margin-top: var(--sp-2); }
+}
 
 /* the subtitle line (useCueLine): over the video's lower edge, centred, never over the bar */
 .cue { position: absolute; left: 50%; bottom: calc(var(--bar-h) + var(--sp-3)); transform: translateX(-50%); width: max-content; max-width: 90%; margin: 0; padding: 2px 8px; background: rgb(0 0 0 / .78); color: #fff; font-weight: var(--fw-medium); font-size: var(--fs-4); line-height: var(--lh-4); text-align: center; text-wrap: balance; pointer-events: none; }
