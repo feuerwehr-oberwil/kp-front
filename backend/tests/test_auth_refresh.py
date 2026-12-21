@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import jwt
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app.auth.security import create_refresh_token, successor_jti
 from app.config import settings
@@ -132,6 +132,31 @@ async def test_logout_ends_the_chain_including_the_grace_window(client, editor):
 
     assert (await _refresh(current)).status_code == 401
     assert (await _refresh(old)).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "body",
+    [None, b"{", b'{"token":[]}', b'{"token":""}'],
+    ids=["bodyless", "malformed_json", "wrong_token_type", "empty_token"],
+)
+async def test_web_logout_clears_cookies_and_revokes_original_jtis(client, editor, db_session, body):
+    login = await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": TEST_PIN})
+    access = login.cookies["access_token"]
+    refresh = login.cookies["refresh_token"]
+    # The browser missed the rotation reply. Web logout has always blocked the presented
+    # access, refresh and its immediate successor, even when the refresh was already consumed.
+    assert (await _refresh(refresh)).status_code == 200
+    response = await client.post("/api/auth/logout", content=body, headers={"content-type": "application/json"})
+    assert response.status_code == 200
+    assert "access_token" not in client.cookies and "refresh_token" not in client.cookies
+    assert set(await db_session.scalars(select(RevokedToken.jti))) == {
+        _jti(access),
+        _jti(refresh),
+        successor_jti(_jti(refresh)),
+    }
+    async with _bearer(access_token=access) as replay:
+        assert (await replay.get("/api/auth/me")).status_code == 401
+    assert (await _refresh(refresh)).status_code == 401
 
 
 async def test_logout_before_any_rotation_is_final(client, editor):

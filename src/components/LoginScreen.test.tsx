@@ -169,6 +169,23 @@ describe('LoginScreen — «Mit Microsoft anmelden»', () => {
     expect(button()).toBeNull() // the PIN pad is the whole screen once a face is picked
   })
 
+  it('offers PIN sign-in on a native tablet with Microsoft configured', async () => {
+    cfg.microsoft = true
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true })
+    try {
+      render(<LoginScreen />)
+      await act(async () => {})
+      expect(button()).toBeNull()
+      fireEvent.click(screen.getByText('Keller Anna'))
+      typePin('123456')
+      fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }))
+      await act(async () => {})
+      expect(login).toHaveBeenCalledExactlyOnceWith('u1', '123456')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('is hidden offline even where configured, while the PIN remains available', async () => {
     cfg.microsoft = true
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)

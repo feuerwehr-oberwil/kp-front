@@ -15,6 +15,7 @@
 
 import { LoadingStatus } from '../components/ShellLoader'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useScreenBack } from '../lib/useScreenBack'
 import { appConfig } from './adminAppConfig'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { listObjects, referenceUrl, type ObjectWithPlans, type ReferenceDataset } from '../lib/incidents'
@@ -148,6 +149,8 @@ export function ObjectPlansView({ modules, overview }: {
   const [search, setSearch] = useState('')
   // null = the list. 'new' = the detail page in create mode; anything else = that object's page.
   const [selected, setSelected] = useState<string | null>(null)
+  const backToList = () => setSelected(null)
+  useScreenBack(selected !== null ? backToList : undefined)
   const [opened, setOpened] = useState<AlignmentListItem | null>(null)
   const [busy, setBusy] = useState(false)
   const alive = useRef(true)
@@ -214,7 +217,7 @@ export function ObjectPlansView({ modules, overview }: {
   return <section className="adm-object-plans">
     {selected !== null ? <>
       <div className="adm-actions">
-        <button className="btn adm-int-btn" type="button" onClick={() => setSelected(null)}><Icon id="chevron-left" />{C.back}</button>
+        <button className="btn adm-int-btn" type="button" onClick={backToList}><Icon id="chevron-left" />{C.back}</button>
       </div>
       {alignmentError && <div role="alert"><EmptyState tone="err" message={A.loadFailed} action={retry} /></div>}
       <ObjectEditor

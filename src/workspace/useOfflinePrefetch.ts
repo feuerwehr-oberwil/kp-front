@@ -10,8 +10,9 @@ import { offlineRadiusM as stationOfflineRadiusM } from '../lib/deploymentConfig
 import { LABEL_WARM_BYTES, labelTileUrls, labelWarmUrls } from '../lib/basemapLabels'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { isStorageDegraded } from '../lib/idb'
+import { isNativeApp } from '../lib/nativePlatform'
 import { isStandalone } from '../lib/installPrompt'
-import { bulkFetchAllowed, fillTileTemplate, offlineBase, predownloadArea, tileRequestUrl, tilesForBounds } from '../lib/offlineTiles'
+import { OFFLINE_RASTER_MAX_ZOOM, bulkFetchAllowed, fillTileTemplate, offlineBase, predownloadArea, tileRequestUrl, tilesForBounds } from '../lib/offlineTiles'
 import { useNightTheme } from '../lib/useNightTheme'
 import { WARM_BYTES, estimateStorage, fittedTileCap, prefetchFit, tileBytesFor } from '../lib/storageBudget'
 import { confirmDialog, toast } from '../lib/ui'
@@ -84,7 +85,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
   // append the incident bbox to a reference/geo: URL so render + offline cache pull the SAME
   // cropped slice (non-geo URLs pass through unchanged).
   const withGeoBbox = useCallback(
-    (url: string) => (url.includes('/api/reference/geo:') ? `${url}${url.includes('?') ? '&' : '?'}${geoBbox}` : url),
+    (url: string) => (!isNativeApp() && url.includes('/api/reference/geo:') ? `${url}${url.includes('?') ? '&' : '?'}${geoBbox}` : url),
     [geoBbox],
   )
   // Online: render the FULL region-wide geodata (e.g. all PV-Anlagen across town), not just the
@@ -114,13 +115,21 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
     const base = offlineBase(layers)
     const templates = activeBaseTiles(base, night)
     if (!templates?.length || !templates.every(bulkFetchAllowed)) return false
-    const rasterOverlays = layers.filter((l) => !l.base && l.tiles?.length).map((l) => l.tiles as string[])
+    // Keep the native tablet's other bases and night variant available after losing signal.
+    // The web app warms its selected base and station overlays within the incident budget.
+    const native = isNativeApp()
+    const extras = native
+      ? layers.filter(l => l.base).flatMap(l => [l.tiles, l.nightTiles])
+      : layers.filter(l => !l.base).map(l => l.tiles)
+    const rasterOverlays = extras.filter((group): group is string[] =>
+      !!group?.length && group !== templates && group.every(bulkFetchAllowed))
     const bounds = incidentBounds
     // warm: the Einsatz's plan PDFs (pinned revisions) and the geojson overlays cropped to the
     // box. NOT the symbol library — it is a bundled asset (Workbox precaches every .json in the
     // build) and the app stopped reading the backend's copy of it entirely (lib/useSymbols · 01.09.).
     // …and the street names over an unlabelled base: a handful of z14 vector tiles + the glyphs
-    const labelUrls = base?.labels ? labelWarmUrls(bounds) : []
+    const labels = base?.labels || (native && layers.some(l => l.base && l.labels))
+    const labelUrls = labels ? labelWarmUrls(bounds) : []
     const warmUrls = [
       ...plans,
       ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
@@ -131,7 +140,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
     // record. Predict the cost and, when it won't fit, offer the reduced download instead of
     // silently starting a doomed one. An unknown budget is never treated as a full one.
     const HARD_CAP = 1200
-    const coverageTileCount = Math.min(tilesForBounds(bounds, 14, 17).length, HARD_CAP)
+    const coverageTileCount = Math.min(tilesForBounds(bounds, 14, OFFLINE_RASTER_MAX_ZOOM).length, HARD_CAP)
     const rasterSourceCount = 1 + rasterOverlays.length
     const tileCount = coverageTileCount * rasterSourceCount
     // a retina base costs ~3× per tile (lib/storageBudget · tileBytesFor): the mean over the stack
@@ -179,10 +188,10 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
         bounds,
         minZoom: 14,
         // z17 (building-level), not 18: z18 ~4× the tiles and OOMs an iPad mid-download
-        maxZoom: 17,
+        maxZoom: OFFLINE_RASTER_MAX_ZOOM,
         cap,
         warmUrls,
-        edgeUrls: base?.labels ? labelTileUrls(bounds) : [],
+        edgeUrls: labels ? labelTileUrls(bounds) : [],
         signal: ctrl.signal,
         onProgress: (done, total) => {
           const pct = total ? Math.floor((done / total) * 100) : 0
@@ -297,7 +306,7 @@ export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDoc
       // tile; vector layers use the incident crop. These are exact URLs from the warm pass.
       references: [
         ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
-        ...layers.filter((l) => !l.base && l.tiles?.length).map((l) => {
+        ...layers.filter((l) => !isNativeApp() && !l.base && l.tiles?.length).map((l) => {
           const templates = l.tiles as string[]
           return tileRequestUrl(templates, z, x, y)
         }),

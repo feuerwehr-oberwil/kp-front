@@ -1,3 +1,5 @@
+import { isNativeApp } from './nativePlatform'
+
 // Reusable escalating alarm tone — Web Audio, dependency-free (no asset files, so
 // it works offline on station/vehicle tablets). Intended for the SCBA (Atemschutz)
 // time/pressure warnings, but generic: any feature can prime + start + stop it.
@@ -201,6 +203,8 @@ export function notificationsSupported(): boolean {
  */
 export async function requestNotifyPermission(): Promise<boolean> {
   try {
+    // Other alarm surfaces read the native grant. Only the device setup action opens its OS dialog.
+    if (isNativeApp()) return await (await import('./native/push')).permission() === 'granted'
     if (typeof Notification === 'undefined') return false
     if (Notification.permission === 'denied') return false
     return Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'

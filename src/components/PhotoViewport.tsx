@@ -17,7 +17,7 @@ import s from './PhotoViewport.module.css'
  * rendition answers 503 while the server still renders it – and only then says «konnte nicht
  * geladen werden», asking quietly again now and then until the picture is there.
  */
-export function PhotoViewport({ bg, onAspect }: { bg: PhotoBackground; onAspect: (hOverW: number) => void }) {
+export function PhotoViewport({ bg, onAspect }: { bg: PhotoBackground; onAspect: (hOverW: number, serverSrc: string | null) => void }) {
   const T = appConfig.copy.tafel
   const src = 'src' in bg ? bg.src : null
   const blob = 'blob' in bg ? bg.blob : null
@@ -36,10 +36,10 @@ export function PhotoViewport({ bg, onAspect }: { bg: PhotoBackground; onAspect:
   return (
     <>
       {held && <img className={s.photo} ref={attachLocal} alt="" draggable={false}
-        onLoad={e => { const i = e.currentTarget; if (i.naturalWidth) onAspect(i.naturalHeight / i.naturalWidth) }} />}
+        onLoad={e => { const i = e.currentTarget; if (i.naturalWidth) onAspect(i.naturalHeight / i.naturalWidth, null) }} />}
       {src && !load.broken && (
         <img key={load.key} className={s.photo} src={src} style={held ? { visibility: 'hidden' } : undefined} alt="" draggable={false}
-          onLoad={(e) => { load.onLoad(); setHeld(null); const i = e.currentTarget; if (i.naturalWidth > 0) onAspect(i.naturalHeight / i.naturalWidth) }}
+          onLoad={(e) => { load.onLoad(); setHeld(null); const i = e.currentTarget; if (i.naturalWidth > 0) onAspect(i.naturalHeight / i.naturalWidth, src) }}
           onError={load.onError} />
       )}
       {words && !held && <div className="wb-blank-hint" data-testid="tafel-photo-state">{words}</div>}

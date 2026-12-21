@@ -1,5 +1,5 @@
 import { LoadingStatus } from './ShellLoader'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { apiGet, ApiError } from '../lib/api'
 import { useAuth, type RosterEntry } from '../lib/auth'
 import { Brand } from './Brand'
@@ -9,9 +9,13 @@ import { fillTemplate, initials, roleLabel } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import { isValidPin, PinPad } from './PinPad'
 import { Button } from './Button'
+import { useScreenBack } from '../lib/useScreenBack'
+import { isNativeApp } from '../lib/nativePlatform'
 import { cx } from '../lib/cx'
 import { cacheRoster, readCachedRoster, unsentAccounts, unsentLines, type UnsentAccount } from '../lib/unsentAccounts'
 import s from './LoginScreen.module.css'
+
+const NativeLoginUpdate = lazy(() => import('./NativeLoginUpdate'))
 
 const NEUTRAL_COLOR = '#6c7686' // --ink-faint, for roster tiles without an assigned colour
 
@@ -67,6 +71,7 @@ export function LoginScreen() {
   return (
     <div className="login">
       <IconSprite />
+      {isNativeApp() && <Suspense fallback={null}><NativeLoginUpdate /></Suspense>}
       <div className="login-card">
         <Brand sub={selected ? appConfig.copy.login.pinEnter : appConfig.copy.login.subtitle} />
 
@@ -99,10 +104,10 @@ function takeMicrosoftError(): MicrosoftError | null {
 }
 
 /** «Mit Microsoft anmelden» — a second door onto the same named accounts, drawn ONLY when the
- *  station set it up (`integrations.microsoftLoginConfigured`) and the device is online: it is a
+ *  browser is in use, the station set it up (`integrations.microsoftLoginConfigured`) and the device is online: it is a
  *  round trip to Microsoft, and offline it could only fail. The PIN tiles stay the way in. */
 function MicrosoftLogin({ error }: { error: MicrosoftError | null }) {
-  if (!getDeploymentConfig().integrations?.microsoftLoginConfigured || !navigator.onLine) return null
+  if (isNativeApp() || !getDeploymentConfig().integrations?.microsoftLoginConfigured || !navigator.onLine) return null
   const C = appConfig.copy.login
   return (
     <div className="login-ms">
@@ -271,6 +276,7 @@ function LoginPinPad({ user, onLogin, onBack }: {
   onLogin: (userId: string, pin: string) => Promise<void>
   onBack: () => void
 }) {
+  useScreenBack(onBack)
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
   // a wrong PIN was typed on this visit to the pad: from then on the pad says who resets one

@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import Cookie, Depends, HTTPException, Request, status
@@ -13,7 +14,7 @@ from ..config import settings
 from ..database import get_db
 from ..models import User
 from .incident_link import LINK_MODE_HEADER, link_page_owns_session, read_link_session
-from .security import admin_token_is_current, decode_token
+from .security import admin_token_is_current, decode_token, successor_jti
 from .token_blocklist import token_blocklist
 from .viewer_scope import enforce_viewer_window
 
@@ -170,6 +171,7 @@ async def get_current_user(
         raise _credentials_exc
     # A viewer reads the running Einsätze and the last week, every route alike (viewer_scope).
     await enforce_viewer_window(request, db, user)
+    request.state.access_jti = jti
     request.state.user = user
     return user
 
@@ -280,27 +282,15 @@ async def get_device_user(
     refresh_token: Annotated[str | None, Cookie()] = None,
     db: AsyncSession = Depends(get_db),
 ) -> User | None:
-    """The account this DEVICE is signed in as, for a read that never answers 401: the access
-    cookie's user, else the user of a refresh cookie that is still good. None otherwise.
-
-    The access cookie lives 8 h, so a tablet's first requests of the day carry only the refresh
-    cookie. A route with a 401 gets its session renewed by the client and is asked again;
-    ``GET /api/config`` answers everybody, so nothing renews before it. Read as «nobody», such a
-    device would get the short public config in place of its station's — and a bundle from
-    before 20.11.2026 stores that answer over its offline copy.
-
-    The refresh cookie is only CHECKED here, with the conditions ``POST /auth/refresh`` sets —
-    a refresh token, not revoked or already rotated, the account active, its session generation
-    current — and never consumed: this mints nothing and rotates nothing. Whoever holds it can
-    mint an access token with it anyway, so a read it allows is no wider than the token.
-
-    ⚠️ Only for a page that says it is the ordinary app (``LINK_MODE_HEADER`` = "off": the
-    field app, /admin, the login screen and the capture poster send it, lib/linkMode). A link page
-    sends "use" or nothing, and its session is the link's or nobody's: before its exchange a link
-    page asks as nobody, and once the link cookie exists `/api/auth/me` answers as the link's
-    guest — so this must never answer as the account whose refresh cookie lies beside it. A
-    script sends no header either and signs in instead.
+    """Station config can use an unexpired refresh cookie on cold start, without consuming it.
+    Only the ordinary app (link mode off) may fall back to the device account.
     """
+    return await device_session_user(request, access_token, refresh_token, db)
+
+
+async def device_session_user(
+    request: Request, access_token: str | None, refresh_token: str | None, db: AsyncSession, *, logout: bool = False
+) -> User | None:
     user = await get_optional_user(request, access_token, db)
     if user is not None or not refresh_token or request.headers.get(LINK_MODE_HEADER) != "off":
         return user
@@ -309,8 +299,12 @@ async def get_device_user(
         if payload.get("type") != "refresh":
             return None
         jti = payload.get("jti")
-        if not isinstance(jti, str) or not jti or await token_blocklist.is_revoked(jti):
+        if not isinstance(jti, str) or not jti:
             return None
+        if await token_blocklist.is_revoked(jti):
+            grace = timedelta(seconds=settings.refresh_reuse_grace_seconds)
+            if not logout or not grace or not await token_blocklist.rotation_replayable(jti, successor_jti(jti), grace):
+                return None
         user_id = uuid.UUID(payload["sub"])
     except (JWTError, KeyError, TypeError, ValueError):
         return None

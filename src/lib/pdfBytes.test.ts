@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { dropPdfBytes, loadPdfBytes, pdfBytesKey, pdfFetchCacheMode, pinnedPdfVersion } from './pdfBytes'
+import { dropPdfBytes, loadPdfBytes, pdfBytesKey, pdfFetchCacheMode, pinnedPdfVersion, stalePdfDate } from './pdfBytes'
 
 /* The two rules that decide whether a PDF may be answered from a cache: the `#page=N` fragment
  * names a page of the SAME bytes, and a `?v=N` names an immutable revision. */
@@ -63,5 +63,30 @@ describe('dropPdfBytes on a pending load', () => {
     expect(calls).toHaveLength(2)
     expect(await fresh).toEqual(new Uint8Array([1, 2, 3]))
     dropPdfBytes(url)
+  })
+})
+
+const readPlan = vi.hoisted(() => vi.fn())
+vi.mock('./native/planSync', () => ({ readPlan }))
+
+describe('native plan copy', () => {
+  const url = '/api/reference/plan%3Atest?v=3'
+  afterEach(() => { dropPdfBytes(url); vi.clearAllMocks(); vi.unstubAllGlobals() })
+
+  it('reads the installed revision after a failed transfer', async () => {
+    vi.stubGlobal('location', { origin: 'https://station.test', pathname: '/' })
+    vi.stubGlobal('window', { Capacitor: { isNativePlatform: () => true } })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    readPlan.mockResolvedValue({ bytes: Uint8Array.of(37), version: 2, date: '2026-10-10' })
+    expect(await loadPdfBytes(url)).toEqual(Uint8Array.of(37))
+    expect(readPlan).toHaveBeenCalledWith('plan:test', 3)
+    expect(stalePdfDate(url)).toBeTruthy()
+  })
+
+  it('keeps an explicit denial even in the native app', async () => {
+    vi.stubGlobal('window', { Capacitor: { isNativePlatform: () => true } })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 403 })))
+    await expect(loadPdfBytes(url)).rejects.toThrow('403')
+    expect(readPlan).not.toHaveBeenCalled()
   })
 })

@@ -80,7 +80,17 @@ function onPop(e: PopStateEvent): void {
   scheduleSync()
 }
 // after objectVisits/route's own listener (imported above), which turns a FORWARD step around first
-if (typeof window !== 'undefined') window.addEventListener('popstate', onPop)
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', onPop)
+  // Android back reaches the newest sheet before the underlying surface can take it.
+  window.addEventListener('kp-native-back', event => {
+    const top = backStack[backStack.length - 1]
+    if (!top) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    top.close()
+  }, { capture: true })
+}
 
 /**
  * Is a layer open right now – a sheet, the composer, a dialog, a confirm, a menu, a popover, a

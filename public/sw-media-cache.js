@@ -95,6 +95,7 @@ async function kpClearOnDenial() {
     caches.delete(KP_TAFEL_PAGE_CACHE),
     caches.delete(KP_MEDIA_OWNER_CACHE),
     caches.delete(KP_REFERENCE_CACHE),
+    caches.delete('station-geodata'),
     caches.delete(KP_REFERENCE_PLAN_CACHE),
     ...KP_PLAN_TILE_CACHES.map((name) => caches.delete(name)),
     self.kpClearTiles?.(['plan', 'manifest']),

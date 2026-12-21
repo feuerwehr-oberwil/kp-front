@@ -17,6 +17,7 @@
 // because this downloads what it displays.
 
 import { apiGet } from './api'
+import { isNativeApp } from './nativePlatform'
 
 /** What the server hands back. Deliberately loose about `errors` — the entries are the
  *  server's shape, they travel verbatim into the file, and re-declaring them here would
@@ -50,10 +51,20 @@ export function fetchDiagnostics(): Promise<DiagnosticsBundle> {
  *  matches what actually landed in Downloads.
  *
  *  The object URL is revoked on the next frame rather than immediately: Safari on iPadOS
- *  navigates to it asynchronously and a synchronous revoke races the download away. */
-export function saveDiagnostics(bundle: DiagnosticsBundle): string {
+ *  navigates to it asynchronously and a synchronous revoke races the download away.
+ *
+ *  In the native app the share sheet answers later, so the name comes as a promise that rejects
+ *  unless the file was handed off. The browser path stays synchronous (one user gesture). */
+export function saveDiagnostics(bundle: DiagnosticsBundle): string | Promise<string> {
   const name = diagnosticsFilename(bundle)
   const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' })
+  if (isNativeApp()) {
+    return import('./native/downloads').then(async ({ shareBlob }) => {
+      const result = await shareBlob(blob, name)
+      if (result !== 'saved') throw new Error(`Diagnose-Datei ${result}`)
+      return name
+    })
+  }
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

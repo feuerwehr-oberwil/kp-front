@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef } from 'react'
 import type { LayerDef } from '../types'
+import { isNativeApp } from '../lib/nativePlatform'
 import { bulkFetchAllowed, offlineBase } from '../lib/offlineTiles'
 import { useNetworkLink } from '../lib/useOnline'
 import { Icon } from '../lib/icons'
@@ -268,20 +269,23 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
             {rows.map((l) => {
               const { loading, note } = loadRow(l)
               // the download's state outranks the reason: it is the line that is changing
-              const sub = note?.sub ?? standardWhy(l)
+              const liveRaster = isNativeApp() && !!l.tiles?.length
+              const visible = l.visible && (!liveRaster || online)
+              const sub = liveRaster ? appConfig.copy.offline.onlineOnly : note?.sub ?? standardWhy(l)
               return (
               <Fragment key={l.id}>
                 {/* a real <button> so the toggle is keyboard-operable + focusable; the inline
                     resets strip native button chrome without touching .lrow's :hover rule */}
                 <button
                   type="button"
-                  className={`lrow ${l.visible ? '' : 'off'}`}
+                  className={`lrow ${visible ? '' : 'off'}`}
                   style={{ appearance: 'none', WebkitAppearance: 'none', border: 'none', width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit' }}
-                  aria-pressed={l.visible}
+                  disabled={liveRaster && !online}
+                  aria-pressed={visible}
                   /* …and what it is doing is part of what the row announces — the status line
                      itself is NOT a live region: at one update per 120 ms it would read the
                      megabytes out loud over and over. */
-                  aria-label={`${l.label} – ${l.visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}${sub ? ` – ${sub}` : ''}`}
+                  aria-label={`${l.label} – ${visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}${sub ? ` – ${sub}` : ''}`}
                   onClick={() => onToggle(l.id)}
                 >
                   {/* `ShellLoader`, not the boot mascot: in-workspace activity is what it is
@@ -299,9 +303,9 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                     )}
                   </span>
                   {l.locked && <span className="lock"><Icon id="lock" /></span>}
-                  <span className="eye"><Icon id={l.visible ? 'eye' : 'eyeoff'} /></span>
+                  <span className="eye"><Icon id={visible ? 'eye' : 'eyeoff'} /></span>
                 </button>
-                {l.opacity !== undefined && l.visible && opacityRow(l.id, l.opacity, l.label)}
+                {l.opacity !== undefined && visible && opacityRow(l.id, l.opacity, l.label)}
               </Fragment>
               )
             })}

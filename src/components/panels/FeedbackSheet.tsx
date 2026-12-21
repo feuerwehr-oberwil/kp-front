@@ -94,17 +94,29 @@ export function FeedbackSheet({ trouble, onClose }: {
 
   /** Save the file, then open the route. In that order, and both in the same user gesture:
    *  a download started after a `location.href` to a mailto: has, on iPadOS, a good chance of
-   *  never happening at all. */
+   *  never happening at all. In the native app the share sheet answers later: the toast and the
+   *  route wait for it, so a cancelled sheet never reads as «heruntergeladen». */
   const go = () => {
+    // The report is still worth sending without the file — say so and carry on rather than
+    // stopping the operator at the last step over the attachment.
+    const failed = () => toast(cp.diagFailed, { icon: 'warn', tone: 'warn' })
+    const saved = (name: string) => toast(cp.diagSaved.replace('{name}', name), { icon: 'check' })
     if (bundle && errorCount > 0) {
       try {
-        toast(cp.diagSaved.replace('{name}', saveDiagnostics(bundle)), { icon: 'check' })
+        const name = saveDiagnostics(bundle)
+        if (typeof name !== 'string') {
+          void name.then(saved, failed).finally(openRoute)
+          return
+        }
+        saved(name)
       } catch {
-        // The report is still worth sending without it — say so and carry on rather than
-        // stopping the operator at the last step over the attachment.
-        toast(cp.diagFailed, { icon: 'warn', tone: 'warn' })
+        failed()
       }
     }
+    openRoute()
+  }
+
+  const openRoute = () => {
     if (route === 'github' && repo) {
       window.open(githubIssueUrl(repo, input), '_blank', 'noopener')
     } else {

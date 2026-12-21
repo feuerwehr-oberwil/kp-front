@@ -1,0 +1,66 @@
+.screen {
+  position: fixed; inset: 0; z-index: var(--z-drawer-menu); box-sizing: border-box;
+  display: flex; flex-direction: column; background: var(--app-bg); color: var(--ink);
+  padding-top: env(safe-area-inset-top); font-variant-numeric: tabular-nums;
+}
+.screen header, .screen footer { flex: none; background: var(--surface); }
+.screen header { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--border-soft); }
+.screen h1, .screen h2 { margin: 0; font-size: var(--fs-4); line-height: var(--lh-4); }
+.screen h1 { flex: 1; min-width: 0; font-size: var(--fs-3); }
+.body { box-sizing: border-box; width: min(100%, 42rem); margin-inline: auto; min-height: 0; flex: 1; overflow-y: auto;
+  overscroll-behavior: contain; padding: var(--sp-4) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom)); }
+.body > * + * { margin-top: var(--sp-5); }
+.body small, .introSizes { display: block; color: var(--ink-dim); font-size: var(--fs-1); line-height: var(--lh-1); }
+.summary { padding: var(--sp-4); display: grid; gap: var(--sp-2); }
+.introSizes { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+.introSizes span { font-weight: var(--fw-bold); }
+:is(.screen, .deviceSheet) progress { appearance: none; width: 100%; height: var(--sp-1); margin-top: var(--sp-1); border: none; background: var(--fill-soft); border-radius: var(--r-pill); overflow: hidden; }
+:is(.screen, .deviceSheet) progress::-webkit-progress-bar { background: var(--fill-soft); }
+:is(.screen, .deviceSheet) progress::-webkit-progress-value { background: var(--blue); }
+:is(.screen, .deviceSheet) progress::-moz-progress-bar { background: var(--blue); }
+.screen :global(.list-row-sub) { display: block; overflow-wrap: anywhere; }
+.screen :global(.list-row-heading) { flex-wrap: wrap; row-gap: 0; }
+.screen :global(.list-row-heading .list-row-end) { flex-shrink: 1; min-width: 0; text-align: end; font-size: var(--fs-1); }
+.screen footer { padding: var(--sp-2) var(--sp-4) calc(var(--sp-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-soft); }
+.screen footer button { max-width: 40rem; margin-inline: auto; }
+.steps { padding: 0; list-style: none; }
+.step { display: grid; grid-template-columns: var(--sp-6) minmax(0,1fr); gap: var(--sp-2); position: relative; padding-bottom: var(--sp-4); }
+.step:not(:last-child)::before { content: ''; position: absolute; inset: var(--sp-6) auto 0 var(--sp-4); width: 1px; background: var(--border); }
+.number { display: grid; place-items: center; height: var(--sp-6); border-radius: var(--r-pill); background: var(--surface); color: var(--ink-dim); box-shadow: inset 0 0 0 1px var(--border); font-weight: var(--fw-bold); }
+.step[data-state="current"] .number { background: var(--ink); color: var(--surface); }
+.step[data-state="done"] .number { color: var(--green-strong); background: var(--green-12); }
+.step[data-state="future"] h2 { color: var(--ink-dim); }
+.stepContent { min-width: 0; overflow-wrap: anywhere; }
+.stepContent h2 { font-size: var(--fs-3); margin: var(--sp-1) 0 var(--sp-2); }
+.stepContent > small + div { margin-top: var(--sp-2); }
+
+.checkLine { display: block; }
+.explain { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4) var(--sp-4); }
+:is(.deviceSheet, .screen) [data-status="ready"] { color: var(--green-strong); }
+:is(.deviceSheet, .screen) [data-status="warn"] { color: var(--amber-strong); }
+:is(.deviceSheet, .screen) [data-status="down"] { color: var(--red-strong); }
+.lamp { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+/* a verdict on two lines keeps its dot on the first line */
+.verdict { text-wrap: balance; display: flex; align-items: flex-start; gap: var(--sp-3); font-size: var(--fs-2); font-weight: 700; }
+.verdict > .lamp { margin-top: calc((1lh - 8px) / 2); }
+/* the screen's verdict stands on the rows' grid: its dot over their dots (a 20px lead centres the
+   8px lamp, hence +6px), its words on the page title and the row titles (owner pick 08.12.2026, 2B) */
+.screen .verdict { font-size: var(--fs-3); font-weight: 800; padding-inline-start: calc(var(--sp-4) + 6px); gap: calc(var(--sp-3) + 6px); }
+/* a status dot sits on its row's title line, not between the title and the sub or bar */
+:is(.screen, .deviceSheet) :global(.list-row):has(> :global(.list-row-lead) > .lamp):has(:global(.list-row-sub), progress) { align-items: flex-start; padding-block: var(--sp-3); }
+:is(.screen, .deviceSheet) :global(.list-row):has(> :global(.list-row-lead) > .lamp) > :global(.list-row-lead) { height: calc(var(--fs-2) * 1.3); }
+.deviceSheet > :global(.ip-body) { gap: var(--sp-4); padding-inline: var(--sp-5); }
+/* «Dieses Gerät» is flat (owner pick 08.12.2026, 1D): no frame, so title, verdict, dots and the
+   footer's first button share the sheet's left edge, and the end words, ✕ and «Details ›» its right */
+.flat { background: none; box-shadow: none; border-radius: 0; overflow: visible; border-block: 1px solid var(--border-soft); }
+.flat > :global(.list-row) { padding-inline: 0; }
+.flat :global(.list-row-lead) { min-width: 8px; }
+/* the quiet button's inset (padding + 1px border) and the chevron glyph's own 4px margin */
+.details { margin-inline: auto calc(-1 * var(--sp-4) - 5px); }
+:is(.screen, .deviceSheet) :global(.list-row-title), :is(.screen, .deviceSheet) :global(.list-row-heading .list-row-end) { font-size: var(--fs-2); }
+.deviceSheet :global(.list-row-heading) { flex-wrap: wrap; }
+
+.screen [aria-expanded="false"] > :global(.list-row-chev) { transform: rotate(90deg); }
+.screen [aria-expanded="true"] > :global(.list-row-chev) { transform: rotate(-90deg); }
+.actions :global(.list-row) { min-height: var(--tap); }
+.screen .actions :global(.list-row-title) { font-weight: var(--fw-medium); }

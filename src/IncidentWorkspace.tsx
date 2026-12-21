@@ -6,6 +6,7 @@
 // Rules: every mutation joins the one timeline (docs/undo.md); synced state and the record:
 // docs/sync-and-offline.md.
 
+import { useScreenBack } from './lib/useScreenBack'
 import type { AppMenuAlarms, FoldedMenuRow } from './components/panels/AppMenuRows'
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
@@ -3072,6 +3073,8 @@ function IncidentWorkspaceView({
    * rail, top bar and Meldeleiste keep working, and «Zur Karte» is the way out. The alarm host
    * stays OUTSIDE every one of them (both layouts), and the per-incident ErrorBoundary in App
    * remains the last line. `toMap` false = no such button (the map itself, the handed-over board). */
+  // Android Back on another tab (Pläne, Checkliste, Trupps, Rapport) returns to the Karte, as the bar does
+  useScreenBack(mode !== 'map' && !replayActive ? () => { clearMapUi(); setMode('map') } : undefined, { root: true })
   const crashToMap = () => { if (mode !== 'map') clearMapUi(); setJournalOpen(false); setPanel(null); setMode('map') }
   const guarded = (surface: string, node: ReactNode, toMap = true) => (
     <SurfaceBoundary surface={surface} onToMap={toMap ? crashToMap : undefined}>{node}</SurfaceBoundary>

@@ -120,7 +120,7 @@ export function HistoryPanel({ onClose, onOpen, onArchive, windowDays }: {
       await deleteIncident(i.id)
       reload()
     } catch (e) {
-      toast(e instanceof ApiError ? e.detail : h.deleteFailed, { icon: 'warn', tone: 'fail' })
+      toast(e instanceof ApiError && e.status !== 0 ? e.detail : h.deleteFailed, { icon: 'warn', tone: 'fail' })
     }
   }
   // active first, then by start time (newest first)

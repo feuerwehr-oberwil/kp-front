@@ -1,3 +1,4 @@
+import { openOfflineScreen } from '../../lib/openOfflineScreen'
 import { memo, useEffect, useRef, useState } from 'react'
 import { useLayer } from '../../lib/overlays/layer'
 import { appMenuSlide } from '../../lib/overlays/menuSlide'
@@ -155,8 +156,8 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   const cp = appConfig.copy.incidentSwitcher
   // «Jetzt synchronisieren» reports what it did on the button itself: Shell trail runs for the
   // round trip, then gives way to a tick. Success needs no words — a toast for «alles
-  // synchronisiert» was a sentence to read for the most boring outcome there is. Offline and
-  // failure still get one, because those change what the operator should do next.
+  // synchronisiert» was a sentence to read for the most boring outcome there is. A failed
+  // sync still gets a toast. The Offline chip covers a link lost during the round trip.
   const [syncPhase, setSyncPhase] = useState<'idle' | 'busy' | 'done'>('idle')
   // offline the button is not drawn at all (see `syncButton`), and a saved Einsatz shows «Offline» (`shown`)
   const online = useOnline()
@@ -171,7 +172,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
     const floor = new Promise((r) => setTimeout(r, 420))
     try {
       await Promise.all([onSyncNow(), floor])
-      if (!navigator.onLine) { setSyncPhase('idle'); toast(cp.syncOfflineToast, { icon: 'warn', tone: 'warn' }); return }
+      if (!navigator.onLine) { setSyncPhase('idle'); toast(cp.syncOfflineToast, { icon: 'warn', tone: 'warn', passiveConnectivity: true }); return }
       setSyncPhase('done')
       // 2.5s, not the ~1.5s that feels right when you already know it is coming: the tick is
       // the only confirmation there is now, and someone who taps and then looks up must still
@@ -179,7 +180,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
       doneTimer.current = setTimeout(() => setSyncPhase('idle'), 2500)
     } catch {
       setSyncPhase('idle')
-      toast(cp.syncErrorToast, { icon: 'warn', tone: 'fail' })
+      toast(cp.syncErrorToast, { icon: 'warn', tone: 'fail', passiveConnectivity: true })
     }
   }
   const badgeTitle: Record<Exclude<SyncStatus, 'synced'>, string> = {
@@ -577,6 +578,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
             onHistory={onHistory}
             onCreate={onDivera}
             onObjectVisits={onObjectVisits && (() => { setOpen(false); onObjectVisits() })}
+            onOffline={() => { setOpen(false); openOfflineScreen() }}
             onDevice={onSettings}
             onHelp={onHelp}
             onInstall={onInstall}

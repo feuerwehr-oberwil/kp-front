@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { appConfig } from '../config/appConfig'
 import { applyUpdateNow, onUpdateAvailable } from '../lib/swUpdate'
+import { isNativeApp } from '../lib/nativePlatform'
 import { canApplyInPlace } from '../lib/updatePolicy'
 import { getInstallPlatform } from '../lib/installPrompt'
 import { useMeldung } from '../lib/useMeldung'
@@ -39,7 +40,7 @@ export function UpdateBanner() {
   // once EVERY client of the origin is gone, so an installed app swiped away while a browser tab
   // still holds the site simply stays on the old build — reported from a Samsung, reproduced by
   // the lifecycle. iOS keeps the restart wording, where the in-place path wedges.
-  const inPlace = canApplyInPlace(getInstallPlatform())
+  const inPlace = canApplyInPlace(getInstallPlatform(), isNativeApp())
   useMeldung(!available || dismissed ? null : {
     id: 'update',
     kind: 'update',

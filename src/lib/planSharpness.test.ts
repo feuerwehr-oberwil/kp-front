@@ -24,8 +24,8 @@ describe('sharpChip', () => {
     expect(sharpChip('failed', true)).toBe('offline')
     expect(sharpChip('failed', false)).toBe('failed')
   })
-  it('loading stays a spinner offline (a stored tile still comes, a missing one fails fast)', () => {
-    expect(sharpChip('loading', true)).toBe('loading')
+  it('pending detail needs the network offline, and spins online', () => {
+    expect(sharpChip('loading', true)).toBe('offline')
     expect(sharpChip('loading', false)).toBe('loading')
   })
 })

@@ -29,11 +29,12 @@ the right failure direction for a safety alarm.
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from . import fcm
 from .alarm_validation import (
     CONTACT_GRACE_SEC,
     CONTACT_INTERVAL_MIN,
@@ -54,7 +56,7 @@ from .alarm_validation import (
     validate_reminder_row,
 )
 from .config import settings
-from .models import Incident, JournalEntry, PushSubscription, lifecycle_open
+from .models import Incident, JournalEntry, NativePushToken, PushSubscription, User, lifecycle_open
 from .transaction_hooks import after_commit
 
 logger = logging.getLogger(__name__)
@@ -66,7 +68,7 @@ logger = logging.getLogger(__name__)
 SendOutcome = Literal["accepted", "retry", "gone"]
 
 
-def push_enabled() -> bool:
+def web_push_enabled() -> bool:
     """Whether this deployment can send Web Push at all.
 
     Reads through ``app.credentials`` (env first, admin-set otherwise) rather than off the
@@ -78,6 +80,11 @@ def push_enabled() -> bool:
     from .credentials import get as credential
 
     return bool(credential("vapid_private_key") and credential("vapid_public_key"))
+
+
+def push_enabled() -> bool:
+    """At least one delivery transport is configured."""
+    return web_push_enabled() or bool(settings.fcm_service_account_file)
 
 
 # ---------------------------------------------------------------------------------------
@@ -630,12 +637,30 @@ async def broadcast(
     audience = _deliverable()
     if user_ids is not None:
         audience = audience.where(PushSubscription.user_id.in_(list(user_ids)))
+    web_rows: Iterable[PushSubscription] = (
+        (await db.execute(audience)).scalars() if not settings.fcm_service_account_file or web_push_enabled() else []
+    )
     subs = [
-        s
-        for s in (await db.execute(audience)).scalars()
-        if _sendable(s.endpoint) and not (delivered_set is not None and s.endpoint in delivered_set)
+        s for s in web_rows if _sendable(s.endpoint) and not (delivered_set is not None and s.endpoint in delivered_set)
     ]
-    if not subs:
+    native = []
+    if settings.fcm_service_account_file:
+        native_query = (
+            select(NativePushToken.token)
+            .join(User)
+            .where(
+                User.is_active.is_(True),
+                NativePushToken.last_seen_at >= datetime.now(UTC) - timedelta(days=SUBSCRIPTION_TTL_DAYS),
+            )
+        )
+        if user_ids is not None:
+            native_query = native_query.where(NativePushToken.user_id.in_(user_ids))
+        native = [
+            token
+            for token in (await db.scalars(native_query))
+            if not delivered_set or "native:" + token not in delivered_set
+        ]
+    if not subs and not native:
         return 0
     # ⚠️ The last gate for a dispatch (module docstring): no text of the alarm, whatever the
     # caller passed. It replaces the text and never refuses, because a refusal costs the alarm.
@@ -662,7 +687,17 @@ async def broadcast(
             )
         return s.endpoint, outcome
 
+    # Android can show this notification publicly. An external sender also controls the tag.
+    # Preserve replacement of the same alarm without forwarding its external reference.
+    native_tag = hashlib.sha256(tag.encode()).hexdigest() if new_alarm else tag
+    message = fcm.Message(title, None if new_alarm else body, native_tag, target, ttl, urgency == "high")
+
+    async def send_native(token: str) -> tuple[str, SendOutcome]:
+        async with gate:
+            return "native:" + token, await asyncio.to_thread(fcm.send, token, message)
+
     tasks = {asyncio.create_task(send(s)) for s in subs}
+    tasks.update(asyncio.create_task(send_native(token)) for token in native)
     _broadcast_tasks.update(tasks)
 
     def _record(task: asyncio.Task) -> None:
@@ -699,7 +734,7 @@ async def broadcast(
             # _send_one already swallows everything it knows about; anything arriving here is
             # unexpected. Log it and KEEP the subscription — pruning on an unknown fault would
             # silently unsubscribe a working device.
-            logger.warning("Web push raised unexpectedly: %s", exc)
+            logger.warning("Push sender raised unexpectedly: %s", type(exc).__name__)
             retryable = True
             continue
         endpoint, outcome = task.result()
@@ -712,6 +747,9 @@ async def broadcast(
     if dead:
         # Only endpoints whose send finished before the deadline are pruned — a slow push service
         # is not a gone one, and a still-running send has no verdict yet.
+        native_dead = [key.removeprefix("native:") for key in dead if key.startswith("native:")]
+        if native_dead:
+            await db.execute(delete(NativePushToken).where(NativePushToken.token.in_(native_dead)))
         await db.execute(delete(PushSubscription).where(PushSubscription.endpoint.in_(dead)))
         logger.info("Pruned %d dead push subscription(s)", len(dead))
     if pending:
@@ -719,7 +757,7 @@ async def broadcast(
             "Push-Broadcast (%s): %d von %d Sendungen offen nach %ss",
             tag,
             len(pending),
-            len(subs),
+            len(subs) + len(native),
             BROADCAST_DEADLINE_SECONDS,
         )
     # Re-arm this crossing so the NEXT sweep retries the recipients still missing — those still
@@ -857,9 +895,9 @@ async def _broadcast_committed(
                     tag=tag,
                     target=target,
                     user_ids=await audience(send_db),
+                    new_alarm=new_alarm,
                     ttl=ttl,
                     urgency=urgency,
-                    new_alarm=new_alarm,
                 )
             elif dedup_key is not None:
                 # the sweep's crossing key, where the caller has one (an Atemschutznotfall)

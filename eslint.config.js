@@ -24,7 +24,7 @@ const TESTS = ['src/**/*.test.{ts,tsx}', 'src/**/*.setup.tsx']
 export default tseslint.config(
   // `.claude` holds transient agent worktrees (full repo copies) that must not be linted.
   // `src/lib/api/schema.d.ts` is generated (`pnpm openapi:types`) and checked by its own test.
-  { ignores: ['dist', 'dev-dist', 'coverage', 'reports', '.x-stryker-tmp', 'node_modules', '.claude', 'src/lib/api/schema.d.ts'] },
+  { ignores: ['dist', 'dev-dist', 'android/app/src/main/assets/public', 'ios/App/App/public', 'coverage', 'reports', '.x-stryker-tmp', 'node_modules', '.claude', 'src/lib/api/schema.d.ts'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

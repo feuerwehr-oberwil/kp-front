@@ -1,6 +1,8 @@
 import { ShellLoader } from './ShellLoader'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
+import { fillTemplate } from '../lib/format'
+import { stalePdfDate } from '../lib/pdfBytes'
 import { GIT_SHA } from '../lib/buildInfo'
 import { diagnosePdfFailure, type PdfFailure } from '../lib/pdfDiagnosis'
 import { bake, cachedBake, clamp01, DPR, evictPlan, loadDoc, pdfWorkerUrl, type Baked } from '../lib/pdfRaster'
@@ -10,6 +12,12 @@ import { pdfPageOf } from '../lib/whiteboard'
 import { dropTileManifest, loadTileManifest, sourcePages, tileSource, type PageSize, type TileManifest } from '../lib/planTiles'
 import { PlanTileLayer } from './PlanTileLayer'
 import { PlanSharpnessContext } from '../lib/planSharpness'
+
+/** Shown while a viewer is displaying an older installed PDF revision. */
+export function PdfStand({ url }: { url: string }) {
+  const date = stalePdfDate(url)
+  return date ? <small className={s.stand}>{fillTemplate(appConfig.copy.checklists.manualUpdated, { date })}</small> : null
+}
 
 /**
  * The load state both PDF surfaces run on — this viewport (the plan on the board) and the
@@ -238,6 +246,7 @@ function PdfJsViewport({ url, fitW, fitH, scale, pos, vw, vh, onAspect, onPages 
         className={s['wb-pdf-refine']}
         style={rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : { display: 'none' }}
       />
+      {status === 'ready' && <PdfStand url={url} />}
       {status !== 'ready' && (
         <div className={s['wb-pdf-status']} role="status">
           {status !== 'error' && <ShellLoader size="surface" />}

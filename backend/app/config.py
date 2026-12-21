@@ -384,6 +384,8 @@ class Settings(BaseSettings):
     report_tile_hosts: str = ""
 
     # --- Web Push (killed-app alarms: Atemschutz überfällig + Wiedervorlagen) ---
+    # Filesystem-mounted Google service account for native FCM HTTP v1.
+    fcm_service_account_file: str = ""
     # Generate a VAPID pair once per deployment (see .env.example); push is silently
     # disabled while unset — the in-app tone/notification path keeps working regardless.
     vapid_private_key: str = ""

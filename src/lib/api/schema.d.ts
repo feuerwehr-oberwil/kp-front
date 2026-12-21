@@ -2592,6 +2592,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reference/plans/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plan Manifest
+         * @description List the current object-plan PDFs for offline download.
+         */
+        get: operations["plan_manifest_api_reference_plans_manifest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reference/{dataset_id}": {
         parameters: {
             query?: never;
@@ -3395,6 +3415,27 @@ export interface paths {
          */
         post: operations["renew_api_push_subscriptions_renew_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/native": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register Native
+         * @description Register only when user_id matches this session; an absent or different account returns 409.
+         */
+        post: operations["register_native_api_push_native_post"];
+        /** Unregister Native */
+        delete: operations["unregister_native_api_push_native_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6365,6 +6406,41 @@ export interface components {
             /** Pin */
             pin: string;
         };
+        /** ManifestPlan */
+        ManifestPlan: {
+            /** Dataset Id */
+            dataset_id: string;
+            /**
+             * Object Id
+             * Format: uuid
+             */
+            object_id: string;
+            /** Object Name */
+            object_name: string;
+            /** Object Address */
+            object_address: string | null;
+            /** Module */
+            module: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+            /** Sha256 */
+            sha256: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Path */
+            path: string;
+            /** Url */
+            url: string;
+        };
         /** MapConfig */
         MapConfig: {
             defaultView?: components["schemas"]["MapDefaultView"];
@@ -6595,6 +6671,19 @@ export interface components {
              * @default false
              */
             hideWhenGebaeude?: boolean;
+        };
+        /** NativeTokenIn */
+        NativeTokenIn: {
+            /** Token */
+            token: string;
+            /**
+             * Platform
+             * @default android
+             * @constant
+             */
+            platform?: "android";
+            /** User Id */
+            user_id?: string | null;
         };
         /**
          * ObjectCategoryConfig
@@ -7678,6 +7767,20 @@ export interface components {
             lat: number;
             /** Lng */
             lng: number;
+        };
+        /** PlanManifest */
+        PlanManifest: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Count */
+            count: number;
+            /** Total Bytes */
+            total_bytes: number;
+            /** Plans */
+            plans: components["schemas"]["ManifestPlan"][];
         };
         /**
          * PlanPoint
@@ -13782,6 +13885,38 @@ export interface operations {
             };
         };
     };
+    plan_manifest_api_reference_plans_manifest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+                admin_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanManifest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_reference_api_reference__dataset_id__get: {
         parameters: {
             query?: {
@@ -15233,6 +15368,76 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_native_api_push_native_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unregister_native_api_push_native_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

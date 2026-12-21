@@ -95,6 +95,12 @@ class RosterUser(BaseModel):
     color: str | None = None
 
 
+class NativeTokenIn(BaseModel):
+    token: str = Field(min_length=1, max_length=2000)
+    platform: Literal["android"] = "android"
+    user_id: uuid.UUID | None = None  # Registration requires the expected account; removal uses the session.
+
+
 class LoginRequest(BaseModel):
     user_id: uuid.UUID
     pin: str = Field(min_length=4, max_length=12)

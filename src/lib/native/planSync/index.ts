@@ -1,0 +1,316 @@
+// Single-flight native PDF copy. Commit the index after each file so an interrupted run can resume.
+import { apiGet, ApiError } from '../../api'
+import { idbRead, idbSet } from '../../idb'
+import { backupPath, backups, diff, pathKey, type Installed, type Plan } from './diff'
+import { download, folder, readInstalled, prepareTransfers, writeStamp } from './files'
+
+import type { SyncCheck } from '../../stationRasterStatus'
+
+type Phase = 'offline' | 'pending' | 'paused' | 'folder' | 'running' | 'complete' | 'failed'
+type Reason = 'manifest' | 'unreachable' | 'short' | 'file' | 'storage'
+interface Status extends SyncCheck {
+  phase: Phase
+  reason: Reason
+  held: number
+  count: number
+  total: number
+  bytes: number
+  last: number
+  folderName?: string
+  totalBytes?: number
+  installedBytes?: number
+  skippedDeletes?: boolean
+}
+/** One plan of the last valid manifest: the revision and the place a copy must have to count. */
+interface Required { id: string; version: number; path: string }
+interface Journal { installed: Installed[]; required?: Required[]; stamp: string; pendingStamp?: string; status: Status }
+const initial: Status = { phase: 'pending', reason: 'manifest', held: 0, count: 0, total: 0, bytes: 0, last: 0 }
+let status = initial
+const listeners = new Set<() => void>()
+export const snapshot = () => status
+/** Every plan is in the folder – also offline, where only the plan list is out of reach. */
+/** The last manifest's plans whose journalled copy – that version, at that path, verified – is in
+ *  the folder. `held` (and so «Bereit») may under-count until a run verifies; it never over-counts. */
+function covered(journal: Journal, present: ReadonlySet<string>) {
+  const key = (id: string, version: number, path: string) => `${id}\n${version}\n${pathKey(path)}`
+  const copies = new Set(journal.installed.filter(row => !row.unverified && present.has(pathKey(row.path)))
+    .map(row => key(row.dataset_id, row.version, row.path)))
+  return new Set((journal.required ?? []).filter(r => copies.has(key(r.id, r.version, r.path))).map(r => r.id))
+}
+export const plansUsable = (s: Status) =>
+  s.phase !== 'folder' && s.total > 0 && s.held === s.total
+export function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+function publish(change: Partial<Status>) {
+  status = { ...status, ...change }
+  listeners.forEach(listener => listener())
+}
+
+interface Manifest { count: number; total_bytes: number; plans: Plan[] }
+function valid(m: Manifest) {
+  const safe = /^[^./\\:*?"<>|][^/\\:*?"<>|]*$/
+  return Array.isArray(m.plans) && m.count === m.plans.length &&
+    new Set(m.plans.map(p => p.dataset_id)).size === m.count &&
+    new Set(m.plans.map(p => pathKey(p.path))).size === m.count &&
+    m.plans.every(p => {
+      const parts = p.path.split('/')
+      const url = new URL(p.url, location.origin)
+      return p.dataset_id && Number.isSafeInteger(p.version) && Number.isSafeInteger(p.size_bytes) && p.size_bytes > 0 &&
+        parts.length === 2 && parts.every(part => safe.test(part)) && /\.pdf$/i.test(p.path) &&
+        url.origin === location.origin && url.pathname.startsWith('/api/reference/') &&
+        (p.sha256 === null || /^[a-f\d]{64}$/i.test(p.sha256))
+    }) && m.total_bytes === m.plans.reduce((n, p) => n + p.size_bytes, 0)
+}
+
+/** Verify a visible file before adopting it or releasing its replacement backup. */
+async function matches(plan: Plan, digest?: string | null) {
+  const { bytes } = await folder.size({ path: plan.path })
+  if (bytes !== plan.size_bytes) return false
+  return !digest || (await folder.digest({ path: plan.path })).hex === digest.toLowerCase()
+}
+
+/** Resolve only this folder's installed revision. A moved file can have two journal rows. */
+export async function readPlan(dataset: string, version: number | null) {
+  const { id } = await folder.root()
+  if (!id) return null
+  const journal = await idbRead<Journal>('native-plan-copy:' + id)
+  if (!journal.ok || !journal.value) return null
+  const rows = journal.value.installed.filter(row => row.dataset_id === dataset)
+  const plan = rows.find(row => row.version === version) ?? rows.sort((a, b) => b.version - a.version)[0]
+  if (!plan) return null
+  return { bytes: await readInstalled(plan), version: plan.version,
+    date: plan.updated_at ?? journal.value.status.last }
+}
+
+/** Dataset ids this folder's index holds AND whose file is still in the folder (someone can move
+ *  or delete a PDF in «Dateien»), any version: `readPlan` opens the newest copy when the pinned
+ *  one is missing. Null = no folder chosen or no index yet. Feeds the offline lamps. */
+export async function heldDatasets(): Promise<ReadonlySet<string> | null> {
+  const { id } = await folder.root()
+  if (!id) return null
+  const journal = await idbRead<Journal>('native-plan-copy:' + id)
+  if (!journal.ok || !journal.value) return null
+  const present = new Set((await folder.inventory()).paths.map(pathKey))
+  return new Set(journal.value.installed.filter(row => present.has(pathKey(row.path))).map(row => row.dataset_id))
+}
+
+let busy: Promise<void> | undefined
+/** the folder `status.held` was counted for – another folder starts from 0 until its own count */
+let coverageKey = ''
+let pauseRequested = false
+/** Stop after the current file has been installed and journalled. */
+export function pausePlans() {
+  if (status.phase === 'running') pauseRequested = true
+}
+/** Hold the same lock as the scheduler while Android's folder picker is open. */
+export function choosePlanFolder() {
+  if (busy) return busy
+  // a picked folder starts from no coverage – the run recounts it from that folder's own journal
+  const selection = folder.pick().then(() => { publish({ held: 0 }); return run() }).finally(() => { busy = undefined })
+  // The UI reports picker failures. A concurrent lifecycle sync only waits for the picker.
+  busy = selection.catch(() => {})
+  return selection
+}
+export function sync() {
+  busy ??= run().finally(() => { busy = undefined })
+  return busy
+}
+
+async function run() {
+  pauseRequested = false
+  let reason: Reason = 'storage'
+  let journal: Journal | undefined
+  let key = ''
+  let inventoried = false
+  let fetchingManifest = false
+  let checkedManifest = false
+  let changed = 0
+  let removed = 0
+  let loadedBytes = 0
+  async function save(nextStatus = status, nextJournal = journal) {
+    if (!nextJournal || !await idbSet(key, { ...nextJournal, status: nextStatus })) {
+      reason = 'storage'
+      throw new Error('storage')
+    }
+  }
+  async function savePause() {
+    const paused = { ...status, phase: 'paused' as const, checked: Date.now(), changed, removed, loadedBytes, incomplete: true, work: undefined }
+    await save(paused)
+    publish(paused)
+  }
+  try {
+    publish({ phase: 'running', work: undefined })
+    const { id } = await folder.root()
+    if (!id) {
+      publish({ ...initial, checked: undefined, changed: undefined, removed: undefined, loadedBytes: undefined, incomplete: undefined, installedBytes: 0, totalBytes: undefined, folderName: undefined, skippedDeletes: false, phase: 'folder' })
+      return
+    }
+    key = 'native-plan-copy:' + id
+    const read = await idbRead<Journal>(key)
+    if (!read.ok) throw new Error('index')
+    journal = read.value ?? { installed: [], stamp: '', status: initial }
+    const folderName = id === 'documents' ? 'Einsatzpläne' : decodeURIComponent(id.split('/').pop() ?? '').split(/[:/]/).pop()
+    const sameFolder = key === coverageKey
+    coverageKey = key
+    publish({ ...journal.status, checked: journal.status.checked, changed: journal.status.changed, removed: journal.status.removed, loadedBytes: journal.status.loadedBytes, incomplete: journal.status.incomplete, work: undefined, held: sameFolder ? status.held : 0, installedBytes: journal.status.installedBytes, totalBytes: journal.status.totalBytes, folderName, phase: 'running', skippedDeletes: false })
+    const inventory = await folder.inventory()
+    const present = new Set(inventory.paths.map(pathKey))
+    // A journal from before `required` counts nothing until one online run has checked it.
+    // what the folder holds now, before the restores below take their time
+    const held = covered(journal, present).size
+    inventoried = true
+    publish({ held, count: held })
+    const siblings = backups(journal.installed, inventory.paths)
+    for (const item of siblings) {
+      if (!inventory.saf || !item.missing) continue
+      // a restored PDF is unverified until the unchanged loop checks its digest – the flag is saved
+      // BEFORE the rename, so an interrupted run never counts it from its path alone
+      const rows = journal.installed.filter(row => pathKey(row.path) === pathKey(item.path))
+      rows.forEach(row => { row.unverified = true })
+      try { await save() } catch { rows.forEach(row => { delete row.unverified }); continue }
+      try {
+        await folder.restore({ path: item.path })
+        // the backup stays in `present`: the unchanged loop below verifies a restored PDF's digest
+        present.add(pathKey(item.path))
+      } catch (error) { console.warn('Plan backup restore failed', item.path, error) }
+    }
+    const presentRows = journal.installed.filter(row => present.has(pathKey(row.path)))
+    const installedSizes = new Map(presentRows.map(row => [pathKey(row.path), row.size_bytes]))
+    let installedBytes = [...installedSizes.values()].reduce((sum, size) => sum + size, 0)
+    publish({ installedBytes, bytes: installedBytes })
+    reason = 'manifest'
+    if (navigator.onLine === false) {
+      publish({ phase: 'offline' })
+      await save()
+      return
+    }
+    fetchingManifest = true
+    const manifest = await apiGet<Manifest>('/api/reference/plans/manifest')
+    fetchingManifest = false
+    if (!valid(manifest)) throw new Error('manifest')
+    checkedManifest = true
+    const { floor, deletes, unchanged, downloads } = diff(journal.installed, manifest.plans)
+    journal.required = manifest.plans.map(plan => ({ id: plan.dataset_id, version: plan.version, path: plan.path }))
+    const heldIds = covered(journal, present)
+    publish({ held: heldIds.size, total: manifest.count, totalBytes: manifest.total_bytes, count: 0, bytes: 0, skippedDeletes: floor })
+    await save()
+    reason = 'file'
+    const verified = new Map<string, string>()
+    const cleanup = new Set<string>()
+    const indexedPaths = new Set(journal.installed.map(p => pathKey(p.path)))
+    for (const plan of unchanged) {
+      if (pauseRequested) return await savePause()
+      const alt = backupPath(plan.path)
+      const hasBackup = inventory.saf && present.has(pathKey(alt)) && !indexedPaths.has(pathKey(alt))
+      const old = journal.installed.find(row => row.path === plan.path)
+      const expected = hasBackup || old?.unverified ? plan.sha256 ?? old?.digest : null
+      // an unverified copy clears only on a KNOWN digest; without one it is fetched again
+      const ok = old?.unverified && !expected ? false : await matches(plan, expected).catch(() => false)
+      if (!ok) {
+        downloads.push(plan)
+        present.delete(pathKey(plan.path))
+        if (heldIds.delete(plan.dataset_id)) publish({ held: heldIds.size })
+        // a rejected copy stays uncounted on later (offline) runs until it is verified or replaced
+        if (old && !old.unverified) { old.unverified = true; await save() }
+      } else {
+        if (old) delete old.unverified
+        if (old && plan.updated_at) old.updated_at = plan.updated_at
+        if (hasBackup) cleanup.add(alt)
+        verified.set(plan.dataset_id, plan.path)
+        heldIds.add(plan.dataset_id)
+        publish({ held: heldIds.size, count: status.count + 1, bytes: status.bytes + plan.size_bytes })
+      }
+    }
+    const work = { items: downloads.length, done: 0, total: downloads.reduce((sum, plan) => sum + plan.size_bytes, 0) }
+    if (downloads.length) await prepareTransfers()
+    const activeIds = new Set(journal.required.map(r => r.id))
+    let failed = false
+    for (const plan of downloads) {
+      if (pauseRequested) return await savePause()
+      const previous = journal.installed.find(old => pathKey(old.path) === pathKey(plan.path))
+      if (previous && previous.dataset_id !== plan.dataset_id && activeIds.has(previous.dataset_id) &&
+        !verified.has(previous.dataset_id)) { failed = true; continue }
+      const alt = backupPath(plan.path)
+      let digest: string | undefined
+      try {
+        const unowned = !previous && present.has(pathKey(plan.path))
+        if (unowned && await matches(plan, plan.sha256)) {
+          digest = plan.sha256?.toLowerCase()
+          work.items--
+          work.total -= plan.size_bytes
+        } else {
+          const preserve = !previous || indexedPaths.has(pathKey(alt))
+          publish({ work: { ...work } })
+          digest = await download(plan, preserve, bytes => { loadedBytes += bytes })
+          changed++
+          work.done += plan.size_bytes
+          if (inventory.saf && !preserve) cleanup.add(alt)
+        }
+      } catch {
+        // the installer may already have moved the old file away: count neither until a run verifies them
+        failed = true
+        const before = heldIds.size
+        heldIds.delete(plan.dataset_id)
+        if (previous) heldIds.delete(previous.dataset_id)
+        if (heldIds.size !== before) publish({ held: heldIds.size })
+        continue
+      }
+      const installed = journal.installed.filter(old => pathKey(old.path) !== pathKey(plan.path))
+      installed.push({ dataset_id: plan.dataset_id, path: plan.path, version: plan.version, size_bytes: plan.size_bytes, updated_at: plan.updated_at, digest })
+      const key = pathKey(plan.path)
+      installedBytes += plan.size_bytes - (installedSizes.get(key) ?? 0)
+      installedSizes.set(key, plan.size_bytes)
+      heldIds.add(plan.dataset_id)
+      const next = { ...status, work: status.work && { ...work }, installedBytes, held: heldIds.size, count: status.count + 1, bytes: status.bytes + plan.size_bytes }
+      await save(next, { ...journal, installed })
+      journal.installed = installed
+      publish(next)
+      verified.set(plan.dataset_id, plan.path)
+    }
+    if (pauseRequested) return await savePause()
+    if (failed) throw new Error('download')
+    const paths = new Map(manifest.plans.map(p => [pathKey(p.path), p.path]))
+    for (const old of deletes) {
+      const keepPath = paths.get(pathKey(old.path)) ?? verified.get(old.dataset_id)
+      await folder.remove({ path: old.path, keepPath })
+      const deleted = (!keepPath || pathKey(keepPath) !== pathKey(old.path)) && installedSizes.has(pathKey(old.path))
+      if (deleted) {
+        installedBytes -= installedSizes.get(pathKey(old.path)) ?? 0
+        installedSizes.delete(pathKey(old.path))
+        removed++
+        publish({ installedBytes })
+      }
+      journal.installed = journal.installed.filter(row => row !== old)
+      await save()
+    }
+    if (!floor) {
+      for (const path of cleanup) await folder.remove({ path })
+    }
+    const now = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const stamp = `_STAND ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}${pad(now.getMinutes())}.txt`
+    if (journal.pendingStamp && journal.pendingStamp !== journal.stamp && journal.pendingStamp !== stamp) {
+      await folder.remove({ path: journal.pendingStamp })
+    }
+    journal.pendingStamp = stamp
+    await save()
+    await writeStamp(stamp, `${manifest.count} PDFs · ${manifest.total_bytes} Bytes · ${location.origin}\n`)
+    if (journal.stamp && journal.stamp !== stamp) await folder.remove({ path: journal.stamp })
+    delete journal.pendingStamp
+    journal.stamp = stamp
+    reason = 'storage'
+    const complete = { ...status, phase: 'complete' as const, last: now.getTime(), checked: now.getTime(), changed, removed, loadedBytes, incomplete: false, work: undefined }
+    if (!await idbSet(key, { ...journal, status: complete })) throw new Error('storage')
+    publish(complete)
+  } catch (error) {
+    const manifestFailure = reason === 'manifest' && !checkedManifest
+    if (manifestFailure && error instanceof ApiError && error.timedOut) reason = 'unreachable'
+    const noResponse = fetchingManifest && (error instanceof TypeError || (error instanceof ApiError && error.status === 0 && error.timedOut === false))
+    const offline = manifestFailure && (navigator.onLine === false || noResponse)
+    const root = await folder.root().catch(() => undefined)
+    publish({ ...(!offline && (manifestFailure || checkedManifest) && { checked: Date.now(), changed, removed, loadedBytes, incomplete: true }), work: undefined, held: inventoried ? status.held : 0, phase: root?.id === null ? 'folder' : offline ? 'offline' : 'failed', reason })
+    if (journal) await save().catch(() => {})
+  }
+}

@@ -10,6 +10,8 @@ import { setCreateOwner } from './api/localIncidents'
 import { denyWorkspaceCache, setWorkspaceCacheOwner } from './api/workspaceSync'
 import { noteSessionUntil } from './offlineFacts'
 import { linkPageOwnsSession } from './linkMode'
+import { isNativeApp } from './nativePlatform'
+import { setPushSession } from './nativePushSession'
 import { forgetPushRegistration } from './push'
 import { withAuthLock } from './authLock'
 import { appConfig } from '../config/appConfig'
@@ -411,16 +413,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (denialEpoch.current !== epoch) throw new ApiError(401, appConfig.copy.login.loginFailed)
     // The account is back: this is what lifts a denial and hands the offline cache — including
     // any edit that never reached the server — to the user who left it there.
+    if (isNativeApp()) setPushSession(u.id)
     adoptUser(u)
     setSessionExpired(false)
     writeCachedUser(u)
   }
 
   const logout = async () => {
-    // This browser stops receiving alarms for the account it leaves. Beside the logout, not
-    // awaited: the POST leaves at once with the cookies of the session being ended, as always.
-    void forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
-    try { await withAuthLock(() => apiPost('/api/auth/logout')) } catch { /* best-effort — clear locally regardless */ }
+    // Native logout revokes the token in the same transaction. The browser removes its endpoint separately.
+    const cleanup = forgetPushRegistration(PUSH_CLEANUP_TIMEOUT_MS)
+    const token = isNativeApp() ? await cleanup : undefined
+    try { await withAuthLock(() => apiPost('/api/auth/logout', token ? { token } : undefined)) } catch { /* clear locally even without a reply */ }
     // Signing out is a refusal the operator asked for: the caches close behind it exactly as
     // they do on a server-side revocation, and unsynced edits wait for the same user's return.
     denySession()

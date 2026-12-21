@@ -432,7 +432,7 @@ The rules that are easy to break:
   from a preview standing in for the full bake or a deep-zoom refine pass not yet landed. The chip
   stands top centre under the bar, never takes a tap, and shows only after 300 ms of «not sharp»
   (a quick load never flashes): «Schärfere Ansicht wird geladen …» with the Shell trail, «Schärfere
-  Ansicht nur mit Netz» when a tile could not be had offline, «Schärfere Ansicht konnte nicht
+  Ansicht nur mit Netz» while detail is pending or unavailable offline, «Schärfere Ansicht konnte nicht
   geladen werden» online. Once the view is sharp and the device online, the reader fetches the
   tiles a 2× zoom of the SAME area would ask for (at most 48, low priority, each once — never a
   whole plan), so a quick zoom is sharp sooner; the service worker keeps them (its tile store). The
@@ -1081,7 +1081,11 @@ The viewer leaves the choice of plan and map downloads to the operator.
 | the houses a building tap selects | IndexedDB `kp-front-station-houses` (one entry, ~1.5 MB for FWO) | opening the Karte once online |
 | Gefahrgut (UN/ADR) | bundled with the app | — |
 
-What the surface shows offline:
+In the native field app, the readiness dot opens **Dieses Gerät** with the connection, offline data, alarm status and a **Details**
+link to **Offline & Abgleich**. Both app menus and device settings also open this screen.
+See [the native device guide](native-app.md) for storage measurements and first-start setup.
+
+What the browser and installed PWA show offline:
 
 - **«Einstellungen» › «Dieses Gerät» › «Alarm auf diesem Gerät»** (3am sweep §1, 23.10.2026;
   one sheet with the Einstellungen since 13.11.2026, M9 – it was «Auf diesem Gerät» on home; since

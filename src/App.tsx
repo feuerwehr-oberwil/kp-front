@@ -1,10 +1,14 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLauncherShortcuts } from './lib/native/shortcuts'
+import { hasOfflineScreen, openOfflineScreen } from './lib/openOfflineScreen'
+import { OfflineHost } from './components/karte/OfflineHost'
 import './app.css'
 import { IconSprite } from './lib/icons'
 import { demoSeedRebase } from './lib/workspace'
 import { appConfig } from './config/appConfig'
 import { isDemoMode, objectVisitsConfig, getDeploymentConfig } from './lib/deploymentConfig'
 import { useRegisterWarmup } from './lib/karte/stationRegisterWarmup'
+import { useNativeMapWarmup } from './lib/nativeMapWarmup'
 import { isOvPath, leaveAppEntries, navigateTo, OV_BASE, ovHref, showsObjectVisits, useOvRoute } from './objectVisits/route'
 import { isKartePath, KARTE_BASE, useKarteRoute } from './lib/karte/route'
 import { appScreen, bootPlan } from './lib/karte/home'
@@ -34,7 +38,7 @@ import { listMediaQueue } from './lib/mediaQueue'
 import { MediaPendingMeldung, type ClosedMediaPending } from './components/MediaPendingMeldung'
 import { ClosedReceiptMeldung, type ClosedReceipt } from './components/ClosedReceiptMeldung'
 import { DuplicateReview } from './components/DuplicateReview'
-import { clearAppBadge, ensurePushSubscription } from './lib/push'
+import { clearAppBadge, watchPushRegistration } from './lib/push'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { isAtemschutzLinkKind, useAuth } from './lib/auth'
 import { IncidentWorkspace } from './IncidentWorkspace'
@@ -73,7 +77,11 @@ import { bootList, offlineLine, offlineLineUntimed } from './lib/bootWait'
 const ObjectVisitsApp = lazy(() => import('./components/objectVisits/ObjectVisitsApp'))
 // «Karte & Objekte» (/karte…, docs/karte-objekte.md): the station reference viewer outside an
 // Einsatz — its own lazy chunk too — and, with no Einsatz open, home itself (lib/karte/home).
-const KarteApp = lazy(() => import('./components/karte/KarteApp'))
+const loadKarte = () => import('./components/karte/KarteApp')
+const KarteApp = lazy(loadKarte)
+
+/** Warm the native readiness controls alongside the map for its first offline visit. */
+const loadNativeKarte = () => Promise.all([loadKarte(), import('./components/karte/NativePlanPill'), import('./components/karte/OfflineScreen')])
 
 // ---------------------------------------------------------------------------------
 // Incident root: owns the incident list, the active selection, and the per-incident
@@ -85,7 +93,8 @@ export default function App() {
   const { user } = useAuth()
   // The fast boot may first restore a cached account. A different live identity or push
   // role must start with its own selection and queues, including on an Einsatz-Link.
-  return <IncidentApp key={JSON.stringify([user?.id, user?.role, user?.link_kind, user?.link_incident_id])} />
+  const incident = <IncidentApp key={JSON.stringify([user?.id, user?.role, user?.link_kind, user?.link_incident_id])} />
+  return hasOfflineScreen() && user && !user.link_scoped ? <OfflineHost>{incident}</OfflineHost> : incident
 }
 
 /** the same items in the same order – a kept prop for the workspace (useKept, below) */
@@ -121,10 +130,10 @@ function IncidentApp() {
   const isElRef = useRef(isEl)
   useEffect(() => { isElRef.current = isEl }, [isEl])
 
-  // register this browser for server push once per session (no-op unless notification
-  // permission is already granted AND the deployment has VAPID keys) — killed-app alarms.
-  // Never on a link session: /api/push/subscriptions writes rows tied to a user and 403s.
-  useEffect(() => { if (!linkScoped) void ensurePushSubscription() }, [linkScoped])
+  // Only full account sessions may register for killed-app alarms.
+  useEffect(() => {
+    if (user?.id && !linkScoped) return watchPushRegistration(user.id)
+  }, [linkScoped, user?.id])
   // Keep the last-known Mannschaft on the device from the LAUNCHER on, not only once an Einsatz
   // has been opened online: an Einsatz first opened offline, and the Leeres Erfassungsblatt, read
   // that cache (usePersonnel · loadRoster). A link session may not list the roster (403).
@@ -132,6 +141,7 @@ function IncidentApp() {
   useEffect(() => { if (rosterUserId) void loadRoster().catch(() => {}) }, [rosterUserId])
 
   useRegisterWarmup(rosterUserId)
+  useNativeMapWarmup(rosterUserId, loadNativeKarte)
 
   // Objektbesuche: what a save point could not send (offline, a lapsed session) goes up on its
   // own — at every start and every reconnect, whether or not anybody opens that visit again.
@@ -286,6 +296,21 @@ function IncidentApp() {
   useEffect(() => onStorageDegraded((d) => { if (d) recordTrouble('storageFull') }), [])
   // existing incident opened in the wizard for in-place correction (PATCH, not create)
   const [editMeta, setEditMeta] = useState<IncidentMeta | null>(null)
+  const openCreate = () => setOverlay('create')
+  // A launcher shortcut is a navigation: it closes the app-level sheets first, so its target
+  // never paints under one. Nothing is lost – the wizard and Rückmeldung keep their drafts.
+  // Sheets owned by an open Einsatz are not closed here.
+  useLauncherShortcuts(bootDecided && !!user && !linkScoped, target => {
+    if (target === 'einsatz' && !isEditor) return
+    setLandingSheet(null)
+    setFeedbackFor(null)
+    setEditMeta(null)
+    if (target === 'offline') { setOverlay(null); openOfflineScreen(); return }
+    window.dispatchEvent(new Event('kp-close-offline'))
+    if (target === 'karte') { setOverlay(null); enterKarte() }
+    else openCreate()
+  })
+
   // always-on Divera watch: surfaces fresh alarms wherever the EL is (editor only).
   // Off in the demo: taking an alarm opens a NEW Einsatz, which the demo blocks server-side
   // («In der Demo können keine neuen Einsätze übernommen werden»), so both take surfaces —
@@ -669,7 +694,7 @@ function IncidentApp() {
       list = await undoTakenIncident(syncRef, id, () => syncRef.generation === selection, refreshList)
     } catch (e) {
       if (!isSessionCurrent()) return
-      toast(e instanceof ApiError ? e.detail : appConfig.copy.intake.undoTakeFailed, { icon: 'warn', tone: 'fail' })
+      toast(e instanceof ApiError && e.status !== 0 ? e.detail : appConfig.copy.intake.undoTakeFailed, { icon: 'warn', tone: 'fail' })
       setTakeUndo({ id, back }) // not undone: the row offers it again, for a retry once online
       return
     } finally {
@@ -932,7 +957,7 @@ function IncidentApp() {
     onTake: (a) => void takeAndOpen(a, takeBack),
     onOpenIncident: openOrUncover,
     onHistory: () => setOverlay('history'),
-    onCreate: () => setOverlay('create'),
+    onCreate: openCreate,
     onObjectVisits: objectVisitsConfig().enabled ? () => enterObjectVisits() : undefined,
     onSettings: () => setLandingSheet('settings'),
     onHelp: () => setLandingSheet('help'),
@@ -1180,6 +1205,9 @@ function IncidentApp() {
 
       {(overlay === 'create' || editMeta) && (
         <EinsatzWizard
+          // a new key when a shortcut swaps a correction for a new Einsatz: the form and its draft
+          // key are fixed at mount
+          key={editMeta?.id ?? 'new'}
           edit={editMeta}
           nearCoord={activeMeta?.lng != null && activeMeta?.lat != null ? [activeMeta.lng, activeMeta.lat] : null}
           onClose={() => { setOverlay(null); setEditMeta(null) }}

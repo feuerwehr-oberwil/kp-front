@@ -16,19 +16,28 @@ import { useNetworkLink } from '../../lib/useOnline'
 import type { LayerDef, LngLat } from '../../types'
 import { storedPlanAlignments } from '../../lib/incidents'
 import type { StationObject } from '../../lib/api/stationReference'
+import { isNativeApp } from '../../lib/nativePlatform'
 import {
   missingTiles, objectAvailability, openPlanProbe, openPlanTilesProbe, openTileProbe, planKey, planPdfUrl, viewTiles,
   type ObjectAvailability, type PlanHeld, type TileXY,
 } from '../../lib/karte/availability'
 
-/** What the device holds of these plan revisions' pages: the PDF and the tile pyramid (Cache
- *  Storage) — what the reader opens a sheet from (lib/karte/availability · planLamp). */
+/** The plans the native app's plan folder holds (lib/native/planSync), null in a browser or
+ *  without a folder. The reader falls back to that copy offline (lib/pdfBytes), so it counts. */
+async function folderPlans(): Promise<ReadonlySet<string> | null> {
+  if (!isNativeApp()) return null
+  try { return await (await import('../../lib/native/planSync')).heldDatasets() } catch { return null }
+}
+
+/** What the device holds of these plan revisions' pages: the PDF (Cache Storage or the native
+ *  plan folder) and the tile pyramid — what the reader opens a sheet from (lib/karte/availability
+ *  · planLamp). */
 export async function heldPlanPages(plans: StationObject['plans']): Promise<Record<string, Omit<PlanHeld, 'meta'>>> {
-  const [pdfProbe, tilesProbe] = await Promise.all([openPlanProbe(), openPlanTilesProbe()])
+  const [pdfProbe, tilesProbe, folder] = await Promise.all([openPlanProbe(), openPlanTilesProbe(), folderPlans()])
   const out: Record<string, Omit<PlanHeld, 'meta'>> = {}
   await Promise.all(plans.map(async (p) => {
     const [pdf, tiles] = await Promise.all([
-      pdfProbe ? pdfProbe(planPdfUrl(p)) : Promise.resolve(false),
+      folder?.has(p.id) || (pdfProbe ? pdfProbe(planPdfUrl(p)) : Promise.resolve(false)),
       tilesProbe ? tilesProbe(p) : Promise.resolve(null),
     ])
     out[planKey(p)] = { pdf, tiles }

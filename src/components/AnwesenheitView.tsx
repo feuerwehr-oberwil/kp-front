@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useScreenBack } from '../lib/useScreenBack'
 import { ONE_LINE } from '../lib/fieldKeys'
 import { Icon } from '../lib/icons'
 import { SearchField } from './SearchField'
@@ -622,6 +623,7 @@ export function AnwesenheitView({
   closed?: boolean
   onReopen?: () => Promise<ReactivateResult>
 }) {
+  useScreenBack(onBackToRapport)
   // the chips' «vor 2 min»: the list renders once a minute while somebody shares (perf sweep 2,
   // 29.11.2026 – it rode the whole workspace's minute render before; lib/minuteClock)
   const minuteNow = useMinuteTick(!!livePositions?.size)

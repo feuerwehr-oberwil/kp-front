@@ -1,9 +1,14 @@
 import { apiRequestRaw, CONNECTOR_TIMEOUT_MS, throwResponseError } from './api'
 
+import { isNativeApp } from './nativePlatform'
+
+export type DownloadResult = 'saved' | 'cancelled' | 'failed'
+
 // Trigger a browser "save file" for an in-memory Blob. The object URL is revoked on a short
 // delay (not immediately) so large blobs — e.g. a server-rendered PDF — stay alive long enough
 // for the download to start in every browser.
-export function downloadBlob(blob: Blob, filename: string): void {
+export function downloadBlob(blob: Blob, filename: string): void | Promise<DownloadResult> {
+  if (isNativeApp()) return import('./native/downloads').then((m) => m.shareBlob(blob, filename)).catch(() => 'failed' as const)
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -20,7 +25,8 @@ export function downloadBlob(blob: Blob, filename: string): void {
 // server's Content-Disposition names the file — and a browser that ignores the attribute falls
 // back to the old navigation, no worse than before. Streamed by the browser, so a large ZIP
 // never sits in JS memory the way a Blob would.
-export function downloadUrl(url: string): void {
+export function downloadUrl(url: string): void | Promise<DownloadResult> {
+  if (isNativeApp()) return import('./native/downloads').then((m) => m.shareUrl(url)).catch(() => 'failed' as const)
   const a = document.createElement('a')
   a.href = url
   a.download = ''
@@ -36,8 +42,8 @@ export function downloadUrl(url: string): void {
  * `ApiError` with the server's own words, no answer at all throws `ApiError(0, …)`.
  * A render takes far longer than a JSON call, hence the long bound.
  */
-export async function downloadPdf(path: string, form: FormData, filename: string): Promise<void> {
+export async function downloadPdf(path: string, form: FormData, filename: string) {
   const res = await apiRequestRaw(path, { method: 'POST', body: form }, CONNECTOR_TIMEOUT_MS)
   if (!res.ok) return throwResponseError(res)
-  downloadBlob(await res.blob(), filename)
+  return downloadBlob(await res.blob(), filename)
 }

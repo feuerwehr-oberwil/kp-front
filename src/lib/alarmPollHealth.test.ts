@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { markAlarmPoll, pollReadiness, READY_MAX_AGE_MS, useAlarmPollHealth } from './alarmPollHealth'
+import { markAlarmPoll, pollReadiness, readinessTone, READY_MAX_AGE_MS, useAlarmPollHealth } from './alarmPollHealth'
 
 describe('pollReadiness', () => {
   it('says nothing before any round has answered', () => {
@@ -26,5 +26,19 @@ describe('pollReadiness', () => {
     expect(result.current.state).toBe('down')
     act(() => { markAlarmPoll(false, t + 1); markAlarmPoll(true, t + 1) })
     expect(result.current.state).toBe('ready')
+  })
+})
+
+describe('readinessTone for the Karte dot', () => {
+  it.each([
+    ['web', undefined, 'ready'],
+    ['native loading', null, 'warn'],
+    ['native, all ready', { offline: true, alarm: true }, 'ready'],
+    ['native, offline data missing', { offline: false, alarm: true }, 'warn'],
+    ['native, alarm missing', { offline: true, alarm: false }, 'warn'],
+    ['native, both missing', { offline: false, alarm: false }, 'warn'],
+  ] as const)('%s follows its prerequisites when connected and turns red on disconnect', (_, device, tone) => {
+    expect(readinessTone('ready', device)).toBe(tone)
+    expect(readinessTone('down', device)).toBe('down')
   })
 })

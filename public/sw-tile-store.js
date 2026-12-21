@@ -149,7 +149,11 @@ async function kpWriteTile(url, kind, response, epoch, kept = false) {
 /** The stored copy of `url` (or the legacy cache's), and whether it is past its kind's maxAge. */
 async function kpReadTile(event, url, kind, epoch) {
   const rec = await kpTileTx('readonly', (store) => store.get(url))
-  if (rec && rec.kind === kind) {
+  // Explicit incident prefetch (offlineTiles): claim a station hit before reporting success.
+  if (rec?.kind === 'station' && kind === 'map' && event.request.cache === 'reload') {
+    if (!await kpPutTiles('map', [{ ...rec, url }], epoch)) throw new Error('Tile storage failed')
+  }
+  if (rec && (rec.kind === kind || (kind === 'map' && rec.kind === 'station'))) {
     return {
       response: new Response(rec.body, { headers: { 'content-type': rec.type } }),
       expired: Date.now() - rec.at > KP_TILE_KINDS[kind].maxAge,
@@ -203,7 +207,10 @@ self.addEventListener('fetch', (event) => {
   const kind = Object.keys(KP_TILE_KINDS).find((k) => KP_TILE_KINDS[k].match(url))
   if (!kind) return
   event.stopImmediatePropagation()
-  event.respondWith(kpServeTile(event, kind))
+  // Native downloads commit verified image bodies directly under the station kind.
+  if (kind === 'map' && event.request.cache === 'no-store' && event.request.credentials === 'omit'
+      && event.request.redirect === 'error') event.respondWith(fetch(event.request))
+  else event.respondWith(kpServeTile(event, kind))
 })
 
 let kpMigrating = null

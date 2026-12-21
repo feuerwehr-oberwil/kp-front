@@ -259,3 +259,16 @@ Sketching a building on the floor stack during an Einsatz (27.10.2026, the owner
   Tafel's page strip stands); a reader in its own overlay (Objektbesuch) keeps it at its foot. Its last button is «Öffnen in …» (the `external`
   glyph): the system share sheet with the file, a download where files cannot be shared
   (`lib/pdfShare`, from the bytes the reader already holds). Zoom stays gestures only.
+
+## Plan manifest – for the native app
+
+Signed-in clients fetch `GET /api/reference/plans/manifest` without caching. It lists one
+entry per current object PDF, sorted by filesystem-safe relative path. The URL downloads the
+current dataset file. Match its `X-Plan-Version` header to the manifest version, then check its
+byte count and, when supplied, its SHA-256. A digest is available
+only when the current revision records one for the same storage key. Retry a failed check on
+the next sync, keeping the previous local file.
+
+If the database, a plan identity or a file cannot be read, the manifest returns 503. Keep the
+previous inventory on a failed refresh. A slash in a CLI module name (such as `West/OG`) can
+make its encoded download URL return 404. Keep the local file and retry on the next sync.

@@ -3,9 +3,11 @@
 // moves them happens. The rules themselves are lib/alarmReadiness.
 
 import { useCallback, useEffect, useState } from 'react'
+import { isNativeApp } from '../../lib/nativePlatform'
+import { onNativeResume } from '../../lib/onNativeResume'
 import { useAuth } from '../../lib/auth'
 import { getInstallPlatform, isStandalone, onInstallStateChange } from '../../lib/installPrompt'
-import { onReadinessStore, readReadinessStore, readinessRows, type ReadinessStore } from '../../lib/alarmReadiness'
+import { onReadinessStore, patchReadinessStore, readReadinessStore, readinessRows, type ReadinessFacts, type ReadinessStore } from '../../lib/alarmReadiness'
 import { pushAvailable } from '../../lib/push'
 
 export const permissionNow = (): NotificationPermission | 'unsupported' =>
@@ -23,24 +25,46 @@ export function useAlarmReadiness() {
   const [available, setAvailable] = useState<boolean | null>(null)
   useEffect(() => onReadinessStore(() => { setStore(readReadinessStore()); refresh() }), [refresh])
   useEffect(() => onInstallStateChange(refresh), [refresh])
+  const native = isNativeApp()
   useEffect(() => {
+    const stopResume = native ? onNativeResume(refresh) : undefined
     const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
     document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [refresh])
+    return () => {
+      stopResume?.()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [native, refresh])
+  const [nativePermission, setNativePermission] = useState<ReadinessFacts['permission']>('default')
   useEffect(() => {
     let alive = true
-    const check = () => { void pushAvailable().then((v) => { if (alive) setAvailable(v) }) }
+    const check = () => {
+      void pushAvailable().then(v => { if (alive) setAvailable(v) })
+      if (native) {
+        void import('../../lib/native/push').then(m => m.alarmPermission()).catch(() => 'unsupported' as const)
+          .then(p => { if (alive) setNativePermission(p) })
+      }
+    }
     check()
     window.addEventListener('online', check)
     return () => { alive = false; window.removeEventListener('online', check) }
-  }, [])
+  }, [native, now])
   const sessionUntil = user?.session_until ? new Date(user.session_until).getTime() : null
   const rows = readinessRows({
-    now, standalone: isStandalone(), platform: getInstallPlatform(), permission: permissionNow(),
-    subscribedAt: store.subscribedAt, sessionUntil: Number.isFinite(sessionUntil) ? sessionUntil : null,
+    now, standalone: isStandalone(), platform: getInstallPlatform(), native, permission: native ? nativePermission : permissionNow(),
+    subscribedAt: native && (!user || store.nativeUserId !== user.id) ? null : store.subscribedAt, sessionUntil: Number.isFinite(sessionUntil) ? sessionUntil : null,
     role: user?.role ?? null,
   })
-  return { now, rows, store, available, refresh, linkSession: !!user?.link_scoped, role: user?.role ?? null }
+  const deviceReady = available === true && !store.optedOut && rows.every(row => row.state === 'ok')
+  return { now, rows, store, available, deviceReady, refresh, linkSession: !!user?.link_scoped, role: user?.role ?? null }
 }
 
+
+/** Seeing a ready alarm renews the reminder clock at most once a day. */
+export function useRecordAlarmCheck(visibleAndReady: boolean, lastCheck: number | null) {
+  useEffect(() => {
+    if (visibleAndReady && (lastCheck == null || Date.now() - lastCheck > 24 * 3600 * 1000)) {
+      patchReadinessStore({ lastCheck: Date.now() })
+    }
+  }, [visibleAndReady, lastCheck])
+}

@@ -35,15 +35,11 @@ export function tileSetSharpness(ready: boolean, pending: number, failed: number
   return pending > 0 ? 'loading' : failed > 0 ? 'failed' : 'sharp'
 }
 
-/** What the surface says: a spinner while it loads, and — when a tile could not be had offline —
- *  that the sharper picture needs the network, instead of a spinner that would never end.
- *  ⚠️ «loading» stays a spinner offline too: a stored tile still arrives (the service worker answers
- *  at once, under the chip's delay), a missing one fails fast and turns this into «offline», and the
- *  pdf.js path sharpens from the PDF on the device with no network at all. */
+/** Missing detail needs the network while offline. A local render clears the chip when ready. */
 export type SharpChip = 'loading' | 'offline' | 'failed' | null
 export function sharpChip(s: PlanSharpness, offline: boolean): SharpChip {
   if (s === 'sharp') return null
-  if (s === 'failed' && offline) return 'offline'
+  if (offline) return 'offline'
   return s
 }
 

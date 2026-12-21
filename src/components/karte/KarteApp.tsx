@@ -48,6 +48,7 @@ import { useRailLabels } from '../../lib/useDevicePrefs'
 import { KEY_ZOOM_MS, PANEL_KEY } from '../../lib/hotkeys'
 import { karteToolKey } from '../../lib/karte/hotkeys'
 import { moduleNumbers } from '../../lib/navRail'
+import { hasOfflineScreen, openOfflineScreen } from '../../lib/openOfflineScreen'
 import { useOnline } from '../../lib/useOnline'
 import { useViewportPan } from '../../lib/useViewportPan'
 import { noPanTouchEnd, useTypingLock } from '../../lib/iosKeyboard'
@@ -217,7 +218,12 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   // «Dieses Gerät» (M9): from the menu and ⌘ , at the top; from the Offline chip and the «Keine
   // Basiskarte» Meldung scrolled to what this device holds
   const [deviceFocus, setDeviceFocus] = useState<'offline' | undefined>(undefined)
-  const openDevice = (focus?: 'offline') => { setSheetOpen(false); setDeviceFocus(focus); setDeviceOpen(true) }
+  const openDevice = (focus?: 'offline') => {
+    setSheetOpen(false)
+    if (focus === 'offline' && hasOfflineScreen()) { openOfflineScreen(); return }
+    setDeviceFocus(focus)
+    setDeviceOpen(true)
+  }
   const search = useKarteSearch(objects, view.center, online, phone)
   const { query, setQuery, searchOpen, setSearchOpen, libQuery, setLibQuery, sheetFieldRef } = search
   /** a tool tapped: on a phone it goes back to the map (the Checkliste, a plan, the search close) */
@@ -518,21 +524,24 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
     if (phone && t !== 'pin') openPhoneTool(t)
     else setTool(t)
   }
+  // one layer per press, back towards the plain map – the Lage's and the Plan's ladder
+  // (lib/hotkeyRoute · routeEscape): the search or the compass menu, the armed tool, the open
+  // plan, then the selection
+  const stepBack = () => {
+    switch (routeEscape({ layerOpen: searchOpen || viewsOpen, draft: false, toolArmed: !!tool, panelOpen: !!openDoc, selected: !!sel && onMapSurface })) {
+      case 'none': return false
+      case 'closeLayer': setSearchOpen(false); setViewsOpen(false); break
+      case 'disarmTool': if (tool) setTool(tool); break
+      case 'closePanel': setSurface(null); break
+      // the sheet first (a phone's ✕ keeps the place); with it shut, the next Esc deselects – it
+      // used to shut the shut sheet again, for ever (UX pattern sweep 29.11.2026)
+      case 'clearSelection': if (panelShown) closePanel(); else { giveCameraBack(); deselect() } break
+    }
+    return true
+  }
   useKarteKeys({
     off: keysOff || sheetOpen || deviceOpen,
-    // one layer per press, back towards the plain map – the Lage's and the Plan's ladder
-    // (lib/hotkeyRoute · routeEscape): the search or the compass menu, the armed tool, the open
-    // plan, then the selection
-    escape: () => {
-      switch (routeEscape({ layerOpen: searchOpen || viewsOpen, draft: false, toolArmed: !!tool, panelOpen: !!openDoc, selected: !!sel && onMapSurface })) {
-        case 'closeLayer': setSearchOpen(false); setViewsOpen(false); break
-        case 'disarmTool': if (tool) setTool(tool); break
-        case 'closePanel': setSurface(null); break
-        // the sheet first (a phone's ✕ keeps the place); with it shut, the next Esc deselects – it
-        // used to shut the shut sheet again, for ever (UX pattern sweep 29.11.2026)
-        case 'clearSelection': if (panelShown) closePanel(); else { giveCameraBack(); deselect() } break
-      }
-    },
+    escape: stepBack,
     on: {
       // the Karte tile's rule: on a phone it also puts the armed tool away
       map: () => { setSurface(null); setSearchOpen(false); if (phone) setToolState(null) },

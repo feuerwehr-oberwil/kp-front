@@ -513,6 +513,16 @@ describe('the Ort is a glyph and a choice, never a one-tap flip', () => {
     await waitFor(() => expect(screen.queryByRole('menuitemradio')).toBeNull())
   })
 
+  it('returns to the Rapport before Android Back can exit', () => {
+    const back = vi.fn()
+    mount({ onBackToRapport: back })
+    expect(fireEvent(window, new Event('kp-native-back', { cancelable: true }))).toBe(false)
+    expect(back).toHaveBeenCalledOnce()
+    cleanup()
+    mount()
+    expect(fireEvent(window, new Event('kp-native-back', { cancelable: true }))).toBe(true)
+  })
+
   it('carries «‹ Rapport» in the head only while the Rapport opened the page', () => {
     const back = vi.fn()
     mount({ onBackToRapport: back })

@@ -1,3 +1,6 @@
+import { onNativeResume } from './onNativeResume'
+import { setPushSession } from './nativePushSession'
+import { isNativeApp } from './nativePlatform'
 import { apiGet, apiPost, ApiError, timeoutSignal } from './api'
 import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
 import { patchReadinessStore, readReadinessStore } from './alarmReadiness'
@@ -48,19 +51,34 @@ async function pushKey(): Promise<string | null> {
 /** Does this deployment push at all (a VAPID pair is configured)? Cached per page life. */
 let available: Promise<boolean | null> | null = null
 export function pushAvailable(): Promise<boolean | null> {
+  if (isNativeApp()) return import('./native/push').then(m => m.supported()).catch(() => null)
   available ??= pushKey()
     .then(Boolean)
     .catch(() => { available = null; return null })
   return available
 }
 
+/** Register for the signed-in account. Native also reconfirms after a reconnect or return from settings. */
+export function watchPushRegistration(account: string) {
+  const register = () => { void ensurePushSubscription(false, account) }
+  register()
+  if (!isNativeApp()) return
+  const stopResume = onNativeResume(register)
+  window.addEventListener('online', register)
+  return () => {
+    stopResume()
+    window.removeEventListener('online', register)
+  }
+}
+
 /** Idempotent per session; call after login and again after a permission grant. */
-export async function ensurePushSubscription(force = false): Promise<boolean> {
+export async function ensurePushSubscription(force = false, account?: string): Promise<boolean> {
   // ⚠️ Not from a page whose own link session answers (the Atemschutz-Link, the terminal): the
   // push routes are on no link allowlist, and each Trupp-Formular's permission ask
   // (alarm · ensureNotifyPermission) re-ran this as a 403 (RBAC audit §3, 22.10.2026). The
   // Atemschutz alarm still rings there – tone and the page's own notification.
   if (linkPageOwnsSession()) return false
+  if (isNativeApp()) return import('./native/push').then(m => m.register(account)).catch(() => false)
   if (attempted && !force) return false
   attempted = true
   if (readReadinessStore().optedOut) return false
@@ -90,6 +108,7 @@ export async function ensurePushSubscription(force = false): Promise<boolean> {
  *  are the credential (api/push · renew). For a device whose login lapsed — the server would
  *  otherwise drop the registration at 180 d and the next alarm would find nobody. */
 export async function renewPushSubscription(): Promise<boolean> {
+  if (isNativeApp()) return false // native renewal requires the signed-in POST already attempted by the row
   const sub = await currentSubscription()
   if (!sub) return false
   try {
@@ -104,6 +123,7 @@ export async function renewPushSubscription(): Promise<boolean> {
  *  remember the choice so no boot re-subscribes. Reversible: `enablePush`. */
 export async function disablePush(): Promise<void> {
   patchReadinessStore({ optedOut: true, laterUntil: null })
+  if (isNativeApp()) { (await import('./native/push')).unregister(true); return }
   const sub = await currentSubscription()
   if (!sub) return
   // a DELETE with a body — api.ts's apiDelete carries none; same-origin cookies ride along
@@ -114,30 +134,22 @@ export async function disablePush(): Promise<void> {
   } catch { /* best-effort */ }
 }
 
-/** «Abmelden»: drop THIS browser's registration – first the browser's subscription, then the
- *  server's row of that endpoint (api/push · unsubscribe; the account's other devices keep
- *  theirs). Best effort, never rejects; lib/auth starts it beside the logout POST, and the DELETE
- *  gives up after `timeoutMs`. The browser goes first: a sign-in in this or another tab then
- *  registers a NEW endpoint instead of re-posting the one being dropped, and a DELETE that is
- *  refused (the logout landed first) or not reached (offline) leaves only a row whose endpoint is
- *  dead – the sender prunes it at the next alarm (push · `_send_one` answers 404/410 as «gone»).
- *  Unlike `disablePush` no opt-out: the next sign-in's App mount registers again – and until one
- *  succeeds, the readiness record says this device is not registered. */
-export async function forgetPushRegistration(timeoutMs: number): Promise<void> {
+/** Native logout carries its token to the server. Web Push drops its endpoint beside logout. */
+export async function forgetPushRegistration(timeoutMs: number): Promise<string | undefined> {
   attempted = false
   try {
+    if (isNativeApp()) {
+      setPushSession(null)
+      return (await import('./native/push')).unregister()
+    }
     // getRegistration, not `.ready`: no worker means no subscription, and `.ready` would wait forever
     const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription()
     const json = sub?.toJSON()
     if (!sub || !json?.endpoint || !json.keys?.p256dh || !json.keys?.auth) return
     const body = JSON.stringify({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } })
     await sub.unsubscribe()
-    // The next sign-in's App mount has to SUBSCRIBE anew, without a user gesture, and a browser may
-    // refuse that. Undated, the «Alarm-Abo» row turns red with its fix (a tap) instead of
-    // staying green over a device that gets no alarm (alarmReadiness · readinessRows).
+    // A bare DELETE cannot refresh cookies after logout. The next sign-in subscribes anew.
     patchReadinessStore({ subscribedAt: null })
-    // ⚠️ A bare fetch, not the api client: its 401 → refresh would rotate the cookies behind the
-    // logout, and a fresh access cookie would outlive the sign-out.
     await fetch('/api/push/subscriptions', {
       method: 'DELETE',
       headers: { ...linkSessionHeaders(), 'content-type': 'application/json' },
@@ -168,9 +180,29 @@ async function retireRegistration(endpoint: string, gone: boolean): Promise<bool
   } catch { return false }
 }
 
-/** Test this browser only. Repair a missing registration or a dead endpoint at most once. */
+/** The test names this installation's registered token, including after a resume. */
+async function testNativePush(): Promise<TestPushOutcome> {
+  try {
+    const native = await import('./native/push')
+    if (!await ensurePushSubscription(true)) return 'unregistered'
+    const token = native.registeredToken()
+    if (!token) return 'unregistered'
+    const result = await apiPost<{ ok: boolean; outcome: string }>('/api/push/test', { endpoint: 'native:' + token })
+    if (token !== native.registeredToken()) return 'unregistered'
+    if (result.outcome === 'gone') {
+      patchReadinessStore({ subscribedAt: null, lastTest: null, lastCheck: null })
+      return 'unregistered'
+    }
+    if (!result.ok) return 'failed'
+    patchReadinessStore({ lastTest: Date.now(), lastCheck: Date.now() })
+    return 'sent'
+  } catch (e) { return e instanceof ApiError && e.status === 429 ? 'wait' : 'failed' }
+}
+
+/** Test this device only. Repair a missing web registration or a dead endpoint at most once. */
 export async function sendTestPush(): Promise<TestPushOutcome> {
   if (linkPageOwnsSession() || readReadinessStore().optedOut) return 'unregistered'
+  if (isNativeApp()) return testNativePush()
   let sub = await currentSubscription()
   if (!sub && (await ensurePushSubscription(true))) sub = await currentSubscription()
   for (let attempt = 0; sub && attempt < 2; attempt++) {

@@ -12,10 +12,9 @@ import './fonts.css'
 import './app.css'
 import { onAccountKnown } from './lib/accountKnown'
 import { hasCachedUser } from './lib/userCache'
-import { AuthProvider, useAuth } from './lib/auth'
+import { AuthProvider } from './lib/auth'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { LoginScreen } from './components/LoginScreen'
-import { DemoRibbon } from './components/DemoRibbon'
+import { LoginGate } from './components/LoginGate'
 import { Splash } from './components/Splash'
 import { lockChromeZoom } from './lib/lockZoom'
 import { installPressRelease } from './lib/pressRelease'
@@ -30,6 +29,7 @@ import { purgeStaleTiles } from './lib/tilePurge'
 import { liftBootCover } from './lib/snailLaunch'
 import { apiBeacon } from './lib/api'
 import { GIT_SHA } from './lib/buildInfo'
+import { bootNativeApp } from './lib/nativePlatform'
 
 // zoom applies only to the map/plan, not the UI chrome (app feel, not a web page)
 lockChromeZoom()
@@ -58,6 +58,7 @@ void requestPersistentStorage()
 // UpdateBanner announces that it will activate on the next full app start. swUpdate also polls
 // every five minutes so always-on tablets that never reload still discover a fresh deploy.
 initServiceWorker()
+void bootNativeApp()
 
 // "Als App installieren": capture Chromium's beforeinstallprompt BEFORE React mounts (it can
 // fire early and is lost if nothing listens) — the InstallGuide then offers one-tap install.
@@ -114,20 +115,6 @@ const CaptureApp = lazy(() => import('./capture/CaptureApp'))
 // login. Unlike capture it hands off to the normal field app afterwards, so it brings its own
 // AuthProvider (mounted only once the session cookie exists — see LinkApp).
 const LinkApp = lazy(() => import('./link/LinkApp'))
-
-// Auth gate: hold the boot Splash while the /me probe settles, then show the
-// kiosk login until someone is authenticated, then the app. The brand pulse +
-// wordmark instead of a blank colour flash, so the launch feels continuous with
-// the login screen that follows.
-function Gate() {
-  const { user, loading } = useAuth()
-  return (
-    <>
-      <DemoRibbon />
-      {loading ? <Splash /> : !user ? <LoginScreen /> : <Suspense fallback={<Splash />}><App /></Suspense>}
-    </>
-  )
-}
 
 // Nothing before createRoot may be unbounded. Anything still pending here is a LITERALLY blank
 // screen — `#root` is empty, so there is no splash, no error boundary and nothing to tap, and
@@ -237,7 +224,7 @@ void (async () => {
           <AuthProvider>
             {isAdmin
               ? <Suspense fallback={<Splash />}><AdminApp /></Suspense>
-              : <Gate />}
+              : <LoginGate><App /></LoginGate>}
           </AuthProvider>
         )}
       </ErrorBoundary>

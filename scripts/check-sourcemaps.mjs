@@ -57,6 +57,16 @@ if (!existsSync(swPath)) {
 } else {
   const precached = [...readFileSync(swPath, 'utf-8').matchAll(/url:\s*"([^"]+)"/g)].map((m) => m[1])
   if (precached.length === 0) fail('found no precache entries in sw.js — the manifest shape changed, fix this check')
+  for (const map of maps.filter(name => name.endsWith('.js.map'))) {
+    const sources = JSON.parse(readFileSync(join(dist, map), 'utf8')).sources
+    if (sources.some(name => /\/(?:@capacitor\/|src\/lib\/native\/|NativePlanPill\.tsx)/.test(name))) {
+      const chunk = map.slice(0, -4)
+      // never in the entry (browsers load nothing native at boot); always precached, so a build
+      // that takes over offline finds its plan-folder reader (vite.config · outsideFieldPrecache)
+      if (entries.includes(chunk)) fail(`native code in the browser entry: ${chunk}`)
+      if (!precached.includes(chunk)) fail(`native chunk not precached (offline after an update): ${chunk}`)
+    }
+  }
   const leaked = precached.filter((url) => /\.map($|\?)/.test(url))
   if (leaked.length) fail(`sw.js precaches ${leaked.length} sourcemap(s): ${leaked.slice(0, 5).join(', ')}`)
 }

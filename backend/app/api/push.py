@@ -17,18 +17,25 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import anyio
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from jwt import InvalidTokenError
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import fcm
+from ..auth.cookies import REFRESH_COOKIE
 from ..auth.dependencies import CurrentUser
+from ..auth.security import decode_token
+from ..config import settings
 from ..credentials import get as credential
 from ..credentials import load as load_credentials
-from ..database import get_db
+from ..database import dialect_insert, get_db
 from ..egress import EgressRefusedError, require_public_https
-from ..models import PushSubscription, User
-from ..push import NEW_ALARM_ROLES, SUBSCRIPTION_TTL_DAYS, _send_one, is_known_push_host, push_enabled
+from ..models import NativePushToken, PushSubscription, RevokedToken, User
+from ..push import NEW_ALARM_ROLES, SUBSCRIPTION_TTL_DAYS, _send_one, is_known_push_host
+from ..push import web_push_enabled as push_enabled
+from ..schemas import NativeTokenIn
 
 router = APIRouter(prefix="/push", tags=["push"])
 
@@ -86,7 +93,10 @@ async def vapid_key(_user: CurrentUser, db: AsyncSession = Depends(get_db)) -> d
     the endpoint that browser asks first.
     """
     await load_credentials(db)
-    return {"key": credential("vapid_public_key") or None, "enabled": push_enabled()}
+    return {
+        "key": credential("vapid_public_key") or None,
+        "enabled": push_enabled(),
+    }
 
 
 @router.post("/subscriptions", status_code=201)
@@ -183,6 +193,49 @@ async def renew(body: SubscriptionIn, db: AsyncSession = Depends(get_db)) -> dic
     return {"ok": True, "renewed_at": row.created_at.isoformat()}
 
 
+@router.post("/native", status_code=201)
+async def register_native(
+    body: NativeTokenIn, request: Request, user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> dict:
+    """Register only when user_id matches this session; an absent or different account returns 409."""
+    if body.user_id != user.id:
+        raise HTTPException(status_code=409, detail="Konto hat gewechselt.")
+    if not settings.fcm_service_account_file:
+        raise HTTPException(status_code=409, detail="Native Push-Nachrichten sind nicht eingerichtet.")
+    await db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    # Logout holds the same lock. An already admitted request must see its revocation here.
+    # A concurrent refresh can issue a new access cookie. Logout also revokes that refresh successor.
+    jtis = [request.state.access_jti]
+    if refresh := request.cookies.get(REFRESH_COOKIE):
+        try:
+            jtis.append(decode_token(refresh)["jti"])
+        except (InvalidTokenError, KeyError) as exc:
+            raise HTTPException(status_code=409, detail="Sitzung widerrufen") from exc
+    if await db.scalar(select(RevokedToken.jti).where(RevokedToken.jti.in_(jtis)).limit(1)):
+        raise HTTPException(status_code=409, detail="Sitzung widerrufen")
+    values = {"user_id": user.id, "platform": body.platform, "last_seen_at": datetime.now(UTC)}
+    await db.execute(
+        dialect_insert(db)(NativePushToken)
+        .values(token=body.token, **values)
+        .on_conflict_do_update(index_elements=["token"], set_=values)
+    )
+    excess = (
+        select(NativePushToken.token)
+        .where(NativePushToken.user_id == user.id)
+        .order_by(NativePushToken.last_seen_at.desc(), NativePushToken.token)
+        .offset(MAX_SUBSCRIPTIONS_PER_USER)
+    )
+    await db.execute(delete(NativePushToken).where(NativePushToken.token.in_(excess)))
+    return {"ok": True}
+
+
+@router.delete("/native", status_code=204)
+async def unregister_native(body: NativeTokenIn, user: CurrentUser, db: AsyncSession = Depends(get_db)) -> None:
+    await db.execute(
+        delete(NativePushToken).where(NativePushToken.token == body.token, NativePushToken.user_id == user.id)
+    )
+
+
 class TestPushIn(BaseModel):
     endpoint: str = Field(max_length=MAX_ENDPOINT_CHARS)
 
@@ -198,14 +251,20 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
     outcome is the push service's answer, not the phone's: ``accepted`` means it took the
     message; a ``gone`` row is pruned here like in a sweep.
     """
-    if not push_enabled():
-        raise HTTPException(status_code=409, detail="Push ist auf dieser Installation nicht eingerichtet.")
     endpoint = body.endpoint.strip()
-    row = (
-        await db.execute(
+    native = endpoint.startswith("native:")
+    if native:
+        if not settings.fcm_service_account_file:
+            raise HTTPException(status_code=409, detail="Native Push-Nachrichten sind nicht eingerichtet.")
+        row = await db.scalar(
+            select(NativePushToken).where(NativePushToken.token == endpoint[7:], NativePushToken.user_id == user.id)
+        )
+    else:
+        if not push_enabled():
+            raise HTTPException(status_code=409, detail="Push ist auf dieser Installation nicht eingerichtet.")
+        row = await db.scalar(
             select(PushSubscription).where(PushSubscription.endpoint == endpoint, PushSubscription.user_id == user.id)
         )
-    ).scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Dieses Gerät ist nicht für Push registriert.")
     now = asyncio.get_running_loop().time()
@@ -221,9 +280,14 @@ async def test_push(body: TestPushIn, user: CurrentUser, db: AsyncSession = Depe
         else "Dieses Gerät bekommt Atemschutz-Alarme von KP Front – keinen «Neuer Einsatz»."
     )
     payload = json.dumps({"title": "Testalarm", "body": body_text, "tag": "kp-test", "target": None})
-    outcome = await asyncio.to_thread(
-        _send_one, {"endpoint": row.endpoint, "p256dh": row.p256dh, "auth": row.auth}, payload, urgency="high"
-    )
+    if isinstance(row, NativePushToken):
+        outcome = await asyncio.to_thread(
+            fcm.send, row.token, fcm.Message("Testalarm", body_text, "kp-test", None, 120, True)
+        )
+    else:
+        outcome = await asyncio.to_thread(
+            _send_one, {"endpoint": row.endpoint, "p256dh": row.p256dh, "auth": row.auth}, payload, urgency="high"
+        )
     if outcome == "gone":
         await db.delete(row)
         await db.flush()

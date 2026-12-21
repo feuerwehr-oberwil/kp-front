@@ -101,6 +101,7 @@ export const reportCopy: Localizable<Pick<Copy, 'auswertung' | 'report' | 'print
     pdfBusy: 'Creating the PDF …',
     pdfFailed: 'PDF not created – try again',
     lehren: 'Lessons / safety',
+    pdfNotSaved: 'PDF not saved',
   },
   wheel: {
     invalidTime: 'Time as HH:MM, e.g. 23:53',
