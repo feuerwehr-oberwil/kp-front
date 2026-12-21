@@ -33,7 +33,7 @@ const slugOf = (id: string) => id.slice('tafel:'.length)
 
 function downloadFks(): void {
   const t = BUNDLED_TEMPLATES[0]
-  downloadBlob(new Blob([`${JSON.stringify(t, null, 2)}\n`], { type: 'application/json' }), `${t.id}.json`)
+  void downloadBlob(new Blob([`${JSON.stringify(t, null, 2)}\n`], { type: 'application/json' }), `${t.id}.json`)
 }
 
 /** The stored templates, each read once — it is small, and its pages are what the admin asks about. */

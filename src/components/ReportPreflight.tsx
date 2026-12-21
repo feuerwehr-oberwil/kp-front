@@ -1398,7 +1398,7 @@ export function ReportPreflight({
                   {
                     label: P.archiveZip,
                     disabled: !hasStoredMedia,
-                    onClick: () => { downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
+                    onClick: () => { void downloadUrl(`/api/incidents/${incident.id}/media.zip`) },
                   },
                   // the Karte as GeoJSON for Zivilschutz, Polizei, Kanton (lib/lageGeojson): built on
                   // this device from what the Karte shows now – the live Lage, not the Kroki's Stand –

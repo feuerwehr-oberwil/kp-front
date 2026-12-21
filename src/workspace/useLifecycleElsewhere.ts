@@ -85,7 +85,7 @@ export function useLifecycleElsewhere({
       ...journal.recoveryData(), audit: auditDelivery.getRecoveryData(), workspaceRefused: sync.refusedRecoveryData(),
       workspaceRoleParked: sync.roleParkedRecoveryData(),
     }
-    downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `verlauf-${incidentMeta.id}.json`)
+    void downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `verlauf-${incidentMeta.id}.json`)
     setExportedClosedRefused(closedRefusedTotal)
   }, [journal, auditDelivery, sync, incidentMeta.id, closedRefusedTotal])
   // the newest close/reopen boundary in the Verlauf, the server's own rows (lib/reopenClocks) —
