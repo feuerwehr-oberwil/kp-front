@@ -88,16 +88,16 @@ def _single_scan(buf: bytes | mmap.mmap) -> bool:
     return False
 
 
-def pixel_limit(im: Image.Image, raw: bytes | mmap.mmap) -> int:
-    """The pixel limit for the opened picture `im`, whose file bytes are `raw`."""
-    if im.format in JPEG_FORMATS:
+def pixel_limit(fmt: str | None, raw: bytes | mmap.mmap) -> int:
+    """Use the same format limit for a header check and an open picture."""
+    if fmt in JPEG_FORMATS:
         return MAX_JPEG_PIXELS if _single_scan(raw) else MAX_PIXELS
-    return MAX_WEBP_PIXELS if im.format == "WEBP" else MAX_PIXELS
+    return MAX_WEBP_PIXELS if fmt == "WEBP" else MAX_PIXELS
 
 
 def _check(im: Image.Image, raw: bytes | mmap.mmap) -> None:
     width, height = im.size
-    limit = pixel_limit(im, raw)
+    limit = pixel_limit(im.format, raw)
     if width * height > limit:
         raise TooManyPixelsError(f"{width} × {height} px is over the limit of {limit} px for {im.format}")
 

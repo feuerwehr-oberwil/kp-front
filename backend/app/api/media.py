@@ -160,6 +160,27 @@ def _matches_declared_type(content_type: str, head: bytes) -> bool:
     return prefix is None or head.startswith(prefix)
 
 
+def stored_extension(kind: str, content_type: str, head: bytes) -> str:
+    """The extension an upload is stored under, after the type rules (415 otherwise):
+    `content_type` is on the allowlist of its `kind`, and `head` – the first bytes of the body –
+    is that type. The files of an offline Beilage pass the same rules (api/offline_attachment)."""
+    allowed = {"photo": _ALLOWED_PHOTO, "audio": _ALLOWED_AUDIO}.get(kind, _ALLOWED_FILE)
+    if content_type not in allowed:
+        raise HTTPException(
+            status_code=415,
+            detail=f"Dateityp {content_type!r} nicht erlaubt (erwartet: {', '.join(sorted(allowed))})",
+        )
+    # A file merely *named* .m4a (or a mislabelled octet-stream) must not be stored, so verify
+    # the ISO-BMFF signature here.
+    if content_type in _M4A_TYPES and not _looks_like_isobmff(head):
+        raise HTTPException(status_code=415, detail="Datei ist keine gültige M4A-Aufnahme")
+    # Same rule for images and PDF: a body merely LABELLED as one must not be stored under
+    # that trusted label.
+    if not _matches_declared_type(content_type, head):
+        raise HTTPException(status_code=415, detail=f"Dateiinhalt entspricht nicht dem Typ {content_type!r}")
+    return _EXT.get(content_type) or mimetypes.guess_extension(content_type) or ""
+
+
 # CurrentRecordWriter, not CurrentEditor (07.09.2026): the ``el`` role adds Rapport-Beilagen,
 # and the bytes come through here. Links stay excluded; the transcription routes below stay
 # editor-only — they belong to the Verlauf, not the record slice.
@@ -186,24 +207,9 @@ async def upload_media(
         return _media_body(stored)
 
     content_type = file.content_type or "application/octet-stream"
-    allowed = {"photo": _ALLOWED_PHOTO, "audio": _ALLOWED_AUDIO}.get(kind, _ALLOWED_FILE)
-    if content_type not in allowed:
-        raise HTTPException(
-            status_code=415,
-            detail=f"Dateityp {content_type!r} nicht erlaubt (erwartet: {', '.join(sorted(allowed))})",
-        )
-    # Peek the first chunk before allocating storage: a file merely *named* .m4a (or a
-    # mislabelled octet-stream) must not be stored, so verify the ISO-BMFF signature here.
+    # Peek the first chunk before allocating storage: the type rules read it.
     first = await file.read(_CHUNK)
-    if content_type in _M4A_TYPES and not _looks_like_isobmff(first):
-        raise HTTPException(status_code=415, detail="Datei ist keine gültige M4A-Aufnahme")
-    # Same rule for images and PDF: a body merely LABELLED as one must not be stored under
-    # that trusted label.
-    if not _matches_declared_type(content_type, first):
-        raise HTTPException(status_code=415, detail=f"Dateiinhalt entspricht nicht dem Typ {content_type!r}")
-
-    ext = _EXT.get(content_type) or mimetypes.guess_extension(content_type) or ""
-    key = storage.new_key(f"media/{incident_id}", ext)
+    key = storage.new_key(f"media/{incident_id}", stored_extension(kind, content_type, first))
 
     async def _chunks():
         chunk = first

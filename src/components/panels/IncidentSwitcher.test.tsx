@@ -353,6 +353,26 @@ describe('IncidentSwitcher · Nur ansehen and the foreign-alarm dot', () => {
     } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
   })
 
+  it('shows a held create as awaiting review and offers no sync that could bypass the review', () => {
+    const editor = { display_name: 'Muster Anna', color: null, role: 'editor' as const }
+    try {
+      for (const syncStatus of ['pending', 'offline', 'synced'] as const) {
+        renderShut({ syncStatus, reviewPending: true, user: editor })
+        expect(pill().getAttribute('aria-label')).not.toContain(cp.offlineShort)
+        expect(pill().dataset.sync).toBe(syncStatus)
+        fireEvent.click(pill())
+        expect(document.querySelector('.ip-card-pill.ip-status-pending')?.textContent).toBe(appConfig.copy.duplicateReview.status)
+        expect(screen.queryByRole('button', { name: cp.syncNow })).toBeNull()
+        act(() => { window.dispatchEvent(new Event('offline')) })
+        expect(pill().getAttribute('aria-label')).toContain(cp.offlineShort)
+        act(() => { window.dispatchEvent(new Event('online')) })
+        cleanup()
+      }
+      renderShut({ reviewPending: true, syncStatus: 'storage', user: editor })
+      expect(pill().getAttribute('aria-label')).toContain(cp.storageShort)
+    } finally { act(() => { window.dispatchEvent(new Event('online')) }) }
+  })
+
   // the pill's own aria-label replaces its children's names, so the «Offline» chip is silent to a
   // screen reader unless the label says it too (sweep follow-up 05.12.2026, item 6)
   it('says «Offline» in the pill\'s name whenever the chip shows it', () => {

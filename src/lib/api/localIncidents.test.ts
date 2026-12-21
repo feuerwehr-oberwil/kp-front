@@ -1,0 +1,149 @@
+// @vitest-environment jsdom
+// Offline creates must precede every dependent write and survive a refusal or account switch.
+import { afterEach, expect, it, vi } from 'vitest'
+import { apiPost } from '../api'
+import { idbSet } from '../idb'
+import { createOrKeep, createStatus, flushCreates, heldCreates, localIncidentList, publishSeparately, setCreateOwner } from './localIncidents'
+import { noteAnswered, isOnline } from '../connectivity'
+import { setWorkspaceCacheOwner, WorkspaceSync } from './workspaceSync'
+
+/** The server's hold: running Einsätze that may be the same event (backend app/incident_duplicates). */
+const held = (...ids: string[]) => Response.json(
+  { detail: { code: 'possible_duplicate', message: 'Möglicherweise derselbe Einsatz', matches: ids.map(id => ({ id, title: 'Brand Dachstock', started_at: '2026-12-21T13:03:00Z', source: 'divera' })) } },
+  { status: 409 },
+)
+/** An Einsatz opened without a link, with the link back and `fetch` answering as the test says. */
+async function offlineEinsatz(owner: string) {
+  const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const fetch = vi.fn((_path: string, _init?: RequestInit) => Promise.resolve(Response.json({})))
+  vi.stubGlobal('fetch', fetch)
+  setCreateOwner(owner)
+  const inc = await createOrKeep({ title: 'Brand Dachstock', address: 'Teststrasse 2' })
+  link.mockReturnValue(true)
+  const sent = () => fetch.mock.calls.map(([path, init]) => [path, new Headers(init?.headers).get('X-Create-Reviewed')])
+  return { inc, fetch, sent, journal: `/api/incidents/${inc.id}/journal` }
+}
+
+afterEach(() => {
+  setCreateOwner(null)
+  setWorkspaceCacheOwner(null)
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+it('keeps the offline indicator while the browser still reports no link', () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  window.dispatchEvent(new Event('offline'))
+  noteAnswered()
+  expect(isOnline()).toBe(false)
+  window.dispatchEvent(new Event('online'))
+})
+
+it('restores an offline exercise for its owner and publishes it once before journal writes', async () => {
+  const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const fetch = vi.fn((_path: string) => Promise.resolve(Response.json({})))
+  vi.stubGlobal('fetch', fetch)
+  setCreateOwner('operator')
+  const inc = await createOrKeep({ title: 'Probe', is_exercise: true })
+  const journal = `/api/incidents/${inc.id}/journal`
+  expect(createStatus(inc.id)).toBeTruthy()
+  await expect(apiPost(journal, {})).rejects.toMatchObject({ status: 0 })
+  expect(fetch).not.toHaveBeenCalled()
+  setCreateOwner('other')
+  expect(await localIncidentList()).toEqual([])
+  setCreateOwner('operator')
+  expect(await localIncidentList()).toEqual([inc])
+  link.mockReturnValue(true)
+  fetch.mockResolvedValueOnce(Response.json({ detail: 'Collision' }, { status: 409 }))
+  await flushCreates()
+  expect(createStatus(inc.id)).toBe('Collision')
+  await Promise.all([apiPost(journal, {}), flushCreates(), flushCreates()])
+  expect(fetch.mock.calls.map(args => args[0])).toEqual(['/api/incidents', '/api/incidents', journal])
+  expect(createStatus(inc.id)).toBeNull()
+})
+
+it('holds an offline Einsatz for a possible duplicate until the operator consents to exactly the matches shown', async () => {
+  const { inc, fetch, sent, journal } = await offlineEinsatz('held-operator')
+  fetch.mockResolvedValueOnce(held('m1'))
+  await flushCreates()
+  expect(sent()).toEqual([['/api/incidents', null]])
+  expect(new Headers(fetch.mock.calls[0][1]?.headers).get('X-Create-Offline')).toBe('1')
+  expect(heldCreates().map(h => [h.incident.id, h.matches.map(m => m.id)])).toEqual([[inc.id, ['m1']]])
+  expect(createStatus(inc.id)).toBe('Zuordnung offen')
+
+  // held: a reconnect and a queued edit never send it again, and the edit stays with its outbox
+  await flushCreates()
+  await expect(apiPost(journal, {})).rejects.toMatchObject({ status: 0 })
+  expect(fetch).toHaveBeenCalledTimes(1)
+
+  // a restart shows the same question without asking the server
+  setCreateOwner(null)
+  expect(heldCreates()).toEqual([])
+  setCreateOwner('held-operator')
+  await localIncidentList()
+  expect(heldCreates().map(h => h.matches.map(m => m.id))).toEqual([['m1']])
+  expect(fetch).toHaveBeenCalledTimes(1)
+
+  // the consent names m1; the server meanwhile holds a second match and asks again
+  fetch.mockResolvedValueOnce(held('m1', 'm2'))
+  expect(await publishSeparately(inc.id)).toBe('held')
+  expect(heldCreates().map(h => h.matches.map(m => m.id))).toEqual([['m1', 'm2']])
+
+  expect(await publishSeparately(inc.id)).toBe('published')
+  expect(sent()).toEqual([['/api/incidents', null], ['/api/incidents', 'm1'], ['/api/incidents', 'm1,m2']])
+  expect(heldCreates()).toEqual([])
+  expect(createStatus(inc.id)).toBeNull()
+  await apiPost(journal, {})
+  expect(fetch.mock.lastCall?.[0]).toBe(journal)
+})
+
+it('sends the original offline start when the operator left the alarm time empty', async () => {
+  const { inc, fetch } = await offlineEinsatz('start-operator')
+  await flushCreates()
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body)).started_at).toBe(inc.started_at)
+})
+
+it.each([false, true])('acknowledges only the create when the map has edits: %s', async (edited) => {
+  const owner = 'offline-workspace-' + edited
+  setWorkspaceCacheOwner(owner)
+  const { inc, fetch } = await offlineEinsatz(owner)
+  const sync = new WorkspaceSync(inc.id)
+  try {
+    await sync.init()
+    fetch.mockResolvedValueOnce(held('server'))
+    await flushCreates()
+    expect(sync.syncStatus).toBe('pending')
+    if (edited) sync.save({ note: 'Hydrant 12' })
+    expect(await publishSeparately(inc.id)).toBe('published')
+    expect(sync.syncStatus).toBe(edited ? 'pending' : 'synced')
+    expect(sync.hasUnsynced).toBe(edited)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  } finally { sync.dispose() }
+})
+
+it('keeps the hold when the consent does not reach the server', async () => {
+  const { inc, fetch } = await offlineEinsatz('unreached-operator')
+  fetch.mockResolvedValueOnce(held('m1'))
+  await flushCreates()
+  fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  expect(await publishSeparately(inc.id)).toBe('unreached')
+  expect(heldCreates().map(h => h.incident.id)).toEqual([inc.id])
+  // an Einsatz that is not held has nothing to consent to
+  expect(await publishSeparately('unknown')).toBe('refused')
+})
+
+it('shows a hold it cannot read as a refusal and keeps the receipt', async () => {
+  const { inc, fetch } = await offlineEinsatz('unreadable-operator')
+  fetch.mockResolvedValueOnce(Response.json({ detail: { code: 'possible_duplicate', message: 'Zuordnung prüfen', matches: [{ id: 'm1' }] } }, { status: 409 }))
+  await flushCreates()
+  expect(heldCreates()).toEqual([])
+  expect(createStatus(inc.id)).toBe('Zuordnung prüfen')
+  expect(await localIncidentList()).toEqual([inc])
+})
+
+it('reads a create slot that is not a list as holding no receipt', async () => {
+  await idbSet('kp-front-create-corrupt-operator', { not: 'a list' })
+  setCreateOwner('corrupt-operator')
+  expect(await localIncidentList()).toEqual([])
+  expect(heldCreates()).toEqual([])
+})

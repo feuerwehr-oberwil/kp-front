@@ -1690,6 +1690,53 @@
         "operationId": "create_incident_api_incidents_post",
         "parameters": [
           {
+            "name": "x-create-owner",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Create-Owner"
+            }
+          },
+          {
+            "name": "x-create-offline",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "The Einsatz was opened offline: hold it while a running Einsatz may be the same event.",
+              "default": false,
+              "title": "X-Create-Offline"
+            },
+            "description": "The Einsatz was opened offline: hold it while a running Einsatz may be the same event."
+          },
+          {
+            "name": "x-create-reviewed",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated ids of the matches the operator compared before publishing separately.",
+              "title": "X-Create-Reviewed"
+            },
+            "description": "Comma-separated ids of the matches the operator compared before publishing separately."
+          },
+          {
             "name": "access_token",
             "in": "cookie",
             "required": false,
@@ -2603,6 +2650,93 @@
         }
       }
     },
+    "/api/incidents/{incident_id}/offline-attachment": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Attach Offline Original",
+        "description": "File the original of an offline Einsatz as a Beilage of this Einsatz.\n\nThe Einsatz gets one system Verlauf row that links a PDF and a ZIP of the original. Nothing\nelse changes. The same original again gets the same answer and no second Beilage.\n\nRefusals: 403 another editor's original · 404 unknown Einsatz · 409 `stale_match` (the\nEinsatz is closed or no longer matches; `matches` names the current ones) · 409\n`offline_attached` / `offline_published` (the original is filed or published already;\n`incident_id` names where) · 413 too large · 415 a file type no upload may have · 422\nincomplete or invalid.",
+        "operationId": "attach_offline_original_api_incidents__incident_id__offline_attachment_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineAttachmentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "payload"
+                ],
+                "properties": {
+                  "payload": {
+                    "type": "string",
+                    "description": "JSON: {source: IncidentCreate with id, owner, started_at, workspace, journal, audit, media: [{rowId, kind, filename, createdAt, …}], lines: [{id, at, text}], kroki}"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "description": "One file per `media` entry, in that order."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/incidents/{incident_id}/view-link": {
       "get": {
         "tags": [
@@ -2821,7 +2955,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ViewLinkOut"
+                  "$ref": "#/components/schemas/AtemschutzLinkOut"
                 }
               }
             }
@@ -2938,6 +3072,148 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ViewLinkOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/atemschutz-link/confirmation": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Atemschutz Handover",
+        "description": "A QR can read or confirm its own handover. A retry returns the original server time.",
+        "operationId": "atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": "Response Atemschutz Handover Api Incidents  Incident Id  Atemschutz Link Confirmation Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Atemschutz Handover",
+        "description": "A QR can read or confirm its own handover. A retry returns the original server time.",
+        "operationId": "atemschutz_handover_api_incidents__incident_id__atemschutz_link_confirmation_get",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": "Response Atemschutz Handover Api Incidents  Incident Id  Atemschutz Link Confirmation Get"
                 }
               }
             }
@@ -16539,6 +16815,42 @@
         "title": "AtemschutzDue",
         "description": "One Trupp at the alarm tier, as the incident list names it."
       },
+      "AtemschutzLinkOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "AtemschutzLinkOut"
+      },
       "Body_capture_report_pdf_api_capture_incidents__incident_id__report_pdf_post": {
         "properties": {
           "payload": {
@@ -19867,6 +20179,18 @@
               }
             ],
             "title": "Lng"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
           },
           "title": {
             "type": "string",
@@ -23739,6 +24063,27 @@
           "updated_at"
         ],
         "title": "ObjectWithPlans"
+      },
+      "OfflineAttachmentOut": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Id"
+          },
+          "incident_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incident Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "incident_id"
+        ],
+        "title": "OfflineAttachmentOut",
+        "description": "The acknowledgement: the offline Einsatz and the Einsatz that holds its Beilage."
       },
       "OrganizerCatalogueOut": {
         "properties": {

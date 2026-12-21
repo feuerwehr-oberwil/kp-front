@@ -13,6 +13,7 @@
 import { flushSync } from 'react-dom'
 import { memo, useMemo, useSyncExternalStore, type ComponentProps, type Dispatch, type SetStateAction, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { IncidentSwitcher, type AppMenuAlarms, type FoldedMenuRow } from '../components/panels'
+import { createStatus, heldCreates, subscribeCreates } from '../lib/api/localIncidents'
 import { linkPageOwnsSession } from '../lib/linkMode'
 import type { Presentation } from './usePresentation'
 import { SharePositionPill, type SharePillApi } from '../components/SharePosition'
@@ -151,9 +152,10 @@ function SavedSwitcher({ save, ...props }: Omit<ComponentProps<typeof IncidentSw
   // the detail words follow a late catalogue
   useLateText()
   const s = useSaveStatus(save)
+  const reviewPending = useSyncExternalStore(subscribeCreates, () => heldCreates().some(h => h.incident.id === props.active?.id))
   const syncDetail = s.deliveryFailed && s.badge !== 'storage' ? appConfig.copy.journal.delivery.short
     : s.closedRefusedUnexported && s.base === 'synced' ? appConfig.copy.journal.delivery.closedShort : undefined
-  return <IncidentSwitcher {...props} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} />
+  return <IncidentSwitcher {...props} reviewPending={reviewPending} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} />
 }
 
 /** The workspace's top bar. `memo`: it renders when one of its props changes, so every prop is a
@@ -259,7 +261,9 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
   const sheetOpen = settingsOpen || helpOpen || installGuideOpen || offlineReadyOpen || !!shareLink
   // The two slots are elements, so TopBar's `memo` sees the same ones only while their inputs
   // are the same: built here once per change, not once per render.
+  const localStatus = useSyncExternalStore(subscribeCreates, () => createStatus(incidentMeta.id))
   const titleSlot = useMemo(() => (
+    <>
     <SavedSwitcher
       save={saveStatus}
       active={incidentMeta}
@@ -297,7 +301,9 @@ export const WorkspaceTopBar = memo(function WorkspaceTopBar({
       sheetOpen={sheetOpen}
       viewOnly={viewOnly}
     />
-  ), [incidentMeta, incidents, isEditor, saveStatus, endedAt, switcherUser, bar, onSwitchIncident,
+    {localStatus && <span role="status" className="stat">{localStatus}</span>}
+    </>
+  ), [localStatus, incidentMeta, incidents, isEditor, saveStatus, endedAt, switcherUser, bar, onSwitchIncident,
     linkScoped, onOpenHistory, onOpenKarte, canEditMeta, onEditMeta, onOpenDivera, menuAlarms, menuFolded, archiveOpenCount,
     syncNow, onBackFromArchive, onReactivateActive, navKey, sheetOpen, viewOnly])
   // On EVERY surface, unlike the GPS caveat: this says what the device in your hand

@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentSwitcher' | 'archived' | 'history' | 'abschluss' | 'personnelSync'
+  | 'incidentSwitcher' | 'archived' | 'duplicateReview' | 'history' | 'abschluss' | 'personnelSync'
   | 'planPicker' | 'replay'
 
 export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
@@ -87,6 +87,42 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     reopenedElsewhereSub: 'De nouveau modifiable – les entrées ultérieures apparaissent comme ajouts.',
     reopenedParkedOne: 'De nouveau modifiable. 1 entrée de cet appareil non reprise après la clôture est synchronisée maintenant – comme ajout.',
     reopenedParked: 'De nouveau modifiable. {n} entrées de cet appareil non reprises après la clôture sont synchronisées maintenant – comme ajouts.',
+  },
+  duplicateReview: {
+    kicker: 'Synchronisation',
+    title: 'Est-ce la même intervention ?',
+    ledeAlarm: 'Le lieu et l’heure sont proches de ceux d’une alarme.',
+    ledeOther: 'Le lieu et l’heure sont proches de ceux d’une intervention en cours.',
+    ledeNone: 'Aucune intervention en cours ne correspond encore.',
+    ledeMany: 'Le lieu et l’heure sont proches de ceux de {n} interventions en cours.',
+    hereTablet: 'sur cette tablette',
+    herePhone: 'sur cet appareil',
+    localTag: 'Seulement {here}',
+    serverTag: 'Serveur',
+    serverTagDivera: 'Divera · Serveur',
+    entriesOne: '1 entrée dans le journal',
+    entriesMany: '{n} entrées dans le journal',
+    serverNumber: 'Intervention {n}',
+    notice: 'Tu peux continuer à travailler. Jusqu’à clarification, tes entrées restent {here}.',
+    noticeNewMatch: 'Une autre intervention s’est ajoutée. Merci de vérifier à nouveau.',
+    review: 'Vérifier l’attribution',
+    attach: 'Joindre l’original',
+    attachNotice: 'Le journal de «{title}» contiendra une copie en lecture seule du journal, de la carte et des photos. Les équipes et les horaires restent inchangés.',
+    attachBusy: 'Enregistrement de la pièce jointe …',
+    attachDone: 'Pièce jointe enregistrée dans le journal',
+    attachFailed: 'Pièce jointe non enregistrée – revérifier la correspondance',
+    attachLocked: 'Fermer l’intervention dans l’autre onglet et réessayer',
+    attachStorage: 'Lecture incomplète – l’original reste {here}',
+    retry: 'Renvoyer la pièce jointe',
+    retryNotice: 'Confirmation manquante pour «{title}». Le renvoi ne crée pas de deuxième pièce jointe.',
+    separate: 'Synchroniser comme intervention distincte',
+    separateBusy: 'Synchronisation …',
+    later: 'Clarifier plus tard',
+    separateDone: 'Intervention distincte – les entrées sont synchronisées',
+    separateFailed: 'Non synchronisée – les entrées restent {here}',
+    rowSub: '«{title}» reste {here} jusqu’à ce que l’attribution soit clarifiée.',
+    rowAction: 'Clarifier',
+    status: 'Attribution ouverte',
   },
   history: {
     title: 'Interventions',

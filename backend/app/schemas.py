@@ -210,6 +210,7 @@ class _IncidentInput(BaseModel):
 
 
 class IncidentCreate(_IncidentInput):
+    id: uuid.UUID | None = None
     title: str = Field(min_length=1, max_length=1000)
     started_at: datetime | None = None
     is_exercise: bool = False

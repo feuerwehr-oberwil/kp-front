@@ -22,6 +22,7 @@
 // block below for why swallowing it was the dangerous option.
 
 import { isUnverifiable } from './api'
+import { jsonEqual } from './jsonEqual'
 
 const DB_NAME = 'kp-front'
 const DB_VERSION = 1
@@ -444,6 +445,34 @@ export async function idbUpdate<T>(key: string, update: (current: T | null) => T
   const stored = writeFallback(key, next, next === null)
   setDegraded(!stored)
   return stored
+}
+
+/**
+ * Change a receipt only if its outboxes still hold the snapshot the operator accepted.
+ * A successful upload retires them in the SAME transaction. The JSON snapshots include
+ * each capture's revision, which changes whenever its bytes change (mediaQueue). Never
+ * split this commit across IndexedDB and the localStorage fallback.
+ */
+export async function commitSnapshot<T>(
+  key: string, slots: ReadonlyMap<string, unknown>, retire: boolean, update: (current: T) => T | undefined,
+): Promise<T | undefined> {
+  let next: T | undefined
+  await tx('readwrite', store => {
+    const receipt = store.get(key)
+    const reads = Array.from(slots, ([slot, expected]) => ({ slot, expected, read: store.get(slot) }))
+    const last = reads[reads.length - 1]?.read ?? receipt
+    last.addEventListener('success', () => {
+      if (!receipt.result || lsRead(FB_PREFIX + key).found) return
+      if (reads.some(({ slot, read, expected }) =>
+        lsRead(FB_PREFIX + slot).found || !jsonEqual(read.result ?? null, expected))) return
+      next = update(receipt.result)
+      if (!next) return
+      store.put(next, key)
+      if (retire) for (const { slot } of reads) store.delete(slot)
+    })
+    return last
+  })
+  return next
 }
 
 /**

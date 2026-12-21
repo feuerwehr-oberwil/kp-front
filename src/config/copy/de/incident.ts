@@ -143,6 +143,49 @@ export const incidentCopy = {
     reopenedParkedOne: 'Wieder bearbeitbar. 1 Eintrag dieses Geräts, der nach dem Abschluss nicht übernommen wurde, wird jetzt synchronisiert – als Nachtrag.',
     reopenedParked: 'Wieder bearbeitbar. {n} Einträge dieses Geräts, die nach dem Abschluss nicht übernommen wurden, werden jetzt synchronisiert – als Nachträge.',
   },
+  // «Vor dem Senden prüfen» (21.12.2026). A match can be 150 m away or predate the outage.
+  // Keep the whole device phrase in {here} so each locale can choose its article.
+  duplicateReview: {
+    kicker: 'Synchronisierung',
+    title: 'Ist das derselbe Einsatz?',
+    // the lede names what the server holds: an alarm, another device's Einsatz, or several
+    ledeAlarm: 'Ort und Zeit passen zu einer Alarmmeldung.',
+    ledeOther: 'Ort und Zeit passen zu einem laufenden Einsatz.',
+    ledeNone: 'Kein laufender Einsatz passt mehr.',
+    ledeMany: 'Ort und Zeit passen zu {n} laufenden Einsätzen.',
+    hereTablet: 'auf diesem Tablet',
+    herePhone: 'auf diesem Gerät',
+    localTag: 'Nur {here}',
+    serverTag: 'Server',
+    serverTagDivera: 'Divera · Server',
+    entriesOne: '1 Eintrag im Verlauf',
+    entriesMany: '{n} Einträge im Verlauf',
+    // the server card's last line: the alarm's number, then «Alarmmeldung» (copy.intake.alarmMessage)
+    serverNumber: 'Einsatz {n}',
+    notice: 'Du kannst weiterarbeiten. Bis zur Klärung bleiben deine Einträge {here}.',
+    // …after a consent the server did not take: a match the comparison did not show yet
+    noticeNewMatch: 'Ein weiterer Einsatz ist dazugekommen – bitte nochmals prüfen.',
+    review: 'Zuordnung prüfen',
+    attach: 'Original als Beilage sichern',
+    attachNotice: '«{title}» erhält eine schreibgeschützte Beilage mit Verlauf, Karte und Fotos. Trupps und Zeiten bleiben unverändert.',
+    attachBusy: 'Beilage wird gesichert …',
+    attachDone: 'Beilage im Verlauf gesichert',
+    attachFailed: 'Beilage nicht gesichert – Zuordnung erneut prüfen',
+    attachLocked: 'Einsatz im anderen Tab schliessen und erneut versuchen',
+    attachStorage: 'Daten nicht vollständig lesbar – Original bleibt {here}',
+    retry: 'Beilage erneut senden',
+    retryNotice: 'Bestätigung für «{title}» fehlt. Erneutes Senden erzeugt keine zweite Beilage.',
+    separate: 'Als eigenen Einsatz synchronisieren',
+    separateBusy: 'Wird synchronisiert …',
+    later: 'Später klären',
+    // the consent's outcomes (lib/actFailed splits the failure on « – »)
+    separateDone: 'Eigener Einsatz – Einträge werden synchronisiert',
+    separateFailed: 'Nicht synchronisiert – Einträge bleiben {here}',
+    // the Meldeleiste row that stands until the decision, and the Einsatz pill's status
+    rowSub: '«{title}» bleibt {here}, bis die Zuordnung geklärt ist.',
+    rowAction: 'Klären',
+    status: 'Zuordnung offen',
+  },
   // Einsätze history list
   history: {
     title: 'Einsätze',

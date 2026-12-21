@@ -18,6 +18,15 @@ let seq = 0
  * mints in one tab apart; the random tail keeps two DEVICES apart, which a counter cannot.
  */
 export function newId(prefix: string): string {
+  // The incident API uses UUID primary keys.
+  if (prefix === 'incident') {
+    // getRandomValues also works on HTTP station LANs, where randomUUID is unavailable.
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    bytes[6] = (bytes[6] & 0x0f) | 0x40
+    bytes[8] = (bytes[8] & 0x3f) | 0x80
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+  }
   seq = (seq + 1) % 1296
   return `${prefix}${Date.now()}-${seq.toString(36).padStart(2, '0')}${Math.random().toString(36).slice(2, 5)}`
 }
