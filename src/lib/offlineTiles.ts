@@ -4,6 +4,9 @@
 // padded heavily in iOS Cache Storage; supported raster hosts must therefore send CORS headers.
 
 import { eitherSignal, timeoutSignal } from './api'
+import type { LayerDef } from '../types'
+
+export const OFFLINE_RASTER_MAX_ZOOM = 17
 
 export interface LngLatBounds {
   west: number
@@ -84,6 +87,13 @@ export function bulkFetchAllowed(tpl: string): boolean {
   return !NO_BULK_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))
 }
 
+/** The map, download, availability probe and credits must agree on the same offline base.
+ *  Use the configured Carto layer so night tiles, device pixel ratio and labels match the map. */
+export function offlineBase(layers: readonly LayerDef[], selected = layers.find(l => l.base && l.visible)) {
+  if (selected?.tiles?.every(bulkFetchAllowed)) return selected
+  return layers.find(l => l.base && l.id === 'base-carto' && l.tiles?.every(bulkFetchAllowed))
+}
+
 /**
  * What the download actually achieved — attempts AND hits, separately.
  *
@@ -150,7 +160,7 @@ export async function predownloadArea(opts: PredownloadOpts): Promise<Predownloa
   // Default to z17 (building-level): z18 roughly QUADRUPLES the tile count of the whole stack,
   // and pushing that many through the SW into Cache Storage OOMs an iPad. z17 keeps the scene
   // legible at a fraction of the bytes.
-  const maxZ = opts.maxZoom ?? 17
+  const maxZ = opts.maxZoom ?? OFFLINE_RASTER_MAX_ZOOM
   const cap = opts.cap ?? 1500
   const tiles = tilesForBounds(opts.bounds, minZ, maxZ)
   const capped = tiles.length > cap

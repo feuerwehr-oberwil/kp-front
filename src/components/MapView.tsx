@@ -1439,7 +1439,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(props, 
         // react-map-gl's ErrorEvent type does not carry it, hence the structural read.
         const sourceId = (e as { sourceId?: string }).sourceId
         // …the night variant included (`s-<id>-night`, MapLayers): at night it is the base on screen
-        if (sourceId && !navigator.onLine && layers.some((l) => l.base && (`s-${l.id}` === sourceId || `s-${l.id}-night` === sourceId))) onBasemapUnavailable?.()
+        if (sourceId && !navigator.onLine && layers.some((l) => l.base && [`s-${l.id}-offline`, `s-${l.id}-offline-night`].includes(sourceId))) onBasemapUnavailable?.()
       }}
       onClick={handleClick}
       // ⚠️ BOTH fill layers. `l-draw-hit` is line-only, so a polygon's INTERIOR is picked through

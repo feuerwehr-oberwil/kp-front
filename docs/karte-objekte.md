@@ -1114,7 +1114,10 @@ What the surface shows offline:
   storey's pages are fully (PDF or every tile), ◐ when some storeys are, or only as underlay (the
   stack then says some are missing). «Objektplan auf der Karte» is offered offline
   only when the aligned plan's PDF and metadata are both stored.
-- **The base map:** where the device holds neither a tile nor a parent MapLibre could scale up (4
+- **The offline base map** uses the configured Carto layer when the operator selects OpenStreetMap.
+  The download, availability check and map share the same day or night tiles, labels and zoom limit (17).
+  The map restores the selection on reconnect. The switch leaves the saved layer preferences unchanged.
+- **Missing coverage:** where the device holds neither a tile nor a parent MapLibre could scale up (4
   levels), the viewer HATCHES the tile (a `polygons` overlay with `hatch`, the Schraffur pattern),
   so a blank area reads as «no map stored» and objects stay on top. Probed only while offline or
   while «Dieses Gerät» is open, 300 ms after the map settles, at most 96 tiles a view. The
