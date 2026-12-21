@@ -107,7 +107,6 @@ describe('the published rows', () => {
   // would be a regression, so both are pinned here.
   it('lets the name of the Trupp lead to the board too, without giving up the labelled button', () => {
     const went: string[] = []
-    const acknowledged: string[] = []
     render(
       <>
         <AtemschutzAlarmMeldungen
@@ -115,7 +114,6 @@ describe('the published rows', () => {
           severities={{ a: 2 }}
           intervalMin={5}
           graceSec={60}
-          onAcknowledge={() => acknowledged.push('mute')}
           onGoToTrupp={(id) => went.push(id)}
         />
         <Meldeleiste />
@@ -123,7 +121,6 @@ describe('the published rows', () => {
     )
     fireEvent.click(document.querySelector('button.ml-open')!)
     expect(went).toEqual(['a'])
-    expect(acknowledged).toEqual(['mute'])
     // …and the jump IS the dismissal now (28.08.): the operator stands on the board that shows
     // the alarm in full, and the strip was covering the controls they need next
     expect(document.querySelector('.ml-act button')).toBeNull()
@@ -172,8 +169,7 @@ describe('the published rows', () => {
   // the tone ⇔ row exception (see the component header): standing on the board, the strip only
   // covered the very controls the alarm points at — withheld, never acknowledged
   it('withholds the rows on the board itself, without muting, and hands them back on leaving', () => {
-    const acknowledged: string[] = []
-    const base = { intervalMin: 5, graceSec: 60, onGoToTrupp: () => {}, onAcknowledge: () => acknowledged.push('mute') }
+    const base = { intervalMin: 5, graceSec: 60, onGoToTrupp: () => {} }
     const overdue = trupp({ id: 'a', name: 'Meier', lastContactTime: ago(600) })
     const { rerender } = render(
       <>
@@ -182,7 +178,6 @@ describe('the published rows', () => {
       </>,
     )
     expect(document.querySelector('.ml-row')).toBeNull()
-    expect(acknowledged).toEqual([]) // withheld is not acknowledged — the device keeps sounding
     // leaving the board mid-alarm brings the row straight back
     rerender(
       <>

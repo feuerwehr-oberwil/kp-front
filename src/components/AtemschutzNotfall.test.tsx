@@ -239,7 +239,7 @@ describe('the Notfall on the Meldeleiste', () => {
   })
 
   // …and an editor replaying it ends it on the live board: no viewer's «Zur Kenntnis genommen»
-  // (which would mute the Notfall), and no «Sicherungstrupp einsetzen» – a replay writes nothing
+  // and no «Sicherungstrupp einsetzen» – a replay writes nothing
   it('a device that can end it on the live board but not write now gets neither ack nor deploy', () => {
     render(<><AtemschutzNotfallMeldungen trupps={[inNotfall, sitr]} canEdit={false} canEnd live
       onGoToTrupp={() => {}} onDeploySafety={() => {}} /><Meldeleiste /></>)

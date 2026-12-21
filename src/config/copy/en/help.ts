@@ -343,7 +343,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             '**Log** per team (expandable) shows every contact with time and pressure.',
             'The **⋯ More** at the foot of the card: **Edit** adjusts task / target or team mid-incident, **Place** puts the team on the map or a plan (then **Show on map** or **Show on plan** leads to its marker), plus line, order and **Remove**.',
             'Somebody in a team cannot be signed out in **Attendance** – a tap on the row jumps to that team’s card instead and highlights it briefly.',
-            'Overdue teams move to the top and a counter appears. The **bell** mutes the alarm per device – sound **and** notification, and only until this incident ends. If it shows red the browser has not released audio: tap it. The monitoring itself is never muted. Everything lands in the log.',
+            'Overdue teams move to the top. **To the team** opens the team card. Only the **bell** mutes sound and local notifications on this device. A new emergency turns them back on. Tap a red bell to enable sound.',
             '**Share teams** (the QR next to the bell, or at the top under **More** when space is short) brings the teams onto a second device as well – see «Share & present».',
           ] },
           { kind: 'sub', text: 'SCBA emergency' },

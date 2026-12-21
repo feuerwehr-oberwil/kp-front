@@ -1197,9 +1197,8 @@ With no Einsatz open, an **account** lands on the viewer at `/` instead of the o
   Ernstfall has a Trupp at the alarm tier (`atemschutz_due` on the incident list, lib/foreignAlarm ·
   `homeAlarm`) the chip names THAT Einsatz and says so on its own line: «⚠ Zimmerbrand · 2 Alarme»
   – the name ellipsises, the count never does. No tone and no Meldeleiste row on the home; an
-  Übung's alarm never changes the chip. A tap then mutes that Einsatz's tone (as «Zum Trupp») and
-  opens it ON the most urgent Trupp (App · openOnTrupp, notifyTarget · handOverNotifyTarget); with
-  no alarm it opens the Einsatz as always.
+  Übung's alarm never changes the chip. A tap opens the most urgent Trupp and leaves the bell unchanged
+  (App · openOnTrupp, notifyTarget · handOverNotifyTarget). With no alarm it opens the Einsatz as always.
 - **The arrival** (owner, 20.10.2026, after Wispr Flow's streak grid: «a very subtle loading
   animation for the stuff that arrives» — picked «Welle» from a gallery of real-app clips). The
   catalogue answers in one go and the dots and name tags used to land in one frame; now each

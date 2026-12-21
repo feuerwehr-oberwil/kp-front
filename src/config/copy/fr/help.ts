@@ -341,7 +341,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             'Le **journal** par binôme (dépliable) montre chaque contact avec l’heure et la pression.',
             'Le **⋯ Plus** au pied de la carte : **Modifier** ajuste la mission / l’objectif ou le binôme en cours d’intervention, **Placer** pose le binôme sur la carte ou sur un plan (ensuite **Montrer sur la carte** ou **Montrer sur le plan** mène à son marqueur), plus conduite, tri et **Retirer**.',
             'Une personne dans un binôme ne peut pas être désinscrite dans la **Présence** – toucher sa ligne saute à la carte de ce binôme et la met brièvement en évidence.',
-            'Les binômes en retard remontent en haut et un compteur apparaît. La **cloche** coupe l’alarme par appareil – son **et** notification, et seulement jusqu’à la fin de cette intervention. Si elle est rouge, le navigateur n’a pas autorisé le son : la toucher. La surveillance elle-même n’est jamais muette. Tout est consigné au journal.',
+            'Les binômes en retard remontent en tête de liste. **Vers le binôme** ouvre sa fiche. Seule la **cloche** coupe le son et les notifications locales sur cet appareil. Une nouvelle urgence les réactive. Touchez la cloche rouge pour autoriser le son.',
             '**Partager les binômes** (le QR à côté de la cloche, ou en haut sous **Plus** quand la place manque) met les binômes aussi sur un autre appareil – voir «Partager et présenter».',
           ] },
           { kind: 'sub', text: 'Urgence PR' },

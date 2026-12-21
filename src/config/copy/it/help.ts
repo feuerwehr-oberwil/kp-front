@@ -341,7 +341,7 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
             '**Diario** per squadra (espandibile) mostra ogni contatto con ora e pressione.',
             'Il **⋯ Altro** in fondo alla scheda: **Modifica** adatta compito / obiettivo o squadra durante l’intervento, **Posiziona** mette la squadra sulla mappa o su un piano (poi **Mostra sulla carta** o **Mostra sul piano** porta al suo marcatore), inoltre linea, ordinamento e **Rimuovi**.',
             'Chi è in una squadra non si può congedare nella **Presenza** – toccando la riga si salta invece alla scheda di quella squadra, evidenziata per un momento.',
-            'Le squadre in ritardo salgono in alto e in cima appare un contatore. La **campanella** silenzia l’allarme per dispositivo – suono **e** notifica, e solo fino alla fine di questo intervento. Se è rossa, il browser non ha sbloccato l’audio: toccarla. La sorveglianza stessa non è mai muta. Tutto finisce nel diario.',
+            'Le squadre in ritardo salgono in alto. **Alla squadra** apre la scheda. Solo la **campanella** silenzia il suono e le notifiche locali su questo dispositivo. Una nuova emergenza li riattiva. Toccare la campanella rossa per attivare il suono.',
             '**Condividi squadre** (il QR accanto alla campanella, o in alto sotto **Altro** quando manca spazio) porta le squadre anche su un altro dispositivo – vedi «Condividere e presentare».',
           ] },
           { kind: 'sub', text: 'Emergenza autoprotezione' },

@@ -551,6 +551,11 @@ reworded.
 
 ## The alarm while another surface is in front (16.10.2026)
 
+Only the bell on the Trupps board mutes this device for this Einsatz.
+«Zum Trupp» opens the card. «Zur Kenntnis genommen» hides the row on this device.
+Both keep the tone and local notifications active until the alarm clears or the operator mutes the bell.
+A new Notfall re-arms the bell. The bell does not change the server's push recipients.
+
 The contact clock, the Alarmdruck, the Rückzug line and the Notfall alarm whenever an Einsatz is
 open — also while «Karte & Objekte» or the Objektbesuche stand in front of it. `IncidentWorkspace`
 stays mounted there with `covered` (App): no screen, no keys, but the same `AtemschutzAlarmHost`
@@ -644,7 +649,7 @@ says which, the alarm winning (C10, 17.11.2026; `foreignAlarm · pillDot`) – a
 this device works a live Ernstfall. A device standing in an
 Übung or a closed Einsatz gets the full alarm of a live Ernstfall: the known red row in the
 Meldeleiste with the Einsatz's name in front, and the tone (`ForeignAtemschutzMeldungen`), muted
-per Einsatz; its «Zum Trupp» mutes that Einsatz, switches to it and opens the board on the Trupp
+per Einsatz. Its «Zum Trupp» switches to that Einsatz and opens the board on the Trupp
 (`notifyTarget · handOverNotifyTarget`). An Übung's Trupps never do more than the list mark. Not on
 the Atemschutz-Link, and not on «Karte & Objekte» with no Einsatz open behind it. A replay
 («Wiedergabe») on this device changes none of it: the other Einsatz's crews are inside now

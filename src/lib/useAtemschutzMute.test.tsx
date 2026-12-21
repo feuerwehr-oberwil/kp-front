@@ -56,10 +56,13 @@ describe('useAtemschutzMute — the bell reads the real audio state', () => {
     expect(result.current.audioBlocked).toBe(true)
   })
 
-  it('a muted bell never claims a blocked tone — one warning about the same silence is enough', () => {
+  it('keeps the bell choice on this Einsatz until a new Notfall re-arms it', () => {
     const { result } = renderHook(() => useAtemschutzMute('inc1'))
-    act(() => result.current.mute())
+    act(() => result.current.toggle())
     expect(result.current.muted).toBe(true)
     expect(result.current.audioBlocked).toBe(false)
+    act(() => result.current.arm())
+    expect(result.current.muted).toBe(false)
+    expect(result.current.audioBlocked).toBe(true)
   })
 })
