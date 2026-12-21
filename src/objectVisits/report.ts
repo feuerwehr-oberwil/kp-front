@@ -28,7 +28,7 @@ function headLine(doc: VisitDoc): string {
 /** Fetch the report of a revision (latest by default) and save it. Throws on failure. */
 export async function downloadReport(doc: VisitDoc, revision?: number | null): Promise<void> {
   const blob = await fetchBlob(OV_ROUTES.report(doc.id, revision))
-  downloadBlob(blob, `${visitFileStem(doc)}${revision != null ? ` r${revision}` : ''}.pdf`)
+  void downloadBlob(blob, `${visitFileStem(doc)}${revision != null ? ` r${revision}` : ''}.pdf`)
 }
 
 /** The photo's name inside the export: «01 Deckel klemmt (1a2b).jpg» (the delivery's own shape). */
@@ -76,6 +76,6 @@ export async function exportVisitFile(rec: LocalVisit, text: string): Promise<{ 
     if (!blob) { missingPhotos++; continue }
     entries.push({ name: `fotos/${photoFileName(i, p.caption, p.id, p.type)}`, data: new Uint8Array(await blob.arrayBuffer()) })
   }
-  downloadBlob(buildZip(entries), `${visitFileStem(doc)} (${doc.id.slice(-4)}).zip`)
+  void downloadBlob(buildZip(entries), `${visitFileStem(doc)} (${doc.id.slice(-4)}).zip`)
   return { missingPhotos }
 }

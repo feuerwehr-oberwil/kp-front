@@ -224,6 +224,16 @@ describe('idb localStorage fallback when IndexedDB is unavailable', () => {
     expect(await idbGet('k')).toEqual({ x: 1 })
   })
 
+  // The first write and the first read of a session can start in one task, before either has
+  // seen the open fail. The write then counted its transaction with `.finally()` and reached the
+  // fallback after the read had looked there (lib/tafelPages lost its page across a reload).
+  it('a read started beside the first write finds that write', async () => {
+    const written = idbSet('k', 'fm-ef')
+    const read = idbGet('k')
+    expect(await read).toBe('fm-ef')
+    expect(await written).toBe(true)
+  })
+
   it('hides an acknowledged fallback deletion even while its old native key still exists', async () => {
     globalThis.indexedDB = new IDBFactory()
     __resetIdbForTests()

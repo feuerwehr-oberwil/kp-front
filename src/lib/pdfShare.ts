@@ -40,6 +40,6 @@ export async function sharePdf(url: string, name: string | undefined, nav: Navig
       if ((err as { name?: string } | null)?.name === 'AbortError') return 'cancelled'
     }
   }
-  downloadBlob(file, fileName)
+  void downloadBlob(file, fileName)
   return 'downloaded'
 }

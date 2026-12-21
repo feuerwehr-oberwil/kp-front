@@ -120,11 +120,11 @@ it('updates the connected native dot and its label for missing tiles and an alar
   render(<AlarmReadyPill phone />)
   const dot = await screen.findByRole('button', { name: c.device.alarm.offlineMissing })
   expect(dot.getAttribute('data-alarm-ready')).toBe('warn')
-  act(() => patchReadinessStore({ optedOut: true }))
+  act(() => { patchReadinessStore({ optedOut: true }) })
   expect(dot.getAttribute('aria-label')).toBe(c.device.alarm.alarmMissing)
   act(() => publishArea({ ...area, count: 1 }))
   expect(dot.getAttribute('aria-label')).toBe(c.device.alarm.alarmMissing)
-  act(() => patchReadinessStore({ optedOut: false }))
+  act(() => { patchReadinessStore({ optedOut: false }) })
   expect(dot.getAttribute('data-alarm-ready')).toBe('ready')
 })
 
