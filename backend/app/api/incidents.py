@@ -40,7 +40,14 @@ from ..auth.viewer_scope import is_viewer, viewer_history, viewer_window_clause
 from ..database import execute_dml, get_db
 from ..deployment_config import read_config
 from ..geocode import geocode
-from ..incident_duplicates import POSSIBLE_DUPLICATE_CODE, lock_offline_publications, open_matches
+from ..incident_duplicates import (
+    POSSIBLE_DUPLICATE_CODE,
+    already_filed,
+    filed_original,
+    lock_offline_publications,
+    match_views,
+    open_matches,
+)
 from ..incident_service import (
     INCIDENT_NOT_FOUND,
     IncidentLifecycle,
@@ -264,11 +271,7 @@ async def _hold_possible_duplicate(db: AsyncSession, body: IncidentCreate, revie
             detail={
                 "code": POSSIBLE_DUPLICATE_CODE,
                 "message": "Möglicherweise derselbe Einsatz – Zuordnung prüfen",
-                "matches": [
-                    # the list view plus the Alarmmeldung flag the comparison shows; never the blob
-                    {**IncidentMeta.model_validate(m).model_dump(mode="json"), "has_alarm_text": bool(m.text)}
-                    for m in matches
-                ],
+                "matches": match_views(matches),
             },
         )
     return [str(m.id) for m in matches]
@@ -316,6 +319,10 @@ async def create_incident(
             if existing.created_by == user.id and original and original.get("request_hash") == receipt["request_hash"]:
                 return existing
             raise HTTPException(status_code=409, detail="Einsatz-ID bereits vergeben.")
+        # Filed as a Beilage of another Einsatz (api/offline_attachment): never its own Einsatz too.
+        # Under the create lock of this id, which that route takes as well.
+        if (filed := await filed_original(db, body.id)) is not None:
+            raise already_filed(filed)
     # Geocode the address via swisstopo when coords are missing (map-click is the fallback).
     if body.lat is None and body.address:
         coords = await geocode(body.address)

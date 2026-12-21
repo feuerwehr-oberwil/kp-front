@@ -857,6 +857,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/incidents/{incident_id}/offline-attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Offline Original
+         * @description File the original of an offline Einsatz as a Beilage of this Einsatz.
+         *
+         *     The Einsatz gets one system Verlauf row that links a PDF and a ZIP of the original. Nothing
+         *     else changes. The same original again gets the same answer and no second Beilage.
+         *
+         *     Refusals: 403 another editor's original · 404 unknown Einsatz · 409 `stale_match` (the
+         *     Einsatz is closed or no longer matches; `matches` names the current ones) · 409
+         *     `offline_attached` / `offline_published` (the original is filed or published already;
+         *     `incident_id` names where) · 413 too large · 415 a file type no upload may have · 422
+         *     incomplete or invalid.
+         */
+        post: operations["attach_offline_original_api_incidents__incident_id__offline_attachment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/{incident_id}/view-link": {
         parameters: {
             query?: never;
@@ -7315,6 +7344,22 @@ export interface components {
             address_match?: boolean | null;
         };
         /**
+         * OfflineAttachmentOut
+         * @description The acknowledgement: the offline Einsatz and the Einsatz that holds its Beilage.
+         */
+        OfflineAttachmentOut: {
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+        };
+        /**
          * OrganizerCatalogueOut
          * @description ``GET /object-visits/catalogue``: the field catalogue (``canCapture`` false) plus the map key.
          */
@@ -10485,6 +10530,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IncidentFull"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attach_offline_original_api_incidents__incident_id__offline_attachment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident_id: string;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description JSON: {source: IncidentCreate with id, owner, started_at, workspace, journal, audit, media: [{rowId, kind, filename, createdAt, …}], lines: [{id, at, text}], kroki} */
+                    payload: string;
+                    /** @description One file per `media` entry, in that order. */
+                    files?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineAttachmentOut"];
                 };
             };
             /** @description Validation Error */

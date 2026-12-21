@@ -7,12 +7,18 @@ opens an Einsatz for the same event on the server. `api/incidents · create_inci
 
 A match is a question for the crew, never an answer: place and time alone do not prove one
 event. So nothing here merges, re-keys or drops a record.
+
+The crew answers in one of two ways. «Eigener Einsatz»: the publish names the matches it
+compared (`X-Create-Reviewed`). «Derselbe Einsatz»: `api/offline_attachment` files the offline
+original as a Beilage of the match. An offline Einsatz takes one of the two, never both
+(`filed_original`).
 """
 
 import re
 import uuid
 from datetime import UTC, datetime
 
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -20,10 +26,15 @@ from sqlalchemy.orm import defer
 from .alarms import lock_alarm_identity
 from .divera import SPLIT_DISPATCH_WINDOW
 from .geo_util import haversine_m
-from .models import INCIDENT_ACTIVE_STATUSES, Incident
+from .models import INCIDENT_ACTIVE_STATUSES, Incident, Media
+from .schemas import IncidentMeta
 
 #: `{code}` of the refusal that holds an offline Einsatz – mirrored by src/lib/api/localIncidents.ts.
 POSSIBLE_DUPLICATE_CODE = "possible_duplicate"
+
+#: `{code}` of the refusal for an offline Einsatz that is already a Beilage. The answer names
+#: the Einsatz that holds it (`incident_id`).
+OFFLINE_ATTACHED_CODE = "offline_attached"
 
 #: How far apart two Einsätze may start and still be one event: the horizon of the
 #: split-dispatch guard, for the same reason. An Einsatz left open for days is no match.
@@ -89,7 +100,35 @@ async def open_matches(
                 Incident.started_at >= started_at - MATCH_WINDOW,
                 Incident.started_at <= started_at + MATCH_WINDOW,
             )
+            # the place is compared on the row as it is NOW: a caller that asks twice in one
+            # request (api/offline_attachment) must not get this session's earlier copy
+            .execution_options(populate_existing=True)
         )
     ).scalars()
     found = [i for i in rows if i.id != own_id and same_place(address, lat, lng, i)]
     return sorted(found, key=lambda i: (abs(_aware(i.started_at) - started_at), str(i.id)))
+
+
+def match_views(matches: list[Incident]) -> list[dict]:
+    """The matches as a refusal names them: the list view plus the Alarmmeldung flag the
+    comparison shows. Never the blob."""
+    return [{**IncidentMeta.model_validate(m).model_dump(mode="json"), "has_alarm_text": bool(m.text)} for m in matches]
+
+
+async def filed_original(db: AsyncSession, source_id: uuid.UUID) -> Media | None:
+    """The Beilage an offline Einsatz was filed as, or None. Its ZIP carries the Einsatz's own id
+    as `Media.id` (api/offline_attachment), so one id is an Einsatz or a Beilage, never both."""
+    return (await db.execute(select(Media).where(Media.id == source_id))).scalar_one_or_none()
+
+
+def already_filed(filed: Media) -> HTTPException:
+    """The refusal for a publish, or a second and different filing, of an offline Einsatz that is
+    a Beilage already."""
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": OFFLINE_ATTACHED_CODE,
+            "message": "Das Original ist bereits als Beilage gesichert",
+            "incident_id": str(filed.incident_id),
+        },
+    )
