@@ -7,7 +7,7 @@
     "kp/disable-reason": 100,
     "kp/no-raw-effect": 558,
     "kp/no-raw-timer": 153,
-    "react-hooks/exhaustive-deps": 19,
+    "react-hooks/exhaustive-deps": 18,
     "react-hooks/immutability": 20,
     "react-hooks/preserve-manual-memoization": 5,
     "react-hooks/purity": 10,
