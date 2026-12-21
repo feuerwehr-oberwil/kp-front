@@ -3,12 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { AUTH_LOCK } from './authLock'
 
 // public/sw-notify.js run in a fake worker scope: a delivered push shows its notification FIRST,
-// then renews the push registration and the login (hunt 11.12.2026, kp-front-3).
+// then renews the push registration and the login (hunt 11.12.2026, kp-front-3). A dispatch shows
+// «Neuer Einsatz» and none of its text (owner, 21.12.2026).
 
 type Handler = (event: Record<string, unknown>) => void
+type Page = { visibilityState: string; focus: () => Promise<void>; postMessage: (message: unknown) => void }
 const source = readFileSync(new URL('../../public/sw-notify.js', import.meta.url), 'utf8')
 
-function worker({ subscribed = true, offline = false, renewHangs = false, locks = false, lockHeld = false, loseFirstRefresh = false } = {}) {
+function worker({ subscribed = true, offline = false, renewHangs = false, locks = false, lockHeld = false, loseFirstRefresh = false, windows = [] as Page[] } = {}) {
   const handlers = new Map<string, Handler>()
   const order: string[] = []
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
@@ -23,13 +25,14 @@ function worker({ subscribed = true, offline = false, renewHangs = false, locks 
   const sub = { toJSON: () => ({ endpoint: 'https://push.example/abc', expirationTime: null, keys: { p256dh: 'P', auth: 'A' } }) }
   const showNotification = vi.fn(async (title: string, _options: NotificationOptions) => { order.push(`show ${title}`) })
   const setAppBadge = vi.fn()
+  const openWindow = vi.fn(async (_url: string) => null)
   const self = {
     addEventListener: (type: string, h: Handler) => { handlers.set(type, h) },
     registration: {
       showNotification,
       pushManager: { getSubscription: async () => (subscribed ? sub : null) },
     },
-    clients: { matchAll: async () => [] },
+    clients: { matchAll: async () => windows, openWindow },
     navigator: { setAppBadge, locks: locks || lockHeld ? { request: async (name: string, opts: { signal: AbortSignal }, run: () => Promise<unknown>) => {
       order.push(`lock ${name}`)
       if (!lockHeld) return run()
@@ -45,8 +48,61 @@ function worker({ subscribed = true, offline = false, renewHangs = false, locks 
     if (settle) await Promise.all(waits)
     else for (let i = 0; i < 20; i++) await Promise.resolve()
   }
-  return { push, fetchMock, order, showNotification, setAppBadge }
+  /** tap the notification the worker put up last */
+  const tap = async () => {
+    const shown = showNotification.mock.calls
+    const waits: Promise<unknown>[] = []
+    handlers.get('notificationclick')!({ notification: { close: () => {}, data: shown[shown.length - 1]?.[1].data }, waitUntil: (p: Promise<unknown>) => { waits.push(p) } })
+    await Promise.all(waits)
+  }
+  return { push, tap, fetchMock, order, showNotification, setAppBadge, openWindow }
 }
+
+// The lock screen shows a notification to whoever holds the phone, and the tray keeps it. So the
+// Stichwort and the address stay inside the app, behind the login (owner, 21.12.2026).
+describe('sw-notify · a dispatch says «Neuer Einsatz» and nothing else', () => {
+  it.each<[string, { title: string; body: string; tag: string; target: string | null; newAlarm?: boolean }]>([
+    ['the server as it sends now', { title: 'Neuer Einsatz', body: '', tag: 'divera-123', target: 'divera', newAlarm: true }],
+    // an older server, or a push that was already waiting at the push service: text, and no flag
+    ['an older Divera push', { title: 'Neuer Einsatz', body: 'Zimmerbrand — Teststrasse 1', tag: 'divera-123', target: 'divera' }],
+    ['an older hand-over push', { title: 'Neuer Einsatz', body: 'Zimmerbrand — Teststrasse 1', tag: 'alarm-kp-rueck-142', target: null }],
+    ['an older FireHub push', { title: 'Neuer Einsatz', body: 'Oberwil: Feueralarm — Teststrasse 112', tag: 'firehub-42', target: null }],
+    ['a flagged push with text in the title too', { title: 'Zimmerbrand', body: 'Teststrasse 1', tag: 'other-9', target: 'divera', newAlarm: true }],
+  ])('shows none of the text of %s', async (_from, data) => {
+    const w = worker()
+    await w.push(data)
+    // the whole call: one more field would be one more place for text
+    expect(w.showNotification).toHaveBeenCalledExactlyOnceWith('Neuer Einsatz', {
+      body: '', tag: data.tag, renotify: true, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+      vibrate: [300, 100, 300, 100, 300], requireInteraction: true, data: { target: data.target },
+    })
+    expect(w.setAppBadge).toHaveBeenCalledWith(1)
+  })
+
+  it.each([
+    { title: 'Atemschutz überfällig', body: 'Trupp 1 überfällig – Kontakt herstellen.', tag: 'atemschutz-t1', target: 'atemschutz:t1', newAlarm: false },
+    { title: 'Erinnerung fällig', body: 'Lüfter prüfen', tag: 'reminder-r1', target: 'journal' },
+  ])('leaves the text of «$title» as it is', async (data) => {
+    const w = worker()
+    await w.push(data)
+    expect(w.showNotification).toHaveBeenCalledExactlyOnceWith(data.title, expect.objectContaining({ body: data.body, tag: data.tag }))
+  })
+
+  // the notification no longer says what or where, so the tap is the only way to it
+  it('still opens the alarm on a tap: a running app is told, a killed one boots onto it', async () => {
+    const page = { visibilityState: 'hidden', focus: vi.fn(async () => {}), postMessage: vi.fn() }
+    const running = worker({ windows: [page] })
+    await running.push({ tag: 'divera-123', target: 'divera', newAlarm: true })
+    await running.tap()
+    expect(page.focus).toHaveBeenCalledOnce()
+    expect(page.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'kp-notification-click', target: 'divera' })
+
+    const killed = worker()
+    await killed.push({ tag: 'divera-123', target: 'divera', newAlarm: true })
+    await killed.tap()
+    expect(killed.openWindow).toHaveBeenCalledExactlyOnceWith('/?kpn=divera')
+  })
+})
 
 describe('sw-notify · new incident', () => {
   it.each([

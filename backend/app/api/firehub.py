@@ -110,7 +110,7 @@ async def _handle_start(db: AsyncSession, payload: FireHubWebhook, source_id: st
         started_at=alarm.started_at,
     )
     logger.info("New FireHub alarm: firehub:%s, Title: %s", source_id, inc.title)
-    await notify_new_alarm(db, tag=f"firehub-{source_id}", title=inc.title, address=inc.address, target=None)
+    await notify_new_alarm(db, tag=f"firehub-{source_id}", target=None)
     return {"ok": True, "action": "start", "created": True, "incident_id": str(inc.id)}
 
 

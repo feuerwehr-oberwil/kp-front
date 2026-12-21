@@ -8,7 +8,6 @@
 self.addEventListener('push', (event) => {
   let data = {}
   try { data = event.data ? event.data.json() : {} } catch { /* non-JSON push — show generic */ }
-  const title = data.title || 'KP Front'
   const tag = data.tag || 'kp-front'
   // A killed-app «Neuer Einsatz» looked like any tray item (3am sweep §1.6, 23.10.2026): the
   // options mirror the in-app notify() (src/lib/alarm.ts) — icon, badge, the same vibration —
@@ -18,9 +17,17 @@ self.addEventListener('push', (event) => {
   // window is already on screen, which shows the alarm itself.
   // Older servers and pushes already in flight identify the intake only by its tag.
   const alarm = data.newAlarm ?? /^(divera|alarm|firehub)-/.test(tag)
+  // ⚠️ A dispatch says «Neuer Einsatz» and nothing else (owner, 21.12.2026). A lock screen shows
+  // a notification to whoever holds the phone, and the tray keeps it. So the Stichwort and the
+  // address stay in the app, behind the login. The tap below opens the alarm there. The server
+  // sends neither (backend/app/push.py · NEW_ALARM_TITLE). An older server still sends both, and
+  // so does a push that waited at the push service. So for a dispatch the worker reads neither
+  // the payload's `title` nor its `body`. The Atemschutz alarms and the Wiedervorlagen keep theirs.
+  const title = alarm ? 'Neuer Einsatz' : data.title || 'KP Front'
+  const body = alarm ? '' : data.body || ''
   event.waitUntil((async () => {
     await self.registration.showNotification(title, {
-      body: data.body || '',
+      body,
       tag,
       renotify: true,
       icon: '/icons/icon-192.png',

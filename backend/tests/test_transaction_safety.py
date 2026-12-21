@@ -125,13 +125,13 @@ async def test_push_runs_after_commit_and_not_after_rollback(db_session, monkeyp
     monkeypatch.setattr("app.credentials.load", fake_load)
 
     await _start_transaction(db_session)
-    assert await push.notify_new_alarm(db_session, tag="rolled-back", title="Brand", address=None) == 1
+    assert await push.notify_new_alarm(db_session, tag="rolled-back") == 1
     await db_session.rollback()
     await asyncio.sleep(0)
     assert calls == []
 
     await _start_transaction(db_session)
-    assert await push.notify_new_alarm(db_session, tag="committed", title="Brand", address="Dorf 1") == 1
+    assert await push.notify_new_alarm(db_session, tag="committed") == 1
     await db_session.commit()
     await asyncio.gather(*tuple(push._inflight))  # the push reads its audience, then sends
     assert [call["tag"] for call in calls] == ["committed"]

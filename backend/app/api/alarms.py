@@ -176,13 +176,7 @@ async def intake(
             source="divera",
             payload={"divera_id": claim.divera_id, "opened": True},
         )
-    await notify_new_alarm(
-        db,
-        tag=f"alarm-{payload.source}-{payload.source_id}",
-        title=inc.title,
-        address=inc.address,
-        target=None,
-    )
+    await notify_new_alarm(db, tag=f"alarm-{payload.source}-{payload.source_id}", target=None)
     return AlarmOut(incident_id=inc.id, created=True)
 
 
