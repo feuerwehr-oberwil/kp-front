@@ -1,6 +1,29 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as download from '../lib/download'
+import * as api from './api'
 import { newVisitDoc } from './doc'
-import { photoFileName, visitFileStem, visitText } from './report'
+import { downloadReport, exportVisitFile, photoFileName, visitFileStem, visitText } from './report'
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('native visit export', () => {
+  const doc = newVisitDoc({ object: { id: 'o', name: 'Werkhof', address: 'Testweg 4' }, checklist: null })
+
+  it('reports a failed PDF transfer to the caller and allows cancellation', async () => {
+    vi.spyOn(api, 'fetchBlob').mockResolvedValue(new Blob(['%PDF']))
+    vi.spyOn(download, 'downloadBlob').mockResolvedValueOnce('failed').mockResolvedValueOnce('cancelled')
+    await expect(downloadReport(doc)).rejects.toThrow()
+    await expect(downloadReport(doc)).resolves.toBeUndefined()
+  })
+
+  it('only reports missing photos after the ZIP goes out', async () => {
+    const visit = { doc, base: null, dirty: true, savedAt: doc.visitedAt, sent: null, lastError: null }
+    vi.spyOn(download, 'downloadBlob').mockResolvedValueOnce('cancelled').mockResolvedValueOnce('failed').mockResolvedValueOnce('saved')
+    expect(await exportVisitFile(visit, '')).toBeNull()
+    await expect(exportVisitFile(visit, '')).rejects.toThrow()
+    expect(await exportVisitFile(visit, '')).toEqual({ missingPhotos: 0 })
+  })
+})
 
 describe('export names and text', () => {
   it('names photos the way the filing does', () => {

@@ -85,8 +85,12 @@ export function useLifecycleElsewhere({
       ...journal.recoveryData(), audit: auditDelivery.getRecoveryData(), workspaceRefused: sync.refusedRecoveryData(),
       workspaceRoleParked: sync.roleParkedRecoveryData(),
     }
-    void downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `verlauf-${incidentMeta.id}.json`)
-    setExportedClosedRefused(closedRefusedTotal)
+    const result = downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `verlauf-${incidentMeta.id}.json`)
+    // A browser starts the download on this tap. The native share sheet can still be cancelled.
+    if (!result) setExportedClosedRefused(closedRefusedTotal)
+    else void result.then((outcome) => {
+      if (outcome === 'saved') setExportedClosedRefused(closedRefusedTotal)
+    })
   }, [journal, auditDelivery, sync, incidentMeta.id, closedRefusedTotal])
   // the newest close/reopen boundary in the Verlauf, the server's own rows (lib/reopenClocks) —
   // the reopen's clock restart keys on it below, and the reopen's row names ITS time (N6)

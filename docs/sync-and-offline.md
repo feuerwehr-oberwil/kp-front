@@ -457,8 +457,9 @@ the author who is still signed in. A slice session keeps the author's wider or u
 drafts in the role's export until a full editor session can replay them. Older aggregate and timestamp slots are read by owner stamp;
 unattributable entries stay on disk. A failed slot read leaves recovery pending, and cleanup
 removes only drafts durably transferred to their author's workspace.
-Parked entries are exported by «Einträge sichern», keep the lamp amber until
-then, and are SENT again once the Einsatz runs again. A plain 409 on the workspace is still
+«Einträge sichern» exports parked entries. The lamp stays amber until the browser starts the download
+or the native share sheet confirms the handoff. Cancelling the sheet or failing to share leaves the warning in place.
+The device resends parked entries when the Einsatz reopens. A plain 409 on the workspace is still
 the revision conflict: test the code first. «Wieder öffnen» elsewhere comes back the same way
 (`X-Incident-Open: 1`, the same wake, the list watch, `reopenedMetaFor`) on EVERY device that
 shows the Einsatz closed, however it came to (a close signal, its own close, «Alle Einsätze» —

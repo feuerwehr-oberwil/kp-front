@@ -205,9 +205,9 @@ export function VisitPage({ id, edit: editOnOpen = false, from }: { id: string; 
     setBusy('file')
     try {
       const words = { check: C.answer as Record<string, string>, open: C.notChecked, notes: C.notes, proposals: C.proposals }
-      const { missingPhotos } = await exportVisitFile(cur, visitText(cur.doc, words))
+      const saved = await exportVisitFile(cur, visitText(cur.doc, words))
       // the download is its own answer; only what it LEFT OUT is said
-      if (missingPhotos) toast(fillTemplate(C.fileSavedMissing, { n: missingPhotos }), { icon: 'download' })
+      if (saved?.missingPhotos) toast(fillTemplate(C.fileSavedMissing, { n: saved.missingPhotos }), { icon: 'download' })
     } catch {
       toast(C.fileFailed, { icon: 'warn', tone: 'fail' })
     } finally { setBusy(null) }
