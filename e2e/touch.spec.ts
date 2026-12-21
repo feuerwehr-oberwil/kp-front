@@ -141,7 +141,9 @@ test.describe('offline journal', () => {
       await sheet.getByRole('button', { name: 'Erfassen' }).tap()
       await expect(sheet).toBeHidden()
       await page.getByRole('button', { name: 'Verlauf', exact: true }).tap()
-      await expect(page.getByRole('link', { name: 'Datei herunterladen: plan.pdf' }).last()).toHaveAttribute('href', /^blob:/)
+      // the link's name is the copy's words and the file's name: the words stand alone here so
+      // that e2eSelectors.test.ts still checks them against the catalogue
+      await expect(page.getByRole('link', { name: 'Datei herunterladen' }).filter({ hasText: 'plan.pdf' }).last()).toHaveAttribute('href', /^blob:/)
     } finally {
       await context.setOffline(false)
     }
