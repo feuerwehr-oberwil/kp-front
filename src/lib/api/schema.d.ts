@@ -10063,6 +10063,10 @@ export interface operations {
             query?: never;
             header?: {
                 "x-create-owner"?: string | null;
+                /** @description The Einsatz was opened offline: hold it while a running Einsatz may be the same event. */
+                "x-create-offline"?: boolean;
+                /** @description Comma-separated ids of the matches the operator compared before publishing separately. */
+                "x-create-reviewed"?: string | null;
             };
             path?: never;
             cookie?: {

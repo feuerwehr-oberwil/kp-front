@@ -1707,6 +1707,36 @@
             }
           },
           {
+            "name": "x-create-offline",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "The Einsatz was opened offline: hold it while a running Einsatz may be the same event.",
+              "default": false,
+              "title": "X-Create-Offline"
+            },
+            "description": "The Einsatz was opened offline: hold it while a running Einsatz may be the same event."
+          },
+          {
+            "name": "x-create-reviewed",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated ids of the matches the operator compared before publishing separately.",
+              "title": "X-Create-Reviewed"
+            },
+            "description": "Comma-separated ids of the matches the operator compared before publishing separately."
+          },
+          {
             "name": "access_token",
             "in": "cookie",
             "required": false,

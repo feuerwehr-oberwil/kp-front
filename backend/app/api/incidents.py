@@ -40,6 +40,7 @@ from ..auth.viewer_scope import is_viewer, viewer_history, viewer_window_clause
 from ..database import execute_dml, get_db
 from ..deployment_config import read_config
 from ..geocode import geocode
+from ..incident_duplicates import POSSIBLE_DUPLICATE_CODE, lock_offline_publications, open_matches
 from ..incident_service import (
     INCIDENT_NOT_FOUND,
     IncidentLifecycle,
@@ -232,16 +233,66 @@ async def _atemschutz_due(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.U
     return out
 
 
+def _reviewed_ids(header: str | None) -> set[uuid.UUID]:
+    """`X-Create-Reviewed`: the ids the operator compared, comma-separated. Malformed → 422."""
+    try:
+        return {uuid.UUID(part.strip()) for part in (header or "").split(",") if part.strip()}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="X-Create-Reviewed muss eine Liste von Einsatz-IDs sein") from exc
+
+
+async def _hold_possible_duplicate(db: AsyncSession, body: IncidentCreate, reviewed: set[uuid.UUID]) -> list[str]:
+    """Refuse an offline Einsatz while a running one may be the same event (app/incident_duplicates).
+
+    Returns the matches the operator reviewed, for the create event. The 409 names EVERY current
+    match: a consent covers only the Einsätze it lists, so a match that appeared after the
+    comparison is asked again. The lock holds from this read to the commit of the create.
+    """
+    await lock_offline_publications(db)
+    matches = await open_matches(
+        db,
+        own_id=body.id,
+        is_exercise=body.is_exercise,
+        started_at=body.started_at or datetime.now(UTC),
+        address=body.address,
+        lat=body.lat,
+        lng=body.lng,
+    )
+    if any(m.id not in reviewed for m in matches):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": POSSIBLE_DUPLICATE_CODE,
+                "message": "Möglicherweise derselbe Einsatz – Zuordnung prüfen",
+                "matches": [
+                    # the list view plus the Alarmmeldung flag the comparison shows; never the blob
+                    {**IncidentMeta.model_validate(m).model_dump(mode="json"), "has_alarm_text": bool(m.text)}
+                    for m in matches
+                ],
+            },
+        )
+    return [str(m.id) for m in matches]
+
+
 @router.post("", response_model=IncidentFull, status_code=status.HTTP_201_CREATED)
 async def create_incident(
     body: IncidentCreate,
     user: CurrentEditor,
     db: AsyncSession = Depends(get_db),
     x_create_owner: uuid.UUID | None = Header(default=None),
+    x_create_offline: bool = Header(
+        default=False,
+        description="The Einsatz was opened offline: hold it while a running Einsatz may be the same event.",
+    ),
+    x_create_reviewed: str | None = Header(
+        default=None,
+        description="Comma-separated ids of the matches the operator compared before publishing separately.",
+    ),
 ) -> Incident:
     # Other tabs share the session cookie. A queued create belongs to the original editor.
     if x_create_owner is not None and x_create_owner != user.id:
         raise HTTPException(status_code=403, detail="Eine andere Person ist angemeldet.")
+    reviewed = _reviewed_ids(x_create_reviewed)
     # The public demo is a single living incident everyone edits — block spawning new ones
     # server-side (the UI already hides the action). Editing the existing incident stays open.
     if await is_demo_deployment(db):
@@ -249,7 +300,7 @@ async def create_incident(
     if (body.lat is None) != (body.lng is None):
         raise HTTPException(status_code=422, detail="lat und lng müssen beide oder keine gesetzt sein")
     # The immutable receipt survives later edits and server-side geocoding.
-    receipt = {}
+    receipt: dict[str, object] = {}
     if body.id is not None:
         encoded = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
         receipt["request_hash"] = hashlib.sha256(encoded.encode()).hexdigest()
@@ -270,6 +321,13 @@ async def create_incident(
         coords = await geocode(body.address)
         if coords:
             body.lat, body.lng = coords
+    # An Einsatz opened offline never saw the server's list. After the retry answer above (a
+    # receipt the server already holds is never asked again) and after the geocoder (no network
+    # call under the lock). The online create is not asked: its operator saw the list.
+    if x_create_offline:
+        acknowledged = await _hold_possible_duplicate(db, body, reviewed)
+        if acknowledged:
+            receipt["reviewed_duplicates"] = acknowledged
     inc = Incident(
         id=body.id,
         title=body.title,
