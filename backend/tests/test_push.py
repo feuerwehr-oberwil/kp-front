@@ -998,6 +998,7 @@ async def test_notify_new_alarm_broadcasts_stichwort_and_address(db_session, mon
     assert calls == [
         {
             "title": "Neuer Einsatz",
+            "new_alarm": True,
             "body": "Zimmerbrand — Teststrasse 1",
             "tag": "divera-99",
             "target": "divera",
@@ -1353,11 +1354,13 @@ async def test_delivery_hints_reach_the_push_service(db_session, monkeypatch):
         body="b",
         tag="divera-1",
         target="divera",
+        new_alarm=True,
         ttl=push_mod.NEW_ALARM_TTL_SECONDS,
         urgency=push_mod.NEW_ALARM_URGENCY,
     )
     await push_mod.broadcast(db_session, title="Atemschutz", body="b", tag="atemschutz-1", target="atemschutz")
     assert [(k["ttl"], k["headers"]) for k in seen] == [(7200, {"Urgency": "high"}), (120, None)]
+    assert [json.loads(k["data"]).get("newAlarm", False) for k in seen] == [True, False]
 
 
 async def test_renew_without_a_session_takes_the_subscription_as_its_credential(

@@ -5,12 +5,12 @@
 // file gathers the facts (display mode, Notification.permission, the device record, the login's
 // expiry and role) and wires the fixes: «Erlauben» = the permission ask + the push registration,
 // «Erneuern» = re-register, «Installieren» = the InstallGuide, «Testalarm senden» = one push to
-// this browser, «Keine Alarme auf diesem Gerät» = push off (undo toast; reversible in the rows).
+// this browser, «Mitteilungen ausschalten» = push off (undo toast; reversible in the rows).
 // The 3am rule: nothing modal by itself, no OS dialog without a tap.
 //
-// Beside them, the Karte head's sign «Bereit für Alarme» (owner pick UX journeys B3·6, 25.11.2026 –
-// `AlarmReadyPill`): green while the last alarm poll answered less than 60 s ago, red «Keine
-// Verbindung – Alarme kommen nicht an» when it fails (lib/alarmPollHealth); a phone shows the dot
+// Beside them, the Karte head's sign «Alarmabruf aktiv» (owner pick UX journeys B3·6, 25.11.2026 –
+// `AlarmReadyPill`): green while the last alarm poll answered less than 60 s ago, red
+// «Alarmabruf unterbrochen» when it fails (lib/alarmPollHealth); a phone shows the dot
 // alone. A tap shows the connection and the rows above («Mitteilungen») in a popover.
 
 import { useEffect, useState } from 'react'
@@ -22,7 +22,7 @@ import { roleLabel } from '../../lib/format'
 import { permissionPath } from '../../lib/permissionPath'
 import { Icon } from '../../lib/icons'
 import { toast, undoToast } from '../../lib/ui'
-import { ensureNotifyPermission } from '../../lib/alarm'
+import { requestNotifyPermission } from '../../lib/alarm'
 import { isStandalone } from '../../lib/installPrompt'
 import { permissionNow, useAlarmReadiness } from './useAlarmReadiness'
 import {
@@ -46,7 +46,7 @@ function useFixes(refresh: () => void) {
   const run = async (fix: ReadinessFix) => {
     if (fix === 'install') { setGuide(true); return }
     if (fix === 'allow') {
-      if (await ensureNotifyPermission()) await ensurePushSubscription(true)
+      if (await requestNotifyPermission()) await ensurePushSubscription(true)
     } else if (fix === 'renew') {
       // with a login the normal registration; without one the subscription is its own credential
       if (!(await ensurePushSubscription(true))) await renewPushSubscription()
@@ -61,7 +61,7 @@ function useFixes(refresh: () => void) {
   }
   const optIn = async () => {
     // the permission may never have been asked for: this tap is the gesture that may ask
-    if (permissionNow() === 'default') await ensureNotifyPermission()
+    if (permissionNow() === 'default') await requestNotifyPermission()
     await enablePush()
     refresh()
   }
@@ -103,9 +103,9 @@ function Row({ row, role, onFix }: { row: ReadinessRow; role: string | null; onF
 
 /** «Alarm auf diesem Gerät» as ONE line that opens — at the top of «Auf diesem Gerät» and under
  *  Einstellungen › Gerät (owner's pick 17A, sweep 28.10.2026: «drop the title, since the card is
- *  already its own title»). Closed: «✓ Alarm bereit · Getestet am …» with the Testalarm on it, the
+ *  already its own title»). Closed: «✓ Mitteilungen eingerichtet · Test gesendet am …» with the Testalarm on it, the
  *  one button anyone presses here. A row that is not green always stands open under it, fix and
- *  all (amber reads «Alarm bereit · 1 Hinweis», red «Kein Alarm auf diesem Gerät»); ⌄ opens the
+ *  all (amber reads «Mitteilungen eingerichtet · 1 Hinweis», red «Mitteilungen fehlen»); ⌄ opens the
  *  green rows and the opt-out. Nothing for a link session (no login, no push). Seeing the rows
  *  green counts as a check (the nudge card's 90-day clock). */
 export function AlarmReadinessRows({ className }: { className?: string }) {
@@ -119,8 +119,9 @@ export function AlarmReadinessRows({ className }: { className?: string }) {
     if (store.lastCheck == null || Date.now() - store.lastCheck > DAY) patchReadinessStore({ lastCheck: Date.now() })
   }, [ready, available, store.optedOut, store.lastCheck])
   if (linkSession) return null
-  // a deployment without push (no VAPID pair) wakes no device: never «bereit», and no Testalarm
-  const s0 = available === false ? { state: 'warn' as const, sub: A.unavailable } : summary(rows, store.lastTest)
+  // A failed server check leaves the setup unknown. Only a reply can confirm or rule it out.
+  const s0 = available ? summary(rows, store.lastTest) : { state: 'warn' as const, sub: available == null ? A.unchecked : A.unavailable }
+  const label = available == null ? A.title : s0.state === 'red' || !available ? A.notReady : A.ready
   const toggle = (
     <IconButton label={open ? A.hideAll : A.showAll} aria-expanded={open} onClick={() => setOpen((v) => !v)} data-alarm-toggle="">
       <Icon id="chevron-down" className="chev" />
@@ -132,10 +133,10 @@ export function AlarmReadinessRows({ className }: { className?: string }) {
   ) : (
     <ListRow className={s.alarmSum} data-alarm-summary={s0.state}
       lead={s0.state === 'ok' ? <Icon id="check" className={s.alarmOk} /> : <span className={cx(s.alarmDot, s0.state === 'warn' ? s.alarmWarn : s.alarmRed)} aria-hidden />}
-      title={<span className={cx(s0.state === 'red' && s.alarmHeadRed)}>{s0.state === 'red' || available === false ? A.notReady : A.ready}</span>}
+      title={<span className={cx(s0.state === 'red' && s.alarmHeadRed)}>{label}</span>}
       sub={s0.sub}
       end={<span className={s.alarmSumEnd}>
-        {available !== false && <Button onClick={() => void test()} aria-label={A.test} data-alarm-test="">{A.testShort}</Button>}
+        {available && <Button onClick={() => void test()} aria-label={A.test} data-alarm-test="">{A.testShort}</Button>}
         {toggle}
       </span>} />
   )
@@ -156,11 +157,11 @@ export function AlarmReadinessRows({ className }: { className?: string }) {
 }
 
 /** The closed line's state and words (lib/alarmReadiness · readinessSummary), each with when
- *  this device was last tested. */
+ *  the provider last accepted a test. */
 function summary(rows: readonly ReadinessRow[], lastTest: number | null): { state: ReadinessState; sub: string } {
   const A = appConfig.copy.karte.device.alarm
   const d = lastTest != null ? fmtDay(new Date(lastTest).toISOString()) : null
-  // the hint line is longer, so its date drops the year («getestet 20.10.»)
+  // the hint line is longer, so its date drops the year («Test gesendet 20.10.»)
   const dm = d ? d.slice(0, 6) : null
   const { state, count } = readinessSummary(rows)
   const n = { n: String(count) }
@@ -178,7 +179,7 @@ const nudgeHeight = publishHeight('--nudge-h')
 
 /** The Karte home's card (owner's pick, round 1): only in the installed app, only when a row is
  *  red or nothing was checked for 90 days, never inside an Einsatz. The first red row with its fix, or — all green — the
- *  Testalarm; «Später» hides it 30 days, «Keine Alarme auf diesem Gerät» for good (push off).
+ *  Testalarm; «Später» hides it 30 days, «Mitteilungen ausschalten» for good (push off).
  *  Collapses to nothing when there is nothing to say — not to a line. */
 export function AlarmNudgeCard({ inIncident, phone }: { inIncident: boolean; phone: boolean }) {
   const A = appConfig.copy.karte.device.alarm
@@ -208,8 +209,8 @@ export function AlarmNudgeCard({ inIncident, phone }: { inIncident: boolean; pho
 }
 
 /** The Karte head's readiness sign (owner pick UX journeys B3·6, 25.11.2026): a quiet pill after
- *  the weather – green «Bereit für Alarme» while the last alarm poll is under 60 s old, red «Keine
- *  Verbindung – Alarme kommen nicht an» once it fails (lib/alarmPollHealth). `phone`: the dot
+ *  the weather – green «Alarmabruf aktiv» while the last alarm poll is under 60 s old, red
+ *  «Alarmabruf unterbrochen» once it fails (lib/alarmPollHealth). `phone`: the dot
  *  alone, the bar has no room for the words. Nothing before the first poll has answered. A tap
  *  opens the details: the connection, then «Alarm auf diesem Gerät» (the Mitteilungen). */
 export function AlarmReadyPill({ phone }: { phone: boolean }) {

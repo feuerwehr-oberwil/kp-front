@@ -21,19 +21,21 @@ function worker({ subscribed = true, offline = false, renewHangs = false, locks 
   })
   // a PushSubscription serialises through its toJSON (JSON.stringify)
   const sub = { toJSON: () => ({ endpoint: 'https://push.example/abc', expirationTime: null, keys: { p256dh: 'P', auth: 'A' } }) }
+  const showNotification = vi.fn(async (title: string, _options: NotificationOptions) => { order.push(`show ${title}`) })
+  const setAppBadge = vi.fn()
   const self = {
     addEventListener: (type: string, h: Handler) => { handlers.set(type, h) },
     registration: {
-      showNotification: async (title: string) => { order.push(`show ${title}`) },
+      showNotification,
       pushManager: { getSubscription: async () => (subscribed ? sub : null) },
     },
     clients: { matchAll: async () => [] },
-    navigator: locks || lockHeld ? { locks: { request: async (name: string, opts: { signal: AbortSignal }, run: () => Promise<unknown>) => {
+    navigator: { setAppBadge, locks: locks || lockHeld ? { request: async (name: string, opts: { signal: AbortSignal }, run: () => Promise<unknown>) => {
       order.push(`lock ${name}`)
       if (!lockHeld) return run()
       // a page holds it: only the deadline ends the wait
       return new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
-    } } } : {},
+    } } : undefined },
   }
   new Function('self', 'fetch', source)(self, fetchMock)
   /** dispatch a push; `settle` false: return once the microtasks ran, without waiting for the end */
@@ -43,8 +45,29 @@ function worker({ subscribed = true, offline = false, renewHangs = false, locks 
     if (settle) await Promise.all(waits)
     else for (let i = 0; i < 20; i++) await Promise.resolve()
   }
-  return { push, fetchMock, order }
+  return { push, fetchMock, order, showNotification, setAppBadge }
 }
+
+describe('sw-notify · new incident', () => {
+  it.each([
+    { tag: 'divera-123' }, { tag: 'alarm-kp-rueck-142' }, { tag: 'firehub-42' },
+    { tag: 'other-123', newAlarm: true },
+  ])('requests the same persistent alert for $tag with the app closed', async (data) => {
+    const w = worker()
+    await w.push(data)
+    expect(w.showNotification).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      tag: data.tag, requireInteraction: true, vibrate: [300, 100, 300, 100, 300],
+    }))
+    expect(w.setAppBadge).toHaveBeenCalledWith(1)
+  })
+
+  it.each(['kp-test', 'atemschutz-1', 'reminder-2'])('keeps %s out of the new-incident count', async (tag) => {
+    const w = worker()
+    await w.push({ tag })
+    expect(w.showNotification).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ requireInteraction: false }))
+    expect(w.setAppBadge).not.toHaveBeenCalled()
+  })
+})
 
 describe('sw-notify · a delivered push renews registration and login', () => {
   it('shows the alarm first, then renews the registration by its keys and refreshes the login', async () => {

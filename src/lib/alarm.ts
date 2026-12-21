@@ -197,21 +197,22 @@ export function notificationsSupported(): boolean {
  * browser ignores it. Safe to call repeatedly; resolves true once granted, false if denied
  * or unsupported. No-op (returns current state) when already decided.
  */
-export async function ensureNotifyPermission(): Promise<boolean> {
+export async function requestNotifyPermission(): Promise<boolean> {
   try {
     if (typeof Notification === 'undefined') return false
     if (Notification.permission === 'denied') return false
-    const granted =
-      Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'
-    if (granted) {
-      // permission in hand → register this browser for server push (killed-app alarms).
-      // Lazy import: alarm.ts is loaded early, the push plumbing only matters post-grant.
-      void import('./push').then((m) => m.ensurePushSubscription(true)).catch(() => {})
-    }
-    return granted
+    return Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'
   } catch {
     return false
   }
+}
+
+/** Trupps and reminders also need registration. The device settings handle that step themselves. */
+export async function ensureNotifyPermission(): Promise<boolean> {
+  const granted = await requestNotifyPermission()
+  // Keep the push code out of the early audio boot path.
+  if (granted) void import('./push').then((m) => m.ensurePushSubscription(true)).catch(() => {})
+  return granted
 }
 
 /**

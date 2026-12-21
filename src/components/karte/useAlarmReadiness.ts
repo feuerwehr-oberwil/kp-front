@@ -30,8 +30,10 @@ export function useAlarmReadiness() {
   }, [refresh])
   useEffect(() => {
     let alive = true
-    void pushAvailable().then((v) => { if (alive) setAvailable(v) })
-    return () => { alive = false }
+    const check = () => { void pushAvailable().then((v) => { if (alive) setAvailable(v) }) }
+    check()
+    window.addEventListener('online', check)
+    return () => { alive = false; window.removeEventListener('online', check) }
   }, [])
   const sessionUntil = user?.session_until ? new Date(user.session_until).getTime() : null
   const rows = readinessRows({

@@ -3,7 +3,7 @@
 // the page which tab to show via postMessage. Without this, tapping a PWA notification did
 // nothing — it didn't even bring the app to the front.
 // Server Web Push (killed-app alarms: Atemschutz überfällig, Wiedervorlage fällig). The
-// backend sends {title, body, tag, target}; the tag matches the in-app notification's tag
+// backend sends {title, body, tag, target, newAlarm}; the tag matches the in-app notification's tag
 // so a foregrounded app's own notification and the push coalesce into one tray entry.
 self.addEventListener('push', (event) => {
   let data = {}
@@ -16,7 +16,8 @@ self.addEventListener('push', (event) => {
   // home-screen badge marks a fresh alarm until the app is next in front (src/main.tsx clears
   // it on every visibilitychange; the tap below clears it too) – and is not set at all while a
   // window is already on screen, which shows the alarm itself.
-  const alarm = tag.indexOf('divera') === 0
+  // Older servers and pushes already in flight identify the intake only by its tag.
+  const alarm = data.newAlarm ?? /^(divera|alarm|firehub)-/.test(tag)
   event.waitUntil((async () => {
     await self.registration.showNotification(title, {
       body: data.body || '',

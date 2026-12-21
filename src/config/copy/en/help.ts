@@ -117,12 +117,12 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       {
         id: 'alarme', title: 'Alarms on this device', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'A new alarm wakes every device that is signed in with an **Editor** account and allows alarms – as «Neuer Einsatz», even when the app is closed.' },
+          { kind: 'lead', text: '**Alarm feed active** means the open app recently reached the server.' },
           { kind: 'list', items: [
-            'Whether this device is ready is shown by **Settings › This device** with **Alarm ready**: installed as an app, notifications allowed, alarm subscription, login. What is missing stands there openly, with its button; **Test alarm** checks the whole way.',
-            '«Neuer Einsatz» does not wake accounts for an **Incident commander** or a **Viewer** – under «Alarm ready» the **Account** row says so.',
+            'Check **Settings › This device** for notification setup. Send a **Test alarm** and check that it appears on this device.',
+            '**Editors** receive «Neuer Einsatz». The **Account** row shows restrictions for **Incident commanders** and **Viewers**.',
             '**SCBA** alarms (overdue, alarm pressure, emergency) sound on every device that has the incident open, with any account.',
-            '**No alarms on this device** switches them off here; **Switch on** turns them back on.',
+            '**Turn off notifications** stops push on this device. Alarms in the open app remain active.',
           ] },
         ],
       },

@@ -115,12 +115,12 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
       {
         id: 'alarme', title: 'Allarmi su questo dispositivo', icon: 'bell',
         blocks: [
-          { kind: 'lead', text: 'Un nuovo allarme sveglia ogni dispositivo connesso con un account **Editore** che consente gli allarmi – come «Neuer Einsatz», anche ad app chiusa.' },
+          { kind: 'lead', text: '**Ricezione allarmi attiva** indica che l’app aperta ha raggiunto il server di recente.' },
           { kind: 'list', items: [
-            'Se questo dispositivo è pronto lo dice **Impostazioni › Questo dispositivo** con **Allarme pronto**: installata come app, notifiche consentite, abbonamento allarme, accesso. Ciò che manca è indicato apertamente, con il relativo pulsante; **Allarme di prova** verifica l’intero percorso.',
-            'Gli account **Capo intervento** e **Osservatore** non vengono svegliati da «Neuer Einsatz» – sotto «Allarme pronto» lo dice la riga **Account**.',
+            'Verificare le notifiche in **Impostazioni › Questo dispositivo**. Inviare un **Allarme di prova** e verificarne la ricezione su questo dispositivo.',
+            'Gli **Editori** ricevono «Neuer Einsatz». La riga **Account** indica le limitazioni per i **Capi intervento** e gli **Osservatori**.',
             'Gli allarmi di **autoprotezione** (in ritardo, pressione d’allarme, emergenza) suonano su ogni dispositivo che ha l’intervento aperto, con qualsiasi account.',
-            '**Nessun allarme su questo dispositivo** li disattiva qui; **Attiva** li riaccende.',
+            '**Disattiva notifiche** interrompe le notifiche push su questo dispositivo. Gli allarmi restano attivi nell’app aperta.',
           ] },
         ],
       },
