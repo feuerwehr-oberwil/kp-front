@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { BAR_POP_OFFSET, OVERLAY_GAP, Popover, PopoverClose } from '../lib/overlays'
 import { fmtMMSS } from '../lib/format'
-import { formatTime, fillTemplate, timeOfDay } from '../lib/format'
+import { formatTime, fmtWhen, fillTemplate, timeOfDay } from '../lib/format'
 import { EntryGlyph, Icon } from '../lib/icons'
 import { fmtClock, type AtemschutzAlarmState } from '../lib/atemschutz'
 import { serverNow } from '../lib/serverClock'
@@ -403,17 +403,19 @@ export const TopBar = memo(function TopBar({ incident, startedAt, endedAt, recor
 /** The tappable wind/weather readout + its detail popover. Lives in the TopBar on
  *  desktop/tablet; on phones App floats it in the top-right .phone-wx read-out
  *  instead (the bar is too narrow — it clipped at the screen edge). */
-export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }: { weather: WeatherData; onOpenMeteo?: () => void
+export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false, cached = false }: { cached?: boolean; weather: WeatherData; onOpenMeteo?: () => void
   /** the host's Karte camera (lib/liveBearing · useMapBearing) – the arrow turns with the map */
   camera: LiveValue<MapCamera>
   /** the phone's .phone-wx: the chip IS the visible control (no cluster around it since hill
    *  climb r6), so the popover hangs Popover's own 8px under the chip. In the bar (default) it
    *  hangs BAR_POP_OFFSET under the chip, 8px under the bar's edge. */
   floating?: boolean }) {
+  const observed = cached ? parseWeatherTime(weather.observed_at) : null
+  const stamp = observed && fillTemplate(appConfig.copy.checklists.manualUpdated, { date: fmtWhen(observed.toISOString(), { todayShort: true }) })
   const cond = condition(weather.weather_code)
   // turns with the finger while the Karte is being rotated, not only once it is let go
   const liveBearing = useMapBearing(camera)
-  if (weather.wind_dir_deg == null) return null
+  if (weather.wind_dir_deg == null || (cached && !observed)) return null
   return (
     <div className="tb-weather-wrap">
       <Popover
@@ -426,7 +428,8 @@ export function WeatherBadge({ weather, onOpenMeteo, camera, floating = false }:
         trigger={
           <button className="tb-weather"
             title={`${cond ? `${cond.label} · ` : ''}${fillTemplate(appConfig.copy.weather.windTitle, { dir: fromLabel(weather.wind_dir_deg), deg: Math.round(weather.wind_dir_deg) })}${appConfig.copy.weather.detailsHint}`}
-            aria-label={appConfig.copy.weather.label}>
+            aria-label={stamp ? `${appConfig.copy.weather.label} · ${stamp}` : appConfig.copy.weather.label}>
+            {stamp && <span>{stamp}</span>}
             {cond && <span className="tb-weather-cond" aria-hidden><Icon id={cond.icon} /></span>}
             {weather.temp_c != null && <b className="tb-weather-temp">{Math.round(weather.temp_c)}°</b>}
             {/* arrow points DOWNWIND (where the wind/smoke is going); follows the map rotation */}

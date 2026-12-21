@@ -70,7 +70,12 @@ describe('drawnPumpEntities — the paper\'s Motorspritzen', () => {
     const flat = drawnPumpEntities([line()]).length
     await readyLinePumps([line(), line({ id: 'off', relay: {} })])
     expect(fetch).toHaveBeenCalledTimes(1)
-    expect(drawnPumpEntities([line()]).length).toBeGreaterThan(flat)
+    const online = drawnPumpEntities([line()])
+    expect(online.length).toBeGreaterThan(flat)
+    vi.mocked(fetch).mockRejectedValue(new TypeError('offline'))
+    await readyLinePumps([line()])
+    expect(drawnPumpEntities([line()])).toEqual(online)
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 })
 

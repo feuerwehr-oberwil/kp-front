@@ -8,6 +8,7 @@ import { HOSES, RELAY, RELAY_HOSE_SIZES, type RelayPlan } from '../lib/hydraulic
 import { pumpWarnings } from '../lib/linePumps'
 import { Icon } from '../lib/icons'
 import { Popover } from '../lib/overlays'
+import { useOnline } from '../lib/useOnline'
 import { useIsPhone } from '../lib/useIsPhone'
 import { fmtBar, parseFlow, pumpLabel, pumpsText, PUMP_ATTR, type RelayController } from '../lib/useRelay'
 import type { RelaySource } from '../types'
@@ -149,7 +150,8 @@ export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAd
  *  the section (owner 04.11.2026), which then closes with its own ×. `className`: the host's room
  *  above it (the Leitung editor's group gap, DrawEditor · .de-relay-add). */
 export function AddRelayButton({ onClick, className }: { onClick: () => void; className?: string }) {
-  return <Button block className={className} icon={<Icon id="plus" />} onClick={onClick}>{appConfig.copy.relay.add}</Button>
+  const online = useOnline()
+  return <Button block disabled={!online} className={className} icon={<Icon id="plus" />} onClick={onClick}>{online ? appConfig.copy.relay.add : appConfig.copy.relay.offline}</Button>
 }
 
 /** The warnings, in the order they matter: a pump that gets no water first, then the estimate. */

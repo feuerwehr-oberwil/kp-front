@@ -80,6 +80,7 @@ export const drawingCopy: Localizable<Pick<Copy, Keys>> = {
     lowInlet: 'Pump {n}: inlet pressure below {min} bar',
     noInlet: 'Pump {n}: no pressure',
     stuck: 'Calculation stopped – a pump gives too little pressure',
+    offline: 'Water relay requires a network connection',
   },
   shapes: {
     sectionTitle: 'Shapes',

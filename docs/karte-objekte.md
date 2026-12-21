@@ -1103,8 +1103,8 @@ What the surface shows offline:
   A failed or stale poll shows «Alarmabruf unterbrochen» (`lib/alarmPollHealth`).
   A phone shows only the lamp. A tap shows connection details and notification setup.
   The lamp stays hidden until the first poll finishes.
-- **The bar's «Offline» chip** (a dot only on the phone) stands where the weather was and opens
-  **«Dieses Gerät»** scrolled to what the device holds (`KarteDeviceRows`, under the Alarm line;
+- **The bar's «Offline» chip** (a dot on the phone) stays beside the last dated weather reading for this map location.
+  Older readings include the day and month. The chip opens **«Dieses Gerät»** scrolled to what the device holds (`KarteDeviceRows`, under the Alarm line;
   the «Keine Basiskarte» Meldung opens it the same way): Objektkatalog · Karte (this view) · Pläne (PDFs of the whole catalogue) ·
   Gebäuderegister · Gefahrgut · Adresssuche · Wetter/Fahrzeuge · Gerätespeicher (Pläne counts the
   plans that open here, by the rule above), each with ● on

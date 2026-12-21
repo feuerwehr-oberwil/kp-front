@@ -2,7 +2,7 @@
 import { Profiler, type ComponentProps } from 'react'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { formatTime } from '../lib/format'
+import { fmtWhen, formatTime } from '../lib/format'
 import { fmtClock } from '../lib/atemschutz'
 import { TopBar, WeatherBadge, windArrowRotation } from './TopBar'
 import { liveValue } from '../lib/liveValue'
@@ -177,6 +177,17 @@ describe('WeatherBadge · the wind arrow', () => {
     wind_dir_deg: 225, wind_speed_kmh: null, wind_gust_kmh: null, temp_c: null, precip_mm: null,
     weather_code: null, observed_at: null, source: 'test', station: null,
   }
+  it('dates an earlier observation on the cached wind badge and hides undated wind', () => {
+    const camera = liveValue<MapCamera>({ bearing: 0, center: INCIDENT.center, zoom: 17 })
+    const stamp = '2025-03-09T14:00:00Z'
+    const view = render(<WeatherBadge weather={WIND} camera={camera} cached />)
+    expect(screen.queryByRole('button')).toBeNull()
+    view.rerender(<WeatherBadge weather={{ ...WIND, observed_at: stamp }} camera={camera} cached />)
+    const badge = screen.getByRole('button')
+    expect(badge.textContent).toContain(fmtWhen(stamp, { todayShort: true }))
+    expect(badge.getAttribute('aria-label')).toContain(fmtWhen(stamp, { todayShort: true }))
+  })
+
   const arrow = () => document.querySelector<HTMLElement>('.tb-wind-arr')!.style.transform
 
   it('keeps the map\'s last bearing once the Karte is gone', () => {
