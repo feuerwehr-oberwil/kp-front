@@ -43,9 +43,11 @@
 /* a verdict on two lines keeps its dot on the first line */
 .verdict { text-wrap: balance; display: flex; align-items: flex-start; gap: var(--sp-3); font-size: var(--fs-2); font-weight: 700; }
 .verdict > .lamp { margin-top: calc((1lh - 8px) / 2); }
-/* the screen's verdict stands on the rows' grid: its dot over their dots (a 20px lead centres the
-   8px lamp, hence +6px), its words on the page title and the row titles (owner pick 08.12.2026, 2B) */
-.screen .verdict { font-size: var(--fs-3); font-weight: 800; padding-inline-start: calc(var(--sp-4) + 6px); gap: calc(var(--sp-3) + 6px); }
+/* the screen's verdict stands on the rows' grid: their inset, their 20px lead track with the lamp
+   centred in it (13-incident · .list-row-lead) and their gap – its dot over their dots, its words
+   on the page title and the row titles (owner pick 08.12.2026, 2B) */
+.screen .verdict { display: grid; grid-template-columns: 20px minmax(0, 1fr); font-size: var(--fs-3); font-weight: 800; padding-inline-start: var(--sp-4); }
+.screen .verdict > .lamp { justify-self: center; }
 /* a status dot sits on its row's title line, not between the title and the sub or bar */
 :is(.screen, .deviceSheet) :global(.list-row):has(> :global(.list-row-lead) > .lamp):has(:global(.list-row-sub), progress) { align-items: flex-start; padding-block: var(--sp-3); }
 :is(.screen, .deviceSheet) :global(.list-row):has(> :global(.list-row-lead) > .lamp) > :global(.list-row-lead) { height: calc(var(--fs-2) * 1.3); }
@@ -56,7 +58,7 @@
 .flat > :global(.list-row) { padding-inline: 0; }
 .flat :global(.list-row-lead) { min-width: 8px; }
 /* the quiet button's inset (padding + 1px border) and the chevron glyph's own 4px margin */
-.details { margin-inline: auto calc(-1 * var(--sp-4) - 5px); }
+.details { margin-inline: auto calc(-1 * (var(--sp-4) + 1px + var(--sp-1))); }
 :is(.screen, .deviceSheet) :global(.list-row-title), :is(.screen, .deviceSheet) :global(.list-row-heading .list-row-end) { font-size: var(--fs-2); }
 .deviceSheet :global(.list-row-heading) { flex-wrap: wrap; }
 
