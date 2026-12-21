@@ -5,10 +5,11 @@
 // names running Einsätze that may be the same event (backend app/incident_duplicates). The
 // receipt keeps them and waits. Only the operator's decision sends it again, and that consent
 // names exactly the matches the operator compared. Nothing merges, re-keys or drops the work:
-// the outboxes hold it as before.
+// the outboxes hold it until a separate publish or «Original als Beilage sichern».
+// An unanswered attachment stays pinned to one target. Only a matching receipt may retire it.
 import { appConfig } from '../../config/appConfig'
 import { ApiError, apiPost, isUnverifiable, setCreateQueue } from '../api'
-import { idbGet, idbUpdate } from '../idb'
+import { commitSnapshot, idbGet, idbUpdate } from '../idb'
 import { newId } from '../ids'
 import type { IncidentCreate, IncidentFull, IncidentMeta } from './incidents'
 
@@ -18,11 +19,14 @@ const POSSIBLE_DUPLICATE_CODE = 'possible_duplicate'
 /** A running Einsatz the server named as a possible duplicate, as its list serves it. */
 export type DuplicateMatch = IncidentMeta & { has_alarm_text: boolean }
 /** An offline Einsatz that waits for the operator: the Einsatz, and what to compare it with. */
-export type HeldCreate = { incident: IncidentFull; matches: DuplicateMatch[] }
+type Review = { matches: DuplicateMatch[]; attachingTo?: string }
+export type HeldCreate = { incident: IncidentFull; uploading: boolean } & Review
 /** How a publish ended. `held`: the server named matches. `unreached`: no answer, try again. */
 type PublishOutcome = 'published' | 'held' | 'unreached' | 'refused'
 
-type Receipt = { body: IncidentCreate; meta: IncidentFull; review?: { matches: DuplicateMatch[] } }
+type Receipt = { body: IncidentCreate; meta: IncidentFull; review?: Review }
+export type AttachOutcome = 'attached' | 'retry' | 'refused' | 'locked' | 'storage' | 'offline'
+const attaching = new Set<string>()
 const isReceiptList = (v: unknown): v is Receipt[] => Array.isArray(v)
 const key = (owner: string) => `kp-front-create-${owner}`
 let owner: string | null = null
@@ -37,7 +41,7 @@ function setReceipts(next: Receipt[], publishedId?: string) {
   receipts = next
   setCreateQueue(next.length ? { waitingForCreate, flushCreates } : null)
   // one array per change: useSyncExternalStore reads it as its snapshot
-  held = next.flatMap(r => r.review ? [{ incident: r.meta, matches: r.review.matches }] : [])
+  held = next.flatMap(r => r.review ? [{ incident: r.meta, ...r.review, uploading: attaching.has(r.meta.id) }] : [])
   for (const cb of listeners) cb(publishedId)
 }
 
@@ -62,7 +66,7 @@ export function setCreateOwner(next: string | null) {
 }
 
 export function localIncident(id: string) {
-  return receipts.find(r => r.meta.id === id)?.meta
+  return receipts.find(r => r.meta.id === id && !r.review?.attachingTo)?.meta
 }
 
 /** The offline Einsätze that wait for the operator's decision, oldest first. */
@@ -78,7 +82,7 @@ export function createStatus(id: string) {
 
 export async function localIncidentList() {
   await loaded
-  return receipts.map(r => r.meta)
+  return receipts.filter(r => !r.review?.attachingTo).map(r => r.meta)
 }
 
 export async function createOrKeep(body: IncidentCreate) {
@@ -189,11 +193,48 @@ export async function flushCreates() {
 export async function publishSeparately(id: string): Promise<PublishOutcome> {
   await loaded
   const receipt = receipts.find(r => r.meta.id === id)
-  if (!receipt?.review) return 'refused'
+  if (!receipt?.review || receipt.review.attachingTo || attaching.has(id)) return 'refused'
   return send(receipt, receipt.review.matches.map(m => m.id))
+}
+
+/** The operator has opened this matching Einsatz and confirmed the read-only Beilage. */
+export async function attachOriginal(id: string, target: string): Promise<AttachOutcome> {
+  await loaded
+  const author = owner
+  const receipt = receipts.find(r => r.meta.id === id)
+  const pinned = receipt?.review?.attachingTo
+  if (!author || receipt?.meta.created_by !== author || !receipt.review?.matches.some(m => m.id === target)
+    || (pinned && pinned !== target) || sending.has(id) || attaching.has(id)) return 'refused'
+
+  if (navigator.onLine === false) return 'offline'
+  attaching.add(id)
+  setReceipts(receipts)
+  try {
+    const { saveAttachment } = await import('./offlineAttachment')
+    return await saveAttachment(receipt.body, receipt.meta, author, target, !!pinned, async (step, slots) => {
+      const next = await commitSnapshot<Receipt[]>(key(author), slots, step === 'finish', rows => {
+        const item = rows.find(r => r.meta.id === id)
+        if (owner !== author || !item?.review || item.meta.created_by !== author
+          || item.review.attachingTo !== (step === 'pin' ? pinned : target)
+          || !item.review.matches.some(m => m.id === target)) return
+        if (step === 'finish') return rows.filter(r => r !== item)
+        item.review.attachingTo = step === 'pin' ? target : undefined
+        return rows
+      })
+      if (!next || owner !== author) return false
+      setReceipts(next)
+      return true
+    })
+  } catch {
+    return 'storage'
+  } finally {
+    attaching.delete(id)
+    if (owner === author && receipts.some(r => r.meta.id === id)) setReceipts(receipts)
+  }
 }
 
 /** Keep child requests in their native retry paths until creation has committed. */
 function waitingForCreate(path: string) {
-  return !!localIncident(/^\/api\/incidents\/([^/?]+)/.exec(path)?.[1] ?? '')
+  const id = /^\/api\/incidents\/([^/?]+)/.exec(path)?.[1]
+  return receipts.some(r => r.meta.id === id)
 }

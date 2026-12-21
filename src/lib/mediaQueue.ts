@@ -46,7 +46,7 @@ import { serialQueue } from './serialQueue'
 import { withTileEviction } from './tileEvict'
 
 const PREFIX = 'kp-front-mediaq-'
-const keyFor = (incidentId: string) => `${PREFIX}${incidentId}`
+export const keyFor = (incidentId: string) => `${PREFIX}${incidentId}`
 
 /** A capture's state: `pending` = waiting for its next automatic attempt (never attempted, offline,
  *  or the backend was down – 502/503/504); `failed` = the server rejected it repeatedly (a real

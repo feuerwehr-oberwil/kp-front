@@ -36,7 +36,7 @@ import { isOlderBuildRefusal } from '../olderBuild'
 // `base` is the last server revision we shared with everyone else — the common ancestor a
 // conflict merges against (see mergeWorkspace). It rides the cache so an offline edit still
 // has an ancestor to merge from on reconnect.
-type CacheEntry = {
+export type CacheEntry = {
   workspace: Workspace
   baseRev: number
   dirty: boolean
@@ -62,7 +62,7 @@ type CacheEntry = {
    *  entries written before 22.10.2026 — read as «unknown», never parked. */
   shape?: 'all' | Slice
 }
-const cacheKey = (id: string) => `kp-front-ws-${id}`
+export const cacheKey = (id: string) => `kp-front-ws-${id}`
 // A fallback slot, one per (incident, owner). Another user's UNSYNCED work is parked here so the
 // main slot can be reused without destroying it, and so its owner recovers it on their next
 // sign-in (see loadReadableEntry). NEVER read across owners — the key IS the ownership proof.

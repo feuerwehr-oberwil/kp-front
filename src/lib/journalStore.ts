@@ -57,7 +57,7 @@ type JournalPage = Omit<Out<'JournalPage'>, 'entries'> & { entries: ServerRow[] 
  *
  *  `sent` (27.11.2026): rows the server took whose answer did not carry them – see SentRow.
  *  Absent in older caches. */
-interface Persisted { rows: ServerRow[]; latestSeq: number; outbox: TimelineEvent[]; dead?: TimelineEvent[]; refused?: TimelineEvent[]; sent?: SentRow[] }
+export interface Persisted { rows: ServerRow[]; latestSeq: number; outbox: TimelineEvent[]; dead?: TimelineEvent[]; refused?: TimelineEvent[]; sent?: SentRow[] }
 
 /** A row that left the outbox as delivered while the answer held no copy of it – a retry after a
  *  lost answer, which the server answers «nothing new» for a row it already holds. It is in no
