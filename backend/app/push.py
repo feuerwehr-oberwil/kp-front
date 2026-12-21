@@ -23,6 +23,7 @@ the right failure direction for a safety alarm.
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import time
@@ -591,6 +592,7 @@ async def broadcast(
     user_ids: Collection[uuid.UUID] | None = None,
     ttl: int = DEFAULT_TTL_SECONDS,
     urgency: str | None = None,
+    new_alarm: bool = False,
 ) -> int:
     """Push to every subscribed browser of an ACTIVE user; prunes dead endpoints.
 
@@ -663,7 +665,10 @@ async def broadcast(
             )
         return s.endpoint, outcome
 
-    message = fcm.Message(title, body, tag, target, ttl, urgency == "high")
+    # Android can show this notification publicly. An external sender also controls the tag.
+    # Preserve replacement of the same alarm without forwarding its external reference.
+    native_tag = hashlib.sha256(tag.encode()).hexdigest() if new_alarm else tag
+    message = fcm.Message(title, None if new_alarm else body, native_tag, target, ttl, urgency == "high")
 
     async def send_native(token: str) -> tuple[str, SendOutcome]:
         async with gate:
@@ -784,6 +789,7 @@ async def notify_new_alarm(
             _broadcast_committed(
                 factory,
                 title="Neuer Einsatz",
+                new_alarm=True,
                 body=body,
                 tag=tag,
                 target=target,
@@ -846,6 +852,7 @@ async def _broadcast_committed(
     dedup_key: str | None = None,
     ttl: int = DEFAULT_TTL_SECONDS,
     urgency: str | None = None,
+    new_alarm: bool = False,
 ) -> None:
     """Best-effort post-commit delivery with independent dead-endpoint pruning.
 
@@ -865,6 +872,7 @@ async def _broadcast_committed(
                     tag=tag,
                     target=target,
                     user_ids=await audience(send_db),
+                    new_alarm=new_alarm,
                     ttl=ttl,
                     urgency=urgency,
                 )

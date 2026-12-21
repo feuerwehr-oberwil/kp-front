@@ -998,6 +998,7 @@ async def test_notify_new_alarm_broadcasts_stichwort_and_address(db_session, mon
     assert calls == [
         {
             "title": "Neuer Einsatz",
+            "new_alarm": True,
             "body": "Zimmerbrand — Teststrasse 1",
             "tag": "divera-99",
             "target": "divera",

@@ -1,5 +1,7 @@
 """Native registration, delivery isolation and HTTP v1 outcomes without Firebase credentials."""
 
+import asyncio
+import json
 from unittest.mock import Mock
 
 import pytest
@@ -92,6 +94,34 @@ async def test_native_logout_falls_back_to_web_logout_when_its_transaction_fails
     assert "access_token" not in client.cookies and "refresh_token" not in client.cookies
     client.cookies.update(cookies)
     assert (await client.get("/api/auth/me")).status_code == 401
+
+
+@pytest.mark.parametrize(("tag", "target"), [("divera-1", "divera"), ("alarm-kp-rueck-2", None), ("firehub-3", None)])
+async def test_dispatch_contains_no_incident_details_in_android_payload(db_session, editor, monkeypatch, tag, target):
+    monkeypatch.setattr(settings, "fcm_service_account_file", "fake")
+    monkeypatch.setattr(push, "web_push_enabled", lambda: True)
+    native = Mock(return_value="accepted")
+    web = Mock(return_value="accepted")
+    monkeypatch.setattr(fcm, "send", native)
+    monkeypatch.setattr(push, "_send_one", web)
+    db_session.add(NativePushToken(token="one", user_id=editor.id, platform="android"))
+    db_session.add(
+        PushSubscription(endpoint="https://fcm.googleapis.com/fcm/send/a", p256dh="k", auth="a", user_id=editor.id)
+    )
+    await db_session.flush()
+    await push.notify_new_alarm(db_session, tag=tag, title="Dachstockbrand", address="Teststrasse 2", target=target)
+    await db_session.commit()
+    await asyncio.gather(*tuple(push._inflight))
+
+    native.assert_called_once()
+    message = native.call_args.args[1].payload("one")["message"]
+    assert message["notification"] == {"title": "Neuer Einsatz"}
+    assert message["data"] == {"url": "/?kpn=divera" if target else "/"}
+    assert message["android"]["notification"]["sound"] == "kp_alarm"
+    assert message["android"]["notification"]["channel_id"] == "alarm"
+    for detail in ("Dachstockbrand", "Teststrasse", tag):
+        assert detail not in json.dumps(message)
+    assert json.loads(web.call_args.args[1])["body"] == "Dachstockbrand — Teststrasse 2"
 
 
 @pytest.mark.parametrize("configured", [True, False])

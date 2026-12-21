@@ -20,13 +20,16 @@ _lock = Lock()
 @dataclass(frozen=True)
 class Message:
     title: str
-    body: str
+    body: str | None
     tag: str
     target: str | None
     ttl: int
     urgent: bool
 
     def payload(self, token: str) -> dict:
+        notification = {"title": self.title}
+        if self.body is not None:
+            notification["body"] = self.body
         target = self.target or ""
         url = (
             "/besuche/" + quote(target[7:], safe="")
@@ -36,7 +39,7 @@ class Message:
         return {
             "message": {
                 "token": token,
-                "notification": {"title": self.title, "body": self.body},
+                "notification": notification,
                 "data": {"url": url},
                 "android": {
                     "priority": "HIGH",
