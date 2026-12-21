@@ -11,7 +11,7 @@ describe('buildManifest', () => {
       [1, 'Tafel', ['1:tafel-a', '2:tafel-b']],
       [2, 'Trupps', ['1:trupps-a']],
     ])
-    expect(manifest.chapters[0].clips[0]).toMatchObject({ src: 'tafel-a.mp4', poster: 'posters/tafel-a.jpg', steps: [4, 20] })
+    expect(manifest.chapters[0].clips[0]).toMatchObject({ video: 'tafel-a.mp4', poster: 'posters/tafel-a.jpg', steps: [4, 20] })
     expect(files[0]).toEqual({ id: 'tafel-a', from: '/r6/tafel-a.mp4', poster: 5 })
     expect(parseManifest(manifest).chapters[1].clips[0]).toMatchObject({ id: 'trupps-a', ch: 2, n: 1 })
   })

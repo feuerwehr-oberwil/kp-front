@@ -1,13 +1,12 @@
 #!/usr/bin/env node
-// «Üben»: turns the recorder's clips.json files into the ONE folder the clip player reads
-// (lib/ueben/clips · appConfig.ueben.clipsUrl) – upload that folder as it is (the R2 bucket), or
-// serve it in dev (`UEBEN_CLIPS_DIR=<out> pnpm dev`, vite.config · uebenClipsDev).
+// Build the local «Üben» catalogue from the recorder's clips.json files.
+// Serve it with `UEBEN_CLIPS_DIR=<out> pnpm dev` (vite.config · uebenClipsDev).
 //
 //   node scripts/ueben-manifest.mjs --out <dir> [--order order.json] [--no-posters] <clips.json>…
 //
 // Each recording run writes a clips.json: [{ id, chapter, title, src, dur, steps: [{ t, text }] }],
 // `src` relative to that file. Later files win per clip id – a re-recording replaces its clip,
-// title and all. Out come <dir>/clips.json (chapters numbered, clips numbered per chapter, the
+// title and all. Out come <dir>/catalogue.json (chapters numbered, clips numbered per chapter, the
 // step start times), <dir>/<id>.mp4 (hard-linked, copied across file systems) and
 // <dir>/posters/<id>.jpg (one still per clip, just after the first caption, by `ffmpeg` on the
 // PATH or the one $FFMPEG names).
@@ -56,7 +55,7 @@ export function buildManifest(inputs, order = []) {
       clips: sorted.map(({ clip, dir }, i) => {
         const steps = clip.steps.map((s) => s.t)
         files.push({ id: clip.id, from: resolve(dir, clip.src), poster: Math.min(clip.dur / 2, (steps[0] ?? 0) + 1) })
-        return { id: clip.id, n: i + 1, title: clip.title, src: `${clip.id}.mp4`, poster: `posters/${clip.id}.jpg`, dur: clip.dur, steps }
+        return { id: clip.id, n: i + 1, title: clip.title, video: `${clip.id}.mp4`, poster: `posters/${clip.id}.jpg`, dur: clip.dur, steps }
       }),
     })
   }
@@ -88,9 +87,9 @@ function main(argv) {
       execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', '-ss', String(f.poster), '-i', f.from, '-frames:v', '1', '-vf', 'scale=800:-2', '-q:v', '4', join(out, 'posters', `${f.id}.jpg`)])
     }
   }
-  writeFileSync(join(out, 'clips.json'), `${JSON.stringify(manifest, null, 1)}\n`)
+  writeFileSync(join(out, 'catalogue.json'), `${JSON.stringify(manifest, null, 1)}\n`)
   const clips = manifest.chapters.reduce((a, c) => a + c.clips.length, 0)
-  console.log(`${out}/clips.json: ${manifest.chapters.length} chapters, ${clips} clips`)
+  console.log(`${out}/catalogue.json: ${manifest.chapters.length} chapters, ${clips} clips`)
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2))

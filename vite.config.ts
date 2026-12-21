@@ -249,7 +249,7 @@ function customMediaResolved(): Plugin {
 }
 
 // «Üben» in dev (lib/ueben/clips): `UEBEN_CLIPS_DIR=<folder> pnpm dev` serves a folder written by
-// scripts/ueben-manifest.mjs at /ueben-clips/ – clips.json, the videos (with Range, so the player
+// scripts/ueben-manifest.mjs at /ueben-clips/ – catalogue.json, the videos (with Range, so the player
 // can seek), the posters – and points the build's clip URL there unless VITE_UEBEN_CLIPS_URL is set.
 // Dev only: a build reads VITE_UEBEN_CLIPS_URL (the R2 bucket) and serves nothing of its own.
 function uebenClipsDev(dir: string | undefined, url: string | undefined): Plugin {
