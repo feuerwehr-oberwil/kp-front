@@ -91,6 +91,12 @@ vi.mock('../../lib/swUpdate', () => ({
   consumeJustUpdated: () => { const v = sw.landed; sw.landed = false; return v },
 }))
 vi.mock('../../lib/installPrompt', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/installPrompt')>()), getInstallPlatform: () => sw.platform }))
+// the native shell as a switch. ⚠️ Not a stub of `window.Capacitor`: the Capacitor runtime, on its
+// first import, replaces `isNativePlatform` on whatever object that global holds. A lazy native
+// module brings the runtime in, so the first native test lost its stub whenever that import
+// landed before the click.
+const shell = vi.hoisted(() => ({ native: false }))
+vi.mock('../../lib/nativePlatform', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/nativePlatform')>()), isNativeApp: () => shell.native }))
 vi.mock('../../lib/useVehicleLayer', () => ({ useVehicleLayer: () => ({ liveVehicles: [] }) }))
 // the Einsatz's plan reader (Whiteboard, lazy) as a prop recorder: what the Karte hands it IS the
 // proof that it can write nothing
@@ -132,6 +138,7 @@ beforeEach(() => {
   rec.extraLayers = []
   brand.mark = null; brand.short = null
   sw.announce = null; sw.landed = false; sw.apply.mockClear(); sw.platform = 'android'
+  shell.native = false
   localStorage.clear(); sessionStorage.clear()
   window.history.replaceState(null, '', '/karte')
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })))
@@ -657,7 +664,7 @@ describe('KarteApp', () => {
   })
 
   it.each([['chip', true], ['basemap', true], ['chip', false], ['basemap', false]] as const)('routes the offline %s shortcut (native %s)', async (door, native) => {
-    vi.stubGlobal('Capacitor', { isNativePlatform: () => native })
+    shell.native = native
     const open = vi.fn()
     window.addEventListener('kp-open-offline', open)
     try {
