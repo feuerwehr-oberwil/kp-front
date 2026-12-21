@@ -170,7 +170,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     loadingForOffline: 'Chargement pour le hors ligne …',
     cancel: 'Annuler',
     loadAll: 'Tout charger pour le hors ligne',
-    foot: 'Charge la carte, les plans, les symboles et les conduites de cette intervention sur cet appareil. La météo et la recherche d’objet nécessitent du réseau.',
+    foot: 'Charge la carte, les plans, les symboles et les conduites de cette intervention sur cet appareil. La météo nécessite le réseau.',
     dlPartial: 'Chargement partiel – {n} sur {total}. Il manque encore la carte, des plans ou des couches.',
     dlPartialCapped: 'Chargement partiel – {n} sur {total}, étendue limitée. Il manque encore la carte, des plans ou des couches.',
     dlNone: 'Rien chargé – pas de réseau. La carte ne sera pas disponible sur les lieux.',
@@ -187,6 +187,7 @@ export const panelsCopy: Localizable<Pick<Copy, Keys>> = {
     wsNewerSub: 'Consultation seule d\'ici là – modifications bloquées.',
     wsNewerAction: 'Mettre à jour',
     wsDroppedDismiss: 'Masquer',
+    objectSearchReady: 'Objets consultables hors ligne',
   },
   emptyApp: {
     title: 'Aucune intervention ouverte',

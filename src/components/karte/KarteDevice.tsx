@@ -13,6 +13,8 @@ import { fmtFileSize } from '../../lib/format'
 import { fmtDay } from '../../lib/buildingCard'
 import { isStandalone } from '../../lib/installPrompt'
 import { estimateStorage } from '../../lib/storageBudget'
+import { storedBuildings } from '../../lib/karte/stationBuildings'
+import { storedAddresses } from '../../lib/karte/stationAddresses'
 import { storedBuildingCount, storedStationObjects, type StationObject } from '../../lib/api/stationReference'
 import { cacheProbeable, deviceRows, planKey, planLamp, type DeviceFacts, type Lamp } from '../../lib/karte/availability'
 import { heldPlanPages } from './useKarteOffline'
@@ -45,12 +47,14 @@ export function KarteDeviceRows({ offline, objects, map }: {
   useEffect(() => {
     let alive = true
     void (async () => {
-      const [stored, buildings, plans, budget] = await Promise.all([
-        storedStationObjects(), storedBuildingCount(), heldPlanCount(objects), estimateStorage(),
+      const [stored, buildings, plans, budget, register, gwr] = await Promise.all([
+        storedStationObjects(), storedBuildingCount(), heldPlanCount(objects), estimateStorage(), storedAddresses(), storedBuildings(),
       ])
       if (!alive) return
       setFacts({
         catalogue: stored ? { count: stored.objects.length, generatedAt: stored.generatedAt ?? null } : null,
+        addresses: register && { count: register.rows.length, generatedAt: register.generatedAt },
+        areaBuildings: gwr && { count: Object.keys(gwr.rows).length, generatedAt: gwr.generatedAt },
         buildings,
         plans,
         storageFree: budget?.free ?? null,

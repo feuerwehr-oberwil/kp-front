@@ -443,12 +443,12 @@ export default defineConfig(({ mode }) => {
             },
             {
               // The region's outline sets — its underground buildings («Unterirdische Bauten»,
-              // backend app/underground) and its houses (app/houses, a Karte building tap):
+              // backend app/underground), houses, address and building registers:
               // megabytes, kept on the device in IndexedDB (lib/api/stationReference ·
               // loadOutlineSet), which also asks with the set it holds. A second copy in the
               // 50-entry `reference-data` cache below would only evict the symbols and serve an
               // old set stale-first. ⚠️ Before the generic reference rule.
-              urlPattern: /\/api\/reference\/(?:underground|houses)(?:\?|$)/,
+              urlPattern: /\/api\/reference\/(?:underground|houses|addresses|gwr)(?:\?|$)/,
               handler: 'NetworkOnly',
             },
             {

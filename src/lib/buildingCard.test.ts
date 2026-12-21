@@ -25,6 +25,11 @@ const info = (over: Partial<BuildingInfo> = {}): BuildingInfo => ({
 const gwr = info().gwr!
 
 describe('buildingChips', () => {
+  it('shows unknown PV on the offline card when the plant register failed', () => {
+    expect(buildingChips(info({ areaRegister: true, plants: [], pv_status: 'error' })))
+      .toContainEqual({ key: 'pv-unknown', text: 'PV unbekannt', hazard: false })
+  })
+
   it('hazards first, each with its word', () => {
     const chips = buildingChips(info())
     expect(chips.map((c) => [c.text, c.hazard])).toEqual([

@@ -323,7 +323,7 @@ export const panelsCopy = {
     // aborts the running download; the tiles already stored stay stored
     cancel: 'Abbrechen',
     loadAll: 'Alles für offline laden',
-    foot: 'Lädt Karte, Pläne, Symbole und Leitungen für diesen Einsatz auf dieses Gerät. Wetter und Objektsuche brauchen Netz.',
+    foot: 'Lädt Karte, Pläne, Symbole und Leitungen für diesen Einsatz auf dieses Gerät. Wetter braucht Netz.',
     // workspace load gate (lib/workspace sanitizeWorkspace): honest reporting, never silent
     wsDropped: '{n} beschädigte Einträge beim Laden übersprungen',
     // a blob from a newer build: this build fetches it and reloads by itself; the row stands only
@@ -348,6 +348,7 @@ export const panelsCopy = {
     dlContinue: 'Weiterladen',
     dlRetry: 'Erneut versuchen',
     dlFailed: 'Karte nicht für offline geladen – erneut versuchen',
+    objectSearchReady: 'Objekte offline',
   },
   // App empty state — shown when no incident is open (viewer vs. editor variants)
   emptyApp: {

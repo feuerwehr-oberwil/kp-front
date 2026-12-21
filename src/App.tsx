@@ -4,6 +4,7 @@ import { IconSprite } from './lib/icons'
 import { demoSeedRebase } from './lib/workspace'
 import { appConfig } from './config/appConfig'
 import { isDemoMode, objectVisitsConfig, getDeploymentConfig } from './lib/deploymentConfig'
+import { useRegisterWarmup } from './lib/karte/stationRegisterWarmup'
 import { isOvPath, leaveAppEntries, navigateTo, OV_BASE, ovHref, showsObjectVisits, useOvRoute } from './objectVisits/route'
 import { isKartePath, KARTE_BASE, useKarteRoute } from './lib/karte/route'
 import { appScreen, bootPlan } from './lib/karte/home'
@@ -129,6 +130,8 @@ function IncidentApp() {
   // that cache (usePersonnel · loadRoster). A link session may not list the roster (403).
   const rosterUserId = user && !linkScoped ? user.id : null
   useEffect(() => { if (rosterUserId) void loadRoster().catch(() => {}) }, [rosterUserId])
+
+  useRegisterWarmup(rosterUserId)
 
   // Objektbesuche: what a save point could not send (offline, a lapsed session) goes up on its
   // own — at every start and every reconnect, whether or not anybody opens that visit again.

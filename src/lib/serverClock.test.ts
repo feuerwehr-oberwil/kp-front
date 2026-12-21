@@ -311,6 +311,10 @@ describe('serverClock — which answers may teach it', () => {
     expect(isFreshSampleSource('/api/reference/anything')).toBe(false)
   })
 
+  it('leaves both station registers to IndexedDB', () => {
+    for (const name of ['addresses', 'gwr']) expect(firstRoute('/api/reference/' + name)?.handler).toBe('NetworkOnly')
+  })
+
   it('the alignments are never answered from the service worker cache', () => {
     for (const url of ['/api/reference/plan%3Agym-m6/alignments?v=4', '/api/reference/plan:gym-m6/alignments?v=12']) {
       expect(firstRoute(url)?.handler).toBe('NetworkOnly')

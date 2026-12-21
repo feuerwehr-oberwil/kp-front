@@ -122,5 +122,7 @@ export const buildingCopy = {
     // the phone TILE's word when no hazard is known (button round 17.11.2026, owner pick 12C): the
     // tile is ⚠ over the hazard words («Heizöl»), or (i) over this word; aria/title stay full
     chipTitleShort: 'Info',
+    srcPvBulk: 'BFE · Stand {d}',
+    pvUnknown: 'PV unbekannt',
   },
 } as const

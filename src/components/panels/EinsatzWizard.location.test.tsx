@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within, waitFor, act } from '@testing-library/react'
-import { createIncident, getIncident, geocodeSearch, patchIncident } from '../../lib/incidents'
+import { createIncident, getIncident, geocodeSearch, listObjects, patchIncident } from '../../lib/incidents'
+import { ApiError } from '../../lib/api'
+import { loadAddresses } from '../../lib/karte/stationAddresses'
+import { storedStationObjects } from '../../lib/api/stationReference'
 import { appConfig } from '../../config/appConfig'
 import { defuseAutofill } from '../../lib/typingField'
 import { clearAllDrafts, keepDraft } from '../../lib/draftKeep'
@@ -26,6 +29,12 @@ vi.mock('../../lib/incidents', () => ({
   geocodeSearch: vi.fn(() => Promise.resolve([HIT])),
   geocodeReverse: vi.fn(() => Promise.resolve(null)),
 }))
+vi.mock('../../lib/karte/stationAddresses', async (original) => ({
+  ...await original<typeof import('../../lib/karte/stationAddresses')>(),
+  loadAddresses: vi.fn(),
+}))
+vi.mock('../../lib/userCache', () => ({ hasCachedUser: async () => true }))
+vi.mock('../../lib/api/stationReference', () => ({ storedStationObjects: vi.fn() }))
 vi.mock('../MapPicker', () => ({ MapPicker: () => null }))
 // the Sheet portals and traps focus; the field is plain markup inside it
 vi.mock('./_shared', async (orig) => ({
@@ -60,6 +69,62 @@ describe('the one list under the address field', () => {
     expect(objects.compareDocumentPosition(addresses) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // no second search field anywhere – the object picker's own went (round 2)
     expect(document.querySelector('.ui-search')).toBeNull()
+  })
+
+  it('opens a cached alias after a gateway error and uses its pin without geocoding', async () => {
+    vi.mocked(listObjects).mockRejectedValueOnce(new ApiError(503, 'unavailable'))
+    vi.mocked(geocodeSearch).mockRejectedValueOnce(new ApiError(503, 'unavailable'))
+    vi.mocked(storedStationObjects).mockResolvedValueOnce({
+      generatedAt: '2026-12-05', objects: [{
+        id: 'local', name: 'Nordhalle', aliases: ['Mühlesaal'], address: 'Testweg 12', lat: 47, lng: 8,
+        kind: 'objekt', plans: [], floors: [], egid: null, footprint: null, lastVisit: null,
+      }],
+    })
+    render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: 'Muehle 12' } })
+    expect(await screen.findByText(appConfig.copy.karte.searchFailed)).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: /Nordhalle/ }))
+    expect(field()).toHaveProperty('value', 'Testweg 12')
+    expect(warning()).toBeNull()
+  })
+
+  it('uses a register address and its coordinate after the live lookup fails', async () => {
+    vi.mocked(loadAddresses).mockResolvedValueOnce({
+      generatedAt: '2026-12-06', rows: [['Mühleweg', '12a', '9999', 'Musterdorf', 47, 8]],
+    })
+    vi.mocked(geocodeSearch).mockRejectedValueOnce(new ApiError(503, 'unavailable'))
+    render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: 'Muehle 12' } })
+    const local = await group(appConfig.copy.karte.deviceAddresses)
+    fireEvent.click(within(local).getByRole('button', { name: /Mühleweg 12a/ }))
+    expect(field()).toHaveProperty('value', 'Mühleweg 12a, 9999 Musterdorf')
+    expect(warning()).toBeNull()
+  })
+
+  it('retries a missing register on the next search after the cooldown', async () => {
+    vi.mocked(loadAddresses).mockClear().mockRejectedValueOnce(new ApiError(404, 'missing')).mockResolvedValueOnce({
+      generatedAt: '2026-12-06', rows: [['Mühleweg', '12', '9999', 'Musterdorf', 47, 8]],
+    })
+    render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: 'Grenzweg' } })
+    await screen.findByRole('button', { name: /Grenzweg 3/ })
+    expect(loadAddresses).toHaveBeenCalledTimes(1)
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000)
+    try {
+      vi.mocked(geocodeSearch).mockRejectedValueOnce(new ApiError(503, 'unavailable'))
+      fireEvent.change(field(), { target: { value: 'Muehle 12' } })
+      expect(await screen.findByRole('button', { name: /Mühleweg 12/ })).toBeTruthy()
+      expect(loadAddresses).toHaveBeenCalledTimes(2)
+    } finally { later.mockRestore() }
+  })
+
+  it('keeps the station catalogue closed after an access refusal', async () => {
+    vi.mocked(storedStationObjects).mockClear()
+    vi.mocked(listObjects).mockRejectedValueOnce(new ApiError(403, 'forbidden'))
+    render(<EinsatzWizard onClose={() => {}} onCreated={() => {}} />)
+    fireEvent.change(field(), { target: { value: 'Grenzweg' } })
+    await screen.findByRole('button', { name: /Grenzweg 3/ })
+    expect(storedStationObjects).not.toHaveBeenCalled()
   })
 
   // «Aus Plänen» went (owner, 15.11.2026: «the map and current location are enough») – an
