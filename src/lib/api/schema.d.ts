@@ -5191,6 +5191,20 @@ export interface components {
             rank?: string | null;
         };
         /**
+         * CaptureWorkspaceOut
+         * @description Only a poster checking its own operation receives a receipt. No history is exposed.
+         */
+        CaptureWorkspaceOut: {
+            /** Workspace */
+            workspace?: {
+                [key: string]: unknown;
+            } | null;
+            /** Workspace Rev */
+            workspace_rev: number;
+            /** Receipt */
+            receipt?: ("current" | "superseded" | "missing") | null;
+        };
+        /**
          * ClientError
          * @description A bounded report of a frontend error. All fields optional/length-capped.
          */
@@ -11851,6 +11865,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Capture-Op"?: string | null;
                 "x-capture-token"?: string | null;
             };
             path: {
@@ -11866,7 +11881,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceOut"];
+                    "application/json": components["schemas"]["CaptureWorkspaceOut"];
                 };
             };
             /** @description Validation Error */
@@ -11884,6 +11899,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "X-Capture-Op"?: string | null;
                 "x-capture-token"?: string | null;
             };
             path: {

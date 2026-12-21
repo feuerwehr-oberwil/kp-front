@@ -99,6 +99,13 @@ PIN-kiosk flow issuing JWTs as **httpOnly cookies** (single-origin, so no tokens
 
 The exact request/response shapes are in [`openapi.json`](openapi.json) / the live `/docs`.
 
+For attendance changes, the poster can send an operation ID in `X-Capture-Op` on
+`PUT /api/capture/incidents/{incident_id}/workspace`. A `GET` with the same header adds
+`receipt` to the response. It is `current` if the change still stands, `superseded` if a later
+save touched the same person or role, and `missing` if the server has no matching save.
+The poster checks this before undoing a change or retrying a removal after a lost reply.
+Without the header, the response omits `receipt`.
+
 **Three routes outside `/api/*`**, all unauthenticated because the caller has no session to
 offer – a container runtime, a monitor, or the browser itself:
 

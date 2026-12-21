@@ -8,6 +8,7 @@ import type { AttendanceEntry, AttendanceState, MittelEntry, TimelineEvent } fro
 import type { ReportMeta } from './workspace'
 import type { ReportMetaLines } from './report'
 import type { IncidentMeta, Workspace } from './incidents'
+import type { CachedWithout, Out } from './api/wire'
 import type { DeploymentConfig } from './deploymentConfig'
 import { closePresence, currentIntervalIndex, intervalsOf, isPresent, openPresence, setIntervalTime } from './attendanceIntervals'
 import { ortOf } from './attendanceOrt'
@@ -575,6 +576,9 @@ async function req<T>(token: string, path: string, init?: RequestInit): Promise<
 
 export interface CapturePerson { id: string; display_name: string; rank?: string | null }
 
+// The server omits the receipt unless this read asked about an operation.
+type CaptureWorkspace = CachedWithout<Out<'CaptureWorkspaceOut'>, 'receipt'>
+
 export const captureApi = {
   incidents: (token: string) => req<IncidentMeta[]>(token, '/incidents'),
   roster: (token: string) => req<CapturePerson[]>(token, '/roster'),
@@ -584,10 +588,10 @@ export const captureApi = {
    *  stays true, so the caller stops polling) */
   status: (token: string, id: string) => req<{ kp_active: boolean }>(token, `/incidents/${id}/status`),
   workspace: (token: string, id: string, checkOp?: string) =>
-    req<{ workspace: Workspace | null; workspace_rev: number; receipt?: 'missing' | 'current' | 'superseded' }>(
+    req<CaptureWorkspace>(
       token, `/incidents/${id}/workspace`, checkOp ? { headers: { 'X-Capture-Op': checkOp }, cache: 'no-store' } : undefined),
   putWorkspace: (token: string, id: string, workspace: Workspace, base_rev: number, opId?: string) =>
-    req<{ workspace: Workspace | null; workspace_rev: number }>(token, `/incidents/${id}/workspace`, {
+    req<Out<'WorkspaceOut'>>(token, `/incidents/${id}/workspace`, {
       method: 'PUT', body: JSON.stringify({ workspace, base_rev }),
       headers: opId ? { 'X-Capture-Op': opId } : undefined,
     }),
