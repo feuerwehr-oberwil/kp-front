@@ -177,6 +177,38 @@ async def test_a_handover_of_a_held_divera_alarm_lands_on_its_einsatz(client, al
     assert all(r.row_json["id"].startswith("sys") for r in rows if r.row_json["text"].startswith("Von KP Rück"))
 
 
+async def test_list_keeps_each_handover_searchable_on_the_original_einsatz(
+    client, alarm_secret, db_session, admin_login
+):
+    held = Incident(title="Brand", source="divera", source_ref=HANDOVER["upstream_id"], status="offen")
+    other = Incident(title="Wasser", source="manual", status="offen")
+    db_session.add_all([held, other])
+    await db_session.flush()
+    # Only an existing system handover can supply a legacy number. Ordinary text is private.
+    for seq, (cid, text) in enumerate(
+        [
+            ("t123", "Von KP Rück übergeben (Einsatz 99)"),
+            ("syshandover1", "Von KP Rück übergeben (Einsatz 141)"),
+            ("syshandover2", "Von pager übergeben (Einsatz 44)"),
+        ],
+        start=1,
+    ):
+        db_session.add(JournalEntry(incident_id=held.id, client_id=cid, seq=seq, row_json={"text": text}))
+    await db_session.commit()
+    for card in (HANDOVER, HANDOVER, {**HANDOVER, "source_id": "second", "number": "143"}):
+        response = await client.post("/api/alarms?secret=alarm-secret-123", json=card)
+        assert response.status_code == 200
+
+    await admin_login(client)
+    for path in ("/api/incidents", "/api/incidents?archived=false"):
+        rows = {row["id"]: row for row in (await client.get(path)).json()}
+        original = rows[str(held.id)]
+        assert original["source"] == "divera" and original["source_ref"] == HANDOVER["upstream_id"]
+        assert original["source_number"] is None
+        assert original["kp_rueck_numbers"] == ["141", "E-142", "143"]
+        assert rows[str(other.id)]["kp_rueck_numbers"] == []
+
+
 async def test_a_replayed_handover_that_opened_a_duplicate_before_lands_on_the_held_alarm(
     client, alarm_secret, db_session
 ):

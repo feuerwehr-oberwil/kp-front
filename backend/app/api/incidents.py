@@ -22,7 +22,7 @@ from sqlalchemy.orm import defer
 
 from .. import alarm_update, audit, incident_archive, live_wait, storage
 from ..alarm_validation import validate_trupp
-from ..alarms import find_by_source_ref, is_demo_deployment
+from ..alarms import find_by_source_ref, is_demo_deployment, kp_rueck_numbers
 from ..auth.dependencies import (
     CurrentAtemschutzWriter,
     CurrentEditor,
@@ -180,16 +180,18 @@ async def list_incidents(
     rows = list((await db.execute(q)).scalars())
     due = await _atemschutz_due(db, [i.id for i in rows if i.is_open])
     ended = await _report_ended(db, [i.id for i in rows if not i.is_open])
-    if not due and not ended:
+    numbers = await kp_rueck_numbers(db, [i.id for i in rows])
+    if not due and not ended and not numbers:
         return rows
     return [
         IncidentMeta.model_validate(i).model_copy(
             update={
                 **({"atemschutz_due": due[i.id]} if i.id in due else {}),
                 **({"report_ended_at": ended[i.id]} if i.id in ended else {}),
+                **({"kp_rueck_numbers": numbers[i.id]} if i.id in numbers else {}),
             }
         )
-        if i.id in due or i.id in ended
+        if i.id in due or i.id in ended or i.id in numbers
         else i
         for i in rows
     ]

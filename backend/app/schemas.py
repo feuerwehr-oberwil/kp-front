@@ -308,6 +308,8 @@ class IncidentMeta(BaseModel):
     source_ref: str | None = None
     #: the sender's Einsatz number (models · Incident.source_number)
     source_number: str | None = None
+    #: The list includes KP Rück cards that joined this Einsatz, even when another source opened it.
+    kp_rueck_numbers: list[str] = Field(default_factory=list)
     auto_opened: bool = False
     started_at: datetime
     closed_at: datetime | None = None

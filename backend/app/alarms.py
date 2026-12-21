@@ -16,6 +16,7 @@ Einsatz-Link responder is one). Unconfirmed incidents stay out of the stats expo
 
 import asyncio
 import logging
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -28,7 +29,7 @@ from . import audit, live_wait
 from .config import settings
 from .deployment_config import read_config
 from .geocode import geocode
-from .models import DiveraEmergency, Incident
+from .models import DiveraEmergency, Incident, JournalEntry
 from .schemas import AlarmsConfig
 from .transaction_hooks import after_completion
 from .vehicle_presence import last_activity
@@ -178,6 +179,35 @@ async def find_by_source_ref(db: AsyncSession, source: str, source_ref: str) -> 
     return (
         await db.execute(select(Incident).where(Incident.source == source, Incident.source_ref == source_ref))
     ).scalar_one_or_none()
+
+
+HANDOVER_ROW_PREFIX = "syshandover"
+
+
+async def kp_rueck_numbers(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    """Read card numbers from system handovers on the caller's page, in receipt order.
+
+    A joined card leaves the original source untouched. Older rows carry the number only
+    in one fixed sentence. Use that fallback for display and search only.
+    """
+    if not ids:
+        return {}
+    rows = await db.execute(
+        select(JournalEntry.incident_id, JournalEntry.row_json)
+        .where(JournalEntry.incident_id.in_(ids), JournalEntry.client_id.startswith(HANDOVER_ROW_PREFIX))
+        .order_by(JournalEntry.incident_id, JournalEntry.seq)
+    )
+    numbers: dict[uuid.UUID, list[str]] = {}
+    legacy = "Von KP Rück übergeben (Einsatz "
+    for incident_id, row in rows:
+        number = row.get("kpRueckNumber")
+        if number is None:
+            text = row.get("text", "")
+            if isinstance(text, str) and text.startswith(legacy) and text.endswith(")"):
+                number = text[len(legacy) : -1]
+        if isinstance(number, str) and number:
+            numbers.setdefault(incident_id, []).append(number)
+    return numbers
 
 
 async def incident_for_divera_alarm(db: AsyncSession, divera_id: int) -> Incident | None:
