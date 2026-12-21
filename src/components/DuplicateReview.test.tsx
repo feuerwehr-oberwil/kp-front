@@ -2,6 +2,7 @@
 // «Ist das derselbe Einsatz?» – what the operator can do with an Einsatz the server holds: look
 // at the comparison, put it off, open the server's Einsatz, or publish a separate one. No way
 // on sends anything except the explicit consent.
+import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createOrKeep, flushCreates, heldCreates, setCreateOwner } from '../lib/api/localIncidents'
@@ -28,8 +29,9 @@ async function heldEinsatz(...matches: object[]) {
   link.mockReturnValue(true)
   fetch.mockResolvedValueOnce(hold(...matches))
   await flushCreates()
-  render(<><DuplicateReview activeId={inc.id} onOpenIncident={onOpenIncident} onPublished={onPublished} /><Meldeleiste /></>)
-  await act(async () => {}) // the Verlauf count resolves
+  const view = render(<><DuplicateReview activeId={inc.id} onOpenIncident={onOpenIncident} onPublished={onPublished} /><Meldeleiste /></>)
+  await act(async () => {})
+  return view
 }
 const sheet = () => screen.queryByRole('dialog')
 const tap = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -72,6 +74,31 @@ it('«Zuordnung prüfen» opens the server\'s Einsatz and keeps the offline one 
   expect(sheet()).toBeNull()
   expect(fetch).toHaveBeenCalledTimes(1)
   expect(heldCreates().map((h) => h.incident.id)).toEqual([incidentId])
+})
+
+it('offers the original only on the open server Einsatz and retries an unanswered upload there', async () => {
+  const view = await heldEinsatz(alarm, { ...alarm, id: 'm2', title: 'Anderer Einsatz' })
+  expect(screen.queryByText('Original als Beilage sichern')).toBeNull()
+  tap('Später klären')
+  view.rerender(<><DuplicateReview activeId="m2" onOpenIncident={onOpenIncident} onPublished={onPublished} /><Meldeleiste /></>)
+  tap('Klären')
+  expect(within(sheet()!).getByText(/«Anderer Einsatz»/)).toBeTruthy()
+  let loseReply = () => {}
+  fetch.mockImplementationOnce(() => new Promise<Response>((_, reject) => {
+    loseReply = () => reject(new TypeError('network'))
+  }))
+  tap('Original als Beilage sichern')
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2), { timeout: 5000 })
+  expect(screen.queryAllByText(/Bestätigung für .* fehlt/)).toHaveLength(0)
+  await act(async () => { loseReply() })
+  const retry = await screen.findByRole('button', { name: 'Beilage erneut senden' }, { timeout: 5000 })
+  expect(fetch.mock.calls[1][0]).toBe('/api/incidents/m2/offline-attachment')
+  expect(screen.queryByText('Als eigenen Einsatz synchronisieren')).toBeNull()
+  fetch.mockResolvedValueOnce(Response.json({ source_id: incidentId, incident_id: 'm2' }))
+  fireEvent.click(retry)
+  await waitFor(() => expect(sheet()).toBeNull())
+  expect(heldCreates()).toHaveLength(0)
+  expect(onPublished).toHaveBeenCalledTimes(1)
 })
 
 it('«Als eigenen Einsatz synchronisieren» consents to the matches on screen and asks again for a new one', async () => {

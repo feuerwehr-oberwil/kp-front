@@ -37,6 +37,16 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   With an empty alarm time the offline request keeps the device's original start time.
   The create acknowledgement clears the map's pending state only if the map has no edits.
   Each outbox still waits for its own acknowledgement.
+- **The same Einsatz on the tablet and the server** (21.12.2026). Open the matching Einsatz
+  with «Zuordnung prüfen». In that Einsatz, choose «Klären» and then «Original als Beilage sichern».
+  The server adds [one row to the Verlauf](verlauf-coverage.md#there-are-two-records-not-one).
+  It leaves the active workspace, Trupps and timers unchanged. This record has no undo.
+  The tablet takes the offline Einsatz's edit lock. It checks the owner of each queue.
+  Before sending, it records the chosen destination and removes the draft from the editable list.
+  A lost reply leaves that destination in place across restarts.
+  «Beilage erneut senden» retries only that destination.
+  After the server confirms both ids, one IndexedDB transaction retires the receipt and unchanged queues.
+  A failed read or a concurrent edit leaves the original on the device.
 - **A silent startup update stays one visual opening** (2026-10-26). Immediately before an
   automatic service-worker reload, `snailLaunch` saves its animation clock in a tab-local,
   one-shot `sessionStorage` stamp. `index.html` consumes it before paint (expires after 30 s),

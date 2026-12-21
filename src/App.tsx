@@ -12,7 +12,7 @@ import { useNativeMapWarmup } from './lib/nativeMapWarmup'
 import { isOvPath, leaveAppEntries, navigateTo, OV_BASE, ovHref, showsObjectVisits, useOvRoute } from './objectVisits/route'
 import { isKartePath, KARTE_BASE, useKarteRoute } from './lib/karte/route'
 import { appScreen, bootPlan } from './lib/karte/home'
-import { localIncident } from './lib/api/localIncidents'
+import { heldCreates, localIncident } from './lib/api/localIncidents'
 import { startOutboxRunner } from './objectVisits/outbox'
 import { fillTemplate } from './lib/format'
 import { Overlays, toast, confirmDialog } from './lib/ui'
@@ -436,6 +436,11 @@ function IncidentApp() {
     // lived here since 2026-08). A boot auto-open still leaves the bell honestly saying «Ton nicht
     // freigegeben» until the first tap (see useAtemschutzMute).
     if (!isSessionCurrent()) return
+    // The switcher can still hold the draft until its next list refresh. Reopening it
+    // while a Beilage awaits confirmation could change the original between attempts.
+    const held = heldCreates().find(h => h.incident.id === id && h.attachingTo)
+    const target = held?.matches.find(m => m.id === held.attachingTo)
+    if (target) throw new ApiError(409, fillTemplate(appConfig.copy.duplicateReview.retryNotice, { title: target.title }))
     const opening = activeIdRef.current !== id
     const selected = await syncRef.open(id, opts.meta, {
       debounceMs: appConfig.sync.saveDebounceMs,
