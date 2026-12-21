@@ -9,7 +9,7 @@
 .screen h1 { flex: 1; min-width: 0; font-size: var(--fs-3); }
 .body { box-sizing: border-box; width: min(100%, 42rem); margin-inline: auto; min-height: 0; flex: 1; overflow-y: auto;
   overscroll-behavior: contain; padding: var(--sp-4) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom)); }
-.body > * + * { margin-top: var(--sp-5); }
+.body > :where(:not(:first-child)) { margin-top: var(--sp-5); }
 .body small, .introSizes { display: block; color: var(--ink-dim); font-size: var(--fs-1); line-height: var(--lh-1); }
 .summary { padding: var(--sp-4); display: grid; gap: var(--sp-2); }
 .introSizes { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
