@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentSwitcher' | 'archived' | 'history' | 'abschluss' | 'personnelSync'
+  | 'incidentSwitcher' | 'archived' | 'duplicateReview' | 'history' | 'abschluss' | 'personnelSync'
   | 'planPicker' | 'replay'
 
 export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
@@ -85,6 +85,32 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     reopenedElsewhereSub: 'De nouveau modifiable – les entrées ultérieures apparaissent comme ajouts.',
     reopenedParkedOne: 'De nouveau modifiable. 1 entrée de cet appareil non reprise après la clôture est synchronisée maintenant – comme ajout.',
     reopenedParked: 'De nouveau modifiable. {n} entrées de cet appareil non reprises après la clôture sont synchronisées maintenant – comme ajouts.',
+  },
+  duplicateReview: {
+    kicker: 'Rapprochement',
+    title: 'Est-ce la même intervention ?',
+    ledeAlarm: 'Pendant que tu étais hors ligne, une alarme est arrivée pour la même adresse.',
+    ledeOther: 'Pendant que tu étais hors ligne, une intervention a été ouverte pour la même adresse.',
+    ledeMany: '{n} interventions sont déjà en cours pour la même adresse.',
+    hereTablet: 'sur cette tablette',
+    herePhone: 'sur cet appareil',
+    localTag: 'Seulement {here}',
+    serverTag: 'Serveur',
+    serverTagDivera: 'Divera · Serveur',
+    entriesOne: '1 entrée dans le journal',
+    entriesMany: '{n} entrées dans le journal',
+    serverNumber: 'Intervention {n}',
+    notice: 'Tu peux continuer à travailler. Jusqu’à clarification, tes entrées restent {here}.',
+    noticeNewMatch: 'Une autre intervention s’est ajoutée. Merci de vérifier à nouveau.',
+    review: 'Vérifier l’attribution',
+    separate: 'Synchroniser comme intervention distincte',
+    separateBusy: 'Synchronisation …',
+    later: 'Clarifier plus tard',
+    separateDone: 'Intervention distincte – les entrées sont synchronisées',
+    separateFailed: 'Non synchronisée – les entrées restent {here}',
+    rowSub: '«{title}» reste {here} jusqu’à ce que l’attribution soit clarifiée.',
+    rowAction: 'Clarifier',
+    status: 'Attribution ouverte',
   },
   history: {
     title: 'Interventions',

@@ -38,6 +38,7 @@ import { useIncidentTabLock } from './lib/tabLock'
 import { listMediaQueue } from './lib/mediaQueue'
 import { MediaPendingMeldung, type ClosedMediaPending } from './components/MediaPendingMeldung'
 import { ClosedReceiptMeldung, type ClosedReceipt } from './components/ClosedReceiptMeldung'
+import { DuplicateReview } from './components/DuplicateReview'
 import { clearAppBadge, watchPushRegistration } from './lib/push'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { isAtemschutzLinkKind, useAuth } from './lib/auth'
@@ -1158,6 +1159,18 @@ function IncidentApp() {
             savePrefs({ ...loadPrefs(), mode: 'rapport', modeIncidentId: id })
             void openIncident(id, { readOnly: true })
           }}
+        />
+      )}
+      {/* an Einsatz opened offline that the server holds for a possible duplicate: its row on
+          every screen and its review sheet (components/DuplicateReview) */}
+      {isEditor && !linkScoped && (
+        <DuplicateReview
+          activeId={screen === 'einsatz' ? activeId : null}
+          onOpenIncident={(m) => {
+            if (screen === 'visits') leaveObjectVisits('/')
+            void openIncident(m.id, { meta: m })
+          }}
+          onPublished={() => void refreshList()}
         />
       )}
       {freshIncident && shownAlarms(poolAlarms, dismissedAlarms).length === 0 && (

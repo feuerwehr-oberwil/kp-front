@@ -1,20 +1,43 @@
 // An offline incident's creation receipt. Existing incident outboxes hold its edits.
 // Until the receipt is acknowledged, dependent requests see the usual transport failure.
+//
+// A publish can be HELD (field test 21.12.2026, owner pick «Vor dem Senden prüfen»): the server
+// names running Einsätze that may be the same event (backend app/incident_duplicates). The
+// receipt keeps them and waits. Only the operator's decision sends it again, and that consent
+// names exactly the matches the operator compared. Nothing merges, re-keys or drops the work:
+// the outboxes hold it as before.
 import { appConfig } from '../../config/appConfig'
 import { ApiError, apiPost, isUnverifiable } from '../api'
 import { idbGet, idbUpdate } from '../idb'
 import { newId } from '../ids'
-import type { IncidentCreate, IncidentFull } from './incidents'
+import type { IncidentCreate, IncidentFull, IncidentMeta } from './incidents'
 
-type Receipt = { body: IncidentCreate; meta: IncidentFull }
+/** `{code}` of the hold – mirrors backend app/incident_duplicates · POSSIBLE_DUPLICATE_CODE. */
+const POSSIBLE_DUPLICATE_CODE = 'possible_duplicate'
+
+/** A running Einsatz the server named as a possible duplicate, as its list serves it. */
+export type DuplicateMatch = IncidentMeta & { has_alarm_text: boolean }
+/** An offline Einsatz that waits for the operator: the Einsatz, and what to compare it with. */
+export type HeldCreate = { incident: IncidentFull; matches: DuplicateMatch[] }
+/** How a publish ended. `held`: the server named matches. `unreached`: no answer, try again. */
+type PublishOutcome = 'published' | 'held' | 'unreached' | 'refused'
+
+type Receipt = { body: IncidentCreate; meta: IncidentFull; review?: { matches: DuplicateMatch[] } }
+const isReceiptList = (v: unknown): v is Receipt[] => Array.isArray(v)
 const key = (owner: string) => `kp-front-create-${owner}`
 let owner: string | null = null
 let receipts: Receipt[] = []
+let held: HeldCreate[] = []
 let loaded = Promise.resolve()
 const errors = new Map<string, string>()
 const listeners = new Set<() => void>()
-const sending = new Map<string, Promise<void>>()
-function changed() { for (const cb of listeners) cb() }
+const sending = new Map<string, Promise<PublishOutcome>>()
+function setReceipts(next: Receipt[]) {
+  receipts = next
+  // one array per change: useSyncExternalStore reads it as its snapshot
+  held = next.flatMap(r => r.review ? [{ incident: r.meta, matches: r.review.matches }] : [])
+  for (const cb of listeners) cb()
+}
 export function subscribeCreates(cb: () => void) {
   listeners.add(cb)
   return () => { listeners.delete(cb) }
@@ -26,11 +49,11 @@ export function setCreateOwner(next: string | null) {
   if (owner) window.removeEventListener('online', flushCreates)
   owner = next
   if (next) window.addEventListener('online', flushCreates)
-  receipts = []
   errors.clear()
-  changed()
-  loaded = next ? idbGet<Receipt[]>(key(next)).then(rows => {
-    if (next === owner) { receipts = rows ?? []; changed() }
+  setReceipts([])
+  loaded = next ? idbGet<unknown>(key(next)).then(rows => {
+    // a slot that is not a list holds no receipt: a corrupt entry must not throw at sign-in
+    if (next === owner) setReceipts(isReceiptList(rows) ? rows : [])
   }) : Promise.resolve()
 }
 
@@ -38,8 +61,15 @@ export function localIncident(id: string) {
   return receipts.find(r => r.meta.id === id)?.meta
 }
 
+/** The offline Einsätze that wait for the operator's decision, oldest first. */
+export function heldCreates() {
+  return held
+}
+
 export function createStatus(id: string) {
-  return localIncident(id) ? errors.get(id) ?? appConfig.copy.journal.delivery.onlyHere : null
+  const receipt = receipts.find(r => r.meta.id === id)
+  if (!receipt) return null
+  return errors.get(id) ?? (receipt.review ? appConfig.copy.duplicateReview.status : appConfig.copy.journal.delivery.onlyHere)
 }
 
 export async function localIncidentList() {
@@ -71,41 +101,89 @@ export async function createOrKeep(body: IncidentCreate) {
     throw new ApiError(507, appConfig.copy.incidentSwitcher.badgeStorage)
   }
   if (author !== owner) throw new ApiError(403, appConfig.copy.errors.httpForbidden)
-  receipts = [...receipts, receipt]
-  changed()
+  setReceipts([...receipts, receipt])
   return meta
 }
 
-/** Concurrent reconnects join one POST. Only an acknowledgement can retire a receipt. */
-async function publish(receipt: Receipt) {
+/** The matches of a hold, or null for any other answer. A match needs its id, title and start:
+ *  the comparison shows them, and the consent names the id. */
+function duplicateMatches(err: unknown): DuplicateMatch[] | null {
+  if (!(err instanceof ApiError) || err.status !== 409 || err.code !== POSSIBLE_DUPLICATE_CODE) return null
+  const matches = err.data?.matches
+  const isMatch = (m: unknown): m is DuplicateMatch =>
+    typeof m === 'object' && m !== null && ['id', 'title', 'started_at'].every(field => typeof Reflect.get(m, field) === 'string')
+  return Array.isArray(matches) && matches.length > 0 && matches.every(isMatch) ? matches : null
+}
+
+/** Concurrent reconnects join one POST. Only an acknowledgement can retire a receipt.
+ *  `reviewed`: the matches the operator compared, for a separate Einsatz (`publishSeparately`). */
+async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<PublishOutcome> {
   const author = owner
-  if (!author || receipt.meta.created_by !== author) return
+  if (!author || receipt.meta.created_by !== author) return 'refused'
+  const id = receipt.meta.id
   try {
-    await apiPost<IncidentFull>('/api/incidents', receipt.body, { 'X-Create-Owner': author })
-    if (author !== owner) return
-    const id = receipt.meta.id
+    await apiPost<IncidentFull>('/api/incidents', receipt.body, {
+      'X-Create-Owner': author,
+      // the server holds an Einsatz opened offline while a running one may be the same event
+      'X-Create-Offline': '1',
+      ...(reviewed ? { 'X-Create-Reviewed': reviewed.join(',') } : {}),
+    })
+    if (author !== owner) return 'refused'
     if (await idbUpdate<Receipt[]>(key(author), rows => rows?.filter(r => r.meta.id !== id) ?? null)) {
-      if (author !== owner) return
-      receipts = receipts.filter(r => r.meta.id !== id)
+      if (author !== owner) return 'refused'
       errors.delete(id)
-      changed()
+      setReceipts(receipts.filter(r => r.meta.id !== id))
     }
+    return 'published'
   } catch (err) {
-    if (owner === author && !isUnverifiable(err)) {
-      errors.set(receipt.meta.id, err instanceof ApiError ? err.detail : appConfig.copy.incidentSwitcher.badgeError)
-      changed()
+    if (owner !== author) return 'refused'
+    const matches = duplicateMatches(err)
+    if (matches) {
+      const withMatches = (rows: Receipt[]) => rows.map(r => r.meta.id === id ? { ...r, review: { matches } } : r)
+      // Kept with the receipt so a restart shows the question again without asking the server.
+      // A failed write only costs that: the next reconnect asks again.
+      await idbUpdate<Receipt[]>(key(author), rows => rows ? withMatches(rows) : null)
+      if (owner !== author) return 'refused'
+      errors.delete(id)
+      setReceipts(withMatches(receipts))
+      return 'held'
     }
+    if (isUnverifiable(err)) return 'unreached'
+    errors.set(id, err instanceof ApiError ? err.detail : appConfig.copy.incidentSwitcher.badgeError)
+    setReceipts(receipts)
+    return 'refused'
   }
+}
+
+function send(receipt: Receipt, reviewed?: readonly string[]) {
+  const id = receipt.meta.id
+  let job = sending.get(id)
+  if (!job) {
+    job = publish(receipt, reviewed).finally(() => sending.delete(id))
+    sending.set(id, job)
+  }
+  return job
 }
 
 export async function flushCreates() {
   await loaded
   if (!receipts.length || navigator.onLine === false) return
   for (const receipt of receipts) {
-    const id = receipt.meta.id
-    if (!sending.has(id)) sending.set(id, publish(receipt).finally(() => sending.delete(id)))
-    await sending.get(id)
+    // a held Einsatz waits for the operator: a reconnect or a queued edit never sends it
+    if (!receipt.review) await send(receipt)
   }
+}
+
+/**
+ * The operator compared the matches on screen and wants a separate Einsatz. The consent names
+ * exactly those matches: when the server finds another one, the Einsatz is held again with the
+ * new comparison (`held`). The outboxes send their edits once it is published.
+ */
+export async function publishSeparately(id: string): Promise<PublishOutcome> {
+  await loaded
+  const receipt = receipts.find(r => r.meta.id === id)
+  if (!receipt?.review) return 'refused'
+  return send(receipt, receipt.review.matches.map(m => m.id))
 }
 
 /** Keep child requests in their native retry paths until creation has committed. */

@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentSwitcher' | 'archived' | 'history' | 'abschluss' | 'personnelSync'
+  | 'incidentSwitcher' | 'archived' | 'duplicateReview' | 'history' | 'abschluss' | 'personnelSync'
   | 'planPicker' | 'replay'
 
 export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
@@ -84,6 +84,32 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     reopenedElsewhereSub: 'Editable again – later entries appear as addenda.',
     reopenedParkedOne: 'Editable again. 1 entry from this device that was not accepted after the close is being synced now – as an addendum.',
     reopenedParked: 'Editable again. {n} entries from this device that were not accepted after the close are being synced now – as addenda.',
+  },
+  duplicateReview: {
+    kicker: 'Reconcile',
+    title: 'Is this the same incident?',
+    ledeAlarm: 'While you were offline, an alarm came in for the same address.',
+    ledeOther: 'While you were offline, an incident was opened for the same address.',
+    ledeMany: '{n} incidents are already running for the same address.',
+    hereTablet: 'on this tablet',
+    herePhone: 'on this device',
+    localTag: 'Only {here}',
+    serverTag: 'Server',
+    serverTagDivera: 'Divera · Server',
+    entriesOne: '1 entry in the log',
+    entriesMany: '{n} entries in the log',
+    serverNumber: 'Incident {n}',
+    notice: 'You can keep working. Until this is settled, your entries stay {here}.',
+    noticeNewMatch: 'Another incident has come in. Please check again.',
+    review: 'Check the match',
+    separate: 'Sync as a separate incident',
+    separateBusy: 'Syncing …',
+    later: 'Settle later',
+    separateDone: 'Separate incident – entries are being synced',
+    separateFailed: 'Not synced – entries stay {here}',
+    rowSub: '«{title}» stays {here} until the match is settled.',
+    rowAction: 'Settle',
+    status: 'Match open',
   },
   history: {
     title: 'Incidents',

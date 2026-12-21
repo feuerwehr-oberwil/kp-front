@@ -13,7 +13,25 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   and its UUID under that editor's account. On reconnect the server checks the editor and
   the original request before acknowledging a retry. The existing workspace and journal
   outboxes send their edits after this acknowledgement.
-
+- **The server holds an offline Einsatz while a running Einsatz may be the same event** (field
+  test 21.12.2026, owner pick «Vor dem Senden prüfen»). The publish carries `X-Create-Offline`.
+  `app/incident_duplicates` then looks for a match. A match is a running Einsatz of the same
+  class (Übung or real). It started within four hours of the offline Einsatz and lies within
+  150 m of it. Without a coordinate on either side, the street line decides. The server checks
+  in this order: the retry answer, the geocoder, the match. The match and the create run under
+  one lock. So the server never asks again for a receipt it already holds, and two tablets that
+  reconnect together create one Einsatz. A match answers 409 `possible_duplicate` with every
+  current match. The device keeps the matches with the receipt (`lib/api/localIncidents`) and
+  stops sending it: no reconnect and no queued edit publishes a held Einsatz. The outboxes keep
+  every edit on the device as before. «Ist das derselbe Einsatz?» (`components/DuplicateReview`)
+  shows both Einsätze. «Zuordnung prüfen» opens the server's Einsatz. «Als eigenen Einsatz
+  abgleichen» sends the ids on screen as `X-Create-Reviewed`. The server publishes only when
+  that list names every current match, and records the list in the create event. «Später
+  klären» closes the sheet. A Meldeleiste row stands until the decision. ⚠️ A match is a
+  question: place and time do not prove one event. Nothing merges, re-keys or drops a record.
+  The server does not check an online create. ⚠️ The alarm path takes no lock: an alarm that
+  commits while a publish is past its match check still opens beside it. The server holds a
+  publish that arrives after the alarm.
 - **A silent startup update stays one visual opening** (2026-10-26). Immediately before an
   automatic service-worker reload, `snailLaunch` saves its animation clock in a tab-local,
   one-shot `sessionStorage` stamp. `index.html` consumes it before paint (expires after 30 s),

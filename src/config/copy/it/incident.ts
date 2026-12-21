@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'incidentSwitcher' | 'archived' | 'history' | 'abschluss' | 'personnelSync'
+  | 'incidentSwitcher' | 'archived' | 'duplicateReview' | 'history' | 'abschluss' | 'personnelSync'
   | 'planPicker' | 'replay'
 
 export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
@@ -85,6 +85,32 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     reopenedElsewhereSub: 'Di nuovo modificabile – le voci successive appaiono come aggiunte.',
     reopenedParkedOne: 'Di nuovo modificabile. 1 voce di questo dispositivo non ripresa dopo la chiusura viene sincronizzata ora – come aggiunta.',
     reopenedParked: 'Di nuovo modificabile. {n} voci di questo dispositivo non riprese dopo la chiusura vengono sincronizzate ora – come aggiunte.',
+  },
+  duplicateReview: {
+    kicker: 'Riconciliazione',
+    title: 'È lo stesso intervento?',
+    ledeAlarm: 'Mentre eri offline è arrivato un allarme per lo stesso indirizzo.',
+    ledeOther: 'Mentre eri offline è stato aperto un intervento per lo stesso indirizzo.',
+    ledeMany: 'Per lo stesso indirizzo sono già in corso {n} interventi.',
+    hereTablet: 'su questo tablet',
+    herePhone: 'su questo dispositivo',
+    localTag: 'Solo {here}',
+    serverTag: 'Server',
+    serverTagDivera: 'Divera · Server',
+    entriesOne: '1 voce nel diario',
+    entriesMany: '{n} voci nel diario',
+    serverNumber: 'Intervento {n}',
+    notice: 'Puoi continuare a lavorare. Fino al chiarimento le tue voci restano {here}.',
+    noticeNewMatch: 'Si è aggiunto un altro intervento. Verifica di nuovo.',
+    review: 'Verificare l’attribuzione',
+    separate: 'Sincronizzare come intervento separato',
+    separateBusy: 'Sincronizzazione …',
+    later: 'Chiarire più tardi',
+    separateDone: 'Intervento separato – le voci vengono sincronizzate',
+    separateFailed: 'Non sincronizzato – le voci restano {here}',
+    rowSub: '«{title}» resta {here} finché l’attribuzione non è chiarita.',
+    rowAction: 'Chiarire',
+    status: 'Attribuzione aperta',
   },
   history: {
     title: 'Interventi',

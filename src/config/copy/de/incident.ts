@@ -140,6 +140,41 @@ export const incidentCopy = {
     reopenedParkedOne: 'Wieder bearbeitbar. 1 Eintrag dieses Geräts, der nach dem Abschluss nicht übernommen wurde, wird jetzt synchronisiert – als Nachtrag.',
     reopenedParked: 'Wieder bearbeitbar. {n} Einträge dieses Geräts, die nach dem Abschluss nicht übernommen wurden, werden jetzt synchronisiert – als Nachträge.',
   },
+  // An Einsatz opened offline that a running one may duplicate (field test 21.12.2026, owner pick
+  // «Vor dem Senden prüfen»; components/DuplicateReview). The sheet's words are the approved
+  // mock's. «{here}» is the device phrase: the mock's «auf diesem Tablet», on a phone
+  // «auf diesem Gerät» – a whole phrase, so every locale keeps its own article.
+  duplicateReview: {
+    kicker: 'Abgleich',
+    title: 'Ist das derselbe Einsatz?',
+    // the lede names what the server holds: an alarm, another device's Einsatz, or several
+    ledeAlarm: 'Während du offline warst, ist ein Alarm für dieselbe Adresse eingegangen.',
+    ledeOther: 'Während du offline warst, wurde für dieselbe Adresse ein Einsatz eröffnet.',
+    ledeMany: 'Für dieselbe Adresse laufen bereits {n} Einsätze.',
+    hereTablet: 'auf diesem Tablet',
+    herePhone: 'auf diesem Gerät',
+    localTag: 'Nur {here}',
+    serverTag: 'Server',
+    serverTagDivera: 'Divera · Server',
+    entriesOne: '1 Eintrag im Verlauf',
+    entriesMany: '{n} Einträge im Verlauf',
+    // the server card's last line: the alarm's number, then «Alarmmeldung» (copy.intake.alarmMessage)
+    serverNumber: 'Einsatz {n}',
+    notice: 'Du kannst weiterarbeiten. Bis zur Klärung bleiben deine Einträge {here}.',
+    // …after a consent the server did not take: a match the comparison did not show yet
+    noticeNewMatch: 'Ein weiterer Einsatz ist dazugekommen – bitte nochmals prüfen.',
+    review: 'Zuordnung prüfen',
+    separate: 'Als eigenen Einsatz abgleichen',
+    separateBusy: 'Wird abgeglichen …',
+    later: 'Später klären',
+    // the consent's outcomes (lib/actFailed splits the failure on « – »)
+    separateDone: 'Eigener Einsatz – Einträge werden synchronisiert',
+    separateFailed: 'Nicht abgeglichen – Einträge bleiben {here}',
+    // the Meldeleiste row that stands until the decision, and the Einsatz pill's status
+    rowSub: '«{title}» bleibt {here}, bis die Zuordnung geklärt ist.',
+    rowAction: 'Klären',
+    status: 'Zuordnung offen',
+  },
   // Einsätze history list
   history: {
     title: 'Einsätze',

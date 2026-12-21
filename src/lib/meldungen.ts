@@ -81,7 +81,9 @@ export const MELDUNG_RANK = {
   /** the session cookie expired — the sync is standing still until the operator signs in again.
    *  Also the row about ANOTHER account's unsent edits parked on this device
    *  (ForeignUnsentMeldung, sweep 09.11.2026 UX.2): the same subject — work that waits for a
-   *  sign-in — and the same standing, below everything about the Einsatz itself. */
+   *  sign-in — and the same standing, below everything about the Einsatz itself. And the row of
+   *  an Einsatz opened offline that waits for «Ist das derselbe Einsatz?» (DuplicateReview,
+   *  21.12.2026): unsent work again, waiting for a decision. */
   session: 17,
   /** a new build is waiting for the next app start */
   update: 18,
