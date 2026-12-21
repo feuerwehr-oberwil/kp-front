@@ -234,7 +234,13 @@ function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequ
     if (!isInvalidState(e) || idbUnavailable) throw e
     return txOnce(mode, run)
   })
-  return write ? transaction.finally(() => { activeWrites-- }) : transaction
+  // ⚠️ Counted beside the promise the caller awaits, never with `.finally()` on it: that settles a
+  // write three microtasks later than a read. While the first open fails, a read started after
+  // the write then looked in the localStorage fallback before the write reached it, and answered
+  // «nothing» (lib/tafelPages: a page picked, then the board mounted again in the same task).
+  const settle = () => { activeWrites-- }
+  if (write) transaction.then(settle, settle)
+  return transaction
 }
 
 // --- localStorage fallback (JSON, since localStorage is string-only) -----------------
