@@ -2624,6 +2624,10 @@ select.cv-input { appearance: none; -webkit-appearance: none;
 .esh-kind .useg { display: flex; width: 100%; }
 .esh-kind .useg-btn { flex: 1 1 0; min-width: 0; min-height: var(--tap); padding: 8px 12px; }
 .esh-lede { margin: 0; }
+.esh-handover { width: 100%; color: var(--ink-dim); font-size: var(--fs-2); line-height: 1.4; }
+.esh-handover strong { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-1);
+  color: var(--green-strong); font-size: var(--fs-3); }
+.esh-handover .i { width: 18px; height: 18px; }
 /* The window before the link's state is known. Deliberately the quietest thing this sheet can
    draw — the alternative was the whole «Link erstellen» block for a link that may already exist
    (see ShareIncident · pending), and a mis-tap there mints a second address. */

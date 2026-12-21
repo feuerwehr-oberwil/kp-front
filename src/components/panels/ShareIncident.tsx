@@ -1,7 +1,9 @@
 import { ShellLoader } from '../ShellLoader'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { appConfig } from '../../config/appConfig'
+import { fillTemplate, hhmm } from '../../lib/format'
 import { afterPaint } from '../../lib/idle'
+import { useHandoverWatch } from '../../lib/useLinkHandover'
 import { Icon } from '../../lib/icons'
 import { cx } from '../../lib/cx'
 import { confirmDialog, toast } from '../../lib/ui'
@@ -28,7 +30,7 @@ import { Modal } from './_shared'
 //                            Nachbarwehr mid-Einsatz, and for der Gemeinde or a Nachbarwehr
 //                            afterwards: it outlives the Abschluss.
 //   · «Trupps · bedienen»  — the Überwachungstafel of this one Einsatz on somebody else's phone,
-//                            and they operate it. Dies at the Abschluss.
+//                            and they operate it. The open tab follows the handover receipt.
 //
 // Where this surface is reached from, and why each is contextual rather than a link of its own:
 //   · «Teilen» im Einsatzkopf and on der Einsatz-Karte — the plain way in, opens on the
@@ -257,6 +259,9 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
   // branch below keys off this rather than off a half-built URL.
   const url = link?.enabled ? viewLinkUrl(link) : ''
 
+  const unreachable = useHandoverWatch(incidentId, kind === 'atemschutz' && url && !busy ? link : null,
+    (next) => setLink('atemschutz', next))
+
   const run = async (fn: () => Promise<ShareLink>, failure: string) => {
     setBusy(true)
     try { setLink(kind, await fn()) } catch { toast(failure, { icon: 'warn', tone: 'fail' }) } finally { setBusy(false) }
@@ -288,6 +293,8 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
   }, [autoCreate, incidentId, initialKind, kind, links, failed, busy])
 
   const kc = kindCopy(kind)
+  const az = appConfig.copy.atemschutz
+  const time = hhmm(link?.confirmed_at)
 
   /* ONE LINE per segment (27.09.2026, slim sweep 4b): «Einsatz · lesen» · «Trupps · bedienen».
      It was two lines — «Ganzer Einsatz» over «nur lesen» — the app's only stacked segment; what
@@ -359,6 +366,12 @@ export function ShareIncident({ incidentId, initialKind = 'view', archived, auto
     <>
       {picker}
       <p className="esh-lede">{kc.liveLede}</p>
+      {kind === 'atemschutz' && (
+        <div className="esh-handover" role="status">
+          {time && <strong><Icon id="check" />{fillTemplate(az.handoverAt, { time })}</strong>}
+          {unreachable ? az.handoverUnavailable : time ? az.handoverStatus : az.handoverWaiting}
+        </div>
+      )}
       <ShareLinkCode key={url} url={url}>
         <button type="button" className="ip-btn esh-revoke" disabled={busy}
           onClick={() => void confirmDialog({

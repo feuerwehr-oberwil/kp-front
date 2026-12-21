@@ -26,6 +26,7 @@ byte-identical to the `LINK_ALLOWED` entries. The SPA fallback is `include_in_sc
 and is handled explicitly wherever that matters.
 """
 
+import asyncio
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -37,8 +38,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app import storage
 from app.auth.cookies import ACCESS_COOKIE
-from app.auth.incident_link import ATEMSCHUTZ_LINK_ALLOWED, LINK_ALLOWED, LINK_COOKIE, LINK_TOKEN_TYPE
-from app.models import DeploymentConfig, Incident, Media
+from app.auth.incident_link import ATEMSCHUTZ_LINK_ALLOWED, HANDOVER_ALLOWED, LINK_ALLOWED, LINK_COOKIE, LINK_TOKEN_TYPE
+from app.models import DeploymentConfig, Incident, IncidentEvent, Media
 from app.schemas import ConfigIntegrations
 
 MINT_KEY = "link-mint-key-0123456789-at-least-32-bytes"  # gitleaks:allow
@@ -478,6 +479,7 @@ async def test_allowlist_entries_all_name_a_real_route():
     assert stale == set(), f"LINK_ALLOWED entries matching no mounted route: {sorted(stale)}"
     stale_atemschutz = ATEMSCHUTZ_LINK_ALLOWED - mounted
     assert stale_atemschutz == set(), f"ATEMSCHUTZ_LINK_ALLOWED entries matching no route: {sorted(stale_atemschutz)}"
+    assert not HANDOVER_ALLOWED - mounted
 
 
 #: Values for every path param in the mounted routes. `incident_id` is deliberately the link's
@@ -1332,6 +1334,80 @@ async def test_atemschutz_link_needs_an_editor_and_is_idempotent(client, viewer,
     assert shown == {"enabled": True, "token": first}
 
 
+async def test_handover_needs_a_tap_and_belongs_to_one_live_qr(client, editor, incident, db_session):
+    url = f"/api/incidents/{incident.id}/atemschutz-link"
+    confirm = f"{url}/confirmation"
+    token = await _open_atemschutz(client, editor, incident)
+    assert (await client.get(confirm)).json() == {"confirmed_at": None}
+    assert (await client.post(f"/api/incidents/{uuid.uuid4()}/atemschutz-link/confirmation")).status_code == 403
+    before = datetime.now(UTC)
+    result = await client.post(confirm)
+    assert result.status_code == 200
+    receipt = result.json()
+    assert set(receipt) == {"confirmed_at"}
+    assert before <= datetime.fromisoformat(receipt["confirmed_at"]) <= datetime.now(UTC)
+    assert (await client.post(confirm)).json() == receipt
+    assert (await client.get(confirm)).json() == receipt
+    rows = (await db_session.scalars(select(IncidentEvent).where(IncidentEvent.op_type == "link.handover"))).all()
+    assert len(rows) == 1 and rows[0].user_id is None and not rows[0].payload_json
+
+    _forget_link(client)
+    await _login_editor(client, editor)
+    assert (await client.post(confirm)).status_code == 403
+    assert (await client.get(url)).json()["confirmed_at"] == receipt["confirmed_at"]
+    assert (await client.delete(url)).is_success
+    fresh = (await client.post(url)).json()["token"]
+    assert fresh != token
+    assert (await client.get(url)).json().get("confirmed_at") is None
+    assert (await client.post("/api/incident-link/session", json={"token": token})).status_code == 401
+    client.cookies.delete(ACCESS_COOKIE)
+    await _open_link(client, fresh)
+    assert (await client.get(confirm)).json() == {"confirmed_at": None}
+
+
+@pytest.mark.parametrize(
+    ("close", "reopen"),
+    [({"is_archived": True}, {"is_archived": False}), ({"status": "abgeschlossen"}, {"status": "offen"})],
+)
+async def test_handover_does_not_follow_a_reopened_incident(client, editor, incident, close, reopen):
+    url = f"/api/incidents/{incident.id}"
+    token = await _open_atemschutz(client, editor, incident)
+    confirm = f"{url}/atemschutz-link/confirmation"
+    first = (await client.post(confirm)).json()["confirmed_at"]
+    _forget_link(client)
+    await _login_editor(client, editor)
+    assert (await client.patch(url, json=close)).is_success
+    assert (await client.patch(url, json=reopen)).is_success
+    client.cookies.delete(ACCESS_COOKIE)
+    await _open_link(client, token)
+    assert (await client.get(confirm)).json() == {"confirmed_at": None}
+    assert (await client.post(confirm)).json()["confirmed_at"] != first
+
+
+async def test_simultaneous_handover_taps_return_one_receipt(client, editor, incident, engine):
+    if engine.dialect.name != "postgresql":
+        pytest.skip("PostgreSQL serializes taps with a row lock")
+    await _open_atemschutz(client, editor, incident)
+    url = f"/api/incidents/{incident.id}/atemschutz-link/confirmation"
+    first, second = await asyncio.gather(client.post(url), client.post(url))
+    assert first.status_code == second.status_code == 200
+    assert first.json()["confirmed_at"] == second.json()["confirmed_at"]
+
+
+async def test_handover_rejects_a_late_tap_after_close_or_revocation(client, editor, incident, db_session):
+    url = f"/api/incidents/{incident.id}/atemschutz-link/confirmation"
+    await _open_atemschutz(client, editor, incident)
+    await db_session.refresh(incident)
+    incident.is_archived = True
+    await db_session.commit()
+    assert (await client.post(url)).status_code in (403, 409)
+    incident.is_archived = False
+    incident.atemschutz_link_key = None
+    await db_session.commit()
+    assert (await client.post(url)).status_code == 403
+    assert await db_session.scalar(select(IncidentEvent).where(IncidentEvent.op_type == "link.handover")) is None
+
+
 async def test_atemschutz_link_cannot_be_minted_on_a_finished_einsatz(client, editor, incident, db_session):
     """It is the Atemschutzüberwachung of a RUNNING Einsatz. 409, not the exchange's blind
     404: the caller is a signed-in editor who knows the Einsatz exists."""
@@ -1425,7 +1501,7 @@ async def test_the_slice_put_does_not_latch_editor_opened(client, editor, worksp
 
 
 async def test_atemschutz_link_reaches_nothing_else_that_writes(client, editor, workspace):
-    """The three extra routes are the whole widening. Everything an editor may do to this
+    """Only the three board writes and the handover are allowed. Everything else an editor may do to this
     Einsatz besides them stays refused, with the same message as any other link."""
     await _open_atemschutz(client, editor, workspace)
     refused = [

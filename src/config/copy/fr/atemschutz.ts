@@ -24,6 +24,16 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     shareLink: 'Partager les binômes',
     shareLinkShort: 'Partager',
     shareLinkOn: 'Partager les binômes – un lien est actif',
+    handoverAsk: 'Tu reprends le tableau ?',
+    handoverHint: 'Le PC verra ta confirmation et l’heure.',
+    handoverConfirm: 'Confirmer la reprise',
+    handoverAt: 'Reprise confirmée · {time}',
+    handoverStatus: 'Confirmation via le lien des binômes. L’état de l’écran du téléphone est inconnu.',
+    handoverWaiting: 'En attente de confirmation',
+    handoverFailed: 'Confirmation incertaine – réessayer',
+    screenMaySleep: 'L’écran peut s’éteindre',
+    screenMaySleepHint: 'Garde le tableau ouvert. Si le téléphone est verrouillé, l’alarme risque de ne pas sonner.',
+    handoverUnavailable: 'Confirmation indisponible – nouvelle vérification à la prochaine synchronisation',
     linkReentryHint: 'Le lien ramène ici – si la page est fermée par mégarde, il suffit d’ouvrir à nouveau le code QR.',
     /** the «+ Trupp» tab on the handed-over phone board (AtemschutzView · focusMode) */
     /** the three-section stack on ANY phone (TruppForm · stack, 04.09.) – replaces the two-step

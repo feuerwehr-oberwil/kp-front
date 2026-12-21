@@ -17,6 +17,7 @@ from typing import NamedTuple
 from fastapi import HTTPException, status
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from . import audit, live_wait, push
 from .alarm_validation import ALARM_VALIDATED_KEYS, validate_alarm_workspace
@@ -32,13 +33,20 @@ from .workspace_kinds import keep_newer_board_kinds, refuse_older_build
 INCIDENT_NOT_FOUND = "Einsatz nicht gefunden"
 
 
-async def get_incident_or_404(db: AsyncSession, incident_id: uuid.UUID, *, lock: bool = False) -> Incident:
+async def get_incident_or_404(
+    db: AsyncSession, incident_id: uuid.UUID, *, lock: bool = False, metadata_only: bool = False
+) -> Incident:
     """The incident behind a path id, or 404 — the load every incident-scoped route opens with.
 
     `lock` takes the row FOR UPDATE — for a check-then-set like minting a link secret, where
     two editors reading NULL in the same window would otherwise both write, and the QR the
-    first one already showed encodes a secret the second one overwrote."""
+    first one already showed encodes a secret the second one overwrote. Repeated link checks
+    only need metadata, so they can skip loading the entire situation map."""
     stmt = select(Incident).where(Incident.id == incident_id)
+    if metadata_only:
+        stmt = stmt.options(
+            defer(Incident.map_workspace_json, raiseload=True), defer(Incident.details_json, raiseload=True)
+        )
     if lock:
         stmt = stmt.with_for_update()
     inc = (await db.execute(stmt)).scalar_one_or_none()

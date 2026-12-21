@@ -346,6 +346,23 @@ describe('«Nur Atemschutz» aus dem QR — ein Tipp', () => {
     expect(createShareLink).not.toHaveBeenCalled()
   })
 
+  it('never restores a receipt from a poll that finishes after revocation', async () => {
+    vi.mocked(fetchShareLink).mockResolvedValue(on)
+    render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)
+    await screen.findByText(appConfig.copy.atemschutz.handoverWaiting)
+    let answer!: (link: ShareLink) => void
+    vi.mocked(fetchShareLink).mockReturnValueOnce(new Promise<ShareLink>((resolve) => { answer = resolve }))
+    fireEvent(window, new Event('online'))
+    expect(fetchShareLink).toHaveBeenCalledTimes(3)
+    confirmDialog.mockResolvedValueOnce(true)
+    fireEvent.click(screen.getByText(C.shareRevoke))
+    await screen.findByText(C.shareCreate)
+    await act(async () => { answer({ ...on, confirmed_at: '2026-12-21T12:30:00Z' }) })
+    expect(screen.getByText(C.shareCreate)).toBeTruthy()
+    expect(screen.queryByText(appConfig.copy.atemschutz.handoverStatus)).toBeNull()
+    expect(createShareLink).not.toHaveBeenCalled()
+  })
+
   it('mints nothing when the question came back unanswered', async () => {
     vi.mocked(fetchShareLink).mockRejectedValue(new Error('offline'))
     render(<ShareIncident incidentId="i1" initialKind="atemschutz" autoCreate />)

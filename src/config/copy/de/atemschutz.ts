@@ -49,6 +49,16 @@ export const atemschutzCopy = {
     // …und wenn schon ein Link läuft. Der Knopf sagt nur, DASS es einen gibt – wer ihn drückt,
     // sieht im Blatt alles Weitere.
     shareLinkOn: 'Trupps teilen – ein Link ist aktiv',
+    handoverAsk: 'Übernimmst du die Tafel?',
+    handoverHint: 'Deine Bestätigung erscheint mit Uhrzeit beim KP.',
+    handoverConfirm: 'Übernahme bestätigen',
+    handoverAt: 'Übernahme bestätigt · {time} Uhr',
+    handoverStatus: 'Bestätigung über den Trupps-Link. Der Bildschirmstatus des Handys ist unbekannt.',
+    handoverWaiting: 'Bestätigung ausstehend',
+    handoverFailed: 'Bestätigung unklar – nochmals versuchen',
+    screenMaySleep: 'Bildschirm kann ausgehen',
+    screenMaySleepHint: 'Tafel offen halten. Bei gesperrtem Handy kann der Alarm ausbleiben.',
+    handoverUnavailable: 'Bestätigung nicht abrufbar – KP Front prüft erneut.',
     // Shown ONCE per device on the handed-over «Tafel pur» (AtemschutzView, field feedback
     // 02.09.: ein versehentliches Schliessen im Browser brauchte danach wieder den Zugang).
     // Reassurance, not an instruction. ⚠️ Es geht um den LINK, nie um dieses Gerät: der Link
