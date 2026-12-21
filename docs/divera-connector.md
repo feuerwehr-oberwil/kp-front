@@ -203,7 +203,11 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   opening it would split the operational picture in two. The incoming-alarm banner then offers
   both «öffnen» and «zuordnen» – zuordnen is the one that keeps the GPS milestones together.
 - **Push goes out** to every subscribed editor browser, so a killed app still says «Neuer Einsatz»
-  (needs the VAPID pair – [`SETUP.md`](SETUP.md)). The dispatch travels with `Urgency: high` and a
+  (needs the VAPID pair – [`SETUP.md`](SETUP.md)). ⚠️ The notification says those two words and no
+  text of the alarm (owner, 21.12.2026). A lock screen shows a notification to whoever holds the
+  phone, so the Stichwort and the address stay in the app, behind the login. The server sends
+  neither (`push.py · NEW_ALARM_TITLE`). The service worker ignores both in the payload of an
+  older server. A tap opens the alarm in the app. The dispatch travels with `Urgency: high` and a
   TTL of ~2 h (`push.py · NEW_ALARM_TTL_SECONDS`), so a phone in Doze or briefly out of coverage
   still hears it when it wakes; the Atemschutz and Wiedervorlage re-notifies keep their 120 s. The
   service worker requests vibration and persistence (`requireInteraction`) for every `newAlarm` push.

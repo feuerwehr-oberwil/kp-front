@@ -585,13 +585,7 @@ async def fetch_and_upsert(db: AsyncSession) -> int:
         if em is not None:
             new += 1
             inc = await maybe_auto_open(db, em)
-            await notify_new_alarm(
-                db,
-                tag=f"divera-{alarm.id}",
-                title=alarm.title,
-                address=alarm.address,
-                target=None if inc else "divera",
-            )
+            await notify_new_alarm(db, tag=f"divera-{alarm.id}", target=None if inc else "divera")
     await store_responses(db, responses, catalogue)
     return new
 

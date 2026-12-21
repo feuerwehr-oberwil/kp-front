@@ -27,7 +27,9 @@
 // tone/wake-lock + service-worker notification, plus – once the deployment sets VAPID keys
 // (`app.gen_vapid`) – server-side Web Push for killed apps: `backend/app/push.py` re-derives
 // due-ness from the synced data (no mirror API) and also pushes «Neuer Einsatz» when a new
-// Divera alarm lands in the pool. Fail-closed: no keys → `/api/push/vapid-key` serves `null`
+// Divera alarm lands in the pool. That notification says those two words and no text of the
+// alarm, because a lock screen is not behind the login (`push.py` · NEW_ALARM_TITLE,
+// `public/sw-notify.js`). Fail-closed: no keys → `/api/push/vapid-key` serves `null`
 // and no sweep runs. Every stamp counts in `serverNow()` (`lib/serverClock`).
 
 let ctx: AudioContext | null = null

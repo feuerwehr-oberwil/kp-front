@@ -66,13 +66,7 @@ async def webhook(
     inc = None
     if em is not None:
         inc = await divera_svc.maybe_auto_open(db, em)
-        await notify_new_alarm(
-            db,
-            tag=f"divera-{payload.id}",
-            title=payload.title,
-            address=payload.address,
-            target=None if inc else "divera",
-        )
+        await notify_new_alarm(db, tag=f"divera-{payload.id}", target=None if inc else "divera")
     return {"ok": True, "new": em is not None, "incident_id": str(inc.id) if inc else None}
 
 

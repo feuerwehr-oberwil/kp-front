@@ -421,7 +421,7 @@ async def test_intake_without_source_id_cannot_dedupe_and_says_so_by_creating_tw
 
 
 async def test_intake_caps_field_lengths(client, alarm_secret, db_session):
-    """title/text/address flow into the incident, push notifications and the printed
+    """title/text/address flow into the incident and the printed
     Rapport — megabyte-scale values are refused. Title's cap is 1000, NOT 255: the shared
     conformance corpus pins «title longer than 255 → accept» as a recorded divergence from
     KP Rück, so tightening it is a coordinated corpus change, not a one-sided edit."""

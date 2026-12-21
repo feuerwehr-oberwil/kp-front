@@ -10,6 +10,12 @@ OS notification to subscribed browsers. Every intake uses ``notify_new_alarm`` f
 Silently disabled while no VAPID
 keys are configured.
 
+What a dispatch says (owner, 21.12.2026): «Neuer Einsatz», and no text of the alarm. A lock
+screen shows a notification to whoever holds the phone, and the tray keeps it. The Stichwort
+and the address stay in the app, behind the login. ``broadcast`` enforces this for every
+``new_alarm`` push. The worker enforces it for the payload of an older server
+(public/sw-notify.js). The Atemschutz alarms and the Wiedervorlagen keep their text.
+
 Who hears what (owner's pick, 22.10.2026): the Atemschutz alarms go to every subscribed
 browser; «Neuer Einsatz» only to editors (the accounts that take an alarm); «Erinnerung
 fällig» to editors and the ``el`` (the record writers who can act on it). A viewer tablet is
@@ -97,6 +103,10 @@ SUBSCRIPTION_TTL_DAYS = 180
 DEFAULT_TTL_SECONDS = 120
 NEW_ALARM_TTL_SECONDS = 2 * 3600
 NEW_ALARM_URGENCY = "high"
+
+#: All the text a dispatch push carries (module docstring). The worker shows the same words,
+#: whatever the payload says (public/sw-notify.js).
+NEW_ALARM_TITLE = "Neuer Einsatz"
 
 
 def _ms(iso: str | None) -> float | None:
@@ -600,6 +610,9 @@ async def broadcast(
     ``ttl`` and ``urgency`` go to the push service as delivery hints (``_send_one``): the new-alarm
     path asks for ~2 h and ``high``; the sweeps keep the short default.
 
+    ``new_alarm`` marks a dispatch. The worker alerts for it persistently. Its payload carries
+    ``NEW_ALARM_TITLE`` and no other text (the gate at the payload below).
+
     ``user_ids`` narrows the audience to those accounts' browsers (no kiosk rows): the
     «Neuer Objektbesuch» push goes to the accounts an admin picked, «Neuer Einsatz» and
     «Erinnerung fällig» to their roles (``role_recipients``). ``None`` = everybody, which
@@ -627,6 +640,10 @@ async def broadcast(
     ]
     if not subs:
         return 0
+    # ⚠️ The last gate for a dispatch (module docstring): no text of the alarm, whatever the
+    # caller passed. It replaces the text and never refuses, because a refusal costs the alarm.
+    if new_alarm:
+        title, body = NEW_ALARM_TITLE, ""
     payload = json.dumps({"title": title, "body": body, "tag": tag, "target": target, "newAlarm": new_alarm})
 
     # Concurrently, not one after another. Sequentially the worst case was
@@ -738,18 +755,19 @@ async def _new_alarm_recipients(db: AsyncSession) -> list[uuid.UUID]:
     return await role_recipients(db, NEW_ALARM_ROLES)
 
 
-async def notify_new_alarm(
-    db: AsyncSession, *, tag: str, title: str, address: str | None, target: str | None = "divera"
-) -> int:
+async def notify_new_alarm(db: AsyncSession, *, tag: str, target: str | None = "divera") -> int:
     """Queue a "Neuer Einsatz" push to the editors (``NEW_ALARM_ROLES``) after the alarm
     transaction commits.
+
+    ⚠️ It takes no Stichwort and no address, on purpose: a dispatch says «Neuer Einsatz» and
+    nothing else (module docstring). ``tag`` names the alarm by its source and id. The tray
+    groups by it and never shows it. ``target`` is the surface a tap opens.
 
     Delivery uses a fresh session, so dead-subscription pruning is committed independently
     and no task retains the request session. Returns 1 when queued, 0 when push is disabled.
     """
     if not push_enabled():
         return 0
-    body = " — ".join(p for p in (title, address) if p) or "Alarmeingang"
     # Bind the fresh session to the caller's engine. This is the application engine in
     # production and the isolated engine under tests.
     factory = async_sessionmaker(db.bind, class_=AsyncSession, expire_on_commit=False, autoflush=False)
@@ -758,9 +776,9 @@ async def notify_new_alarm(
         task = asyncio.create_task(
             _broadcast_committed(
                 factory,
-                title="Neuer Einsatz",
+                title=NEW_ALARM_TITLE,
                 new_alarm=True,
-                body=body,
+                body="",
                 tag=tag,
                 target=target,
                 audience=_new_alarm_recipients,
