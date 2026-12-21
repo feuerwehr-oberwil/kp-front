@@ -163,7 +163,7 @@ describe('applyAction', () => {
     const ws = { attendance: { p1: entry }, entities: [{ id: 'e1' }] }
     const removed = applyAction(ws, { kind: 'setAttendance', personId: 'p1', name: 'Meier', target: 'remove', expected: entry }, NOW)
     expect((removed.attendance as Record<string, AttendanceEntry>).p1).toBeUndefined()
-    const restored = applyAction(removed, { kind: 'restoreAttendance', personId: 'p1', entry, expected: undefined }, '2026-07-08T16:00:00Z')
+    const restored = applyAction(removed, { kind: 'restoreAttendance', personId: 'p1', entry, expected: undefined, opId: 'op' }, '2026-07-08T16:00:00Z')
     expect((restored.attendance as Record<string, AttendanceEntry>).p1).toEqual(entry)
     expect(restored.entities).toEqual([{ id: 'e1' }])
   })
@@ -172,7 +172,7 @@ describe('applyAction', () => {
     const other: AttendanceEntry = { status: 'present', displayNameSnapshot: 'Keller', intervals: [{ from: NOW }] }
     const ticked = applyAction({ attendance: { p2: other } }, { kind: 'setAttendance', personId: 'p1', name: 'Meier', target: 'station', expected: undefined }, NOW)
     const p1 = (ticked.attendance as Record<string, AttendanceEntry>).p1
-    const undone = applyAction(ticked, { kind: 'restoreAttendance', personId: 'p1', entry: undefined, expected: p1 }, NOW)
+    const undone = applyAction(ticked, { kind: 'restoreAttendance', personId: 'p1', entry: undefined, expected: p1, opId: 'op' }, NOW)
     expect(undone.attendance).toEqual({ p2: other })
   })
 })
@@ -507,6 +507,7 @@ describe('saveAction', () => {
   let blob: Workspace
   let putBodies: Workspace[]
   let journal: { at?: string; text: string }[]
+  let savedOp: string | null
 
   /** runs once before the next PUT answers 409 — a concurrent device's save winning the race */
   let racer: (() => void) | null
@@ -514,6 +515,7 @@ describe('saveAction', () => {
     resetServerClock()
     putBodies = []
     journal = []
+    savedOp = null
     racer = null
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -522,8 +524,15 @@ describe('saveAction', () => {
       const body = init?.body ? JSON.parse(init.body as string) : undefined
       if (url.endsWith('/journal')) { journal.push(...body.entries); return json({ latest_seq: journal.length }) }
       if (init?.method === 'PUT' && racer) { racer(); racer = null; return json({ detail: 'conflict' }, 409) }
-      if (init?.method === 'PUT') { putBodies.push(body.workspace); blob = body.workspace; return json({ workspace: blob, workspace_rev: 2 }) }
-      return json({ workspace: blob, workspace_rev: 1 })
+      const op = new Headers(init?.headers).get('X-Capture-Op')
+      if (init?.method === 'PUT') {
+        putBodies.push(body.workspace)
+        savedOp = op
+        blob = body.workspace
+        return json({ workspace: blob, workspace_rev: 2 })
+      }
+      const receipt = op && (op === savedOp ? 'current' : savedOp ? 'superseded' : 'missing')
+      return json({ workspace: blob, workspace_rev: 1, receipt })
     }))
   })
   afterEach(() => {
@@ -630,8 +639,60 @@ describe('saveAction', () => {
     const tick = await saveAction('tok', 'i1', { kind: 'setAttendance', personId: 'p1', name: 'Meier Anna', target: 'station', expected: undefined, vonIso: ALARM })
     const p1 = (tick.workspace.attendance as Record<string, AttendanceEntry>).p1
     blob = { attendance: { p1: { ...p1, ort: 'scene' } } } as unknown as Workspace // the tablet moved them
-    const undo = await saveAction('tok', 'i1', { kind: 'restoreAttendance', personId: 'p1', entry: undefined, expected: p1 })
+    if (!tick.undo) throw new Error('missing undo')
+    const undo = await saveAction('tok', 'i1', tick.undo)
     expect(undo.stale).toBe(true)
+  })
+
+  it('rejects undo after a 409 when a second poster has recreated the same entry', async () => {
+    blob = {}
+    const tick = await saveAction('tok', 'i1', { kind: 'setAttendance', personId: 'p1', name: 'Meier Anna', target: 'station', expected: undefined, vonIso: ALARM })
+    if (!tick.undo) throw new Error('missing undo')
+    racer = () => { savedOp = 'replacement' }
+    expect((await saveAction('tok', 'i1', tick.undo)).stale).toBe(true)
+    expect(blob).toEqual(tick.workspace)
+    expect(putBodies).toHaveLength(1)
+  })
+
+  const pick = { roster: [{ id: 'p1', display_name: 'Meier Anna' }], vonIso: ALARM }
+  it('saves and undoes the role, arrival and remark in one write each', async () => {
+    blob = { reportMeta: { einsatzleiter: 'Huber Franz' } }
+    const role = await saveAction('tok', 'i1', { kind: 'setMeta', pick, patch: { einsatzleiter: 'Meier Anna' } })
+    expect(putBodies).toHaveLength(1)
+    expect(blob.attendance).toMatchObject({ p1: { note: 'Einsatzleiter', checkedInAt: ALARM, ort: 'station' } })
+    expect(blob.reportMeta).toMatchObject({ einsatzleiter: 'Meier Anna' })
+    if (!role.undo) throw new Error('missing undo')
+    blob = { ...blob, reportMeta: { einsatzleiter: 'Meier Anna', summary: 'Keller leer' } }
+    await saveAction('tok', 'i1', role.undo)
+    expect(putBodies).toHaveLength(2)
+    expect(blob.attendance).toEqual({})
+    expect(blob.reportMeta).toMatchObject({ einsatzleiter: 'Huber Franz', summary: 'Keller leer' })
+    await vi.waitFor(() => expect(journal).toHaveLength(5))
+    expect(journal.map((row) => row.text).join(' ')).toContain('Huber Franz')
+  })
+
+  it('undoing a caller restores the original ELZ time, and a later role edit wins', async () => {
+    const original = { rueckmeldungElz: { at: ALARM } }
+    blob = { reportMeta: original }
+    const role = await saveAction('tok', 'i1', { kind: 'setMeta', pick, patch: { rueckmeldungElz: { name: 'Meier Anna' } } })
+    expect(blob.reportMeta).toEqual({ rueckmeldungElz: { name: 'Meier Anna', at: ALARM } })
+    if (!role.undo) throw new Error('missing undo')
+    const selected = blob
+    blob = { ...blob, reportMeta: { rueckmeldungElz: { name: 'Meier Anna', at: NOW } } }
+    expect((await saveAction('tok', 'i1', role.undo)).stale).toBe(true)
+    blob = selected
+    await saveAction('tok', 'i1', role.undo)
+    expect(blob.reportMeta).toEqual(original)
+    expect(blob.attendance).toEqual({})
+  })
+
+  it('keeps a check-in when another role now depends on it', async () => {
+    blob = {}
+    const selected = await saveAction('tok', 'i1', { kind: 'setMeta', pick, patch: { einsatzleiter: 'Meier Anna' } })
+    if (!selected.undo) throw new Error('missing undo')
+    blob = { ...blob, reportMeta: { einsatzleiter: 'Meier Anna', rueckmeldungElz: { name: 'Meier Anna' } } }
+    expect((await saveAction('tok', 'i1', selected.undo)).stale).toBe(true)
+    expect(putBodies).toHaveLength(1)
   })
 })
 

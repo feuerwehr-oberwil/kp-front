@@ -98,6 +98,38 @@ async def test_capture_workspace_roundtrip_and_conflict(client, capture_secret, 
     assert r.status_code == 409
 
 
+async def test_attendance_receipt_tracks_the_write_even_after_an_identical_replacement(
+    client, capture_secret, db_session
+):
+    inc = _incident()
+    db_session.add(inc)
+    await db_session.commit()
+    url = f"/api/capture/incidents/{inc.id}/workspace?t={TOKEN}"
+    person = {"status": "present", "displayNameSnapshot": "Meier", "ort": "station"}
+    arrival = {"X-Capture-Op": "qr1797890000000-01abc"}
+    removal = {"X-Capture-Op": "qr1797890000000-02xyz"}
+
+    async def write(rev, attendance, headers=None):
+        response = await client.put(
+            url, json={"workspace": {"attendance": attendance}, "base_rev": rev}, headers=headers
+        )
+        assert response.status_code == 200
+
+    async def check(headers):
+        return (await client.get(url, headers=headers)).json()["receipt"]
+
+    assert await check(arrival) == "missing"
+    await write(0, {"p1": person}, arrival)
+    await write(1, {"p1": person, "p2": person})
+    assert await check(arrival) == "current"
+    await write(2, {"p2": person}, removal)
+    assert await check(removal) == "current"  # the PUT reply could have been lost
+    await write(3, {"p1": person, "p2": person})
+    assert await check(arrival) == "superseded"
+    assert await check(removal) == "superseded"
+    assert set((await client.get(url)).json()) == {"workspace", "workspace_rev"}
+
+
 async def test_capture_roster_and_journal(client, capture_secret, db_session):
     db_session.add(Personnel(display_name="Meier Anna", is_active=True))
     db_session.add(Personnel(display_name="Inaktiv Ute", is_active=False))

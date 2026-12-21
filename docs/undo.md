@@ -55,9 +55,15 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
   photo and proposal.
 - The poster keeps **one attendance undo per open incident**. Removing a person first asks for
   confirmation because it removes every block and remark. The inverse restores the previous
-  entry, including its source. Every direct change and undo checks the entry the operator saw
-  against the latest server copy, including on a 409 retry. A mismatch refreshes the page's
-  data and warns the operator without writing.
+  entry, including its source. If a role pick added attendance or a remark, undo restores the
+  role and that person's previous entry together. Other report fields stay untouched.
+  Every direct change and undo checks the entry the operator saw against the latest server
+  copy, including on a 409 retry. Undo also checks the operation id. Each workspace save
+  records the changed person ids and role keys in its existing audit event. A later edit
+  to those keys invalidates the inverse, even if a replacement has identical values.
+  The poster receives only the receipt status. If the reply to a removal was lost, retry
+  can recover the inverse in the open page without deleting a second time. A stale action
+  refreshes the page's data and warns the operator without writing.
 - The ConfirmCard stays where nothing brings it back: Einsatz löschen, Link widerrufen, Besuch
   verwerfen, the Atemschutz Notfall, the Abschluss checks, admin (peacetime) — and the Passung
   of a STATION sheet, which saves to the station (`GeorefQuality · undoable`) – its reset and one

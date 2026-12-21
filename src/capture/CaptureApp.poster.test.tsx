@@ -80,8 +80,12 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     vi.spyOn(captureApi, 'roster').mockResolvedValue([{ id: 'p1', display_name: name }])
     vi.spyOn(captureApi, 'config').mockResolvedValue({})
     workspace = {}
-    vi.spyOn(captureApi, 'workspace').mockImplementation(async () => ({ workspace, workspace_rev: 0 }))
-    vi.spyOn(captureApi, 'putWorkspace').mockImplementation(async (_token, _id, next) => {
+    let lastOp: string | undefined
+    vi.spyOn(captureApi, 'workspace').mockImplementation(async (_token, _id, op) => ({
+      workspace, workspace_rev: 0, receipt: op && lastOp === op ? 'current' : 'missing',
+    }))
+    vi.spyOn(captureApi, 'putWorkspace').mockImplementation(async (_token, _id, next, _rev, op) => {
+      lastOp = op
       workspace = next
       return { workspace, workspace_rev: 1 }
     })
@@ -132,6 +136,32 @@ describe('CaptureApp · direct attendance and the missing fields', () => {
     await screen.findByText(C.attendanceChanged)
     expect(screen.getByText(A.ortScene)).toBeTruthy()
     expect(captureApi.putWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('recovers the exact undo on retry if the removal landed but the reply was lost', async () => {
+    const from = '2026-09-20T16:45:00Z'
+    workspace = { attendance: { p1: {
+      status: 'present', checkedInAt: from, displayNameSnapshot: name, source: 'kp', note: 'Fahrer TLF',
+      intervals: [{ from, to: '2026-09-20T17:15:00Z' }, { from: '2026-09-20T18:00:00Z' }],
+    } } }
+    const before = workspace.attendance
+    const save = vi.mocked(captureApi.putWorkspace).getMockImplementation()
+    if (!save) throw new Error('missing save stub')
+    vi.mocked(captureApi.putWorkspace).mockImplementationOnce(async (...args) => {
+      await save(...args)
+      throw new TypeError('Failed to fetch')
+    })
+    render(<CaptureApp />)
+    fireEvent.click(await screen.findByText(name))
+    fireEvent.click(screen.getByRole('button', { name: /aus der Anwesenheit entfernen/ }))
+    fireEvent.click(await screen.findByRole('button', { name: C.removeAttendance }))
+    fireEvent.click(await screen.findByRole('button', { name: C.retry }))
+    await waitFor(() => expect(screen.queryByText(C.retry)).toBeNull())
+    expect(workspace.attendance).toEqual({})
+    expect(captureApi.putWorkspace).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: A.undoTap }))
+    await waitFor(() => expect(workspace.attendance).toEqual(before))
+    expect(captureApi.appendJournal).toHaveBeenCalledTimes(2)
   })
 
   it('jumps from Abschluss to the missing field inside Rapport', async () => {

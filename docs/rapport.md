@@ -196,6 +196,10 @@ A recorded name opens the available actions. A move changes only the location. G
 the current block and Wieder da opens another at server time. A return keeps prior times and
 remarks. The tablet's default for a missing location remains Vor Ort.
 
+Selecting a unique roster name for Einsatzleiter or Rückmeldung ELZ saves the role,
+any new attendance and the optional role remark in one write. A handwritten remark
+takes priority. The [attendance undo](undo.md) restores the affected fields together.
+
 The default Einsatzjournal leaves attendance and material changes to the Personalblatt and
 Material sections, regardless of which device recorded them. The detailed audit includes
 these rows. The filter runs at print time, including on older incidents. Stored rows and

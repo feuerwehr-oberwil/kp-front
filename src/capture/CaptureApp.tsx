@@ -10,7 +10,6 @@ import { scrollBehavior } from '../lib/reducedMotion'
 import { fillTemplate, stripUnprintable, compareText, fmtWhen, formatTime } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
 import { Button } from '../components/Button'
-import { jsonEqual } from '../lib/jsonEqual'
 import { cx } from '../lib/cx'
 import { matchesQuery, searchQuery } from '../lib/search'
 import { Splash } from '../components/Splash'
@@ -33,7 +32,7 @@ import { serverNow } from '../lib/serverClock'
 import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import {
-  CaptureError, attendanceForPickedName, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
+  CaptureError, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
   isNetworkFailure, nextGuestId, onServerTime, saveAction, withTimeout, type AttendanceUndo, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
 import {
@@ -379,7 +378,7 @@ export default function CaptureApp() {
     return normalizeReportMeta(patch, rm ?? {}, { mittelCount: mittelLineCount(mittel) })
   }
 
-  const run = async (action: CaptureAction, joinArrival = false): Promise<Workspace | null> => {
+  const run = async (action: CaptureAction): Promise<Workspace | null> => {
     if (!token || !incident || busy) return null
     setBusy(true)
     setSaveError(null)
@@ -394,13 +393,7 @@ export default function CaptureApp() {
         return null
       }
       if (action.kind === 'restoreAttendance') setUndo(null)
-      else if (inverse) {
-        // A role can check somebody in and then add the role remark. Undo the pair
-        // together only if nobody edited this person between the two writes.
-        setUndo((prev) => joinArrival && prev?.personId === inverse.personId
-          && !prev.entry && jsonEqual(prev.expected, inverse.entry)
-          ? { ...prev, expected: inverse.expected } : inverse)
-      }
+      else if (inverse) setUndo(inverse)
       return workspace
     } catch (e) {
       // a timed-out/aborted request reads like no signal, not like a server fault
@@ -511,25 +504,6 @@ export default function CaptureApp() {
     if (personen != null) g.personen = personen
     if (tiere != null) g.tiere = tiere
     geretteteFlush.push(Object.keys(g).length ? g : undefined)
-  }
-
-  /**
-   * Picking a person in a picker marks them present — the rule the Trupp form already follows
-   * in the app: whoever takes on a function was at the Einsatz. The decision (who the name
-   * means, what that implies) lives in attendanceForPickedName; here it is only run, in order,
-   * stopping at the first save that did not land so the retry banner keeps ONE pending action.
-   *
-   * Deliberately quiet: a name that matches nobody and a person already ticked off produce no
-   * action at all, and neither gets a toast — the pick itself already confirmed with «gespeichert».
-   */
-  const markPickedPresent = async (name: string, saved: Workspace, note?: string) => {
-    if (!incident) return
-    // Use the workspace the picker just saved, including any tablet edits.
-    const att = (saved.attendance as Record<string, AttendanceEntry> | undefined) ?? {}
-    for (const action of attendanceForPickedName(name, roster, att, { vonIso: incident.started_at, note })) {
-      const joinArrival = action.kind === 'setAttendanceNote' && !att[action.personId]
-      if (!(await run(action, joinArrival))) return
-    }
   }
 
   const catalogue = getDeploymentConfig().mittel?.catalogue ?? appConfig.mittel.catalogue
@@ -990,7 +964,7 @@ export default function CaptureApp() {
               <AngabenSection open={open === 'angaben'} onToggle={() => toggleSection('angaben')} sectionRef={(el) => { sectionRefs.current.angaben = el }}
                 incident={incident} rm={rm} roster={roster} rankOf={rankOf} kontaktperson={kontaktperson} kontaktTel={kontaktTel}
                 savedPersonen={savedPersonen} savedTiere={savedTiere} setGerettete={setGerettete}
-                run={run} flushMeta={flushMeta} markPickedPresent={markPickedPresent} />
+                run={run} flushMeta={flushMeta} />
               {hasZeiten && (
                 <ZeitenSection open={open === 'zeiten'} onToggle={() => toggleSection('zeiten')} sectionRef={(el) => { sectionRefs.current.zeiten = el }}
                   busy={busy} rm={rm} zeitDays={zeitDays} alarmIso={rm?.alarmiertAt ?? incident.started_at} gruppenCfg={gruppenCfg} fahrzeugeCfg={fahrzeugeCfg}
@@ -1028,11 +1002,9 @@ export default function CaptureApp() {
                       officerFilter
                       rankOf={rankOf}
                       onChange={(v) => {
-                        void run({ kind: 'setMeta', patch: { rueckmeldungElz: { ...rm?.rueckmeldungElz, name: v || undefined } } }).then(async (saved) => {
-                          if (!saved) return
-                          // presence only: who called the ELZ was on the Einsatz, but no derived
-                          // Bemerkung — the Rückmeldung is already its own line on the Rapport
-                          await markPickedPresent(v, saved)
+                        void run({
+                          kind: 'setMeta', patch: { rueckmeldungElz: { ...rm?.rueckmeldungElz, name: v || undefined } },
+                          pick: { roster, vonIso: incident.started_at },
                         })
                       }}
                     />

@@ -492,6 +492,8 @@ lands.
   failed journal write must not make the tap fail, but it is logged loudly. A save that changed
   nothing (the tablet removed the person whose times the poster edits) writes no row (25.11.2026).
   Attendance rows carry the person's id as `subjectId` so a different action ends the run.
+  A role pick sends its role and attendance rows together. A confirmed removal keeps its
+  journal id and timestamp on retry, including after a lost workspace response.
   `report.ts` recognises routine QR attendance and material by the server's `via: 'capture'`
   stamp (legacy QR ids when unstamped) and the user, clock or box icon. The standard print
   omits these rows. Role assignments, other report changes, photos and manual notes still print.

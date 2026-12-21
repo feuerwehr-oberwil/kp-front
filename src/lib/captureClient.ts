@@ -1,8 +1,8 @@
 // Station-capture data layer: fetch wrappers for /api/capture/* (poster token) plus the
 // PURE workspace mutations the capture view applies. The capture client is deliberately
-// not WorkspaceSync — it holds no offline cache and no undo stack; each action re-applies
-// onto the freshest server blob and retries a 409 against fresh data, so it composes with a
-// live KP tablet exactly like a second (slow, narrow) editor.
+// separate from WorkspaceSync. Each action re-applies to a fresh server read on a 409.
+// The page keeps one attendance inverse. Its receipt identifies the accepted change
+// even if someone else subsequently creates an identical entry.
 
 import type { AttendanceEntry, AttendanceState, MittelEntry, TimelineEvent } from '../types'
 import type { ReportMeta } from './workspace'
@@ -26,6 +26,8 @@ import { isFreshSampleSource, noteServerTime, serverNowIso } from './serverClock
 /** What one of the poster's direct attendance buttons asks for (see `setAttendance`). */
 export type AttendanceTarget = 'station' | 'scene' | 'left' | 'remove'
 
+type RoleFields = Pick<ReportMeta, 'einsatzleiter' | 'rueckmeldungElz' | 'rueckmeldungNone'>
+
 /**
  * ⚠️ `expected` on the attendance actions is the entry the page SHOWED when the button was
  * pressed. `saveAction` compares it with the freshly read entry and refuses to write when they
@@ -35,10 +37,25 @@ export type AttendanceTarget = 'station' | 'scene' | 'left' | 'remove'
  */
 export type CaptureAction =
   /** Magazin / Vor Ort / Abmelden / Entfernen — one explicit target per button, no cycle. */
-  | { kind: 'setAttendance'; personId: string; name: string; target: AttendanceTarget; expected: AttendanceEntry | undefined; vonIso?: string }
-  /** Undo of one `setAttendance`: `entry` is the entry before it (undefined = the tap created the
-   *  entry, so undo removes it), `expected` the entry the tap produced. */
-  | { kind: 'restoreAttendance'; personId: string; entry: AttendanceEntry | undefined; expected: AttendanceEntry | undefined }
+  | {
+    kind: 'setAttendance'
+    personId: string
+    name: string
+    target: AttendanceTarget
+    expected: AttendanceEntry | undefined
+    vonIso?: string
+    /** A confirmed removal keeps its id and time through a lost response and retry. */
+    removal?: { id: string; at: string }
+  }
+  /** Undo the original change, including any role that caused this attendance entry. */
+  | {
+    kind: 'restoreAttendance'
+    personId: string
+    entry: AttendanceEntry | undefined
+    expected: AttendanceEntry | undefined
+    opId: string
+    role?: { before: RoleFields; expected: RoleFields }
+  }
   /** Somebody at the Einsatz who is not on the Mannschaftsliste — a Gast, a Nachbarwehr, an AdF
    *  whose roster row never synced. Exactly the app's own guest (lib/useAttendanceActions ·
    *  addGuest, lib/guests): an attendance entry under an id no Person row carries, nothing else.
@@ -51,7 +68,7 @@ export type CaptureAction =
   | { kind: 'setTimes'; personId: string; index?: number; from?: string; to?: string; expected?: AttendanceEntry }
   /** Derived role remark. A handwritten note on the server always wins. */
   | { kind: 'setAttendanceNote'; personId: string; note?: string }
-  | { kind: 'setMeta'; patch: Partial<ReportMeta> }
+  | { kind: 'setMeta'; patch: Partial<ReportMeta>; pick?: { roster: CapturePerson[]; vonIso: string } }
   /** One row of the Zeiten grid (a group's alarm time, a vehicle's Ausrückzeit; null clears it).
    *  Its own action, not a `setMeta` with the whole array: `saveAction` applies it to the list it
    *  has just re-read, so a row another device wrote since this page loaded stays. */
@@ -99,7 +116,7 @@ export function captureJournalRows(
     // two rows in the same millisecond must not share an id, or the server's idempotency skip
     // swallows the second one. ⚠️ A per-page counter kept one phone's rows apart but not two
     // posters' (each starts at 0 — post-mortem 23.09.2026), hence newId's random tail.
-    id: newId('qr'),
+    id: action.kind === 'setAttendance' && action.removal ? action.removal.id : newId('qr'),
     t: hhmm(new Date(nowIso)),
     at: nowIso,
     icon,
@@ -224,12 +241,29 @@ const expectedOf = (action: CaptureAction): { personId: string; entry: Attendanc
     : action.kind === 'setTimes' && action.expected ? { personId: action.personId, entry: action.expected }
       : null
 
+/** Only restore the role the picker changed. Other report fields belong to their own edits. */
+function roleFields(ws: Workspace | null, patch: RoleFields): RoleFields {
+  const meta = ws?.reportMeta as ReportMeta | undefined
+  return 'einsatzleiter' in patch ? { einsatzleiter: meta?.einsatzleiter }
+    : { rueckmeldungElz: meta?.rueckmeldungElz, rueckmeldungNone: meta?.rueckmeldungNone }
+}
+
 /** True when the person's entry in `ws` is no longer the one the page showed (see CaptureAction). */
 export function isStaleAction(ws: Workspace | null, action: CaptureAction): boolean {
   const exp = expectedOf(action)
   if (!exp) return false
   const cur = ((ws ?? {}) as { attendance?: Record<string, AttendanceEntry> }).attendance?.[exp.personId]
-  return !jsonEqual(cur, exp.entry)
+  if (!jsonEqual(cur, exp.entry)) return true
+  if (action.kind !== 'restoreAttendance') return false
+  const { role } = action
+  if (role && !jsonEqual(roleFields(ws, role.expected), role.expected)) return true
+  // A second pick may now rely on the same check-in without having changed the entry.
+  if (cur && !action.entry) {
+    const meta = { ...(ws?.reportMeta as ReportMeta | undefined), ...role?.before }
+    const name = cur.displayNameSnapshot?.trim().toLowerCase()
+    if (name && [meta.einsatzleiter, meta.rueckmeldungElz?.name].some((s) => s?.trim().toLowerCase() === name)) return true
+  }
+  return false
 }
 
 /**
@@ -549,11 +583,13 @@ export const captureApi = {
   /** cross-visibility poll: has the KP tablet opened this incident (latched — once true,
    *  stays true, so the caller stops polling) */
   status: (token: string, id: string) => req<{ kp_active: boolean }>(token, `/incidents/${id}/status`),
-  workspace: (token: string, id: string) =>
-    req<{ workspace: Workspace | null; workspace_rev: number }>(token, `/incidents/${id}/workspace`),
-  putWorkspace: (token: string, id: string, workspace: Workspace, base_rev: number) =>
+  workspace: (token: string, id: string, checkOp?: string) =>
+    req<{ workspace: Workspace | null; workspace_rev: number; receipt?: 'missing' | 'current' | 'superseded' }>(
+      token, `/incidents/${id}/workspace`, checkOp ? { headers: { 'X-Capture-Op': checkOp }, cache: 'no-store' } : undefined),
+  putWorkspace: (token: string, id: string, workspace: Workspace, base_rev: number, opId?: string) =>
     req<{ workspace: Workspace | null; workspace_rev: number }>(token, `/incidents/${id}/workspace`, {
       method: 'PUT', body: JSON.stringify({ workspace, base_rev }),
+      headers: opId ? { 'X-Capture-Op': opId } : undefined,
     }),
   verify: (token: string, id: string) =>
     req<{ intact: boolean; broken_at_seq: number | null; count: number; head?: string }>(token, `/incidents/${id}/verify`),
@@ -578,15 +614,37 @@ export const captureApi = {
 
 export type AttendanceUndo = Extract<CaptureAction, { kind: 'restoreAttendance' }>
 
-/** Build an inverse from the actual write, including fresh role remarks. A no-op
- *  must keep the operator's previous undo available. */
-function attendanceUndo(action: CaptureAction, before: Workspace | null, after: Workspace): AttendanceUndo | undefined {
+/** Expand a picker or its inverse on the fresh read. One PUT commits every part or none. */
+function captureSteps(ws: Workspace | null, action: CaptureAction): CaptureAction[] {
+  if (action.kind === 'restoreAttendance' && action.role) return [action, { kind: 'setMeta', patch: action.role.before }]
+  if (action.kind !== 'setMeta' || !action.pick) return [action]
+  const { pick } = action
+  let { patch } = action
+  if (patch.rueckmeldungElz) {
+    // The name picker owns only the name. A tablet may have filled the time meanwhile.
+    const meta = ws?.reportMeta as ReportMeta | undefined
+    patch = { ...patch, rueckmeldungElz: { ...meta?.rueckmeldungElz, name: patch.rueckmeldungElz.name } }
+  }
+  const name = patch.einsatzleiter ?? patch.rueckmeldungElz?.name ?? ''
+  const note = patch.einsatzleiter ? appConfig.copy.anwesenheit.roleEinsatzleiter : undefined
+  const attendance = (ws?.attendance as AttendanceState | undefined) ?? {}
+  return [{ ...action, patch }, ...attendanceForPickedName(name, pick.roster, attendance, { vonIso: pick.vonIso, note })]
+}
+
+/** A no-op leaves the previous undo available. The inverse uses the actual accepted values. */
+function attendanceUndo(
+  steps: CaptureAction[], before: Workspace | null, after: Workspace, opId: string,
+): AttendanceUndo | undefined {
+  const action = steps[0]
   if (action.kind === 'restoreAttendance') return
-  const personId = action.kind === 'addGuest' ? action.id : 'personId' in action ? action.personId : undefined
+  const personId = action.kind === 'addGuest' ? action.id : steps.find((step) => 'personId' in step)?.personId
   if (!personId) return
   const entry = (before?.attendance as AttendanceState | undefined)?.[personId]
   const expected = (after.attendance as AttendanceState | undefined)?.[personId]
-  if (!jsonEqual(entry, expected)) return { kind: 'restoreAttendance', personId, entry, expected }
+  if (jsonEqual(entry, expected)) return
+  const role = action.kind === 'setMeta'
+    ? { before: roleFields(before, action.patch), expected: roleFields(after, action.patch) } : undefined
+  return { kind: 'restoreAttendance', personId, entry, expected, opId, role }
 }
 
 /**
@@ -598,21 +656,38 @@ function attendanceUndo(action: CaptureAction, before: Workspace | null, after: 
 export async function saveAction(
   token: string, incidentId: string, action: CaptureAction,
 ): Promise<{ workspace: Workspace; rev: number; stale?: boolean; undo?: AttendanceUndo }> {
+  const removal = action.kind === 'setAttendance' && action.target === 'remove' ? action.removal : undefined
+  const checkOp = action.kind === 'restoreAttendance' ? action.opId : removal?.id
+  const opId = removal?.id ?? newId('qr')
   let attempt = 0
   for (;;) {
-    const { workspace, workspace_rev } = await captureApi.workspace(token, incidentId)
-    if (isStaleAction(workspace, action)) return { workspace: workspace ?? {}, rev: workspace_rev, stale: true }
+    const { workspace, workspace_rev, receipt } = await captureApi.workspace(token, incidentId, checkOp)
+    const fresh = { workspace: workspace ?? {}, rev: workspace_rev }
+    if (receipt === 'superseded' || (action.kind === 'restoreAttendance' && receipt !== 'current')) {
+      return { ...fresh, stale: true }
+    }
+    // The server committed this particular removal but the phone lost the reply.
+    // Recover the inverse without another PUT. The journal deduplicates by the same id.
+    if (removal && receipt === 'current' && action.kind === 'setAttendance' && action.expected) {
+      const { personId, expected: entry } = action
+      if ((workspace?.attendance as AttendanceState | undefined)?.[personId]) return { ...fresh, stale: true }
+      void logCaptureActions(token, incidentId, [action], removal.at, { attendance: { [personId]: entry } }, fresh.workspace)
+      return { ...fresh, undo: { kind: 'restoreAttendance', personId, entry, expected: undefined, opId } }
+    }
+    if (isStaleAction(workspace, action)) return { ...fresh, stale: true }
     // the deployment's clock, like every other «Jetzt» (docs/rapport.md › Times): a phone that
     // runs 7 min fast must not stamp a departure 7 min late. Typed times ride in the action.
-    const nowIso = serverNowIso()
-    const next = applyAction(workspace, action, nowIso)
+    const nowIso = removal?.at ?? serverNowIso()
+    const steps = captureSteps(workspace, action)
+    const next = steps.reduce<Workspace>((ws, step) => applyAction(ws, step, nowIso), workspace ?? {})
+    const changesAttendance = !jsonEqual(workspace?.attendance, next.attendance)
     try {
-      const saved = await captureApi.putWorkspace(token, incidentId, next, workspace_rev)
+      const saved = await captureApi.putWorkspace(token, incidentId, next, workspace_rev, changesAttendance ? opId : undefined)
       const ws = saved.workspace ?? next
       // a save that changed nothing (the tablet removed the person whose times this edits) has
       // nothing for the Verlauf to say
-      if (!jsonEqual(workspace ?? {}, next)) void logCaptureAction(token, incidentId, action, nowIso, workspace, ws)
-      return { workspace: ws, rev: saved.workspace_rev, undo: attendanceUndo(action, workspace, ws) }
+      if (!jsonEqual(workspace ?? {}, next)) void logCaptureActions(token, incidentId, steps, nowIso, workspace, ws)
+      return { workspace: ws, rev: saved.workspace_rev, undo: attendanceUndo(steps, workspace, ws, opId) }
     } catch (e) {
       if (e instanceof CaptureError && e.status === 409 && attempt < 2) { attempt += 1; continue }
       throw e
@@ -621,35 +696,35 @@ export async function saveAction(
 }
 
 /**
- * Write the Verlaufszeile for a capture action — AFTER the workspace write has been accepted.
+ * Append all rows for one accepted change together, including a role and its attendance.
  *
  * Best-effort on purpose: the state change has already landed, and the poster is a phone at
  * the magazine door with the connectivity that implies. Failing the operator's tap because the
  * journal row could not be sent would be the worse trade — but a dropped row is a hole in the
  * record, so it is logged loudly enough to be noticed in the console.
  */
-async function logCaptureAction(
-  token: string, incidentId: string, action: CaptureAction,
+async function logCaptureActions(
+  token: string, incidentId: string, steps: CaptureAction[],
   nowIso: string, before: Workspace | null, after: Workspace,
 ): Promise<void> {
   const att = (ws: Workspace | null, id: string) =>
     ((ws as { attendance?: Record<string, AttendanceEntry> } | null)?.attendance ?? {})[id]
-  const ctx: CaptureLogContext = {}
-  if (action.kind === 'setAttendance') {
-    ctx.before = att(before, action.personId)
-    ctx.after = att(after, action.personId)
-  }
-  if (action.kind === 'setTimes' || action.kind === 'restoreAttendance' || action.kind === 'setAttendanceNote') {
-    ctx.name = att(after, action.personId)?.displayNameSnapshot ?? att(before, action.personId)?.displayNameSnapshot
-  }
   const meta = (ws: Workspace | null) => (ws as { reportMeta?: ReportMeta } | null)?.reportMeta ?? {}
-  let rows: TimelineEvent[] = []
+  const rows: TimelineEvent[] = []
   try {
-    if (action.kind === 'setMeta' || action.kind === 'setZeit') {
-      const { changedReportMetaLines } = await import('./report')
-      ctx.metaLines = changedReportMetaLines(meta(before), meta(after))
+    for (const action of steps) {
+      const ctx: CaptureLogContext = {}
+      if ('personId' in action) {
+        ctx.before = att(before, action.personId)
+        ctx.after = att(after, action.personId)
+        ctx.name = ctx.after?.displayNameSnapshot ?? ctx.before?.displayNameSnapshot
+      }
+      if (action.kind === 'setMeta' || action.kind === 'setZeit') {
+        const { changedReportMetaLines } = await import('./report')
+        ctx.metaLines = changedReportMetaLines(meta(before), meta(after))
+      }
+      rows.push(...captureJournalRows(action, nowIso, ctx))
     }
-    rows = captureJournalRows(action, nowIso, ctx)
     if (rows.length) await captureApi.appendJournal(token, incidentId, rows)
   } catch (e) {
     console.error('Verlaufszeile der Erfassung konnte nicht gespeichert werden:', rows.map((r) => r.text), e)
