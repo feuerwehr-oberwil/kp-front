@@ -765,6 +765,18 @@ describe('Journal · Beilagen chips (files on a row)', () => {
     ],
   }]
 
+  it('distinguishes the offline PDF and ZIP even when the shared filename would truncate', () => {
+    const names = ['Original Brand Dachstock.pdf', 'Original Brand Dachstock.zip']
+    setup({ events: [{
+      ...row('sysoffline123', 1_000_000, 'Original als Beilage gesichert'),
+      files: names.map((name, i) => ({ name, url: `/api/media/file${i}` })),
+    }] })
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('.jr-file')]
+    expect(links.map(link => link.textContent)).toEqual(['PDF', 'ZIP'])
+    expect(links.map(link => link.download)).toEqual(names)
+    expect(links.map(link => link.getAttribute('aria-label'))).toEqual(names.map(name => `${appConfig.copy.journal.attachOpen}: ${name}`))
+  })
+
   it('links the chip to the store URL, carrying the operator’s filename', () => {
     setup({ events: withFiles })
     const chips = [...document.querySelectorAll<HTMLAnchorElement>('.jr-file')]
