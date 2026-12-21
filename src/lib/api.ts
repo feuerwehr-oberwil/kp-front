@@ -3,11 +3,18 @@
 // ApiError on any non-2xx so callers can branch on status (401 unauth, 429
 // cooldown, …). Reused by every later phase — keep it generic.
 
-import { flushCreates, waitingForCreate } from './api/localIncidents'
 import { appConfig } from '../config/appConfig'
 import { isFreshSampleSource, noteServerTime } from './serverClock'
 import { noteAnswered, noteUnreached } from './connectivity'
 import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
+
+// The editor registers its queue only while it holds local creates. Importing that
+// queue here would load IndexedDB with every API client and cycle back to this module.
+let createQueue: { waitingForCreate(path: string): boolean; flushCreates(): Promise<void> } | null = null
+
+export function setCreateQueue(queue: typeof createQueue) {
+  createQueue = queue
+}
 
 // Base URL: empty in dev (Vite proxies /api to the backend), or a fully-qualified
 // origin in a deployment that talks to the backend cross-origin.
@@ -264,11 +271,11 @@ export function eitherSignal(a?: AbortSignal, b?: AbortSignal | null): AbortSign
  * must not carry it.
  */
 async function rawFetch(path: string, init?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
-  if (waitingForCreate(path)) {
+  if (createQueue?.waitingForCreate(path)) {
     // Join the create on reconnect before an outbox sends its first write. Keepalive
     // requests during teardown stay best effort; the durable outbox holds the edit.
-    if (init?.method && !init.keepalive && navigator.onLine !== false) await flushCreates()
-    if (waitingForCreate(path)) throw networkError(null)
+    if (init?.method && !init.keepalive && navigator.onLine !== false) await createQueue.flushCreates()
+    if (createQueue?.waitingForCreate(path)) throw networkError(null)
   }
   const sentAt = Date.now()
   const res = await fetch(`${BASE}${path}`, {

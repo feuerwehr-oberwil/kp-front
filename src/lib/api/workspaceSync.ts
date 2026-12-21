@@ -13,7 +13,7 @@
  * ends, its dirty cache is the handover copy; a late acknowledgement or denial must leave
  * the new engine’s cache, view and retry state alone.
  */
-import { localIncident } from './localIncidents'
+import { localIncident, subscribeCreates } from './localIncidents'
 import { ApiError, isDenial, isUnverifiable } from '../api'
 import { idbDel, idbGet, idbKeys, idbRead, idbSet, idbUpdate, type IdbRead } from '../idb'
 import { serverNow } from '../serverClock'
@@ -602,6 +602,7 @@ export class WorkspaceSync {
   private followed = false
   private readonly lockAnswers: TabLockAnswers
   private readonly offLock: () => void
+  private offCreate?: () => void
 
   constructor(
     readonly incidentId: string,
@@ -1164,6 +1165,14 @@ export class WorkspaceSync {
       this.setStatus(cached.dirty ? 'pending' : 'synced')
     }
     if (!cacheDenied && localIncident(this.incidentId)?.created_by === cacheOwner && !parkBlocked && read.ok) {
+      // With only a journal entry there is no map PUT to clear the pending create.
+      // A create never acknowledges a map edit or another outbox.
+      this.offCreate?.()
+      this.offCreate = subscribeCreates(id => {
+        if (id !== this.incidentId) return
+        this.offCreate?.()
+        if (this.sessionActive && !this.entry.dirty && this.base === 'pending') this.setStatus('synced')
+      })
       this.setStatus('pending')
       return { workspace: cached?.workspace ?? null, rev: cached?.baseRev ?? 0, fromCache: true }
     }
@@ -1892,6 +1901,7 @@ export class WorkspaceSync {
     this.flushCache() // land the last edit before the debounce is torn down with the instance
     this.disposed = true
     this.offLock()
+    this.offCreate?.()
     if (this.timer) clearTimeout(this.timer)
     if (this.retryTimer) clearTimeout(this.retryTimer)
     if (this.probeTimer) clearTimeout(this.probeTimer)

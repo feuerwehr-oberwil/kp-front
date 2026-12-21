@@ -7,7 +7,7 @@
 // names exactly the matches the operator compared. Nothing merges, re-keys or drops the work:
 // the outboxes hold it as before.
 import { appConfig } from '../../config/appConfig'
-import { ApiError, apiPost, isUnverifiable } from '../api'
+import { ApiError, apiPost, isUnverifiable, setCreateQueue } from '../api'
 import { idbGet, idbUpdate } from '../idb'
 import { newId } from '../ids'
 import type { IncidentCreate, IncidentFull, IncidentMeta } from './incidents'
@@ -30,15 +30,19 @@ let receipts: Receipt[] = []
 let held: HeldCreate[] = []
 let loaded = Promise.resolve()
 const errors = new Map<string, string>()
-const listeners = new Set<() => void>()
+type CreateListener = (publishedId?: string) => void
+const listeners = new Set<CreateListener>()
 const sending = new Map<string, Promise<PublishOutcome>>()
-function setReceipts(next: Receipt[]) {
+function setReceipts(next: Receipt[], publishedId?: string) {
   receipts = next
+  setCreateQueue(next.length ? { waitingForCreate, flushCreates } : null)
   // one array per change: useSyncExternalStore reads it as its snapshot
   held = next.flatMap(r => r.review ? [{ incident: r.meta, matches: r.review.matches }] : [])
-  for (const cb of listeners) cb()
+  for (const cb of listeners) cb(publishedId)
 }
-export function subscribeCreates(cb: () => void) {
+
+/** Only a server acknowledgement supplies an id. Sign-out also empties the queue. */
+export function subscribeCreates(cb: CreateListener) {
   listeners.add(cb)
   return () => { listeners.delete(cb) }
 }
@@ -79,16 +83,19 @@ export async function localIncidentList() {
 
 export async function createOrKeep(body: IncidentCreate) {
   const id = newId('incident')
-  const withId = { ...body, id }
   const author = owner
+  const offline = !!author && navigator.onLine === false
+  const at = new Date().toISOString()
+  // Keep the time of an offline start, even with an empty alarm time. Never change a
+  // body after the first POST because the server may already have its receipt.
+  const withId = { ...body, id, ...(offline && !body.started_at ? { started_at: at } : {}) }
   try {
-    if (navigator.onLine !== false || !author) return await apiPost<IncidentFull>('/api/incidents', withId, author ? { 'X-Create-Owner': author } : undefined)
+    if (!offline) return await apiPost<IncidentFull>('/api/incidents', withId, author ? { 'X-Create-Owner': author } : undefined)
   } catch (err) {
     if (!isUnverifiable(err) || !author) throw err
   }
   await loaded
   if (!author || author !== owner) throw new ApiError(403, appConfig.copy.errors.httpForbidden)
-  const at = new Date().toISOString()
   const meta: IncidentFull = {
     id, title: body.title, type: body.type ?? null, priority: body.priority ?? null, text: body.text ?? null,
     address: body.address ?? null, lat: body.lat ?? null, lng: body.lng ?? null, started_at: body.started_at ?? at,
@@ -132,7 +139,7 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
     if (await idbUpdate<Receipt[]>(key(author), rows => rows?.filter(r => r.meta.id !== id) ?? null)) {
       if (author !== owner) return 'refused'
       errors.delete(id)
-      setReceipts(receipts.filter(r => r.meta.id !== id))
+      setReceipts(receipts.filter(r => r.meta.id !== id), id)
     }
     return 'published'
   } catch (err) {
@@ -187,6 +194,6 @@ export async function publishSeparately(id: string): Promise<PublishOutcome> {
 }
 
 /** Keep child requests in their native retry paths until creation has committed. */
-export function waitingForCreate(path: string) {
-  return receipts.length > 0 && !!localIncident(/^\/api\/incidents\/([^/?]+)/.exec(path)?.[1] ?? '')
+function waitingForCreate(path: string) {
+  return !!localIncident(/^\/api\/incidents\/([^/?]+)/.exec(path)?.[1] ?? '')
 }

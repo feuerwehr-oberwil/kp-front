@@ -5,6 +5,7 @@ import { apiPost } from '../api'
 import { idbSet } from '../idb'
 import { createOrKeep, createStatus, flushCreates, heldCreates, localIncidentList, publishSeparately, setCreateOwner } from './localIncidents'
 import { noteAnswered, isOnline } from '../connectivity'
+import { setWorkspaceCacheOwner, WorkspaceSync } from './workspaceSync'
 
 /** The server's hold: running Einsätze that may be the same event (backend app/incident_duplicates). */
 const held = (...ids: string[]) => Response.json(
@@ -25,6 +26,7 @@ async function offlineEinsatz(owner: string) {
 
 afterEach(() => {
   setCreateOwner(null)
+  setWorkspaceCacheOwner(null)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -93,6 +95,30 @@ it('holds an offline Einsatz for a possible duplicate until the operator consent
   expect(createStatus(inc.id)).toBeNull()
   await apiPost(journal, {})
   expect(fetch.mock.lastCall?.[0]).toBe(journal)
+})
+
+it('sends the original offline start when the operator left the alarm time empty', async () => {
+  const { inc, fetch } = await offlineEinsatz('start-operator')
+  await flushCreates()
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body)).started_at).toBe(inc.started_at)
+})
+
+it.each([false, true])('acknowledges only the create when the map has edits: %s', async (edited) => {
+  const owner = 'offline-workspace-' + edited
+  setWorkspaceCacheOwner(owner)
+  const { inc, fetch } = await offlineEinsatz(owner)
+  const sync = new WorkspaceSync(inc.id)
+  try {
+    await sync.init()
+    fetch.mockResolvedValueOnce(held('server'))
+    await flushCreates()
+    expect(sync.syncStatus).toBe('pending')
+    if (edited) sync.save({ note: 'Hydrant 12' })
+    expect(await publishSeparately(inc.id)).toBe('published')
+    expect(sync.syncStatus).toBe(edited ? 'pending' : 'synced')
+    expect(sync.hasUnsynced).toBe(edited)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  } finally { sync.dispose() }
 })
 
 it('keeps the hold when the consent does not reach the server', async () => {
