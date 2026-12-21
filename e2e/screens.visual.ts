@@ -1,5 +1,6 @@
 import { request as apiRequest, type Page } from '@playwright/test'
 import { expect, test } from './helpers'
+import { guardClientErrors } from './guard'
 import type { Prefs } from '../src/lib/prefs'
 import type { RosterEntry } from '../src/lib/auth'
 import type { CapturePerson } from '../src/lib/captureClient'
@@ -377,9 +378,10 @@ const CAPTURES: { name: string; device: typeof TABLET | typeof PHONE; then?: (pa
 ]
 
 for (const capture of CAPTURES) {
-  test(capture.name, async ({ browser, baseURL }) => {
+  test(capture.name, async ({ browser, baseURL, clientErrorSink }) => {
     if (!baseURL) throw new Error('the visual project sets baseURL')
     const context = await frozenContext(browser, baseURL, capture.device)
+    guardClientErrors(context, capture.name, clientErrorSink)
     const page = await context.newPage()
     try {
       await context.addCookies([{ name: 'kp-front-prefs', url: baseURL, value: encodeURIComponent(JSON.stringify({ theme: 'day' })) }])
