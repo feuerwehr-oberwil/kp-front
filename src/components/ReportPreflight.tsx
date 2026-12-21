@@ -5,6 +5,8 @@
 // lib/report. The close runs only through `onComplete` (the one shared Abschluss confirm).
 // Rules for this area: docs/rapport.md.
 
+import type { MediaQueueApi } from '../lib/useMediaQueue'
+import { useOnline } from '../lib/useOnline'
 import { ONE_LINE } from '../lib/fieldKeys'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../lib/icons'
@@ -264,7 +266,7 @@ function RpStrip({ lead, count, title, icon, done = false, busy = false, onGo, o
 }
 
 export function ReportPreflight({
-  incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry,
+  incident, reportMeta, personnel = [], presentIds = NO_IDS, onRolePicked, onAddGuest, events, annotatedPlanCount, truppCount, attendanceCount, mittelCount, mittel = [], mapContentCount = 1, pendingMediaCount = 0, attendance = {}, trupps = [], contactIntervalMin, contactGraceSec, checklists, plans = [], scene, board, building, captureUsage, canEdit: canEditIn = true, canShare = canEditIn, attachments = [], attachmentStatus, onAddAttachments, onCaptionAttachment, onRemoveAttachment, onSaveMeta, onEditDispatch, onOpenAnwesenheit, onOpenMittel, onResolveConflict, onComplete, onFixTranscripts, onShowEntry,
   closed = false, onReopen, reportSignatures = NO_SIGNATURES, onSign,
 }: {
   incident: IncidentMeta
@@ -330,6 +332,7 @@ export function ReportPreflight({
   /** Beilagen: photos that belong to the REPORT (an ID document, a damage close-up), printed
    *  large enough to read at the end. Separate from Verlauf photos on purpose — see
    *  types · ReportAttachment. Omit the handlers on a read-only surface and the block reads. */
+  attachmentStatus?: MediaQueueApi['statusOf']
   attachments?: ReportAttachment[]
   onAddAttachments?: (files: File[]) => void
   onCaptionAttachment?: (id: string, caption: string) => void
@@ -871,6 +874,7 @@ export function ReportPreflight({
     } catch { /* the real print builds again and reports its own failure */ }
   })
   useEffect(() => { warmTiles() }, [printStatus?.available, options.kroki, mapContentCount])
+  const online = useOnline()
   const R = appConfig.copy.printRelay
 
   /** The ONE way an option changes — it also records the deviation, which is what outlives the
@@ -940,6 +944,7 @@ export function ReportPreflight({
     else void sendToPrinter(framing)
   }
   const P = appConfig.copy.preflight
+  const pdfLabel = online ? (pdfBusy ? P.pdfBusy : P.pdfFull) : P.pdfOffline
   const A = appConfig.copy.abschluss
   // the Verlauf's own namespace — the divergence rows are written there, so the card that
   // settles them speaks in the same words the row does
@@ -1157,7 +1162,7 @@ export function ReportPreflight({
   const headRef = headInBody ? headBodyRef : headTopRef
   usePageHeadFit(headRef, [
     missing.length, warnCount, checking, controlOk, closeReady, printStatus?.available, printStatus?.online,
-    printBusy, pdfBusy,
+    printBusy, pdfBusy, online,
   ].join('|'))
 
   // What the signing sheet shows beside the pad (ReportSignatures): which Einsatz, from when to
@@ -1349,12 +1354,12 @@ export function ReportPreflight({
             phone it reads «PDF ▾» — the word, not a doc glyph whose meaning you had to know
             (`.rp-btn-short`); the tablet keeps its full label. Same two doors as before. */}
         <span className="rp-split">
-          <button className="ip-btn head-tile rp-split-main" data-fold={RP_FOLD.tiles} disabled={pdfBusy} onClick={() => void startOutput('pdf')}
-            aria-busy={pdfBusy || undefined} aria-label={pdfBusy ? P.pdfBusy : P.pdfFull} title={pdfBusy ? P.pdfBusy : P.pdfFull}>
+          <button className="ip-btn head-tile rp-split-main" data-fold={RP_FOLD.tiles} disabled={pdfBusy || !online} onClick={() => void startOutput('pdf')}
+            aria-busy={pdfBusy || undefined} aria-label={pdfLabel} title={pdfLabel}>
             {/* the glyph stays when the word shortens (pick 24a): folded, the doc OVER «PDF» */}
             {pdfBusy ? <ShellLoader /> : <Icon id="doc" className="rp-pdf-glyph" />}
-            <span className="rp-btn-label fold-long">{P.pdfFull}</span>
-            <span className="rp-btn-short fold-short">{P.pdfShort}</span>
+            <span className="rp-btn-label fold-long">{online ? P.pdfFull : P.pdfOfflineShort}</span>
+            <span className="rp-btn-short fold-short">{online ? P.pdfShort : P.pdfOfflineShort}</span>
           </button>
           <Menu
             trigger={
@@ -1482,7 +1487,7 @@ export function ReportPreflight({
           <RpStrip lead={missing.length === 1 ? P.guideLast : P.guideNext} count={fillTemplate(P.guideLeft, { n: missing.length })}
             title={A.steps[guideNext]} onGo={() => guideTo(guideNext)} onHide={() => setGuideAt(null)} hideLabel={P.guideHide} />
         )}
-        {showReadyBand && (
+        {showReadyBand && online && (
           // busy = loader + word (duck sweep FEEDBACK.12), like every busy button in an open sheet
           <RpStrip done lead={P.bandReady} title={pdfBusy ? P.pdfBusy : P.bandPdf} busy={pdfBusy}
             icon={pdfBusy ? <ShellLoader /> : <Icon id="doc" />} onGo={() => void startOutput()} />
@@ -2393,7 +2398,9 @@ export function ReportPreflight({
                             }}
                           />}
                           {/* the Verlauf's «noch nicht synchronisiert» chip, glyph and word (duck sweep FEEDBACK.7) */}
-                          {a.url.startsWith('blob:') && <span className="jr-media-state pending"><Icon id="upload" /><span>{P.attachmentsPending}</span></span>}
+                          {attachmentStatus?.(a.id) === 'failed'
+                            ? <span className="jr-media-state failed"><Icon id="warn" /><span>{C.mediaFailed}</span></span>
+                            : a.url.startsWith('blob:') && <span className="jr-media-state pending"><Icon id="upload" /><span>{P.attachmentsPending}</span></span>}
                         </div>
                         {onRemoveAttachment && (
                           <IconButton className="report-att-x" label={appConfig.copy.delete}

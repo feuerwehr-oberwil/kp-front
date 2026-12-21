@@ -233,10 +233,10 @@ Skizze (sweep 03.12.2026, finding 16; `lib/tafelPhoto`).
   gets a synthetic plan document (`photoPlanDocs`: `photo`, `tafelPage`, no `imageUrl`), so
   navigation, Verlauf rows, placed Trupps and the Präsentationsmodus find the sheet by id. Going
   to a photo page in the strip opens its sheet; going to any other page opens the Tafel's.
-- **The picture** is only ever the server's rendition (`GET /api/media/{id}/page`, upright,
-  ≤ 2200 px), never the original and never a local camera file. While it is not on the server
-  the page says why: «Foto wird hochgeladen …», «Foto konnte nicht hochgeladen werden», «Foto
-  fehlt».
+- **The picture** on the capturing device starts with the prepared photo from its upload queue.
+  The board takes ink as soon as the picture loads and keeps it visible until the server's
+  upright rendition loads. Other devices use that rendition (`GET /api/media/{id}/page`).
+  A page with neither copy explains its pending, failed or missing photo.
 - **Offline.** Editor and EL devices fetch every live page's rendition into the worker's
   `tafel-pages` cache as soon as the page arrives (`useTafelPhotoCache`); readiness is what the
   cache's `match` says, never a fetch's answer. The cache keeps 40: past that, only the newest 40

@@ -50,8 +50,6 @@ const REMIND_DAYS = 7
  *  going out, «EL ← Sanität» is a message coming in, and rewriting the second as the first means
  *  reversing the sentence you just heard. */
 const ARROW = '→'
-/** the tap area every control keeps (docs/ui-conventions.md · touch targets) */
-const HIT_PX = 44
 
 export interface JournalDraft {
   text: string
@@ -62,9 +60,8 @@ export interface JournalDraft {
   audioMeta?: TimelineEvent['audioMeta']
   /** several: one damage is rarely one picture (see the composer's photos state) */
   photoUrls?: string[]
-  /** Beilagen that are neither picture nor recording (PDF, Dokument …). ALREADY server urls —
-   *  like the imported memo, a generic file is uploaded during save and never queued offline. */
-  files?: { url: string; name: string }[]
+  /** Validated document bytes for the journal media outbox. */
+  files?: File[]
   /** ISO time this entry becomes due — a reminder row of the «Pendenz» menu. ANY entry can carry one: an
    *  Erinnerung is not a second kind of row, it is an open item that additionally says when it
    *  should come back (see lib/reminders · the dueAt distinction). */
@@ -153,8 +150,8 @@ function dayLabel(day: string): string {
 // coordinate, which is the weak version of what the Wiedergabe does — scrub to the moment and
 // the entire picture is the one from back then. The row still records its surface; that is
 // addJournal's business, not this sheet's.
-export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, uploadFile, vocab = NONE, timeline = NONE, noteOn, onClearNote, openPendenzen = NONE, onLinkPendenz, quietTerms }: {
-  onSubmit: (d: JournalDraft) => void
+export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudio, vocab = NONE, timeline = NONE, noteOn, onClearNote, openPendenzen = NONE, onLinkPendenz, quietTerms }: {
+  onSubmit: (d: JournalDraft) => void | Promise<void>
   onClose: () => void
   /** opened from a Pendenz row: everything written here becomes a Meldung ON that item rather
    *  than a free-standing entry. Deliberately the ORDINARY composer — a Meldung then gets
@@ -183,8 +180,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   incidentStartAt?: string
   /** uploads an imported memo during save (large files never enter the offline queue) */
   uploadAudio?: (blob: Blob, filename: string) => Promise<{ url: string }>
-  /** uploads a generic Beilage (PDF, Dokument …) during save — same rule as the memo above */
-  uploadFile?: (blob: Blob, filename: string) => Promise<{ url: string }>
+
 }) {
   const C = appConfig.copy.journal // read per-render so the resolved locale applies
   // station Textbausteine over the national defaults (deployment config wins when set)
@@ -374,7 +370,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // Generic Beilagen picked with the upload button — anything that is neither picture nor
   // recording (PDF vom Eigentümer, Stoffdatenblatt, Liste). ⚠️ Deliberately NOT in `KeptRest`,
   // for the same reason the imported memo is not: these hold a File, which no draft store can
-  // hand back across an unmount. Uploaded during save, never queued offline.
+  // hand back across an unmount. Filing the row hands these bytes to the media queue.
   const [files, setFiles] = useState<{ file: File; name: string; contentType: string }[]>([])
   // imported external voice memo (Voice Memos → Files → picker); mutually exclusive with `clip`
   const [imported, setImported] = useState<{
@@ -418,17 +414,8 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   const attachRef = useRef<HTMLInputElement>(null)
   /** Why the last pick / upload did not attach – ONE line at the attach row, not a toast over the
    *  open sheet (toast diet, 17.11.2026, call 3: a refusal inside an open form is said at the
-   *  field). `skip`: the offline refusal's «Ohne Beilage erfassen» stands beside it. Cleared by the
-   *  next pick, a removal, or the next save attempt. */
-  const [attachWarn, setAttachWarn] = useState<{ text: string; skip?: boolean } | null>(null)
-  const sayAttach = (text: string, skip?: boolean) => setAttachWarn({ text, skip })
-  // ⚠️ …and the line has to be SEEN. It sits under the row, and on a phone with the keyboard up
-  // that is below the visible part of `.jc-body`: a refused «Erfassen» (offline, a Beilage
-  // staged) then looked like a save that did nothing, with «Ohne Datei erfassen» out of sight
-  // (Sol review, PR #704). Each new warning scrolls the scroller just far enough to show it –
-  // the scroller alone, never `scrollIntoView`, which on iOS pans the page under a fixed sheet.
-  // Taller than the room (95px in 71 at 390×250), the action wins: as much of the reason from its
-  // top as still leaves «Ohne Datei erfassen» whole.
+   *  field). Cleared by the next pick, removal or save attempt. */
+  const [attachWarn, sayAttach] = useState<string | null>(null)
   const attachWarnRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     const el = attachWarnRef.current
@@ -436,14 +423,8 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     if (!el || !box) return
     const r = el.getBoundingClientRect(), b = box.getBoundingClientRect()
     if (!r.height || !b.height) return // not laid out (hidden, or a test DOM): nothing to show
-    // the action's TAP area, not its face: `.form-warn-act` is 36px with a 44px hit centred on it
-    // (13-incident.css), and a face flush with the scroller's edge left 4px of the hit clipped
-    // (Sol review round 2, PR #704)
-    const act = el.querySelector('.form-warn-act')?.getBoundingClientRect()
-    const actEnd = act ? act.bottom + Math.max(0, (HIT_PX - act.height) / 2) : r.bottom
-    const end = Math.max(r.bottom, actEnd)
-    const by = end - r.top > b.height ? Math.max(r.top - b.top, actEnd - b.bottom)
-      : end > b.bottom ? end - b.bottom : r.top < b.top ? r.top - b.top : 0
+    const by = r.height > b.height ? r.top - b.top
+      : r.bottom > b.bottom ? r.bottom - b.bottom : r.top < b.top ? r.top - b.top : 0
     if (by) box.scrollBy({ top: by, behavior: scrollBehavior() })
   }, [attachWarn])
   // closing the composer mid-upload means "cancel": the upload may finish server-side (the
@@ -591,9 +572,6 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   /** a picked document — validated against the same allowlist the server holds, so an
    *  unsupported type is refused HERE and not by a 415 after the sentence was written */
   const attachFile = (f: File) => {
-    // no upload channel (a surface that renders the composer without one) — refuse the pick
-    // here rather than staging a Beilage that would be dropped silently on save
-    if (!uploadFile) { sayAttach(C.attachUploadFailed); return }
     const v = validateFileImport(f)
     if (!v.ok) {
       sayAttach(v.reason === 'size' ? fillTemplate(C.attachTooLarge, { max: MAX_FILE_UPLOAD_MB }) : C.attachUnsupported)
@@ -606,7 +584,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
    *  THE voice memo of the entry (one per row), everything else lands as a named Beilage. What
    *  was picked decides — the operator picks a file, not a category. */
   const takePick = (picked: File[]) => {
-    setAttachWarn(null) // a new pick answers for itself
+    sayAttach(null) // a new pick answers for itself
     const images = picked.filter((f) => classifyPick(f) === 'photo')
     const audios = picked.filter((f) => classifyPick(f) === 'audio')
     if (images.length) addPhotos(images)
@@ -625,7 +603,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   }
   // by POSITION, not by name: two «Bericht.pdf» from two folders are two Beilagen, and removing
   // one of them may not take the other with it
-  const discardFile = (i: number) => { setAttachWarn(null); setFiles((list) => list.filter((_, n) => n !== i)) }
+  const discardFile = (i: number) => { sayAttach(null); setFiles((list) => list.filter((_, n) => n !== i)) }
 
   // Pasting a copied Voice Memo (or photo, or PDF) is the easier mobile path than the Files
   // detour — handled on the composer root so a paste into the textarea bubbles here too.
@@ -639,28 +617,25 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
   // recording start resolved to the most recent past occurrence (no date picker by design)
   const importStartAt = imported ? resolveRecordingStart(startHHMM) : null
 
-  /** Send every staged Beilage and hand back what the row will carry. Upload-during-save, the
-   *  same rule as the imported memo: a generic file has no in-app preview that could stand in
-   *  for it, so the row is only created once its URLs exist. Throws — the caller keeps the
-   *  sheet (and the draft) standing so the save can be retried. */
-  const uploadPickedFiles = async (): Promise<{ url: string; name: string }[]> => {
-    if (!files.length || !uploadFile) return []
-    const out: { url: string; name: string }[] = []
-    for (const f of files) {
-      // re-wrap when the picker's MIME needed normalising (empty / octet-stream out of iOS
-      // Files) so the backend allowlist sees a supported content type
-      const blob = f.file.type === f.contentType ? f.file : new File([f.file], f.name, { type: f.contentType })
-      const { url } = await uploadFile(blob, f.name)
-      out.push({ url, name: f.name })
+  // Normalise the picker MIME before the durable queue receives the original bytes.
+  const pickedDocuments = () => files.length ? files.map(({ file, name, contentType }) =>
+    file.type === contentType && file.name === name ? file : new File([file], name, { type: contentType })) : undefined
+
+  const [savingFiles, setSavingFiles] = useState(false)
+  const fileDraft = async (draft: JournalDraft) => {
+    if (draft.files?.length) setSavingFiles(true)
+    try {
+      const saved = onSubmit(draft)
+      if (saved) await saved
+      filedRef.current = true
+      clearDraft(draftKey); clearDraft(restKey)
+      onClose()
+    } catch {
+      sayAttach(appConfig.copy.capture.saveFailed)
+      setUploading(false)
+    } finally {
+      setSavingFiles(false)
     }
-    return out
-  }
-  const sayFileUploadFailed = (e: unknown) => {
-    sayAttach(
-      e instanceof ApiError && e.status === 413 ? fillTemplate(C.attachTooLarge, { max: MAX_FILE_UPLOAD_MB })
-        : e instanceof ApiError && e.status === 415 ? C.attachUnsupported
-          : C.attachUploadFailed,
-    )
   }
 
   // Upload during save (2026-07-15 decision): the row is only created once the server URL
@@ -674,14 +649,6 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     if (!startAt) return
     if (!navigator.onLine) { sayAttach(C.audioOffline); return }
     setUploading(true)
-    // Beilagen first — they are the cheap half, so a refusal comes back fast. Whichever half
-    // fails, the sheet stays open with everything on it and a retry re-sends: an orphaned blob
-    // is harmless (nothing points at it), a lost Beilage is not.
-    let attached: { url: string; name: string }[]
-    try { attached = await uploadPickedFiles() } catch (e) {
-      if (!alive.current) return
-      sayFileUploadFailed(e); setUploading(false); return
-    }
     try {
       // re-wrap when the picker's MIME needed normalising (empty/x-wav) so the backend
       // allowlist sees a supported content type
@@ -690,12 +657,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
         : new File([imported.file], imported.name, { type: imported.contentType })
       const { url } = await uploadAudio(blob, imported.name)
       if (!alive.current) return // closed mid-upload — cancelled, no row
-      // ⚠️ HERE, not in `submit`. The draft used to be dropped before the upload was even
-      // attempted, so a failed one left the sheet standing over an already-emptied store and the
-      // next stray backdrop touch took the sentence with it.
-      filedRef.current = true
-      clearDraft(draftKey); clearDraft(restKey) // filed — the next open starts empty
-      onSubmit({
+      await fileDraft({
         text: text.trim(), photoUrls: photos.length ? photos : undefined,
         entryType: writtenType,
         // …and the same three facts the typed entry carries. An imported memo used to drop them
@@ -704,7 +666,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
         assignee: parts.find((p) => p.kind)?.text,
         ...(noteOn ? { noteFor: { id: noteOn.id } } : openState > 0 ? { pendenz: { urgent: openState === 2 } } : {}),
         audioUrl: url, secs: imported.durationSec ?? undefined,
-        files: attached.length ? attached : undefined,
+        files: pickedDocuments(),
         audioMeta: {
           source: 'imported', startedAt: startAt.toISOString(),
           durationSec: imported.durationSec ?? undefined, originalName: imported.name,
@@ -739,28 +701,24 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     ? startConfirmed && importStartAt != null && !uploading
     : text.trim().length > 0 || clip != null || photos.length > 0 || files.length > 0
   const submit = () => {
-    if (!canSend || uploading || locating) return
-    setAttachWarn(null) // this attempt answers for itself
+    if (!canSend || savingFiles || uploading || locating) return
+    sayAttach(null) // this attempt answers for itself
     if (imported) { void submitImported(); return } // …which clears the draft once the upload lands
-    if (files.length) { void submitWithFiles(); return } // …ditto, once the Beilagen land
-    submitRow([])
+    submitRow()
   }
-  /** the ordinary save — staged Beilagen have already been uploaded when this runs, so the row
-   *  is created with server URLs and nothing here can fail. */
-  const submitRow = (attached: { url: string; name: string }[], geoSettled = false) => {
+  const submitRow = (geoSettled = false) => {
     // a one-time action's busy state (docs/ui-conventions.md · One-time actions): the press is
     // taken at once and the button cannot be pressed again until the row is filed (the wait ends
     // at PHOTO_GEO_WAIT_MS at the latest – a row without its position beats no row)
     const geoWait = geoSettled ? null : photoGeoSettled(photos)
     if (geoWait) {
       setLocating(true)
-      void geoWait.then(() => { if (!alive.current) return; setLocating(false); submitRow(attached, true) })
+      void geoWait.then(() => { if (!alive.current) return; setLocating(false); submitRow(true) })
       return
     }
-    clearDraft(draftKey); clearDraft(restKey) // filed — the next open starts empty
-    onSubmit({
+    void fileDraft({
       text: text.trim(), audioUrl: clip?.url, secs: clip?.secs, photoUrls: photos.length ? photos : undefined,
-      files: attached.length ? attached : undefined,
+      files: pickedDocuments(),
       entryType: writtenType,
       dueAt,
       // «Wer»: the first name the sentence marks. No field asks for it — whoever writes «Trupp 2
@@ -773,38 +731,6 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
       audioMeta: clip ? { source: 'recorded', startedAt: clip.startedAt, durationSec: clip.secs } : undefined,
     })
   }
-  // «Ohne Beilage erfassen» (the attach row's offline line) files the sheet as it stands at the
-  // press, and nothing once the sheet is gone or the row was filed another way
-  const fileWithoutRef = useRef(() => {})
-  useEffect(() => {
-    fileWithoutRef.current = () => {
-      if (!alive.current || filedRef.current) return
-      filedRef.current = true
-      submitRow([])
-    }
-  })
-  /** save WITH Beilagen: they go up first, and only a complete upload files the row — offline is
-   *  an explicit refusal here (not a queued promise), exactly as it is for an imported memo. */
-  const submitWithFiles = async () => {
-    if (!navigator.onLine) {
-      // ⚠️ The refusal holds the typed Eintrag back too, so it offers the way forward (sweep
-      // 09.11.2026, UX.12): «Ohne Beilage erfassen» files what was written, as it stands when the
-      // button is pressed. Only where there IS something besides the Beilage.
-      const rest = text.trim().length > 0 || clip != null || photos.length > 0
-      sayAttach(C.attachOffline, rest)
-      return
-    }
-    setUploading(true)
-    let attached: { url: string; name: string }[]
-    try { attached = await uploadPickedFiles() } catch (e) {
-      if (!alive.current) return
-      sayFileUploadFailed(e); setUploading(false); return
-    }
-    if (!alive.current) return // closed mid-upload — cancelled, no row
-    filedRef.current = true
-    submitRow(attached)
-  }
-
   const kbInset = useKeyboardInset()
   // the «Uhrzeit …» picker hangs off the «Pendenz» button, and on a phone opening it drops the
   // keyboard (see the menu row) — which moves the sheet, and the button with it. Re-anchor once
@@ -854,7 +780,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
     // the height has to be capped against the keyboard instead (see 10-journal.css).
     // `is-kb` is the same fact as a class: on a PHONE it shortens the field so the whole sheet
     // still fits in what the keyboard leaves (see 15-mobile.css).
-    <Overlay open onClose={onClose} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
+    <Overlay open onClose={() => { if (!savingFiles) onClose() }} className={`journal-composer${kbInset > 0 ? ' is-kb' : ''}`} backdropClassName="modal-backdrop"
       ariaLabel={C.composerTitle} initialFocus={textRef} grab
       // the lift is the keyboard LESS iOS's pan (keyboardMargin · --vv-foot, 30.09.2026), the cap
       // (--jc-kb) the whole keyboard — so the sheet stands on the keys and never outgrows the band
@@ -892,7 +818,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           {/* ⚠️ It CLOSES — see the draftKey note above. It used to discard the draft as well,
               which made it the one ✕ in the app that destroyed work. */}
           <button className="journal-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog}
-            onClick={onClose}><Icon id="close" /></button>
+            disabled={savingFiles} onClick={onClose}><Icon id="close" /></button>
         </div>
 
         {/* ⚠️ ONE scroller under the head (scroll sweep 15.11.2026 #6): the frame used to be the
@@ -1100,10 +1026,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           {/* THE form warning at the attach row (see `attachWarn`): what did not attach, and why */}
           {attachWarn && (
             <p ref={attachWarnRef} className="form-warn form-warn-amber form-warn-compact jc-attach-warn" role="status">
-              <Icon id="warn" /><span className="form-warn-text">{attachWarn.text}</span>
-              {attachWarn.skip && (
-                <button type="button" className="form-warn-act" onClick={() => fileWithoutRef.current()}>{C.attachOfflineSkip}</button>
-              )}
+              <Icon id="warn" /><span className="form-warn-text">{attachWarn}</span>
             </p>
           )}
           {imported && (
@@ -1168,7 +1091,7 @@ export function JournalComposer({ onSubmit, onClose, incidentStartAt, uploadAudi
           {/* `aria-disabled` while it waits on input (ui-conventions · F2, duck sweep ELEM.4): the tap
               points at what is missing – an imported memo's start time, else the text – instead of
               being swallowed. Only a save in flight (upload, position) is natively disabled. */}
-          <Button variant="primary" block aria-disabled={!canSend} disabled={uploading || locating}
+          <Button variant="primary" block aria-disabled={!canSend} disabled={savingFiles || uploading || locating}
             onClick={canSend ? submit : () => (imported
               ? pointAtField(importStartRef.current)
               : pointAtField(textRef.current, { focus: textRef.current }))}

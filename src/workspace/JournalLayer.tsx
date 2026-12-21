@@ -66,7 +66,7 @@ export interface JournalLayerProps {
   /** the session may write nothing (access · roleReadOnly): no composer mounts, whatever asked
    *  for one – the checklist's «Verlauf» link reached it past every other gate (RBAC audit V4) */
   roleReadOnly: boolean
-  addJournal: (d: JournalDraft, geoSettled?: boolean) => void
+  addJournal: (d: JournalDraft) => Promise<string>
   noteOn: { id: string; text: string } | null
   /** a link session (access · linkScoped): every link is refused the audio peaks, so its player
    *  draws the flat bar without asking */
@@ -198,7 +198,7 @@ export function JournalLayer({
           // …and this Einsatz's own rows, so the chips offered on an empty field are the phrases
           // that are actually being used tonight (lib/startChips)
           timeline={timeline}
-          onSubmit={addJournal}
+          onSubmit={async draft => { await addJournal(draft) }}
           onClose={() => { setComposerOpen(false); setNoteOn(null) }}
           noteOn={noteOn ?? undefined}
           onClearNote={() => setNoteOn(null)}
@@ -210,9 +210,6 @@ export function JournalLayer({
           quietTerms={notfallNames}
           incidentStartAt={incidentMeta.started_at}
           uploadAudio={(blob, filename) => uploadMedia(incidentMeta.id, blob, 'audio', filename)}
-          // generic Beilagen (PDF & Co.) ride the same endpoint under kind 'file' — the server
-          // hands those back as a download, never inline (backend/app/api/media.py)
-          uploadFile={(blob, filename) => uploadMedia(incidentMeta.id, blob, 'file', filename)}
         />
       )}
     </>

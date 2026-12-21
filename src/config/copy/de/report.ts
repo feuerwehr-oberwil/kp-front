@@ -575,6 +575,8 @@ export const reportCopy = {
     // PDF ▾ menu; `geojsonStand` goes INTO the file and says whose state it holds
     geojsonExport: 'Karte herunterladen (GeoJSON)',
     geojsonStand: 'Stand dieses Geräts – auch noch nicht gesendete Änderungen',
+    pdfOfflineShort: 'PDF nur mit Netz',
+    pdfOffline: 'Rapport-PDF nur mit Netz – der Rapport kann offline bearbeitet werden.',
   },
   // Station print relay — «Drucken» (preflight + capture)
   printRelay: {

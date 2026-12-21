@@ -1053,7 +1053,7 @@ export function Journal({ events, plans, live, closedAt, vocab = [], onSelect, o
                     onSelect={rowHandlers.onSelect} onSeekTo={rowHandlers.onSeekTo} onTranscript={rowHandlers.onTranscript}
                     onEditText={rowHandlers.onEditText} onEditTime={rowHandlers.onEditTime} onOpenPlayer={rowHandlers.onOpenPlayer}
                     onReminderTick={rowHandlers.onReminderTick} onReminderNote={rowHandlers.onReminderNote} onReminderAgain={rowHandlers.onReminderAgain}
-                    mediaState={rowPhotos(e).length > 0 || e.audioUrl ? mediaStatusOf?.(e.id) : undefined}
+                    mediaState={mediaStatusOf?.(e.id)}
                     unsent={!!unsentIds?.has(e.id)} showDevice={deviceShown.has(e.id)}
                   />
                 )

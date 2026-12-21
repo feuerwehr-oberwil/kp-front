@@ -61,11 +61,8 @@ export const journalCopy = {
     attachLabel: 'Datei',
     attachDiscard: 'Datei entfernen',
     attachOpen: 'Datei herunterladen',
-    attachOffline: 'Datei anhängen braucht Netz. Datei später erneut auswählen.',
-    attachOfflineSkip: 'Ohne Datei erfassen',
     attachTooLarge: 'Datei ist zu gross. Maximum: {max} MB.',
     attachUnsupported: 'Dieser Dateityp wird nicht unterstützt.',
-    attachUploadFailed: 'Datei nicht angehängt – Netz prüfen und erneut versuchen.',
     // ⚠️ Same reason as audioImportDropped below: a picked file cannot be handed back on the
     // next open, so a composer that closes with one on it says so.
     attachDropped: 'Datei «{name}» verworfen – bitte neu auswählen.',

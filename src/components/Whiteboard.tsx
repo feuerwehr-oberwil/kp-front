@@ -549,13 +549,15 @@ export function Whiteboard({ plans, activeId, annos: annosAll, symMul = 1, capti
   // A photo page takes ink only once its picture is on the board (docs/board-templates.md ·
   // Foto-Seiten): drawn on the placeholder sheet, a mark would land elsewhere on the photo. The
   // strip – going to a page, «+ Seite», «Seite entfernen» – keeps `sheetReadOnly`. Ready means
-  // THIS page's picture at THIS src has loaded (`photoKey`); leaving the page, or another src,
-  // forgets it (React's «adjust state while rendering»): back on it, its <img> is a new one.
+  // THIS picture has loaded. The loaded queue image stays beneath its incoming rendition;
+  // switching to any other picture or page waits for its own dimensions.
   const photoBg = active?.photo && tafelPhotos ? tafelPhotos.background(active.photo) : null
-  const photoKey = photoBg && 'src' in photoBg ? `${activeId}|${photoBg.src}` : null
+  const localKey = `${activeId}|local`
+  const photoKey = photoBg && ('src' in photoBg ? `${activeId}|${photoBg.src}` : 'blob' in photoBg ? localKey : null)
   const [photoShown, setPhotoShown] = useState<string | null>(null)
-  if (photoShown !== null && photoShown !== photoKey) setPhotoShown(null)
-  const photoWaiting = !!active?.photo && (photoKey === null || photoShown !== photoKey)
+  const localShowing = photoShown === localKey && photoBg && 'src' in photoBg
+  if (photoShown !== null && photoShown !== photoKey && !localShowing) setPhotoShown(null)
+  const photoWaiting = !!active?.photo && !localShowing && (photoKey === null || photoShown !== photoKey)
   const readOnly = sheetReadOnly || photoWaiting
   // ── the Tafel's pages (10.10.2026): «Skizze» (this very sheet) plus the template pages added
   // to the Einsatz. Which one THIS device looks at is device-local (lib/tafelPages); a page that
