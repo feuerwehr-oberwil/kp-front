@@ -45,6 +45,9 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   Before sending, it records the chosen destination and removes the draft from the editable list.
   A lost reply leaves that destination in place across restarts.
   «Beilage erneut senden» retries only that destination.
+  The [server](API.md#offline-original) checks for an existing receipt before it reports a stale match.
+  A `stale_match` response restores the editable original and replaces the list of matches.
+  Even with no remaining match, only the operator can publish a separate Einsatz.
   After the server confirms both ids, one IndexedDB transaction retires the receipt and unchanged queues.
   A failed read or a concurrent edit leaves the original on the device.
 - **A silent startup update stays one visual opening** (2026-10-26). Immediately before an

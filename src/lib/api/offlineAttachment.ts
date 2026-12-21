@@ -17,9 +17,12 @@ import { rowText } from '../verlauf'
 import { deriveInitial, sanitizeWorkspace } from '../workspace'
 import type { IncidentCreate, IncidentFull } from './incidents'
 import type { AttachOutcome } from './localIncidents'
+import type { Out } from './wire'
 import { cacheKey, type CacheEntry } from './workspaceSync'
 
-type Commit = (step: 'pin' | 'release' | 'finish', snapshot: ReadonlyMap<string, unknown>) => Promise<boolean>
+type Commit = (
+  step: 'pin' | 'release' | 'finish', snapshot: ReadonlyMap<string, unknown>, freshMatches?: unknown,
+) => Promise<boolean>
 
 /** Print the original scene. Neither the current Einsatz nor its selected map position belongs here. */
 async function originalMap(meta: IncidentFull, entry: CacheEntry | null) {
@@ -81,15 +84,17 @@ export async function saveAttachment(
     const snapshot = await original(source, meta, owner)
     if (!snapshot || !await commit('pin', snapshot.slots)) return 'storage'
     try {
-      const ack = await apiUpload<{ source_id: string; incident_id: string }>(
+      const ack = await apiUpload<Out<'OfflineAttachmentOut'>>(
         `/api/incidents/${encodeURIComponent(target)}/offline-attachment`, snapshot.form)
       if (ack.source_id !== meta.id || ack.incident_id !== target) return 'retry'
       return await commit('finish', snapshot.slots) ? 'attached' : 'storage'
     } catch (e) {
-      if (!retry && e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
-        return await commit('release', snapshot.slots) ? 'refused' : 'storage'
-      }
-      return 'retry'
+      if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500 || e.status === 408) return 'retry'
+      // A stale match comes after the receipt check. An auth or proxy error on a retry
+      // cannot tell us whether the first upload committed.
+      const stale = e.status === 409 && e.code === 'stale_match'
+      if (retry && !stale) return 'retry'
+      return await commit('release', snapshot.slots, stale ? e.data?.matches : undefined) ? 'refused' : 'storage'
     }
   }
   return navigator.locks

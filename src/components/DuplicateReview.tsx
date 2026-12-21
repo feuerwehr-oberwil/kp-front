@@ -80,7 +80,7 @@ function HeldMeldung({ held, here, onReview }: { held: HeldCreate; here: string;
     kind: 'session',
     tone: 'warn',
     icon: 'cloud-off',
-    title: held.uploading ? C.attachBusy : C.title,
+    title: held.uploading ? C.attachBusy : held.matches.length ? C.title : C.status,
     sub: held.uploading ? held.incident.title : pending ? fillTemplate(C.retryNotice, { title: pending.title })
       : fillTemplate(C.rowSub, { title: held.incident.title, here }),
     wrap: true,
@@ -139,9 +139,10 @@ function ReviewSheet({ held, here, activeId, onClose, onOpenIncident, onPublishe
   const [only] = matches
   const notice = target ? fillTemplate(held.attachingTo && !held.uploading ? C.retryNotice : C.attachNotice, { title: target.title })
     : fillTemplate(C.notice, { here })
-  const lede = matches.length > 1 ? fillTemplate(C.ledeMany, { n: matches.length }) : only?.auto_opened ? C.ledeAlarm : C.ledeOther
+  const lede = !only ? C.ledeNone : matches.length > 1 ? fillTemplate(C.ledeMany, { n: matches.length })
+    : only.auto_opened ? C.ledeAlarm : C.ledeOther
   return (
-    <Sheet open onClose={onClose} fit title={<><span className={s.kicker}>{C.kicker}</span>{C.title}</>}>
+    <Sheet open onClose={onClose} fit title={<><span className={s.kicker}>{C.kicker}</span>{only ? C.title : C.status}</>}>
       <p className={s.lede}>{lede}</p>
       <div className={s.cards}>
         <article className={s.card}>

@@ -7,6 +7,7 @@
 // names exactly the matches the operator compared. Nothing merges, re-keys or drops the work:
 // the outboxes hold it until a separate publish or «Original als Beilage sichern».
 // An unanswered attachment stays pinned to one target. Only a matching receipt may retire it.
+// A stale target returns the current matches and restores the original for editing.
 import { appConfig } from '../../config/appConfig'
 import { ApiError, apiPost, isUnverifiable, setCreateQueue } from '../api'
 import { commitSnapshot, idbGet, idbUpdate } from '../idb'
@@ -116,14 +117,11 @@ export async function createOrKeep(body: IncidentCreate) {
   return meta
 }
 
-/** The matches of a hold, or null for any other answer. A match needs its id, title and start:
- *  the comparison shows them, and the consent names the id. */
-function duplicateMatches(err: unknown): DuplicateMatch[] | null {
-  if (!(err instanceof ApiError) || err.status !== 409 || err.code !== POSSIBLE_DUPLICATE_CODE) return null
-  const matches = err.data?.matches
+/** A closed target can leave no matches. Each remaining card needs an id, title and start. */
+function duplicateMatches(matches: unknown): DuplicateMatch[] | null {
   const isMatch = (m: unknown): m is DuplicateMatch =>
     typeof m === 'object' && m !== null && ['id', 'title', 'started_at'].every(field => typeof Reflect.get(m, field) === 'string')
-  return Array.isArray(matches) && matches.length > 0 && matches.every(isMatch) ? matches : null
+  return Array.isArray(matches) && matches.every(isMatch) ? matches : null
 }
 
 /** Concurrent reconnects join one POST. Only an acknowledgement can retire a receipt.
@@ -137,7 +135,7 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
       'X-Create-Owner': author,
       // the server holds an Einsatz opened offline while a running one may be the same event
       'X-Create-Offline': '1',
-      ...(reviewed ? { 'X-Create-Reviewed': reviewed.join(',') } : {}),
+      ...(reviewed?.length ? { 'X-Create-Reviewed': reviewed.join(',') } : {}),
     })
     if (author !== owner) return 'refused'
     if (await idbUpdate<Receipt[]>(key(author), rows => rows?.filter(r => r.meta.id !== id) ?? null)) {
@@ -148,8 +146,9 @@ async function publish(receipt: Receipt, reviewed?: readonly string[]): Promise<
     return 'published'
   } catch (err) {
     if (owner !== author) return 'refused'
-    const matches = duplicateMatches(err)
-    if (matches) {
+    const matches = err instanceof ApiError && err.status === 409 && err.code === POSSIBLE_DUPLICATE_CODE
+      ? duplicateMatches(err.data?.matches) : null
+    if (matches?.length) {
       const withMatches = (rows: Receipt[]) => rows.map(r => r.meta.id === id ? { ...r, review: { matches } } : r)
       // Kept with the receipt so a restart shows the question again without asking the server.
       // A failed write only costs that: the next reconnect asks again.
@@ -211,7 +210,7 @@ export async function attachOriginal(id: string, target: string): Promise<Attach
   setReceipts(receipts)
   try {
     const { saveAttachment } = await import('./offlineAttachment')
-    return await saveAttachment(receipt.body, receipt.meta, author, target, !!pinned, async (step, slots) => {
+    return await saveAttachment(receipt.body, receipt.meta, author, target, !!pinned, async (step, slots, freshMatches) => {
       const next = await commitSnapshot<Receipt[]>(key(author), slots, step === 'finish', rows => {
         const item = rows.find(r => r.meta.id === id)
         if (owner !== author || !item?.review || item.meta.created_by !== author
@@ -219,6 +218,7 @@ export async function attachOriginal(id: string, target: string): Promise<Attach
           || !item.review.matches.some(m => m.id === target)) return
         if (step === 'finish') return rows.filter(r => r !== item)
         item.review.attachingTo = step === 'pin' ? target : undefined
+        if (step === 'release') item.review.matches = duplicateMatches(freshMatches) ?? item.review.matches
         return rows
       })
       if (!next || owner !== author) return false

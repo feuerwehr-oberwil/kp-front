@@ -148,6 +148,7 @@ export const incidentCopy = {
     // the lede names what the server holds: an alarm, another device's Einsatz, or several
     ledeAlarm: 'Ort und Zeit passen zu einer Alarmmeldung.',
     ledeOther: 'Ort und Zeit passen zu einem laufenden Einsatz.',
+    ledeNone: 'Kein laufender Einsatz passt mehr.',
     ledeMany: 'Ort und Zeit passen zu {n} laufenden Einsätzen.',
     hereTablet: 'auf diesem Tablet',
     herePhone: 'auf diesem Gerät',

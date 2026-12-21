@@ -91,6 +91,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     title: 'È lo stesso intervento?',
     ledeAlarm: 'Luogo e ora sono simili a quelli di un allarme.',
     ledeOther: 'Luogo e ora sono simili a quelli di un intervento in corso.',
+    ledeNone: 'Nessun intervento in corso corrisponde più.',
     ledeMany: 'Luogo e ora sono simili a quelli di {n} interventi in corso.',
     hereTablet: 'su questo tablet',
     herePhone: 'su questo dispositivo',

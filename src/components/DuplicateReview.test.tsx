@@ -101,6 +101,21 @@ it('offers the original only on the open server Einsatz and retries an unanswere
   expect(onPublished).toHaveBeenCalledTimes(1)
 })
 
+it('keeps the decision open without offering a closed Einsatz when the last match disappears', async () => {
+  const view = await heldEinsatz(alarm)
+  tap('Später klären')
+  view.rerender(<><DuplicateReview activeId="m1" onOpenIncident={onOpenIncident} onPublished={onPublished} /><Meldeleiste /></>)
+  tap('Klären')
+  fetch.mockResolvedValueOnce(Response.json({ detail: { code: 'stale_match', matches: [] } }, { status: 409 }))
+  tap('Original als Beilage sichern')
+  await waitFor(() => expect(within(sheet()!).getAllByRole('article')).toHaveLength(1))
+  expect(within(sheet()!).queryByText('Original als Beilage sichern')).toBeNull()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  tap('Als eigenen Einsatz synchronisieren')
+  await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
+  expect(new Headers(fetch.mock.calls[2][1]?.headers).has('X-Create-Reviewed')).toBe(false)
+})
+
 it('«Als eigenen Einsatz synchronisieren» consents to the matches on screen and asks again for a new one', async () => {
   await heldEinsatz(alarm)
   // the server meanwhile holds a second match: the consent for m1 alone is not taken

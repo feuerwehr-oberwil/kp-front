@@ -90,6 +90,7 @@ export const incidentCopy: Localizable<Pick<Copy, Keys>> = {
     title: 'Is this the same incident?',
     ledeAlarm: 'An alarm has a similar time and location.',
     ledeOther: 'An active incident has a similar time and location.',
+    ledeNone: 'No active incident matches anymore.',
     ledeMany: '{n} active incidents have a similar time and location.',
     hereTablet: 'on this tablet',
     herePhone: 'on this device',

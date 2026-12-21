@@ -73,6 +73,26 @@ it('sends the original and its corrected display to just the chosen target, acro
   expect(await idbGet(someoneElse)).toBeTruthy()
 })
 
+it('restores the held draft with fresh matches when a retry finds the target closed', async () => {
+  const { id, slot } = await held()
+  fetch.mockRejectedValueOnce(new TypeError('network'))
+  expect(await attachOriginal(id, 'm1')).toBe('retry')
+  fetch.mockResolvedValueOnce(Response.json({ detail: 'Forbidden' }, { status: 403 }))
+  expect(await attachOriginal(id, 'm1')).toBe('retry')
+  expect(await localIncidentList()).toEqual([])
+  const matches = [{ id: 'm3', title: 'Nachalarm', started_at: at }]
+  fetch.mockResolvedValueOnce(Response.json({ detail: { code: 'stale_match', matches } }, { status: 409 }))
+  expect(await attachOriginal(id, 'm1')).toBe('refused')
+  setCreateOwner(null)
+  setCreateOwner(owner)
+  expect((await localIncidentList())[0].id).toBe(id)
+  expect(await idbGet(slot)).toEqual(journal)
+  expect(heldCreates()[0].matches).toEqual(matches)
+  expect(await attachOriginal(id, 'm1')).toBe('refused')
+  await flushCreates()
+  expect(fetch).toHaveBeenCalledTimes(3)
+})
+
 it('keeps the draft editable while still offline and ignores a late reply after sign-out', async () => {
   const { id, slot, ack } = await held()
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
