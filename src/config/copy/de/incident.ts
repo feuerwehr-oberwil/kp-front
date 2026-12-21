@@ -140,17 +140,15 @@ export const incidentCopy = {
     reopenedParkedOne: 'Wieder bearbeitbar. 1 Eintrag dieses Geräts, der nach dem Abschluss nicht übernommen wurde, wird jetzt synchronisiert – als Nachtrag.',
     reopenedParked: 'Wieder bearbeitbar. {n} Einträge dieses Geräts, die nach dem Abschluss nicht übernommen wurden, werden jetzt synchronisiert – als Nachträge.',
   },
-  // An Einsatz opened offline that a running one may duplicate (field test 21.12.2026, owner pick
-  // «Vor dem Senden prüfen»; components/DuplicateReview). The sheet's words are the approved
-  // mock's. «{here}» is the device phrase: the mock's «auf diesem Tablet», on a phone
-  // «auf diesem Gerät» – a whole phrase, so every locale keeps its own article.
+  // «Vor dem Senden prüfen» (21.12.2026). A match can be 150 m away or predate the outage.
+  // Keep the whole device phrase in {here} so each locale can choose its article.
   duplicateReview: {
-    kicker: 'Abgleich',
+    kicker: 'Synchronisierung',
     title: 'Ist das derselbe Einsatz?',
     // the lede names what the server holds: an alarm, another device's Einsatz, or several
-    ledeAlarm: 'Während du offline warst, ist ein Alarm für dieselbe Adresse eingegangen.',
-    ledeOther: 'Während du offline warst, wurde für dieselbe Adresse ein Einsatz eröffnet.',
-    ledeMany: 'Für dieselbe Adresse laufen bereits {n} Einsätze.',
+    ledeAlarm: 'Ort und Zeit passen zu einer Alarmmeldung.',
+    ledeOther: 'Ort und Zeit passen zu einem laufenden Einsatz.',
+    ledeMany: 'Ort und Zeit passen zu {n} laufenden Einsätzen.',
     hereTablet: 'auf diesem Tablet',
     herePhone: 'auf diesem Gerät',
     localTag: 'Nur {here}',
@@ -164,12 +162,12 @@ export const incidentCopy = {
     // …after a consent the server did not take: a match the comparison did not show yet
     noticeNewMatch: 'Ein weiterer Einsatz ist dazugekommen – bitte nochmals prüfen.',
     review: 'Zuordnung prüfen',
-    separate: 'Als eigenen Einsatz abgleichen',
-    separateBusy: 'Wird abgeglichen …',
+    separate: 'Als eigenen Einsatz synchronisieren',
+    separateBusy: 'Wird synchronisiert …',
     later: 'Später klären',
     // the consent's outcomes (lib/actFailed splits the failure on « – »)
     separateDone: 'Eigener Einsatz – Einträge werden synchronisiert',
-    separateFailed: 'Nicht abgeglichen – Einträge bleiben {here}',
+    separateFailed: 'Nicht synchronisiert – Einträge bleiben {here}',
     // the Meldeleiste row that stands until the decision, and the Einsatz pill's status
     rowSub: '«{title}» bleibt {here}, bis die Zuordnung geklärt ist.',
     rowAction: 'Klären',

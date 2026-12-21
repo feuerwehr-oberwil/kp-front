@@ -1,7 +1,7 @@
 /* «Ist das derselbe Einsatz?» (components/DuplicateReview): the two Einsätze one under the other,
    so a phone compares them line by line – tag and time, name, place, what the record holds. */
 
-/* the sheet's eyebrow rides in the title element: one accessible name, «Abgleich …?» */
+/* The section label and question share one accessible name. */
 .kicker { display: block; margin-bottom: var(--sp-1); font: var(--fw-bold) var(--fs-micro)/1 var(--body);
   letter-spacing: .07em; text-transform: uppercase; color: var(--ink-dim); }
 

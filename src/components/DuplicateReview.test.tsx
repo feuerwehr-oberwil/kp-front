@@ -50,7 +50,7 @@ it('opens by itself and shows the offline Einsatz beside the server\'s', async (
   expect(cards.map((c) => c.querySelector('h3')?.textContent)).toEqual(['Brand Dachstock', 'Brand Dachstock'])
   expect(cards[1].textContent).toContain('Einsatz 142 · Alarmmeldung')
   expect(within(sheet()!).getAllByRole('button').map((b) => b.textContent)).toEqual(
-    ['', 'Zuordnung prüfen', 'Als eigenen Einsatz abgleichen', 'Später klären'],
+    ['', 'Zuordnung prüfen', 'Als eigenen Einsatz synchronisieren', 'Später klären'],
   )
 })
 
@@ -74,17 +74,17 @@ it('«Zuordnung prüfen» opens the server\'s Einsatz and keeps the offline one 
   expect(heldCreates().map((h) => h.incident.id)).toEqual([incidentId])
 })
 
-it('«Als eigenen Einsatz abgleichen» consents to the matches on screen and asks again for a new one', async () => {
+it('«Als eigenen Einsatz synchronisieren» consents to the matches on screen and asks again for a new one', async () => {
   await heldEinsatz(alarm)
   // the server meanwhile holds a second match: the consent for m1 alone is not taken
   fetch.mockResolvedValueOnce(hold(alarm, { ...alarm, id: 'm2', divera_id: null, auto_opened: false, source: 'manual', has_alarm_text: false }))
-  tap('Als eigenen Einsatz abgleichen')
+  tap('Als eigenen Einsatz synchronisieren')
   await waitFor(() => expect(within(sheet()!).getAllByRole('article')).toHaveLength(3))
   expect(within(sheet()!).getByRole('alert').textContent).toContain('weiterer Einsatz')
   expect(onPublished).not.toHaveBeenCalled()
 
   // the button wears its busy word until the answer is in: wait for its name before the next tap
-  fireEvent.click(await screen.findByRole('button', { name: 'Als eigenen Einsatz abgleichen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Als eigenen Einsatz synchronisieren' }))
   await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1))
   expect(fetch.mock.calls.map(([, init]) => new Headers(init?.headers).get('X-Create-Reviewed'))).toEqual([null, 'm1', 'm1,m2'])
   expect(sheet()).toBeNull()

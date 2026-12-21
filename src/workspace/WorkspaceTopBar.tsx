@@ -12,7 +12,7 @@
 
 import { memo, useMemo, useSyncExternalStore, type ComponentProps, type Dispatch, type SetStateAction, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { IncidentSwitcher, type AppMenuAlarms, type FoldedMenuRow } from '../components/panels'
-import { createStatus, subscribeCreates } from '../lib/api/localIncidents'
+import { createStatus, heldCreates, subscribeCreates } from '../lib/api/localIncidents'
 import { linkPageOwnsSession } from '../lib/linkMode'
 import type { Presentation } from './usePresentation'
 import { SharePositionPill, type SharePillApi } from '../components/SharePosition'
@@ -150,9 +150,10 @@ function SavedSwitcher({ save, ...props }: Omit<ComponentProps<typeof IncidentSw
   // the detail words follow a late catalogue
   useLateText()
   const s = useSaveStatus(save)
+  const reviewPending = useSyncExternalStore(subscribeCreates, () => heldCreates().some(h => h.incident.id === props.active?.id))
   const syncDetail = s.deliveryFailed && s.badge !== 'storage' ? appConfig.copy.journal.delivery.short
     : s.closedRefusedUnexported && s.base === 'synced' ? appConfig.copy.journal.delivery.closedShort : undefined
-  return <IncidentSwitcher {...props} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} />
+  return <IncidentSwitcher {...props} reviewPending={reviewPending} syncStatus={s.badge} syncDetail={syncDetail} lastSyncedAt={s.lastSyncedAt} />
 }
 
 /** The workspace's top bar. `memo`: it renders when one of its props changes, so every prop is a

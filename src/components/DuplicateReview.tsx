@@ -4,8 +4,8 @@
 //
 // Mounted once by App. Three ways on, and none merges, re-keys or drops anything:
 //   «Zuordnung prüfen»               opens the server's Einsatz; the offline one stays held
-//   «Als eigenen Einsatz abgleichen» publishes it beside the matches ON SCREEN – the consent
-//                                    names exactly those, a later match asks again
+//   «Als eigenen Einsatz synchronisieren» publishes it beside the matches on screen.
+//     A new match needs a new decision.
 //   «Später klären»                  closes the sheet; the Meldeleiste row stands until a decision
 // The sheet of the Einsatz on screen opens by itself until it is closed once per app start.
 import { useState, useSyncExternalStore } from 'react'

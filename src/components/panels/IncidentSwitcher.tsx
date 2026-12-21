@@ -55,13 +55,15 @@ function CardAlarmMessage({ id, updatedAt }: { id: string; updatedAt: string }) 
  *  something new. */
 export const IncidentSwitcher = memo(function IncidentSwitcher({
   active, incidents, isEditor, syncStatus, lastSyncedAt, user, startedAt, endedAt, onSettings, onSwitch, onHistory, onObjectVisits, onKarte, onDivera, onEditMeta, onArchive, onShare, archiveOpenCount = 0, onHelp, onInstall, onSyncNow, onLogout, onLogin, onPresent, alarms, folded, navKey, sheetOpen = false, syncDetail,
-  onBackFromArchive, onReactivate, viewOnly = null,
+  onBackFromArchive, onReactivate, viewOnly = null, reviewPending = false,
 }: {
   active: IncidentMeta | null
   incidents: IncidentMeta[]
   isEditor: boolean
   syncStatus: SyncStatus
   syncDetail?: string
+  /** The operator must compare possible duplicates before the first send. */
+  reviewPending?: boolean
   lastSyncedAt: number | null
   user: { display_name: string; color: string | null; role: string }
   /** the Einsatzuhr's start and (for a closed Einsatz) end — the SAME two the top bar's clock gets.
@@ -212,15 +214,19 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
   // «Offline»; every other engine status – unsent edits above all – shows as it is. `data-sync`
   // and the pending grace keep the engine's own status. Its words are «Offline» alone, never
   // «… auf diesem Gerät gespeichert»: nothing waits to be sent, and the title keeps the last sync.
-  const netOffline = syncStatus === 'synced' && !online
-  const shown = netOffline ? 'offline' : syncStatus
+  // Child writes wait behind a held create. Only the network can tell us whether
+  // this device is offline then. A storage or delivery error still takes priority.
+  const held = reviewPending && syncStatus !== 'storage' && syncStatus !== 'error'
+  const netOffline = syncStatus === 'synced' && !online && !held
+  const shown = held ? (online ? 'pending' : 'offline') : netOffline ? 'offline' : syncStatus
   // Sync state surfaced two ways: a FIXED-WIDTH coloured mark in the header (so the constant
   // saving↔saved flip never shifts the title/chevron — no inline time/label), and the full
   // text + save time in the dropdown the user taps open (hover tooltips don't fire on a tablet).
   const syncedText = lastSyncedAt != null ? fillTemplate(cp.savedAt, { t: fmtClock(lastSyncedAt) }) : cp.saved
-  const savedText = netOffline ? `${cp.offlineShort} · ${syncedText}`
-    : shown === 'synced' ? syncedText
-      : syncDetail ?? badgeTitle[shown]
+  const savedText = held && online ? appConfig.copy.duplicateReview.status
+    : netOffline ? `${cp.offlineShort} · ${syncedText}`
+      : shown === 'synced' ? syncedText
+        : syncDetail ?? badgeTitle[shown]
   // The CARD's pill says «Gespeichert» without the time (27.09.2026, slim sweep · decision D1):
   // one wording for one fact, the same the Trupps head shows; the time stays in the title (it
   // was «Gespeichert um 23:16»). The other states keep their words — they are warnings.
@@ -311,7 +317,7 @@ export const IncidentSwitcher = memo(function IncidentSwitcher({
    * «Immer noch offline», and the queue pushes by itself the moment the link is back. The
    * «● Offline» chip says why it is gone.
    */
-  const syncButton = online && (
+  const syncButton = online && !reviewPending && (
     <button className={`ip-card-sync sync-${syncPhase}`} disabled={syncPhase === 'busy'}
       aria-busy={syncPhase === 'busy'} onClick={() => { void runSyncNow() }}
       aria-label={cp.syncNow} title={cp.syncNow}>

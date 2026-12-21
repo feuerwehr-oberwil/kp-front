@@ -25,13 +25,18 @@ the module they concern (`lib/connectivity`, `lib/eventScope`, `lib/jsonEqual`,
   stops sending it: no reconnect and no queued edit publishes a held Einsatz. The outboxes keep
   every edit on the device as before. «Ist das derselbe Einsatz?» (`components/DuplicateReview`)
   shows both Einsätze. «Zuordnung prüfen» opens the server's Einsatz. «Als eigenen Einsatz
-  abgleichen» sends the ids on screen as `X-Create-Reviewed`. The server publishes only when
+  synchronisieren» sends the ids on screen as `X-Create-Reviewed`. The server publishes only when
   that list names every current match, and records the list in the create event. «Später
   klären» closes the sheet. A Meldeleiste row stands until the decision. ⚠️ A match is a
   question: place and time do not prove one event. Nothing merges, re-keys or drops a record.
   The server does not check an online create. ⚠️ The alarm path takes no lock: an alarm that
   commits while a publish is past its match check still opens beside it. The server holds a
   publish that arrives after the alarm.
+  The card shows «Zuordnung offen» while the operator can review the matches online.
+  It hides «Jetzt synchronisieren» until the review ends. Storage and delivery errors take priority.
+  With an empty alarm time the offline request keeps the device's original start time.
+  The create acknowledgement clears the map's pending state only if the map has no edits.
+  Each outbox still waits for its own acknowledgement.
 - **A silent startup update stays one visual opening** (2026-10-26). Immediately before an
   automatic service-worker reload, `snailLaunch` saves its animation clock in a tab-local,
   one-shot `sessionStorage` stamp. `index.html` consumes it before paint (expires after 30 s),
