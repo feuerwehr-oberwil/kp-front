@@ -16,8 +16,8 @@ One id is an Einsatz or a Beilage, never both. The ZIP's `Media.id` is the offli
 id, and this route and the publish (api/incidents · create_incident) take the create lock of
 that id. `Media.upload_id` of the ZIP holds the receipt digest of the original.
 
-The retry answer comes before every refusal that depends on the target's state. So for one
-editor and one original, a refused retry proves that the first attempt did not commit.
+The tablet can edit the original again after a stale match. Before reporting one, check for
+a receipt from a concurrent request. A missing reply or a failed sign-in proves nothing.
 """
 
 import hashlib
@@ -40,7 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData, UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .. import audit, offline_pdf, storage
+from .. import audit, image_safety, offline_pdf, storage
 from ..alarms import lock_alarm_identity
 from ..auth.dependencies import CurrentEditor
 from ..database import get_db
@@ -183,6 +183,19 @@ async def _read_original(form: FormData) -> tuple[dict[str, Any], OfflineOrigina
             _File(f"dateien/{number:03d}{media.stored_extension(item.kind, content_type, data)}", content_type, data)
         )
     return raw, original, files
+
+
+def _check_photos(original: OfflineOriginal, files: list[_File]) -> None:
+    """Reject unreadable headers and oversized photos before the PDF renderer opens them."""
+    for item, file in zip(original.media, files, strict=True):
+        if item.kind != "photo":
+            continue
+        head = image_safety.header(file.data)
+        if head is None:
+            raise HTTPException(status_code=415, detail="Foto nicht lesbar")
+        fmt, width, height = head
+        if width * height > image_safety.pixel_limit(fmt, file.data):
+            raise HTTPException(status_code=413, detail="Bild zu gross (zu viele Pixel)")
 
 
 def _too_large() -> HTTPException:
@@ -381,10 +394,19 @@ async def attach_offline_original(
     if source.lat is None and source.address:
         place = await geocode(source.address) or place
     started_at = source.started_at or original.started_at
-    await _require_match(db, incident_id, source, started_at, place)
+    try:
+        await _require_match(db, incident_id, source, started_at, place)
+    except HTTPException:
+        # A twin can file the original and the KP can close the target during geocoding.
+        # Returning stale_match then would let the tablet edit an already filed original.
+        await lock_alarm_identity(db, "manual-create", str(source.id))
+        if (answer := await _held_answer(db, source.id, incident_id, user.id, digest)) is not None:
+            return answer
+        raise
 
-    # ⚠️ No lock is held from here to the create lock below: the PDF fetches map tiles for
-    # seconds, and the ZIP is megabytes.
+    # Release the connection while the PDF fetches tiles and the ZIP streams to storage.
+    await db.commit()
+    await anyio.to_thread.run_sync(_check_photos, original, files)
     try:
         pdf = await anyio.to_thread.run_sync(offline_pdf.render_offline_pdf, raw, [file.data for file in files])
     except Exception as exc:
@@ -394,7 +416,9 @@ async def attach_offline_original(
     pdf_id = uuid.uuid4()
     zip_key = storage.new_key(f"media/{incident_id}", ".zip")
     pdf_key = storage.new_key(f"media/{incident_id}", ".pdf")
-    # Armed before the writes: whatever fails from here on gives both blobs back.
+    # Rollback hooks need a transaction even if the second file fails before the next SQL
+    # statement. Starting it here checks out no database connection.
+    await db.begin()
     storage.created_in_transaction(db, zip_key)
     storage.created_in_transaction(db, pdf_key)
     manifest = {

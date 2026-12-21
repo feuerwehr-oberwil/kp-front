@@ -21,7 +21,7 @@ from PIL import Image
 from sqlalchemy import func, select
 
 import app.storage as storage_mod
-from app import offline_pdf
+from app import image_safety, offline_pdf
 from app.api import media as media_mod
 from app.api import offline_attachment
 from app.models import Incident, Media
@@ -302,6 +302,29 @@ async def test_an_address_without_a_coordinate_is_geocoded_like_a_publish(client
     assert (await _file(client, target.id, near, JPEG)).status_code == 201
 
 
+async def test_a_retry_sees_a_receipt_that_arrives_during_geocoding(
+    client, editor, db_session, monkeypatch, isolated_storage
+):
+    """The first request commits and the target closes while the tablet retries."""
+    await _login(client, editor)
+    target = await _alarm(db_session)
+    body = _original(editor, source={"lat": None, "lng": None})
+    pending = [body]
+
+    async def geocoder(address: str) -> tuple[float, float]:
+        if pending:
+            filed = await _file(client, target.id, pending.pop(), JPEG)
+            assert filed.status_code == 201
+            assert (await client.patch(f"/api/incidents/{target.id}", json={"is_archived": True})).status_code == 200
+        return 47.5, 7.6
+
+    monkeypatch.setattr(offline_attachment, "geocode", geocoder)
+    retry = await _file(client, target.id, body, JPEG)
+    assert retry.status_code == 201, retry.text
+    assert retry.json() == {"source_id": body["source"]["id"], "incident_id": str(target.id)}
+    assert await _stored(db_session, isolated_storage) == (2, 2)
+
+
 async def test_a_filed_original_is_never_published(client, editor, db_session):
     await _login(client, editor)
     target = await _alarm(db_session)
@@ -381,6 +404,7 @@ async def test_what_commits_during_the_render_decides(
         ((JPEG, JPEG), 422),  # a file no `media` entry describes
         (((b"", "image/jpeg"),), 422),  # an empty file
         (((b"<script>", "text/html"),), 415),  # a type no upload may have
+        ((JPEG[:24],), 415),  # JPEG signature with an incomplete header
         (((b"not a picture", "image/jpeg"),), 415),  # labelled as a picture, but none
     ],
 )
@@ -393,6 +417,16 @@ async def test_incomplete_or_unsafe_media_is_refused(
     refused = await _file(client, target.id, _original(editor), *files)
 
     assert refused.status_code == status, refused.text
+    assert rendered == []
+    assert await _stored(db_session, isolated_storage) == (0, 0)
+
+
+async def test_photo_pixel_limit_before_render(client, editor, db_session, monkeypatch, isolated_storage, rendered):
+    await _login(client, editor)
+    target = await _alarm(db_session)
+    monkeypatch.setattr(image_safety, "MAX_JPEG_PIXELS", 100)
+    refused = await _file(client, target.id, _original(editor), JPEG)
+    assert refused.status_code == 413, refused.text
     assert rendered == []
     assert await _stored(db_session, isolated_storage) == (0, 0)
 
@@ -415,6 +449,19 @@ async def test_size_caps(client, editor, db_session, monkeypatch, isolated_stora
         assert (await _file(client, target.id, body, JPEG)).status_code == 413
 
     assert await _stored(db_session, isolated_storage) == (2, 2), "only the busy Tafel's Beilage"
+
+
+async def test_a_failed_pdf_write_removes_the_zip(client, editor, db_session, monkeypatch, isolated_storage):
+    await _login(client, editor)
+    target = await _alarm(db_session)
+
+    async def fail_write(key: str, data: bytes) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(storage_mod, "aput_bytes", fail_write)
+    with pytest.raises(OSError, match="disk full"):
+        await _file(client, target.id, _original(editor), JPEG)
+    assert await _stored(db_session, isolated_storage) == (0, 0)
 
 
 async def test_a_failed_pdf_files_nothing(client, editor, db_session, monkeypatch, isolated_storage):
