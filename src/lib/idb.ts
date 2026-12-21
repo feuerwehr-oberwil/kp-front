@@ -360,6 +360,17 @@ export async function idbGet<T>(key: string): Promise<T | null> {
   return read.ok ? read.value : null
 }
 
+/** Submit a standalone write before a reload can interrupt auto-commit. */
+function putValue(key: string, value: unknown) {
+  return tx('readwrite', (store) => {
+    const request = store.put(value, key)
+    // A reload can drop the request callback that triggers auto-commit. Start now and
+    // still wait for txOnce's oncomplete. idbUpdate needs its read callback first.
+    request.transaction?.commit?.()
+    return request
+  })
+}
+
 /**
  * Write a value (stored by structured clone). Resolves **true only if the value is durable**.
  *
@@ -370,7 +381,7 @@ export async function idbGet<T>(key: string): Promise<T | null> {
 export async function idbSet(key: string, value: unknown): Promise<boolean> {
   if (!idbUnavailable) {
     try {
-      await tx('readwrite', (s) => s.put(value, key))
+      await putValue(key, value)
       // The commit is now the source of truth. Stale fallback data must not survive to outrank it
       // on this or a later page load. The plain key is an old failed-open fallback namespace.
       const clearedFallback = clearFallback(key)
@@ -444,7 +455,7 @@ export async function idbUpdate<T>(key: string, update: (current: T | null) => T
 export async function idbSetStrict(key: string, value: unknown): Promise<boolean> {
   if (idbUnavailable) { setDegraded(true); return false }
   try {
-    await tx('readwrite', (s) => s.put(value, key))
+    await putValue(key, value)
     setDegraded(false)
     return true
   } catch {
