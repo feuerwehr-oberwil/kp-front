@@ -491,6 +491,10 @@ lands.
   Best effort: the state is already saved, and a poster is a phone at the station door – a
   failed journal write must not make the tap fail, but it is logged loudly. A save that changed
   nothing (the tablet removed the person whose times the poster edits) writes no row (25.11.2026).
+  Attendance rows carry the person's id as `subjectId` so a different action ends the run.
+  `report.ts` recognises routine QR attendance and material by the server's `via: 'capture'`
+  stamp (legacy QR ids when unstamped) and the user, clock or box icon. The standard print
+  omits these rows. Role assignments, other report changes, photos and manual notes still print.
 - **Rapport details and partner organisations write the tablet's rows** – the scalar fields in
   one row, each structured statement («Partnerorganisation Polizei ergänzt») in its own, each
   with «(QR)» (`changedReportMetaLines`, `src/lib/report.ts`). Until 25.11.2026 the poster kept

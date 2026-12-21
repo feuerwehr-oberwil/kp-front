@@ -1123,8 +1123,9 @@ Three rules the primitives own, so no surface re-answers them (18.09.2026):
     Entwicklung toggles are drawn `#spread-*` arrows with their `#grenze-*` bar on the tip side,
     one capsule per direction (sweep G.10).
     (11) **Anwesend = the green tint, nothing else** (29.09.2026, owner pick B): no status dot, no
-    green border – on the QR-Bogen too (15.11.2026), whose state chip carries the Ort button's
-    glyph in its inks. Not colour alone: present rows are the ones with the Ort + Uhr buttons, gone
+    green border. On the QR-Bogen the Ort glyph has a visible word beside it. A recorded
+    name expands its controls. Only an explicit action changes the status or location.
+    In the tablet's Anwesenheit, present rows have Ort + Uhr buttons, gone
     rows are `--done-opacity`, and the state word is in the row button's accessible name
     (`.sr-only`). The filter menu shows each state as a small row swatch (plain · tint · dimmed),
     the look the row has.

@@ -479,8 +479,10 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Là où un corps a activé la saisie (Administration › «Liens et accès»), un **poster QR** à la caserne ouvre la vue de saisie – sans connexion, pour tous ceux qui n’ont pas accès à une tablette.' },
           { kind: 'list', items: [
-            'On choisit une intervention en cours ou une dont le rapport est encore ouvert ; depuis son propre téléphone, on saisit **présences**, **matériel**, heures, données, organisations partenaires et photos.',
-            'Un nom avance en le touchant : **absent → caserne → sur place → parti**. Le **ⓘ** à côté de la recherche le redit, y compris ce que signifie l’heure à côté (de = arrivée, à = départ).',
+            'Choisir l’intervention. **Présences**, **Matériel**, **Rapport** et **Clôture** se trouvent en bas sur le téléphone ou à gauche sur la tablette.',
+            'Choisir **Caserne** ou **Sur place** à côté du nom. La première arrivée prend par défaut l’heure de l’alarme. Toucher l’heure pour la corriger.',
+            'Toucher le nom pour changer de lieu ou choisir **Parti**. **De retour** ouvre une nouvelle période. La flèche près du nombre annule la dernière modification.',
+            '**Rapport** regroupe aussi le résumé, les heures d’alarme et de départ, les partenaires et les photos. Sous **Clôture**, chaque élément manquant mène au champ à compléter. On peut imprimer avec des champs vides.',
             'Les données rejoignent la **même intervention** que la tablette du poste de commandement et sont fusionnées (avec un avis de contrôle en cas d’écart).',
             'En repli, il existe la **feuille de saisie vierge (PDF)** à imprimer et à compléter à la main.',
           ] },

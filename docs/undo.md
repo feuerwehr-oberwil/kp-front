@@ -51,8 +51,13 @@ a toast beside it only doubled the ↶ (docs/ui-conventions.md › «The toast r
   bin, a Beilage, a Mittel line, a Trupp, a Zeitplan shift or band, an Anwesenheits-Block. Outside
   the timeline a removal keeps its confirm-with-undo toast with its own inverse, because it is the
   only way back: a cleared transcript section and a retracted Verlauf row (append-only patches),
-  the Rapport poster's Beilage, Partnerorganisation and a count taken to 0 (the poster has no ↶),
-  an Objektbesuch's photo and proposal.
+  the Rapport poster's Beilage, Partnerorganisation and a count taken to 0, an Objektbesuch's
+  photo and proposal.
+- The poster keeps **one attendance undo per open incident**. Removing a person first asks for
+  confirmation because it removes every block and remark. The inverse restores the previous
+  entry, including its source. Every direct change and undo checks the entry the operator saw
+  against the latest server copy, including on a 409 retry. A mismatch refreshes the page's
+  data and warns the operator without writing.
 - The ConfirmCard stays where nothing brings it back: Einsatz löschen, Link widerrufen, Besuch
   verwerfen, the Atemschutz Notfall, the Abschluss checks, admin (peacetime) — and the Passung
   of a STATION sheet, which saves to the station (`GeorefQuality · undoable`) – its reset and one

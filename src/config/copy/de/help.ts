@@ -504,8 +504,10 @@ export const helpCopy = {
         blocks: [
           { kind: 'lead', text: 'Ist die Erfassung in der Verwaltung unter **Links & Zugänge** aktiviert, öffnet ein QR-Poster im Magazin die Erfassungsansicht ohne Login. Sie ist für Personen vorgesehen, die keinen Zugriff auf das KP-Tablet haben.' },
           { kind: 'list', items: [
-            'Ausgewählt wird ein laufender Einsatz oder ein Einsatz mit noch offenem Rapport. Auf dem eigenen Telefon lassen sich Anwesenheit, Material, Zeiten, Angaben, Partnerorganisationen und Fotos erfassen.',
-            'Ein Name wird durch Antippen weitergeschaltet: **nicht anwesend → Magazin → Vor Ort → gegangen**. Das **ⓘ** neben der Suche sagt es nochmals, samt der Bedeutung der Zeit daneben (von = Ankunft, bis = Weggang).',
+            'Den Einsatz wählen. **Anwesenheit**, **Material**, **Rapport** und **Abschluss** stehen unten am Handy oder links auf dem Tablet.',
+            'Neben dem Namen **Magazin** oder **Vor Ort** wählen. Die erste Ankunft zählt ab Alarmzeit. Zum Ändern die Zeit antippen.',
+            'Für einen Ortswechsel oder **Gegangen** den Namen antippen. **Wieder da** beginnt einen weiteren Zeitblock. Der Pfeil neben der Anzahl nimmt die letzte Änderung zurück.',
+            'Unter **Rapport** stehen auch der Kurzbericht, Alarmierung und Ausrücken, Partnerorganisationen und Fotos. Unter **Abschluss** führt jede offene Angabe zum Feld. Drucken ist auch mit Lücken möglich.',
             'Die Angaben werden in denselben Einsatz wie auf dem KP-Tablet übernommen und zusammengeführt. Bei Abweichungen erscheint ein Hinweis zur Prüfung.',
             'Als Rückfall gibt es das **leere Erfassungsblatt (PDF)** zum Ausdrucken und Nachtragen von Hand.',
           ] },

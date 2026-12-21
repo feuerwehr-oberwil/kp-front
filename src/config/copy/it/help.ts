@@ -479,8 +479,10 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Dove un corpo ha attivato il rilevamento (Amministrazione › «Link e accessi»), un **poster QR** in rimessa apre la vista di rilevamento – senza login, per tutti quelli senza accesso a un tablet.' },
           { kind: 'list', items: [
-            'Si sceglie un intervento in corso o uno il cui rapporto è ancora aperto; dal proprio telefono si rilevano **presenze**, **materiale**, orari, dati, organizzazioni partner e foto.',
-            'Un nome avanza toccandolo: **non presente → rimessa → sul posto → partito**. La **ⓘ** accanto alla ricerca lo ripete, compreso il significato dell’ora accanto (da = arrivo, a = partenza).',
+            'Scegliere l’intervento. **Presenze**, **Materiale**, **Rapporto** e **Chiusura** si trovano in basso sul telefono o a sinistra sul tablet.',
+            'Scegliere **Rimessa** o **Sul posto** accanto al nome. Il primo arrivo corrisponde all’ora dell’allarme. Toccare l’ora per correggerla.',
+            'Toccare il nome per cambiare luogo o scegliere **Partito**. **Di ritorno** inizia un nuovo periodo. La freccia accanto al conteggio annulla l’ultima modifica.',
+            '**Rapporto** comprende anche il resoconto, gli orari di allarme e partenza, i partner e le foto. In **Chiusura** ogni dato mancante porta al campo da compilare. È possibile stampare anche con campi vuoti.',
             'I dati confluiscono nello **stesso intervento** del tablet del posto comando e vengono uniti (con un avviso da controllare in caso di scostamento).',
             'Come ripiego c’è il **foglio di registrazione vuoto (PDF)** da stampare e completare a mano.',
           ] },

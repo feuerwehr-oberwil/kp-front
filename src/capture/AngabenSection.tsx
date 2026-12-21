@@ -1,4 +1,4 @@
-// «Angaben» on the capture page: Einsatzleiter, Kontaktperson (+ Telefon), Gerettete and the
+// «Einsatzangaben» on the capture page: Einsatzleiter, Kontaktperson (+ Telefon), Gerettete and the
 // Kurzbericht. Unconditional — its fields are the rapport's own, not station config.
 
 import { appConfig } from '../config/appConfig'
@@ -39,7 +39,8 @@ export function AngabenSection({
 }: Props) {
   const C = appConfig.copy.capture
   return (
-    <AccSection open={open} label={C.sectionAngaben} sub={rm?.einsatzleiter ?? '—'} onToggle={onToggle} sectionRef={sectionRef}>
+    <AccSection open={open} label={C.sectionAngaben} onToggle={onToggle} sectionRef={sectionRef}
+      sub={[C.einsatzleiter, C.kontaktperson, C.gerettete, C.kurzberichtHead].join(' · ')}>
       <div className="cv-row" data-step="einsatzleiter">
         <span>{C.einsatzleiter}</span>
         <div className="cv-rueck-name">

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   applyAction, attendanceForPickedName, attendanceForTypedName, autoOpenTarget, captureJournalRows,
-  cycleAttendance, saveAction, type CaptureAction, type CapturePerson,
+  isStaleAction, returnTimeConflict, saveAction, setAttendance, type AttendanceTarget, type CaptureAction, type CapturePerson,
 } from './captureClient'
 import { changedReportMetaLines } from './report'
 import { resetServerClock } from './serverClock'
@@ -12,34 +12,74 @@ import type { Workspace } from './incidents'
 
 const NOW = '2026-07-08T14:00:00.000Z'
 
-describe('cycleAttendance', () => {
-  it('defaults «von» to the alarm time, not the tap moment (retro capture)', () => {
-    const p = cycleAttendance(undefined, 'Meier', '2026-07-08T21:36:00Z', '2026-07-08T20:15:00Z')
-    expect(p?.checkedInAt).toBe('2026-07-08T20:15:00Z')
-    // «bis» stays the tap moment — two taps on from here, since the first one only moves
-    // them out of the Magazin
-    const onScene = cycleAttendance(p, 'Meier', '2026-07-08T20:20:00Z', '2026-07-08T20:15:00Z')
-    const left = cycleAttendance(onScene, 'Meier', '2026-07-08T21:40:00Z', '2026-07-08T20:15:00Z')
-    expect(left?.leftAt).toBe('2026-07-08T21:40:00Z')
+describe('setAttendance — one explicit button per state', () => {
+  const ALARM = '2026-07-08T13:15:00.000Z'
+  const LATER = '2026-07-08T15:00:00.000Z'
+  const first = setAttendance(undefined, 'Meier', 'station', NOW, ALARM)!
+
+  it('first Magazin / Vor Ort opens the block at the alarm time, not the tap (retro capture)', () => {
+    expect(first).toMatchObject({ status: 'present', ort: 'station', displayNameSnapshot: 'Meier', intervals: [{ from: ALARM }] })
+    expect(setAttendance(undefined, 'Meier', 'scene', NOW)).toMatchObject({ ort: 'scene', intervals: [{ from: NOW }] })
   })
 
-  it('frei → Magazin → vor Ort → gegangen → frei, stamping on entry', () => {
-    // the poster hangs in the Magazin, so that is the first state — see the four-state
-    // describe block below for what each tap means
-    const p1 = cycleAttendance(undefined, 'Meier', NOW)
-    expect(p1).toMatchObject({ status: 'present', checkedInAt: NOW, ort: 'station', displayNameSnapshot: 'Meier' })
-    const p2 = cycleAttendance(p1 as AttendanceEntry, 'Meier', '2026-07-08T14:55:00Z')
-    expect(p2).toMatchObject({ status: 'present', checkedInAt: NOW, ort: 'scene' })
-    const p3 = cycleAttendance(p2 as AttendanceEntry, 'Meier', '2026-07-08T15:00:00Z')
-    expect(p3).toMatchObject({ status: 'left', checkedInAt: NOW, leftAt: '2026-07-08T15:00:00Z' })
-    expect(cycleAttendance(p3 as AttendanceEntry, 'Meier', NOW)).toBeUndefined()
+  it('a move while present changes only the Ort', () => {
+    const moved = setAttendance(first, 'Meier', 'scene', LATER)!
+    expect(moved).toEqual({ ...first, ort: 'scene' })
+    expect(setAttendance(moved, 'Meier', 'scene', LATER)).toBe(moved) // same Ort: nothing moves
+  })
+
+  it('Abmelden closes the block at the tap; a second Abmelden changes nothing', () => {
+    const left = setAttendance(first, 'Meier', 'left', LATER)!
+    expect(left).toMatchObject({ status: 'left', leftAt: LATER, intervals: [{ from: ALARM, to: LATER }] })
+    expect(setAttendance(left, 'Meier', 'left', NOW)).toBe(left)
+    expect(setAttendance(undefined, 'Meier', 'left', NOW)).toBeUndefined()
+  })
+
+  it('«Wieder da» opens a NEW block at the tap and keeps the old block and the Bemerkung', () => {
+    const left = { ...setAttendance(first, 'Meier', 'left', LATER)!, note: 'Fahrer TLF' }
+    const back = setAttendance(left, 'Meier', 'scene', '2026-07-08T16:00:00.000Z', ALARM)!
+    expect(back).toMatchObject({
+      status: 'present', ort: 'scene', note: 'Fahrer TLF', checkedInAt: ALARM,
+      intervals: [{ from: ALARM, to: LATER }, { from: '2026-07-08T16:00:00.000Z' }],
+    })
+  })
+
+  it('needs the missing departure on an old record before a return can open another block', () => {
+    const legacy: AttendanceEntry = { status: 'left', checkedInAt: ALARM, displayNameSnapshot: 'Meier' }
+    expect(setAttendance(legacy, 'Meier', 'scene', LATER)).toBe(legacy)
+    expect(setAttendance({ ...legacy, leftAt: NOW }, 'Meier', 'scene', LATER)?.intervals)
+      .toEqual([{ from: ALARM, to: NOW }, { from: LATER }])
+  })
+
+  it('does not open a return before the recorded departure', () => {
+    const left = setAttendance(first, 'Meier', 'left', LATER)
+    expect(setAttendance(left, 'Meier', 'scene', NOW)).toBe(left)
+  })
+
+  it('rejects a correction across a previous departure and gives the next selectable minute', () => {
+    const end = '2026-07-08T14:00:31.000Z'
+    const p1 = { ...first, intervals: [{ from: ALARM, to: end }, { from: LATER }] }
+    expect(returnTimeConflict(p1, 1, NOW)).toBe(Date.parse(NOW) + 60_000)
+    const ws = { attendance: { p1 } }
+    expect(applyAction(ws, { kind: 'setTimes', personId: 'p1', index: 1, from: NOW }, LATER)).toEqual(ws)
+  })
+
+  it('accepts a missing arrival on a legacy present entry before checking out', () => {
+    const e: AttendanceEntry = { status: 'present', displayNameSnapshot: 'Meier' }
+    const ws = applyAction({ attendance: { p1: e } }, { kind: 'setTimes', personId: 'p1', from: ALARM }, NOW)
+    const p1 = (ws.attendance as Record<string, AttendanceEntry>).p1
+    expect(setAttendance(p1, 'Meier', 'left', NOW)?.intervals).toEqual([{ from: ALARM, to: NOW }])
+  })
+
+  it('Entfernen removes the entry', () => {
+    expect(setAttendance(first, 'Meier', 'remove', NOW)).toBeUndefined()
   })
 })
 
 describe('applyAction', () => {
   it('touches only capture domains — foreign workspace keys pass through untouched', () => {
     const ws = { entities: [{ id: 'e1' }], drawings: [{ id: 'd1' }], attendance: {} }
-    const next = applyAction(ws, { kind: 'cycleAttendance', personId: 'p1', name: 'Meier' }, NOW)
+    const next = applyAction(ws, { kind: 'setAttendance', personId: 'p1', name: 'Meier', target: 'station', expected: undefined }, NOW)
     expect(next.entities).toEqual([{ id: 'e1' }])
     expect(next.drawings).toEqual([{ id: 'd1' }])
     expect((next.attendance as Record<string, AttendanceEntry>).p1.status).toBe('present')
@@ -49,7 +89,7 @@ describe('applyAction', () => {
   // Kommandoposten wrote — and a divergence row then cannot name its two sides.
   it('⚠️ stamps every attendance entry it changed as «vom Erfassungsbogen»', () => {
     const ws = { attendance: {} }
-    const next = applyAction(ws, { kind: 'cycleAttendance', personId: 'p1', name: 'Meier' }, NOW)
+    const next = applyAction(ws, { kind: 'setAttendance', personId: 'p1', name: 'Meier', target: 'scene', expected: undefined }, NOW)
     expect((next.attendance as Record<string, AttendanceEntry>).p1.source).toBe('capture')
   })
 
@@ -121,12 +161,19 @@ describe('applyAction', () => {
   it('restoreAttendance puts a removed entry back verbatim, incl. its times', () => {
     const entry: AttendanceEntry = { status: 'left', checkedInAt: NOW, leftAt: '2026-07-08T15:00:00Z', displayNameSnapshot: 'Meier' }
     const ws = { attendance: { p1: entry }, entities: [{ id: 'e1' }] }
-    // third tap removes the entry (the destructive step the undo toast reverses)
-    const removed = applyAction(ws, { kind: 'cycleAttendance', personId: 'p1', name: 'Meier' }, NOW)
+    const removed = applyAction(ws, { kind: 'setAttendance', personId: 'p1', name: 'Meier', target: 'remove', expected: entry }, NOW)
     expect((removed.attendance as Record<string, AttendanceEntry>).p1).toBeUndefined()
-    const restored = applyAction(removed, { kind: 'restoreAttendance', personId: 'p1', entry }, '2026-07-08T16:00:00Z')
+    const restored = applyAction(removed, { kind: 'restoreAttendance', personId: 'p1', entry, expected: undefined }, '2026-07-08T16:00:00Z')
     expect((restored.attendance as Record<string, AttendanceEntry>).p1).toEqual(entry)
     expect(restored.entities).toEqual([{ id: 'e1' }])
+  })
+
+  it('restoreAttendance without an entry undoes a first tick — and only that person', () => {
+    const other: AttendanceEntry = { status: 'present', displayNameSnapshot: 'Keller', intervals: [{ from: NOW }] }
+    const ticked = applyAction({ attendance: { p2: other } }, { kind: 'setAttendance', personId: 'p1', name: 'Meier', target: 'station', expected: undefined }, NOW)
+    const p1 = (ticked.attendance as Record<string, AttendanceEntry>).p1
+    const undone = applyAction(ticked, { kind: 'restoreAttendance', personId: 'p1', entry: undefined, expected: p1 }, NOW)
+    expect(undone.attendance).toEqual({ p2: other })
   })
 })
 
@@ -207,7 +254,7 @@ describe('attendanceForPickedName', () => {
 
   it('ticks a picked roster member present, «von» = Alarmzeit', () => {
     const [action, ...rest] = attendanceForPickedName('Meier Anna', roster, {}, { vonIso: ALARM })
-    expect(action).toEqual({ kind: 'cycleAttendance', personId: 'p1', name: 'Meier Anna', vonIso: ALARM })
+    expect(action).toEqual({ kind: 'setAttendance', personId: 'p1', name: 'Meier Anna', target: 'station', expected: undefined, vonIso: ALARM })
     expect(rest).toEqual([])
   })
 
@@ -229,7 +276,7 @@ describe('attendanceForPickedName', () => {
     expect(attendanceForPickedName('Meier Anna', twins, {})).toEqual([])
   })
 
-  it('never ticks somebody who is already present — that tap would close their block', () => {
+  it('never ticks somebody who is already present — their Ort stays as it is', () => {
     const att: Record<string, AttendanceEntry> = {
       p1: { status: 'present', displayNameSnapshot: 'Meier Anna', intervals: [{ from: ALARM }] },
     }
@@ -248,7 +295,7 @@ describe('attendanceForPickedName', () => {
 
   it('writes the Einsatzleiter remark alongside the tick', () => {
     const actions = attendanceForPickedName('Studer Beat', roster, {}, { vonIso: ALARM, note: 'Einsatzleiter' })
-    expect(actions.map((a) => a.kind)).toEqual(['cycleAttendance', 'setAttendanceNote'])
+    expect(actions.map((a) => a.kind)).toEqual(['setAttendance', 'setAttendanceNote'])
     expect(actions[1]).toEqual({ kind: 'setAttendanceNote', personId: 'p2', note: 'Einsatzleiter' })
   })
 
@@ -269,7 +316,7 @@ describe('attendanceForPickedName', () => {
 
   it('ticks presence without a remark where none was asked for (Rückmeldung ELZ)', () => {
     const actions = attendanceForPickedName('Meier Anna', roster, {}, { vonIso: ALARM })
-    expect(actions.map((a) => a.kind)).toEqual(['cycleAttendance'])
+    expect(actions.map((a) => a.kind)).toEqual(['setAttendance'])
   })
 })
 
@@ -288,7 +335,7 @@ describe('attendanceForTypedName — die Suchzeile ist die Gast-Tür', () => {
 
   it('⚠️ resolves a roster name instead of minting a twin under the same name', () => {
     expect(typed('  meier anna ')).toEqual([
-      { kind: 'cycleAttendance', personId: 'p1', name: 'Meier Anna', vonIso: ALARM },
+      { kind: 'setAttendance', personId: 'p1', name: 'Meier Anna', target: 'station', expected: undefined, vonIso: ALARM },
     ])
   })
 
@@ -369,12 +416,27 @@ describe('captureJournalRows — the poster writes to the Verlauf too', () => {
   const captureJournalRow = (a: CaptureAction, now: string, ctx: Parameters<typeof captureJournalRows>[2] = {}) =>
     captureJournalRows(a, now, a.kind === 'setMeta' ? { ...ctx, metaLines: changedReportMetaLines({}, a.patch) } : ctx)[0] ?? null
 
-  it('names which way the attendance cycle went', () => {
-    const a = { kind: 'cycleAttendance', personId: 'p1', name: 'Meier Anna' } as const
-    expect(captureJournalRow(a, NOW, { outcome: 'present' })?.text).toContain('anwesend')
-    expect(captureJournalRow(a, NOW, { outcome: 'left' })?.text).toContain('gegangen')
-    expect(captureJournalRow(a, NOW, { outcome: 'cleared' })?.text).toContain('entfernt')
-    expect(captureJournalRow(a, NOW, { outcome: 'present' })?.text).toContain('Meier Anna')
+  it('names what the attendance button actually did, with the real Ort, about that person', () => {
+    const ALARM = '2026-08-07T09:00:00.000Z'
+    const a = (target: AttendanceTarget): CaptureAction =>
+      ({ kind: 'setAttendance', personId: 'p1', name: 'Meier Anna', target, expected: undefined })
+    const station = setAttendance(undefined, 'Meier Anna', 'station', NOW, ALARM)!
+    const scene = setAttendance(station, 'Meier Anna', 'scene', NOW)!
+    const left = setAttendance(scene, 'Meier Anna', 'left', NOW)!
+    const back = setAttendance(left, 'Meier Anna', 'station', NOW)!
+    const texts = (act: CaptureAction, before?: AttendanceEntry, after?: AttendanceEntry) =>
+      captureJournalRows(act, NOW, { before, after }).map((r) => r.text)
+
+    expect(texts(a('station'), undefined, station)).toEqual(['Meier Anna im Magazin (QR)'])
+    expect(texts(a('scene'), station, scene)).toEqual(['Meier Anna vor Ort (QR)'])
+    expect(texts(a('left'), scene, left)).toEqual(['Meier Anna gegangen (QR)'])
+    expect(texts(a('station'), left, back)).toEqual(['Meier Anna wieder anwesend (QR)', 'Meier Anna im Magazin (QR)'])
+    expect(texts(a('remove'), left, undefined)).toEqual(['Meier Anna aus der Anwesenheit entfernt (QR)'])
+    // a repeated button changed nothing and says nothing
+    expect(texts(a('scene'), scene, scene)).toEqual([])
+    const [row] = captureJournalRows(a('scene'), NOW, { before: station, after: scene })
+    expect(row.subjectId).toBe('p1')
+    expect(row.kind).toBeUndefined()
   })
 
   it('marks the row as coming from the QR surface', () => {
@@ -439,35 +501,6 @@ describe('captureJournalRows — the poster writes to the Verlauf too', () => {
   })
 })
 
-describe('cycleAttendance — four states on the poster', () => {
-  const NOW2 = '2026-08-08T22:30:00Z'
-  const VON = '2026-08-08T22:11:00Z'
-
-  it('starts at the MAGAZIN — that is where the poster hangs', () => {
-    const first = cycleAttendance(undefined, 'Meier Anna', NOW2, VON)!
-    expect(first.status).toBe('present')
-    expect(first.ort).toBe('station')
-    expect(first.intervals?.[0].from).toBe(VON)
-  })
-
-  it('second tap moves them to the Einsatzort without touching the times', () => {
-    const first = cycleAttendance(undefined, 'Meier Anna', NOW2, VON)!
-    const second = cycleAttendance(first, 'Meier Anna', NOW2)!
-    expect(second.ort).toBe('scene')
-    expect(second.status).toBe('present')
-    expect(second.intervals).toEqual(first.intervals)
-  })
-
-  it('third tap is «gegangen», fourth clears the entry', () => {
-    let e = cycleAttendance(undefined, 'Meier Anna', NOW2, VON)
-    e = cycleAttendance(e, 'Meier Anna', NOW2)
-    const left = cycleAttendance(e, 'Meier Anna', NOW2)!
-    expect(left.status).toBe('left')
-    expect(left.leftAt).toBe(NOW2)
-    expect(cycleAttendance(left, 'Meier Anna', NOW2)).toBeUndefined()
-  })
-})
-
 // The whole poster save against a fake /api/capture: what goes into the workspace and the Verlauf.
 describe('saveAction', () => {
   const SKEW_MS = 7 * 60_000 // this phone runs 7 min fast
@@ -475,16 +508,20 @@ describe('saveAction', () => {
   let putBodies: Workspace[]
   let journal: { at?: string; text: string }[]
 
+  /** runs once before the next PUT answers 409 — a concurrent device's save winning the race */
+  let racer: (() => void) | null
   beforeEach(() => {
     resetServerClock()
     putBodies = []
     journal = []
+    racer = null
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      const json = (body: unknown) => new Response(JSON.stringify(body), {
-        headers: { 'X-Server-Time': new Date(Date.now() - SKEW_MS).toISOString() },
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+        status, headers: { 'X-Server-Time': new Date(Date.now() - SKEW_MS).toISOString() },
       })
       const body = init?.body ? JSON.parse(init.body as string) : undefined
       if (url.endsWith('/journal')) { journal.push(...body.entries); return json({ latest_seq: journal.length }) }
+      if (init?.method === 'PUT' && racer) { racer(); racer = null; return json({ detail: 'conflict' }, 409) }
       if (init?.method === 'PUT') { putBodies.push(body.workspace); blob = body.workspace; return json({ workspace: blob, workspace_rev: 2 }) }
       return json({ workspace: blob, workspace_rev: 1 })
     }))
@@ -502,6 +539,16 @@ describe('saveAction', () => {
     expect(Math.abs(at - serverNow)).toBeLessThan(5_000)
     await vi.waitFor(() => expect(journal).toHaveLength(1))
     expect(journal[0].at).toBe(new Date(at).toISOString())
+  })
+
+  it('keeps a handwritten note that arrived while a derived role remark retried', async () => {
+    const p1 = { status: 'present', checkedInAt: NOW, displayNameSnapshot: 'Bach Lea' }
+    blob = { attendance: { p1 } }
+    racer = () => { blob = { attendance: { p1: { ...p1, note: 'Fahrer TLF' } } } }
+    const saved = await saveAction('tok', 'i1', { kind: 'setAttendanceNote', personId: 'p1', note: 'Einsatzleiter' })
+    expect(saved.workspace.attendance).toMatchObject({ p1: { note: 'Fahrer TLF' } })
+    expect(saved.undo).toBeUndefined()
+    expect(journal).toEqual([])
   })
 
   it('writes a Partnerorganisation tick in the tablet\'s words, marked (QR)', async () => {
@@ -535,5 +582,71 @@ describe('saveAction', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(journal).toEqual([])
     expect((putBodies[0].attendance as Record<string, AttendanceEntry>).p1.source).toBe('kp')
+  })
+
+  const ALARM = '2026-08-07T09:00:00.000Z'
+  const present: AttendanceEntry = { status: 'present', displayNameSnapshot: 'Meier Anna', checkedInAt: ALARM, intervals: [{ from: ALARM }], ort: 'station' }
+  const vorOrt = { kind: 'setAttendance', personId: 'p1', name: 'Meier Anna', target: 'scene', expected: present } as const
+
+  it('a button pressed against the entry it showed moves the person and logs it', async () => {
+    blob = { attendance: { p1: present } } as unknown as Workspace
+    const out = await saveAction('tok', 'i1', vorOrt)
+    expect(out.stale).toBeUndefined()
+    expect((out.workspace.attendance as Record<string, AttendanceEntry>).p1.ort).toBe('scene')
+    await vi.waitFor(() => expect(journal).toHaveLength(1))
+  })
+
+  it('⚠️ stale: somebody changed the person meanwhile — fresh blob back, no PUT, no row', async () => {
+    const left = { ...present, status: 'left', leftAt: NOW, intervals: [{ from: ALARM, to: NOW }] } as AttendanceEntry
+    blob = { attendance: { p1: left } } as unknown as Workspace
+    const out = await saveAction('tok', 'i1', vorOrt)
+    expect(out).toEqual({ workspace: blob, rev: 1, stale: true })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(putBodies).toEqual([])
+    expect(journal).toEqual([])
+  })
+
+  it('…also when the change lands between the read and the PUT (409 re-read)', async () => {
+    blob = { attendance: { p1: present } } as unknown as Workspace
+    racer = () => { blob = { attendance: {} } as unknown as Workspace } // the tablet removed them
+    const out = await saveAction('tok', 'i1', vorOrt)
+    expect(out.stale).toBe(true)
+    expect(out.workspace).toEqual({ attendance: {} })
+    expect(putBodies).toEqual([])
+  })
+
+  it('a retry of the same tap after it landed cannot move anybody again', async () => {
+    blob = { attendance: { p1: present } } as unknown as Workspace
+    const abmelden = { kind: 'setAttendance', personId: 'p1', name: 'Meier Anna', target: 'left', expected: present } as const
+    await saveAction('tok', 'i1', abmelden)
+    // the answer was lost and the same tap is sent again: the departure already landed, so the
+    // entry no longer matches and nothing is closed or stamped a second time
+    expect((await saveAction('tok', 'i1', abmelden)).stale).toBe(true)
+    expect(putBodies).toHaveLength(1)
+  })
+
+  it('an undo of a first tick refuses once the entry has moved on', async () => {
+    blob = { attendance: {} } as unknown as Workspace
+    const tick = await saveAction('tok', 'i1', { kind: 'setAttendance', personId: 'p1', name: 'Meier Anna', target: 'station', expected: undefined, vonIso: ALARM })
+    const p1 = (tick.workspace.attendance as Record<string, AttendanceEntry>).p1
+    blob = { attendance: { p1: { ...p1, ort: 'scene' } } } as unknown as Workspace // the tablet moved them
+    const undo = await saveAction('tok', 'i1', { kind: 'restoreAttendance', personId: 'p1', entry: undefined, expected: p1 })
+    expect(undo.stale).toBe(true)
+  })
+})
+
+describe('isStaleAction', () => {
+  const e: AttendanceEntry = { status: 'present', displayNameSnapshot: 'Meier Anna', checkedInAt: NOW, intervals: [{ from: NOW }] }
+  const ws = { attendance: { p1: e } } as unknown as Workspace
+
+  it('setTimes is checked only when it carries an expected entry', () => {
+    expect(isStaleAction(ws, { kind: 'setTimes', personId: 'p1', from: NOW })).toBe(false)
+    expect(isStaleAction(ws, { kind: 'setTimes', personId: 'p1', from: NOW, expected: e })).toBe(false)
+    expect(isStaleAction(ws, { kind: 'setTimes', personId: 'p1', from: NOW, expected: { ...e, note: 'x' } })).toBe(true)
+  })
+
+  it('reads key order as no change — the server hands entries back JSONB-sorted', () => {
+    const sorted = Object.fromEntries(Object.entries(e).sort(([a], [b]) => a.localeCompare(b))) as unknown as AttendanceEntry
+    expect(isStaleAction(ws, { kind: 'setAttendance', personId: 'p1', name: 'Meier Anna', target: 'left', expected: sorted })).toBe(false)
   })
 })

@@ -63,7 +63,7 @@ if TYPE_CHECKING:  # the composer chain is heavy; this file only names the type
 # logged-in editors.
 #
 # Derived from what src/capture/CaptureApp.tsx actually touches: it reads ws.attendance,
-# ws.mittel and ws.reportMeta and nothing else, and its save actions (cycleAttendance,
+# ws.mittel and ws.reportMeta and nothing else, and its save actions (setAttendance,
 # restoreAttendance, setTimes, setAttendanceNote, setMittel, setMeta, setZeit) write only those three.
 # If the capture UI ever needs another key, widening this set is a deliberate decision with a
 # doc change attached — which is exactly the review step that was missing before.
@@ -520,8 +520,8 @@ async def capture_append_journal(
 
     if len(body.entries) > MAX_BATCH:
         raise HTTPException(status_code=422, detail=f"Batch zu gross (max. {MAX_BATCH})")
-    # The poster writes record lines — one per capture action, no `kind` (lib/captureClient ·
-    # captureJournalRow) — and corrects only its own (RBAC audit S2, 22.10.2026): a `patchOf`
+    # The poster writes record lines without a `kind` (lib/captureClient ·
+    # captureJournalRows) and corrects only its own (RBAC audit S2, 22.10.2026): a `patchOf`
     # onto another channel's row would hide or reword it on every device and in the Rapport, and
     # a `kind` would make the line Atemschutz-Tafel or Karte. Every row is stamped `via`, the
     # server's provenance mark — never the poster's claim.

@@ -1,17 +1,7 @@
-// Station capture view (/e/<token>) — what the Erfassungs-Poster opens. Deliberately NOT
-// the field app: no login, no map, no training surface. Two phone-first screens: pick the
-// incident (the list carries the fresh ones plus the unreported backlog; a single fresh
-// incident skips the picker — autoOpenTarget), then THREE clearly separated
-// sections behind collapsed headers — Personen · Material · Allgemein — so nothing hides
-// below a long scroll (feedback 2026-07-08). «Wer erfasst?» is GONE (2026-08-15): it asked
-// whoever happened to be holding the phone for a name and printed the answer as a fact, and
-// the rapport normally comes off the KP tablet anyway — which is what the modal fronting
-// Rapport-PDF and Ausdrucken says instead. That modal stays, so every print is an explicit
-// two-step and no stray tap reaches the station printer. Everything writes
-// into the same incident workspace the KP tablet syncs (task-scoped merge, second-editor
-// semantics). Untrained-operator rails (2026-07-10): the one destructive tap (gegangen →
-// frei) gets confirm-with-undo, material lines get ± steppers so a fat-fingered amount is
-// fixable in place, saves give toast feedback.
+// Station capture (/e/<token>). Pick an incident, or open the single current one.
+// The four destinations share one workspace and the tablet's completion rules. The
+// sidebar and phone dock share navigation. Only Rapport has collapsible groups.
+// Both outputs need explicit confirmation, even when the printer is one tap away.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
@@ -20,12 +10,14 @@ import { scrollBehavior } from '../lib/reducedMotion'
 import { fillTemplate, stripUnprintable, compareText, fmtWhen, formatTime } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
 import { Button } from '../components/Button'
+import { jsonEqual } from '../lib/jsonEqual'
 import { cx } from '../lib/cx'
 import { matchesQuery, searchQuery } from '../lib/search'
 import { Splash } from '../components/Splash'
 import { ShellLoader } from '../components/ShellLoader'
 import { currentLineFor, mittelLineCount, visibleMittel } from '../lib/mittel'
 import { missingSteps, type AbschlussFacts, type AbschlussStep } from '../lib/abschluss'
+import { isPresent } from '../lib/attendanceIntervals'
 import { addPartnerOrg } from '../lib/partnerOrgs'
 import { Overlays, toast, undoToast } from '../lib/ui'
 import { Overlay } from '../lib/overlays'
@@ -42,12 +34,14 @@ import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import {
   CaptureError, attendanceForPickedName, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
-  isNetworkFailure, nextGuestId, onServerTime, saveAction, withTimeout, type CaptureAction, type CapturePerson,
+  isNetworkFailure, nextGuestId, onServerTime, saveAction, withTimeout, type AttendanceUndo, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
 import {
   makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
+import { useKeyboardInset } from '../lib/useKeyboardInset'
+import { useMediaQuery } from '../lib/useIsPhone'
 import { useResumingPoll } from '../lib/useResumingPoll'
 import { MaterialSection, type MatProbe } from './MaterialSection'
 import { ZeitenSection } from './ZeitenSection'
@@ -63,15 +57,11 @@ const tokenFromPath = (): string | null => {
 // cross-visibility poll cadence: only runs while the KP latch is still false (once true it's
 // latched for good), and skips hidden tabs — the common case needs zero polls (initial list)
 const KP_POLL_MS = 45_000
-type Section = 'personen' | 'material' | 'zeiten' | 'angaben' | 'partner' | 'beilagen'
+type Page = 'personen' | 'material' | 'rapport' | 'abschluss'
+type Section = 'zeiten' | 'angaben' | 'partner' | 'beilagen'
 
-/** Which block of this page makes a Mindestangabe go away. The «noch offen» chips above the
- *  print buttons open that block and point at the field inside it (see jumpToStep) — the same
- *  seven steps the tablet's Rapport checks (lib/abschluss), so the poster and the KP can never
- *  disagree about what is still missing. 'abschluss' is the un-collapsed card at the bottom. */
-const STEP_TARGET: Record<AbschlussStep, Section | 'abschluss'> = {
-  // ⚠️ the EINSATZENDE in that card, not the «Zeiten» section of the same name above it —
-  // that one holds the Alarmierungs- und Ausrückzeiten, which no Mindestangabe asks for
+/** The tablet's «Zeiten» step asks for Einsatzende. Alarm and turnout times are separate. */
+const STEP_TARGET = {
   zeiten: 'abschluss',
   anwesenheit: 'personen',
   mittel: 'material',
@@ -85,7 +75,7 @@ const STEP_TARGET: Record<AbschlussStep, Section | 'abschluss'> = {
   // list the divergence is ABOUT, which is the honest floor — and `openConflicts` is never
   // handed to this page's facts, so the chip does not appear here at all.
   abweichungen: 'personen',
-}
+} as const satisfies Record<AbschlussStep, Page | Section>
 /** …and the steps that land on a FIELD, which is where the cursor belongs. Anwesenheit and
  *  Material land on a list instead, and focusing their search box would raise the keyboard
  *  over the rows the chip just scrolled to. */
@@ -126,9 +116,13 @@ export default function CaptureApp() {
   // the failed action is kept so the banner's retry button re-runs exactly what was lost
   const [saveError, setSaveError] = useState<null | 'offline' | 'error'>(null)
   const [lastFailed, setLastFailed] = useState<CaptureAction | null>(null)
-  // Anwesenheit starts OPEN — the first action on this page is ticking people off, so the
-  // page should already show it instead of asking for a decision (first-action cue)
-  const [open, setOpen] = useState<Section | null>('personen')
+  const [page, setPage] = useState<Page>('personen')
+  const [open, setOpen] = useState<Section | null>(null)
+  const [undo, setUndo] = useState<AttendanceUndo | null>(null)
+  const [metaWrites, setMetaWrites] = useState(0)
+  // Keep the dock on short landscape screens and leave space for the form beside the rail.
+  const wide = useMediaQuery('(min-width: 760px) and (min-height: 521px)')
+  const keyboard = useKeyboardInset(!!incident)
   const [search, setSearch] = useState('')
   // «Erfasste» — everybody who has come or gone, i.e. every name already ticked off. Half an
   // hour into an Einsatz the question stops being «who is on the Mannschaft» and becomes «who
@@ -136,12 +130,10 @@ export default function CaptureApp() {
   // rows. A checkmark toggle beside the search box, ANDed with it like the tablet's facets.
   const [onlyRecorded, setOnlyRecorded] = useState(false)
   const [matSearch, setMatSearch] = useState('')
-  // the tap-cycle explanation lives behind an ⓘ toggle — inline it crowded the section
-  const [showTapHelp, setShowTapHelp] = useState(false)
+  const [partnerDraft, setPartnerDraft] = useState('')
   // workspace fetch after picking an Einsatz — splash instead of a frozen picker
   const [opening, setOpening] = useState(false)
-  // --cv-head-h mirrors the sticky page header's real height (varies with the KP-aktiv
-  // line + safe area) so the open section's own sticky header pins directly underneath
+  // Pin the search or expanded section just below the variable-height incident header.
   useEffect(() => {
     if (!incident) return
     const head = document.querySelector<HTMLElement>('.cv-head')
@@ -178,25 +170,25 @@ export default function CaptureApp() {
     })
   }
 
-  /**
-   * A «noch offen» chip points at the block that answers it: open that section, bring the field
-   * under the sticky header, flash it, and put the cursor in it where the step IS a field.
-   * Naming what is missing without pointing at it leaves the reader hunting down a page that is
-   * six sections long — the same gesture (and the same ink ring) the tablet's Rapport uses.
-   *
-   * Anchored on `data-step`, not on refs: the seven steps live in four different shapes (a whole
-   * section, a labelled row, a person picker, a time field) and one attribute is the only thing
-   * they can all carry without being restructured around it.
-   */
+  const showPage = (next: Page) => {
+    setPage(next)
+    window.scrollTo(0, 0)
+  }
+
+  /** Each missing step opens its page, then points to the actual field. */
   const jumpToStep = (step: AbschlussStep) => {
     const target = STEP_TARGET[step]
-    if (target !== 'abschluss') setOpen(target)
-    // two frames: the accordion body mounts on the first, the layout settles on the second
+    if (target === 'angaben') setOpen(target)
+    if (target === 'personen') { setSearch(''); setOnlyRecorded(false) }
+    if (target === 'material') setMatSearch('')
+    showPage(target === 'angaben' ? 'rapport' : target)
+    // Wait for the selected page and any accordion content to mount.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(`[data-step="${step}"]`)
       if (!el) return
       const head = document.querySelector<HTMLElement>('.cv-head')
-      el.style.scrollMarginTop = `${(head?.offsetHeight ?? 0) + 8}px`
+      const sectionHead = el.closest('.cv-acc-card')?.querySelector<HTMLElement>('.cv-acc-head')
+      el.style.scrollMarginTop = `${(head?.offsetHeight ?? 0) + (sectionHead?.offsetHeight ?? 0) + 8}px`
       el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
       el.classList.remove('cv-flash')
       void el.offsetWidth // restart the animation when the same chip is tapped twice
@@ -296,7 +288,14 @@ export default function CaptureApp() {
       setIncident(i)
       // seed from the list response — the common case (KP already on it) needs zero polls
       setKpActive(i.editor_opened_at != null)
-      setOpen('personen') // first action on an Einsatz is ticking people off — show it
+      setPage('personen')
+      setOpen(null)
+      setUndo(null)
+      setSearch('')
+      setPartnerDraft('')
+      setSaveError(null)
+      setLastFailed(null)
+      window.scrollTo(0, 0)
     } catch (e) { setError(loadErrorMsg(e)) }
     finally { setOpening(false) }
   }, [token])
@@ -380,15 +379,28 @@ export default function CaptureApp() {
     return normalizeReportMeta(patch, rm ?? {}, { mittelCount: mittelLineCount(mittel) })
   }
 
-  const run = async (action: CaptureAction): Promise<Workspace | null> => {
+  const run = async (action: CaptureAction, joinArrival = false): Promise<Workspace | null> => {
     if (!token || !incident || busy) return null
     setBusy(true)
     setSaveError(null)
     try {
       const send = action.kind === 'setMeta' ? { ...action, patch: await normalizedMetaPatch(action.patch) } : action
-      const { workspace } = await saveAction(token, incident.id, send)
+      const { workspace, stale, undo: inverse } = await saveAction(token, incident.id, send)
       setWs(workspace)
       setLastFailed(null)
+      if (stale) {
+        if (action.kind === 'restoreAttendance') setUndo(null)
+        toast(C.attendanceChanged, { icon: 'warn', tone: 'fail' })
+        return null
+      }
+      if (action.kind === 'restoreAttendance') setUndo(null)
+      else if (inverse) {
+        // A role can check somebody in and then add the role remark. Undo the pair
+        // together only if nobody edited this person between the two writes.
+        setUndo((prev) => joinArrival && prev?.personId === inverse.personId
+          && !prev.entry && jsonEqual(prev.expected, inverse.entry)
+          ? { ...prev, expected: inverse.expected } : inverse)
+      }
       return workspace
     } catch (e) {
       // a timed-out/aborted request reads like no signal, not like a server fault
@@ -430,7 +442,6 @@ export default function CaptureApp() {
     if (!next) return
     void run({ kind: 'setMeta', patch: { partnerContacts: next } })
   }
-  const [partnerDraft, setPartnerDraft] = useState('')
   const commitPartner = () => {
     if (!partnerDraft.trim()) return
     addPartner(partnerDraft)
@@ -457,7 +468,7 @@ export default function CaptureApp() {
   const endedAt = rm?.endedAt
   const kontaktperson = rm?.kontaktperson
   const kontaktTel = rm?.kontaktpersonTelefon
-  const presentCount = Object.values(attendance).filter((a) => a.status === 'present').length
+  const presentCount = Object.values(attendance).filter(isPresent).length
 
   const retryLast = async () => {
     if (!lastFailed) return
@@ -469,6 +480,7 @@ export default function CaptureApp() {
   // from each DraftField's chained flusher)
   const flushMeta = async (patch: Partial<ReportMeta>): Promise<boolean> => {
     if (!token || !incident) return false
+    setMetaWrites((n) => n + 1)
     try {
       // same «entfällt» normalization as run() — this is the second of the two meta funnels
       const { workspace } = await saveAction(token, incident.id, { kind: 'setMeta', patch: await normalizedMetaPatch(patch) })
@@ -479,7 +491,7 @@ export default function CaptureApp() {
       setSaveError(!navigator.onLine || isNetworkFailure(e) ? 'offline' : 'error')
       setLastFailed({ kind: 'setMeta', patch })
       return false
-    }
+    } finally { setMetaWrites((n) => n - 1) }
   }
 
   const flushMetaRef = useRef(flushMeta)
@@ -489,6 +501,7 @@ export default function CaptureApp() {
   const [gerettetePending, setGerettetePending] = useState<{ personen?: number | null; tiere?: number | null }>({})
   const [geretteteFlush] = useState(() => makeDebouncedFlush<{ personen?: number; tiere?: number } | undefined>(600, async (g) => {
     await flushMetaRef.current({ gerettete: g })
+    setGerettetePending((p) => (p.personen ?? undefined) === g?.personen && (p.tiere ?? undefined) === g?.tiere ? {} : p)
   }))
   const savedPersonen = gerettetePending.personen !== undefined ? gerettetePending.personen : (rm?.gerettete?.personen ?? null)
   const savedTiere = gerettetePending.tiere !== undefined ? gerettetePending.tiere : (rm?.gerettete?.tiere ?? null)
@@ -498,23 +511,6 @@ export default function CaptureApp() {
     if (personen != null) g.personen = personen
     if (tiere != null) g.tiere = tiere
     geretteteFlush.push(Object.keys(g).length ? g : undefined)
-  }
-
-  // attendance tap: frei → MAGAZIN → vor Ort → gegangen → frei, all on the row itself. Four
-  // states, one gesture and no dialog — the modal that used to ask «wo bist du?» was one
-  // decision too many on a phone held at a door with a glove on (09.08.).
-  //
-  // ⚠️ The last tap of the cycle DELETES the entry incl. its recorded times, and until
-  // 16.09.2026 it announced that with an undo toast. Dropped on Bastian's call: the pill sat
-  // over the roster for every fifth tap while somebody was working down a list, and the way back
-  // is the cycle itself — one more tap re-ticks the person. `restoreAttendance` STAYS in
-  // lib/captureClient: a device that queued one offline before this deploy still has to be able
-  // to replay it.
-  const tapPerson = async (p: CapturePerson) => {
-    if (!incident) return
-    // «von» = Alarmzeit (Vorschlag ab Alarmzeit) — retro ticking at the magazine must
-    // not stamp everyone's arrival with the tap moment near the incident's end
-    await run({ kind: 'cycleAttendance', personId: p.id, name: p.display_name, vonIso: incident.started_at })
   }
 
   /**
@@ -528,12 +524,11 @@ export default function CaptureApp() {
    */
   const markPickedPresent = async (name: string, saved: Workspace, note?: string) => {
     if (!incident) return
-    // the blob the picker's own save just came back with, NOT the render closure: a tablet that
-    // ticked this person present a second ago would otherwise read as «not here yet», and the
-    // cycle would close the block it was supposed to open
+    // Use the workspace the picker just saved, including any tablet edits.
     const att = (saved.attendance as Record<string, AttendanceEntry> | undefined) ?? {}
     for (const action of attendanceForPickedName(name, roster, att, { vonIso: incident.started_at, note })) {
-      if (!(await run(action))) return
+      const joinArrival = action.kind === 'setAttendanceNote' && !att[action.personId]
+      if (!(await run(action, joinArrival))) return
     }
   }
 
@@ -668,7 +663,7 @@ export default function CaptureApp() {
       setMatSearch('')
       setOnlyRecorded(false) // a filtered roster carried into another Einsatz reads as an empty one
     }
-  }, [incidentId])
+  }, [incidentId, geretteteFlush])
   // recorded lines that are NOT a plain catalogue row (sourced from the tablet, or free labels)
   const extraLines = useMemo(() => {
     const ids = new Set(catalogue.map((c) => c.id))
@@ -797,33 +792,21 @@ export default function CaptureApp() {
     void run({ kind: 'setZeit', grid: 'fahrzeuge', id, iso })
   }
 
-  // A section with nothing in it is a dead end: the header promises content and the body
-  // opens onto a bare strip. A station that configures no alarms.groups and no fleet.vehicles
-  // saw exactly that under «Zeiten». Availability comes from the DATA, never from the search
-  // filter — typing a name that matches nothing must not make the section vanish mid-tap.
-  const hasPersonen = roster.length > 0
+  // A search with no hits must never remove the page. Anwesenheit also admits guests
+  // without a roster and holds Undo after the last guest has been removed.
   const hasMaterial = catalogueGroups.length > 0 || extraLines.length > 0
   const hasZeiten = gruppenRows(gruppenCfg, rm?.gruppen).length > 0 || fahrzeugRows(fahrzeugeCfg, rm?.fahrzeuge).length > 0
-  // «Angaben» is unconditional — its fields are the rapport's own, not station config — so
-  // the list is never empty and there is always something for the default to land on.
-  const sections: Section[] = [
-    ...(hasPersonen ? (['personen'] as const) : []),
-    ...(hasMaterial ? (['material'] as const) : []),
-    ...(hasZeiten ? (['zeiten'] as const) : []),
-    'angaben',
-    'partner',
-    'beilagen',
+  const pages: { id: Page; label: string; icon: string }[] = [
+    { id: 'personen', label: C.sectionPersonen, icon: 'people' },
   ]
-  // the first-action cue is Anwesenheit; where that section does not exist, fall through to
-  // the first one that does rather than opening the page onto nothing
-  const openSection = open === null || sections.includes(open) ? open : sections[0]
-  // …and a chip must LAND somewhere. A station that configures no Mittel-Katalog renders no
-  // Material section, so «Mittel» would have nothing to open, nothing to scroll to and no
-  // «Nichts verwendet» to tick — an amber chip that does nothing when pressed and can never be
-  // cleared. The step stays open on the tablet, which is where such a station answers it.
-  const shownMissing = missing.filter((s) => {
-    const target = STEP_TARGET[s]
-    return target === 'abschluss' || sections.includes(target)
+  if (hasMaterial) pages.push({ id: 'material', label: C.sectionMaterial, icon: 'box' })
+  pages.push({ id: 'rapport', label: appConfig.copy.modes.rapport, icon: 'clipboard' },
+    { id: 'abschluss', label: C.abschlussHead, icon: 'flag' })
+  const active = pages.some((p) => p.id === page) ? page : pages[0].id
+  // Only offer steps this station's poster can answer. The tablet still checks all of them.
+  const shownMissing = missing.filter((step) => {
+    const target = STEP_TARGET[step]
+    return target === 'angaben' || pages.some((p) => p.id === target)
   })
 
   // shown on both screens right under the header — wrong device time corrupts every
@@ -910,26 +893,64 @@ export default function CaptureApp() {
     const next = { ...rm?.rueckmeldungElz, ...patch }
     return run({ kind: 'setMeta', patch: { rueckmeldungElz: next.name || next.at ? next : undefined } })
   }
+  const saving = busy || uploading || metaWrites > 0 || Object.keys(matPending).length > 0 || Object.keys(gerettetePending).length > 0
+  const countLabel = fillTemplate(C.missingHead, { n: shownMissing.length })
+  const checklist = (
+    <div className={cx('cv-missing', shownMissing.length > 0 && 'pending')}>
+      <h3>{countLabel}</h3>
+      {shownMissing.map((step) => (
+        <Button key={step} variant={wide ? 'quiet' : 'secondary'}
+          aria-label={fillTemplate(C.missingGo, { step: AB.steps[step] })}
+          onClick={() => jumpToStep(step)}>
+          {AB.steps[step]}<Icon id="chevron" />
+        </Button>
+      ))}
+    </div>
+  )
+  const output = (
+    <div className="cv-output">
+      <h3>{C.outputTitle}</h3>
+      {shownMissing.length > 0 && <p className="cv-hint">{C.missingNote}</p>}
+      <div className="cv-pdfbar">
+        {/* KP active → the buttons step back to quiet secondary styling (never hidden or
+            disabled — a phone print must stay possible, it's just no longer the main path) */}
+        <Button variant={kpActive ? 'secondary' : 'primary'} className={cx('cv-pdf', kpActive && 'cv-quiet')}
+          disabled={saving || pdfBusy} onClick={() => setConfirmOut('pdf')}
+          icon={pdfBusy ? <ShellLoader /> : <Icon id="doc" />}>
+          {pdfBusy ? R.sending : C.rapportPdf}
+        </Button>
+        {printStatus?.available && (
+          <Button className={cx('print-send', kpActive && 'cv-quiet', !printStatus.online && 'offline')}
+            disabled={saving || printBusy} onClick={() => setConfirmOut('print')}
+            title={printStatus.online ? R.online : R.offline}>
+            <span className="print-send-main">
+              {printBusy ? <ShellLoader /> : <Icon id="printer" />}
+              <span className={`dot print-relay-dot${printStatus.online ? ' online' : ''}`} aria-hidden />
+              {printBusy ? R.sending : R.send}
+            </span>
+            {!printStatus.online && <span className="print-send-off">{R.offline}</span>}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
   return (
-    <div className="cv-shell"><IconSprite /><Overlays />
+    <div className={cx('cv-shell cv-form', wide && 'cv-wide', keyboard > 0 && 'cv-typing')}
+      style={keyboard ? { paddingBottom: keyboard } : undefined}>
+      <IconSprite /><Overlays />
       <header className="cv-head">
-        <button className="cv-back" onClick={() => setIncident(null)} aria-label={C.back}><Icon id="chevron" /></button>
+        <button type="button" className="cv-back" disabled={saving} onClick={() => setIncident(null)}
+          aria-label={C.back} title={C.back}><Icon id="chevron" /></button>
         <div className="cv-head-main">
           <h1>{incident.title}{incident.is_exercise && <ExerciseBadge />}</h1>
-          <p>{incident.address ?? ''} · {fillTemplate(C.alarmedAt, { t: fmtWhen(incident.started_at, { todayShort: true }) })}</p>
-          {/* reassurance, not an alarm: the KP tablet has this incident — the full rapport
-              (incl. Lageskizze) comes from there */}
-          {kpActive && (
-            <p className="cv-kp-live" role="status"><span className="cv-kp-dot" aria-hidden /> {C.kpActive}</p>
-          )}
+          <p>{incident.address && `${incident.address} · `}{fillTemplate(C.alarmedAt, { t: fmtWhen(incident.started_at, { todayShort: true }) })}</p>
+        </div>
+        <div className="cv-status">
+          {kpActive && <span className="cv-kp-live"><span className="cv-kp-dot" aria-hidden />{C.kpActive}</span>}
+          {!saveError && <span>{saving ? C.saving : C.autoSave}</span>}
         </div>
       </header>
-
       {skewLine}
-      {/* the autosave reassurance sits at the TOP (moved from the footer 2026-07-18):
-          first-time operators looked for a save button before daring to tap anything */}
-      <p className="cv-hint">{C.footNote}</p>
-
       {saveError && (
         <div className="form-warn cv-error" role="alert">
           <Icon id="warn" />
@@ -937,50 +958,55 @@ export default function CaptureApp() {
           {lastFailed && <button type="button" className="form-warn-act" disabled={busy} onClick={() => void retryLast()}>{C.retry}</button>}
         </div>
       )}
-
-      <div className="cv-acc">
-        {hasPersonen && (
-          <PersonenSection open={openSection === 'personen'} onToggle={() => toggleSection('personen')} sectionRef={(el) => { sectionRefs.current.personen = el }}
-            zeitDays={zeitDays} busy={busy} attendance={attendance} rosterIds={rosterIds}
-            filteredRoster={filteredRoster} presentCount={presentCount} recordedCount={recordedCount}
-            search={search} setSearch={setSearch} onlyRecorded={onlyRecorded} setOnlyRecorded={setOnlyRecorded}
-            showTapHelp={showTapHelp} setShowTapHelp={setShowTapHelp} guestOffer={guestOffer}
-            tapPerson={tapPerson} addGuest={addGuest} run={run} />
-        )}
-
-        {hasMaterial && (
-          <MaterialSection open={openSection === 'material'} onToggle={() => toggleSection('material')} sectionRef={(el) => { sectionRefs.current.material = el }}
-            busy={busy} rm={rm} mittel={mittel} lines={lines} shownGroups={shownGroups} extraLines={extraLines}
-            matSearch={matSearch} setMatSearch={setMatSearch} matPending={matPending} stepMittel={stepMittel}
-            run={run} />
-        )}
-
-        {hasZeiten && (
-          <ZeitenSection open={openSection === 'zeiten'} onToggle={() => toggleSection('zeiten')} sectionRef={(el) => { sectionRefs.current.zeiten = el }}
-            busy={busy} rm={rm} zeitDays={zeitDays} alarmIso={rm?.alarmiertAt ?? incident.started_at} gruppenCfg={gruppenCfg} fahrzeugeCfg={fahrzeugeCfg}
-            onGruppeZeit={onGruppeZeit} onFahrzeugZeit={onFahrzeugZeit} />
-        )}
-
-        <AngabenSection open={openSection === 'angaben'} onToggle={() => toggleSection('angaben')} sectionRef={(el) => { sectionRefs.current.angaben = el }}
-          incident={incident} rm={rm} roster={roster} rankOf={rankOf} kontaktperson={kontaktperson} kontaktTel={kontaktTel}
-          savedPersonen={savedPersonen} savedTiere={savedTiere} setGerettete={setGerettete}
-          run={run} flushMeta={flushMeta} markPickedPresent={markPickedPresent} />
-
-        <PartnerSection open={openSection === 'partner'} onToggle={() => toggleSection('partner')} sectionRef={(el) => { sectionRefs.current.partner = el }}
-          busy={busy} partners={partners} partnerRows={partnerRows} partnerDraft={partnerDraft} setPartnerDraft={setPartnerDraft}
-          commitPartner={commitPartner} savePartner={savePartner} removePartner={removePartner} run={run} />
-        <BeilagenSection open={openSection === 'beilagen'} onToggle={() => toggleSection('beilagen')} sectionRef={(el) => { sectionRefs.current.beilagen = el }}
-          busy={busy} attachments={attachments} uploading={uploading} addBeilagen={addBeilagen} removeBeilage={removeBeilage} run={run} />
-      </div>
-
-      {/* Abschluss: Einsatzende + Rückmeldung ELZ live right before the PDF — they are
-          the LAST actions of an Einsatz, not something to hunt for inside a section */}
-      <section className="cv-card cv-abschluss">
-        <div className="cv-matgroup-head">{C.abschlussHead}</div>
-              {/* «Jetzt» on both: the ordinary case is that the Einsatz has just ended and the
-                  ELZ has just been phoned, and hunting the current time down a wheel to record
-                  the moment you are standing in is work the tablet's Rapport does not ask for
-                  either. The wheel stays for everything filled in the morning after. */}
+      <div className="cv-layout">
+        <aside className="cv-sidebar">
+          <nav className="cv-nav" aria-label={C.navLabel}>
+            {pages.map(({ id, label, icon }) => (
+              <button type="button" key={id} className="cv-tab" data-page={id}
+                aria-current={active === id ? 'page' : undefined} onClick={() => showPage(id)}>
+                <Icon id={icon} />
+                {label}
+                {id === 'abschluss' && shownMissing.length > 0 &&
+                  <span className="cv-count" aria-label={countLabel}>{shownMissing.length}</span>}
+              </button>
+            ))}
+          </nav>
+          {wide && <>{checklist}{output}</>}
+        </aside>
+        <main className="cv-main">
+          {active === 'personen' && (
+            <PersonenSection alarm={incident.started_at} zeitDays={zeitDays} busy={busy} attendance={attendance} rosterIds={rosterIds}
+              filteredRoster={filteredRoster} presentCount={presentCount} recordedCount={recordedCount}
+              search={search} setSearch={setSearch} onlyRecorded={onlyRecorded} setOnlyRecorded={setOnlyRecorded}
+              guestOffer={guestOffer} addGuest={addGuest} run={run} undo={undo ? () => { void run(undo) } : undefined} />
+          )}
+          {active === 'material' && (
+            <MaterialSection busy={busy} rm={rm} mittel={mittel} lines={lines} shownGroups={shownGroups} extraLines={extraLines}
+              matSearch={matSearch} setMatSearch={setMatSearch} matPending={matPending} stepMittel={stepMittel} run={run} />
+          )}
+          {active === 'rapport' && (
+            <section className="cv-page cv-acc">
+              <h2>{appConfig.copy.modes.rapport}</h2>
+              <AngabenSection open={open === 'angaben'} onToggle={() => toggleSection('angaben')} sectionRef={(el) => { sectionRefs.current.angaben = el }}
+                incident={incident} rm={rm} roster={roster} rankOf={rankOf} kontaktperson={kontaktperson} kontaktTel={kontaktTel}
+                savedPersonen={savedPersonen} savedTiere={savedTiere} setGerettete={setGerettete}
+                run={run} flushMeta={flushMeta} markPickedPresent={markPickedPresent} />
+              {hasZeiten && (
+                <ZeitenSection open={open === 'zeiten'} onToggle={() => toggleSection('zeiten')} sectionRef={(el) => { sectionRefs.current.zeiten = el }}
+                  busy={busy} rm={rm} zeitDays={zeitDays} alarmIso={rm?.alarmiertAt ?? incident.started_at} gruppenCfg={gruppenCfg} fahrzeugeCfg={fahrzeugeCfg}
+                  onGruppeZeit={onGruppeZeit} onFahrzeugZeit={onFahrzeugZeit} />
+              )}
+              <PartnerSection open={open === 'partner'} onToggle={() => toggleSection('partner')} sectionRef={(el) => { sectionRefs.current.partner = el }}
+                busy={busy} partners={partners} partnerRows={partnerRows} partnerDraft={partnerDraft} setPartnerDraft={setPartnerDraft}
+                commitPartner={commitPartner} savePartner={savePartner} removePartner={removePartner} run={run} />
+              <BeilagenSection open={open === 'beilagen'} onToggle={() => toggleSection('beilagen')} sectionRef={(el) => { sectionRefs.current.beilagen = el }}
+                busy={busy} attachments={attachments} uploading={uploading} addBeilagen={addBeilagen} removeBeilage={removeBeilage} run={run} />
+            </section>
+          )}
+          {active === 'abschluss' && (
+            <section className="cv-page cv-abschluss">
+              <h2>{C.abschlussHead}</h2>
+              {!wide && checklist}
               <div className="cv-row" data-step="zeiten">
                 <span>{C.ende}</span>
                 {/* the tablet's control and rule: date + time, «Leeren» clears it (12.11.2026 — a
@@ -1016,50 +1042,10 @@ export default function CaptureApp() {
                     onCommit={(iso) => { void saveRueck({ at: iso ?? undefined }) }} />
                 </div>
               </div>
-      </section>
-
-      {/* What is still missing, BEFORE the buttons that make the paper — the same seven
-          Mindestangaben the tablet checks, each one a chip that opens its section and points at
-          the field (jumpToStep). It used to be a comma-separated sentence UNDER the buttons: you
-          read «Noch leer: Einsatzende, Kurzbericht», then hunted for them yourself down a page
-          six sections long, after having already pressed print. */}
-      {shownMissing.length > 0 && (
-        <div className="form-warn form-warn-amber cv-missing" role="status">
-          <Icon id="warn" />
-          <span>{C.missingHead}</span>
-          {shownMissing.map((s) => (
-            <button key={s} type="button" className="form-warn-act"
-              title={fillTemplate(C.missingGo, { step: AB.steps[s] })}
-              aria-label={fillTemplate(C.missingGo, { step: AB.steps[s] })}
-              onClick={() => jumpToStep(s)}
-            >{AB.steps[s]}</button>
-          ))}
-          {/* printing is never blocked by this (form model 2026-07-17) — say so, so nobody
-              waits for a complete sheet before taking one to the Magazin */}
-          <span className="cv-missing-note">{C.missingNote}</span>
-        </div>
-      )}
-
-      <div className="cv-pdfbar">
-        {/* KP active → the buttons step back to quiet secondary styling (never hidden or
-            disabled — a phone print must stay possible, it's just no longer the main path) */}
-        <Button variant={kpActive ? 'secondary' : 'primary'} className={cx('cv-pdf', kpActive && 'cv-quiet')}
-          disabled={busy || pdfBusy} onClick={() => setConfirmOut('pdf')}
-          icon={pdfBusy ? <ShellLoader /> : <Icon id="doc" />}>
-          {pdfBusy ? R.sending : C.rapportPdf}
-        </Button>
-        {printStatus?.available && (
-          <Button className={cx('print-send', kpActive && 'cv-quiet', !printStatus.online && 'offline')}
-            disabled={busy || printBusy} onClick={() => setConfirmOut('print')}
-            title={printStatus.online ? R.online : R.offline}>
-            <span className="print-send-main">
-              {printBusy ? <ShellLoader /> : <Icon id="printer" />}
-              <span className={`dot print-relay-dot${printStatus.online ? ' online' : ''}`} aria-hidden />
-              {printBusy ? R.sending : R.send}
-            </span>
-            {!printStatus.online && <span className="print-send-off">{R.offline}</span>}
-          </Button>
-        )}
+              {!wide && output}
+            </section>
+          )}
+        </main>
       </div>
 
       {/* The confirm in front of both outputs, so a stray tap on Ausdrucken can never reach the
@@ -1093,7 +1079,7 @@ export default function CaptureApp() {
           )}
           <div className="cv-modal-actions">
             <Button onClick={() => setConfirmOut(null)}>{C.cancel}</Button>
-            <Button variant="primary" onClick={confirmOutput}>
+            <Button variant="primary" disabled={saving} onClick={confirmOutput}>
               {confirmOut === 'print'
                 ? (printStatus?.online ? R.confirmBtn : R.offlineConfirmBtn)
                 : C.rapportPdf}

@@ -481,8 +481,10 @@ export const helpCopy: Localizable<Pick<Copy, 'help'>> = {
         blocks: [
           { kind: 'lead', text: 'Where a brigade has enabled capture (Administration › «Links & access»), a **QR poster** in the fire station opens the capture view – no login, for everyone without access to a tablet.' },
           { kind: 'list', items: [
-            'You pick a running incident, or one whose report is still open; on your own phone you can capture **attendance**, **material**, times, details, partner organisations and photos.',
-            'A name is stepped on by tapping it: **absent → station → on scene → left**. The **ⓘ** next to the search says so again, including what the time beside it means (from = arrival, to = departure).',
+            'Select the incident. **Attendance**, **Material**, **Report** and **Wrap-up** appear at the bottom on a phone and on the left on a tablet.',
+            'Choose **Station** or **On scene** beside the name. The first arrival defaults to the alarm time. Tap the time to correct it.',
+            'Tap the name to change the location or select **Left**. **Back again** starts another time block. The arrow next to the count undoes the last change.',
+            '**Report** includes the summary, alarm and turnout times, partners and photos. Under **Wrap-up**, tap a missing item to open its field. You can print with fields left blank.',
             'The entries flow into the **same incident** as the command-post tablet and are merged (with a note to check where they disagree).',
             'As a fallback there is the **Blank capture sheet (PDF)** to print and fill in by hand.',
           ] },
