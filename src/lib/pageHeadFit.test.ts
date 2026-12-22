@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { fitPageHead, foldLevel, foldRanks, partRanks } from './pageHeadFit'
 import { climbLadder, fitHead, headCrowded, HEAD_FIT_STEPS, STREET_BEFORE_STEP } from './useHeadFit'
+import { addStyles, appStylesheets } from '../test/dom.test-utils'
 
 /** A head in the shape the pages draw: titles (h2 + quiet line) and tiles carrying ranks. */
 function head(html: string): HTMLElement {
@@ -15,7 +16,7 @@ const TRUPPS = `
   <div>
     <button data-fold="5">⚠<span class="fold-long">4 Alarme</span><span class="fold-short">4</span></button>
     <button data-fold="2">▽<span class="fold-long">Reihenfolge</span></button>
-    <button data-fold="3">▦<span class="fold-long">Überwachung abgeben</span></button>
+    <button data-fold="3">▦<span class="fold-long">Trupps teilen</span></button>
     <button data-fold="6">🔔<span class="fold-long">Alarmton</span></button>
     <button data-fold="7">+<span class="fold-long">Trupp anmelden</span><span class="fold-short">Trupp</span></button>
   </div>`
@@ -94,6 +95,24 @@ describe('the page head ladder (lib/pageHeadFit)', () => {
     expect(fitPageHead(h, () => true)).toBe(2)
     expect(h.hasAttribute('data-fit-wrap')).toBe(true)
   })
+
+  // Sol review, PR #702: the 390px Trupps head with every tile wrapped to 164px
+  it('a head with a «Mehr» tile moves its rare tiles into it after closing up, before the second row', () => {
+    const h = head(TRUPPS.replace('<button data-fold="3">', '<button data-fold="3" data-more>')
+      .replace(/<\/div>\s*$/, '<button data-fold="6" data-more-tile>⋯<span class="fold-long">Mehr</span></button></div>'))
+    const last = foldRanks([1, 8, 5, 2, 3, 6, 7]).length
+    let tries = 0
+    // closing up is not enough, the «Mehr» step is
+    expect(fitPageHead(h, () => ++tries <= last + 2)).toBe(last + 2)
+    expect(h.hasAttribute('data-fit-more')).toBe(true)
+    expect(h.hasAttribute('data-fit-tight')).toBe(true)   // the tiles stay closed up
+    expect(h.hasAttribute('data-fit-wrap')).toBe(false)
+    // never enough: the second row, with every tile back out of «Mehr» and opened up
+    expect(fitPageHead(h, () => true)).toBe(last + 3)
+    expect(h.hasAttribute('data-fit-more')).toBe(false)
+    expect(h.hasAttribute('data-fit-tight')).toBe(false)
+    expect(h.hasAttribute('data-fit-wrap')).toBe(true)
+  })
 })
 
 describe('the shared ladder (lib/useHeadFit · climbLadder)', () => {
@@ -115,9 +134,23 @@ describe('the shared ladder (lib/useHeadFit · climbLadder)', () => {
     expect(fitHead(bar, () => true)).toBe(HEAD_FIT_STEPS.length)
   })
 
-  // sweep K2 (29.09.2026): the tablet's Eintrag keeps its word at 820px and gives it up LAST
-  it('«Eintrag» is the last word the top bar gives up', () => {
-    expect(HEAD_FIT_STEPS[HEAD_FIT_STEPS.length - 1]).toBe('eintrag-word')
+  // owner pick 24a (17.11.2026): the actions fold TOGETHER, and the CSS keys that fold on its step
+  it('folds every action to a tile at ONE step, the one 10-journal styles', () => {
+    // what the app's global stylesheets (app.css, in its cascade order) give the bar's actions
+    // at each step of the ladder – jsdom applies no @media and lays nothing out
+    addStyles(...appStylesheets())
+    const bar = head(`<div class="tb-actions"><button class="tb-act quiet tb-act-history">Rückgängig</button>
+      <button class="tb-act">Verlauf</button><button class="tb-act tb-act-add">Eintrag</button></div>`)
+    bar.classList.add('topbar')
+    const step = HEAD_FIT_STEPS.indexOf('action-words') + 1
+    const folded = HEAD_FIT_STEPS.map((_, i) => {
+      let n = 0
+      fitHead(bar, () => n++ < i + 1)
+      return [...bar.querySelectorAll('.tb-act')].map((a) => getComputedStyle(a).flexDirection === 'column')
+    })
+    // no action keeps a ladder step of its own («Verlauf» bare first, «Eintrag» bare last)
+    expect(folded).toEqual(HEAD_FIT_STEPS.map((_, i) => Array(3).fill(i + 1 >= step)))
+    bar.remove()
   })
 })
 
@@ -147,6 +180,40 @@ describe('the top bar · the phone street before ↷ (headCrowded)', () => {
   it('the tablet\'s one-line title keeps the floor rule at every step', () => {
     expect(headCrowded(bar(128, 146, false), 0)).toBe(false)
     expect(headCrowded(bar(100, 146, false), 0)).toBe(true)
+  })
+  it('reads a cut part of «Stichwort · street» as a cut name (12.11.2026)', () => {
+    // the parts ellipsise inside a title that itself never overflows
+    const el = bar(160, 160)
+    const title = el.querySelector<HTMLElement>('.ip-switch-title')!
+    title.innerHTML = '<span>Wasser</span><span>·</span><span>Sägestrasse 2</span>'
+    Object.defineProperties(title.children[0], { scrollWidth: { get: () => 50 }, clientWidth: { get: () => 14 } })
+    expect(headCrowded(el, 0)).toBe(true)
+    expect(headCrowded(el, STREET_BEFORE_STEP)).toBe(false) // 160px shown, above the floor
+  })
+  it('measures an arriving weather chip at its settled width, then puts the arrival back (26.11.2026)', () => {
+    // the weather grows in from max-width 0 (tb-chip-in): mid-arrival its content runs 107 px past
+    // the bar; settled, the bar fits. The stub's layout follows the animation's time.
+    const el = bar(146, 146, false)
+    const arrival = (name: string) => ({
+      animationName: name, playState: 'running', currentTime: 40 as number | null,
+      effect: { getComputedTiming: () => ({ endTime: 260 }) },
+    })
+    let anims = [arrival('tb-chip-in')]
+    el.getAnimations = () => anims as unknown as Animation[]
+    const settled = () => anims.every((x) => (x.currentTime ?? 0) >= 259)
+    let room = 983
+    Object.defineProperties(el, {
+      scrollWidth: { get: () => (settled() ? 983 : 977) }, clientWidth: { get: () => (settled() ? room : 870) },
+    })
+    expect(headCrowded(el, 0)).toBe(false)
+    expect(anims[0].currentTime).toBe(40) // the arrival goes on from where it was
+    // a bar that overflows even with the chip grown is crowded, arrival or not
+    room = 930
+    expect(headCrowded(el, 0)).toBe(true)
+    room = 983
+    // another animation (a pulse) is not an arrival: its overflow is real
+    anims = [arrival('pulse')]
+    expect(headCrowded(el, 0)).toBe(true)
   })
   it('fitHead hands the step to the judge: a cut street stops the climb right after ↷', () => {
     const el = bar(128, 146)

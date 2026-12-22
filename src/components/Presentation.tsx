@@ -1,8 +1,10 @@
 // The Präsentationsmodus on screen (mock 8B, owner pick 05.11.2026; docs/presentation.md):
 //   · PresentationPill – bottom centre, the floating family of the armed-tool pill:
 //       presenting «BA Du präsentierst · 4 folgen · ◎◎◎ · Zeigen · Beenden»
+//                  (phone: «Du präsentierst · 4 folgen · ◎◎◎ · Zeigen · ■/Beenden» – the ■ over its
+//                  word, owner pick 5B 14.11.2026, worded since pick 24 17.11.2026)
 //       invited    «BA Bastian präsentiert · Folgen» (a link holder gives a name first, once)
-//       following  «BA Folgst Bastian · Zeigen · ✕»
+//       following  «BA Folgst Bastian · Zeigen · ✕ Verlassen»
 //       detached   the pill itself becomes the chip «BA Wieder folgen»
 //   · MapRings / BoardRings / PageMarks – the named rings and lines, on the Karte (inside
 //     MapLibre's container, so they pan with it), on a plan (inside the board, in plan space) and
@@ -12,20 +14,21 @@
 //     this screen shows (owner pick 06.11.2026: «Fit + edge arrows»). Every mark carries
 //     `data-present-mark`; its surface `data-present-host` – the arrows measure one against the
 //     other, the same way on all three surfaces.
-//   · PresentCard – «Präsentieren · Starten» in the «Einsatz teilen» sheet, under the read link
 // State and transport: workspace/usePresentation. Every word: appConfig.copy.presentation.
 
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { appConfig } from '../config/appConfig'
 import { rowLift, type Box } from '../lib/floatRow'
+import { initials } from '../lib/format'
 import { Icon } from '../lib/icons'
+import { useEscapeMode } from '../lib/overlays/layer'
 import { anchorAt, anchorPoint } from '../lib/presentAnchor'
-import { edgeArrow, initials, personTone, placeTags, type Rect, type Ring, type Stroke, type TagPlace } from '../lib/presentation'
+import { edgeArrow, personTone, placeTags, type Rect, type Ring, type Stroke, type TagPlace } from '../lib/presentation'
 import { useIsPhone } from '../lib/useIsPhone'
 import { useZeigen } from '../lib/useZeigen'
-import { PresentationContext, storedPresentName, type BoardPresentation, type Presentation } from '../workspace/usePresentation'
+import { storedPresentName, type BoardPresentation, type Presentation } from '../workspace/usePresentation'
 import { Chip } from './Chip'
 
 const ringLabel = (r: { name: string; link: boolean }) => (r.link ? `${r.name} · ${appConfig.copy.presentation.link}` : r.name)
@@ -46,7 +49,7 @@ function Avatar({ name, tone, link = false }: { name: string; tone: number; link
  *  .wb-botleft: «Messungen», the Gebäude chip, the Tafel's page strip), and the bottom-right
  *  corner a narrow window brings under it: the tool rail's view bar (ToolRail · ViewBar) and the
  *  map's ⓘ, which stands just left of that bar (03-map). */
-const PILL_OBSTACLES = '.wb-botleft > *, .armed-pill-row, .sel-bar, .coord-read, .view-bar, .app > .maplibregl-map .maplibregl-ctrl-attrib'
+const PILL_OBSTACLES = '.wb-botleft > *, .sel-bar, .coord-read, .view-bar, .app > .maplibregl-map .maplibregl-ctrl-attrib'
 
 /**
  * Keeps the pill clear of the chips and pills of its row on a tablet or laptop (owner's laptop
@@ -83,11 +86,15 @@ function usePillLift(on: boolean) {
 }
 
 /** The pill (and the edge arrows). Renders nothing while no presentation is running or this
- *  device is offline. */
-export function PresentationPill({ p }: { p: Presentation }) {
+ *  device is offline. `overVerlauf` (a phone with the Verlauf open – following opens it by itself):
+ *  the pill is rendered at the body, beside the drawer's portal – inside `.app` (position: fixed,
+ *  its own stacking context) no z-index can lift it over the drawer and its scrim (F6, 17.11.2026).
+ *  Only then: on the floating row the pill is an obstacle the chip row steps past
+ *  (lib/floatRow · `.phone-tools .present-pill`), and under the drawer there is no row. */
+export function PresentationPill({ p, overVerlauf = false }: { p: Presentation; overVerlauf?: boolean }) {
   return (
     <>
-      <PillBody p={p} />
+      {overVerlauf ? createPortal(<PillBody p={p} />, document.body) : <PillBody p={p} />}
       <EdgeArrows on={p.marks > 0} />
     </>
   )
@@ -108,6 +115,10 @@ function PillBody({ p }: { p: Presentation }) {
   const shown = p.available && !!p.state
   const phone = useIsPhone()
   const rowRef = usePillLift(shown && !phone)
+  // Esc switches «Zeigen» off as its chip does (UX pattern sweep 29.11.2026): a MODE on the surface
+  // (lib/overlays/layer · useEscapeMode) – after whatever opened over it, before the surface's own
+  // ladder; the native back leaves it alone
+  useEscapeMode(shown && p.zeigen, p.toggleZeigen)
 
   if (!shown || !p.state) return null
   const s = p.state
@@ -131,8 +142,11 @@ function PillBody({ p }: { p: Presentation }) {
   if (p.follow.kind === 'presenting') {
     const n = s.participants.length
     const shown = s.participants.slice(0, 3)
+    // phone (owner pick 5B, 14.11.2026 – «Du präsentier» was cut on a 390px iPhone): no avatar of
+    // yourself (it tells you nothing), «Beenden» a TILE, the ■ over its word (button sweep audit,
+    // owner pick 24, 17.11.2026 – it was a bare ■ square); «Zeigen» keeps its word
     body = <>
-      <Avatar name={presenter} tone={1} />
+      {!phone && <Avatar name={presenter} tone={1} />}
       <span className="present-who"><b>{C.youPresent}</b>
         <span>{n === 0 ? C.followersNone : n === 1 ? C.followersOne : C.followersMany.replace('{n}', String(n))}</span></span>
       {n > 0 && (
@@ -142,14 +156,17 @@ function PillBody({ p }: { p: Presentation }) {
         </span>
       )}
       {zeigen}
-      <button type="button" className="ip-btn danger present-end" onClick={() => void p.end()}><Icon id="stop" />{C.end}</button>
+      {/* «Beenden» is a STOP, not a delete: the neutral button, its ■ carries the act (duck sweep
+          ELEM.11 – red is for what nothing brings back) */}
+      <button type="button" className={`ip-btn present-end${phone ? ' present-tile' : ''}`} onClick={() => void p.end()}><Icon id="stop" /><span>{C.end}</span></button>
     </>
   } else if (p.follow.kind === 'following') {
     body = <>
       <Avatar name={presenter} tone={1} />
       <span className="present-who"><b>{C.following}</b><span>{presenter}</span></span>
       {zeigen}
-      <button type="button" className="ip-btn quiet present-x" onClick={p.leave} aria-label={C.leave} title={C.leave}><Icon id="close" /></button>
+      {/* ✕ with its word, «Verlassen» (pick 24, 17.11.2026): a mode row's way out, not a sheet's ✕ */}
+      <button type="button" className={`ip-btn quiet present-x${phone ? ' present-tile' : ''}`} onClick={p.leave} aria-label={C.leave} title={C.leave}><Icon id="close" /><span>{C.leaveWord}</span></button>
     </>
   } else if (asking) {
     // a link holder's name, once per device: it stands beside their pointer on every screen
@@ -157,7 +174,7 @@ function PillBody({ p }: { p: Presentation }) {
     // screenshot 06.11.2026 – «Vorname Name» was cut in a 140px field)
     body = <form className="present-ask" onSubmit={(e) => { e.preventDefault(); setAsking(false); p.followNow(name) }}>
       <label className="present-who present-ask-field"><b>{C.askName}</b>
-        <input className="present-name" value={name} maxLength={40} autoFocus placeholder={C.namePlaceholder}
+        <input className="ip-input present-name" value={name} maxLength={40} autoFocus placeholder={C.namePlaceholder}
           onChange={(e) => setName(e.target.value)} /></label>
       <button type="submit" className="ip-btn primary present-follow"><Icon id="eye" />{C.follow}</button>
     </form>
@@ -428,30 +445,6 @@ export function PageMarks({ p, top }: { p: BoardPresentation; top: number }) {
         const pt = drawn.at[r.key]
         return pt ? <RingMark key={r.key} r={r} presenter={p.presenter} tag={tags[r.key]} style={{ left: pt.x, top: pt.y }} onUnmark={p.onUnmark} /> : null
       })}
-    </div>
-  )
-}
-
-/** «Präsentieren» under the read link in «Einsatz teilen». Absent outside an Einsatz (the
- *  Rapport's inline «Weitergeben») and for a session that may not present. */
-export function PresentCard() {
-  const p = useContext(PresentationContext)
-  const C = appConfig.copy.presentation
-  if (!p) return null
-  const s = p.state
-  const mine = p.follow.kind === 'presenting'
-  const line = mine ? C.runningMine : s ? C.runningOther.replace('{name}', s.presenter?.name ?? '') : C.lede
-  return (
-    <div className="present-card">
-      <span className="present-card-glyph" aria-hidden><Icon id="present" /></span>
-      <span className="present-card-text"><b>{C.title}</b><span>{p.canStart ? line : C.needsServer}</span></span>
-      {mine
-        ? <button type="button" className="ip-btn danger" onClick={() => void p.end()}><Icon id="stop" />{C.end}</button>
-        : p.canStart && (
-          <button type="button" className="ip-btn primary" onClick={() => void p.start()}>
-            <Icon id="present" />{s ? C.takeOver : C.start}
-          </button>
-        )}
     </div>
   )
 }

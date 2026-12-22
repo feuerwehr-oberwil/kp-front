@@ -5,6 +5,7 @@ import {
   ageMinutes, personSymbolSvg, positionsSignature, usePersonPositions,
   EMPTY_POLL_EVERY, PERSON_STALE_AFTER_MS, type LivePerson,
 } from './usePersonPositions'
+import { applyLocale } from '../config/copy'
 
 const AT = Date.parse('2026-08-05T10:00:00Z')
 
@@ -87,9 +88,10 @@ describe('usePersonPositions polling', () => {
     vi.useFakeTimers()
     vi.setSystemTime(AT)
   })
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    await applyLocale('de-CH')
   })
 
   it('polls its incident and maps rows onto the personen layer', async () => {
@@ -156,7 +158,43 @@ describe('usePersonPositions polling', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
 
     expect(result.current.people).toHaveLength(1)
-    expect(result.current.people[0].subtitle).toMatch(/vor \d+ min/)
+    expect(result.current.people[0].subtitle).toBe('Selbstauskunft · vor 6 min')
+    unmount()
+  })
+
+  // Perf sweep 2 (KP phone, 29.11.2026): a minute tick rebuilt every dot and rendered the whole
+  // workspace once a minute while anybody shared. The dots change by time at one moment only –
+  // a fix turning stale; the ages in minutes tick in their own leaves (lib/minuteClock).
+  it('renders its host only when a dot turns stale, not once a minute', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify([dto('p1')]), { status: 200 }))))
+    let renders = 0
+    const { result, unmount } = renderHook(() => { renders++; return usePersonPositions('inc-1', true) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    // (the first repeat answer re-runs the hook once: React re-checks a same-value setState right
+    // after a commit, and commits nothing – counted from the second answer on)
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    renders = 0
+    // the phone stands still: every 15 s the same fix, and four minutes pass
+    await act(async () => { await vi.advanceTimersByTimeAsync(4 * 60_000) })
+    expect(renders).toBe(0)
+    expect(result.current.people[0].subtitle).toBe('Selbstauskunft')
+    // …past five minutes the dot dims and says its age, in ONE render
+    await act(async () => { await vi.advanceTimersByTimeAsync(PERSON_STALE_AFTER_MS - 4 * 60_000 - 15_000 + 1_000) })
+    expect(renders).toBe(1)
+    expect(result.current.people[0].subtitle).toBe('Selbstauskunft · vor 5 min')
+    unmount()
+  })
+
+  it('speaks the station language: a French station reads the self-report in French', async () => {
+    await applyLocale('fr')
+    const old = new Date(AT - PERSON_STALE_AFTER_MS - 60_000).toISOString()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify([dto('p1', { ts: old })]), { status: 200 })))
+    const { result, unmount } = renderHook(() => usePersonPositions('inc-1', true))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+
+    const e = result.current.people[0]
+    expect(e.subtitle).toBe('Position transmise · il y a 6 min')
+    expect(Object.keys(e.fields ?? {})).toEqual(['Dernière position', 'Précision'])
     unmount()
   })
 

@@ -6,11 +6,16 @@ exactly once, downloads the composed PDF, and reports done/failed; the app can c
 only while it is still queued (the Rückgängig toast).
 """
 
+import asyncio
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import update
 
+from app.api import print_relay
 from app.config import settings
+from app.models import PrintJob
 
 pytestmark = pytest.mark.asyncio
 
@@ -151,6 +156,28 @@ async def test_failed_status_records_error(client, editor, relay_secret):
     assert r.json()["status"] == "failed"
 
 
+async def test_a_report_and_the_sweep_do_not_both_end_a_job(client, editor, relay_secret, db_session, session_factory):
+    """The report arrives while the sweep's «failed» is written but not committed: it waits, and
+    does not put «done» over it."""
+    if db_session.bind.dialect.name != "postgresql":
+        pytest.skip("SQLite has one writer: the two cannot overlap")
+    await _login(client, editor)
+    job_id = await _enqueue(client, await _create_incident(client))
+    await client.post("/api/print-agent/claim", headers=H)
+    async with session_factory() as sweep:
+        await sweep.execute(update(PrintJob).values(claimed_at=datetime.now(UTC) - timedelta(minutes=36)))
+        await sweep.commit()
+        assert await print_relay.fail_lost_print_jobs(sweep) == 1
+        report = asyncio.create_task(
+            client.post(f"/api/print-agent/jobs/{job_id}/status", headers=H, json={"status": "done"})
+        )
+        await asyncio.sleep(0.3)
+        assert not report.done()
+        await sweep.commit()
+    assert (await report).status_code == 409
+    assert (await client.get(f"/api/print-jobs/{job_id}")).json()["status"] == "failed"
+
+
 async def test_client_reads_job_lifecycle(client, editor, relay_secret):
     """GET /api/print-jobs/{id} drives the live «wird gedruckt … → gedruckt» toast."""
     await _login(client, editor)
@@ -183,6 +210,41 @@ async def test_prewarm_ok_when_available_noop_without_relay(client, editor, monk
     monkeypatch.setattr(settings, "print_agent_secret", "")
     r = await client.post(f"/api/incidents/{inc}/report/print/prewarm", data=data)
     assert r.status_code == 200 and r.json() == {"ok": False}
+
+
+async def test_prewarm_warms_from_a_kroki_only_body(client, editor, monkeypatch):
+    """The Rapport-open warm-up sends the Kroki and its options only (reportPdfDirect ·
+    krokiWarmupOf): no Journal, no Pendenzen, no Beilagen. That body must still validate and
+    reach the tile warmer with its crop and orientation."""
+    from app.report import kroki_view
+
+    seen = []
+    monkeypatch.setattr(kroki_view, "warm_report_tiles", seen.append)
+    await _login(client, editor)
+    inc = await _create_incident(client)
+    kroki = {
+        "entities": [],
+        "drawings": [],
+        "center": [7.5, 47.5],
+        "zoom": 16,
+        "tiles": "https://t.example/{z}/{x}/{y}.png",
+    }
+    body = {
+        "incident": {"title": "Brand Hauptstrasse 4", "id": inc},
+        "generatedAt": "30.06.2026 03:00",
+        "options": {"kroki": True, "krokiLandscape": True, "journal": False, "pendenzen": False},
+        "kroki": kroki,
+        "journal": [],
+        "pendenzen": [],
+        "planPages": [],
+        "boardPages": [],
+    }
+    monkeypatch.setattr(settings, "print_agent_secret", AGENT_SECRET)
+    r = await client.post(f"/api/incidents/{inc}/report/print/prewarm", data={"payload": json.dumps(body)})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert len(seen) == 1
+    assert seen[0].options.krokiLandscape is True
+    assert seen[0].kroki.center == [7.5, 47.5] and seen[0].kroki.zoom == 16
 
 
 async def test_color_only_with_rendered_kroki():

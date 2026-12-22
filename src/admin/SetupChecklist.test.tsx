@@ -20,7 +20,7 @@ vi.mock('./ConfigContext', () => ({ useConfig: () => ({ set }) }))
 // half of the state the browser owns.
 
 import { SetupChecklist, type SetupFacts, type SetupState } from './SetupChecklist'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import type { DeploymentConfig } from '../lib/deploymentConfig'
 
 const C = appConfig.copy.admin.setup

@@ -2,6 +2,9 @@ import { useRef, type CSSProperties, type ReactNode } from 'react'
 import { appConfig } from '../config/appConfig'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
 import { useSwipeDismiss } from '../lib/overlays/swipeDismiss'
+import { useFieldFirst } from '../lib/overlays/fieldFirst'
+import { PHONE_QUERY } from '../lib/breakpoints'
+import { useBackLayer } from '../lib/overlays/layer'
 
 /**
  * The drag gesture behind the phone bottom sheet, as handlers any element can wear.
@@ -37,7 +40,8 @@ export function useSheetDrag({ onClose, tapToggles, sheet = '.ctx', full, onFull
    *  lower for a sheet whose small height is a short peek, not a half */
   closeBelow?: number
 }) {
-  const drag = useRef<{ y0: number; h0: number; el: HTMLElement; moved: boolean; full: boolean } | null>(null)
+  // `h`: the height the finger asks for now; `live`: whether the sheet follows it on screen
+  const drag = useRef<{ y0: number; h0: number; h: number; el: HTMLElement; moved: boolean; full: boolean; live: boolean } | null>(null)
   const tapped = useRef(false)
   const setFull = (el: HTMLElement, f: boolean) => { if (onFull) onFull(f); else el.classList.toggle('sheet-full', f) }
 
@@ -56,23 +60,31 @@ export function useSheetDrag({ onClose, tapToggles, sheet = '.ctx', full, onFull
     // while the finger is down the sheet must track it 1:1 — .sheet-dragging disables the
     // height transition; releasing re-enables it so the snap to half/full eases smoothly
     el.classList.add('sheet-dragging')
-    drag.current = { y0: e.clientY, h0: el.getBoundingClientRect().height, el, moved: false, full: onFull ? !!full : el.classList.contains('sheet-full') }
+    const h0 = el.getBoundingClientRect().height
+    // only a BOTTOM sheet follows the finger: on a tablet the `.ctx` is a side card whose header
+    // carries the same drag, and its height is the stylesheet's (15-mobile sizes it on a phone only)
+    const live = typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
+    drag.current = { y0: e.clientY, h0, h: h0, el, moved: false, full: onFull ? !!full : el.classList.contains('sheet-full'), live }
   }
   const move = (e: React.PointerEvent) => {
     const d = drag.current
     if (!d) return
     const dy = d.y0 - e.clientY
     if (Math.abs(dy) > 4) d.moved = true
-    const h = Math.max(110, Math.min(window.innerHeight * 0.92, d.h0 + dy))
-    d.el.style.setProperty('--sheet-h', `${h}px`)
+    d.h = Math.max(110, Math.min(window.innerHeight * 0.92, d.h0 + dy))
+    // ⚠️ `height` on the sheet itself, never an inherited custom property: `--sheet-h` written
+    // here restyled the whole sheet on every move (KP phone, 29.11.2026, CPU ÷4: 153 elements,
+    // ~12.5 ms a frame; `height` restyles 2, ~2 ms). Taken off again on release, so the snap's
+    // `.sheet-full` and the keyboard's max-height (CtxShell · --kb-inset) own the height after.
+    if (d.live) d.el.style.height = `${d.h}px`
   }
   const up = () => {
     const d = drag.current
     drag.current = null
     if (!d) return
     d.el.classList.remove('sheet-dragging')
-    const h = parseFloat(d.el.style.getPropertyValue('--sheet-h')) || d.h0
-    d.el.style.removeProperty('--sheet-h')
+    const h = d.h
+    if (d.live) d.el.style.removeProperty('height')
     if (!d.moved) {
       if (tapToggles) setFull(d.el, !d.full) // tap: half ↔ full
       else if (onTap) { tapped.current = true; onTap() }
@@ -139,16 +151,26 @@ export function SheetGrip({ onClose }: { onClose?: () => void }) {
  * never over a control, and only where the `.ctx` IS a bottom sheet (on a tablet it is a side
  * card and the gesture measures itself away).
  *
+ * The native back closes it like its ✕ (lib/overlays/layer · useBackLayer – back = Esc, UX pattern
+ * sweep 29.11.2026: on a phone the gesture left the Einsatz from an open object). It joins the back
+ * stack only: a tap on the live map beside it still selects what it hits, and its Esc stays the
+ * surface ladder's (lib/hotkeyRoute).
+ *
  * `className` adds each editor's own modifier (DrawEditor/ShapeEditor both add `draw-editor`) —
  * kept a plain string, not a class-list util, because there is only ever the one optional extra.
  */
 export function CtxShell({ className, onClose, children }: { className?: string; onClose: () => void; children: ReactNode }) {
   const kbInset = useKeyboardInset()
   const swipe = useSwipeDismiss({ onClose })
+  useBackLayer(true, onClose)
+  // the keyboard goes first, as on every modal sheet (overlays/fieldFirst, CONT.5): with Bezeichnung
+  // or Notizen focused the first ✕ only puts the keys away, the second closes
+  const { onFocusCapture, onClickCapture } = useFieldFirst(true)
   return (
     <div className={className ? `ctx ${className}` : 'ctx'}
       style={kbInset > 0 ? ({ '--kb-inset': `${kbInset}px` } as CSSProperties) : undefined}
       {...swipe}
+      onFocusCapture={onFocusCapture} onClickCapture={onClickCapture}
       // the grip and the header keep THEIR drag (useSheetDrag: half ⇄ full, then away); the pull
       // from the body is the one every other phone sheet answers
       onPointerDown={(e) => { if (!(e.target as Element).closest('.sheet-grip, .ctx-head')) swipe.onPointerDown?.(e) }}>

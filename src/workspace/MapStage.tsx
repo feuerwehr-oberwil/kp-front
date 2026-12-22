@@ -4,20 +4,32 @@
 // 09.10.2026); every writer it calls is the workspace's. The workspace's hooks come in as their
 // own result objects (the selection, the store, the drawing surface, the map actions, the Trupp
 // and team-marker actions), so a new action is one edit in the hook and one here.
+// The Karte stays mounted under every surface (its MapLibre instance, sources and camera survive a
+// switch) but renders only while it can be seen – see `FreezableMapView`.
 
 import type { KarteWeather } from './useKarteWeather'
 import type { useMapActions } from './useMapActions'
-import type { ReactNode, RefObject, Dispatch, SetStateAction } from 'react'
+import { memo, useMemo, type ComponentProps, type ReactNode, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import type { JSX } from 'react/jsx-runtime'
 import { MapView } from '../components/MapView'
+import { chromeKey } from '../components/useLabelPass'
 import { Splash } from '../components/Splash'
 import { appConfig } from '../config/appConfig'
 import type { AtemschutzAlarmState } from '../lib/atemschutz'
+import { useGeorefMode } from '../lib/georefMode'
 import type { SymbolSurface } from '../lib/prefs'
 import { SHAPE_TWO_POINT } from '../lib/shapes'
 import { type TruppTrail, mapGhostTrails } from '../lib/truppTrails'
 import { undoToast } from '../lib/ui'
+import { sameProps, useSteadyProps } from '../lib/steadyProps'
+import { useChangeTick } from '../lib/useChangeTick'
+import { useMapKeyboardBackstop } from '../lib/mapKeyboard'
+import { setMapSuppressedCaptions } from '../lib/mapCaptions'
+import { clearLiveGeometry, liveGeometry, patchDoc, showLiveGeometry } from '../lib/liveGeometry'
+import { magnetLayerPoints } from '../lib/layerPoints'
+import { layerDataSnapshot } from '../lib/layerData'
+import { answerZielPick, nearestZielPoint, useZielPick, zielPicking } from '../lib/zielPick'
 import { recordKey } from '../lib/undoKeys'
 import type { useCoordPicker } from '../lib/useCoordPicker'
 import type { useMapDrawing } from '../lib/useMapDrawing'
@@ -27,8 +39,57 @@ import type { useSymbols } from '../lib/useSymbols'
 import type { useTacticalSelection } from '../lib/useTacticalSelection'
 import type { useTeamMarkerActions } from '../lib/useTeamMarkerActions'
 import type { useTruppActions } from '../lib/useTruppActions'
-import type { VehicleOverrides } from '../lib/useVehicleLayer'
-import type { Entity, LayerDef, Incident, LngLat, Trupp, PreparedMapOverlay, LayerId, Drawing, CaptionMode } from '../types'
+import type { VehiclePosition } from '../lib/useVehicleLayer'
+import type { Entity, LayerDef, Incident, LngLat, MapCamera, Trupp, PreparedMapOverlay, LayerId, Drawing, CaptionMode } from '../types'
+import type { LiveValue } from '../lib/liveValue'
+import type { WorkspaceMode } from './types'
+
+type MapViewProps = ComponentProps<typeof MapView>
+/** MapView's function props that it calls WHILE RENDERING – they keep their identity (lib/steadyProps) */
+const RENDER_FNS: (keyof MapViewProps)[] = ['isVisible']
+
+/**
+ * The MapView, rendering only for a prop that changed – and not at all while `frozen`.
+ *
+ * ⚠️ Not for every workspace commit (KP phone, 29.11.2026: another device's Meldung on the Karte
+ * rendered 258 components in 31–35 ms script at ÷4 – the whole map, its 53 layers and every
+ * marker – where the Checkliste took 50 in 17 ms). The workspace writes ~45 fresh closures per
+ * render, so its handlers go through steady wrappers (lib/steadyProps · useSteadyProps) and the
+ * memo compares the rest by identity (`sameProps`). A handler that comes or goes (the locked
+ * Lage's `undefined`) still renders it: what exists decides what the map offers.
+ *
+ * Off the Karte the map is covered (the Atemschutz, Anwesenheit and Checkliste veil, the Mittel and
+ * Rapport backdrops, the Plan's `visibility: hidden`, the phone's rule for every surface), so it
+ * skips every render there – label pass, markers, projections (the commit that freezes it still
+ * renders, see the comparator). The first render with `frozen` false takes the latest props in the
+ * SAME commit that shows the map, so a jump paints the current scene. Its own state, its effects on
+ * it (first fit, the settle for the opening cover, the coarse GPS fix) and the `mapRef` instance stay
+ * live while frozen, and the handlers stay current. It is not frozen where its output is used:
+ * behind a plan with twins of its objects, whose captions follow its label pass.
+ */
+const StillMapView = memo(
+  function StillMapView({ frozen: _frozen, ...props }: MapViewProps & { frozen: boolean }) {
+    return <MapView {...props} />
+  },
+  // Skipped: a commit that keeps it frozen and its cover unchanged, and a live commit that changed
+  // no prop. Rendered: the commit that freezes it or covers it (`offScreen`), so the map learns it
+  // went off screen and ends what hung on it – a node hold's delete would fire on a timer into a
+  // hidden map otherwise (UX sweep 29.11.2026 #10, MapView · vertexPress) – and the one that thaws it.
+  (prev, next) => (prev.frozen && next.frozen && prev.offScreen === next.offScreen)
+    || (!prev.frozen && !next.frozen && sameProps(prev, next)),
+)
+function FreezableMapView(props: MapViewProps & { frozen: boolean }) {
+  const steady = useSteadyProps(props, RENDER_FNS)
+  const { frozen, ref } = props
+  // What the map used to get from rendering with every workspace commit, kept without it: the
+  // label pass walls its labels off the floating chrome, read when the map renders, and the chrome
+  // moves with the workspace (useLabelPass · chromeKey) – also while the map was frozen, which a
+  // return to the Karte compares; and the map's keys reopen after a focused field went away
+  // (lib/mapKeyboard).
+  const renderTick = useChangeTick(chromeKey, !frozen)
+  useMapKeyboardBackstop(() => (ref && typeof ref === 'object' ? ref.current?.getMap() : null))
+  return <StillMapView {...steady} renderTick={renderTick} />
+}
 
 export interface MapStageProps {
   sym: ReturnType<typeof useSymbols>
@@ -45,11 +106,11 @@ export interface MapStageProps {
   weatherRadar: KarteWeather['mapRadar']
   symbolScale: Record<SymbolSurface, number>
   symbolCaptions: CaptionMode
-  setMapSuppressedCaptions: Dispatch<SetStateAction<ReadonlySet<string>>>
   incidentView: Incident
   initialFitPoints: LngLat[] | undefined
   locateReq: number
-  setView: Dispatch<SetStateAction<{ bearing: number; center: LngLat; zoom: number }>>
+  /** where the Karte looks (IncidentWorkspace · camera): MapView writes it on every move end */
+  camera: LiveValue<MapCamera>
   onBasemapUnavailable: () => void
   onMapSettled: () => void
   /** the tool, the place gesture and the selection (lib/useTacticalSelection) */
@@ -81,22 +142,48 @@ export interface MapStageProps {
   rotStart: LngLat | null
   flashDrawingId: string | null
   setDrawTap: Dispatch<SetStateAction<{ id: string; x: number; y: number } | null>>
-  setVehicleOverrides: Dispatch<SetStateAction<VehicleOverrides>>
+  /** a hand places a live vehicle (useMapActions · placeVehicle) */
+  placeVehicle: (id: string, pos: VehiclePosition) => void
+  /** the surface on screen – off the Karte the map is frozen (FreezableMapView) */
+  mode: WorkspaceMode
+  /** the plan on screen shows the Karte's objects as twins, whose captions the map's label pass
+   *  decides (lib/mapCaptions) – the map stays live behind it */
+  planTwins: boolean
 }
 
 export function MapStage({
   sym, guarded, mapRef, mapEntities, drawings, tacticalLocked, mapLayers, isVisible, mapOverlays,
-  georefPlanRasters, weatherRadar, symbolScale, symbolCaptions, setMapSuppressedCaptions, incidentView,
-  initialFitPoints, locateReq, setView, onBasemapUnavailable, onMapSettled, selection, store, mapDrawing,
+  georefPlanRasters, weatherRadar, symbolScale, symbolCaptions, incidentView,
+  initialFitPoints, locateReq, camera, onBasemapUnavailable, onMapSettled, selection, store, mapDrawing,
   mapActions, truppActions, teamMarkers, patchEntity, editNoteId, setEditNoteId, noteTextLive,
   noteTextCommit, setNotePanelId, effTrupps, azAlarm, showTrupp, newTruppFromMarker, removeTeamWithTrail,
-  trails, deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, setVehicleOverrides,
+  trails, deleteGhostTrail, measure, coord, rotStart, flashDrawingId, setDrawTap, placeVehicle, mode, planTwins,
 }: MapStageProps) {
   const {
     tool, pendingShape, selectedId, setSelectedId, selectedDrawingId, setSelectedDrawingId,
     selectedDrawIds, setSelectedDrawIds, selectedEntityIds, setSelectedEntityIds,
   } = selection
   const { doc, commit, setDocRaw, beginDrag, endDrag } = store
+  // the Trupp form's Ziel is being picked here (lib/zielPick): a symbol tap answers, nothing moves
+  const zielPick = useZielPick() === 'picking'
+
+  // The canvas routes a tap inside a drawing to onSelectDrawing, even on a hydrant.
+  // Both canvas callbacks resolve the reference point before the enclosing drawing.
+  function pickCanvasZiel(tap?: { x: number; y: number }, drawingId?: string) {
+    const map = mapRef.current
+    if (map && tap) {
+      const layers = magnetLayerPoints(mapLayers, isVisible, layerDataSnapshot(), sym.byName)
+      const point = nearestZielPoint(tap, layers, (coord) => map.project(coord))
+      if (point) { answerZielPick(point); return }
+    }
+    const drawing = drawingId && drawings.find((d) => d.id === drawingId)
+    if (drawing && drawing.label?.trim()) answerZielPick(drawing)
+  }
+  // seen on its own surface, and over the Plan while «Karte verknüpfen» splits the screen or
+  // «Deckung prüfen» lays the plan on it (09-whiteboard.css) – both run with a georef plan set;
+  // and needed behind a plan whose twins hide the captions the map hides
+  const georefPlan = useGeorefMode().planId
+  const live = mode === 'map' || !!georefPlan || planTwins
   const {
     draft, setDraft, areaMode, lineNodes, setDraftPointAttachment, draftStartAttachment, freehandKind, onFreehand, createCircle,
     drawColor, drawWidth, drawDashed, selectedDrawing, patchDrawingById, editDrawingCoords,
@@ -104,16 +191,20 @@ export function MapStage({
   } = mapDrawing
   const {
     finishSelection, onMapClick, onMarquee, transformGroup, startEntityMove, streamEntityMove,
-    finishEntityMove, deleteEntity, undockTeam,
+    finishEntityMove, deleteEntity, undockTeam, duplicateSelection,
   } = mapActions
   const { adoptTruppMarker, releaseTruppMarker, linkTruppLine, unlinkTruppLine } = truppActions
   const { markTeamPosition, renameTeam, clearTeamTrail } = teamMarkers
+  // one array per `trails`, not per render – the map renders for a changed prop (FreezableMapView)
+  const ghostTrails = useMemo(() => mapGhostTrails(trails), [trails])
   return (
     <>
       {/* the map mounts once the pack has loaded OR failed for good — with an empty glyph table a
           symbol renders as its empty chip, which beats a splash that never ends (02.09.) */}
       {(sym.ready || sym.error) ? guarded('map', (
-        <MapView
+        <FreezableMapView
+          frozen={!live}
+          offScreen={mode !== 'map' && !georefPlan}
           ref={mapRef}
           entities={mapEntities}
           readOnly={tacticalLocked}
@@ -132,7 +223,7 @@ export function MapStage({
           // the ⚙ stays on a locked surface — it opens the note READ-ONLY (a long note is
           // truncated on the map, and reading it is not editing it)
           onNotePanel={(id) => {
-            if (tool === 'measure') return // the tap already landed as a measuring point (onSelect)
+            if (zielPick || tool === 'measure') return // the tap already landed as a measuring point (onSelect)
             setNotePanelId(id)
           }}
           trupps={effTrupps}
@@ -154,7 +245,7 @@ export function MapStage({
           onTeamRemoveWithTrail={tacticalLocked ? undefined : (id) => void removeTeamWithTrail(id)}
           // the searched areas removed Trupp markers left behind (lib/truppTrails); without the
           // writer the label is a read-out (MapMarkers)
-          ghostTrails={mapGhostTrails(trails)}
+          ghostTrails={ghostTrails}
           onGhostTrail={tacticalLocked ? undefined : (id) => void deleteGhostTrail(id)}
           // «Lösen» on a joined Trupp marker: it lets go of the Leitung on BOTH sides (anchor +
           // the Trupp's own number), which is a Trupp-record write and therefore outside the
@@ -194,10 +285,16 @@ export function MapStage({
           // (Feldtest 09.09.). Drawings need no branch: `placing` already routes their taps to
           // the plain map click, which appends the tapped point.
           onSelect={(e) => {
+            // Named markers (including vehicles and notes) and pack symbols can all name a Ziel.
+            if (zielPicking()) { if (e.label?.trim() || e.symbol) answerZielPick(e); return }
             if (tool === 'measure') { measure.setPath((d) => [...d, e.coord as LngLat]); return }
             setSelectedId(e.id); setSelectedDrawingId(null); setSelectedDrawIds([]); setSelectedEntityIds([])
           }}
-          onMapClick={onMapClick}
+          onMapClick={(at) => {
+            if (!zielPicking()) { onMapClick(at); return }
+            pickCanvasZiel(mapRef.current?.project(at))
+          }}
+          pickingZiel={zielPick}
           drawings={drawings}
           drawingsVisible={isVisible(appConfig.defaults.drawingLayerId)}
           draft={draft}
@@ -214,19 +311,25 @@ export function MapStage({
           onMeasureInsert={(i, c) => measure.setPath((pts) => { const next = [...pts]; next.splice(i, 0, c); return next })}
           onMeasureDelete={(i) => measure.setPath((pts) => pts.filter((_, j) => j !== i))}
           measureLabels={measure.labels}
-          draggable={!tacticalLocked && tool === 'select'}
+          draggable={!tacticalLocked && tool === 'select' && !zielPick}
           onMarkerDragStart={startEntityMove}
           onMarkerMove={streamEntityMove}
           onMarkerDragEnd={finishEntityMove}
           // a locked session gets no rotate / resize handles at all (MapMarkers draws one only
           // where its writer is wired) — the Plan's parity (RBAC audit 22.10.2026)
-          onRotate={tacticalLocked ? undefined : (id, deg) => { setVehicleOverrides((m) => ({ ...m, [id]: { ...m[id], rotation: deg } })) }}
+          onRotate={tacticalLocked ? undefined : (id, deg) => { placeVehicle(id, { rotation: deg }) }}
+          // a Form's turn / size / Rotation end: the moves are only shown (lib/liveGeometry – a store
+          // write per move re-rendered the whole workspace, KP phone 29.11.2026) and 'end', which
+          // carries no patch of its own (MapMarkers · shapeUp), writes what was shown, once
           onShapeTransform={tacticalLocked ? undefined : (id, patch, phase) => {
-            if (phase === 'start') { beginDrag(); return }
-            if (phase === 'move') { setDocRaw((d) => ({ ...d, entities: d.entities.map((e) => (e.id === id ? { ...e, ...patch } : e)) })); return }
-            endDrag()  // 'end' — fold the whole gesture into a single undo step
+            if (phase === 'start') { clearLiveGeometry(); beginDrag(); return }
+            const shown = { ...liveGeometry()?.entities?.[id], ...patch }
+            if (phase === 'move') { showLiveGeometry({ entities: { [id]: shown } }); return }
+            if (Object.keys(shown).length) setDocRaw((d) => patchDoc(d, { entities: { [id]: shown } }))
+            clearLiveGeometry()
+            endDrag()  // fold the whole gesture into a single undo step
           }}
-          onView={setView}
+          onView={camera.set}
           onBasemapUnavailable={onBasemapUnavailable}
           onSettled={onMapSettled}
           picking={coord.mode === 'aim'}
@@ -248,6 +351,7 @@ export function MapStage({
           selectedDrawingId={selectedDrawingId}
           flashDrawingId={flashDrawingId}
           onSelectDrawing={(id, at) => {
+            if (zielPicking()) { pickCanvasZiel(at, id); return }
             // remember WHERE it was tapped, paired with the id — the panel nudge anchors on it for
             // a drawing too big for its bounds to mean anything. Any other way into the selection
             // (Verlauf jump, a just-finished stroke) leaves a stale id here and is simply ignored.
@@ -272,6 +376,7 @@ export function MapStage({
           selectedEntityIds={selectedEntityIds}
           onMarquee={onMarquee}
           onGroupTransform={transformGroup}
+          onDuplicate={tacticalLocked ? undefined : duplicateSelection}
         />
       // the Karte's own card offers no «Zur Karte»: that button would lead to the view it is on
       ), false) : (

@@ -12,13 +12,15 @@ import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { HatchDefs, LINE_DASH_SVG, hatchPatternId } from '../lib/draw'
 import { ToolDock } from './ToolDock'
+import type { ArmedReadout } from '../lib/armedTool'
 import { NODE_HOLD_ARM_MS, useNodeHold } from '../lib/nodeHold'
 import { DRAG_DEADZONE_PX } from '../lib/useHoldToDrag'
-import { vertexHandleIndices, arrowEndIndices, EXTEND_STEP_PX } from '../lib/lineStyle'
+import { vertexHandleIndices, endMarkIndices, EXTEND_STEP_PX } from '../lib/lineStyle'
 import { NodeDeleteChip } from './NodeDeleteChip'
 import { lineJoints } from '../lib/lineAttachments'
 import { floorSections, signedFloor } from '../lib/whiteboard'
 import { fillTemplate } from '../lib/format'
+import { useDraftAntsHold } from '../lib/draftAnts'
 import { canDropVertex } from '../lib/vertexOps'
 import { circleRing, clipStroke, edgeMarkHead, markDeg, thinMarks, type EdgeMark, type Pt, type Section } from '../lib/storeyClip'
 
@@ -149,8 +151,10 @@ export function WbInkLayer({ annos, draft, draftFloor, draftClosed, draftOpen, c
   /** the section clip of one storey — nothing off the stack, or for a storey the board does not draw */
   const clipOf = (floor: number | undefined) => (sections?.has(floor ?? 0) ? `url(#${sectionClipId(space, floor ?? 0)})` : undefined)
   const sectionOf = (floor: number | undefined) => sections?.get(floor ?? 0)
+  const layer = useRef<SVGSVGElement>(null)
+  useDraftAntsHold(layer, !!draftOpen && !!draft && draft.length >= 2)
   return (
-    <svg className="wb-ink-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+    <svg ref={layer} className="wb-ink-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
       <HatchDefs colors={COLORS} space={INK_HATCH_SPACE} />
       <SectionClips space={space} sections={sections} />
       {/* filled areas (under the lines) */}
@@ -326,8 +330,9 @@ export function WbCircleLayer({ annos, draft, sW, sH, mapY, color, selId, flashI
         // wears an edge mark wherever it leaves the section
         const section = sections?.get(a.floor ?? 0)
         const { marks, cut } = strokeCut(section ? circleRing(cx, cy, r) : [], section, true)
+        // `data-circle-id`: the body drag moves this group while the finger is down (useWbBodyDrag)
         return (
-          <g key={a.id}>
+          <g key={a.id} data-circle-id={a.id}>
             {selId === a.id && cut && <circle cx={cx} cy={cy} r={r} fill="none" stroke={ink} strokeWidth={2} strokeOpacity={0.4} strokeDasharray="3 5" style={{ pointerEvents: 'none' }} />}
             <g clipPath={section ? `url(#${sectionClipId(space, a.floor ?? 0)})` : undefined}>
               {flashId === a.id && <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--blue)" strokeWidth={w + 14} strokeOpacity={0.3} />}
@@ -376,7 +381,7 @@ export function WbCircleHandle({ anno, sW, sH, mapY, onRadiusDown, onMove, onUp 
   const cx = (anno.x ?? 0) * sW, cy = mapY(anno.floor, anno.y ?? 0) * sH
   const r = Math.max(1, (anno.radiusN ?? 0) * sW)
   return (
-    <button className="wb-vertex" title={appConfig.copy.whiteboard.dragRadius} aria-label={appConfig.copy.whiteboard.dragRadius} data-holdaction
+    <button className="wb-vertex" title={appConfig.copy.whiteboard.dragRadius} aria-label={appConfig.copy.whiteboard.dragRadius} data-holdaction data-circle-id={anno.id}
       style={{ left: 0, top: 0, transform: `translate(${cx + r}px, ${cy}px) translate(-50%, -50%)` }}
       onPointerDown={onRadiusDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
       onClick={(e) => e.stopPropagation()} />
@@ -505,9 +510,9 @@ export function WbVertexHandles({ anno, sW, sH, mapY, onVertexDown, onInsert, on
   const closed = anno.kind === 'area'
   const sp: [number, number][] = pts.map(([x, y, floor]) => [x * sW, mapY(floor ?? anno.floor, y) * sH])
   const gripIdx = vertexHandleIndices(sp)
-  // the node under an arrowhead is drawn hollow so the spitze reads through it — the same rule,
-  // from the same helper, as on the Karte (lib/lineStyle · arrowEndIndices)
-  const ringIdx = arrowEndIndices(anno, pts.length)
+  // the node under an end mark (arrowhead, Teilstück fork) is drawn hollow so the mark reads through it — the same rule,
+  // from the same helper, as on the Karte (lib/lineStyle · endMarkIndices)
+  const ringIdx = endMarkIndices(anno, pts.length)
   const allShown = gripIdx.length === sp.length
   const segs: number[] = [] // segment i runs from vertex i → i+1 (wraps to 0 for a closed area)
   if (allShown) {
@@ -618,21 +623,33 @@ interface DocksProps {
   /** Messen tool: line/area mode + clear/close, mirroring the Lage map's measure dock */
   measMode: 'line' | 'area'
   setMeasMode: (m: 'line' | 'area') => void
+  /** the measured path's points («Leeren» clears them) – calibrating, the scale bar's taps, which
+   *  tick off the steps */
   measCount: number
   onMeasClear: () => void
   onMeasClose: () => void
+  /** the dock's third mode «Massstab» (tool `scale`); absent where calibrating is not offered
+   *  (a locked session, a sheet whose scale is automatic) */
+  onCalibrate?: () => void
+  /** the plan has a scale – «Strecke» / «Fläche» have nothing to measure in before it does */
+  measurable: boolean
   /** absent where the board has no finder to open (Karte & Objekte's plan reader) */
   truppFinder?: TruppFinderDoor
+  /** the armed tool's readout – every dock but Messen's leads with it (ToolDock · armed) */
+  armed?: ArmedReadout | null
+  /** the sheet is a Tafel photo page: calibrating's first step names a known length, a door, not
+   *  the scale bar */
+  photo?: boolean
 }
 
 /**
- * Right-edge tool option docks (the armed tool's ✕, its input mode, ✓ and ⓘ), each top-aligned
- * to its rail button. Built from the SHARED `ToolDock`
+ * Right-edge tool option docks (the armed tool's readout tile, its input mode, ✓, ⓘ and ✕), each
+ * level with the rail's top like the Karte's (ToolDock · useRailLevel). Built from the SHARED `ToolDock`
  * renderer — same control vocabulary (and look) as the Lage map; the Linie tool carries the same
  * Freihand↔Punkte input toggle, and the line style (Freihand/Messpfeil/Rettungsachse) is chosen in
  * the post-draw editor, not here.
  */
-export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickInput, draftActive, setTool, onFinish, measMode, setMeasMode, measCount, onMeasClear, onMeasClose, truppFinder }: DocksProps) {
+export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickInput, draftActive, setTool, onFinish, measMode, setMeasMode, measCount, onMeasClear, onMeasClose, onCalibrate, measurable, truppFinder, armed = null, photo = false }: DocksProps) {
   // Read copy per render: the deployment locale is resolved after modules are imported.
   // ✕ is a way out of the tool like any other: the tool change asks about an open drawing
   // (usePlanDraft · releaseDraft), so it only has to put the tool down
@@ -649,7 +666,7 @@ export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickIn
           DrawEditor, which is where the styling lives (and writes the next-ink defaults).
           On the Gebäude stack also the Wand, which stays armed (27.10.2026). */}
       {tool === 'line' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: closeDraft }],
           [
             { type: 'toggle', icon: 'pen', label: appConfig.copy.drawingEditor.modeFreehand, on: lineMode === 'freehand' && !grundriss, onClick: () => pickInput('freehand') },
@@ -666,28 +683,41 @@ export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickIn
           because it is the same question: tap the corners, or draw it. Styling: in the editor
           afterwards, like the Linie. */}
       {tool === 'area' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: closeDraft }],
           [
             { type: 'toggle', icon: 'pen', label: appConfig.copy.drawingEditor.modeFreehand, on: areaMode === 'freehand', onClick: () => pickInput('freehand') },
             { type: 'toggle', icon: 'polygon', label: appConfig.copy.drawingEditor.modeNodes, on: areaMode === 'nodes', onClick: () => pickInput('nodes') },
             ...(areaMode === 'nodes' ? [{ type: 'go' as const, disabled: !draftActive, onClick: onFinish }] : []),
           ],
-          [{ type: 'info', text: appConfig.copy.dockHints.area }],
+          [{ type: 'info', text: areaMode === 'nodes' ? appConfig.copy.dockHints.areaNodes : appConfig.copy.dockHints.areaFreehand }],
         ]} />
       )}
 
       {/* Messen — close + Strecke/Fläche toggle + clear + info (identical to the Lage map dock).
-          Removed 29.08., restored 02.09.: see usePlanMeasure's header. */}
-      {tool === 'measure' && (
+          Removed 29.08., restored 02.09.: see usePlanMeasure's header. On a plan its third mode is
+          «Massstab» (M13 A, 17.11.2026): calibrating against the printed scale bar is this dock
+          with «Massstab» lit, however it was entered (the Plan sheet, Messen's panel, this tile) –
+          a tap on «Strecke» / «Fläche» goes back to measuring (once the plan has a scale – before,
+          they wait), «Abbrechen» stops; no «Leeren» in this mode (see below). No pill, no line at the bottom. The Lage has no scale to
+          calibrate.
+          Calibrating is a fixed sequence, so its steps STAND in the dock's card while «Massstab» is
+          lit – no ⓘ to find (rare-user r4, owner: «already shown without the info button») – and
+          the first one reads ✓ once its point is down (`measCount` is then the scale's taps). */}
+      {(tool === 'measure' || tool === 'scale') && (
         <ToolDock groups={[
           [{ type: 'close', onClick: onMeasClose }],
           [
-            { type: 'toggle', icon: 'measure', label: appConfig.copy.measure.modeLine, on: measMode === 'line', onClick: () => setMeasMode('line') },
-            { type: 'toggle', icon: 'area', label: appConfig.copy.measure.modeArea, on: measMode === 'area', onClick: () => setMeasMode('area') },
+            { type: 'toggle', icon: 'measure', label: appConfig.copy.measure.modeLine, on: tool === 'measure' && measMode === 'line', disabled: !measurable, onClick: () => { setMeasMode('line'); setTool('measure') } },
+            { type: 'toggle', icon: 'area', label: appConfig.copy.measure.modeArea, on: tool === 'measure' && measMode === 'area', disabled: !measurable, onClick: () => { setMeasMode('area'); setTool('measure') } },
+            ...(onCalibrate ? [{ type: 'toggle' as const, icon: 'scalebar', label: appConfig.copy.whiteboard.scale.tool, on: tool === 'scale', onClick: onCalibrate }] : []),
           ],
-          [{ type: 'action', icon: 'trash', label: appConfig.copy.measure.clear, disabled: !measCount, onClick: onMeasClear }],
-          [{ type: 'info', text: appConfig.copy.whiteboard.dockHints.measure }],
+          // no «Leeren» while calibrating: the phone's row must fit 360px without scrolling, and a
+          // wrong point is undone by the length dialog's «Abbrechen», which goes back to step 1
+          tool === 'scale' ? [] : [{ type: 'action', icon: 'trash', label: appConfig.copy.clear, disabled: !measCount, onClick: onMeasClear }],
+          [tool === 'scale'
+            ? { type: 'info', open: true, text: [photo ? H.scaleStep1Photo : H.scaleStep1, H.scaleStep2, H.scaleStep3].map((t, i) => `${i < measCount ? '✓' : `${i + 1}.`} ${t}`).join('\n') }
+            : { type: 'info', text: H.measure }],
         ]} />
       )}
 
@@ -695,7 +725,7 @@ export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickIn
           Karte's circle dock (IncidentWorkspace): a cordon is placed in the hazard colour and
           then adjusted — radius, colour and fill — in its own editor. */}
       {tool === 'circle' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: () => setTool('pan') }],
           [{ type: 'info', text: appConfig.copy.whiteboard.dockHints.circle }],
         ]} />
@@ -705,7 +735,7 @@ export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickIn
           caret already in the text, and Zettel/Klartext, S/M/L and the colour live THERE —
           where they also write the next note's defaults. */}
       {tool === 'text' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: () => setTool('pan') }],
           [{ type: 'info', text: appConfig.copy.whiteboard.dockHints.text }],
         ]} />
@@ -714,19 +744,20 @@ export function WbToolDocks({ tool, lineMode, areaMode, stack, grundriss, pickIn
       {/* team armed-tool — ✕ · «Trupp finden» · ⓘ, the Karte's Trupp dock (MapToolDocks): placing
           one and finding one are the two things reaching for this tool can mean (UX sweep M9) */}
       {tool === 'resource' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: () => setTool('pan') }],
           ...(truppFinder ? [[{
-            type: 'action' as const, icon: 'trupp-find', label: appConfig.copy.truppFinder.title,
+            type: 'action' as const, icon: 'trupp-find', label: appConfig.copy.truppFinder.title, short: appConfig.copy.truppFinder.titleShort,
             disabled: truppFinder.disabled, onClick: truppFinder.open,
           }]] : []),
-          [{ type: 'info', text: appConfig.copy.whiteboard.dockHints.resource }],
+          // the Karte's words: both surfaces open the same «Welcher Trupp?» picker (audit B8)
+          [{ type: 'info', text: appConfig.copy.dockHints.team }],
         ]} />
       )}
 
       {/* Mehrfach (lasso/marquee) armed-tool — cancel + info, mirroring the map's lasso dock */}
       {tool === 'lasso' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: () => setTool('pan') }],
           [{ type: 'info', text: appConfig.copy.dockHints.lasso }],
         ]} />

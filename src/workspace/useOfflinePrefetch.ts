@@ -6,37 +6,76 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
 import { appConfig } from '../config/appConfig'
+import { offlineRadiusM as stationOfflineRadiusM } from '../lib/deploymentConfig'
 import { cartoRasterTiles } from '../lib/carto'
-import { LABEL_WARM_BYTES, labelWarmUrls } from '../lib/basemapLabels'
+import { LABEL_WARM_BYTES, labelTileUrls, labelWarmUrls } from '../lib/basemapLabels'
 import { fillTemplate, fmtFileSize } from '../lib/format'
 import { isStorageDegraded } from '../lib/idb'
 import { isStandalone } from '../lib/installPrompt'
-import { bulkFetchAllowed, fillTileTemplate, predownloadArea, tilesForBounds } from '../lib/offlineTiles'
+import { bulkFetchAllowed, fillTileTemplate, predownloadArea, tileRequestUrl, tilesForBounds } from '../lib/offlineTiles'
+import { useNightTheme } from '../lib/useNightTheme'
 import { WARM_BYTES, estimateStorage, fittedTileCap, prefetchFit, tileBytesFor } from '../lib/storageBudget'
 import { confirmDialog, toast } from '../lib/ui'
 import { useOnline } from '../lib/useOnline'
-import type { LayerDef, LngLat } from '../types'
+import { M_PER_DEG_EQUATOR, mPerDegLng } from '../lib/metresPerDegree'
+import { moduleCatalogue } from '../lib/planOrder'
+import type { OfflinePlan } from '../components/panels/OfflineReadiness'
+import type { LayerDef, LngLat, PlanDocument } from '../types'
+import type { IncidentPlanBinding } from '../lib/incidentPlanBindings'
+import { referenceUrl } from '../lib/incidents'
 
 export interface OfflinePrefetchInputs {
   incidentId: string
   center: LngLat
-  offlineRadiusM: number
-  offlineAuto: boolean
   mapRef: RefObject<MapRef | null>
   layers: LayerDef[]
-  backendPlans: Record<string, string>
+  /** the rail's plan sheets as the Einsatz opens them – a bound sheet on its pinned `?v=` revision
+   *  (lib/useObjectPlans · resolvedPlanDocs) */
+  planDocs: PlanDocument[]
+  /** the floor pack the Gebäude stack shows (lib/buildingPackBinding · stackPackBinding): its
+   *  module can be hidden from the rail, or belong to an object picked before */
+  packBinding: IncidentPlanBinding | null
 }
 
-export function useOfflinePrefetch({ incidentId, center, offlineRadiusM, offlineAuto, mapRef, layers, backendPlans }: OfflinePrefetchInputs) {
+/** The tiles the map draws for `base` right now – its dark variant at night, as MapLayers swaps
+ *  it (hunt 24.11.2026, karte F8: the download warmed the daylight style at night). */
+function activeBaseTiles(base: LayerDef | undefined, night: boolean): string[] | undefined {
+  return night && base?.nightTiles?.length ? base.nightTiles : base?.tiles
+}
+
+/** The plan PDFs the Einsatz opens, each once, with the name the readiness sheet gives it: the
+ *  URLs the rail and the Gebäude stack ask for, not the object catalogue's current ones (a plan
+ *  replaced after the Einsatz pinned it would be warmed in the wrong revision). A sheet is named
+ *  by itself («Modul 2/3 · Zugang & Objekt»), the floor pack by the station's module of its key
+ *  (mock pick kpf-07 C). The download and the check (whose plan list the count reads) use this
+ *  one list (Sol r1 S5 on kp-front-9). */
+export function offlinePlans(docs: readonly PlanDocument[], pack: IncidentPlanBinding | null): { url: string; name: string }[] {
+  const label = (code: string, title?: string | null) => (title && title !== code ? `${code} · ${title}` : code)
+  const named = new Map<string, string>()
+  for (const d of docs) if (d.imageUrl && !named.has(d.imageUrl)) named.set(d.imageUrl, label(d.code, d.title))
+  if (pack) {
+    const url = referenceUrl(pack.datasetId, pack.planVersion)
+    const mod = moduleCatalogue().find((m) => m.id === pack.planId)
+    if (!named.has(url)) named.set(url, mod?.code ? label(mod.code, mod.title) : pack.title || pack.planId)
+  }
+  return [...named].map(([url, name]) => ({ url, name }))
+}
+
+export function useOfflinePrefetch({ incidentId, center, mapRef, layers, planDocs, packBinding }: OfflinePrefetchInputs) {
+  const night = useNightTheme()
+  const namedPlans = useMemo(() => offlinePlans(planDocs, packBinding), [planDocs, packBinding])
+  const plans = useMemo(() => namedPlans.map((p) => p.url), [namedPlans])
   // PWA: pre-download the current map area + plans/symbols/geodata so the base map and
   // reference data render offline at the scene (delivers the `offline`/`cachedTiles` promise).
-  // One box around the incident (editable radius) — caches the map AND crops the region-wide
+  // One box around the incident (the STATION's radius, `map.offlineRadiusM`, default 1200 m –
+  // a device setting until 13.11.2026, PLACE.7; a device's old stored radius is ignored) — caches the map AND crops the region-wide
   // Leitungskataster GeoJSON to the scene via a `bbox` query the backend honours. A FIXED box
   // (not unioned with the viewport) keeps the tile count predictable on a memory-tight iPad.
+  const offlineRadiusM = stationOfflineRadiusM()
   const incidentBounds = useMemo(() => {
     const [clng, clat] = center
-    const dLat = offlineRadiusM / 111320
-    const dLng = offlineRadiusM / (111320 * Math.cos((clat * Math.PI) / 180))
+    const dLat = offlineRadiusM / M_PER_DEG_EQUATOR
+    const dLng = offlineRadiusM / mPerDegLng(clat)
     return { west: clng - dLng, south: clat - dLat, east: clng + dLng, north: clat + dLat }
   }, [center, offlineRadiusM])
   const geoBbox = useMemo(
@@ -55,6 +94,9 @@ export function useOfflinePrefetch({ incidentId, center, offlineRadiusM, offline
   const online = useOnline()
 
   const [offlineProgress, setOfflineProgress] = useState<{ done: number; total: number } | null>(null)
+  // the plan PDFs the last download found missing on the server (404) – the sheet names them
+  // «nicht auf dem Server» (offlineTiles · gone); kept until the next download answers
+  const [gonePlans, setGonePlans] = useState<ReadonlySet<string>>(() => new Set())
   // The running download's controller. Aborting stops the tile workers (offlineTiles · signal);
   // `cancelOffline` is what the sheet's «Abbrechen» will call, and the unmount effect below
   // calls it so an Einsatz switch does not leave three workers pulling tiles for a map nobody
@@ -66,22 +108,24 @@ export function useOfflinePrefetch({ incidentId, center, offlineRadiusM, offline
   // no toasts — the Offline-Bereitschaft sheet is where the resulting truth is read. A tight
   // storage budget silently takes the reduced download instead of asking; the manual button
   // remains the place where that trade is offered as a question.
-  const downloadOffline = useCallback(async ({ quiet = false } = {}) => {
+  /** Resolves true when everything fetchable came back (no retryable failure), else false. */
+  const downloadOffline = useCallback(async ({ quiet = false } = {}): Promise<boolean> => {
     const map = mapRef.current?.getMap()
-    if (!map) return
+    if (!map) return false
     const base = layers.find((l) => l.base && l.visible)
     // OSM's own servers may be viewed but not bulk-fetched (offlineTiles · bulkFetchAllowed):
     // with OSM as base, Carto is warmed instead — the same OSM data, from a host that allows it.
-    const templates = base?.tiles?.every(bulkFetchAllowed) ? base.tiles : cartoRasterTiles('rastertiles/voyager', ['a'])
+    const active = activeBaseTiles(base, night)
+    const templates = active?.every(bulkFetchAllowed) ? active : cartoRasterTiles('rastertiles/voyager', ['a'])
     const rasterOverlays = layers.filter((l) => !l.base && l.tiles?.length).map((l) => l.tiles as string[])
     const bounds = incidentBounds
-    // warm: per-object plan PDFs and the geojson overlays cropped to the box. NOT the symbol
-    // library — it is a bundled asset (Workbox precaches every .json in the build) and the app
-    // stopped reading the backend's copy of it entirely (lib/useSymbols · 01.09.).
+    // warm: the Einsatz's plan PDFs (pinned revisions) and the geojson overlays cropped to the
+    // box. NOT the symbol library — it is a bundled asset (Workbox precaches every .json in the
+    // build) and the app stopped reading the backend's copy of it entirely (lib/useSymbols · 01.09.).
     // …and the street names over an unlabelled base: a handful of z14 vector tiles + the glyphs
     const labelUrls = base?.labels ? labelWarmUrls(bounds) : []
     const warmUrls = [
-      ...Object.values(backendPlans),
+      ...plans,
       ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
       ...labelUrls,
     ]
@@ -94,7 +138,9 @@ export function useOfflinePrefetch({ incidentId, center, offlineRadiusM, offline
     const rasterSourceCount = 1 + rasterOverlays.length
     const tileCount = coverageTileCount * rasterSourceCount
     // a retina base costs ~3× per tile (lib/storageBudget · tileBytesFor): the mean over the stack
-    const bytesPerTile = [templates, ...rasterOverlays].reduce((sum, t) => sum + tileBytesFor(t), 0) / rasterSourceCount
+    // priced as fetched: a `{ratio}` template is the @2x tile on a retina screen (offlineTiles)
+    const asFetched = (t: string[]) => t.map((u) => fillTileTemplate(u, 0, 0, 0, window.devicePixelRatio))
+    const bytesPerTile = [templates, ...rasterOverlays].reduce((sum, t) => sum + tileBytesFor(asFetched(t)), 0) / rasterSourceCount
     const extraBytes = (warmUrls.length - labelUrls.length) * WARM_BYTES + labelUrls.length * LABEL_WARM_BYTES
     const budget = await estimateStorage()
     const fit = prefetchFit(budget, tileCount, extraBytes, bytesPerTile)
@@ -105,8 +151,8 @@ export function useOfflinePrefetch({ incidentId, center, offlineRadiusM, offline
       const reduced = Math.floor(reducedTotal / rasterSourceCount)
       if (reduced === 0) {
         // not even the plans fit — nothing useful to offer but the honest refusal
-        if (!quiet) toast(fillTemplate(co.dlNoSpace, { free: fmtFileSize(budget.free) }), { icon: 'map', tone: 'warn' })
-        return
+        if (!quiet) toast(fillTemplate(co.dlNoSpace, { free: fmtFileSize(budget.free) }), { icon: 'map', tone: 'fail' })
+        return false
       }
       if (!quiet) {
         const ok = await confirmDialog({
@@ -117,11 +163,13 @@ export function useOfflinePrefetch({ incidentId, center, offlineRadiusM, offline
           confirmLabel: co.dlTightConfirm,
           cancelLabel: appConfig.copy.cancel,
         })
-        if (!ok) return
+        if (!ok) return false
       }
       cap = reduced
     }
     setOfflineProgress({ done: 0, total: 1 })
+    // one run at a time: a new one (the night style coming on mid-download) replaces the old
+    offlineAbort.current?.abort()
     const ctrl = new AbortController()
     offlineAbort.current = ctrl
     // throttle progress to whole-percent changes so we don't re-render this (huge) component
@@ -137,10 +185,11 @@ export function useOfflinePrefetch({ incidentId, center, offlineRadiusM, offline
         maxZoom: 17,
         cap,
         warmUrls,
+        edgeUrls: base?.labels ? labelTileUrls(bounds) : [],
         signal: ctrl.signal,
         onProgress: (done, total) => {
           const pct = total ? Math.floor((done / total) * 100) : 0
-          if (pct !== lastPct) { lastPct = pct; setOfflineProgress({ done, total }) }
+          if (pct !== lastPct && offlineAbort.current === ctrl) { lastPct = pct; setOfflineProgress({ done, total }) }
         },
       })
       // ⚠️ FOUR OUTCOMES, FOUR MESSAGES — not one message with different numbers. The bar
@@ -148,36 +197,43 @@ export function useOfflinePrefetch({ incidentId, center, offlineRadiusM, offline
       // host would hang it for ever), so «fertig» said nothing about «geklappt»: tapped in the
       // Magazin on dead WLAN this toasted a green «Karte offline verfügbar (0 Kacheln)», and the
       // one figure that contradicted it stood in a bracket nobody reads at 03:10. Green is now
-      // earned: it needs every FETCHABLE tile AND every plan/Ebene to have come back — a 404 is
-      // not a miss (the tile does not exist at a layer's edge; «Weiterladen» could never fill
-      // it, so counting it kept «Teilweise geladen» on screen for ever). Only retryable
-      // failures (network/5xx) make the download partial. And all-404 with zero hits is its own
+      // earned: it needs every FETCHABLE tile AND every plan/Ebene to have come back — a tile's
+      // 404 is not a miss (the tile does not exist at a layer's edge; «Weiterladen» could never
+      // fill it, so counting it kept «Teilweise geladen» on screen for ever). Network/5xx
+      // failures and a plan or Ebene that answers 404 make the download partial. And all-404 with zero hits is its own
       // sentence: the source has no coverage here (or the Kachel-URL is wrong) — «kein Netz»
       // would mis-describe a host that answered every single request.
+      setGonePlans(new Set(res.gone))
       const co = appConfig.copy.offline
       const got = res.fetched + res.warmFetched
       const retry = { label: co.dlRetry, onClick: () => { void downloadOfflineRef.current() } }
-      if (quiet) return // self-warm: the Offline-Bereitschaft sheet reports the resulting truth
-      if (got === 0 && res.failed > 0) {
-        toast(co.dlNone, { icon: 'map', tone: 'warn', action: retry })
-      } else if (got === 0 && res.notFound > 0) {
+      const complete = res.failed === 0
+      if (quiet) return complete // self-warm: the Offline-Bereitschaft sheet reports the resulting truth
+      // a 404 first: a host that answered is no «kein Netz», even when a plan PDF 404'd as well
+      // (CodeRabbit on #999) – without a network nothing answers at all
+      if (got === 0 && res.notFound > 0) {
         // no retry offer: every request was answered, retrying returns the same 404s
-        toast(co.dlNoCoverage, { icon: 'map', tone: 'warn' })
+        toast(co.dlNoCoverage, { icon: 'map', tone: 'fail' })
+      } else if (got === 0 && res.failed > 0) {
+        toast(co.dlNone, { icon: 'map', tone: 'fail', action: retry })
       } else if (res.failed > 0) {
         // capped AND partial: keep saying «Ausschnitt begrenzt», or «Weiterladen» promises
         // tiles the cap will exclude again
         toast(fillTemplate(res.capped ? co.dlPartialCapped : co.dlPartial, { n: got, total: got + res.failed }), { icon: 'map', tone: 'warn', action: { ...retry, label: co.dlContinue } })
-      } else {
-        toast(fillTemplate(res.capped ? co.dlDoneCapped : co.dlDone, { n: res.fetched }), { icon: 'map', tone: 'success' })
       }
+      // a full load says nothing here: the sheet's own ✓ «bereit» shows it (panels/OfflineReadiness)
+      return complete
     } catch {
       // a cancel is not a failure: the operator (or the unmount) asked for it, nothing to report
-      if (!quiet && !ctrl.signal.aborted) toast(appConfig.copy.offline.dlFailed, { icon: 'map', tone: 'warn' })
+      if (!quiet && !ctrl.signal.aborted) toast(appConfig.copy.offline.dlFailed, { icon: 'map', tone: 'fail' })
+      return false
     } finally {
-      if (offlineAbort.current === ctrl) offlineAbort.current = null
-      setOfflineProgress(null)
+      if (offlineAbort.current === ctrl) {
+        offlineAbort.current = null
+        setOfflineProgress(null)
+      }
     }
-  }, [layers, backendPlans, incidentBounds, withGeoBbox, mapRef])
+  }, [layers, plans, incidentBounds, withGeoBbox, mapRef, night])
   // «Weiterladen» / «Nochmals» re-runs the same download. Through a ref because the action rides
   // on a toast that outlives the render it was made in, and the callback cannot name itself.
   const downloadOfflineRef = useRef(downloadOffline)
@@ -187,33 +243,39 @@ export function useOfflinePrefetch({ incidentId, center, offlineRadiusM, offline
   // Einsatz is open (long enough for the map, plans and layer list to have settled), the same
   // download runs quietly — installed app only, exactly like the sheet's own reasoning: a
   // browser tab's cache is evicted too readily to call it «bereit». Re-armed when what there is
-  // to warm changes (another Objekt's plans, a new Leitungs-Ebene), so a plan attached mid-
-  // incident still gets pulled; the signature keeps one warm per state, not one per minute.
-  // Offline-Vorbereitung «Aus» (device pref) switches all of this off; the button always stays.
-  // …and re-armed when the operator grows the offline radius (29.08.): the readiness probe
+  // to warm changes (another Objekt's plans or revision, a new Leitungs-Ebene), so a plan
+  // attached mid-incident still gets pulled; the signature keeps one warm per state, not one per minute.
+  // Always on in the installed app since 13.11.2026 (the «Offline-Vorbereitung» switch went,
+  // owner pick PLACE.7); the button in the Offline-Bereitschaft sheet stays.
+  // …and re-armed when the station changes the offline radius (29.08.): the readiness probe
   // measures against the CURRENT bbox, so a warm run for the old radius would keep reporting
   // «nicht geladen» forever. Centre and raster-reference ids are explicit too: a corrected
   // Einsatz location or newly configured WMS/WMTS layer owes the device another warm pass.
-  const offlineWarmSig = `${incidentId}|${center.join(',')}|${offlineRadiusM}|${Object.values(backendPlans).sort().join(',')}|${layers.filter((l) => l.geojson || (!l.base && l.tiles?.length)).map((l) => l.id).join(',')}`
+  // …and the tiles the map shows (its dark variant at night): only a style that asks for other
+  // tiles owes another pass
+  const warmBase = activeBaseTiles(layers.find((l) => l.base && l.visible), night)?.join(' ') ?? ''
+  const offlineWarmSig = `${incidentId}|${warmBase}|${center.join(',')}|${offlineRadiusM}|${[...plans].sort().join(',')}|${layers.filter((l) => l.geojson || (!l.base && l.tiles?.length)).map((l) => l.id).join(',')}`
   const offlineWarmed = useRef('')
   useEffect(() => {
-    if (!offlineAuto || !isStandalone()) return
+    if (!isStandalone()) return
     if (offlineWarmed.current === offlineWarmSig) return
     const t = setTimeout(() => {
       if (!navigator.onLine || isStorageDegraded()) return // this round stays owed — the ref is only stamped on a start
       offlineWarmed.current = offlineWarmSig
-      void downloadOfflineRef.current({ quiet: true })
+      // a pass cut short (the link dropped mid-way) stays owed: the next reconnect re-arms it
+      void downloadOfflineRef.current({ quiet: true }).then((complete) => {
+        if (!complete && offlineWarmed.current === offlineWarmSig) offlineWarmed.current = ''
+      })
     }, 30_000)
     return () => clearTimeout(t)
-  }, [offlineAuto, offlineWarmSig])
+  }, [offlineWarmSig, online]) // a warm owed while offline re-arms when the link is back
   // Offline-readiness: the representative URLs the readiness sheet probes against the SW
   // Cache to report REAL offline presence (not a guess) for the runtime-cached resources.
   const offlineProbeUrls = useMemo(() => {
     const base = layers.find((l) => l.base && l.visible)
-    const tpls = base?.tiles ?? []
-    // The downloader cycles tile subdomains (Carto = a/b/c/d), so a given tile lands under ONE
-    // of them. Probe the incident-centre tile across ALL subdomains and pass if any is cached —
-    // checking only [0] gave a false "nicht geladen".
+    const tpls = activeBaseTiles(base, night) ?? []
+    // The incident-centre tile under the URL MapLibre requests (offlineTiles · tileRequestUrl) –
+    // the only one the worker serves; a copy under another host is no offline map.
     let tiles: string[] = []
     if (tpls.length) {
       const z = 16
@@ -221,29 +283,29 @@ export function useOfflinePrefetch({ incidentId, center, offlineRadiusM, offline
       const x = Math.floor(((lng + 180) / 360) * 2 ** z)
       const r = (lat * Math.PI) / 180
       const y = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z)
-      tiles = tpls.map((t) => t.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)))
+      tiles = [tileRequestUrl(tpls, z, x, y)]
     }
     const z = 16
     const [lng, lat] = center
     const x = Math.floor(((lng + 180) / 360) * 2 ** z)
     const r = (lat * Math.PI) / 180
     const y = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z)
-    const covered = tilesForBounds(incidentBounds, 14, 17).slice(0, 1200)
-    const centreIndex = covered.findIndex((tile) => tile.z === z && tile.x === x && tile.y === y)
     return {
       tiles,
-      plan: Object.values(backendPlans)[0] ?? null,
+      // EVERY plan PDF the download warms, not a sample (Astra hunt kp-front-9): one list for
+      // the download and the check, so a missing second module cannot read «bereit». Each with
+      // its name and whether the server lacks it (mock pick kpf-07 C, 13.12.2026)
+      plans: namedPlans.map((p): OfflinePlan => ({ ...p, gone: gonePlans.has(p.url) })),
       // Every vector and raster reference layer. Raster layers use one representative centre
       // tile; vector layers use the incident crop. These are exact URLs from the warm pass.
       references: [
         ...layers.filter((l) => l.geojson).map((l) => withGeoBbox(l.geojson as string)),
         ...layers.filter((l) => !l.base && l.tiles?.length).map((l) => {
           const templates = l.tiles as string[]
-          const template = templates[Math.max(0, centreIndex) % templates.length]
-          return fillTileTemplate(template, z, x, y)
+          return tileRequestUrl(templates, z, x, y)
         }),
       ],
     }
-  }, [layers, center, incidentBounds, backendPlans, withGeoBbox])
+  }, [layers, center, namedPlans, gonePlans, withGeoBbox, night])
   return { incidentBounds, withGeoBbox, online, offlineProgress, cancelOffline, downloadOffline, offlineProbeUrls }
 }

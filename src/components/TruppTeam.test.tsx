@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appConfig } from '../config/appConfig'
 import type { Person } from '../types'
+import { fillTemplate } from '../lib/format'
 import { TruppTeam } from './TruppTeam'
 import type { Slot } from './PersonField'
 import s from './Atemschutz.module.css'
@@ -316,6 +317,21 @@ describe('TruppTeam', () => {
       expect(document.activeElement).toBe(search)
     })
 
+    // a chip's ✕ refuses the focus as well: a blur there re-lays the phone form out mid-tap
+    // (the Art row returns above the chips, 16.11.2026) and the tap misses the control
+    it('keeps the field focused when a chip is removed', () => {
+      render(<Stateful phone />)
+      const search = screen.getByLabelText(az.teamSearchPlaceholder) as HTMLInputElement
+      search.focus()
+      fireEvent.change(search, { target: { value: 'bru' } })
+      fireEvent.click(screen.getByRole('option', { name: /Brunner Thomas/ }))
+      const x = screen.getByRole('button', { name: fillTemplate(az.teamRemove, { name: 'Brunner Thomas' }) })
+      expect(fireEvent.mouseDown(x)).toBe(false)
+      fireEvent.click(x)
+      expect(screen.queryByRole('button', { name: fillTemplate(az.teamRemove, { name: 'Brunner Thomas' }) })).toBeNull()
+      expect(document.activeElement).toBe(search)
+    })
+
     // the belt under it: a browser that moves the focus on `pointerdown` regardless gets the
     // field handed back inside the tap's own handler, so the keyboard stays up
     it('takes the field back even when the tap did land on the row', () => {
@@ -391,5 +407,27 @@ describe('TruppTeam', () => {
       { name: 'Meier Anna', personId: 'p1' },
       { name: 'Brunner Thomas', personId: 'p3' },
     ], 'remove')
+  })
+})
+
+// owner pick UX journeys B2·20 (25.11.2026): the form says who leads – «Gruppenführer» on the top
+// row and every person's Grad – instead of the amber outline alone (field ask 08.09.2026)
+describe('TruppTeam says who leads', () => {
+  const crew = [person('a', 'Weber Marco', 'wm'), person('b', 'Huber Sarah', 'fwm'), person('c', 'Gast Frei')]
+  const slots: Slot[] = [{ name: 'Weber Marco', personId: 'a' }, { name: 'Huber Sarah', personId: 'b' }, { name: 'Frei Nina' }]
+
+  it('puts «Gruppenführer» on the top row and the Grad on each roster person', () => {
+    setup(slots, { personnel: crew })
+    const rows = [...document.querySelectorAll(`.${s.teamChosen} > li`)]
+    expect(rows[0].textContent).toBe(`WmWeber Marco${appConfig.copy.atemschutz.leaderLabel}`)
+    expect(rows[1].textContent).toBe('FwmHuber Sarah')
+    // a typed Gast has no Grad
+    expect(rows[2].textContent).toBe(`Frei Nina${appConfig.copy.atemschutz.teamManual}`)
+  })
+
+  it('on the phone the chips take the Grad, the crown stays colour (no pill re-wraps them)', () => {
+    setup(slots, { personnel: crew, phone: true })
+    const chips = [...document.querySelectorAll(`.${s.teamChips} > li`)]
+    expect(chips[0].textContent).toBe('WmWeber Marco')
   })
 })

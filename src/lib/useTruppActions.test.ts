@@ -4,11 +4,12 @@ import { useTruppActions, truppEditChanges, handOrder, nextTruppOrder, LAGE_TARG
 import type { BoardDoc, Drawing, Entity, LineAttachment, Trupp, TruppFields } from '../types'
 import { appConfig } from '../config/appConfig'
 import { anyTruppInField, estimatePressure, isAtemschutzTrupp, truppNeverDeployed } from './atemschutz'
-import { fillTemplate } from './format'
+import { fillTemplate, formatTime } from './format'
 import type { Doc } from './workspace'
 import { objectsFromLegacy } from './tacticalObjects'
 import { createUndoTimeline } from './undoTimeline'
 import { foreignContactAgo, resetOwnContacts } from './contactEcho'
+import { repeatRuns } from './verlauf'
 
 // Capture the confirm-with-undo toasts, so the undo the operator would tap can be tapped here.
 // `vi.hoisted` because vi.mock's factory is hoisted above the imports and would otherwise read
@@ -256,6 +257,18 @@ describe('recordPressure in the first minutes after the Eintritt', () => {
     expect(t.readings?.[t.readings.length - 1]).toMatchObject({ kind: 'pressure', bar: 280 })
   })
 
+  // owner pick UX journeys B2·18 (25.11.2026): the board asks for a low value, and «Als
+  // Druckmeldung» records it against the Eingangsdruck instead of replacing it
+  it('records an early value the operator called a Druckmeldung as a reading — the Eingangsdruck stays', () => {
+    const { actions, state } = harness(fresh())
+    actions.recordPressure('T1', 180, { as: 'reading' })
+    const t = state.trupps[0]
+    expect(t.entryPressureBar).toBe(300)
+    expect(t.lastPressureBar).toBe(180)
+    expect(t.readings?.map((r) => r.kind)).toEqual(['entry', 'pressure'])
+    expect(t.lastContactTime).not.toBe(t.entryTime)
+  })
+
   it('a second Druck in the window is an ordinary reading — the first already set the baseline', () => {
     const { actions, state } = harness(fresh())
     actions.recordPressure('T1', 280)
@@ -358,7 +371,7 @@ describe('transferOutOfTrupp — the warning’s own way out', () => {
   it('takes the AdF out and writes ONE row that says where they went', () => {
     const rows: { text: string; subjectId?: string }[] = []
     const { actions, state } = harness(standby(), undefined, undefined, rows)
-    expect(actions.transferOutOfTrupp('T1', 'p2', 'Müller Hans')).toBe(true)
+    expect(actions.transferOutOfTrupp('T1', ['p2'], 'Müller Hans')).toBe(true)
     expect(state.trupps[0]).toMatchObject({
       name: 'Keller Anna', members: ['Amrein Patrick'], leaderPersonId: 'p1', memberPersonIds: ['p3'],
     })
@@ -375,7 +388,7 @@ describe('transferOutOfTrupp — the warning’s own way out', () => {
   it('promotes the next member when the Gruppenführer leaves, marker label included', () => {
     const marker: Entity = { id: 'e1', kind: 'team', layer: 'einheiten', coord: [7.5, 47.4], truppId: 'T1', label: 'Keller A.' }
     const { actions, state } = harness(standby({ entityId: 'e1' }), { entities: [marker] })
-    expect(actions.transferOutOfTrupp('T1', 'p1', 'Müller Hans')).toBe(true)
+    expect(actions.transferOutOfTrupp('T1', ['p1'], 'Müller Hans')).toBe(true)
     expect(state.trupps[0]).toMatchObject({ name: 'Frei Nina', members: ['Amrein Patrick'], leaderPersonId: 'p2' })
     expect(state.doc.entities[0].label).toBe('Frei Nina')
   })
@@ -386,27 +399,55 @@ describe('transferOutOfTrupp — the warning’s own way out', () => {
   it('refuses to move anybody out of a Trupp that is deployed — nothing written, no row', () => {
     const rows: { text: string }[] = []
     const { actions, state } = harness(standby({ status: 'aktiv', entryTime: '2026-07-06T10:00:00Z' }), undefined, undefined, rows)
-    expect(actions.transferOutOfTrupp('T1', 'p2', 'Müller Hans')).toBe(false)
+    expect(actions.transferOutOfTrupp('T1', ['p2'], 'Müller Hans')).toBe(false)
     expect(state.trupps[0].members).toEqual(['Frei Nina', 'Amrein Patrick'])
     expect(rows).toHaveLength(0)
   })
 
+  /* The tag scan can bring two of one crew (components/TagScan · «Verschieben und übernehmen»).
+   * Two single calls in one tick each started from the ORIGINAL crew, and the second put the first
+   * person back (Sol review 19.11.2026): one call, each removal on what the one before left. */
+  it('takes two of one crew out in ONE move – one row, one undo step', () => {
+    const lines: string[] = []
+    const { actions, state, timeline } = timed(standby(), (_icon, text) => lines.push(text))
+    expect(actions.transferOutOfTrupp('T1', ['p2', 'p3'], 'Müller Hans')).toBe(true)
+    expect(state.trupps[0]).toMatchObject({ name: 'Keller Anna', members: [], leaderPersonId: 'p1', memberPersonIds: [] })
+    expect(lines).toEqual([fillTemplate(appConfig.copy.atemschutz.logMovedOut,
+      { name: 'Keller Anna', person: 'Frei Nina, Amrein Patrick', to: 'Müller Hans' })])
+    timeline.undo()
+    expect(state.trupps[0]).toMatchObject({ members: ['Frei Nina', 'Amrein Patrick'], memberPersonIds: ['p2', 'p3'] })
+  })
+
+  it('refuses to rewrite a Trupp that is abgemeldet (raus) – it holds nobody any more', () => {
+    const { actions, state } = timed(standby({ status: 'raus', exitTime: '2026-07-06T10:40:00Z' }))
+    expect(actions.transferOutOfTrupp('T1', ['p2'], 'Müller Hans')).toBe(false)
+    expect(state.trupps[0].members).toEqual(['Frei Nina', 'Amrein Patrick'])
+  })
+
+  it('refuses a batch that would empty the crew – nothing written', () => {
+    const { actions, state } = timed(standby())
+    expect(actions.transferOutOfTrupp('T1', ['p1', 'p2', 'p3'], 'Müller Hans')).toBe(false)
+    expect(state.trupps[0].members).toEqual(['Frei Nina', 'Amrein Patrick'])
+  })
+
   it('refuses to empty a Trupp — that is a deletion, and it has its own button', () => {
     const { actions, state } = harness(standby({ members: [], memberPersonIds: [] }))
-    expect(actions.transferOutOfTrupp('T1', 'p1', 'Müller Hans')).toBe(false)
+    expect(actions.transferOutOfTrupp('T1', ['p1'], 'Müller Hans')).toBe(false)
     expect(state.trupps[0].name).toBe('Keller Anna')
   })
 
   // …and the crew fields ONLY: the other Trupp's clocks and its Druckprotokoll are untouched,
   // which is the invariant that lets this be a one-tap action at all
+  // (out again – Austritt stamped – but not yet abgemeldet: a `raus` Trupp holds nobody any more,
+  // and its finished crew is never rewritten – lib/atemschutz · truppGroupTransfer)
   it('never touches the other Trupp’s clocks or readings', () => {
-    const t = standby({ status: 'raus', entryTime: '2026-07-06T10:00:00Z', exitTime: '2026-07-06T10:40:00Z',
+    const t = standby({ status: 'aktiv', entryTime: '2026-07-06T10:00:00Z', exitTime: '2026-07-06T10:40:00Z',
       lastContactTime: '2026-07-06T10:30:00Z', lowestBar: 120,
       readings: [{ t: '2026-07-06T10:00:00Z', bar: 300, kind: 'entry' }] })
     const { actions, state } = harness(t)
-    expect(actions.transferOutOfTrupp('T1', 'p2')).toBe(true)
+    expect(actions.transferOutOfTrupp('T1', ['p2'])).toBe(true)
     expect(state.trupps[0]).toMatchObject({
-      status: 'raus', entryTime: t.entryTime, exitTime: t.exitTime,
+      status: 'aktiv', entryTime: t.entryTime, exitTime: t.exitTime,
       lastContactTime: t.lastContactTime, lowestBar: 120,
     })
     // the measured log is untouched; the ONE row added is the crew as it now stands (12.09.),
@@ -425,9 +466,9 @@ describe('transferOutOfTrupp — the warning’s own way out', () => {
     const plain = fillTemplate(appConfig.copy.atemschutz.logMovedOutPlain,
       { name: 'Keller Anna', person: 'Frei Nina' })
     const a = harness(standby(), undefined, undefined, rows)
-    a.actions.transferOutOfTrupp('T1', 'p2')
+    a.actions.transferOutOfTrupp('T1', ['p2'])
     const b = harness(standby(), undefined, undefined, rows)
-    b.actions.transferOutOfTrupp('T1', 'p2', 'Frei Nina')
+    b.actions.transferOutOfTrupp('T1', ['p2'], 'Frei Nina')
     expect(rows.map((r) => r.text)).toEqual([plain, plain])
   })
 })
@@ -614,7 +655,7 @@ describe('useTruppActions — Rückzug / Fortsetzen count as a Funkkontakt', () 
     const t = state.trupps[0]
     expect(t.entryTime).toBeTruthy()
     expect(t.lastContactTime).toBe(t.entryTime)
-    expect(t.readings).toEqual([{ t: t.entryTime, bar: 300, kind: 'entry' }])
+    expect(t.readings).toEqual([{ t: t.entryTime, bar: 300, kind: 'entry', pa: true }])
   })
 
   it('re-deploy as Reserve keeps the Trupp out of the field: no entryTime, no running clock', () => {
@@ -643,7 +684,7 @@ describe('useTruppActions — Rückzug / Fortsetzen count as a Funkkontakt', () 
     expect(t.status).toBe('aktiv')
     expect(t.entryTime).toBeTruthy()
     expect(t.lastContactTime).toBe(t.entryTime)
-    expect(t.readings).toEqual([{ t: t.entryTime, bar: 300, kind: 'entry' }, { t: expect.any(String), bar: 300, kind: 'crew', crew: { name: 'Keller Anna', members: [] } }])
+    expect(t.readings).toEqual([{ t: t.entryTime, bar: 300, kind: 'entry', pa: true }, { t: expect.any(String), bar: 300, kind: 'crew', crew: { name: 'Keller Anna', members: [] } }])
   })
 
   it('a Trupp put on standby starts its clock only on the later «Eingerückt»', () => {
@@ -659,7 +700,7 @@ describe('useTruppActions — Rückzug / Fortsetzen count as a Funkkontakt', () 
     expect(t.readings).toEqual([
       { t: expect.any(String), bar: 300, kind: 'registered' },
       { t: expect.any(String), bar: 300, kind: 'crew', crew: { name: 'Keller Anna', members: [] } },
-      { t: t.entryTime, bar: 300, kind: 'entry' },
+      { t: t.entryTime, bar: 300, kind: 'entry', pa: true },
     ])
   })
 
@@ -1065,6 +1106,34 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
     }
   })
 
+  // a longer Funkkontakt-Intervall ended it (useAtemschutzAlarm · endedBySetting): nobody reached
+  // the crew, so the row names the setting — for the plain alarm and for the Notfall line alike
+  it('names the SETTING when a setting ended the alarm, not a report that never came', () => {
+    const rows: { text: string; id?: string }[] = []
+    const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [{ t: '2026-07-06T10:00:00Z', bar: 300, kind: 'entry' }] }), rows)
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, 'setting')
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, true, 'setting')
+    expect(rows.map((r) => r.text)).toEqual([
+      'Atemschutz-Alarm beendet: Trupp Fabich Mischa – Einstellung geändert',
+      'Atemschutz-Alarm (Notfall) beendet: Trupp Fabich Mischa – Einstellung geändert',
+    ])
+  })
+
+  // hunt 11.12.2026, kp-front-2: a report made before the alarm and delivered after it ended the
+  // alarm (useAtemschutzAlarm · lateReport) — the row names THAT report at its own time
+  it('names the report on time and its time when it reached the device late', () => {
+    const rows: { text: string; id?: string }[] = []
+    const { actions } = rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [
+      { t: '2026-07-06T10:00:00Z', bar: 300, kind: 'entry' },
+      { t: '2026-07-06T10:04:00Z', bar: 280, kind: 'contact' },
+    ] }), rows)
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z', undefined, false, { t: '2026-07-06T10:04:00Z', bar: 280, kind: 'contact' })
+    expect(rows.map((r) => r.text)).toEqual([
+      `Atemschutz-Alarm beendet: Trupp Fabich Mischa – Funkkontakt um ${formatTime(new Date('2026-07-06T10:04:00Z'))} Uhr, verspätet übermittelt`,
+    ])
+    expect(rows[0].id).toBe('azcl-T1-2026-07-06T10:00:00Z')
+  })
+
   // D5
   it('names the REOPEN when «Wieder öffnen» restarted the clock — no Funkkontakt that never happened', () => {
     const rows: { text: string; id?: string }[] = []
@@ -1102,6 +1171,60 @@ describe('the Atemschutz-Alarm rows — what ended it, and once for the whole Ei
       name: 'Fabich Mischa', lastContactTime: reopenAt, contactRestartedAt: reopenAt, contactBeforeRestart: '2026-07-06T10:39:00Z',
     }), ended).actions.logTruppAlarmCleared('T1', alarmOpenedOn)
     expect(ended).toEqual([])
+  })
+
+  // the deadline that passed UNDER a Notfall is an alarm of its own (useAtemschutzAlarm · prevClock):
+  // its own ids, so it never dedupes against the rows above — and its end reads past the Notfall's
+  // own readings, since «Raus» under a Notfall writes `exit` and then `notfallEnde` (Sol, 05.12.2026)
+  it('the Notfall line: own row and event ids, own words, its end named by what ended it', () => {
+    const turnus = '2026-07-06T10:00:00Z'
+    const rows: { text: string; id?: string }[] = []
+    const emitted: { observed?: string }[] = []
+    const h = harness(baseTrupp({ name: 'Fabich Mischa', notfallAt: '2026-07-06T10:03:00Z', readings: [] }), undefined, () => {}, rows)
+    const actions = useTruppActions({ ...h.deps, emit: (_op, _p, opts) => { emitted.push(opts ?? {}) }, liveTrupps: () => h.state.trupps })
+    actions.logTruppAlarm('T1', 'ueberfaellig', turnus, true)
+    actions.setTruppStatus('T1', 'raus')
+    actions.logTruppAlarmCleared('T1', turnus, h.state.trupps[0], true)
+    const alarm = rows.filter((r) => r.id?.startsWith('az'))
+    expect(alarm).toEqual([
+      { text: 'Atemschutz-Alarm (Notfall): Trupp Fabich Mischa – Überfällig', id: `azal-T1-${turnus}-nf`, subjectId: 'T1' },
+      { text: 'Atemschutz-Alarm (Notfall) beendet: Trupp Fabich Mischa – Austritt', id: `azcl-T1-${turnus}-nf`, subjectId: 'T1' },
+    ])
+    expect(emitted.filter((o) => o.observed)).toEqual([{ observed: `azal-T1-${turnus}-nf` }, { observed: `azcl-T1-${turnus}-nf` }])
+    // …and a reading AT the Alarmdruck is the Druckmeldung that ended it
+    const ended: { text: string; id?: string }[] = []
+    const p = harness(baseTrupp({ name: 'Fabich Mischa', notfallAt: '2026-07-06T10:03:00Z', lastPressureBar: 200, readings: [] }), undefined, () => {}, ended)
+    const pa = useTruppActions({ ...p.deps, liveTrupps: () => p.state.trupps })
+    pa.recordPressure('T1', appConfig.atemschutz.alarmBar)
+    pa.logTruppAlarmCleared('T1', turnus, p.state.trupps[0], true)
+    expect(ended[ended.length - 1]?.text).toBe('Atemschutz-Alarm (Notfall) beendet: Trupp Fabich Mischa – Druckmeldung')
+    // …and a Funkkontakt and a later Druckmeldung synced in together: the FIRST one ended it
+    const both: { text: string; id?: string }[] = []
+    rowHarness(baseTrupp({ name: 'Fabich Mischa', readings: [
+      { t: turnus, bar: 280, kind: 'contact' },
+      { t: '2026-07-06T10:07:00Z', bar: 250, kind: 'contact' },
+      { t: '2026-07-06T10:08:00Z', bar: 240, kind: 'pressure' },
+    ] }), both).actions.logTruppAlarmCleared('T1', turnus, undefined, true)
+    expect(both[0].text).toBe('Atemschutz-Alarm (Notfall) beendet: Trupp Fabich Mischa – Funkkontakt')
+    // …also when the contact stamp is a legacy empty one: the clock counted from the entry
+    const legacy: { text: string; id?: string }[] = []
+    rowHarness(baseTrupp({ name: 'Fabich Mischa', lastContactTime: '', readings: [
+      { t: '2026-07-06T10:07:00Z', bar: 250, kind: 'contact' },
+      { t: '2026-07-06T10:08:00Z', bar: 240, kind: 'pressure' },
+    ] }), legacy).actions.logTruppAlarmCleared('T1', '', undefined, true)
+    expect(legacy[0].text).toBe('Atemschutz-Alarm (Notfall) beendet: Trupp Fabich Mischa – Funkkontakt')
+  })
+
+  // …and one Funkkontakt can end the plain alarm and the Notfall line at once: two rows about the
+  // same Trupp in the same second, which the Verlauf must not fold into one «2×» (verlauf · repeatRuns)
+  it('the plain alarm end and the Notfall line end stay two rows in the Verlauf', () => {
+    const rows: { text: string; id?: string; subjectId?: string }[] = []
+    const { actions } = harness(baseTrupp({ name: 'Fabich Mischa', readings: [{ t: '2026-07-06T10:20:00Z', bar: 250, kind: 'contact' }] }), undefined, () => {}, rows)
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:00:00Z')
+    actions.logTruppAlarmCleared('T1', '2026-07-06T10:08:00Z', undefined, true)
+    const at = '2026-07-06T10:20:01Z'
+    const events = rows.map((r) => ({ id: r.id ?? '', t: '10:20', at, icon: 'radio', text: r.text, kind: 'team' as const, subjectId: r.subjectId }))
+    expect(repeatRuns(events).hidden.size).toBe(0)
   })
 })
 
@@ -1497,6 +1620,18 @@ describe('moveTrupp (hand-set board order)', () => {
     const pa = (ts: Trupp[]) => handOrder(ts.filter((t) => t.kind !== 'einfach')).map((e) => e.t.id)
     expect(pa(state.trupps)).toEqual(['pa2', 'pa1'])
   })
+
+  // ⚠️ the board keys a Trupp without `order` by its place in the WHOLE visible list and only
+  // then splits it into sections; keyed within the section, a got the key b holds on the board
+  it('moves a card past its neighbour when the kinds interleave and nobody carries an order', () => {
+    const { actions, state } = board(
+      baseTrupp({ id: 'a' }), baseTrupp({ id: 'x', kind: 'einfach' }), baseTrupp({ id: 'b' }),
+    )
+    actions.moveTrupp('a', 1)
+    const paShown = (ts: Trupp[]) => handOrder(ts.filter((t) => !t.removedAt))
+      .filter((e) => e.t.kind !== 'einfach').map((e) => e.t.id)
+    expect(paShown(state.trupps)).toEqual(['b', 'a'])
+  })
 })
 
 describe('hand-set board order (the key AtemschutzView sorts on)', () => {
@@ -1599,6 +1734,8 @@ describe('truppEditChanges (what the Verlauf line says)', () => {
   // Field report 02.09.: only the role was swapped, and the row read «Gruppenführer A → B, B aus
   // dem Trupp genommen, A dazugekommen» — the record asserting a departure and an arrival that
   // never happened, on the same crew, in one sentence.
+  // (…and no «Neu:» either: a pure role swap is the SAME people – the one assertion covers both;
+  // its twin test was dropped as a duplicate, tests-quality F8)
   it('reads a pure role swap as ONE statement — nobody left, nobody joined', () => {
     expect(truppEditChanges(prev, fields({ name: 'Meier Hans', members: ['Keller Anna', 'Frei Nina'] })))
       .toEqual(['Gruppenführer Keller Anna → Meier Hans'])
@@ -1610,13 +1747,6 @@ describe('truppEditChanges (what the Verlauf line says)', () => {
         'Gruppenführer Keller Anna → Meier Hans', 'Frei Nina aus dem Trupp genommen',
         'Neu: Meier Hans / Keller Anna',
       ])
-  })
-
-  // ⚠️ …but a pure role swap is the SAME people, so it gets no «Neu:» — the sentence would answer
-  // a question nobody asked and repeat the crew that just did not change
-  it('says nothing about the composition when only the role moved', () => {
-    expect(truppEditChanges(prev, fields({ name: 'Meier Hans', members: ['Keller Anna', 'Frei Nina'] })))
-      .toEqual(['Gruppenführer Keller Anna → Meier Hans'])
   })
 
   // «Auftrag angepasst» named nothing: read back an hour later it could be a new order, a
@@ -1650,8 +1780,8 @@ describe('truppEditChanges (what the Verlauf line says)', () => {
   })
 
   /* ⚠️ BOTH numbers, like the Eingangsdruck (04.09., Feldtest Manuel: «Trupp Antoine DJ:
-   * Funkkanal 12» — set? changed? merely confirmed?). Same voice as the Sicherheitswerte row
-   * (logSafetyFunkkanal), so the app says it one way. */
+   * Funkkanal 12» — set? changed? merely confirmed?). Same voice as the Eingangsdruck, so the
+   * app says it one way. */
   it('names the Funkkanal it came from and the one it went to', () => {
     expect(truppEditChanges(prev, fields({ funkkanal: 12 }))).toEqual(['Funkkanal 11 → 12'])
   })
@@ -2504,49 +2634,31 @@ describe('useTruppActions — an Eingangsdruck set on purpose is logged as measu
   })
 })
 
-// staging N4
-describe('useTruppActions — a removal says so and can be taken back from the toast', () => {
-  it('shows ONE confirm-with-undo toast; its «Rückgängig» restores the card and drops the ↶ entry', () => {
+// staging N4 · owner pick 28 (17.11.2026): a removal and the card's «Nicht eingesetzt» are ↶ steps, no toast
+describe('useTruppActions — a removal and «Nicht eingesetzt» come back on ↶, without a toast', () => {
+  it('a removal stamps the card; ↶ un-stamps it', () => {
     ui.toasts.length = 0
     const { actions, state, timeline } = timed(baseTrupp({ no: 3, members: ['Graf Eva'] }))
     actions.deleteTrupp('T1')
     expect(state.trupps[0].removedAt).toBeTruthy()
-    expect(ui.toasts).toHaveLength(1)
-    expect(ui.toasts[0].text).toBe(fillTemplate(appConfig.copy.atemschutz.removedToast, { name: '3 (Keller Anna / Graf Eva)' }))
-    ui.toasts[0].undo!()
+    expect(ui.toasts).toEqual([])
+    timeline.undo()
     expect(state.trupps[0].removedAt).toBeUndefined()
-    // the delete is no longer on the timeline — it cannot be taken back a second time
-    expect(timeline.canUndo()).toBe(false)
   })
-})
 
-/* owner review 26.09.2026: «Nicht eingesetzt» is a visible button on the card again, so its tap
- * answers with the confirm-with-undo toast — and the Abschluss's bulk stand-down does not */
-describe('useTruppActions — «Nicht eingesetzt» from the card says so and can be taken back', () => {
-  const waiting = () => baseTrupp({ no: 2, status: 'angemeldet', entryTime: '', lastContactTime: '', readings: [{ t: '2026-07-06T09:50:00Z', bar: 300, kind: 'registered' }] })
-
-  it('«Trupp 2: nicht eingesetzt · Rückgängig» — the undo puts the Trupp back and drops the ↶ entry', () => {
+  it('«Nicht eingesetzt» writes its own row; ↶ puts the Trupp back as it stood', () => {
     ui.toasts.length = 0
     const lines: string[] = []
-    const { actions, state, timeline } = timed(waiting(), (_i, t) => lines.push(t))
-    actions.setTruppStatus('T1', 'raus', undefined, { undoToast: true })
+    const waiting = baseTrupp({ no: 2, status: 'angemeldet', entryTime: '', lastContactTime: '', readings: [{ t: '2026-07-06T09:50:00Z', bar: 300, kind: 'registered' }] })
+    const { actions, state, timeline } = timed(waiting, (_i, t) => lines.push(t))
+    actions.setTruppStatus('T1', 'raus')
     expect(state.trupps[0].status).toBe('raus')
-    expect(ui.toasts.map((t) => t.text)).toEqual([fillTemplate(appConfig.copy.atemschutz.notDeployedToast, { name: '2' })])
     // the row is still «nicht eingesetzt», never «Austritt»
     expect(lines[0]).toBe(fillTemplate(appConfig.copy.atemschutz.logNotDeployed, { name: '2 (Keller Anna)', bar: '' }))
-    ui.toasts[0].undo!()
+    expect(ui.toasts).toEqual([])
+    timeline.undo()
     expect(state.trupps[0].status).toBe('angemeldet')
     expect(state.trupps[0].readings?.some((r) => r.kind === 'exit')).toBe(false)
-    expect(timeline.canUndo()).toBe(false)
-  })
-
-  it('writes no toast without the flag (the Abschluss closes several at once) or for a real Austritt', () => {
-    ui.toasts.length = 0
-    const a = timed(waiting())
-    a.actions.setTruppStatus('T1', 'raus')
-    const b = timed(baseTrupp({}))
-    b.actions.setTruppStatus('T1', 'raus', undefined, { undoToast: true })
-    expect(ui.toasts).toEqual([])
   })
 })
 
@@ -2599,16 +2711,16 @@ describe('useTruppActions — the Atemschutznotfall', () => {
     const time = (iso: string) => new Date(iso).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })
     expect(b.rows[0]).toMatchObject({ icon: 'warn', subjectId: 'T1' })
     expect(b.rows[0].text).toBe(`Trupp 2 (Keller Anna / Frei Nina): Notfall ausgelöst – Ort Löschen – 2. OG links · Gebäude · 2. OG, `
-      + `letzter Kontakt ${time('2026-07-06T10:14:00Z')}, 180 bar (${time('2026-07-06T10:12:00Z')}), Kanal 11`)
+      + `letzter Kontakt ${time('2026-07-06T10:14:00Z')} Uhr, 180 bar (${time('2026-07-06T10:12:00Z')} Uhr), Kanal 11`)
     expect(b.events).toEqual([{ op: 'atemschutz.notfall', payload: { id: 'T1' } }])
-    // the confirm-with-undo toast is the fast door for the mistake noticed at once
-    expect(ui.toasts.map((x) => x.text)).toEqual(['Notfall Trupp 2 ausgelöst'])
+    // no toast (owner pick 28): the ↶ is the way back, the banner what the operator looks at
+    expect(ui.toasts).toEqual([])
   })
 
   it('names the Eingangsdruck when no Druck was ever reported, and leaves out what is not known', () => {
     const b = board([inside({ lastPressureBar: undefined, lastPressureTime: undefined, funkkanal: undefined, auftrag: undefined, ziel: undefined })])
     b.act().triggerNotfall('T1')
-    expect(b.rows[0].text).toMatch(/: Notfall ausgelöst – letzter Kontakt \d\d:\d\d, Eingangsdruck 300 bar$/)
+    expect(b.rows[0].text).toMatch(/: Notfall ausgelöst – letzter Kontakt \d\d:\d\d Uhr, Eingangsdruck 300 bar$/)
   })
 
   it('is offered only on an Atemschutz-Trupp that is inside, and never twice', () => {
@@ -2626,27 +2738,18 @@ describe('useTruppActions — the Atemschutznotfall', () => {
     expect(b.rows).toHaveLength(1)
   })
 
-  it('a mistaken trigger is cheap to undo and still recorded — the ↶ and the toast write the same counter-row', () => {
-    for (const door of ['timeline', 'toast'] as const) {
-      ui.toasts.length = 0
-      const b = board([inside()])
-      b.act().triggerNotfall('T1')
-      if (door === 'timeline') {
-        expect(b.timeline.peekUndo()?.label).toMatch(/^Trupp 2 \(Keller Anna \/ Frei Nina\): Notfall ausgelöst/)
-        b.timeline.undo()
-      } else {
-        ui.toasts[0].undo!()
-        // the toast took its timeline entry with it: the act is never undoable twice
-        expect(b.timeline.peekUndo()).toBeNull()
-      }
-      const t = b.state.trupps[0]
-      expect(t.notfallAt).toBeUndefined()
-      expect(t.readings ?? []).toEqual([])
-      expect(b.rows.map((r) => r.text)).toEqual([
-        expect.stringMatching(/Notfall ausgelöst/),
-        expect.stringMatching(/^Trupp 2 .*Notfall ausgelöst.* rückgängig gemacht$/),
-      ])
-    }
+  it('a mistaken trigger is cheap to undo on ↶ and still recorded — with its counter-row', () => {
+    const b = board([inside()])
+    b.act().triggerNotfall('T1')
+    expect(b.timeline.peekUndo()?.label).toMatch(/^Trupp 2 \(Keller Anna \/ Frei Nina\): Notfall ausgelöst/)
+    b.timeline.undo()
+    const t = b.state.trupps[0]
+    expect(t.notfallAt).toBeUndefined()
+    expect(t.readings ?? []).toEqual([])
+    expect(b.rows.map((r) => r.text)).toEqual([
+      expect.stringMatching(/Notfall ausgelöst/),
+      expect.stringMatching(/^Trupp 2 .*Notfall ausgelöst.* rückgängig gemacht$/),
+    ])
   })
 
   it('ends it with its own row and reading; the crew stays where it is, and ↶ brings the ORIGINAL clock back', () => {
@@ -2709,19 +2812,8 @@ describe('useTruppActions — the Atemschutznotfall', () => {
     expect(b.state.trupps[1]).toMatchObject({ status: 'angemeldet', entryTime: '' })
   })
 
-  it('says calmly when an Atemschutz-Trupp goes in with no Sicherungstrupp ready — and only then', () => {
-    const waiting = (over: Partial<Trupp> = {}) => inside({ status: 'angemeldet', entryTime: '', lastContactTime: '', ...over })
-    board([waiting()]).act().setTruppStatus('T1', 'aktiv')
-    expect(ui.toasts.map((x) => x.text)).toEqual(['Kein Sicherungstrupp bereit'])
-    ui.toasts.length = 0
-    // a Sicherungstrupp stands ready: nothing to say
-    board([waiting(), sitr()]).act().setTruppStatus('T1', 'aktiv')
-    // …the Sicherungstrupp itself going in, a work squad, and a Rückzug called off say nothing either
-    board([sitr()]).act().setTruppStatus('S1', 'aktiv')
-    board([waiting({ kind: 'einfach' })]).act().setTruppStatus('T1', 'aktiv')
-    board([inside({ status: 'rueckzug' })]).act().setTruppStatus('T1', 'aktiv')
-    expect(ui.toasts).toEqual([])
-  })
+  // «Kein Sicherungstrupp bereit» is a standing Meldeleiste row since 17.11.2026 (FEEDBACK.1):
+  // pinned in atemschutz.test · safetyMissing and SafetyMissingMeldung.test, not here
 })
 
 // review of #300

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
-import { abschlussEndeItem, abschlussOpenItems, abschlussOpenLabel, abschlussOpenPoints, abschlussSheet, abschlussStepAction, controlChipLabel, countsAsOpen, insideAbschlussSpec, registeredAbschlussMessage } from './abschlussOpen'
+import { abschlussEndeItem, abschlussOpenItems, abschlussOpenLabel, abschlussOpenPoints, abschlussSheet, controlChipLabel, countsAsOpen, insideAbschlussSpec, registeredAbschlussMessage } from './abschlussOpen'
 import type { Trupp } from '../types'
-import { ABSCHLUSS_STEPS, type AbschlussStep } from './abschluss'
+import { ABSCHLUSS_STEPS } from './abschluss'
 import { appConfig } from '../config/appConfig'
 
 /**
@@ -22,6 +22,44 @@ describe('abschlussOpenPoints', () => {
   it('says nothing about a Trupp that came back or a queue that is empty', () => {
     expect(abschlussOpenPoints([], 0, 0)).toEqual([])
   })
+  // M5 · A (17.11.2026): no Rapport yet – neither a PDF nor a finished print – leads the list,
+  // counts as open (the confirm turns «Trotzdem abschliessen») and leads to the Rapport
+  it('puts a missing Rapport on top, as an open point that opens the Rapport', () => {
+    const points = abschlussOpenPoints(['zeiten'], 0, 0, { noReport: true })
+    expect(points[0]).toEqual({ kind: 'report' })
+    expect(countsAsOpen(points[0])).toBe(true)
+    const go = { report: vi.fn(), step: vi.fn(), trupps: vi.fn(), pendenzen: vi.fn(), media: vi.fn() }
+    const items = abschlussOpenItems(points, go)
+    expect(items[0].label).toBe('Rapport noch nicht erstellt')
+    items[0].onClick()
+    expect(go.report).toHaveBeenCalledTimes(1)
+    expect(abschlussSheet(abschlussOpenPoints([], 0, 0, { noReport: true }), go).anyOpen).toBe(true)
+  })
+  // UX pick B3·18 (25.11.2026): a paper made before the Nachtrag is the same open point, by its time
+  it('names a paper made before the Nachtrag by its time, in the missing Rapport\'s place', () => {
+    const points = abschlussOpenPoints([], 0, 0, { reportBeforeNachtrag: '2026-11-25T13:30:00Z' })
+    expect(points).toEqual([{ kind: 'report', madeAt: '2026-11-25T13:30:00Z' }])
+    expect(abschlussOpenLabel(points[0])).toMatch(/^Rapport von \d\d:\d\d – vor dem Nachtrag$/)
+    expect(countsAsOpen(points[0])).toBe(true)
+    // «noch nicht erstellt» wins: there is no paper to be old
+    expect(abschlussOpenPoints([], 0, 0, { noReport: true, reportBeforeNachtrag: 'x' })).toEqual([{ kind: 'report' }])
+  })
+  // UX pick B2·9 (25.11.2026): an open Pendenz is a gap the close must name – after the Trupps,
+  // before the queue, by its own words; the row opens the Verlauf on it and turns the button
+  // into «Trotzdem abschliessen»
+  it('names the open Pendenzen by their words and opens the Verlauf on the first', () => {
+    const pendenzen = [{ rowId: 'r1', text: 'Eigentümer informieren.' }, { rowId: 'r2', text: 'Schlüssel zurück' }]
+    const points = abschlussOpenPoints([], 1, 2, { pendenzen })
+    expect(points.map((p) => p.kind)).toEqual(['trupps', 'pendenzen', 'media'])
+    const go = { report: vi.fn(), step: vi.fn(), trupps: vi.fn(), pendenzen: vi.fn(), media: vi.fn() }
+    const { items, anyOpen } = abschlussSheet(abschlussOpenPoints([], 0, 0, { pendenzen }), go)
+    expect(anyOpen).toBe(true)
+    expect(items[0].label).toBe('2 Pendenzen offen')
+    expect(items[0].sub).toBe('Eigentümer informieren. · Schlüssel zurück')
+    items[0].onClick()
+    expect(go.pendenzen).toHaveBeenCalledWith('r1')
+    expect(abschlussOpenLabel({ kind: 'pendenzen', items: pendenzen.slice(0, 1) })).toBe('1 Pendenz offen')
+  })
 })
 
 describe('what makes the Abschluss a «trotzdem»', () => {
@@ -35,7 +73,7 @@ describe('what makes the Abschluss a «trotzdem»', () => {
 
 describe('every open point is a link', () => {
   it('gives each of the eight Mindestangaben its own named row and target', () => {
-    const go = { step: vi.fn(), trupps: vi.fn(), media: vi.fn() }
+    const go = { report: vi.fn(), step: vi.fn(), trupps: vi.fn(), pendenzen: vi.fn(), media: vi.fn() }
     const items = abschlussOpenItems(abschlussOpenPoints([...ABSCHLUSS_STEPS], 0, 0), go)
     expect(items).toHaveLength(ABSCHLUSS_STEPS.length)
     items.forEach((it, i) => {
@@ -49,7 +87,7 @@ describe('every open point is a link', () => {
   })
 
   it('sends a Trupp still out to the Tafel and a queued capture to the Bereitschaft', () => {
-    const go = { step: vi.fn(), trupps: vi.fn(), media: vi.fn() }
+    const go = { report: vi.fn(), step: vi.fn(), trupps: vi.fn(), pendenzen: vi.fn(), media: vi.fn() }
     const items = abschlussOpenItems(abschlussOpenPoints([], 2, 3), go)
     expect(items.map((i) => i.label)).toEqual([
       abschlussOpenLabel({ kind: 'trupps', n: 2 }),
@@ -107,112 +145,27 @@ describe('insideAbschlussSpec — the crews still inside, one line each', () => 
   })
 })
 
-/* The rows' own BUTTONS (3am sweep, 23.10.2026, owner's point 4): «tappable buttons where you can
-   clearly just tap on them … and don't have to infer that the whole line is clickable». */
-describe('abschlussStepAction — each row answers itself', () => {
-  const go = { step: vi.fn(), trupps: vi.fn(), media: vi.fn() }
-  const F = appConfig.copy.abschluss.fix
-  const now = () => '2026-10-23T21:41:00.000Z'
-
-  it('the four in-place answers write what the Rapport\'s own buttons write, and say so', () => {
-    const fix = vi.fn()
-    const expected: Partial<Record<AbschlussStep, object>> = {
-      zeiten: { endedAt: now() },
-      mittel: { mittelConfirmedNone: true },
-      kontaktperson: { kontaktperson: undefined, kontaktpersonTelefon: undefined, kontaktpersonNone: true },
-      rueckmeldung: { rueckmeldungElz: undefined, rueckmeldungNone: true },
-    }
-    for (const [step, over] of Object.entries(expected) as [AbschlussStep, object][]) {
-      const a = abschlussStepAction(step, go, fix, now)!
-      expect(a.label).toBe(F[step as keyof typeof F])
-      expect(a.leaves).toBeUndefined()
-      a.onClick()
-      expect(fix).toHaveBeenLastCalledWith(step, over, F[step as keyof typeof F])
-    }
-    expect(go.step).not.toHaveBeenCalled()
-  })
-
-  it('«Wählen» and «Schreiben» LEAVE for the field — the answer needs a name or words', () => {
-    for (const step of ['einsatzleiter', 'kurzbericht'] as const) {
-      const a = abschlussStepAction(step, go, vi.fn(), now)!
-      expect(a.leaves).toBe(true)
-      a.onClick()
-      expect(go.step).toHaveBeenLastCalledWith(step)
-    }
-  })
-
-  it('a head count and a divergence have no one-tap answer', () => {
-    expect(abschlussStepAction('anwesenheit', go, vi.fn(), now)).toBeUndefined()
-    expect(abschlussStepAction('abweichungen', go, vi.fn(), now)).toBeUndefined()
-  })
-
-  it('a settled row stays in place as a done one — its answer at the end, still a link', () => {
-    const settled = new Map<AbschlussStep, string>([['mittel', F.mittel]])
-    const items = abschlussOpenItems(abschlussOpenPoints(['mittel', 'kurzbericht'], 0, 0), go, { fix: vi.fn(), now, settled })
-    expect(items[0]).toMatchObject({ done: true, end: F.mittel })
-    expect(items[0].action).toBeUndefined()
-    expect(items[1]).toMatchObject({ action: { label: F.kurzbericht, leaves: true } })
-    // …and without a fix (a caller that may not edit the Rapport) the rows are links only
-    expect(abschlussOpenItems(abschlussOpenPoints(['mittel'], 0, 0), go)[0].action).toBeUndefined()
-  })
-})
-
 describe('abschlussEndeItem — the Einsatzende pre-filled with «jetzt»', () => {
-  it('shows the clock as already set, and «Ändern» leaves for the field', () => {
+  it('shows the clock as already set; a tap on the row changes it', () => {
     const change = vi.fn()
     const d = new Date(2026, 9, 23, 23, 41)
-    const it_ = abschlussEndeItem(d.toISOString(), change)
-    expect(it_).toMatchObject({ label: appConfig.copy.abschluss.ende, done: true, end: 'jetzt 23:41' })
-    expect(it_.action).toMatchObject({ label: appConfig.copy.abschluss.endeChange, leaves: true })
-    it_.action!.onClick()
+    const row = abschlussEndeItem(d.toISOString(), change)
+    expect(row).toMatchObject({ label: appConfig.copy.abschluss.ende, done: true, end: 'jetzt 23:41 Uhr' })
+    row.onClick()
     expect(change).toHaveBeenCalledTimes(1)
   })
 })
 
-/* ONE list for both confirms (31.10.2026): the print's «Angaben fehlen noch» built plain links of
-   its own, so the same Material row said «Nichts verwendet» in the Abschluss and nothing before a
-   print. Both read `abschlussSheet` now; the words around the list stay each confirm's own. */
+/* ONE list for both confirms (31.10.2026); since 11.11.2026 a row only opens its field. */
 describe('abschlussSheet — the open points both confirms show', () => {
-  const F = appConfig.copy.abschluss.fix
-  const now = () => '2026-10-31T21:41:00.000Z'
-  const steps = (...s: AbschlussStep[]) => s.map((step) => ({ kind: 'step' as const, step }))
-
-  it('an answer is written at once, and the next reading keeps the row as done and is no longer open', () => {
-    const write = vi.fn()
-    const read = abschlussSheet(steps('zeiten', 'mittel'), { step: vi.fn() }, { write, now })
-    const first = read()
-    expect(first.anyOpen).toBe(true)
-    // the print's Einsatzende is an open row with the step's own answer (nothing pre-filled)
-    expect(first.items.map((i) => i.action?.label)).toEqual([F.zeiten, F.mittel])
-    first.items[0].action!.onClick()
-    first.items[1].action!.onClick()
-    expect(write.mock.calls).toEqual([[{ endedAt: now() }], [{ mittelConfirmedNone: true }]])
-    const next = read()
-    expect(next.anyOpen).toBe(false)
-    expect(next.items).toMatchObject([{ done: true, end: F.zeiten }, { done: true, end: F.mittel }])
-  })
-
   it('a pre-filled row stands in its step\'s place and counts as answered; a Trupp out stays open', () => {
-    const go = { step: vi.fn(), trupps: vi.fn(), media: vi.fn() }
-    const ende = abschlussEndeItem(now(), vi.fn())
-    const points = abschlussOpenPoints(['kontaktperson', 'zeiten'], 0, 2)
-    const read = abschlussSheet(points, go, { write: vi.fn(), now, prefilled: { zeiten: ende } })
-    expect(read().items.map((i) => i.label)).toEqual([
-      appConfig.copy.abschluss.steps.kontaktperson, appConfig.copy.abschluss.ende, abschlussOpenLabel({ kind: 'media', n: 2 }),
-    ])
-    expect(read().items[1]).toBe(ende)
-    read().items[0].action!.onClick()
-    // only the queue is left, and a queue is not a «trotzdem» …
-    expect(read().anyOpen).toBe(false)
-    // … a crew nobody reported out is
-    expect(abschlussSheet(abschlussOpenPoints([], 1, 0), go, { now })().anyOpen).toBe(true)
-  })
-
-  it('without a write (a session that may not edit the Rapport) the rows are links only', () => {
-    const go = { step: vi.fn() }
-    const { items } = abschlussSheet(steps('mittel', 'kurzbericht'), go, { now })()
-    expect(items.every((i) => !i.action)).toBe(true)
-    items[1].onClick()
-    expect(go.step).toHaveBeenCalledWith('kurzbericht')
+    const go = { report: vi.fn(), step: vi.fn(), trupps: vi.fn(), pendenzen: vi.fn(), media: vi.fn() }
+    const ende = abschlussEndeItem('2026-10-31T21:41:00.000Z', vi.fn())
+    const sheet = abschlussSheet(abschlussOpenPoints(['zeiten'], 0, 2), go, { zeiten: ende })
+    expect(sheet.items.map((i) => i.label)).toEqual([appConfig.copy.abschluss.ende, abschlussOpenLabel({ kind: 'media', n: 2 })])
+    expect(sheet.items[0]).toBe(ende)
+    // only the queue is left, and a queue is not a «trotzdem» … a crew nobody reported out is
+    expect(sheet.anyOpen).toBe(false)
+    expect(abschlussSheet(abschlussOpenPoints([], 1, 0), go).anyOpen).toBe(true)
   })
 })

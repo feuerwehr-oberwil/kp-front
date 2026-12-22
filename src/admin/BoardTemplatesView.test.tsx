@@ -19,7 +19,7 @@ vi.mock('../lib/download', () => ({ downloadBlob: (b: Blob, n: string) => downlo
 
 import { BoardTemplatesView } from './BoardTemplatesView'
 import { BUNDLED_TEMPLATES } from '../lib/boardTemplates'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.boardTemplates
 const ds = (id: string) => ({ id, object_id: null, module: null, kind: 'tafel', title: id, source_type: 'uploaded', source_note: null, content_type: 'application/json', size_bytes: 100, feature_count: null, current_version: 2, updated_at: '2026-10-10T10:00:00Z' })

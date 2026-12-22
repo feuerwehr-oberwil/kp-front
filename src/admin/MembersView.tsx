@@ -2,8 +2,11 @@ import { ShellLoader } from '../components/ShellLoader'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { cx } from '../lib/cx'
 import { caretToEnd } from '../lib/ui'
-import { apiGet, apiPost, apiPatch, ApiError } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { apiGet, apiPost, apiPatch } from '../lib/api'
+import { apiErrorText } from './apiErrors'
+import { appConfig } from './adminAppConfig'
+import { SearchField } from '../components/SearchField'
+import { searchQuery, matchesAnyQuery } from '../lib/search'
 import { fillTemplate } from '../lib/format'
 import { Icon } from '../lib/icons'
 import { ActionMenu, Card, ConfirmPrompt, EmptyState, Field, StatusBadge, fmtDate } from './ui'
@@ -29,9 +32,10 @@ interface AdminUser {
 
 // ─── helpers ───────────────────────────────────────────────────────────────
 
-function errText(e: unknown): string {
-  if (e instanceof ApiError) return e.detail
-  return appConfig.copy.admin.common2.unknownError
+/** An account's fields by the label that edits them, for a refused save (admin/apiErrors). */
+const accountLabels = () => {
+  const C = appConfig.copy.admin.members
+  return { username: C.username, display_name: C.displayName, pin: C.pinLabel, color: C.colorLabel }
 }
 
 /** The German label of a member role, for the table's Rolle column.
@@ -40,11 +44,11 @@ function errText(e: unknown): string {
  *  right the whole time. Built here rather than at module scope so a locale overlay is read at
  *  render time; a fourth role now fails to compile instead of silently reading as a viewer. */
 function roleLabel(role: MemberRole): string {
-  const C = appConfig.copy.admin.members
+  const C = appConfig.copy.roles
   const labels: Record<MemberRole, string> = {
-    editor: C.roleEditor,
-    el: C.roleEl,
-    viewer: C.roleViewer,
+    editor: C.editor,
+    el: C.el,
+    viewer: C.viewer,
   }
   return labels[role]
 }
@@ -99,7 +103,7 @@ function AddMemberForm({ open, setOpen, onCreated }: {
       setOpen(false)
       onCreated()
     } catch (e2) {
-      setErr(errText(e2))
+      setErr(apiErrorText(e2, undefined, accountLabels()))
     } finally {
       setBusy(false)
     }
@@ -214,7 +218,7 @@ function EditRow({ user, canDemote, onSaved, onCancel }: {
   const [elViewDefault, setElViewDefault] = useState(user.el_view_default ?? false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  /** «Speichern» with another role waits for its second step, like the ⋮ menu's switch (UX.14):
+  /** «Speichern» with another role waits for its second step, like the ⋯ menu's switch (UX.14):
    *  the new role signs that person out on their devices, whichever door it came through */
   const [askingRole, setAskingRole] = useState(false)
   const C = appConfig.copy.admin.members
@@ -234,7 +238,7 @@ function EditRow({ user, canDemote, onSaved, onCancel }: {
       })
       onSaved()
     } catch (e) {
-      setErr(errText(e))
+      setErr(apiErrorText(e, undefined, accountLabels()))
       setBusy(false)
     }
   }
@@ -338,19 +342,20 @@ export function MembersView() {
   const [rowErr, setRowErr] = useState<{ id: string; detail: string } | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   /** «Deaktivieren» / a role change waiting for its second step (ui · ConfirmPrompt): either one
-   *  signs that person out on their devices mid-Einsatz, and both fired on one tap from the ⋮
+   *  signs that person out on their devices mid-Einsatz, and both fired on one tap from the ⋯
    *  menu, between «Bearbeiten» and «PIN zurücksetzen» (sweep 09.11.2026, UX.14) */
   const [asking, setAsking] = useState<{ id: string; act: 'role' | 'deactivate' } | null>(null)
   /** the member whose PIN is being set — the pinpad Sheet is open while this is non-null */
   const [pinFor, setPinFor] = useState<AdminUser | null>(null)
   const [addOpen, setAddOpen] = useState(false)
+  const [query, setQuery] = useState('')
 
   const load = useCallback(async () => {
     try {
       const data = await apiGet<AdminUser[]>('/api/auth/users')
       setState({ kind: 'ok', data })
     } catch (e) {
-      setState({ kind: 'error', detail: errText(e) })
+      setState({ kind: 'error', detail: apiErrorText(e) })
     }
   }, [])
 
@@ -374,7 +379,7 @@ export function MembersView() {
       await fn()
       await load()
     } catch (e) {
-      setRowErr({ id, detail: errText(e) })
+      setRowErr({ id, detail: apiErrorText(e) })
     } finally {
       setBusyId(null)
     }
@@ -389,6 +394,12 @@ export function MembersView() {
     }))
 
   const C = appConfig.copy.admin.members
+  const preparedQuery = searchQuery(query)
+  // A filter never hides a row with something unfinished: an edit, a pending decision, a
+  // write in flight or the error it left.
+  const visible = state.kind === 'ok' ? state.data.filter((p) =>
+    editing === p.id || asking?.id === p.id || busyId === p.id || rowErr?.id === p.id
+    || !preparedQuery || matchesAnyQuery(preparedQuery, p.display_name, p.username)) : []
 
   return (
     <div className="adm-editor">
@@ -417,6 +428,9 @@ export function MembersView() {
       >
         {/* Directly under the header whose button opened it — see AddMemberForm. */}
         <AddMemberForm open={addOpen} setOpen={setAddOpen} onCreated={() => void load()} />
+        <div className="adm-toolbar">
+          <SearchField className="adm-person-search" value={query} onChange={setQuery} placeholder={C.search} aria-label={C.search} />
+        </div>
         {state.kind === 'loading' && <EmptyState loading message={C.loading} />}
         {state.kind === 'error' && <EmptyState tone="err" message={state.detail} />}
         {/* No button of its own: «Mitglied hinzufügen» is in the card header two lines above,
@@ -424,7 +438,10 @@ export function MembersView() {
         {state.kind === 'ok' && state.data.length === 0 && (
           <EmptyState message={C.none} hint={C.noneHint} />
         )}
-        {state.kind === 'ok' && state.data.length > 0 && (
+        {state.kind === 'ok' && state.data.length > 0 && visible.length === 0 && (
+          <EmptyState message={C.noMatches} />
+        )}
+        {state.kind === 'ok' && visible.length > 0 && (
           <div className="adm-table-wrap">
             <table ref={tableRef} className="adm-table adm-members-table">
               <thead>
@@ -438,7 +455,7 @@ export function MembersView() {
                 </tr>
               </thead>
               <tbody>
-                {state.data.map((u) => {
+                {visible.map((u) => {
                   // Admin authority is the secret-backed session (userless), so no row is
                   // "you" — the only dead-end to prevent is removing the last active editor.
                   // «Editor» here means role `editor` and nothing else: an Einsatzleiter is not
@@ -530,7 +547,7 @@ export function MembersView() {
                             danger={asked.act === 'deactivate'}
                             question={asked.act === 'deactivate'
                               ? fillTemplate(C.deactivateConfirm, { name: u.display_name })
-                              : fillTemplate(C.roleConfirm, { name: u.display_name, role: u.role === 'editor' ? C.roleViewer : C.roleEditor })}
+                              : fillTemplate(C.roleConfirm, { name: u.display_name, role: u.role === 'editor' ? appConfig.copy.roles.viewer : appConfig.copy.roles.editor })}
                             onConfirm={() => { setAsking(null); void (asked.act === 'deactivate' ? toggleActive(u) : toggleRole(u)) }}
                             onCancel={() => setAsking(null)}
                           />

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { LINK_REFUSED_EVENT } from '../lib/api'
 import { isAtemschutzLinkKind, useAuth, type AuthUser } from '../lib/auth'
 import { isIncidentRunning, type IncidentMeta } from '../lib/incidents'
+import type { WorkspaceMode } from './types'
 
 /** The session's identity and role, and the one piece of state it carries: a refused link. */
 export function useSessionRole(incidentMeta: IncidentMeta) {
@@ -89,9 +90,9 @@ export function workspaceFlags({ user, asLink, isEl, isEditor, roleReadOnly, for
    *  over. A device that hears of the close with a Kontakt still in its outbox must send it, so
    *  the server can refuse it and the store park it as «refused» (kept, exported, said out loud);
    *  a read-only store would sit on it unclassified for ever. Nothing new is queued meanwhile:
-   *  every writer gates on the flags derived from `readOnly` above — except the Rapport, which a
-   *  closed Einsatz still takes (`canEditRapport`), so an Einsatz opened closed out of «Alle
-   *  Einsätze» (forceReadOnly) delivers too. */
+   *  every writer gates on the flags derived from `readOnly` above — except the Rapport's
+   *  signatures, which a closed Einsatz still takes (`canSignRapport`), so an Einsatz opened
+   *  closed out of «Alle Einsätze» (forceReadOnly) delivers too. */
   const outboxReadOnly = roleReadOnly || tabLockLost || replayActive
   // Führungsansicht: an EDITOR's hands-off mode — tactical editing locked like a phone, but
   // journal capture and read-only symbol details stay live. It belongs to the LOGIN, set by the
@@ -119,21 +120,30 @@ export function workspaceFlags({ user, asLink, isEl, isEditor, roleReadOnly, for
    *  backend enforces the same boundary (`workspace/record` · RECORD_WORKSPACE_KEYS), so this
    *  flag is presentation, not the protection. */
   const canEditRecord = (isEditor || isEl) && !readOnly
-  /** «may correct the RAPPORT» — the record surfaces, AND the Rapport of a CLOSED Einsatz
-   *  (staging r3, F10). The Abschluss promises «Spätere Korrekturen bleiben möglich und
-   *  erscheinen als Nachträge», and the server takes exactly that after the close (the record
-   *  keys, the `report.` events, the Verlauf rows that are not live — api/incidents ·
-   *  incident_closed). The Rapport therefore stays editable once the Einsatz is closed, its
-   *  changes printing as Nachträge; the Tafel, the Karte, the Anwesenheit/Mittel/Checklisten
-   *  surfaces stay read-only there (their unlock is «Wieder öffnen», as decided on 28.08.). */
-  const canEditRapport = canEditRecord || ((isEditor || isEl) && !running && !outboxReadOnly && !olderBuild)
+  /** «may edit the RAPPORT» — the record surfaces, so only while the Einsatz runs. A closed
+   *  Einsatz is closed for the Rapport too (owner, 12.11.2026: «if an emergency is closed we
+   *  shouldn't be able to edit it anymore unless we open it up again»); the unlock is «Wieder
+   *  öffnen», as for the Tafel, the Karte and the Anwesenheit/Mittel/Checklisten (28.08.). Until
+   *  then a correction after the close printed as a Nachtrag (staging r3, F10). */
+  const canEditRapport = canEditRecord
+  /** «may SIGN the Rapport» — open or closed (owner, 14.11.2026: «signing is just the current state
+   *  independent of the open/close state»; a signature holds while the signed part hashes the same,
+   *  lib/reportSignature). While the Einsatz runs that is whoever edits the Rapport. On a closed one
+   *  it is the one write its Rapport still takes from the same roles: the signatures and what the
+   *  signing and printing record with them (the Einsatzleiter a signature names, the «Rapport
+   *  erstellt» stamp, an outstanding print job). The server takes them as record keys
+   *  (api/incidents · incident_closed). */
+  const canSignRapport = canEditRapport || ((isEditor || isEl) && !running && !outboxReadOnly && !olderBuild)
   /** «may correct the EINSATZDATEN» — the dispatch facts at the head of the record: Stichwort,
    *  Kategorie, Priorität, Ort, Alarmierungszeit, Alarmmeldung, Übung. The `el` role keeps the
    *  record, so it owns the head of it too (10.09.) — the asLink pattern again: not an editor,
-   *  but the one surface outside its slice it may write. The LIFECYCLE stays with the editors
-   *  (Abschluss, Archivieren, Rapport fertig) and gates on `canEditIncident` as before; the
-   *  backend draws the identical line (PATCH /incidents/{id} · EL_META_FIELDS). */
+   *  but the one surface outside its slice it may write. The backend draws the identical line
+   *  (PATCH /incidents/{id} · EL_META_FIELDS). */
   const canEditMeta = canEditIncident || (isEl && !readOnly)
+  /** «may CLOSE this Einsatz» — the editors, and the `el` role (owner, 10.11.2026, EL phone sweep
+   *  A2: who writes the Rapport ends the Einsatz). Not the Führungsansicht, as before. Reopening
+   *  is App's `canLifecycle`, the same two; the backend draws the line in EL_LIFECYCLE_FIELDS. */
+  const canCloseIncident = canEditIncident || (isEl && !readOnly)
   /**
    * «may write the incident RECORD at large» — the flag every writer that used to gate on bare
    * `readOnly` now uses.
@@ -159,7 +169,7 @@ export function workspaceFlags({ user, asLink, isEl, isEditor, roleReadOnly, for
   // (stacked above the surface bar). Viewers and the EL-Ansicht stay hands-off; a brigade
   // that wants a view-only phone uses exactly those.
   const tacticalLocked = readOnly || elView || isEl
-  return { running, readOnly, outboxReadOnly, elView, canEditIncident, canEditTrupps, canEditRecord, canEditRapport, canEditMeta, canWriteRecord, canWriteBlob, tacticalLocked }
+  return { running, readOnly, outboxReadOnly, elView, canEditIncident, canEditTrupps, canEditRecord, canEditRapport, canSignRapport, canEditMeta, canCloseIncident, canWriteRecord, canWriteBlob, tacticalLocked }
 }
 
 /** …as the workspace reads them. A hook only so the React Compiler treats the flags as frozen:
@@ -167,4 +177,36 @@ export function workspaceFlags({ user, asLink, isEl, isEditor, roleReadOnly, for
  *  callback that depends on `running`. */
 export function useWorkspaceFlags(inputs: FlagInputs) {
   return workspaceFlags(inputs)
+}
+
+/** Why the head pill says «Nur ansehen» (owner pick M6 A, 13.11.2026): a viewer, an Einsatz-Link,
+ *  or the Einsatzleitung (the `el` role and an editor's Führungsansicht) on a surface it does not
+ *  keep. */
+export type ViewOnlyReason = 'viewer' | 'link' | 'el'
+
+/** the surfaces the record keepers write (`canEditRecord`), the Verlauf among them */
+const RECORD_MODES: ReadonlySet<WorkspaceMode> = new Set(['anwesenheit', 'mittel', 'checklists', 'rapport'])
+
+/**
+ * The read-only mark in the head pill's status slot (IncidentSwitcher), per SURFACE: it must be
+ * true where it stands — the el writes the Rapport, so the Rapport shows its ✓ «Gespeichert» and
+ * the Karte shows «Nur ansehen». Null wherever this session can write what is on screen, and on
+ * a closed Einsatz: its lock owns the slot (one mark at a time). A tab that lost its lock, a
+ * replay or an older build are not «Nur ansehen» sessions – each has its own row that says so.
+ */
+export function viewOnlyReason({ flags, roleReadOnly, linkScoped, isEl, mode, journalOpen }: {
+  flags: Pick<ReturnType<typeof workspaceFlags>, 'running' | 'elView' | 'canEditRecord' | 'canEditTrupps' | 'tacticalLocked'>
+  roleReadOnly: boolean
+  linkScoped: boolean
+  isEl: boolean
+  mode: WorkspaceMode
+  journalOpen: boolean
+}): ViewOnlyReason | null {
+  if (!flags.running) return null
+  const writesHere = journalOpen || RECORD_MODES.has(mode) ? flags.canEditRecord
+    : mode === 'atemschutz' ? flags.canEditTrupps
+      : !flags.tacticalLocked
+  if (writesHere) return null
+  if (roleReadOnly) return linkScoped ? 'link' : 'viewer'
+  return isEl || flags.elView ? 'el' : null
 }

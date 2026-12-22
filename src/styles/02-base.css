@@ -3,6 +3,11 @@ html, body, #root { margin: 0; height: 100%; }
 /* paint the themed backdrop on html too: iOS over-scroll and the safe-area bands around
    standalone/browser chrome show html's background — without this they render white */
 html { background: var(--app-bg); }
+/* ⚠️ iOS Safari's text autosizing is OFF: our type scale is the size. Left on `auto`, iOS
+   «inflates» text in blocks it judges too small for their width – labels and buttons, never an
+   input or a textarea – and the Rapport's field labels jumped to ≈1.4× mid-Einsatz while the
+   values in the fields beside them kept their size (owner's iPhone, 11.11.2026). */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* ⚠️ ON HTML, not only on `body` (which also sets it, further down, where it is INERT).
    `overscroll-behavior` reaches the viewport through the root element: from <html>, or from
    <body> only while body is the element that propagates to the viewport. Our body is
@@ -67,6 +72,17 @@ body {
    size, weight and line-height stay the UA's until a rule sets them, so no control changes size
    here. A control never needs its own `font-family: inherit` again. */
 button, input, select, textarea { font-family: inherit; }
+/* …and a FIELD is selectable (design pass A3, 18.11.2026): the body's `user-select: none` above
+   reached every input and textarea, so a typed word could not be selected, corrected or copied
+   on iOS. The prefixed twin for the same reason as the body's. A read-only block that should be
+   copyable opts in with `.ui-selectable` below. */
+input, textarea { user-select: text; -webkit-user-select: text; }
+/* THE copyable read-only block (design pass E2, 18.11.2026, owner pick): a Verlauf entry's words,
+   the Einsatz address, the Alarmmeldung, the Gebäude lines – what an operator may want to paste
+   into a message or a map. Opts the block back into selection and the iOS callout the body turns
+   off. Never on a row with a hold or drag gesture (a hold would start a selection instead);
+   docs/ui-conventions.md · «Copyable text». */
+.ui-selectable { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 /* ONE placeholder, app-wide (council 04.11.2026): the UA's own grey (WebKit/Blink `darkGray`,
    Firefox the text at .54) is a neutral, warmish grey that at night read DULLER than the labels
    around it, so an empty form looked like a row of disabled fields. The cool --ink-faint tier
@@ -94,9 +110,24 @@ button, input, select, textarea { font-family: inherit; }
    carries — glass, white, or a saturated .on fill. Nothing moves: no scale, no
    translate — motion on press reads as lag under a gloved finger. */
 .vrail-tool:active:not(:disabled),
-.btn:active:not(:disabled), .chip:active:not(:disabled) {
+.btn:active:not(:disabled), .chip:active:not(:disabled),
+/* the hand-rolled buttons that had no press at all (design pass A4, 18.11.2026) – the Einsatz
+   and alarm launch rows are often the FIRST tap at an alarm. `button.ip-launch`: the alarm card
+   is a <div class="ip-launch"> around its own `.ip-launch-hit`, and a wash on both would stack */
+button.ip-launch:active:not(:disabled), .ip-launch-hit:active:not(:disabled),
+.ctx-x:active:not(:disabled), .jc-rec:active:not(:disabled), .ap-btn:active:not(:disabled) {
   background-image: linear-gradient(var(--press), var(--press));
 }
+/* …and it never stays where the finger has LEFT (round 18.11.2026): iOS keeps `:active` on the
+   control a touch began on wherever the finger slides, so lib/pressRelease marks the moment the
+   finger leaves it (or anything scrolls) and every press wash in the app – all drawn from
+   `--press` – goes until the finger lifts. One rule, no row needs its own. */
+:root[data-press-left], :root[data-press-left] .kf-paper { --press: transparent; }
+/* The row under a SLIDING finger in a menu-like list (lib/overlays/menuSlide): the menu row's
+   highlight wash, as an overlay like the press, so it composes with any row's own fill.
+   ⚠️ `:root … :not(:disabled)` for weight: a row's own `background: none` (`.ip-menu-act`, a later
+   file) resets the image at one class and wiped the wash. */
+:root [data-slide-on]:not(:disabled) { background-image: linear-gradient(var(--blue-8), var(--blue-8)); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .app :focus:not(:focus-visible) { outline: none; }
 
@@ -116,16 +147,12 @@ button, input, select, textarea { font-family: inherit; }
    Adding one here is the default; reach for (3) when the control sits in a dense row. */
 .ctx-x, .sym-close, .tl-play,
 .journal-x, .wb-dock-x, .ip-x, .jc-clip-x,
-.wb-dock-tog, .wb-dock-go,
-/* the Hilfe overlay's ✕ — a phone surface, alone in a padded row, so a pad cannot reach a
-   neighbour (34px until 27.08.). The search fields' ✕ is a full --tap square (`.ui-search-x`). */
-.help-x { position: relative; }
+.wb-dock-tog, .wb-dock-go { position: relative; }
 .ctx-x::after, .sym-close::after,
-.tl-play::after, .wb-del::after,
+.tl-play::after,
 .journal-x::after, .wb-dock-x::after, .ip-x::after,
 .jc-clip-x::after,
-.wb-dock-tog::after, .wb-dock-go::after,
-.help-x::after {
+.wb-dock-tog::after, .wb-dock-go::after {
   content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px;
   transform: translate(-50%, -50%);
 }
@@ -138,6 +165,13 @@ button, input, select, textarea { font-family: inherit; }
    `tabindex="-1"` keep it out of every other way. */
 .file-picker { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px;
   opacity: 0; pointer-events: none; z-index: -1; overflow: hidden; }
+/* …except one inside the <label> that IS its button («Foto hinzufügen» in the QR-Bogen and the
+   Rapport): no `tabindex="-1"` there, it is the keyboard's way in. It lies over its label, still
+   transparent and click-through, so a Tab scrolls the whole label into view, and the label shows
+   its focus. */
+label:has(> .file-picker) { position: relative; }
+label > .file-picker { position: absolute; inset: 0; width: auto; height: auto; }
+label:has(> .file-picker:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 /* ── «this one» ────────────────────────────────────────────────────────────────────────────
    The two-beat ink ring every surface uses to point at the thing it just scrolled to: the
@@ -199,7 +233,7 @@ button, input, select, textarea { font-family: inherit; }
    A reserved lane is only ever right where the box stands alone; in a shared column the column's
    edge wins and the bar overlays. */
 .ctx-body, .history-list, .sym-scroll, .pp-list, .roster, .rp-people, .cv-people,
-.report-preflight > .ip-body, .ip-sheet > .ip-body, .ip-objlist,
+.report-preflight > .ip-body, .ip-sheet > .ip-body,
 .ip-emptyapp, .help-toc, .help-content { scrollbar-gutter: stable; }
 
 /* Breathing room for every scroll that REVEALS a field — Safari's own «keep the caret visible»
@@ -224,9 +258,36 @@ input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
  *
  * ⚠️ It goes on the ICON, never on a positioned wrapper: several of these chevrons sit in an
  * absolutely placed span that centres itself with a translate, and a rotation here would replace
- * that. Where the state lives on a SIBLING rather than an ancestor (PersonField swaps its trigger
- * for an input while typing), the surface hands the state down itself — see `.comboChev`. */
+ * that. So the chevron lives INSIDE the control that carries the state (THE pick field's
+ * `.combo-chev`, 06-contextpanel). */
 .chev { transition: transform .16s var(--ease); }
 :is([aria-expanded='true'], [data-popup-open], .open) .chev,
 details[open] > summary .chev { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+
+/* ── THE eyebrow ───────────────────────────────────────────────────────────────────────────────
+ * The small uppercase head over a section or a menu group (docs/ui-conventions.md · «Fields,
+ * titles, eyebrows, warnings», token `--eyebrow` in 01-tokens). ONE definition of its type and
+ * its colour; a head only places itself. Three ways to wear it:
+ *   - markup: `className="eyebrow"`;
+ *   - a module: `composes: eyebrow from global;` (and a `color` of its own where the colour
+ *     carries a meaning or the head inherits a tone);
+ *   - a global rule: its selector joins the list below. The list keeps each selector's own
+ *     specificity, so a head's phone or state override further down still wins as before.
+ * `.eyebrow-alarm` (and the red list) is the alarm kicker: the same type in `--red-strong`.
+ * NOT an eyebrow: a badge, a state word or caption in a row (the Trupp clock's `.trowSub`), a
+ * count, a brand wordmark. */
+.eyebrow, .eyebrow-alarm,
+.lgroup, .ctx-section-label, .combo-group-head, .sym-ghead, .dw-sec h3, .wb-readings h4,
+.jr-day-sep, .jc-due-label, .ig-or, .draw-editor .de-conn-title, .login-hint,
+.ip-menu-label, .ip-menu-kicker, .set-group-t, .ip-menu-userrole, .ip-card-alarm-head,
+.list-group-label, .einsatz-row-alarm, .rp-check-label, .sl-kicker, .cv-list-head,
+.cv-matgroup-head, .ui-menu-head, .rp-control-open-head, .ip-launch-kicker, .help-toc-h,
+.report-meta-dispatch-head, .report-pre-section h3, .kf-legend-head, .rp-conf-side h6,
+.ap-list-head, .fb-prompt-kicker {
+  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.eyebrow-alarm, .ip-menu-kicker, .ip-card-alarm-head, .einsatz-row-alarm, .ip-launch-kicker {
+  color: var(--red-strong);
+}

@@ -76,11 +76,11 @@ address in its own field (`app/admin_objects · folder_identity`, verified again
 11.09.2026: folder «Im Buech 10 - Hof Thürkauf, Im Buech 15, Im Buech 20» is stored as
 `object_id_for_key('Hof Thürkauf, Im Buech 15, Im Buech 20')`, address «Im Buech 10»). A folder
 with no ` - ` is all name. Everything that reads a plans folder – the private importer, the
-SharePoint connector, the repair CLI – has to derive the id exactly this way: the connector
+SharePoint connector – has to derive the id exactly this way: the connector
 hashed the whole folder string until 11.09.2026, which minted a second, address-less,
 coordinate-less object beside every one the station already had (and since an Einsatzobjekt is
-surfaced by distance, its plans were reachable by nobody). `admin_objects_repair
-repair-sharepoint-keys` folds those back and re-keys the rest.
+surfaced by distance, its plans were reachable by nobody). A one-off repair folded those back
+(removed 15.11.2026).
 `fix_object_coords.py` is an optional accuracy pass that overwrites the swisstopo coordinates in
 the manifest with authoritative ones from the FireGIS amtliche Vermessung register. `admin_objects`
 (OSS) then ingests that manifest into a deployment.
@@ -467,7 +467,8 @@ combined sheet, `family` for a generative sub-slot). The same list drives **both
   tiles from it (falling back to the bundled module entries; OSM/Tafel surfaces stay app-defined,
   Modul 4/5 sub-sheets still synthesize data-driven tiles from the backend).
 - **Importer** (`import_einsatzplaene.py`) loads the **same** `modules` – via `--modules <file>`,
-  else the live deployment (`KP_BASE_URL` → `GET /api/config`), else its `BUILTIN_MODULES` default
+  else the live deployment (`KP_BASE_URL` → `GET /api/config`, read with an admin session:
+  `modules` is not in the answer a caller without a session gets), else its `BUILTIN_MODULES` default
   – and parses filenames with the `match`/`combinedWith`/`family` rules. The built-in reproduces
   the canonical mapping exactly (verified: 0 slot mismatches over 154 objects).
 

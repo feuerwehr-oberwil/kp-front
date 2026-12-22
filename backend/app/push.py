@@ -11,7 +11,7 @@ OS notification to subscribed browsers. A NEW Divera alarm additionally pushes
 keys are configured.
 
 Who hears what (owner's pick, 22.10.2026): the Atemschutz alarms go to every subscribed
-browser; «Neuer Einsatz» only to editors (the accounts that take an alarm); «Wiedervorlage
+browser; «Neuer Einsatz» only to editors (the accounts that take an alarm); «Erinnerung
 fällig» to editors and the ``el`` (the record writers who can act on it). A viewer tablet is
 woken for a crew in danger and for nothing else (``role_recipients``).
 
@@ -22,11 +22,13 @@ the right failure direction for a safety alarm.
 """
 
 import asyncio
+import base64
 import json
 import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Collection
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -46,14 +48,15 @@ from .alarm_validation import (
     validate_reminder_row,
 )
 from .config import settings
-from .models import Incident, JournalEntry, PushSubscription
+from .models import Incident, JournalEntry, PushSubscription, lifecycle_open
 from .transaction_hooks import after_commit
 
 logger = logging.getLogger(__name__)
 
 # What the push service said about one send. Only "accepted" is a real delivery — a "retry"
 # (transient failure, e.g. 503) must NOT be recorded as delivered, or the renotify ledger would
-# suppress that endpoint's next Atemschutz alarm for a whole window; "gone" (404/410) is pruned.
+# suppress that endpoint's next Atemschutz alarm for a whole window; "gone" (404/410, unusable
+# keys) is pruned.
 SendOutcome = Literal["accepted", "retry", "gone"]
 
 
@@ -109,13 +112,14 @@ _RUECKZUG: TruppStatus = "rueckzug"
 def due_trupps(workspace: dict, doctrine: dict, now_ms: float) -> list[dict[str, Any]]:
     """Trupps at frontend tier 2: an Atemschutznotfall, overdue contact or measured Alarmdruck.
 
-    A Notfall (``notfallAt`` set — F1, 08.10.2026) wins over both, in the field or not, matching
+    A Notfall (``notfallAt`` set — F1, 08.10.2026) wins over both, in the field or not and whatever
+    the ``kind`` (two devices can set «ohne Atemschutz» and raise the Notfall at once), matching
     ``truppAlarm``: somebody HELD «Notfall» on that crew, and it ends only by «Notfall beendet».
     Pressure wins over contact when both apply: a radio check cannot resolve a crew at its
     Alarmdruck. The expected-pressure estimate is deliberately absent; it remains a
     Planungshilfe and never raises an alarm.
 
-    Only Trupps under Atemschutz are considered — see the ``kind`` gate in the loop.
+    Otherwise only Trupps under Atemschutz are considered — see the ``kind`` gate in the loop.
     """
     settings_ws = workspace.get("settings")
     settings_ws = settings_ws if isinstance(settings_ws, dict) else {}
@@ -146,6 +150,13 @@ def due_trupps(workspace: dict, doctrine: dict, now_ms: float) -> list[dict[str,
     for t in trupps if isinstance(trupps, list) else []:
         if not isinstance(t, dict):
             continue
+        # the Notfall FIRST (src/lib/atemschutz · truppInNotfall): set, and the card not removed.
+        # ⚠️ Before the ``kind`` gate: behind it the app rang and this sweep stayed silent
+        # (state-machine survey, 22.12.2026).
+        notfall_at = _ms(t.get("notfallAt"))
+        if notfall_at and not t.get("removedAt"):
+            out.append({"id": t.get("id"), "name": t.get("name") or "Trupp", "since": notfall_at, "reason": "notfall"})
+            continue
         # ⚠️ Trupps under PA only. A plain work squad (``kind: "einfach"`` — src/types.ts ·
         # TruppKind) has no cylinder and no Funkkontakt-Intervall, so neither reason below can
         # apply to it; without this gate its ``entryPressureBar`` of 0 sits at or below every
@@ -154,11 +165,6 @@ def due_trupps(workspace: dict, doctrine: dict, now_ms: float) -> list[dict[str,
         # 03.09.) and any unknown word stay monitored — a typo must not switch the alarm off
         # (audit F01, 25.10.2026). Mirrors ``isAtemschutzTrupp`` in lib/atemschutz.ts.
         if t.get("kind") == "einfach":
-            continue
-        # the Notfall FIRST (src/lib/atemschutz · truppInNotfall): set, and the card not removed
-        notfall_at = _ms(t.get("notfallAt"))
-        if notfall_at and not t.get("removedAt"):
-            out.append({"id": t.get("id"), "name": t.get("name") or "Trupp", "since": notfall_at, "reason": "notfall"})
             continue
         entry = _ms(t.get("entryTime"))
         if not entry or t.get("status") in _NOT_IN_FIELD or t.get("exitTime"):
@@ -209,8 +215,9 @@ def notfall_changes(previous: object, current: object) -> tuple[list[dict[str, A
     """The Atemschutznotfälle a save RAISED and ENDED — ``previous``/``current`` are the stored and
     the saved ``trupps`` lists (F1, 08.10.2026).
 
-    Raised = a Trupp under Atemschutz on the board whose ``notfallAt`` is set now and was not set
-    to that same moment before (a re-save of a running Notfall raises nothing). Ended = one whose
+    Raised = a Trupp on the board whose ``notfallAt`` is set now and was not set
+    to that same moment before (a re-save of a running Notfall raises nothing); ``moved`` when it
+    only moved EARLIER (two holds merged). Ended = one whose
     ``notfallAt`` was set and is gone, the card still on the board. Each carries the alert shape
     ``due_trupps`` produces, so both paths key their crossing identically (``_notfall_key``).
     """
@@ -226,17 +233,21 @@ def notfall_changes(previous: object, current: object) -> tuple[list[dict[str, A
     raised: list[dict[str, Any]] = []
     ended: list[dict[str, Any]] = []
     for tid, t in after.items():
-        # only an explicit «einfach» is exempt, as in due_trupps — a typo must not drop a Notfall (F01)
-        if t.get("kind") == "einfach" or t.get("removedAt"):
+        # whatever the ``kind``, as in due_trupps: a held Notfall rings until somebody ends it
+        if t.get("removedAt"):
             continue
         at = _ms(t.get("notfallAt"))
         was = before.get(tid, {}).get("notfallAt")
-        if at and t.get("notfallAt") != was:
+        if at and at != _ms(was):  # the same moment in another spelling is a re-save
             alert: dict[str, Any] = {"id": tid, "name": t.get("name") or "Trupp", "since": at, "reason": "notfall"}
             # ⚠️ a Notfall that was ALREADY running and only moved its trigger is the same one: two
             # devices held at once and the merge kept the earlier hold (mergeWorkspace · mergeTrupp).
-            # It is announced already — its new crossing key is claimed, never sent (review of #300)
-            if _ms(was):
+            # It is announced already — its new crossing key is claimed, never sent (review of #300).
+            # ⚠️ Only an EARLIER trigger: that rule only ever moves it back. A LATER one is a Notfall
+            # raised again after an end both rode in one save (an offline device), and it is pushed
+            # (Astra hunt kp-front-2, 12.12.2026).
+            prior = _ms(was)
+            if prior and at < prior:
                 alert["moved"] = True
             raised.append(alert)
         elif not at and _ms(was):
@@ -333,7 +344,8 @@ async def notify_notfall_changes(db: AsyncSession, inc: Incident, previous: obje
 
 def due_reminders(rows: list[dict], now_ms: float, closed_at: str | None) -> list[dict[str, Any]]:
     """Open, due Wiedervorlagen folded from journal rows (created/snoozed/done lifecycle);
-    reminders due before the Einsatzende are expired by closure (mirrors deriveReminders)."""
+    one due before the Einsatzende never comes due (mirrors src/lib/reminders · isDue; the item
+    itself stays open on every surface, ENT.4 17.11.2026)."""
     created: dict[str, dict] = {}
     latest: dict[str, dict] = {}
     for e in rows:  # oldest→newest (seq order)
@@ -366,7 +378,7 @@ def due_reminders(rows: list[dict], now_ms: float, closed_at: str | None) -> lis
         if closed_ms is not None and due_ms < closed_ms:
             continue  # expired by closure
         if due_ms <= now_ms:
-            out.append({"id": rid, "text": c.get("text") or "Wiedervorlage", "dueAt": due})
+            out.append({"id": rid, "text": c.get("text") or "Erinnerung", "dueAt": due})
     return out
 
 
@@ -512,10 +524,28 @@ def _no_redirect_session() -> "requests.Session":
     return session
 
 
+def _keys_usable(sub: dict) -> bool:
+    """Whether the subscription's keys parse the way Web Push encryption needs them: ``p256dh``
+    a P-256 point, ``auth`` a non-empty secret, both base64url. A row failing this can never be
+    delivered to, wherever the network stands — the only non-HTTP reason to prune it."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    def b64url(value: str) -> bytes:
+        return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+    try:
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), b64url(sub["p256dh"]))
+        return bool(b64url(sub["auth"]))
+    except (KeyError, TypeError, ValueError):  # binascii.Error is a ValueError
+        return False
+
+
 def _send_one(sub: dict, payload: str, *, ttl: int = DEFAULT_TTL_SECONDS, urgency: str | None = None) -> SendOutcome:
     """Blocking pywebpush send. "accepted" = the push service took it; "gone" = the endpoint is
-    dead (404/410) or its keys are unusable, so the caller prunes it; "retry" = a transient failure
-    (e.g. 503) — keep the row and let the next sweep try again (never counted as delivered).
+    dead (404/410) or its keys are unusable (`_keys_usable`), so the caller prunes it; "retry" =
+    anything else — a 503, a timeout, DNS, a refused connection, our own VAPID config — keep the
+    row and let the next sweep try again (never counted as delivered). A network failure says
+    nothing about the subscription, and pruning on it unsubscribed a device for good.
     ``ttl``/``urgency`` are the Web Push delivery hints (RFC 8030 §5.2/§5.3)."""
     from pywebpush import WebPushException, webpush
 
@@ -537,11 +567,19 @@ def _send_one(sub: dict, payload: str, *, ttl: int = DEFAULT_TTL_SECONDS, urgenc
         code = getattr(getattr(e, "response", None), "status_code", None)
         if code in (404, 410):
             return "gone"  # endpoint gone — caller prunes it
+        # An HTTP answer means the payload was encrypted, so the keys are fine; without one,
+        # pywebpush may have refused the keys themselves.
+        if code is None and not _keys_usable(sub):
+            logger.warning("Web push subscription keys unusable — pruning %s", sub["endpoint"][:60])
+            return "gone"
         logger.warning("Web push failed (%s): %s", code, e)
-        return "retry"  # transient (503, timeout, …): NOT a delivery — retry next sweep
-    except Exception:  # intake must survive a broken push path  # malformed keys must not abort the whole sweep
-        logger.exception("Web push subscription unusable — pruning %s", sub["endpoint"][:60])
-        return "gone"
+        return "retry"  # transient (503, …): NOT a delivery — retry next sweep
+    except Exception:  # timeout, DNS, refused connection, a key the crypto rejects — never abort the sweep
+        if not _keys_usable(sub):
+            logger.warning("Web push subscription keys unusable — pruning %s", sub["endpoint"][:60])
+            return "gone"
+        logger.exception("Web push failed — retrying next sweep: %s", sub["endpoint"][:60])
+        return "retry"
 
 
 async def broadcast(
@@ -563,7 +601,7 @@ async def broadcast(
 
     ``user_ids`` narrows the audience to those accounts' browsers (no kiosk rows): the
     «Neuer Objektbesuch» push goes to the accounts an admin picked, «Neuer Einsatz» and
-    «Wiedervorlage fällig» to their roles (``role_recipients``). ``None`` = everybody, which
+    «Erinnerung fällig» to their roles (``role_recipients``). ``None`` = everybody, which
     only the Atemschutz alarms use. An empty collection sends nothing.
 
     Returns the number of sends that actually COMPLETED. A deactivated login keeps no delivery:
@@ -680,7 +718,7 @@ async def broadcast(
 
 #: The roles a «Neuer Einsatz» push reaches: the accounts that take an alarm into an Einsatz.
 NEW_ALARM_ROLES = ("editor",)
-#: The roles a «Wiedervorlage fällig» push reaches: the record writers, who can tick it off.
+#: The roles an «Erinnerung fällig» push reaches: the record writers, who can tick it off.
 REMINDER_ROLES = ("editor", "el")
 
 
@@ -896,44 +934,101 @@ def _should_send(key: str, now_ms: float) -> bool:
     return True
 
 
+@dataclass(frozen=True, slots=True)
+class _SweepIncident:
+    """What the sweep reads of one running Einsatz: never the blob, only its parts below."""
+
+    id: uuid.UUID
+    is_open: bool
+    closed_at: datetime | None
+    #: the workspace parts `due_trupps` reads (``trupps``, ``settings``)
+    workspace: dict[str, Any]
+    #: the pre-migration blob rows (``workspace.timeline``, oldest first) that carry a reminder
+    legacy: list[dict]
+
+
+async def _sweep_incidents(db: AsyncSession) -> list[_SweepIncident]:
+    """The running Einsätze as the sweep needs them: two workspace slices and the blob rows that
+    carry a reminder leave Postgres, never the blob."""
+    ws = Incident.map_workspace_json
+    # Übungen are excluded outright: a drill's Atemschutz clocks and Wiedervorlagen are real
+    # rows in a real workspace, so without this every local test run pushed «Trupp überfällig»
+    # to every subscribed phone in the Wehr. The drill screen itself still shows its alarms —
+    # this silences only the server-side broadcast.
+    found = await db.execute(
+        select(
+            Incident.id,
+            Incident.is_archived,
+            Incident.status,
+            Incident.closed_at,
+            ws["trupps"],
+            ws["settings"],
+            ws["timeline"],
+        ).where(Incident.is_archived.is_(False), Incident.is_exercise.is_(False))
+    )
+    return [
+        _SweepIncident(
+            id=inc_id,
+            is_open=lifecycle_open(is_archived, status),
+            closed_at=closed_at,
+            workspace={"trupps": trupps, "settings": ws_settings},
+            # newest-first blob; a row without a reminder adds nothing to `due_reminders`
+            legacy=[
+                r
+                for r in (reversed(legacy) if isinstance(legacy, list) else [])
+                if isinstance(r, dict) and isinstance(r.get("id"), str) and r.get("reminder") is not None
+            ],
+        )
+        for inc_id, is_archived, status, closed_at, trupps, ws_settings, legacy in found
+    ]
+
+
+async def _reminder_rows(db: AsyncSession, inc: _SweepIncident) -> list[dict]:
+    """The rows `due_reminders` folds for one Einsatz, oldest first: its Verlauf rows that carry a
+    ``reminder`` (seq order), then the blob rows the Verlauf does not hold. One statement, so the
+    rows and the ids that hide a blob row come from the same snapshot.
+
+    Only the Verlauf rows with a reminder leave Postgres – a long Einsatz costs a handful of rows
+    per tick, not its whole Verlauf. An Einsatz from before the migration still carrying blob
+    reminders reads every row, as a blob row whose id the Verlauf holds is that row, reminder or
+    not."""
+    query = select(JournalEntry.row_json).where(JournalEntry.incident_id == inc.id)
+    if not inc.legacy:
+        # a superset: a key holding JSON null matches too, and is skipped by `due_reminders`
+        query = query.where(JournalEntry.row_json["reminder"].is_not(None))
+    rows = [r for r in (await db.execute(query.order_by(JournalEntry.seq.asc()))).scalars() if isinstance(r, dict)]
+    seen = {r.get("id") for r in rows if isinstance(r.get("id"), str)}
+    return rows + [r for r in inc.legacy if r["id"] not in seen]
+
+
 async def check_and_push(db: AsyncSession, now_ms: float | None = None) -> int:
     """One due-ness sweep over all open incidents. Returns alerts sent."""
     # Demo workspaces are rebased to each visitor's arrival in the browser. The persisted seed
     # timestamps therefore look stale to this server-side sweep and must never notify demo
     # subscribers about an alarm that does not exist in their view.
-    from .alarms import get_config_model, is_demo_deployment
+    from .alarms import is_demo_deployment
+    from .deployment_config import read_config
 
     if await is_demo_deployment(db):
         return 0
     now_ms = now_ms if now_ms is not None else datetime.now(UTC).timestamp() * 1000
-    # ⚠️ Through `get_config_model`, never `load_stored_config` bare. This sweep is the ONLY
+    # ⚠️ Through `read_config`, never `load_stored_config` bare. This sweep is the ONLY
     # reader whose failure is invisible: a raise here reaches `scheduler._push_sweep`, which
     # rolls back and logs — and the station then receives no «Trupp überfällig» and no
     # low-pressure push at all, with nothing on screen to say so. Falling back to the shipped
     # doctrine keeps alarming; refusing would silently stop it.
-    doctrine = (await get_config_model(db)).doctrine.model_dump()
+    doctrine = (await read_config(db)).doctrine.model_dump()
 
     sent = 0
     # who a due Wiedervorlage reaches — read once per sweep, and only when one is due
     reminder_audience: list[uuid.UUID] | None = None
-    # Übungen are excluded outright: a drill's Atemschutz clocks and Wiedervorlagen are real
-    # rows in a real workspace, so without this every local test run pushed «Trupp überfällig»
-    # to every subscribed phone in the Wehr. The drill screen itself still shows its alarms —
-    # this silences only the server-side broadcast.
-    incidents = list(
-        (
-            await db.execute(select(Incident).where(Incident.is_archived.is_(False), Incident.is_exercise.is_(False)))
-        ).scalars()
-    )
-    for inc in incidents:
-        ws = inc.map_workspace_json
-        ws = ws if isinstance(ws, dict) else {}
+    for inc in await _sweep_incidents(db):
         # ⚠️ A CLOSED Einsatz (status off the active ones, not yet archived) alarms nothing: its
         # Tafel is frozen and nobody can enter the Kontakt or hold «Notfall beendet» that would end
         # it, so every 120 s a push about a crew from an Einsatz that is over (review of #300). The
         # client's alarm stops at the close for the same reason (useAbschluss · azMonitoring). The
         # Wiedervorlagen below are not Atemschutz and keep their own closure rule.
-        for t in due_trupps(ws, doctrine, now_ms) if inc.is_open else []:
+        for t in due_trupps(inc.workspace, doctrine, now_ms) if inc.is_open else []:
             # a Notfall's key is shared with the immediate push on its save (notify_notfall_changes)
             crossing = t.get("pressureAt") if t["reason"] == "pressure" else t["since"]
             key = f"az:{inc.id}:{t['id']}:{crossing}:{t['reason']}"
@@ -950,29 +1045,16 @@ async def check_and_push(db: AsyncSession, now_ms: float | None = None) -> int:
                     target=f"atemschutz:{t['id']}" if t.get("id") else "atemschutz",
                     dedup_key=key,
                 )
-        # journal rows (seq order) + any pre-migration blob rows still carrying reminders
-        rows = [
-            r.row_json
-            for r in (
-                await db.execute(
-                    select(JournalEntry).where(JournalEntry.incident_id == inc.id).order_by(JournalEntry.seq.asc())
-                )
-            ).scalars()
-        ]
-        legacy = ws.get("timeline")
-        legacy = list(reversed(legacy)) if isinstance(legacy, list) else []  # newest-first blob
-        rows = [r for r in rows if isinstance(r, dict)]
-        seen = {r.get("id") for r in rows if isinstance(r.get("id"), str)}
-        rows.extend(r for r in legacy if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"] not in seen)
         closed_at = inc.closed_at.isoformat() if inc.closed_at else None
-        for r in due_reminders(rows, now_ms, closed_at):
+        # read after the Atemschutz pushes above, so a snooze saved meanwhile counts
+        for r in due_reminders(await _reminder_rows(db, inc), now_ms, closed_at):
             key = f"rem:{inc.id}:{r['id']}:{r['dueAt']}"
             if _should_send(key, now_ms):
                 if reminder_audience is None:
                     reminder_audience = await role_recipients(db, REMINDER_ROLES)
                 sent += await broadcast(
                     db,
-                    title="Wiedervorlage fällig",
+                    title="Erinnerung fällig",
                     body=r["text"],
                     tag=f"reminder-{r['id']}",
                     target="journal",

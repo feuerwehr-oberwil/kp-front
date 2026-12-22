@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject, type ReactElement, type ReactNode } from 'react'
 import { Menu as BaseMenu } from '@base-ui/react/menu'
 import { usePopoverGuard } from './popoverGuard'
+import { useBackLayer } from './layer'
+import { OVERLAY_EDGE, OVERLAY_GAP } from './Popover'
 import { attachMenuSlide } from './menuSlide'
 
 /**
@@ -20,7 +22,7 @@ import { attachMenuSlide } from './menuSlide'
  * (Bearbeiten, Rolle ändern, Deaktivieren, PIN zurücksetzen) opened INVISIBLE and unclickable
  * behind `.adm` (position:fixed, z-index:100), because `.adm-menu-portal { z-index: 1200 }` sat
  * on the popup. So the positioner carries a stable class — `.ui-menu-pos` — and the app's
- * stylesheet owns the one z-index (sibling to ContextMenu's `.ui-ctxmenu-pos`).
+ * stylesheet owns the one z-index (ContextMenu's positioner wears it too).
  */
 /** A checkbox row INSIDE the menu — for settings you want to flip without leaving it. Base UI
  *  keeps the menu open on a checkbox click, which is the whole point: «what goes on the paper»
@@ -33,17 +35,20 @@ export interface MenuCheckItem {
   disabled?: boolean
 }
 
-/** A one-of-N choice INSIDE the menu — a way of LOOKING at something, not a setting to flip.
- *  Unlike the checkbox rows it closes on pick: there is exactly one answer, so staying open would
- *  leave a menu over the thing whose arrangement was just changed. Real radio semantics rather
- *  than a column of checkboxes with one ticked, so it is announced as the single choice it is.
- *  It LOOKS like one too (r35, 06.11.2026): the label, then a trailing ✓ on the chosen row – the
- *  Einsatzuhr's and «Seite wählen»'s mark – never the checkbox square the multi-pick rows wear. */
+/** A one-of-N choice INSIDE the menu. Real radio semantics rather than a column of checkboxes
+ *  with one ticked, so it is announced as the single choice it is. It LOOKS like one too (r35,
+ *  06.11.2026): the label, then a trailing ✓ on the chosen row – the Einsatzuhr's and «Seite
+ *  wählen»'s mark – never the checkbox square the multi-pick rows wear.
+ *  Base UI keeps the menu open on a pick, which suits a menu of several choices (the Verlauf's
+ *  filter: Art, Einsatzart, «Rapport offen»). A menu that IS the one choice sets `closeOnPick`. */
 export interface MenuRadioGroup<T extends string = string> {
   kind: 'radio'
   value: T
   onChange: (value: T) => void
   options: { value: T; label: ReactNode; disabled?: boolean }[]
+  /** The menu closes on a pick – for a menu whose only job is this choice (Anwesenheit's «Vor Ort
+   *  / Ins Magazin», owner note 26.11.2026: the menu stayed open over the row it had just moved). */
+  closeOnPick?: boolean
 }
 
 /** A rule between groups of items. */
@@ -53,6 +58,10 @@ export interface MenuSeparator { kind: 'sep' }
  *  which — a column of ticks under a print button, with nothing naming them, is a menu you have
  *  to experiment with. */
 export interface MenuHeading { kind: 'head'; label: ReactNode }
+
+/** A line that only SAYS something – a key under the rows it explains (the Verlauf's «Art» menu
+ *  ends on what the Pendenz ring says). No row: it takes no focus, no highlight and no tap. */
+export interface MenuNote { kind: 'note'; label: ReactNode }
 
 export interface MenuActionItem {
   label: ReactNode
@@ -67,30 +76,40 @@ export interface MenuActionItem {
   sticky?: boolean
   /** shown as a small reason line under a disabled item (native title never shows when disabled) */
   reason?: ReactNode
+  /** The menu stays open on this row's click – for a row that swaps what the menu lists (the
+   *  Trupp marker's «Mehr › Atemschutz-Trupp», TwinTeamPill) rather than acting. */
+  keepOpen?: boolean
+  /** The row hands the focus to what it opens (an inline name field – the Trupp marker's «Mehr ›
+   *  Bearbeiten»): on close the menu does not take it back to its trigger, whose focus would blur
+   *  – and so commit and close – the field the row just opened. */
+  keepsFocus?: boolean
 }
 
 /**
  * Every row this menu renders wears `ui-menu-item` on top of whatever skin the caller paints
- * (`itemClassName`). That class — and `ui-menu-danger` for the destructive row — is where the
- * app's ONE menu-row treatment lives: the hover wash, the `--press` wash and the row radius
- * (13-incident.css · «ONE menu row»).
+ * (`itemClassName`), and the popup wears `ui-menu`. Those classes — and `ui-menu-danger` for the
+ * destructive row — are where the app's ONE menu lives: the shell, the row's height, inset and
+ * type (13-incident.css · «THE menu shell and row»), the hover wash, the `--press` wash and the
+ * row radius («ONE menu row»).
  *
- * ⚠️ It is added HERE rather than asked of the four call-site skins, because that is exactly what
- * went wrong: `.rp-print-menu-item`, `.de-menu-item`, `SurfaceControls .menuItem` and
- * `.adm-menu-item` are one control wearing four coats, and they had drifted into three hover
- * colours, one press wash between them and a button's radius on a row. A skin still owns its
- * padding, its type and its icons — it no longer owns what a press looks like.
+ * ⚠️ They are added HERE rather than asked of the call-site skins, because that is exactly what
+ * went wrong: the print menus, the Trupp/Tafel pickers, the Surface filters and the admin's rows
+ * were one control wearing several coats, drifted into three hover colours, four widths and two
+ * row insets. A plain Menu passes neither class name; a caller's `popupClassName` sets only a
+ * width or height, an `itemClassName` only what is its own (a grid, its glyphs).
  */
 function rowClass(skin: string | undefined, danger?: boolean, sticky?: boolean) {
   return ['ui-menu-item', danger && 'ui-menu-danger', sticky && 'ui-menu-sticky', skin]
     .filter(Boolean).join(' ')
 }
 
-export function Menu({ trigger, items, popupClassName, itemClassName, reasonClassName, side = 'bottom', align = 'end', sideOffset = 4, alignOffset = 0, collisionPadding = 10, scrollToEnd = false, modal = true, keepFocusRef }: {
+export function Menu({ trigger, items, popupClassName, itemClassName, reasonClassName, side = 'bottom', align = 'end', sideOffset = OVERLAY_GAP, alignOffset = 0, collisionPadding = OVERLAY_EDGE, scrollToEnd = false, keepFocusRef, onOpenChange }: {
   trigger: ReactElement
-  items: (MenuActionItem | MenuCheckItem | MenuSeparator | MenuHeading | MenuRadioGroup)[]
+  items: (MenuActionItem | MenuCheckItem | MenuSeparator | MenuHeading | MenuNote | MenuRadioGroup)[]
+  /** width / height constraints only – the shell is the Menu's (see `rowClass`) */
   popupClassName?: string
-  /** class for each item; receives whether the item is `danger`. */
+  /** class for each item, for what is the caller's own (a grid, its glyphs); receives whether the
+   *  item is `danger`. */
   itemClassName?: (danger: boolean) => string
   reasonClassName?: string
   side?: 'top' | 'bottom' | 'left' | 'right'
@@ -106,31 +125,27 @@ export function Menu({ trigger, items, popupClassName, itemClassName, reasonClas
    *  one being reached for — showing the top means the answer is below the fold, which is
    *  worse than not having ordered it at all. */
   scrollToEnd?: boolean
-  /** Keep-off distance from the viewport edge. Without it a wide menu on a control near the right
+  /** Keep-off distance from the viewport edge (`OVERLAY_EDGE`, as Popover). Without it a wide menu on a control near the right
    *  edge is positioned flush to that edge and can render half off screen — which is exactly what
    *  the Rapport's print menu did on a tablet. Applies to every Menu in the app on purpose: this
    *  is a property of the surface being finite, not of any one call site. */
   collisionPadding?: number
-  /** ⚠️ OPT-IN non-modal — leave it at the default unless you know what lies UNDER the menu.
-   *  Modal (the default) makes Base UI render an invisible full-screen backdrop the instant the
-   *  menu opens, and that backdrop — not the popup — is what an «outside» tap hits: it dismisses
-   *  the menu AND swallows the tap. The swallowing is a FEATURE nearly everywhere: these menus
-   *  float over the live map (the Trupp menus on MapMarkers / DrawEditor / Whiteboard), where a
-   *  pass-through tap reaches onMapClick and can deselect a Trupp, drop a vertex into a selected
-   *  line or place a symbol with a tool armed — and over lists, where it presses whichever row
-   *  button the finger landed on.
-   *  Pass `false` only where switching between two adjacent triggers in ONE tap is worth more
-   *  than that protection and nothing underneath acts on a stray tap — today: the two Anwesenheit
-   *  filter-bar menus. The dismiss itself (Base UI's useDismiss) and Esc work either way. */
-  modal?: boolean
-  /** Pointer picks can keep a mobile composer's caret and keyboard in place. */
+  /** Pointer picks can keep a mobile composer's caret and keyboard in place. Such a menu is the
+   *  one NON-modal kind: a modal backdrop and its focus management would take the caret, and the
+   *  keyboard with it. It only ever opens over its own sheet's field, never over the map. */
   keepFocusRef?: RefObject<HTMLElement | null>
+  /** told when the menu opens or closes – for a caller whose rows depend on how it was reached */
+  onOpenChange?: (open: boolean) => void
 }) {
   // A menu opened from inside a Sheet/Overlay must be the ONLY thing the dismissing tap or the
   // first Esc closes — the sheet stands down while this is open (see popoverGuard).
   const [open, setOpen] = useState(false)
   usePopoverGuard(open)
+  // …and the native back closes it, like every layer (overlays/layer · useBackLayer)
+  useBackLayer(open, () => setOpen(false))
   const keepFocus = useRef(false)
+  /** the last row picked opened a field of its own (MenuActionItem · keepsFocus) */
+  const rowKeepsFocus = useRef(false)
   useEffect(() => {
     if (!open || !keepFocusRef) return
     // A pointer-opened menu may next be reached with Tab/arrow keys from the retained field
@@ -141,6 +156,34 @@ export function Menu({ trigger, items, popupClassName, itemClassName, reasonClas
     document.addEventListener('keydown', release, true)
     return () => document.removeEventListener('keydown', release, true)
   }, [open, keepFocusRef])
+
+  // A trigger that LEAVES while its menu is open – a page head's «⋯ Mehr» hidden by the fit
+  // ladder when an iPad rotates wide (lib/pageHeadFit) – takes the menu with it: anchored to a
+  // box that is gone, the portalled popup sat open at the screen's top-left (Sol review, PR #702).
+  // The focus goes to the nearest control still on screen around the trigger, not to the hidden one.
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const triggerGone = useRef(false)
+  useEffect(() => {
+    const el = triggerRef.current
+    if (!open || !el || typeof ResizeObserver === 'undefined') return
+    triggerGone.current = false
+    const ro = new ResizeObserver(() => {
+      if (el.getClientRects().length > 0) return
+      triggerGone.current = true
+      setOpen(false); onOpenChange?.(false)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [open, onOpenChange])
+  /** the first visible control in the trigger's nearest ancestor that has one */
+  const nearestShown = () => {
+    for (let box = triggerRef.current?.parentElement; box; box = box.parentElement) {
+      const hit = [...box.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input, [tabindex]:not([tabindex="-1"])')]
+        .find((c) => c.getClientRects().length > 0)
+      if (hit) return hit
+    }
+    return false
+  }
 
   // The popup's one ref: open at the END (scrollToEnd) and the finger's slide-to-highlight
   // (menuSlide — not on a menu that keeps a field's focus, whose focus redirect would fight it).
@@ -166,6 +209,7 @@ export function Menu({ trigger, items, popupClassName, itemClassName, reasonClas
               key={o.value}
               value={o.value}
               disabled={o.disabled}
+              closeOnClick={it.closeOnPick}
               className={rowClass(itemClassName?.(false))}
             >
               {o.label}
@@ -202,7 +246,8 @@ export function Menu({ trigger, items, popupClassName, itemClassName, reasonClas
         key={key}
         className={rowClass(itemClassName?.(!!it.danger), it.danger, it.sticky)}
         disabled={it.disabled}
-        onClick={it.onClick}
+        closeOnClick={!it.keepOpen}
+        onClick={() => { rowKeepsFocus.current = !!it.keepsFocus; it.onClick() }}
       >
         {it.label}
         {it.disabled && it.reason != null && <span className={reasonClassName}>{it.reason}</span>}
@@ -220,30 +265,45 @@ export function Menu({ trigger, items, popupClassName, itemClassName, reasonClas
   // three runs, and a group that ended at the first rule would leave six of them unnamed again,
   // which is the thing the heading was added to fix. Only the next heading closes a group; rows
   // before the first heading stay ungrouped, which is what an unlabelled block is.
-  type Row = { it: MenuActionItem | MenuCheckItem | MenuRadioGroup; key: number } | { sep: true; key: number }
+  type Row = { it: MenuActionItem | MenuCheckItem | MenuRadioGroup; key: number } | { sep: true; key: number } | { note: ReactNode; key: number }
   const blocks: { label?: ReactNode; rows: Row[] }[] = []
   items.forEach((it, i) => {
     if ('kind' in it && it.kind === 'head') { blocks.push({ label: it.label, rows: [] }); return }
     if (!blocks.length) blocks.push({ rows: [] })
-    blocks[blocks.length - 1].rows.push('kind' in it && it.kind === 'sep' ? { sep: true, key: i } : { it, key: i })
+    const row: Row = !('kind' in it) ? { it, key: i }
+      : it.kind === 'sep' ? { sep: true, key: i }
+      : it.kind === 'note' ? { note: it.label, key: i }
+      : { it, key: i }
+    blocks[blocks.length - 1].rows.push(row)
   })
   const renderRow = (r: Row) =>
-    'sep' in r ? <BaseMenu.Separator key={r.key} className="ui-menu-sep" /> : renderItem(r.it, r.key)
+    'sep' in r ? <BaseMenu.Separator key={r.key} className="ui-menu-sep" />
+      : 'note' in r ? <div key={r.key} className="ui-menu-note">{r.note}</div>
+      : renderItem(r.it, r.key)
 
   return (
-    // MODAL by default — the backdrop that swallows the dismissing tap is what keeps that tap off
-    // the map / the list underneath. Only the callers that ask for it go non-modal (see `modal`).
-    <BaseMenu.Root modal={modal} onOpenChange={(next) => { if (next) keepFocus.current = !!keepFocusRef?.current && document.activeElement === keepFocusRef.current; setOpen(next) }}>
-      <BaseMenu.Trigger render={trigger} />
+    // MODAL: Base UI's invisible backdrop takes the dismissing tap and swallows it, so a tap beside
+    // a menu only closes it – it never reaches the map (deselect a Trupp, drop a vertex, place a
+    // symbol with a tool armed) or a list (press the row the finger landed on). The one rule for
+    // every layer (overlays/layer, owner call 2, 17.11.2026): the two Anwesenheit filter menus and
+    // the «Alle Einsätze» filter, which used to opt out for a one-tap switch between adjacent
+    // triggers, follow it too – under them lies a list whose rows act on a tap. The one exception
+    // is a menu that keeps a field's caret (`keepFocusRef`, see there).
+    <BaseMenu.Root open={open} modal={!keepFocusRef} onOpenChange={(next) => {
+      if (next) { rowKeepsFocus.current = false; keepFocus.current = !!keepFocusRef?.current && document.activeElement === keepFocusRef.current }
+      setOpen(next); onOpenChange?.(next)
+    }}>
+      <BaseMenu.Trigger ref={triggerRef} render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner className="ui-menu-pos" side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} collisionPadding={collisionPadding}>
           <BaseMenu.Popup
-            finalFocus={() => keepFocus.current ? keepFocusRef?.current : true}
+            finalFocus={() => triggerGone.current ? nearestShown() : keepFocus.current ? keepFocusRef?.current : !rowKeepsFocus.current}
             onFocusCapture={() => { if (keepFocus.current) keepFocusRef?.current?.focus({ preventScroll: true }) }}
             onMouseDownCapture={(e) => { if (keepFocus.current) e.preventDefault() }}
             onKeyDownCapture={() => { keepFocus.current = false }}
-            // `ui-pop` is the exit hook: 13-incident.css fades every [data-ending-style] popup out
-            className={popupClassName ? `ui-pop ${popupClassName}` : 'ui-pop'}
+            // `ui-pop` is the exit hook: 13-incident.css fades every [data-ending-style] popup out;
+            // `ui-menu` the shell (see `rowClass`)
+            className={popupClassName ? `ui-pop ui-menu ${popupClassName}` : 'ui-pop ui-menu'}
             ref={popupRef}
           >
             {blocks.map((b, i) => (

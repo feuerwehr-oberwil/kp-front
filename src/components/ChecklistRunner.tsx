@@ -5,11 +5,13 @@ import { cx } from '../lib/cx'
 import { useRef, useState } from 'react'
 import { usePageHeadFit } from '../lib/pageHeadFit'
 import { Segmented } from './Segmented'
+import { IconButton } from './Button'
 import { TickRow } from './TickRow'
 import { fillTemplate, formatTime } from '../lib/format'
 import { appConfig } from '../config/appConfig'
 import type { FormTrend } from '../lib/boardForm'
 import s from './Checklists.module.css'
+import m from './ManualReader.module.css'
 
 // Ticks store a full ISO timestamp (append-only record); show only HH:MM inline. Guard
 // against any legacy tick that already held a display string.
@@ -85,7 +87,7 @@ function ItemRow({
             {item.milestone && <span className={s['cl-milestone']} title={CL.milestoneTitle}><Icon id="flag" />{CL.milestoneTag}</span>}
             {checked && tickInfo && (
               <span className={s['cl-tickinfo']}>
-                {tickTime(tickInfo.t)}{tickInfo.by && !problem ? ` · ${tickInfo.by}` : ''}
+                <span className={s['cl-ticktime']}>{tickTime(tickInfo.t)}</span>{tickInfo.by && !problem ? ` · ${tickInfo.by}` : ''}
               </span>
             )}
             {/* where the tick landed: the Problemerfassung page and its box in the Erste Führung –
@@ -97,12 +99,13 @@ function ItemRow({
       {checked && problem && onTrend && <TrendRow item={item} trend={trend} canTick={canTick} onTrend={onTrend} />}
       {/* the deep link is its glyph alone, a --tap square at the row's right edge (27.10.2026,
           owner pick 11A: «Zeichnen ›» took a third of a phone row and broke the text into five
-          lines); the word stays its name for the reader and the tooltip */}
+          lines); the word stays its name for the reader and the tooltip. THE icon button, framed:
+          an action, never the blue of «chosen» (style sweep T2, 15.11.2026) */}
       {item.action && onAction && (
-        <button className={s['cl-deeplink']} onClick={() => onAction(item.action!)}
-          title={CL.actionLabels[item.action]} aria-label={CL.actionLabels[item.action]}>
+        <IconButton variant="secondary" className={s['cl-deeplink']} onClick={() => onAction(item.action!)}
+          label={CL.actionLabels[item.action]}>
           <Icon id={actionIcon[item.action]} />
-        </button>
+        </IconButton>
       )}
     </div>
   )
@@ -203,7 +206,7 @@ export function ChecklistRunner({
     <div className={s['cl-runner']}>
       <header ref={headRef} className={s['cl-runner-head']}>
         <div className={s['cl-runner-titles']}>
-          <h2>{template.title}</h2>
+          <h2 title={template.title}>{template.title}</h2>
           {/* the quiet line: ONE line, said WHOLE or not at all (30.09.2026 — «Aktions-Checkliste
               Führ…» on the 820 tablet, «…Fü…» on the phone, is a word and a half that names
               nothing). It is checked text and the ladder's FIRST fold, as every head's quiet line
@@ -261,7 +264,7 @@ export function ChecklistReader({ template }: { template: ChecklistTemplate }) {
     <div className={s['cl-runner']}>
       <header className={s['cl-runner-head']}>
         <div className={s['cl-runner-titles']}>
-          <h2>{template.title}</h2>
+          <h2 title={template.title}>{template.title}</h2>
           {template.subtitle && <p title={template.subtitle}>{template.subtitle}</p>}
         </div>
         <div className={s['cl-overall']}><span className={s['cl-overall-sub']}>{fillTemplate(CL.points, { n: points })}</span></div>
@@ -287,7 +290,9 @@ export function ChecklistReader({ template }: { template: ChecklistTemplate }) {
           <ol className={s['cl-items']}>
             {phaseItems(p, branchOf(p)).map((it, i) => (
               <li key={it.id} className={s['cl-item']}>
-                <span className={s['cl-num']} aria-hidden="true">{i + 1}</span>
+                {/* THE step number of Nachschlagen is the reader's ring (ManualReader · .mn-num);
+                    `cl-num` only places the item text beside it */}
+                <span className={cx(s['cl-num'], m['mn-num'])} aria-hidden="true">{i + 1}</span>
                 <div className={s['cl-item-body']}>
                   <div className={s['cl-item-text']}>{it.text}</div>
                   {it.when && <div className={s['cl-item-meta']}><span className={s['cl-when']}>{it.when}</span></div>}

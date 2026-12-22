@@ -881,9 +881,102 @@
           ],
           "default": null,
           "title": "Demonote"
+        },
+        "clipsUrl": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clipsurl"
         }
       },
       "title": "IdentityConfig",
+      "type": "object"
+    },
+    "IncidentArchiveConfig": {
+      "description": "The optional Einsatz-Ablage (docs/incident-archive.md): a closed Einsatz is copied, one\nway, into the station's SharePoint. Off unless switched on.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "destinations": {
+          "items": {
+            "$ref": "#/$defs/IncidentArchiveDestination"
+          },
+          "maxItems": 5,
+          "title": "Destinations",
+          "type": "array"
+        }
+      },
+      "title": "IncidentArchiveConfig",
+      "type": "object"
+    },
+    "IncidentArchiveDestination": {
+      "description": "Where the server files a closed Einsatz (docs/incident-archive.md): the photos into one\nfolder pattern, the Rapport-PDF, the Sprachnotizen and the Beilagen into another.\n\n⚠️ NO CREDENTIAL HERE: the writer is the ``sharepoint_export`` registration the Objektbesuche\nuse. The section reaches an admin session only (api/config · ``_projection``).",
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "sharepoint",
+          "default": "sharepoint",
+          "title": "Kind",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "siteUrl": {
+          "maxLength": 400,
+          "minLength": 1,
+          "title": "Siteurl",
+          "type": "string"
+        },
+        "library": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Library"
+        },
+        "photoFolder": {
+          "default": "Fotoarchiv/{year}/{date} {stichwort}",
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Photofolder",
+          "type": "string"
+        },
+        "reportFolder": {
+          "default": "Einsätze/{year}/{date} {stichwort}",
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Reportfolder",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "siteUrl"
+      ],
+      "title": "IncidentArchiveDestination",
       "type": "object"
     },
     "JournalConfig": {
@@ -908,13 +1001,6 @@
         "geocoder": {
           "$ref": "#/$defs/MapGeocoder"
         },
-        "externalLinks": {
-          "items": {
-            "$ref": "#/$defs/MapExternalLink"
-          },
-          "title": "Externallinks",
-          "type": "array"
-        },
         "objectCategories": {
           "items": {
             "$ref": "#/$defs/ObjectCategoryConfig"
@@ -937,6 +1023,20 @@
         },
         "serviceArea": {
           "$ref": "#/$defs/MapServiceArea"
+        },
+        "offlineRadiusM": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "maximum": 3000,
+          "minimum": 500,
+          "title": "Offlineradiusm"
         }
       },
       "title": "MapConfig",
@@ -988,36 +1088,6 @@
         }
       },
       "title": "MapDefaultView",
-      "type": "object"
-    },
-    "MapExternalLink": {
-      "properties": {
-        "label": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Label"
-        },
-        "urlTemplate": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Urltemplate"
-        }
-      },
-      "title": "MapExternalLink",
       "type": "object"
     },
     "MapGeocoder": {
@@ -2202,6 +2272,9 @@
     },
     "access": {
       "$ref": "#/$defs/AccessConfig"
+    },
+    "incidentArchive": {
+      "$ref": "#/$defs/IncidentArchiveConfig"
     }
   },
   "title": "DeploymentConfigIn",

@@ -6,7 +6,7 @@
 // cycles). Re-exports are explicit (not `export *`) so a symbol's origin stays greppable and an
 // unused one shows up (knip).
 //
-//   ./api/incidents     — incident CRUD + offline-resilient list + legacy migration
+//   ./api/incidents     — incident CRUD + offline-resilient list
 //   ./api/workspace     — the per-incident workspace blob (get/put/beacon/poll)
 //   ./api/workspaceSync — WorkspaceSync: offline cache + debounced merge-on-save engine
 //   ./api/events        — audit event ingest + hash-chain verify
@@ -18,11 +18,11 @@
 //   ./api/reference     — reference datasets + per-station reference-layer config
 
 export {
-  listIncidents, cacheIncidentList, readCachedIncidentList, listIncidentsResilient, listIncidentsShared,
-  getIncident, createIncident, patchIncident, archiveIncident, reactivateIncident,
-  deleteIncident, migrateLegacyWorkspace,
+  listAllIncidents, cacheIncidentList, readCachedIncidentList, listIncidentsResilient, listIncidentsShared,
+  getIncident, getIncidentMeta, createIncident, patchIncident, reactivateIncident,
+  deleteIncident, getJournalRows, acceptAlarmUpdate, dismissAlarmUpdate, showAlarmUpdate, undoAlarmUpdate,
 } from './api/incidents'
-export type { IncidentCreate, IncidentMeta, IncidentFull } from './api/incidents'
+export type { IncidentCreate, IncidentMeta, IncidentFull, AlarmUpdate, AlarmUpdateField } from './api/incidents'
 export { isIncidentRunning, closeTimeOf } from './api/incidents'
 
 export { pollWorkspaceSince } from './api/workspace'
@@ -50,7 +50,7 @@ export {
 export type { ObjectWithPlans } from './api/objects'
 
 export {
-  listReference, referenceUrl, uploadReference, upsertReferenceLayer, inspectGeojson,
+  listReference, referenceUrl, uploadReference, inspectGeojson,
   geoDatasetId, geoLayerUrl, isGeoDataset, floorKey, joinKey,
   getApprovedPlanAlignments, storedPlanAlignments,
 } from './api/reference'

@@ -7,6 +7,8 @@ import { fillTemplate } from '../lib/format'
 import { RankBadge } from './RankBadge'
 import { matchesQuery, searchQuery } from '../lib/search'
 import { usePopoverGuard } from '../lib/overlays/popoverGuard'
+import { attachMenuSlide } from '../lib/overlays/menuSlide'
+import { useLayer } from '../lib/overlays/layer'
 import { visibleViewportBottom } from '../lib/useKeyboardInset'
 import { fullViewHeight } from '../lib/iosKeyboard'
 import { MIN_MENU_H, placeComboMenu, type MenuPos } from '../lib/comboPlacement'
@@ -26,9 +28,9 @@ import c from './ComboMenu.module.css'
  * What lives here: open/search state, the portalled menu and where it is put, dismissal,
  * the search row, the «nur Offiziere» row, the free-type escape and the empty row.
  * What does NOT: the trigger, and what an entry means. `Combo` (plain strings) and
- * `PersonField` (a person + their id) are thin policy layers on top — they own their own field
- * markup, because a 13px control on --fill-soft in a detail panel and a 15px control on
- * --surface in a modal are two skins, not one control pretending to be two.
+ * `PersonField` (a person + their id) are thin policy layers on top — each writes its own field
+ * markup, in THE pick field's classes (global `.combo-pick` and its end slot, 06-contextpanel.css).
+ * The LIST keeps two skins (`classes` below); the field is one look.
  */
 
 /** The bottom a DOWN menu may not pass, or null: the screen alone decides (lib/comboPlacement).
@@ -48,6 +50,23 @@ function frameBottom(el: HTMLElement): number | null {
     node = node.parentElement
   }
   return null
+}
+
+/** The phone's full-width bars at the screen's foot: the nav bar and a page's docked tab strip
+ *  (15-mobile · `--float-bars`). */
+const BOTTOM_BARS = '.navrail, .rp-tabs'
+
+/** The top of those bars, or null where none lies across the foot (lib/comboPlacement ·
+ *  `barsTop`). The tablet's nav rail matches the selector too, but it stands upright beside the
+ *  content, so only a box wider than tall that ends in the screen's lower quarter counts. */
+function barsTop(): number | null {
+  let top: number | null = null
+  for (const el of document.querySelectorAll(BOTTOM_BARS)) {
+    const r = el.getBoundingClientRect()
+    if (r.width <= r.height || r.bottom < window.innerHeight * 0.75) continue
+    top = Math.min(top ?? Infinity, r.top)
+  }
+  return top
 }
 
 export interface ComboMenuState {
@@ -106,7 +125,14 @@ export function useComboMenu(openTick?: number): [ComboMenuState, ComboMenuRefs]
   // stable identities, or React would detach and re-attach every element on every render
   const rootRef = useCallback((el: HTMLDivElement | null) => { root.current = el }, [])
   const pickRef = useCallback((el: HTMLButtonElement | null) => { pick.current = el }, [])
-  const menuRef = useCallback((el: HTMLUListElement | null) => { menu.current = el }, [])
+  // …and a finger slides through the options the iOS way (lib/overlays/menuSlide: lifting on one
+  // picks it; a list long enough to scroll keeps its scroll, the search field its own drag)
+  const menuRef = useCallback((el: HTMLUListElement | null) => {
+    menu.current = el
+    if (!el) return
+    const detach = attachMenuSlide(el, 'li > button')
+    return () => { menu.current = null; detach() }
+  }, [])
 
   // opened from OUTSIDE (openTick): same entry as a tap on the trigger
   useEffect(() => { if (openTick) { setSearch(''); setOpen(true) } }, [openTick])
@@ -130,6 +156,7 @@ export function useComboMenu(openTick?: number): [ComboMenuState, ComboMenuRefs]
         visBottom: visibleViewportBottom(),
         viewH: fullViewHeight(),
         frameBottom: frameBottom(el),
+        barsTop: barsTop(),
         viewW: document.documentElement.clientWidth,
       }))
     }
@@ -153,18 +180,12 @@ export function useComboMenu(openTick?: number): [ComboMenuState, ComboMenuRefs]
     }
   }, [open])
 
-  // close on an outside tap — counting BOTH the trigger and the portalled menu as "inside".
-  // 'pointerdown', not 'mousedown': touch synthesizes mousedown late or not at all, so tapping
-  // outside would not reliably close the menu.
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as Node
-      if (!root.current?.contains(t) && !menu.current?.contains(t)) { setOpen(false); setSearch('') }
-    }
-    document.addEventListener('pointerdown', onDown)
-    return () => document.removeEventListener('pointerdown', onDown)
-  }, [open])
+  // a tap beside the list only CLOSES it – counting BOTH the trigger and the portalled menu as
+  // «inside» (lib/overlays/layer, owner call 2, 17.11.2026): in a sheet the next field does not
+  // also take the tap, over the map nothing is placed or selected. The native back closes it too.
+  // Escape stays this hook's own (below): Esc in the search row empties a query first (SearchField), then closes the list.
+  const closeList = useCallback(() => { setOpen(false); setSearch('') }, [])
+  useLayer({ open, onClose: closeList, inside: [root, menu], escape: false })
 
   // ⚠️ ESCAPE IS OURS WHILE WE ARE OPEN. This menu is portalled to <body>, so a sheet's Escape
   // handler (Base UI's, on the document) saw the key too and closed the whole «Material erfassen»
@@ -175,6 +196,9 @@ export function useComboMenu(openTick?: number): [ComboMenuState, ComboMenuRefs]
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      // a query in the search row: SearchField's first Esc empties it and keeps the list (the
+      // key stops there, so the sheet under it never sees it); the next Esc closes the list
+      if (e.target instanceof HTMLInputElement && e.target.value !== '' && menu.current?.contains(e.target)) return
       e.stopPropagation()
       e.preventDefault()
       setOpen(false)
@@ -187,7 +211,7 @@ export function useComboMenu(openTick?: number): [ComboMenuState, ComboMenuRefs]
   // the sheet this picker sits in stands down while the menu is open — one gesture, one close
   usePopoverGuard(open)
 
-  const close = () => { setOpen(false); setSearch('') }
+  const close = closeList
   return [{
     open, search, setSearch, officersOnly, setOfficersOnly, pos,
     toggle: () => { if (open) close(); else { setSearch(''); setOpen(true) } },
@@ -310,6 +334,8 @@ export function ComboMenu<V>({ state, menuRef, classes, copy, entries, groups, s
         <li className={c.searchRow}>
           <SearchField
             className={c.search} value={state.search} inputMode="search"
+            // Gast mode: what is typed can BE the name – capitalised, and Enter commits it
+            {...(custom && { enterKeyHint: 'done', autoCapitalize: 'words' })}
             placeholder={copy.search} aria-label={copy.search}
             onChange={state.setSearch}
             // a stray Enter in a picker must not submit the form the picker sits in — but in

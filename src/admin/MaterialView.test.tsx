@@ -23,7 +23,7 @@ vi.mock('../lib/api', () => ({ apiGet, apiPut, ApiError }))
 
 import { ConfigProvider } from './ConfigContext'
 import { MaterialView } from './MaterialView'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.material
 

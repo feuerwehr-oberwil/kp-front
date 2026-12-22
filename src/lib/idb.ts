@@ -14,7 +14,9 @@
 // Robustness for the field: if IndexedDB can't be opened at all (Safari private mode has
 // historically disabled it; locked-down WebViews; disk-full), every call transparently
 // falls back to localStorage with JSON serialization, so the app degrades instead of losing
-// the offline cache entirely.
+// the offline cache entirely. ONLY where the database refuses to open on a device it never opened
+// on before: elsewhere the data may be in there, and an open that fails is a failed operation
+// (`idbRead` → `ok: false`), tried again later – see the catch in `openDb`.
 //
 // The fallback degrades quietly but NOT silently: `idbSet` resolves false when a value could not
 // be stored durably anywhere, and `isStorageDegraded()`/`onStorageDegraded()` expose that so the
@@ -33,9 +35,12 @@ let dbPromise: Promise<IDBDatabase> | null = null
 /** the connection `dbPromise` resolved to — so a close event only forgets ITS OWN promise */
 let dbConn: IDBDatabase | null = null
 let idbUnavailable = false
-/** Whether this session ever held a connection. A failed REOPEN is then a failed operation, not
- *  a database that cannot be opened: see the catch in `openDb`. */
+/** Whether this session ever held a connection. */
 let hadConnection = false
+/** …and whether this DEVICE ever did (localStorage, so an earlier page load counts). A failed open
+ *  is then a failed operation, not a database that cannot be opened: see the catch in `openDb`. */
+const OPENED_BEFORE = 'kp-idb-opened'
+const openedBefore = (): boolean => hadConnection || lsGet<boolean>(OPENED_BEFORE) === true
 
 /** Drop a connection the browser closed under us, so the next operation opens a fresh one.
  *  ⚠️ Without this a cached promise kept handing out a dead connection for the rest of the
@@ -101,12 +106,16 @@ export async function requestPersistentStorage(): Promise<boolean> {
  *  storage pressure, Chromium on a corrupted LevelDB — fire neither `onsuccess` nor `onerror`,
  *  and `onblocked` only fires on a version change (never: DB_VERSION is 1). Every caller awaits
  *  the same cached promise, so one wedged open used to hang the whole boot path behind the
- *  static splash. Past this bound the open counts as failed and the localStorage fallback
- *  takes over, the same degraded path a refused open already lands on. */
+ *  static splash. Past this bound the open counts as failed, like a refused one. */
 const OPEN_TIMEOUT_MS = 5_000
+/** After a failed first open of a page load, how long every call fails at once instead of waiting
+ *  for an open of its own: the boot reads its caches one after the other, and each would take the
+ *  whole bound above. The next call after it opens again. */
+const OPEN_PAUSE_MS = 10_000
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise
+  let gaveUp = false
   const opening = new Promise<IDBDatabase>((resolve, reject) => {
     let req: IDBOpenDBRequest
     try {
@@ -115,7 +124,6 @@ function openDb(): Promise<IDBDatabase> {
       reject(e)
       return
     }
-    let gaveUp = false
     const timer = setTimeout(() => {
       gaveUp = true
       reject(new Error('IndexedDB open timed out'))
@@ -126,13 +134,14 @@ function openDb(): Promise<IDBDatabase> {
     }
     req.onsuccess = () => {
       clearTimeout(timer)
-      // A connection that arrives after we gave up is closed, not adopted: every caller has
-      // already been told to use the fallback namespace, and a late switch would split the
-      // store between two backends.
+      // A connection that arrives after we gave up is closed, not adopted: a device on the
+      // fallback namespace must not switch backends mid-session. Elsewhere the next call after
+      // the pause opens its own.
       if (gaveUp) { req.result.close(); return }
       const db = req.result
       dbConn = db
       hadConnection = true
+      lsSet(OPENED_BEFORE, true)
       db.onclose = () => forgetConnection(db)
       // another tab wants a newer schema: step aside (never block its upgrade) and reopen later
       db.onversionchange = () => { db.close(); forgetConnection(db) }
@@ -145,18 +154,19 @@ function openDb(): Promise<IDBDatabase> {
   // operation that observes the failed open must choose the same fallback namespace as every
   // subsequent operation.
   const settled: Promise<IDBDatabase> = opening.catch((error) => {
-    // ⚠️ Only a FIRST open may latch the fallback. Once this session has had a connection, the
-    // data is in IndexedDB: a reopen that times out or errors (after `forgetConnection`) must
-    // not flip every read to localStorage, where the key is simply absent — `idbRead` would
-    // answer «ok, nothing», an audit/journal re-read or a promoted tab would hydrate that empty
-    // queue and write its snapshot to the fallback namespace, which outranks IndexedDB on the
-    // next load, hiding and then overwriting a predecessor's undelivered rows (24.09.2026). The
-    // operation fails instead (`idbRead` → `ok: false`), and the next call tries the open again.
-    if (hadConnection) {
-      if (dbPromise === settled) dbPromise = null
-    } else {
-      idbUnavailable = true
-    }
+    // ⚠️ Only a REFUSAL on a device that never opened the database may latch the fallback. Silence
+    // says nothing about what is stored (nor does a missing OPENED_BEFORE: older builds kept none),
+    // and where it opened before, the data is in IndexedDB. Such an open must not flip every read to
+    // localStorage, where the key is simply absent — `idbRead` would answer «ok, nothing», an
+    // audit/journal re-read or a promoted tab would hydrate that empty queue and write its
+    // snapshot to the fallback namespace, which outranks IndexedDB on the next load, hiding and
+    // then overwriting a predecessor's undelivered rows (24.09.2026 for a reopen mid-session;
+    // 22.12.2026 for the first open of a page load, which did the same to unsent edits). The
+    // operation fails instead (`idbRead` → `ok: false`), and a later call tries the open again.
+    const retry = () => { if (dbPromise === settled) dbPromise = null }
+    if (hadConnection) retry()
+    else if (gaveUp || openedBefore()) setTimeout(retry, OPEN_PAUSE_MS)
+    else idbUnavailable = true
     throw error
   })
   dbPromise = settled
@@ -233,6 +243,8 @@ function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequ
 // that path only as a legacy last resort. Keeping new writes in one namespace avoids a first-call
 // race and makes the source of truth deterministic across reloads and changing browser modes.
 const FB_PREFIX = 'kp-idb-fb:'
+// Key-only listings must hide a fallback deletion without opening another operator's draft.
+const FB_DELETED = 'kp-idb-deleted:'
 
 type LocalValue<T> = { found: true; value: T } | { found: false }
 
@@ -275,6 +287,15 @@ const lsDel = (key: string): boolean => {
   }
 }
 
+function clearFallback(key: string): boolean {
+  return lsDel(FB_PREFIX + key) && lsDel(FB_DELETED + key)
+}
+
+function writeFallback(key: string, value: unknown, deleted = false): boolean {
+  if (deleted) return lsSet(FB_PREFIX + key, null) && lsSet(FB_DELETED + key, true)
+  return lsDel(FB_DELETED + key) && lsSet(FB_PREFIX + key, value)
+}
+
 // --- Public API: async, structured-clone values, transparent fallback ----------------
 
 /** A read that says whether it READ. `ok: false` is «the store could not answer» — NOT «there is
@@ -290,8 +311,8 @@ export type IdbRead<T> = { ok: true; value: T | null } | { ok: false; error: unk
  * snapshot over the predecessor's queue the same way (23.09.2026). A failed read must leave the
  * stored value alone and report the local copy as not durable until a later read answers.
  *
- * A database that could not be OPENED at all is not a failed read: localStorage is then the
- * store (see the header), and its miss is a real miss.
+ * A database that could never be OPENED on this device is not a failed read: localStorage is then
+ * the store (see the header), and its miss is a real miss.
  */
 export async function idbRead<T>(key: string): Promise<IdbRead<T>> {
   // A fallback write is canonical until a later IDB transaction commits and removes it. Check
@@ -321,18 +342,21 @@ export async function idbRead<T>(key: string): Promise<IdbRead<T>> {
  *  the refused slots), so a later read finds every one of them. */
 export async function idbKeys(prefix: string): Promise<IdbRead<string[]>> {
   const found = new Set<string>()
+  const deleted = new Set<string>()
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i)
       if (k?.startsWith(FB_PREFIX + prefix)) found.add(k.slice(FB_PREFIX.length))
+      else if (k?.startsWith(FB_DELETED + prefix)) deleted.add(k.slice(FB_DELETED.length))
       else if (idbUnavailable && k?.startsWith(prefix)) found.add(k)
     }
   } catch { /* no localStorage — nothing can be in its namespace either */ }
-  if (idbUnavailable) return { ok: true, value: [...found] }
+  const visible = () => [...found].filter((key) => !deleted.has(key))
+  if (idbUnavailable) return { ok: true, value: visible() }
   try {
     const keys = await tx<IDBValidKey[]>('readonly', (s) => s.getAllKeys(IDBKeyRange.bound(prefix, `${prefix}\uffff`)))
     for (const k of keys) found.add(String(k))
-    return { ok: true, value: [...found] }
+    return { ok: true, value: visible() }
   } catch (error) {
     return { ok: false, error }
   }
@@ -359,7 +383,7 @@ export async function idbSet(key: string, value: unknown): Promise<boolean> {
       await tx('readwrite', (s) => s.put(value, key))
       // The commit is now the source of truth. Stale fallback data must not survive to outrank it
       // on this or a later page load. The plain key is an old failed-open fallback namespace.
-      const clearedFallback = lsDel(FB_PREFIX + key)
+      const clearedFallback = clearFallback(key)
       const clearedLegacy = lsDel(key)
       if (!clearedFallback || !clearedLegacy) {
         setDegraded(true)
@@ -373,12 +397,52 @@ export async function idbSet(key: string, value: unknown): Promise<boolean> {
     }
   }
 
-  if (!lsSet(FB_PREFIX + key, value)) {
+  if (!writeFallback(key, value)) {
     setDegraded(true)
     return false
   }
   setDegraded(false)
   return true
+}
+
+/** Change a single key against the value actually in storage. The read and mutation share
+ *  one native readwrite transaction, including across tabs. Return undefined to keep the
+ *  current value or null to delete it. A failed read is never treated as an empty record.
+ *  As with idbSet, a failed commit can fall back to JSON; a fallback deletion leaves a null
+ *  tombstone so a surviving older IndexedDB value cannot reappear on the next read. */
+export async function idbUpdate<T>(key: string, update: (current: T | null) => T | null | undefined): Promise<boolean> {
+  let readSucceeded = false
+  let next: T | null | undefined
+  if (!idbUnavailable) {
+    try {
+      await tx('readwrite', (store) => {
+        const read = store.get(key)
+        read.addEventListener('success', () => {
+          try {
+            const fallback = lsRead<T | null>(FB_PREFIX + key)
+            next = update(fallback.found ? fallback.value : (read.result ?? null))
+            readSucceeded = true
+            if (next === null) store.delete(key)
+            else if (next !== undefined) store.put(next, key)
+          } catch {
+            store.transaction.abort()
+          }
+        })
+        return read
+      })
+      if (next === undefined) return true
+      const cleared = clearFallback(key) && lsDel(key)
+      setDegraded(!cleared)
+      return cleared
+    } catch { /* an answered read still permits the same JSON fallback as idbSet */ }
+  }
+  const fallback = lsRead<T | null>(FB_PREFIX + key)
+  if (fallback.found || idbUnavailable) next = update(fallback.found ? fallback.value : lsGet<T>(key))
+  else if (!readSucceeded) { setDegraded(true); return false }
+  if (next === undefined) return true
+  const stored = writeFallback(key, next, next === null)
+  setDegraded(!stored)
+  return stored
 }
 
 /**
@@ -402,7 +466,7 @@ export async function idbSetStrict(key: string, value: unknown): Promise<boolean
 /** Delete a key from every store it could be in. Clearing only IndexedDB would leave a quota
  *  fallback copy that `idbGet`'s empty-read path would then resurrect as if it were current. */
 export async function idbDel(key: string): Promise<void> {
-  lsDel(FB_PREFIX + key) // quota fallback
+  clearFallback(key)     // quota fallback
   lsDel(key)             // IDB-unavailable store
   if (idbUnavailable) return
   try {
@@ -461,7 +525,8 @@ export async function readThrough<T>(
   return { value: fetched, source: 'network' }
 }
 
-/** Test-only: drop the cached open promise so a fresh fake-indexeddb is picked up. */
+/** Test-only: a new page load – drop the cached open promise so a fresh fake-indexeddb is picked
+ *  up. What the device keeps (localStorage) stays. */
 export function __resetIdbForTests(): void {
   dbPromise = null
   dbConn = null

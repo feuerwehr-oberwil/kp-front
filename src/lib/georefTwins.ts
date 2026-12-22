@@ -508,7 +508,7 @@ function omit<T extends object, K extends readonly (keyof T)[]>(o: T, keys: K): 
  *  and the trail/Trupp link that belongs to the ONE surface the object is placed on. `kind` is
  *  re-stated by the transfer and `floor` (the signed storey badge) becomes the plan's `storey`. */
 const ENTITY_MAP_ONLY = [
-  'coord', 'layer', 'kind', 'symbolSvg', 'badge', 'photoUrl', 'live', 'directed', 'noteW',
+  'coord', 'layer', 'kind', 'symbolSvg', 'badge', 'photoUrl', 'live', 'directed', 'fixAt', 'noteW',
   'sizeM', 'reachM', 'truppId', 'trail', 't', 'floor',
   // a photo marker's picture reference and EXIF facts — a photo is never a sheet anno
   'photoOf', 'heading', 'takenAt',
@@ -527,8 +527,9 @@ const BOARD_PLAN_ONLY = [
   // the Gebäude Grundriss (27.10.2026): a Wand's role and a Durchgang's wall link are
   // layout of the floor stack and mean nothing on the map
   'role', 'onWall',
-  // a Leitung's hose and Wassertransport assumptions — line vocabulary, no symbol has them
-  'hose', 'relay',
+  // a Leitung's hose and Wassertransport assumptions, and the plain person on it — line
+  // vocabulary, no symbol has them
+  'hose', 'relay', 'person',
 ] as const satisfies readonly (keyof BoardAnno)[]
 type _BoardKeysAccounted = Assert<Exclude<keyof BoardAnno, (typeof BOARD_PLAN_ONLY)[number]> extends keyof Entity ? true : false>
 
@@ -592,10 +593,18 @@ export interface TwinLayerRow {
   swatch?: string
 }
 
-/** Twin layers default ON: a georeference exists because somebody deliberately made one, and
- *  the whole point of making it was to see both pictures at once. */
+/** Is this twin row on? Its own default when it stores nothing: a plan raster is OFF
+ *  (`twinPlanImageVisible`), any other twin row ON – a georeference exists because somebody
+ *  deliberately made one. ⚠️ The toggle reads this, so it must know the raster's default: with a
+ *  bare `?? true` the first tap on «Plan (M2)» stored `false` over a row that was already off,
+ *  and nothing happened until the second (13.11.2026). */
 export function twinVisible(prefs: Record<string, boolean> | undefined, id: string): boolean {
-  return prefs?.[id] ?? true
+  return prefs?.[id] ?? !id.startsWith(TWIN_PLAN_IMAGE_PREFIX)
+}
+
+/** Every twin row on its default – what «Standard» in Ebenen leaves (lib/layerPreset). */
+export function twinsAtDefault(prefs: Record<string, boolean>): boolean {
+  return Object.keys(prefs).every((id) => prefs[id] === twinVisible(undefined, id))
 }
 
 

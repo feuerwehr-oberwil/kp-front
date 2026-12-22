@@ -6,13 +6,12 @@ export const drawingCopy = {
   measure: {
     modeLine: 'Strecke',
     modeArea: 'Fläche',
-    clear: 'Zurücksetzen',
     // the + in the middle of every segment — the same label on Karte and Plan, because it is
     // the same gesture
     insertPoint: 'Punkt einfügen',
     // the arrow grip past an open line end — dragging it appends one point
     extendLine: 'Linie verlängern',
-    deleteNode: 'Gedrückt halten zum Löschen, am Computer Rechtsklick',
+    deleteNode: 'Gedrückt halten entfernt den Punkt',
     // Der blaue Ring am Ziel: er läuft, solange das Ende darüber steht, und erst wenn er voll
     // ist, klinkt die Linie ein. Wer früher loslässt, setzt den Punkt einfach dorthin.
     snapConnect: 'Halten zum Verbinden',
@@ -81,7 +80,8 @@ export const drawingCopy = {
     pumpsNone: 'keine Pumpe',
     pumpsOne: '1 Pumpe',
     pumpsMany: '{n} Pumpen',
-    endBar: 'Druck am Ende',
+    endBar: 'Druck am Ende (Schätzung)',
+    calculatedAt: 'Berechnet am {time}',
     // die Legende über dem Diagramm – immer sichtbar; «zu wenig» nur, wenn das rote Band da ist
     legendLine: 'Druck',
     legendGood: 'gut > {bar} bar',
@@ -129,7 +129,6 @@ export const drawingCopy = {
     // Ein Rechteck hat zwei Achsen und je einen Griff dafür – waagrecht die Breite, senkrecht
     // die Höhe. Dieselbe Aufteilung wie bei der Rotation (Länge/Breite), nur heissen die Achsen
     // hier anders: ein Rechteck pendelt nicht.
-    heightLabel: 'Höhe',
     boxWidthHint: 'Griff ziehen – Breite',
     boxHeightHint: 'Griff ziehen – Höhe',
     endHint: 'Ende ziehen – Strecke und Richtung',
@@ -143,7 +142,7 @@ export const drawingCopy = {
     cornersRound: 'Rund',
     cornersSharp: 'Eckig',
     // Pfeil-Ende «->|»: der Stopp-Balken quer zur Spitze (Entwicklungsgrenze)
-    stopLabel: 'Stopp-Balken',
+    stopLabel: 'Grenze (Stopp-Balken)',
     // FKS Vegetationsbrand S. 52: die Schlaufe wird MIT ihrem Träger gezeichnet
     // («Rotation-Helikopter», «Rotation TLF»). Ohne Träger bleibt sie eine reine Pendelbahn.
     carrierLabel: 'Träger',
@@ -152,9 +151,14 @@ export const drawingCopy = {
     carrierTlf: 'TLF',
     moveHint: 'Korb ziehen – Richtung und Reichweite',
     names: { arrow: 'Pfeil', cloud: 'Rauch', square: 'Rechteck', rotation: 'Rotation' } as Record<string, string>,
+    // weit herausgezoomt: eine Form, zu klein zum Sehen und Antippen, als Punkt mit Name und Grösse
+    dotLabel: '{name} · {m} m',
+    strokeThin: 'Dünn',
+    strokeMedium: 'Mittel',
+    strokeThick: 'Dick',
   },
   log: {
-    audioNote: 'Audionotiz',
+    audioNote: 'Sprachnotiz',
     symbolPlaced: 'Symbol «{name}» gesetzt',
     // «Pumpen auf Karte» einer Leitung an / aus (lib/drawingEdit, hinter «{name}: »)
     pumpsShown: 'Pumpen auf der Karte',
@@ -180,7 +184,7 @@ export const drawingCopy = {
     teamUndocked: '{name} von «{host}» gelöst',
     /** Die Passung eines Plans wurde korrigiert: alles, was auf diesem Blatt gezeichnet ist,
      *  steht damit an einem anderen Ort auf der Karte. Eine Zeile, nicht n Zeilen. */
-    referenceRebaked: 'Referenz angepasst – {n} Objekte neu verortet',
+    referenceRebaked: 'Verknüpfung angepasst – {n} Objekte neu verortet',
     /** ⚠️ Dieselbe Wirkung, andere Ursache — und darum eine andere Zeile. Hier hat die App
      *  das Blatt vermessen und die Passung mit denselben Passpunkten in der richtigen Form
      *  neu gelöst; «Referenz angepasst» würde dem Bediener eine Korrektur zuschreiben, die er
@@ -191,15 +195,15 @@ export const drawingCopy = {
      *  so da wie vorher. Die Objekte stehen ebenfalls wieder dort, wo sie standen – niemand hat
      *  etwas verschoben, und darum gibt es hier auch keinen ↶: Es gibt nichts zurückzunehmen.
      *  Ohne die Zeile hätte der Verlauf «Referenz angepasst» ein zweites Mal behauptet. */
-    referenceRolledBack: 'Referenz-Änderung verworfen – Speichern fehlgeschlagen',
+    referenceRolledBack: 'Verknüpfung nicht geändert – Speichern fehlgeschlagen',
     /** …und die Passung wurde ENTFERNT («Referenz zurücksetzen»). Dabei verschiebt sich nichts:
      *  Was auf dem Blatt gezeichnet ist, bleibt dort UND behält seine zuletzt berechnete Position
      *  auf der Karte – letzte bekannte Wahrheit, wie ein Fahrzeug, das aufgehört hat zu melden.
      *  Genau darum braucht es die Zeile: die Rückverortung meldet 0 verschobene Objekte, und ohne
      *  sie stünde über eine bewusste Handlung gar nichts im Verlauf. Zwei Fassungen, weil «0
      *  Objekte behalten ihre letzte Position» keine Aussage ist. */
-    referenceDropped: 'Referenz entfernt',
-    referenceDroppedKept: 'Referenz entfernt – {n} Objekte behalten ihre letzte Position',
+    referenceDropped: 'Verknüpfung entfernt',
+    referenceDroppedKept: 'Verknüpfung entfernt – {n} Objekte behalten ihre letzte Position',
     /** …und das Gegenstück: ein Blatt OHNE Passung wurde VON HAND mit der Karte verknüpft
      *  (zweiter Passpunkt gesetzt, Vorschlag übernommen, Passung übertragen). Die Zeile kommt aus
      *  der Handlung selbst – ein Plan, der bloss fertig lädt, schreibt nichts. «Verortet», nicht
@@ -265,9 +269,9 @@ export const drawingCopy = {
     /** «Zurück auf Stand am Einsatzort» (24.09.2026, lib/gpsReturn): the Leitung had followed a
      *  vehicle off site, and was put back as it stood when following began. The row names the
      *  moment and the vehicle, because the Rapport's Kroki shows only the result. */
-    gpsReverted: '{name}: zurück auf Stand am Einsatzort ({time}), von {vehicle} gelöst',
+    gpsReverted: '{name}: zurück auf Stand am Einsatzort ({time} Uhr), von {vehicle} gelöst',
     /** …the vehicle out of the feed: no placeholder in its place */
-    gpsRevertedBare: '{name}: zurück auf Stand am Einsatzort ({time})',
+    gpsRevertedBare: '{name}: zurück auf Stand am Einsatzort ({time} Uhr)',
     /** «Am Einsatzort lösen» that took a DRIVE out of the line — a change of the record, so a row;
      *  a release that removes nothing stays silent like every other detach */
     gpsReleasedOnSite: '{name}: am Einsatzort von {vehicle} gelöst, Fahrt entfernt',
@@ -288,23 +292,22 @@ export const drawingCopy = {
       fire: { title: 'Gelöscht', inline: 'gelöscht' },
       other: { title: 'Erledigt', inline: 'erledigt' },
     },
-    /** die Kachel im Fuss des Symbol-Editors – EIN Wort für jede Familie (D8, 27.09.2026: das
-     *  Feuer ist gelöscht, das Symbol erledigt; der Doppelname «Gelöscht / erledigt» war die
-     *  Brücke vom alten «Löschen» und ist gefallen). `actionHint` ist ihr title. Seit 31.10.2026
-     *  ein Schalter: gesetzt bleibt dieselbe Kachel stehen, gedrückt, und `reopenHint` ist ihr
-     *  Name – ein Tippen setzt das Symbol wieder aktiv. */
-    action: 'Erledigt',
-    actionHint: 'bleibt grau sichtbar',
-    reopenHint: 'Erledigt – wieder aktiv setzen',
     /** der gesetzte Zustand im Kopf des Editors und auf dem Rapport: «erledigt 20:40» */
     state: '{word} {time}',
     /** Der Knopf selbst heisst überall «Entfernen» (copy · remove); auf einem Symbol mit «Gelöscht /
      *  erledigt» sagt dieser Hinweis, wofür er noch da ist: für die Fehleingabe. */
-    removeHint: 'nur bei Fehleingabe',
+    removeHint: 'nur bei Fehleingabe, auch aus dem Kroki',
     /** Verlauf: «Feuer EG gelöscht» – was und wo. Das Wann ist der Zeitstempel der Zeile selbst,
      *  derselbe Moment, den `done.at` hält; eine Uhrzeit in Klammern sagte es zweimal. */
     logDone: '{name} {word}',
     logReopened: '{name} wieder aktiv',
+    /** Die Zeile «Zustand [Brennt | Gelöscht]» im Symbol-Editor, wie «Beschriftung» (Owner-Pick
+     *  UX-Journeys M·6, 25.11.2026): ein Zustand, keine Aktion – die Kachel «Erledigt» im Fuss las
+     *  sich wie «Panel schliessen». Die zweite Hälfte ist `word.*.title`; `stateActive` die erste,
+     *  nach Familie. `stateDoneHint` ist der Halte-Satz der zweiten Hälfte. */
+    stateLabel: 'Zustand',
+    stateActive: { fire: 'Brennt', other: 'Aktiv' },
+    stateDoneHint: '{word} – bleibt grau auf Karte und Rapport',
   },
   /** Jede Messung eines Messpunkts als Verlaufszeile (Entscheid 2A, 10.11.2026, lib/readingLog):
    *  «Messung Keller Heizraum (UG): CO 180 ppm – A2 Hauptalarm erreicht · O₂ 20,4 Vol-%».
@@ -322,16 +325,14 @@ export const drawingCopy = {
   // unified, append-only journal (Verlauf) shared by Karte + Plan
   // PHONE: the «+» tile's word and the first section of its sheet (lib/toolFold · Palette) —
   // Linie · Fläche · Absperrkreis · Notiz · Trupp leave the bar for it
-  addSheet: { tile: 'Hinzufügen', tools: 'Zeichnen & Trupp' },
+  addSheet: { tile: 'Hinzufügen', tools: 'Zeichnen & Trupp',
+    /** die Treffer der Suche aus der Bezeichnungsliste der Wache (Owner-Pick UX-Journeys M·9, 25.11.2026) */
+    ownVehicles: 'Eigene Fahrzeuge' },
   toolDock: {
-    colorGroup: 'Farbe',
-    colorName: '{group} {n}',
-    widthName: 'Linienstärke {n} px',
     // Tap-away while a node draft is in progress no longer discards silently (29.08.):
     // a committable draft auto-commits with this toast, whose «Rückgängig» hands the
     // shape BACK as an editable draft rather than merely deleting it.
     autoCommitted: '{name} gespeichert',
-    autoCommitUndo: 'Rückgängig',
     // A fragment below the minimum (1-point line, 2-point area) has nothing to keep.
     draftDiscarded: 'Unvollständige Zeichnung verworfen',
     // «… noch offen» (27.10.2026): an open drawing that is being left asks — lib/draftMachine ·
@@ -342,5 +343,7 @@ export const drawingCopy = {
     openDiscard: 'Verwerfen',
     openContinue: 'Weiterzeichnen',
     openPill: '{name} offen',
+    // the ⓘ tile's word when the dock wears its words (ToolDock · worded, round 2b)
+    infoWord: 'Info',
   },
 } as const

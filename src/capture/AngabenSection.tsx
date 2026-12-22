@@ -30,13 +30,12 @@ type Props = Shell & {
   /** the debounced text fields' meta save — bypasses run()'s busy gate (CaptureApp · flushMeta) */
   flushMeta: (patch: Partial<ReportMeta>) => Promise<boolean>
   markPickedPresent: (name: string, saved: Workspace, note?: string) => Promise<void>
-  savedToast: () => void
 }
 
 /** The Angaben section. */
 export function AngabenSection({
   open, onToggle, sectionRef, incident, rm, roster, rankOf, kontaktperson, kontaktTel, savedPersonen, savedTiere,
-  setGerettete, run, flushMeta, markPickedPresent, savedToast,
+  setGerettete, run, flushMeta, markPickedPresent,
 }: Props) {
   const C = appConfig.copy.capture
   return (
@@ -54,7 +53,6 @@ export function AngabenSection({
             onChange={(v) => {
               void run({ kind: 'setMeta', patch: { einsatzleiter: v || undefined } }).then(async (saved) => {
                 if (!saved) return
-                savedToast()
                 // the Einsatzleiter was there, and the Personalblatt should say WHY the
                 // name is on it — the Bemerkung only fills an empty one
                 await markPickedPresent(v, saved, appConfig.copy.anwesenheit.roleEinsatzleiter)
@@ -67,24 +65,20 @@ export function AngabenSection({
         <span>{C.kontaktperson}</span>
         <div className="cv-row-controls cv-kontakt">
           <DraftField key={`${incident.id}:kontaktperson`} incidentId={incident.id} field="kontaktperson"
-            saved={kontaktperson ?? ''} className="cv-input cv-kontakt-name" placeholder={C.kontaktpersonPlaceholder}
+            saved={kontaktperson ?? ''} className="cv-input" wrapClassName="cv-kontakt-name" placeholder={C.kontaktpersonPlaceholder}
             ariaLabel={C.kontaktperson} autoCapitalize="words" enterKeyHint="done"
             commit={async (raw) => {
               const v = raw.trim()
               if (v === (kontaktperson ?? '')) return true
-              const ok = await flushMeta({ kontaktperson: v })
-              if (ok) savedToast()
-              return ok
+              return flushMeta({ kontaktperson: v })
             }} />
           <DraftField key={`${incident.id}:kontaktpersonTelefon`} incidentId={incident.id} field="kontaktpersonTelefon"
-            saved={kontaktTel ?? ''} className="cv-input cv-kontakt-tel" placeholder={C.kontaktpersonTelefonPlaceholder}
+            saved={kontaktTel ?? ''} className="cv-input" wrapClassName="cv-kontakt-tel" placeholder={C.kontaktpersonTelefonPlaceholder}
             ariaLabel={C.kontaktpersonTelefon} tel enterKeyHint="done"
             commit={async (raw) => {
               const v = raw.trim()
               if (v === (kontaktTel ?? '')) return true
-              const ok = await flushMeta({ kontaktpersonTelefon: v })
-              if (ok) savedToast()
-              return ok
+              return flushMeta({ kontaktpersonTelefon: v })
             }} />
           {/* dials the SAVED number — this surface lives on the phone in someone's hand */}
           {telHref(kontaktTel) && (
@@ -97,18 +91,19 @@ export function AngabenSection({
       </div>
       <div className="cv-row">
         <span>{C.gerettete}</span>
-        {/* «–» while unanswered and the ✕ only with a value — the Rapport's Gerettete pair, one
-            look for one question (29.09.2026) */}
+        {/* «–» while unanswered and the ✕ always standing, disabled while empty — the Rapport's
+            Gerettete pair, one look for one question (29.09.2026; the ✕ came and went here until
+            the UX pattern sweep, 29.11.2026, and the row shifted with it) */}
         <div className="cv-row-controls cv-counts">
           <label className="cv-count-row"><span>{C.gerettetePersonen}</span>
             <Stepper value={savedPersonen} min={0} max={999} seed={1} ariaLabel={C.gerettetePersonen}
               onChange={(v) => setGerettete(v, savedTiere)}
-              onClear={savedPersonen != null ? () => setGerettete(null, savedTiere) : undefined} canClear />
+              onClear={() => setGerettete(null, savedTiere)} canClear={savedPersonen != null} />
           </label>
           <label className="cv-count-row"><span>{C.geretteteTiere}</span>
             <Stepper value={savedTiere} min={0} max={999} seed={1} ariaLabel={C.geretteteTiere}
               onChange={(v) => setGerettete(savedPersonen, v)}
-              onClear={savedTiere != null ? () => setGerettete(savedPersonen, null) : undefined} canClear />
+              onClear={() => setGerettete(savedPersonen, null)} canClear={savedTiere != null} />
           </label>
         </div>
       </div>
@@ -122,9 +117,7 @@ export function AngabenSection({
           commit={async (raw) => {
             const v = raw.trim()
             if (v === (rm?.summary ?? '')) return true
-            const ok = await flushMeta({ summary: v || undefined })
-            if (ok) savedToast()
-            return ok
+            return flushMeta({ summary: v || undefined })
           }} />
       </div>
     </AccSection>

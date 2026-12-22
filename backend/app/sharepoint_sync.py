@@ -62,18 +62,21 @@ import json
 import logging
 import re
 import unicodedata
+import uuid
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import Text, cast, func, or_, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # `_upsert` is the ONE checklist write path (dataset id, storage key, version bump). Private by
 # name because admin_checklists is a CLI; this connector is its second legitimate caller, not a
 # copy of it.
+from . import plans
 from . import sync_progress as progress
 from .admin_checklists import _upsert as store_checklist_dataset
 from .admin_geodata import GeodataManifestEntry, _first_coord, _to_reference_layers, store_geojson
@@ -82,11 +85,18 @@ from .config import settings
 from .config_history import keep_previous
 from .credentials import get as credential
 from .credentials import load as load_credentials
-from .deployment_config import config_row
+from .deployment_config import config_row, read_config
 from .geocode import locate_coordinates
-from .models import DeploymentConfig, ObjectSite, SharePointSyncState
-from .plans import plan_max_bytes, store_plan
-from .schemas import SharePointArea, SharePointConfig, SharePointSource, load_stored_config
+from .models import Incident, ObjectSite, SharePointSyncState
+from .plans import (
+    ObjectGoneError,
+    lock_object_plans,
+    lock_object_rows,
+    plan_max_bytes,
+    store_plan,
+    try_plan_maintenance,
+)
+from .schemas import SharePointArea, SharePointConfig, SharePointSource
 from .sharepoint_graph import GraphAuthError, GraphClient, GraphDeltaExpiredError, GraphError, RemoteFile
 
 logger = logging.getLogger(__name__)
@@ -159,10 +169,8 @@ async def _module_rules(db: AsyncSession) -> list[_ModuleRule]:
     Entries without a `match` are display-only and claim nothing. A regex a station has broken
     is dropped and named rather than taking the whole run down with it.
     """
-    row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
-    stored = load_stored_config((row.config_json if row else None) or {})
     rules: list[_ModuleRule] = []
-    for module in stored.modules:
+    for module in (await read_config(db)).modules:
         if not module.match:
             continue
         try:
@@ -221,6 +229,15 @@ class AreaOutcome:
     #: silent failure this connector is capable of («path one level too high»: 336 skips, status
     #: ok) is invisible until one of these reaches the card — see `_grade`.
     reasons: Counter[str] = field(default_factory=Counter)
+    #: «<path> (33.7 MB)» for every Modul-PDF left in SharePoint because it is over the upload cap.
+    #: Named, not only counted: the file never arrives until somebody shrinks it or raises
+    #: `MAX_UPLOAD_MB`, and a count beside the unchanged files hid one for weeks (Mühlematt 22
+    #: Modul 6, 33.7 MB, from 06.09. to 26.11.2026) – see `_grade`.
+    oversize: list[str] = field(default_factory=list)
+    #: (old object id, new object id) of every renamed folder this area re-keyed – the Einsätze
+    #: that name the old id are re-pointed at the end of the run (`_repoint_einsaetze`). A failed
+    #: area's outcome is a fresh one, so a re-key its savepoint rolled back is not re-pointed.
+    rekeyed: list[tuple[uuid.UUID, uuid.UUID]] = field(default_factory=list)
 
     def skip(self, reason: str, count: int = 1) -> None:
         """Count files this run did not import, and WHY.
@@ -252,10 +269,8 @@ def sharepoint_credentials() -> tuple[str, str, str] | None:
 
 
 async def sharepoint_settings(db: AsyncSession) -> SharePointConfig:
-    """The `sharepoint` section of the stored config document, defaults where it is silent."""
-    row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
-    stored = load_stored_config((row.config_json if row else None) or {})
-    return stored.sharepoint
+    """The `sharepoint` section of the stored config document, defaults where it is silent or broken."""
+    return (await read_config(db)).sharepoint
 
 
 def secret_expiry_days() -> int | None:
@@ -290,6 +305,10 @@ async def sync_sharepoint(
     `transport` is httpx's own injection point and is how the tests stand a whole tenant up
     without a network. It is the ONLY seam this module offers: nothing here is monkeypatched in
     the suite, so what the tests exercise is the code the station runs.
+
+    Raises `EinsaetzeBusyError` when the Einsätze on a renamed object cannot be re-pointed in
+    time (`_repoint_einsaetze`): the caller rolls the whole run back, and the next run renames
+    again.
     """
     creds = sharepoint_credentials()
     config = await sharepoint_settings(db)
@@ -297,7 +316,13 @@ async def sync_sharepoint(
         return {"status": "disabled", "areas": {}}
 
     tenant, client_id, client_secret = creds
+    # Lock 1 of `plans` › the lock order, before the first row and outside every area's savepoint:
+    # a run holds plan rows and the config row in either order, and so does a merge. Tried, not
+    # waited for: a second run (the button during a scheduled one) skips instead of queueing.
+    if not await try_plan_maintenance(db):
+        return {"status": "busy", "areas": {}}
     results: dict[str, Any] = {}
+    rekeyed: list[tuple[uuid.UUID, uuid.UUID]] = []
     # What the System card polls while this runs (app/sync_progress) — memory only, and cleared
     # in `finally` whatever ends the run, so a crashed sync cannot leave a bar standing forever.
     progress.begin([source.area for source in config.sources])
@@ -313,6 +338,7 @@ async def sync_sharepoint(
                     state.files = {}
                 outcome = await _sync_one(db, graph, source, state)
                 _record(state, outcome)
+                rekeyed += outcome.rekeyed
                 results[source.area] = {
                     "status": outcome.status,
                     "imported": outcome.imported,
@@ -320,9 +346,65 @@ async def sync_sharepoint(
                     "missing": len(outcome.missing),
                     "detail": outcome.detail,
                 }
+        # LAST, right before the caller's commit: an Einsatz row is held only from here to it
+        await _repoint_einsaetze(db, rekeyed)
     finally:
         progress.finish()
     return {"status": "ok", "areas": results}
+
+
+class EinsaetzeBusyError(RuntimeError):
+    """The Einsätze on a renamed object were held by other writers past the run's budget."""
+
+
+async def _repoint_einsaetze(db: AsyncSession, rekeyed: list[tuple[uuid.UUID, uuid.UUID]]) -> None:
+    """Point every Einsatz that names a re-keyed object's OLD id at its new id – the run's last
+    write, so no Einsatz row waits for the run's downloads.
+
+    Until the run commits, other sessions see neither the re-key nor this: the old object and the
+    Einsätze that name it, consistent. Found now, not when the re-key ran, so an Einsatz that began
+    to name the old id during the downloads is caught too; one that begins to name it after this
+    scan and before the run's commit is not. The rows are then locked in id order
+    under ONE deadline for the whole batch – `statement_timeout` around a single locking SELECT
+    by id, since `lock_timeout` bounds each row's wait and several held rows would add up. The
+    scan that finds them stays outside the deadline: it reads every Einsatz blob, which takes
+    time on a big table but waits for no lock. Past the deadline the run raises
+    `EinsaetzeBusyError`, because a re-key must not commit without its Einsätze. Then each is
+    re-pointed with the ``workspace_rev`` rule (admin_objects_repair · _retarget_incident), once
+    for each old id it names AFTER the lock – a save the lock waited for may have changed which.
+    """
+    from .admin_objects_repair import _incidents_naming, _retarget_incident
+
+    found = sorted({incident for old, _ in rekeyed for incident in await _incidents_naming(db, old)})
+    if not found:
+        return
+    on_postgres = db.bind.dialect.name == "postgresql"
+    if on_postgres:
+        before = (await db.execute(select(func.current_setting("statement_timeout")))).scalar_one()
+        await db.execute(text(f"SET LOCAL statement_timeout = {int(plans.LOCK_WAIT_MS)}"))
+    try:
+        locked = (
+            await db.execute(select(Incident.id).where(Incident.id.in_(found)).order_by(Incident.id).with_for_update())
+        ).scalars()
+        incidents = list(locked)
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) == "57014":  # query_canceled: the deadline
+            raise EinsaetzeBusyError(
+                f"{len(found)} Einsatz/Einsätze on a renamed object stayed busy for {plans.LOCK_WAIT_MS} ms"
+                " — the run is rolled back, the next run renames again"
+            ) from exc
+        raise
+    if on_postgres:
+        await db.execute(select(func.set_config("statement_timeout", before, True)))
+    # what each one names NOW, under the lock: a save the lock waited for may have switched it to
+    # another renamed object's old id
+    current = await db.execute(
+        select(Incident.id, cast(Incident.map_workspace_json, Text)).where(Incident.id.in_(incidents))
+    )
+    for incident, doc in current.all():
+        for old, new in rekeyed:
+            if str(old) in (doc or ""):
+                await _retarget_incident(db, incident, old, new)
 
 
 async def _sync_one(
@@ -487,6 +569,8 @@ _RESUMABLE = ("ok", "unchanged")
 #: timeout, a storage host having a bad minute. Its own constant because `_grade` treats it
 #: differently from the reasons that are about the FILE.
 _UNFETCHED = "could not be fetched from SharePoint"
+#: …and the one for a sheet whose Einsatzobjekt was deleted while the run imported it
+_GONE = "its Einsatzobjekt was deleted during the run"
 
 
 def _grade(out: AreaOutcome, source: SharePointSource) -> None:
@@ -498,16 +582,29 @@ def _grade(out: AreaOutcome, source: SharePointSource) -> None:
       files, none of them at the depth the convention expects, and reports `ok, imported 0`. The
       dominant skip reason is the sentence that names it.
     * **Bytes did not arrive.** One 429 on one PDF skipped that plan with a green tick over it.
+      A Modul-PDF over the upload cap is never fetched at all, and the detail names each one
+      with its size (`AreaOutcome.oversize`).
 
     Either sets `needs_review`, which is also what makes the NEXT run walk instead of trusting
-    its cursor (`_RESUMABLE`) — so the retry and the report are the same mechanism.
+    its cursor (`_RESUMABLE`) — so the retry and the report are the same mechanism. A run the
+    handler already sent to review (a slot collision) keeps its own detail, and these notes join it.
     """
-    if out.status != "ok":
+    if out.status not in ("ok", "needs_review"):
         return
     unfetched = out.reasons.get(_UNFETCHED, 0)
+    notes = [out.detail] if out.status == "needs_review" and out.detail else []
     if unfetched:
+        notes.append(f"{unfetched} file(s) {_UNFETCHED} — the next run tries them again")
+    if out.oversize:
+        notes.append(
+            f"{len(out.oversize)} file(s) over the {settings.max_upload_mb} MB upload cap (MAX_UPLOAD_MB), "
+            f"not fetched: {', '.join(out.oversize)}"
+        )
+    if notes:
         out.status = "needs_review"
-        out.detail = f"{unfetched} file(s) {_UNFETCHED} — the next run tries them again"
+        out.detail = "; ".join(notes)
+        return
+    if out.status != "ok":
         return
     if out.imported or not out.reasons:
         return
@@ -685,38 +782,56 @@ async def _sync_plans(
 
     # A folder RENAMED in SharePoint is the same object under a new key — re-key it rather than
     # minting a twin (review round 3, 17.10.2026). Before the import loop, so the moved files read
-    # as unchanged and nothing is downloaded again.
-    for old_folder, new_folder in await _follow_renames(db, state, usable):
+    # as unchanged and nothing is downloaded again. Its Einsätze follow at the end of the run.
+    for old_folder, new_folder, old_id, new_id in await _follow_renames(db, state, usable):
         logger.info("SharePoint plans: «%s» was renamed to «%s» — its object follows", old_folder, new_folder)
+        out.rekeyed.append((old_id, new_id))
 
     # Where each object's plans LIVE (`filing_folder`, the Objektbesuche delivery files visits
     # next to them) — refreshed for every folder this listing holds, not only for changed files:
     # a folder renamed in SharePoint keeps its object (keyed on the name half) and must move the
     # filing with it. Objects this pull created follow the listing; any other object only gets a
     # folder where it has none (a manifest's own `folder` is that pipeline's statement).
+    # One UPDATE per object rather than an ORM change waiting for the next flush: an object the
+    # organizer deletes meanwhile is 0 rows here, not a StaleDataError that takes the area down.
     listed_folders = {file.path.split("/")[0]: identity for file, identity, _ in usable}
     for raw_folder, identity in listed_folders.items():
-        listed = await db.get(ObjectSite, identity.object_id)
         folder_nfc = unicodedata.normalize("NFC", raw_folder).strip()
-        if (
-            listed is not None
-            and listed.filing_folder != folder_nfc
-            and (listed.source_note == "SharePoint" or not listed.filing_folder)
-        ):
-            listed.filing_folder = folder_nfc
+        await db.execute(
+            update(ObjectSite)
+            .where(
+                ObjectSite.id == identity.object_id,
+                ObjectSite.filing_folder.is_distinct_from(folder_nfc),
+                or_(
+                    ObjectSite.source_note == "SharePoint",
+                    ObjectSite.filing_folder.is_(None),
+                    ObjectSite.filing_folder == "",
+                ),
+            )
+            .values(filing_folder=folder_nfc)
+            .execution_options(synchronize_session="fetch")
+        )
 
     # What the memo may record: a file this run imported, or one it already had. Anything that
     # fell out below keeps its OLD eTag instead, so the next run tries it again (`_remember`).
     stored: list[RemoteFile] = []
+    # Objects deleted while this run imported their plans (the organizer's last ref took them
+    # along): ALL their sheets are skipped – the next one must not recreate the object – and none
+    # of them is remembered, so the next run, which walks again, imports them all.
+    gone: set[uuid.UUID] = set()
     progress.files(len(usable))  # the work of this area, as the card counts it
     for file, identity, module in usable:
         progress.step()
+        if identity.object_id in gone:
+            out.skip(_GONE)
+            continue
         if not _changed(state, file):
             out.skipped += 1
             stored.append(file)
             continue
         if file.size > plan_max_bytes():
             out.skip(f"larger than the {settings.max_upload_mb} MB upload cap")
+            out.oversize.append(f"{file.path} ({file.size / (1024 * 1024):.1f} MB)")
             logger.warning(
                 "SharePoint plans: %s is %.1f MB, over the %d MB upload cap — skipped",
                 file.path,
@@ -735,15 +850,24 @@ async def _sync_plans(
             logger.warning("SharePoint plans: %s is not a PDF — skipped", file.path)
             continue
         obj = await _object_for(db, identity, file.path.split("/")[0])
-        await store_plan(
-            db,
-            obj,
-            module,
-            data,
-            title=None,  # keep whatever the object/admin already calls it
-            source_type="sharepoint",
-            fetch_url=f"sharepoint:{file.path}",
-        )
+        try:
+            await store_plan(
+                db,
+                obj,
+                module,
+                data,
+                title=None,  # keep whatever the object/admin already calls it
+                source_type="sharepoint",
+                fetch_url=f"sharepoint:{file.path}",
+            )
+        except ObjectGoneError:
+            db.expunge(obj)  # with whatever this run still had pending for it
+            gone.add(identity.object_id)
+            out.skip(_GONE)
+            logger.warning(
+                "SharePoint plans: the object of %s was deleted meanwhile — all its sheets skipped", file.path
+            )
+            continue
         out.imported += 1
         stored.append(file)
 
@@ -758,7 +882,16 @@ async def _sync_plans(
             + ". Widen that module's 'match' capture so the two names produce two slots."
         )
 
+    if gone:
+        owner = {file.path: identity.object_id for file, identity, _ in usable}
+        stored = [f for f in stored if owner[f.path] not in gone]
+        out.status = "needs_review"  # not resumable: the next run walks, and finds them new
+        note = f"{len(gone)} Einsatzobjekt(e) deleted during the run — their sheets are imported again next time"
+        out.detail = f"{out.detail} · {note}" if out.detail else note
+
     out.missing = _remember(state, stored, listed=[f for f, _, _ in usable])
+    if gone:
+        state.files = {p: e for p, e in (state.files or {}).items() if owner.get(p) not in gone}
     return out
 
 
@@ -793,8 +926,9 @@ def _renames(previous: dict[str, str], usable: list[tuple[RemoteFile, FolderIden
 
 async def _follow_renames(
     db: AsyncSession, state: SharePointSyncState, usable: list[tuple[RemoteFile, FolderIdentity, str]]
-) -> list[tuple[str, str]]:
-    """Re-key the object of every renamed plans folder onto its new key (``_renames``).
+) -> list[tuple[str, str, uuid.UUID, uuid.UUID]]:
+    """Re-key the object of every renamed plans folder onto its new key (``_renames``); returns
+    ``(old folder, new folder, old object id, new object id)`` for each one it followed.
 
     The object keeps everything — plans (re-keyed with it), Objektbesuche, outside ids, the
     station's position correction and outline choice, its calibration — through
@@ -803,7 +937,8 @@ async def _follow_renames(
     the old name and folder stay on it as aliases (``object_visits.ALIAS_SOURCE``), so the search
     and an organizer push under the old folder still find it. The eTag memo moves to the new
     paths, so the files are not downloaded again. A re-key that is blocked (something already
-    sits on the new key) is logged and left to the ordinary path.
+    sits on the new key) is logged and left to the ordinary path. The Einsätze that name the old
+    object are left as they are here: the run re-points them at its end (`_repoint_einsaetze`).
     """
     from .admin_objects_repair import _apply_rekey, _plan_rekey, _retarget_scales
     from .models import ObjectRef
@@ -813,21 +948,27 @@ async def _follow_renames(
     if not renames:
         return []
     identities = {file.path.split("/", 1)[0]: identity for file, identity, _ in usable}
-    station = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
-    scales: dict[str, object] = dict(station.plan_scales_json) if station and station.plan_scales_json else {}
-    done: list[tuple[str, str]] = []
+    # Read-modify-write of `plan_scales_json`, so FOR UPDATE and re-read: a calibration saved while
+    # this run walked the listing must not be overwritten by the copy the session already held.
+    station = await config_row(db, lock=True)
+    scales: dict[str, object] = dict(station.plan_scales_json or {})
+    done: list[tuple[str, str, uuid.UUID, uuid.UUID]] = []
     memo = dict(state.files or {})
     for old_folder, new_folder in renames.items():
         old_id = folder_identity(old_folder)
         new_id = identities[new_folder]
-        obj = await db.get(ObjectSite, old_id.object_id)
-        if obj is None or old_id.object_id == new_id.object_id:
+        if old_id.object_id == new_id.object_id:
+            continue
+        # locks 3 and 3b (the row goes), then read: an upload waits for the re-key, and a position
+        # saved meanwhile is the one copied
+        await lock_object_plans(db, old_id.object_id, new_id.object_id)  # both: the plans move over
+        await lock_object_rows(db, old_id.object_id)
+        obj = await db.get(ObjectSite, old_id.object_id, populate_existing=True)
+        if obj is None:
             continue
         name = new_id.name if obj.name == old_id.name else obj.name
         address = new_id.address if obj.address in (None, old_id.address) else obj.address
-        plan = await _plan_rekey(
-            db, obj, new_id.object_id, also=[], moved_datasets=[], scales=scales, name=name, address=address
-        )
+        plan = await _plan_rekey(db, obj, new_id.object_id, scales=scales, name=name, address=address)
         if plan.blocked:
             logger.warning("SharePoint plans: «%s» → «%s» not followed: %s", old_folder, new_folder, plan.blocked)
             continue
@@ -849,8 +990,8 @@ async def _follow_renames(
                 taken.object_id = new_id.object_id
         for path in [p for p in memo if p.startswith(f"{old_folder}/")]:
             memo[f"{new_folder}/{path.split('/', 1)[1]}"] = memo.pop(path)
-        done.append((old_folder, new_folder))
-    if station is not None and scales != (station.plan_scales_json or {}):
+        done.append((old_folder, new_folder, old_id.object_id, new_id.object_id))
+    if scales != (station.plan_scales_json or {}):
         station.plan_scales_json = scales
     state.files = memo
     await db.flush()
@@ -867,14 +1008,14 @@ async def _object_for(db: AsyncSession, folder: FolderIdentity, raw_folder: str 
     result was a station whose scheduled pull skipped every plan until somebody loaded the
     objects by hand. Hashing the WHOLE folder string instead — what this did until 11.09.2026 —
     was the same failure one layer down: 150 objects the importer had already created grew a
-    second, address-less copy each, and the Einsatz surfaced the old one
-    (`admin_objects_repair repair-sharepoint-keys` folds those back together).
+    second, address-less copy each, and the Einsatz surfaced the old one (folded back together by
+    a one-off repair, removed 15.11.2026).
 
     A created object gets the folder's two fields and, best-effort, coordinates for the address:
     `useObjectPlans` surfaces an object at an incident by DISTANCE, so an object without them is
     a set of plans no crew can reach. The geocode never fails or delays the run — a lookup that
-    times out or finds nothing leaves the object exactly as it would have been, and the repair
-    CLI (and the status card) count what is still without coordinates.
+    times out or finds nothing leaves the object exactly as it would have been, and the status
+    card (and `admin_objects_repair geocode-missing`) count what is still without coordinates.
 
     ⚠️ `source_key` is deliberately NOT set: it is what the S3 snapshot pull matches on
     (`plans.pull_plans`), it is UNIQUE, and only `admin_objects` writes it. A folder name
@@ -888,7 +1029,13 @@ async def _object_for(db: AsyncSession, folder: FolderIdentity, raw_folder: str 
         # one thing it fills in is where the plans LIVE (`filing_folder`, read by the Objektbesuche
         # delivery), and only while nobody has said.
         if filing and not obj.filing_folder:
-            obj.filing_folder = filing
+            # an UPDATE, not a pending change: see the filing-folder refresh in `_sync_plans`
+            await db.execute(
+                update(ObjectSite)
+                .where(ObjectSite.id == oid, or_(ObjectSite.filing_folder.is_(None), ObjectSite.filing_folder == ""))
+                .values(filing_folder=filing)
+                .execution_options(synchronize_session="fetch")
+            )
         return obj
     obj = ObjectSite(
         id=oid, name=folder.name, address=folder.address, source_note="SharePoint", filing_folder=filing or None
@@ -1304,19 +1451,13 @@ async def sharepoint_status(db: AsyncSession) -> dict[str, Any]:
     areas = []
     for source in config.sources:
         row = rows.get(source.area)
+        # ⚠️ An object with plans and no coordinates is said on the card (`objectsWithoutCoordinates`,
+        # worded by the app), not in the run's status, because it is not the RUN that is wrong:
+        # every plan arrived. `useObjectPlans` surfaces an Einsatzobjekt by distance, so an object
+        # without coordinates never appears at an incident and its sheets are reachable by nobody —
+        # invisible until it is said out loud. Grading the area `needs_review` for it would also
+        # drop the delta cursor on every poll for as long as one object stays ungeocoded.
         detail = row.detail if row else None
-        if source.area == "plans" and blind:
-            # ⚠️ Said on the card rather than in the run's status, because it is not the RUN that
-            # is wrong: every plan arrived. `useObjectPlans` surfaces an Einsatzobjekt by
-            # distance, so an object without coordinates never appears at an incident and its
-            # sheets are reachable by nobody — invisible until it is said out loud. Grading the
-            # area `needs_review` for it would also drop the delta cursor on every poll for as
-            # long as one object stays ungeocoded.
-            note = (
-                f"{blind} Einsatzobjekt(e) carry plans but no coordinates — those plans surface at no "
-                "incident. `python -m app.admin_objects_repair repair-sharepoint-keys` lists and geocodes them."
-            )
-            detail = f"{detail} · {note}" if detail else note
         areas.append(
             {
                 "area": source.area,
@@ -1324,8 +1465,8 @@ async def sharepoint_status(db: AsyncSession) -> dict[str, Any]:
                 "site": source.siteUrl or (f"drive {source.driveId}" if source.driveId else None),
                 "status": row.status if row else "pending",
                 "detail": detail,
-                #: Objects with plans and no coordinates (plans area only) — the machine-readable
-                #: half of the sentence above, so this is checkable without parsing prose.
+                #: Objects with plans and no coordinates (plans area only), read live — the card
+                #: words it (SystemView · spNoCoords).
                 "objectsWithoutCoordinates": blind if source.area == "plans" else 0,
                 "imported": row.imported if row else 0,
                 "skipped": row.skipped if row else 0,

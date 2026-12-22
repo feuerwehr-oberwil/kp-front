@@ -132,11 +132,14 @@ describe('FeedbackSheet', () => {
 
   it('will not send an empty report that carries no trouble either', () => {
     render(<FeedbackSheet onClose={() => {}} />)
-    expect(next().disabled).toBe(true)
+    expect(next().getAttribute('aria-disabled')).toBe('true')
+    // …and the tap points at the field instead of being swallowed (duck sweep ELEM.4)
+    fireEvent.click(next())
+    expect(document.activeElement).toBe(document.querySelector('.fb-input'))
     // ...but a trouble makes even a wordless "yes, this happened to me" worth a report.
     cleanup()
     render(<FeedbackSheet trouble={trouble} onClose={() => {}} />)
-    expect(next().disabled).toBe(false)
+    expect(next().getAttribute('aria-disabled')).toBe('false')
   })
 
   it('starts the cooldown when closed without reporting', () => {
@@ -236,8 +239,16 @@ describe('FeedbackSheet — the draft', () => {
   it('keeps what was typed when the sheet is closed without reporting', () => {
     render(<FeedbackSheet trouble={trouble} onClose={() => {}} />)
     fireEvent.change(document.querySelector('.fb-input')!, { target: { value: 'halber Satz' } })
-    fireEvent.click(screen.getByText(cp.cancel))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
     expect(readDraft()).toBe('halber Satz')
+  })
+
+  // UX pattern sweep 29.11.2026, block 27: «Abbrechen» discards, as everywhere else
+  it('drops it on «Abbrechen»', () => {
+    render(<FeedbackSheet trouble={trouble} onClose={() => {}} />)
+    fireEvent.change(document.querySelector('.fb-input')!, { target: { value: 'halber Satz' } })
+    fireEvent.click(screen.getByText(cp.cancel))
+    expect(readDraft()).toBe('')
   })
 
   it('restores it the next time the sheet opens', () => {

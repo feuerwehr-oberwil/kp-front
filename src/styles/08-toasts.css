@@ -20,7 +20,10 @@
 .dw-card { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: var(--z-tool-card);
   width: min(424px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto;
   background: var(--surface); border: 1px solid var(--glass-line); border-radius: var(--r-hero);
-  box-shadow: var(--e4); padding: var(--sp-5) var(--sp-5) var(--sp-4); animation: panelIn .16s var(--ease); }
+  box-shadow: var(--e4); padding: var(--sp-5) var(--sp-5) var(--sp-4); animation: pop .16s var(--ease); }
+/* `pop`, not the old `panelIn` (design pass A10, 18.11.2026): a `transform` keyframe REPLACES the
+   card's own centring translate, so it flew in from half its size away; `pop` animates the
+   independent `scale` and grows the card in place (07-toolrail · @keyframes pop). */
 /* the ✕ IS the global `.ip-x` (28.09.2026 — it was a 44px copy with a 16px glyph); this only
    pins it to the card's corner */
 .dw-x { position: absolute; top: 12px; right: 12px; }
@@ -36,7 +39,7 @@
    and a 22px glyph of its own); this only places it */
 .dw-warn { margin: 0 0 var(--sp-3); }
 .dw-sec { margin-bottom: var(--sp-3); }
-.dw-sec h3 { margin: 0 0 var(--sp-2); font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.dw-sec h3 { margin: 0 0 var(--sp-2); }
 .dw-sec ul { margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); list-style: none; }
 .dw-sec li { display: flex; align-items: center; gap: var(--sp-2); min-height: 28px; font-size: var(--fs-2); line-height: 1.35; color: var(--ink); font-weight: var(--fw-bold); }
 .dw-sec li .i { width: 16px; height: 16px; flex: none; color: var(--ink-dim); stroke-width: 2.4; }
@@ -103,12 +106,19 @@
    a row's tone is its leading glyph's colour and nothing else (docs/ui-conventions.md · «Messages – ONE surface» –
    «never an edge»). Every Meldung carries an `icon` (lib/meldungen · required), so no row is left
    without its tone. Calm is the default glyph ink. */
+/* THE message tone map – the strip's rows and the toasts read their glyph colour from here, one
+   line per meaning, so a warning is the same amber on both (UI sweep 29.11.2026: a toast's
+   warning was red with a red wash, the same warning on the strip amber). A row or pill sets
+   `--msg-tone`, its leading glyph reads it (`.ml-ic`, `.toast > .i` below). A toast's `fail` is
+   the plain red its pill's wash is mixed from; the strip has no failure, its red is the alarm. */
+.ml-row.t-alarm { --msg-tone: var(--red-strong); }
+.ml-row.t-warn, .toast-warn { --msg-tone: var(--amber-strong); }
+.ml-row.t-info { --msg-tone: var(--blue); }
+.toast-success { --msg-tone: var(--green); }
+.toast-fail { --msg-tone: var(--red); }
 .ml-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 52px; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-4); }
 .ml-row + .ml-row { border-top: 1px solid var(--border-soft); }
-.ml-ic { flex: none; width: 18px; height: 18px; color: var(--ink-faint); }
-.ml-row.t-alarm .ml-ic { color: var(--red-strong); }
-.ml-row.t-warn .ml-ic { color: var(--amber-strong); }
-.ml-row.t-info .ml-ic { color: var(--blue); }
+.ml-ic { flex: none; width: 18px; height: 18px; color: var(--msg-tone, var(--ink-faint)); }
 /* the text column is INERT except for the TITLE of a message that has somewhere to go (.ml-open
    below). Until 23.08. the whole column ran the message's own move, which meant a stray tap
    anywhere on the strip could take an alarm or confirm unread dispatch data. The sub-line, the
@@ -128,6 +138,27 @@
    lines, then the ellipsis, the title's own clamp */
 .ml-row.sub2 .ml-sub { white-space: normal; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* a row that carries a text to READ in full (Meldung.quote – «Einsatzdaten prüfen» with the
+   Stichwort and the Alarmmeldung, owner pick UX journeys B3·4, 25.11.2026): title and sub-line on
+   one line, the Stichwort and the text as sent under them, never clamped. Both are READ values,
+   so both stand at the read-out step, --fs-2 (owner, sign-off 25.11.2026: «check the font sizes
+   and the visual hierarchy» – they were 19 and 16, louder than the row's own title and buttons):
+   the row's title, then the Stichwort in its weight, the text a weight lighter. The glyph and the
+   buttons stand at the top, level with the title. */
+.ml-row.quote { align-items: flex-start; }
+.ml-row.quote .ml-ic { margin-top: calc(var(--sp-3) + 1px); }
+.ml-row.quote .ml-txt { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; column-gap: var(--sp-1);
+  padding: var(--sp-3) 0 var(--sp-2); }
+.ml-row.quote .ml-sub::before { content: '· '; }
+.ml-quote { flex: 1 1 100%; display: grid; gap: var(--sp-1); margin-top: var(--sp-2); max-width: 600px; }
+.ml-quote-head { font: var(--fw-bold) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink); overflow-wrap: anywhere; }
+.ml-quote-text { font: var(--fw-medium) var(--fs-2)/var(--lh-2) var(--body); color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
+/* a sub-line's emphasis (lib/meldungen · MeldungSpan) – «Alarm aktualisiert»: what is new on an
+   amber wash in the ink, what it replaces struck through and faint, a value to read in the ink */
+.ml-sub ins { text-decoration: none; font-weight: var(--fw-bold); color: var(--ink); border-radius: 4px; padding: 0 var(--sp-1);
+  background: color-mix(in srgb, var(--amber) 26%, transparent); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ml-sub del { color: var(--ink-faint); text-decoration-thickness: 1.5px; }
+.ml-sub b { color: var(--ink); }
 /* the title as the row's way in: a LINK, not a button. No border, no fill, the same type as an
    inert title — a title first and a destination second, which is what «In Verlauf öffnen» stopped
    being the moment it was a third button beside Erledigt and +10 min.
@@ -161,7 +192,8 @@
 @media (hover: hover) {
   .ml-open:hover > .ml-title { text-decoration-color: currentColor; }
 }
-/* the message's OWN actions, at most two. `min-width` is not cosmetic: with every row visible
+/* the message's OWN actions, at most two – plus, on a fresh take's review row, a quiet
+   «Rückgängig» in front (MeldungAction · quiet). `min-width` is not cosmetic: with every row visible
    the buttons form a column, and «Erledigt» beside «Übernehmen» used to leave a ragged right
    edge that made the shorter row look unfinished. */
 .ml-act { flex: none; display: flex; align-items: center; gap: var(--sp-2); }
@@ -189,7 +221,7 @@
    row and folds the others into a count that opens them.
    ⚠️ And EVERY full page stands below the strip, not only the Tafel (staging r4, W1: the alarm
    row over the Anwesenheit's tabs turned a tap on «Zeitplan» into «Zum Trupp»). The strip
-   publishes its height as `--ml-h` (Meldeleiste · useLayoutEffect); `--ml-push` is how far the
+   publishes its height as `--ml-h` onto what reads it (Meldeleiste, lib/laneVars); `--ml-push` is how far the
    shared shell moves down for it (Surface.module.css), measured so the page's top edge lands 8px
    under the strip's bottom edge: the strip hangs at 92px (72px on a phone), the shell at 88px
    (78px). The Karte and the plans are not pages — the strip floats over the map there, as ever. */
@@ -199,9 +231,18 @@
   font: var(--fw-bold) var(--fs-1) var(--body); color: var(--ink-dim); text-align: left; cursor: pointer; }
 :root:has(.az-tafel) .ml:not(.ml-all) .ml-row ~ .ml-row { display: none; }
 :root:has(.az-tafel) .ml { max-height: min(40dvh, 320px); }
-:root:has(.ml):not(:has(.as-link-shell)) { --ml-push: calc(var(--ml-h, 0px) + 12px + env(safe-area-inset-top)); }
+/* ⚠️ Declared on each READER of the strip's height (`[data-ml-reader]`, lib/laneVars), where the
+   strip writes `--ml-h` – never on :root. A value changed on :root restyles the whole page, and the
+   strip's height changes with every Meldung that comes or goes (KP phone, 29.11.2026: 419–437
+   elements, ~30 ms at CPU ÷4). Registered NOT inherited, so a reader that is the page itself (the
+   shell) restyles alone, not its whole subtree. `--dock-w` likewise (ToolDock, below). */
+@property --ml-h { syntax: '*'; inherits: false; }
+@property --ml-push { syntax: '*'; inherits: false; }
+@property --under-alert { syntax: '*'; inherits: false; }
+@property --dock-w { syntax: '*'; inherits: false; }
+:root:has(.ml):not(:has(.as-link-shell)) [data-ml-reader] { --ml-push: calc(var(--ml-h, 0px) + 12px + env(safe-area-inset-top)); }
 @media (--phone) {
-  :root:has(.ml):not(:has(.as-link-shell)) { --ml-push: calc(var(--ml-h, 0px) + 2px); }
+  :root:has(.ml):not(:has(.as-link-shell)) [data-ml-reader] { --ml-push: calc(var(--ml-h, 0px) + 2px); }
 }
 /* The handed-over Tafel has no top bar: the strip stands at the top of the screen and the shell's
    column starts under it. */
@@ -219,8 +260,8 @@
   /* …at the head's and the bars' 8px (S3 rework, 21.10.2026): it was 12, the one card on the
      screen with an edge of its own, and the toast under it stood at the bars' 8 */
   :is(.ml, .toaster) { --lane-l: max(8px, env(safe-area-inset-left)); --lane-r: max(8px, env(safe-area-inset-right)); }
-  .ml { top: calc(72px + var(--nudge-reserve, 0px) + env(safe-area-inset-top));
-    max-height: calc(100dvh - 72px - var(--nudge-reserve, 0px) - env(safe-area-inset-top) - var(--msg-lane-bottom)); }
+  .ml { top: calc(var(--msg-top) + var(--nudge-reserve, 0px));
+    max-height: calc(100dvh - var(--msg-top) - var(--nudge-reserve, 0px) - var(--msg-lane-bottom)); }
   /* the ✕ keeps its 44px slot beside the title, so the title's room is what the gaps leave: 8 and a
      12px inset (not 12 and 16) keep «TLF fährt weg · 340 m vom Einsatzort» on one 14px line at 390 */
   .ml-row { flex-wrap: wrap; column-gap: var(--sp-2); padding-bottom: 8px; padding-left: var(--sp-3); }
@@ -230,6 +271,54 @@
      «Weiter folgen») wraps onto two full-width buttons rather than running off the card */
   .ml-act { order: 1; flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; }
   .ml-act .ml-btn { flex: 1 1 auto; min-width: 0; }
+  /* the quote row's buttons drop under the text, so nothing up top to stand level with; the
+     sub-line has no room beside the title – its own line, whole, without the «·» */
+  .ml-row.quote .ml-txt { padding-top: var(--sp-2); }
+  .ml-row.quote .ml-ic { margin-top: calc(var(--sp-2) + 1px); }
+  .ml-row.quote .ml-sub { flex-basis: 100%; white-space: normal; }
+  .ml-row.quote .ml-sub::before { content: none; }
+}
+/* …and a strip that narrow on a tablet takes the same row – the phone's rules above, repeated
+   because a @media and a @container cannot share a block: the lane left of an armed tool's column
+   (below) leaves it 220–440px at 601–700px, and beside a 116px button a title stood a word a line
+   («Zimme…», Üben feedback 27.11.2026). Measured on the strip itself, not the window. The toasts
+   under it do the same (15-mobile · the toast's phone row, repeated at the toaster below). */
+.ml { container: ml / inline-size; }
+@container ml (max-width: 440px) {
+  .ml-row { flex-wrap: wrap; column-gap: var(--sp-2); padding-bottom: 8px; padding-left: var(--sp-3); }
+  .ml-title { -webkit-line-clamp: 3; line-clamp: 3; }
+  .ml-act { order: 1; flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; }
+  .ml-act .ml-btn { flex: 1 1 auto; min-width: 0; }
+  .ml-row.quote .ml-txt { padding-top: var(--sp-2); }
+  .ml-row.quote .ml-ic { margin-top: calc(var(--sp-2) + 1px); }
+  .ml-row.quote .ml-sub { flex-basis: 100%; white-space: normal; }
+  .ml-row.quote .ml-sub::before { content: none; }
+}
+
+/* THE COMPACT ALARM ROW – a phone held sideways (full sweep 03.12.2026). There the strip's cap is
+   what the head and the two bars leave (~27px at 844×390), and the Atemschutz row's phone layout –
+   title, instruction, then «Zum Trupp» on a line of its own – put the button outside it, with
+   nothing to show that the strip scrolls. The cap stays (it keeps the map controls free); the row
+   shrinks: glyph, title and «Zum Trupp» on ONE line, the instruction dropped. Only the Atemschutz
+   alarm row: the one alarm row with a two-line sub-line whose title is its button's twin
+   (AtemschutzAlarmMeldung · subLines, Meldeleiste · MeldungTitle `.plain`). */
+@media (--phone-landscape) {
+  .ml-row.t-alarm.sub2:has(.ml-open.plain) { flex-wrap: nowrap; min-height: 0; padding-block: 0; }
+  .ml-row.t-alarm.sub2:has(.ml-open.plain) .ml-sub { display: none; }
+  .ml-row.t-alarm.sub2:has(.ml-open.plain) .ml-title { -webkit-line-clamp: 1; line-clamp: 1; }
+  .ml-row.t-alarm.sub2:has(.ml-open.plain) .ml-act { order: 0; flex: none; }
+  /* …and every plain row the same way (owner's mock pick kpf-01 A, 13.12.2026: «Kein
+     Sicherungstrupp bereit · 3 Trupps drin [Bestimmen]» took 105px of a 390px screen): glyph, title,
+     «· sub-line» and the buttons on ONE line. A quote, a two-line sub-line or a sentence that must
+     not be cut (`wrap`) keeps its rows, and so does a row with two buttons (the GPS row): at
+     568×320 the pair left its title 4px. */
+  .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) { flex-wrap: nowrap; min-height: 0; padding-block: var(--sp-1); }
+  .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-txt { flex-direction: row; justify-content: flex-start; align-items: baseline; gap: var(--sp-1); }
+  .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-title { flex: 0 1 auto; min-width: 0; -webkit-line-clamp: 1; line-clamp: 1; }
+  .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-sub { flex: 0 1 auto; min-width: 0; }
+  .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-sub::before { content: '· '; }
+  .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-act { order: 0; flex: none; flex-wrap: nowrap; }
+  .ml-row:not(.quote, .sub2, .wrap, :has(.ml-btn + .ml-btn)) .ml-act .ml-btn { flex: none; }
 }
 
 /* pinned to both edges (NOT left:50% + translate: an auto-width fixed box only gets the
@@ -295,8 +384,7 @@
 }
 /* A desktop/tablet detail panel owns the right side of the operational surface. Messages are
    centred in the genuinely free map/plan band instead of painting over that panel's fields and
-   actions. The tablet panel has a fluid width; these values mirror 06-contextpanel's `.ctx` plus
-   15-mobile's 601–1024 width.
+   actions. These values mirror 06-contextpanel's `.ctx`: 360px wide on a tablet too (15-mobile).
    ⚠️ The reserve TRACKS the tool rail, because `.ctx` does: its inset is `--vrail-w + 26px`, so
    a frozen mirror here would drift left of the panel by up to 190px the moment the rail is
    expanded or dragged, and the pill would land back on the fields it was moved out of. Read the
@@ -310,16 +398,44 @@
 @media (--tablet) {
   :root:has(.app .ctx) :is(.ml, .toaster) {
     --lane-l: calc(max(16px, env(safe-area-inset-left)) + var(--rail-w) + 16px);
-    --lane-r: calc(max(16px, env(safe-area-inset-right)) + var(--vrail-w, 60px) + 26px + 16px
-      + clamp(300px, calc(100vw - 420px), 360px));
+    --lane-r: calc(max(16px, env(safe-area-inset-right)) + var(--vrail-w, 60px) + 26px + 360px + 16px);
   }
+}
+/* An armed tool's column (ToolDock) stands left of the tool rail, level with the rail's top – in
+   the lane's band, and the strip lay on its first tile («Freihand», owner, Üben feedback
+   27.11.2026). While it stands, the lane ENDS 24px left of it and never moves it: `--dock-at` is
+   the column's left edge from the screen's right – its inset (`.wb-dock-map`: the rail's width +
+   26px, so it tracks an expanded rail) plus its measured width (ToolDock · useRailLevel,
+   `--dock-w`). And only as far as it must: the strip keeps its centred place where that already
+   clears the column (a wide screen), so arming a tool never slides it sideways – the margin is
+   the centring's own share or the clearance, whichever is bigger. The toaster's edge likewise.
+   The Plan's «in der Nähe» banner hangs in the same band and takes the same margin (it sets its
+   own `--lane-l`/`--lane-r`, 09-whiteboard). A phone's dock is a bottom bar, far from the lane.
+   ⚠️ The lane never gets narrower than `--lane-floor` (the narrow row above still reads there): at
+   601–700px with a rail EXPANDED (216px) the column left it 0–110px, and «Zum Trupp» and a toast's
+   ✕ were cut away (Sol review, 27.11.2026). An alert that cannot be read is worse than one that
+   lies on the column's edge, so only where the floor binds – the tool rail expanded on a window
+   under ~650px, or both rails under ~800px – it still does (and less than before: the lane with BOTH rails expanded was that
+   narrow on its own, `--lane-r` counting the nav rail's width). */
+@media (--not-phone) {
+  :root:has(.wb-dock-map) :is(.ml, .toaster, .wb-nearby-banner) {
+    --dock-at: calc(var(--vrail-w, 60px) + 26px + var(--dock-w, 0px) + 24px);
+    --lane-max: 860px;     /* the strip's and the banner's max-width */
+    --lane-floor: 220px; }
+  :root:has(.wb-dock-map) :is(.ml, .wb-nearby-banner) {
+    margin-right: max(0px, calc((100% - var(--lane-l) - var(--lane-r) - var(--lane-max)) / 2),
+      min(calc(var(--dock-at) - var(--lane-r)), calc(100% - var(--lane-l) - var(--lane-r) - var(--lane-floor)))); }
+  /* …and its left edge stays the strip's: where the strip moved left, the 860px cap ends there */
+  :root:has(.wb-dock-map) .toaster {
+    --toast-r: max(var(--lane-r), calc(100vw - var(--lane-c) - 430px), min(var(--dock-at), calc(100vw - var(--lane-l) - var(--lane-floor))));
+    right: var(--toast-r); left: max(var(--lane-l), calc(100vw - var(--toast-r) - var(--lane-max))); }
 }
 /* ── ONE message surface (25.09.2026) ──────────────────────────────────────────────────────
    Every line of text the app lays over the Karte or a Plan — a toast, an instruction while a mode
    is on (Gebäude wählen, Leitung wählen …), a tool's tip, the hold-tip — wears THIS: the floating
    family's material (01-tokens · --float-*, 26.09.2026: the bars' glass — it was --surface, a
    shade lighter than the bars at night, and the chips beside it wore a third look),
-   ink text, 14/500 (08.10.2026; it was 13/600 — a sentence, so medium on the scale), the ONE corner (--r-sm) like the cards and chips beside it — not the bars'
+   ink text in `--msg-text` (below), the ONE corner (--r-sm) like the cards and chips beside it — not the bars'
    bigger one, which read as a different shape (25.09.2026, maintainer). No outline of its own:
    the bars' inset hairline and the house shadow are its edge. Its buttons sit --msg-pad inside and wear the corner
    less that gap (--r-msg-in), so the two still run parallel. A tone is the colour of the glyph the
@@ -330,6 +446,11 @@
    (lib/ui · ToastRow). An instruction that stays while its mode is on has neither.
    `touch-action: pan-y` hands horizontal movement to the pill's own pointer handlers (lib/ui ·
    ToastRow) while leaving vertical panning of the stack to the browser. */
+/* THE message text is `--msg-text` (01-tokens, 14/700): the toast, the present-hint, the hold-tip,
+   the GPS sentence (10-journal · .tb-gps-hint), the Gebäude pick's bar (OsmOutline), a Karte tool
+   card's hint (Karte · .toolHint), a tool's tip (DockInfo · .wb-dock-tip), the «in der Nähe»
+   banner (09-whiteboard), the map pick's address (14-intake · .mp-addr) and the tag scan's lines
+   (TagScan · .hint/.state) wear it. They were 14/500 until the UI sweep of 29.11.2026. */
 /* …and its INSIDE is a Meldeleiste row's (S3 rework, 21.10.2026): the row's 16px lead and 8px
    tail, its 12px gap, 14/700 like `.ml-title`, an 18px glyph in `.ml-ic`'s column and the same
    44px ✕ with the house 18px cross. Stacked under the strip the two now line up glyph for glyph,
@@ -339,7 +460,7 @@
   /* the transparent 1px border is the strip's (`.ml`'s hairline), so glyph and ✕ land on its rows'
      columns to the pixel; the fill runs under it, the edge stays the shadow's */
   background: var(--float-bg); backdrop-filter: var(--float-blur); color: var(--ink); border: 1px solid transparent; box-shadow: var(--float-edge);
-  font: var(--fw-bold) var(--fs-2)/1.35 var(--body); padding: var(--msg-pad) var(--sp-2) var(--msg-pad) var(--sp-4);
+  font: var(--msg-text); padding: var(--msg-pad) var(--sp-2) var(--msg-pad) var(--sp-4);
   border-radius: var(--r-sm); white-space: nowrap; touch-action: pan-y;
   animation: toastIn .22s var(--ease); }
 /* no button at its right end (a live status, an instruction): the text keeps the left side's air,
@@ -354,6 +475,8 @@
   border-radius: 1px; background: var(--ink-22); transform-origin: left center;
   animation: toastLife linear forwards; }
 @keyframes toastLife { to { transform: scaleX(0); } }
+/* …and it stops while a finger is on the pill: so does the clock it draws (lib/ui · holdToast) */
+.toast[data-held] .toast-life { animation-play-state: paused; }
 /* reduced motion: the global rule would end the run at once and the line would vanish — it stands
    still at full length instead, still saying «this one goes by itself» beside the ✕ */
 @media (prefers-reduced-motion: reduce) { .toast-life { animation: none !important; } }
@@ -366,11 +489,17 @@
    running one carries the label, unreached ones stay visible as pips — «what still has to
    happen» is readable without opening anything. */
 .toast-steps { display: flex; flex: 1 1 auto; align-items: center; gap: var(--sp-2); min-width: 0; }
-.toast-step { display: flex; align-items: center; gap: var(--sp-1); white-space: nowrap; opacity: .4;
+/* ⚠️ Only the RUNNING step gives way when the chain is too long (a fr/it stage name on a phone,
+   design pass 18.11.2026 D8): its label ends in «…», where the pill's own clip cut it mid-glyph.
+   The reached and unreached steps keep their size — on a phone they are glyphs alone. */
+.toast-step { display: flex; flex: none; align-items: center; gap: var(--sp-1); min-width: 0; white-space: nowrap; opacity: .4;
   transition: opacity .25s var(--ease); }
+.toast-step.now { flex: 0 1 auto; }
+.toast-step.now .toast-step-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .toast-step.done { opacity: .6; }
 .toast-step.now, .toast-step.fail { opacity: 1; }
 .toast-step svg { width: 14px; height: 14px; }
+.toast-step > :not(.toast-step-label) { flex: none; }
 .toast-chev { display: flex; flex: none; opacity: .28; }
 .toast-chev .i { width: 12px; height: 12px; }
 .toast-pip { width: 7px; height: 7px; border-radius: 50%; flex: none;
@@ -399,21 +528,34 @@
 .toast-x:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
 .toast-x .i { width: 18px; height: 18px; color: inherit; }
 /* inline action (confirm-with-undo): the toaster itself is pointer-events:none, so the
-   button re-enables hits. The house quiet button on the pill's surface. It carries `.btn` too,
-   whose hover paints --surface, so the pill-scoped rules below keep the fill. */
-.toast-action { pointer-events: auto; flex: none; align-self: center; margin-left: var(--sp-1); padding: var(--sp-2) var(--sp-4); min-height: var(--tap);
-  font: var(--fw-bold) var(--fs-1)/1.2 var(--body); color: var(--ink); border: none; border-radius: var(--r-msg-in);
-  background: var(--fill-soft); cursor: pointer;
+   button re-enables hits. It is THE button (`.ip-btn`, secondary: 14/700, framed – the
+   Meldeleiste's own; button sweep SHEETS.5, 17.11.2026 – it was a 12.5 borderless wash, the
+   quietest button of every message surface on the one way back), with the message's inner corner
+   (`--r-msg-in`, concentric in the pill like every button inside a message). This only places it. */
+.toast-action { pointer-events: auto; flex: none; align-self: center; margin-left: var(--sp-1); border-radius: var(--r-msg-in);
   max-width: min(240px, 60vw); white-space: normal; overflow-wrap: break-word; }
-@media (hover: hover) {
-  .toast .toast-action:hover { background: var(--border); color: var(--ink); }
+/* a lane as narrow as a phone's (an armed tool's column at 601–700px, above) gives a pill the
+   phone's row (15-mobile · «ONE ROW»): the sentence wraps, an action that would squeeze it under
+   10em goes under it – beside «Rückgängig» and ✕ the sentence had 0px. Measured on the lane.
+   ⚠️ After the pill's own rules above: at the same weight, they won from before it. */
+.toaster { container: toasts / inline-size; }
+@container toasts (max-width: 440px) {
+  .toast { white-space: normal; column-gap: var(--sp-2); padding-left: var(--sp-3); }
+  .toast:has(.toast-actions) { flex-wrap: wrap; }
+  .toast:has(.toast-actions) > .toast-message { flex: 1 1 10em; }
+  .toast-actions { margin-left: auto; }
+  /* …and an action label too long for the line wraps inside its button, so the ✕ beside it keeps
+     its 44px: the French «Synchroniser maintenant» at 601px with a tool armed pushed the ✕ past the
+     pill's clip (Sol R3 S1 on #854). Only the label gives way; the ✕ stays `flex: none`. */
+  .toast-actions, .toast-action { flex: 0 1 auto; min-width: 0; }
+  .toast-step:not(.now) .toast-step-label { display: none; }
+  .toast-step:not(.now) { gap: 0; }
 }
-.toast .toast-action:active { background-image: linear-gradient(var(--press), var(--press)); }
 /* A tone is the colour of the glyph the sentence leads with (and of the running step's glyph) —
-   never a fill and never an edge (25.09.2026). The text stays ink. */
-.toast-success { --toast-tone: var(--green); }
-.toast-warn { --toast-tone: var(--red); }
-.toast-success > .i, .toast-warn > .i, :is(.toast-success, .toast-warn) .toast-step.now .i { color: var(--toast-tone); }
+   never a fill and never an edge (25.09.2026). The text stays ink. The colour is the message tone
+   map's (`--msg-tone`, at the strip's rows above). */
+:is(.toast-success, .toast-warn, .toast-fail) > .i,
+:is(.toast-success, .toast-warn, .toast-fail) .toast-step.now .i { color: var(--msg-tone); }
 /* the success tick draws itself in once (lib/ui · ToastCheck) instead of popping on statically —
    the pill-sized cousin of the sync glyph's closing tick (13-incident.css). The path measures
    ≈20.2, the dash is cut to that; the .05s delay lets the pill's own entrance land first. No
@@ -425,9 +567,10 @@
 @media (prefers-reduced-motion: reduce) {
   .toast-check path { animation: none; stroke-dashoffset: 0; }
 }
-/* a FAILURE keeps a trace of red in the pill itself, so it tells apart from a live status that
-   merely wears the warn edge (the print job while queued/printing — lib/ui · isFailure). */
-.toast-warn.toast-fail { background: color-mix(in srgb, var(--red) 6%, var(--surface)); }
+/* a FAILURE keeps a trace of red in the pill itself (lib/ui · Tone `fail`); a warning does not,
+   its amber glyph says it. A job still under way (the print pill while queued/printing) is the
+   default tone – its glyph in ink, never red (duck sweep FEEDBACK.11, 17.11.2026). */
+.toast.toast-fail { background: color-mix(in srgb, var(--red) 6%, var(--surface)); }
 @keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(.96); } }
 
 .confirm-backdrop { z-index: var(--z-confirm-scrim); }
@@ -438,18 +581,29 @@
 /* ⚠️ `.ui-dialog` alone positions NOTHING — every dialog pairs it with its own sheet class, and
    one that forgets renders unstyled at the top of <body>: present in the DOM, invisible on
    screen («der Stift öffnet nichts»). This is the Mittel remark's sheet. */
-/* The house dialog material: --glass + blur, like the seventeen sheets. It was flat --surface
+/* The house dialog material: --glass + --float-blur, like the seventeen sheets. It was flat --surface
    with a hand-rolled shadow, so a confirm opening over a sheet was visibly a different colour of
    card — and the title was 17/700 against the 19/800 every other dialog and surface uses. */
-.confirm-card { width: min(420px, 92vw);
+/* A column: the title, the BODY (the only part that scrolls – ConfirmCard · `.confirm-body`), the
+   subject, the answers. A card taller than the screen («Trupps noch drin» on a phone) keeps its question and
+   its answers in view; the card's own scroll stays only as the fallback for a screen too short for
+   even those two. */
+.confirm-card { width: min(420px, 92vw); display: flex; flex-direction: column;
   max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
-  background: var(--glass); backdrop-filter: blur(16px);
+  background: var(--glass); backdrop-filter: var(--float-blur);
   /* no edge (r35, 06.11.2026): the sheets draw none, --e4 is the outline. Its title's text stands
      24 from the top and the side, where a sheet title beside its 36px ✕ stands too. */
   border-radius: var(--r-hero); padding: var(--sp-5) var(--sp-5) var(--sp-4); box-shadow: var(--e4);
   animation: pop .16s var(--ease); }
-.confirm-title { margin: 0 0 var(--sp-2); font: var(--sheet-title); color: var(--ink); } /* the one sheet title (28.09.2026; was 19) */
+.confirm-title { flex: none; margin: 0 0 var(--sp-2); font: var(--sheet-title); color: var(--ink); } /* the one sheet title (28.09.2026; was 19) */
+/* the scroller runs to the card's side edges (its padding is the card's), so its scroll bar stands
+   at the rim and a focus ring on a full-width row is never clipped by it. Overflow makes it its
+   own block context: its last line's margin stays inside it, the gap to the answers as before. */
+.confirm-body { flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  margin-inline: calc(-1 * var(--sp-5)); padding-inline: var(--sp-5); }
+/* its focus ring inside its own edge: outside it, the card's overflow would cut it off */
+.confirm-body:focus-visible { outline-offset: -2px; }
 .confirm-msg { margin: 0 0 var(--sp-3); font: var(--fw-medium) var(--fs-2)/1.45 var(--body); color: var(--ink-dim); }
 /* The open points, as a list. «Noch offen: Zeiten, Mittel, Einsatzleiter, Kurzbericht,
    Rückmeldung ELZ. Trotzdem abschliessen? …» was one paragraph — and the half of it somebody
@@ -468,25 +622,34 @@
   width: 100%; min-height: 44px; padding: 0 var(--sp-2) 0 var(--sp-3); border: 1px solid var(--border);
   border-radius: var(--r-sm); background: var(--ink-5);
   font: var(--fw-bold) var(--fs-2)/1.3 var(--body); color: var(--ink); text-align: left; cursor: pointer; }
-.confirm-list-btn:active { background: var(--ink-8); }
+/* the house press (02-base), so it also goes when the finger slides off (lib/pressRelease) */
+.confirm-list-btn:active { background-image: linear-gradient(var(--press), var(--press)); }
 .confirm-list-chev { font-size: var(--fs-4); line-height: 1; color: var(--ink-faint); }
-/* the row's own answer as a BUTTON at its end (3am sweep, 23.10.2026): «Nichts verwendet»,
-   «Entfällt», «Ändern» – the link row and the button share the line, the button never grows
-   into the row's width. A done row (the pre-filled Einsatzende) wears a check and its read-out. */
-.confirm-list-go { display: flex; align-items: stretch; gap: 8px; }
+/* a done row (the pre-filled Einsatzende) wears a check and its read-out */
+.confirm-list-go { display: flex; align-items: stretch; }
 .confirm-list-go .confirm-list-btn { flex: 1 1 auto; min-width: 0; }
 .confirm-list-btn > span:first-child { flex: 1 1 auto; min-width: 0; }
 .confirm-list-end { font: var(--fw-medium) var(--fs-1)/1.3 var(--body); color: var(--ink-faint); white-space: nowrap; }
-.confirm-list-done { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green); }
-.confirm-list-action { flex: 0 0 auto; white-space: nowrap; }
+/* which one is open, under the point's name (ConfirmItem.sub – the Pendenz's own words); the row
+   grows to hold it, so the 44px is a floor, not the height */
+.confirm-list-sub { display: block; margin: 2px 0 0; font: var(--fw-medium) var(--fs-1)/1.35 var(--body); color: var(--ink-dim); }
+.confirm-list-btn:has(.confirm-list-sub) { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
+.confirm-list-done { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green-strong); }
 /* …and the consequence AFTER them, where it reads as the answer to the list rather than as
-   more of the same sentence */
-.confirm-note { margin: 0 0 var(--sp-4); font: var(--fw-medium) var(--fs-1)/1.45 var(--body); color: var(--ink-faint); }
+   more of the same sentence – in THE hint voice (13-incident · `.ip-hint` list; it was --ink-faint), this keeps its place */
+.confirm-note { margin: 0 0 var(--sp-4); }
+/* the one consequence that must be read: its own line above the note, in ink (FLOW.5). Two
+   classes: the hint voice's colour loads later, in 13-incident */
+.confirm-note.confirm-note-lead { margin-bottom: var(--sp-2); color: var(--ink); }
+/* WHAT the ask acts on, right above the buttons (ConfirmSpec.subject, LISTS.11): the Einsatz by
+   name and Zeit Alarmierung, ink on the soft fill so it reads as the thing, not as a note */
+.confirm-subject { flex: none; margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl);
+  background: var(--fill-soft); font: var(--fw-medium) var(--fs-2)/1.35 var(--body); color: var(--ink); overflow-wrap: anywhere; }
 .confirm-msg:last-of-type:not(:only-of-type) { margin-bottom: var(--sp-4); }
 /* ⚠️ …and it WRAPS on a wide screen too (staging walk-through 25.09.2026, N22): three long
    answers («Trotzdem abschliessen · Zur Tafel · Abbrechen») pushed «Abbrechen» out past the
    card's left edge at 1180px. A button that does not fit takes the next line, never the margin. */
-.confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.confirm-actions { flex: none; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 /* .ip-btn, the house family — `.btn` is the dense map-dock button (12.5px, flex:1, bounces on
    press) and using it here is what made the confirm read as another app's dialog. */
 .confirm-actions .ip-btn { flex: 0 0 auto; min-width: 96px; max-width: 100%; min-height: var(--tap); justify-content: center; }
@@ -572,6 +735,7 @@
    ⚠️ index.html inlines this rule for .loading-stuck.boot-hint — keep the two in sync. */
 .login .loading-stuck { position: absolute; top: calc(50% + 96px); left: 50%; transform: translateX(-50%); width: max-content; }
 .loading-stuck-title { font-size: var(--fs-2); font-weight: var(--fw-bold); color: var(--ink); }
+/* not the .ip-hint list: index.html's boot card carries a static twin with these metrics */
 .loading-stuck-hint { margin: 0; font-size: var(--fs-1); line-height: 1.45; color: var(--ink-dim); }
 /* The static boot splash's one sentence (index.html), held back much longer: a boot that has not
    mounted React after 12 s is wedged before any JS could say so (an IndexedDB open that never
@@ -615,9 +779,11 @@
 }
 /* empty note shows a muted placeholder so it stays visible + tappable (like the Plan note) */
 .note-pill-ph { opacity: .5; font-style: italic; }
-/* raw inline text entry on the map note — same yellow pill, just editable (mirrors the Plan) */
-.note-pill-input { font-family: var(--body); outline: none; min-width: 6em; width: auto;
-  user-select: text; -webkit-user-select: text; }
+/* raw inline text entry on the map note — same yellow pill, just editable (mirrors the Plan).
+   Its size comes in as `--note-fs` (EntityMarker); under a finger never below 16px, or iOS zooms
+   into it (design pass E1, 20-touch-floors) – the note is back at its own size once it is left. */
+.note-pill-input { font-family: var(--body); font-size: var(--note-fs); outline: none; min-width: 6em; width: auto; }
+@media (pointer: coarse) { .note-pill-input { font-size: max(var(--fs-3), var(--note-fs)); } }
 .note-pill-input::placeholder { color: var(--note-ink); opacity: .45; }
 /* selected/editing note: an on-theme gold ring (NOT the blue marker halo, which we suppress
    for notes) — covers both the pill and the editable input (both carry .note-pill) */
@@ -662,7 +828,7 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
 .photo-view.ui-dialog { position: fixed; inset: 0; margin: auto; z-index: var(--z-photo);
   width: min(96vw, 1600px); height: 92dvh; }
 .photo-view { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3);
-  background: var(--glass); backdrop-filter: blur(16px);
+  background: var(--glass); backdrop-filter: var(--float-blur);
   border: 1px solid var(--glass-line); border-radius: var(--r-hero); box-shadow: var(--e4); }
 .photo-view-head { display: flex; align-items: center; gap: 10px; }
 .photo-view-cap { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -696,16 +862,16 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
 }
 
 /* swatch / width pickers — shared by the draw-style bar and the draw editor */
-.dh-swatches, .dh-widths { display: flex; align-items: center; gap: var(--sp-2); }
+.dh-swatches { display: flex; align-items: center; gap: var(--sp-2); }
 .dh-color { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .5); cursor: pointer; padding: 0;
   box-shadow: inset 0 0 0 1px var(--border); } /* inner edge so a white/light swatch stays visible (and a black one at night) */
 /* .draw-editor already overrides this pair (see below) because a white ring on a light panel is
    invisible — but the ContextPanel renders the same swatches outside .draw-editor, where the ring
    sat at ~1.1:1 in day and the selected colour was indistinguishable from the rest. */
 .dh-color.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink-tint-strong); }
-.dh-width { width: 38px; height: 34px; display: grid; place-items: center; background: rgba(255, 255, 255, .12); border: none; border-radius: var(--r-sm); cursor: pointer; }
-.dh-width.on { background: rgba(255, 255, 255, .3); }
-.dh-width span { display: block; width: 18px; background: var(--on-accent-ink); border-radius: 4px; }
+/* the Form editor's Strichstärke picture inside its `Segmented` (ShapeEditor, M5): currentColor,
+   so a picked segment's --on-sel ink carries it */
+.dh-width-bar { display: block; width: 18px; background: currentColor; border-radius: 4px; }
 
 /* drawing editor reuses .ctx; dark swatches/widths on light bg */
 /* grouped sections: a divider BETWEEN groups, not between every row (cleaner, shorter) */
@@ -733,37 +899,46 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
 /* The row itself – label column, control edge, 52px rhythm – is the symbol panel's (06-contextpanel ·
    «ONE label column, ONE control edge», owner pick 27B, 31.10.2026); this sheet adds its ink. */
 .draw-editor .de-row { color: var(--ink-dim); font-weight: var(--fw-medium); }
+/* the row label NAMES a picture-only pick under its word – «Linienende» / «Pfeil mit Stopp»,
+   «Linienart» / «Gestrichelt» (DrawEditor · `.de-pick`, button sweep audit A2/A3, 17.11.2026).
+   ⚠️ A name never breaks inside a word (owner, Üben feedback 27.11.2026: «Wasserabwurfzon / e»):
+   one too long for the label column breaks at its compound seam, a soft hyphen put in at render
+   (lib/symbolWrap · softHyphenate) – `hyphens: manual`, never auto, which breaks by syllable. */
+.draw-editor .de-row .de-pick { display: block; color: var(--ink); font: var(--fw-bold) var(--fs-1)/var(--lh-1) var(--body);
+  hyphens: manual; -webkit-hyphens: manual; }
 /* a read-out (the Messung's numbers) starts at the edge too, but is data: it keeps its chip */
 .draw-editor .de-row > .de-measure-v { flex: none; }
 /* ── ONE control height (01.09., 27x 31.10.2026) ─────────────────────────────────────────────
    A colour swatch was 30, a width/style button 38×34, a preset chip ~26, the Abschluss segment
    40, a ± stepper 44, an input ~28 — six heights stacked down one 360px column, so the panel read
    as a pile of unrelated widgets rather than one instrument. Two heights now, one per kind:
-   · every BOX control (a field, a menu, a ± stepper, segments, a preset chip) is --de-h = --tap.
+   · every BOX control (a field, a menu, a ± stepper, segments – Linie and Strichstärke among them
+     since 13.11.2026, M5 –, a preset chip) is --de-h = --tap.
      It was 34 from 01.09. – which took the Abschluss segments and the steppers under the gloved
      floor; the owner's pick 27x put them back on it, and Geschoss is now as tall as Typ;
-   · every ROUND pick button (Farbe, Füllung, Linie, Strichstärke) is 36px, the column's width
+   · every ROUND pick button (Farbe, Füllung) is 36px, the column's width
      spread among them. Six of them do not fit the desktop panel's column at 36 + a gap, so they
      SHRINK to fit (flex-shrink, kept round by aspect-ratio) rather than wrap or run out. */
 .draw-editor { --de-h: var(--tap); }
-.draw-editor .dh-swatches, .draw-editor .dh-widths { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
-/* rounded squares touching read as one segmented bar; circles only touch at a point */
-.draw-editor .dh-widths { gap: var(--sp-2); }
-.draw-editor .dh-color,
-.draw-editor .dh-width,
-.draw-editor .wb-ls { flex: 0 1 36px; min-width: 0; width: auto; height: auto; aspect-ratio: 1; }
+.draw-editor .dh-swatches { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
+.draw-editor .dh-color { flex: 0 1 36px; min-width: 0; width: auto; height: auto; aspect-ratio: 1; }
 .draw-editor .de-preset { min-height: var(--de-h); display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--sp-3); }
 .draw-editor .useg { border-radius: var(--r-sm); padding: 2px; gap: 2px; --useg-in: calc(var(--r-sm) - 2px); }
 /* 8px a side, not 12: the four Abschluss glyphs share a ~200px column on the desktop panel */
 .draw-editor .useg-btn { min-height: calc(var(--de-h) - 4px); padding: 0 var(--sp-2); }
+/* the Linie row's five strokes (lib/draw · LineStylePicker, `scroll`): ONE line in the ~186px
+   column – the segments shrink to the 36px the round stroke buttons had before 13.11.2026 (M5)
+   instead of wrapping the fifth under the four */
+.draw-editor .useg-scroll { flex-wrap: nowrap; }
+.draw-editor .useg-scroll > .useg-btn { min-width: 0; padding-inline: 0; }
 .draw-editor .step-btn { width: var(--de-h); height: var(--de-h); min-height: var(--de-h); }
 /* duplicate-Leitung notice: a warning, never a block — a real incident sometimes needs the wrong
    thing typed for a moment, and the operator is told why it matters instead of being stopped */
 .draw-editor .de-warn { display: flex; align-items: center; gap: var(--sp-2); margin: 2px 0 var(--sp-2); font-size: var(--fs-1);
-  font-weight: var(--fw-medium); color: var(--amber-strong, var(--amber)); }
+  font-weight: var(--fw-medium); color: var(--amber-strong); }
 .draw-editor .de-warn svg { width: 15px; height: 15px; flex: none; }
 /* why a choice in the row above is off (the «Art» row's «Wand» with a Trupp on the line) */
-.draw-editor .de-hint { margin: 0 0 var(--sp-2); font-size: var(--fs-1); color: var(--ink-dim); }
+.draw-editor .de-hint { margin: 0 0 var(--sp-2); }
 /* a clean, always-present thin scrollbar so the panel reads as scrollable */
 .draw-editor .ctx-body { scrollbar-width: thin; scrollbar-color: var(--border) transparent; scroll-padding-bottom: 8px; }
 .draw-editor .ctx-body::-webkit-scrollbar { width: 8px; }
@@ -773,11 +948,6 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
 .draw-editor .dh-color.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink-tint-strong); }
 /* fill-transparency swatches (circle/area): the 0% option shows a ∅ on an empty chip */
 .de-fill { display: grid; place-items: center; font-size: var(--fs-2); font-weight: var(--fw-bold); color: var(--ink-faint); line-height: 1; }
-.draw-editor .dh-width { background: var(--fill-soft); }
-.draw-editor .dh-width.on { background: var(--ink-tint); }
-.draw-editor .dh-width span { background: var(--ink); }
-.draw-editor .wb-ls { --ls-ink: var(--ink); background: var(--fill-soft); }
-.draw-editor .wb-ls.on { background: var(--ink-tint); }
 /* the text fields: --tap tall, the one corner, the Combo's fill. They took one column on
    30.10.2026 (owner: «the input areas look a bit messy with clipped labels and different input
    field sizes»); since 27B every control does, so a field is simply the row's control – the
@@ -787,26 +957,20 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
 /* the app's one field focus (01-tokens · --focus-*, 28.09.2026) — it fell back to the browser's
    2px focus outline, offset from the field */
 .draw-editor .de-input:focus { outline: none; border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
-/* ── The panel's ACTION row (01.09.) ─────────────────────────────────────────────────────────
-   «Richtung umkehren» on a Linie and on a Rotation: one press that does one thing, with no
-   state to be in. It used to wear the `.de-toggle` chip — the same box a yes/no property wore —
-   so a row that can never light up looked like one that was merely off. Every yes/no answer in
-   this panel is a Segmented pair now, and an action reads as a row, in the grammar the
-   Verbindungen block's «Verbindung lösen» already set (11-measure · .de-conn-detach).
-   ⚠️ It starts at the CONTROLS' edge (27B, 31.10.2026; right-aligned from 05.09.): it sits
-   directly under «Abschluss», whose segments start at the label column's edge, and an action
-   is a control. It is a full-width row so the whole 52px band stays tappable; only its glyph +
-   word move to that edge. */
-.de-action { display: flex; width: 100%; justify-content: flex-start; align-items: center;
-  gap: var(--sp-2); min-height: 52px; padding: 4px 0 4px calc(var(--ctx-lbl) + var(--ctx-col-gap));
-  border: 0; background: transparent; color: var(--ink); font-size: var(--fs-1);
-  font-weight: var(--fw-bold); cursor: pointer; }
-.de-action .i { width: 16px; height: 16px; color: var(--ink-dim); }
-@media (hover: hover) {
-  .de-action:hover { color: var(--blue); }
-  .de-action:hover .i { color: var(--blue); }
-}
-.de-action:active { background-image: linear-gradient(var(--press), var(--press)); }
+/* ── A one-shot ACT in an editor's body (01.09.; button sweep SHEETS.6 + SHEETS.3, 17.11.2026) ──
+   «Richtung umkehren» on a Linie and on a Rotation, «Verbindung lösen» under a connection: one
+   press that does one thing, with no state to be in – so never a Segmented pair or a chip that
+   could look «on». It is THE button (<Button>, glyph + verb, 14/700, framed; owner pick: it was an
+   unframed 12.5 row whose hover turned blue, and blue means «chosen»), and this only PLACES it:
+   on the row rhythm's 52px band, starting at the CONTROLS' edge (27B, 31.10.2026), where the
+   segments of «Abschluss» above it start – an act is a control. */
+.de-act { display: flex; align-items: center; min-height: 52px; padding: 4px 0 4px calc(var(--ctx-lbl) + var(--ctx-col-gap)); box-sizing: border-box; }
+/* …and it ENDS at the sheet's content edge, where every control row ends – it fills the control
+   column like a field or a menu (owner, Üben feedback 27.11.2026: «align this to the proper right
+   side»). At its word's width «Richtung umkehren» stood 6px past that edge in the tablet's ~188px
+   column. 8px insets keep it on one line there (THE button's 16px broke it onto two); a narrower
+   column wraps the word inside the frame rather than letting it run out of it. */
+.de-act > .ip-btn { flex: 1 1 auto; min-width: 0; padding: 0 var(--sp-2); white-space: normal; text-align: center; text-wrap: balance; }
 /* line-preset chips (Freihand · Messpfeil · Rettungsachse) — post-pick style switcher */
 .draw-editor .de-presets { display: inline-flex; gap: var(--sp-1); flex-wrap: wrap; }
 /* a pair of them answers one question (Direkt | GPS-Spur), so they share the column like segments */
@@ -839,9 +1003,9 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
   cursor: pointer; display: grid; place-items: center; flex: none; }
 /* press = the house ink wash (02-base.css), over the green fill; nothing moves */
 .tl-play:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-/* while a voice memo is sounding, the button turns blue and pulses so it's obvious */
-.tl-play.playing { background: var(--blue); animation: playPulse 1.3s ease-in-out infinite; }
-@keyframes playPulse { 0%, 100% { box-shadow: 0 0 0 0 var(--blue-45); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--blue) 0%, transparent); } }
+/* while a voice memo is sounding, the button turns blue – the fill says «playing», so it stays
+   still (its pulse went with design pass C6, 18.11.2026) */
+.tl-play.playing { background: var(--blue); }
 .tl-play .i { width: 11px; height: 11px; margin-left: 1px; }
 .tl-play.playing .i { margin-left: 0; }
 
@@ -862,9 +1026,22 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
   /* the message surface (see «ONE message surface» above), compact: it rides beside a finger,
      so it keeps a single line's height */
   background: var(--float-bg); backdrop-filter: var(--float-blur); color: var(--ink); border: none;
-  font: var(--fw-medium) var(--fs-2)/1.35 var(--body);
+  font: var(--msg-text);
   text-align: center; text-wrap: balance;
   box-shadow: var(--float-edge); }
+/* The ↶ caption's «✓ gespeichert» (lib/undoFlash, owner pick UX journeys M·11, 25.11.2026): the
+   server has the step. A green word on its own tint, the state as a glyph colour – the pill
+   itself stays the message surface.
+   ⚠️ The chip stays INSIDE the pill (owner sign-off note, 25.11.2026: «‹Gespeichert› overflows
+   onto the image»): the words and the chip are two wrapping flex items, the pill may widen to the
+   viewport's gutter, and where both still do not fit on one line (the phone) the chip takes a
+   second line, centred. It was `nowrap` under the 320px cap, and the chip ran out of the pill. */
+.hold-tip.with-saved { display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+  gap: var(--sp-1) var(--sp-2); max-width: calc(100vw - 16px); }
+.hold-tip-saved { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none;
+  padding: 2px var(--sp-2); border-radius: var(--r-xs);
+  background: var(--green-12); color: var(--green-strong); font-weight: var(--fw-bold); }
+.hold-tip-saved svg { width: 14px; height: 14px; }
 
 /* ── the Präsentationsmodus (components/Presentation, mock 8B, 05.11.2026; docs/presentation.md) ──
    The pill stands bottom centre, in the floating family of the armed-tool pill (09-whiteboard):
@@ -881,7 +1058,10 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
   padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--r-bar);
   background: var(--float-bg); backdrop-filter: var(--float-blur); box-shadow: var(--float-edge); color: var(--ink); }
 .present-who { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-1); line-height: var(--lh-1); color: var(--ink-dim); white-space: nowrap; }
-.present-who b { font-size: var(--fs-2); line-height: var(--lh-2); color: var(--ink); font-weight: var(--fw-bold); overflow: hidden; text-overflow: clip; }
+/* both lines ellipsize as the last resort – never cut mid-letter, never run under the buttons
+   (owner's iPhone 14.11.2026: «Du präsentier», «noch niemand folgt» under «Zeigen») */
+.present-who b { font-size: var(--fs-2); line-height: var(--lh-2); color: var(--ink); font-weight: var(--fw-bold); overflow: hidden; text-overflow: ellipsis; }
+.present-who > span { overflow: hidden; text-overflow: ellipsis; }
 /* «<Name> präsentiert» on one line, wrapping to two for a long name (never cut: the name is the
    whole point of the line) */
 .present-who-line { flex-flow: row wrap; align-items: baseline; column-gap: var(--sp-1); row-gap: 0; white-space: normal;
@@ -912,23 +1092,33 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
 .present-pill .present-zeigen[aria-pressed='true'] { background: color-mix(in srgb, var(--present) 12%, var(--surface)); color: var(--present);
   box-shadow: inset 0 0 0 1.5px var(--present); }
 .present-end, .present-follow, .present-x { flex: none; min-height: var(--tap); }
-.present-x { width: var(--tap); padding: 0; justify-content: center; }
+/* a phone's way out is a TILE, the glyph over «Beenden» / «Verlassen» at 11/700 (button sweep
+   audit, owner pick 24, 17.11.2026 – a bare ■ and a bare ✕ in a worded row) */
+.present-tile { flex-direction: column; justify-content: center; gap: var(--sp-1); padding: 0 var(--sp-2); }
+.present-tile > span { font: var(--fw-bold) var(--fs-micro)/1 var(--body); letter-spacing: -.02em; }
 /* a link holder's name, once: the question over the field, «Folgen» beside the field */
 .present-ask { display: flex; align-items: flex-end; gap: var(--sp-2); min-width: 0; padding: var(--sp-1) 0; }
 .present-ask-field { flex: 1 1 auto; gap: var(--sp-1); }
-.present-name { width: 220px; max-width: 100%; height: var(--tap); padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-xs);
-  background: var(--surface); color: var(--ink); font: var(--fw-regular) var(--fs-3) var(--body); }
+/* the name field is THE typed field (`.ip-input`, 13-incident); this only sizes it, and
+   `.present-ask` outranks `.ip-input`'s full width, which loads later */
+.present-ask .present-name { width: 220px; max-width: 100%; }
 /* the follow chip a panned follower's pill turns into: one tap jumps back. The floating glass of
    every map chip with the presenter's red as its edge and words (owner pick 09.11.2026, mock
-   nov09-folgen-button C): quiet over a full Lage, never a second alarm-red slab beside the fire */
-.present-again { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--tap-lg);
-  padding: 0 var(--sp-4) 0 var(--sp-2); border: none; border-radius: var(--r-pill);
+   nov09-folgen-button C): quiet over a full Lage, never a second alarm-red slab beside the fire.
+   The floating family's height and the floating pieces' corner, --r-bar (button sweep CHROME.7 +
+   owner pick 20, 17.11.2026 – it was a capsule beside the chips and the FAB). */
+.present-again { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--float-h);
+  padding: 0 var(--sp-4) 0 var(--sp-2); border: none; border-radius: var(--r-bar);
   background: var(--float-bg); backdrop-filter: var(--float-blur); color: var(--red-strong);
   font: var(--fw-bold) var(--fs-3) var(--body); box-shadow: inset 0 0 0 2.5px var(--present), var(--e4); cursor: pointer; }
 .present-again .present-av { box-shadow: none; background: var(--present); }
 .present-again:active { background-image: linear-gradient(var(--press), var(--press)); }
-.present-hint { padding: var(--sp-1) var(--sp-3); border-radius: var(--r-xs); background: var(--float-bg); box-shadow: var(--float-edge);
-  color: var(--ink); font-size: var(--fs-1); font-weight: var(--fw-medium); max-width: 100%; text-align: center; text-wrap: balance; }
+/* «Zeigen ist an – …»: a mode's instruction, so THE message surface (`.toast` above, a toast with no
+   button: --sp-2 / --sp-4 padding) – it was a 12.5/500 chip of its own with a small corner (style
+   sweep T5, 15.11.2026). It keeps its place over the pill it explains. */
+.present-hint { padding: var(--sp-2) var(--sp-4); border-radius: var(--r-sm); background: var(--float-bg); backdrop-filter: var(--float-blur);
+  box-shadow: var(--float-edge); color: var(--ink); font: var(--msg-text);
+  max-width: 100%; text-align: center; text-wrap: balance; }
 
 /* the rings: a named circle that stands until somebody taps the × on its name (owner pick
    09.11.2026 – they faded after 4 s before); it pops in once */
@@ -983,25 +1173,24 @@ textarea.note-pill-input { resize: none; overflow: hidden; display: block; line-
   color: var(--on-accent-ink); font-size: var(--fs-1); font-weight: var(--fw-bold); white-space: nowrap; box-shadow: var(--e1); }
 .present-arrow[data-side='left'] .present-arrow-name { left: auto; right: 22px; }
 
-/* «Präsentieren» in «Einsatz teilen», under the read link (ShareIncident · PresentCard) */
-.present-card { display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); }
-.present-card-glyph { flex: none; color: var(--present); }
-.present-card-glyph .i { width: 22px; height: 22px; }
-.present-card-text { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: var(--fs-2); line-height: var(--lh-2); color: var(--ink-dim); }
-.present-card-text b { color: var(--ink); font-size: var(--fs-3); font-weight: var(--fw-bold); }
-.present-card .ip-btn { flex: none; }
-
 /* a phone, on every surface: on the floating baseline (the bars', --float-bottom) – never over
-   the nav bar of a module surface – and over the Eintrag-FAB's row or an armed tool's pill. The
+   the nav bar of a module surface – and over the Eintrag-FAB's row. The
    name card takes the row's width (`data-asking`), the field the part «Folgen» leaves – «Vorname
    Name» in Sora 16px must fit a 390px phone (owner's iPhone, 06.11.2026) */
 @media (--phone) {
   .present-row { bottom: var(--float-bottom); max-width: calc(100vw - 16px); }
-  .app:has(.fab-entry) .present-row { bottom: calc(var(--float-bottom) + var(--float-h) + var(--float-gap)); }
-  .app.phone-tools:has(.armed-pill-row) .present-row { bottom: calc(var(--float-bottom) + var(--tap) + var(--sp-2)); }
+  .app:has(.fab-entry) .present-row { bottom: calc(var(--float-bottom) + var(--line-h) + var(--float-gap)); }
   .present-row[data-asking] { left: var(--sp-2); right: var(--sp-2); transform: none; max-width: none; align-items: stretch; }
   .present-row[data-asking] .present-pill { padding-right: var(--sp-2); }
   .present-row[data-asking] .present-ask { width: 100%; }
   .present-row[data-asking] .present-name { width: 100%; }
+  /* F6 (rare-user round 17.11.2026): following opens the Verlauf and a symbol's sheet on this phone
+     by itself – exactly then the pill, the one thing that says why, lay under them. Over a detail
+     sheet it rides on the sheet's top edge, as the recording FAB does (15-mobile · .fab-entry.rec);
+     over the Verlauf it stands where it stands, on top of the drawer and its scrim – rendered at the
+     body then (Presentation · overVerlauf): `.app` is position: fixed, its own stacking context. */
+  :root:has(.journal-drawer, .ctx) .present-row { z-index: var(--z-present-over-sheet); }
+  :root:has(.ctx) .app .present-row { bottom: calc(46dvh + var(--float-gap)); }
+  :root:has(.ctx.sheet-full) .app .present-row { bottom: calc(88dvh + var(--float-gap)); }
+  body.sheet-peek:has(.ctx) .app .present-row { bottom: calc(76px + env(safe-area-inset-bottom) + var(--float-gap)); }
 }

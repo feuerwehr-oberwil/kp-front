@@ -53,11 +53,12 @@ export const reportCopy = {
       einsatzleiter: 'Einsatzleiter', kontaktperson: 'Kontaktperson', kommandant: 'Kommandant',
       kontaktpersonTelefon: 'Telefon Kontaktperson',
       summary: 'Kurzbericht', remarks: 'Bemerkungen', lehren: 'Lehren',
-      endedAt: 'Einsatzende', ausgeruecktAt: 'Ausgerückt', alarmiertAt: 'Alarmierung',
+      endedAt: 'Einsatzende', ausgeruecktAt: 'Ausgerückt', alarmiertAt: 'Zeit Alarmierung',
       gerettete: 'Gerettete', rueckmeldungElz: 'Rückmeldung ELZ',
       partnerContacts: 'Partnerorganisationen', gruppen: 'Alarmzeiten', fahrzeuge: 'Fahrzeugzeiten',
       mittelConfirmedNone: 'Material «keine»', erfasser: 'Erfasser', krokiPrint: 'Kroki-Ausschnitt',
       kontaktpersonNone: 'Kontaktperson', rueckmeldungNone: 'Rückmeldung ELZ',
+      verursacher: 'Verursacher', verursacherTelefon: 'Telefon Verursacher', verursacherNone: 'Verursacher',
     } as Record<string, string>,
     erfasser: 'Erfasst durch',
     // print view chrome
@@ -65,7 +66,7 @@ export const reportCopy = {
     print: 'Drucken',
     pdf: 'PDF herunterladen',
     pdfBusy: 'PDF wird erstellt …',
-    pdfFailed: 'PDF konnte nicht erstellt werden.',
+    pdfFailed: 'PDF nicht erstellt – erneut versuchen',
     // Haupt-Rapport form rows (value or write-in line)
     keyword: 'Stichwort',
     einsatzleiter: 'Einsatzleiter',
@@ -81,7 +82,7 @@ export const reportCopy = {
     // the singulars — «1 Person» / «1 Tier»; the count picks its noun (lib/report · _geretteteText)
     gerettetePerson: 'Person',
     geretteteTier: 'Tier',
-    alarmierung: 'Alarmierung',
+    alarmierung: 'Zeit Alarmierung',
     ausgerueckt: 'Ausgerückt',
     rueckmeldungElz: 'Rückmeldung ELZ',
     incidentId: 'Einsatz-ID',
@@ -130,17 +131,11 @@ export const reportCopy = {
     // the export for «Kroki», found a column full of «Lage», and concluded the entries were
     // gone. The word people look for wins over the taxonomy.
     areaLage: 'Kroki',
-    // describeDrawing — short tactical labels for a drawing in the report
-    drawCircle: 'Absperrkreis',
-    drawAreaLabeled: 'Abschnitt «{label}»',
-    drawArea: 'Fläche',
-    drawRescueAxis: 'Rettungsachse',
-    drawMeasureArrow: 'Masspfeil',
-    drawLine: 'Linie',
   },
   // Einsatzrapport drucken — preflight sheet (ReportPreflight)
   wheel: {
-    invalidTime: 'Bitte eine gültige Uhrzeit eingeben (00:00–23:59).',
+    invalidTime: 'Zeit als HH:MM, z. B. 23:53',
+    skippedTime: 'Diese Uhrzeit gibt es wegen der Zeitumstellung nicht – bitte 03:00 oder später wählen.',
     day: 'Tag',
     hour: 'Stunde',
     minute: 'Minute',
@@ -149,26 +144,21 @@ export const reportCopy = {
   },
   // Digitale Unterschriften auf dem Rapport (15.10.2026, lib/reportSignature). Freiwillig: die
   // Karte «Unterschriften» in der rechten Spalte, nach den Partnerorganisationen (Reihenfolge des
-  // Papiers). Unterschrieben = gesperrt; eine Änderung danach macht die Unterschrift ungültig.
+  // Papiers). Offen oder abgeschlossen: gültig, solange der unterschriebene Teil unverändert ist.
   signature: {
     cardTitle: 'Unterschriften',
     optional: 'optional',
     count: '{n} von 2',
     invalid: 'ungültig',
-    runningHint: 'Nach dem Abschluss hier unterschreiben – ohne Stift und Papier.',
     roleEl: 'Einsatzleiter',
     roleKdt: 'Kommandant',
     sign: 'Unterschreiben',
     resign: 'Neu unterschreiben',
     locked: 'Rapport gesperrt',
-    change: 'Ändern',
-    changeTitle: 'Unterschriften aufheben?',
-    changeMsg: 'Wer den Rapport ändert, muss ihn danach neu unterschreiben. Die alten Unterschriften bleiben im Verlauf.',
-    changeConfirm: 'Ändern',
     sheetTitle: 'Rapport unterschreiben',
     viewPdf: 'PDF ansehen',
-    zeiten: 'Alarm {from} · Ende {to}',
-    personen: '{n} Personen',
+    zeiten: 'Zeit Alarmierung {from} Uhr · Ende {to} Uhr',
+    personen: '{n} anwesend',
     positionen: '{n} Positionen',
     signsAs: 'Unterschreibt als',
     name: 'Name',
@@ -177,13 +167,15 @@ export const reportCopy = {
     kdtNameHint: 'Vorgabe aus den Einstellungen – eine Stellvertretung wählt sich selbst.',
     padHint: 'Hier mit dem Finger unterschreiben',
     padAria: 'Unterschriftenfeld',
-    clear: 'Löschen',
+    clear: 'Leeren',
     cancel: 'Abbrechen',
     confirm: 'Unterschreiben',
     // ⚠️ Verlauf-Zeilen und die Zeile unter der Unterschrift auf dem Papier: kein «→» (Helvetica)
     logSigned: 'Rapport unterschrieben: {role} {name} (Prüfsumme {sum})',
-    logVoided: 'Unterschriften aufgehoben – der Rapport wird geändert',
-    failed: 'Unterschrift nicht gespeichert – bitte nochmals versuchen',
+    failed: 'Unterschrift nicht gespeichert – erneut versuchen',
+    // an open Rapport signed without an Einsatzende: the close writes one and voids the signature (owner, 14.11.2026)
+    endMissing: 'Einsatzende fehlt – beim Abschluss wird es gesetzt, die Unterschrift wird dann ungültig.',
+    endNow: 'Jetzt eintragen',
   },
   preflight: {
     pdfFull: 'Einsatzrapport (PDF)',
@@ -202,7 +194,7 @@ export const reportCopy = {
     // Handy (≤600px): die drei Reiter, die den Rapport in drei Bildschirme statt fünf teilen.
     // Tablet und Desktop sehen sie nie — siehe ReportPreflight · PhoneTab.
     tabsLabel: 'Teil des Rapports',
-    tabs: { bericht: 'Bericht', werwas: 'Personal & Mittel', beilagen: 'Beilagen' },
+    tabs: { bericht: 'Bericht', werwas: 'Personal & Material', beilagen: 'Beilagen' },
     sectionBericht: 'Bericht & Beteiligte',
     sectionZeiten: 'Zeiten',
     sectionNachbearbeitung: 'Nachbearbeitung',
@@ -216,8 +208,11 @@ export const reportCopy = {
     fromDispatch: 'Aus den Einsatzdaten',
     edit: 'Bearbeiten',
     alarmMessage: 'Alarmmeldung',
-    alarmierung: 'Alarmierung',
+    alarmierung: 'Zeit Alarmierung',
     notRecorded: 'Nicht erfasst',
+    /** the Einsatz's dispatch text could not be read (offline, a server error) – not «Nicht erfasst» */
+    alarmNotLoaded: 'Alarmmeldung nicht geladen',
+    alarmReload: 'Erneut laden',
     summaryLabel: 'Kurzbericht',
     summaryPlaceholder: 'Was ist passiert / was wurde angetroffen?',
     einsatzleiterLabel: 'Einsatzleiter',
@@ -240,8 +235,8 @@ export const reportCopy = {
     entfaelltUndo: 'Ändern',
     incidentEndLabel: 'Einsatzende',
     // Plausibility of the Einsatzzeiten — a hint, not a block: printing always happens.
-    zeitBeforeAlarm: 'Liegt vor der Alarmierung ({t})',
-    zeitBeforeAusgerueckt: 'Liegt vor dem Ausrücken ({t})',
+    zeitBeforeAlarm: 'Liegt vor der Alarmierung ({t} Uhr)',
+    zeitBeforeAusgerueckt: 'Liegt vor dem Ausrücken ({t} Uhr)',
     zeitFuture: 'Liegt in der Zukunft',
     now: 'Jetzt',
     // Printing ALWAYS happens — a half-filled Rapport that gets finished by hand in the Magazin
@@ -250,8 +245,8 @@ export const reportCopy = {
     // Nach dem Export: das Papier existiert, alle Mindestangaben sind drin – offen ist nur noch
     // die Buchhaltung. Ein Einsatz wird nur archiviert, wenn jemand weiss, dass er das tun muss;
     // sonst bleibt er für immer offen stehen. Deshalb sagt es die Oberfläche an genau dieser
-    // Stelle einmal selbst – als Band unter dem Kopf (`bandDone`), nicht als Dialog und nicht
-    // als Toast daneben (#31, 30.10.2026): es blockiert nichts.
+    // Stelle einmal selbst – als grüne Kachel «Einsatz abschliessen» im Kopf (H2 C, 11.11.2026),
+    // nicht als Dialog und nicht als Toast daneben (#31, 30.10.2026): es blockiert nichts.
     // the guide strip under the head after a jump from «n offen» (#14, 28.10.2026), and the
     // Abschluss band that now stands as soon as everything is recorded (#15)
     guideNext: 'Nächster offener Punkt',
@@ -260,12 +255,7 @@ export const reportCopy = {
     guideHide: 'Hinweis ausblenden',
     bandReady: 'Alles erfasst · Nächster Schritt',
     bandPdf: 'Einsatzrapport (PDF) erstellen',
-    bandDone: 'Rapport erstellt · Nächster Schritt',
-    bandZipLead: 'Danach für die Ablage:',
-    bandLater: 'Später',
     exportIncompleteTitle: 'Angaben fehlen noch',
-    // …once the last open point is answered IN that confirm (lib/abschlussOpen · abschlussSheet)
-    exportCompleteTitle: 'Alle Angaben erfasst',
     exportIncompleteLead: 'Noch offen:',
     exportIncompleteMsg: 'Der Rapport lässt sich trotzdem erstellen – die offenen Felder bleiben leer und können von Hand ergänzt werden.',
     remarksLabel: 'Bemerkungen',
@@ -296,22 +286,6 @@ export const reportCopy = {
     ausgeruecktDerived: 'aus den Fahrzeugzeiten übernommen',
     vorOrtShort: 'vor Ort',
     zurueckShort: 'zurück',
-    // The vehicle table (24.09.2026, D2): what the SERVER observed from the GPS positions,
-    // display only. an = first arrival, ab = last departure, both GPS fix times.
-    gpsTableTitle: 'Fahrzeuge GPS · live',
-    gpsTableNote: 'Zeiten aus den GPS-Positionen, vom Server erfasst',
-    gpsColFzg: 'Fzg',
-    gpsColStatus: 'Status',
-    gpsColAn: 'an',
-    gpsColAb: 'ab',
-    gpsColFahrten: 'Fahrten',
-    gpsColPos: 'Pos.',
-    gpsStatusScene: 'vor Ort',
-    gpsStatusAway: 'unterwegs',
-    gpsAgeSec: 'vor {n} s',
-    gpsAgeMin: 'vor {n} min',
-    gpsAgeHour: 'vor {n} h',
-    gpsAgeStale: 'Position veraltet',
     // …and on paper, where a vehicle was on scene more than once (a supply vehicle shuttling to the depot)
     fahrtenCount: '{n} Fahrten',
     rueckmeldungLabel: 'Rückmeldung ELZ',
@@ -368,8 +342,8 @@ export const reportCopy = {
     // taps on the Partnerliste printed three byte-identical rows, which read as a bug in the log
     // rather than as three decisions. A row that names the organisation is both useful AND
     // distinguishable from the row before it, so this fixes the duplicates by fixing the text.
-    metaRueckmeldung: 'Rückmeldung ELZ durch {name} um {t}',
-    metaRueckmeldungTime: 'Rückmeldung ELZ um {t}',
+    metaRueckmeldung: 'Rückmeldung ELZ durch {name} um {t} Uhr',
+    metaRueckmeldungTime: 'Rückmeldung ELZ um {t} Uhr',
     metaRueckmeldungName: 'Rückmeldung ELZ durch {name}',
     metaGerettete: 'Gerettete: {value}',
     // «Keine» ist eine ausgesprochene Antwort und wird als solche festgehalten – wie bei
@@ -382,11 +356,11 @@ export const reportCopy = {
     metaPartnerNoteCleared: 'Partnerorganisation {org} – Bemerkung entfernt',
     // an organisation whose name is still being typed: named as such rather than as «‹› ergänzt»
     metaPartnerUnnamed: 'Partnerorganisation erfasst',
-    metaGruppe: 'Alarmzeit {gruppe}: {t}',
+    metaGruppe: 'Alarmzeit {gruppe}: {t} Uhr',
     metaGruppeCleared: 'Alarmzeit {gruppe} entfernt',
-    metaFahrzeugAus: '{fahrzeug} ausgerückt {t}',
-    metaFahrzeugVorOrt: '{fahrzeug} vor Ort {t}',
-    metaFahrzeugZurueck: '{fahrzeug} zurück {t}',
+    metaFahrzeugAus: '{fahrzeug} ausgerückt {t} Uhr',
+    metaFahrzeugVorOrt: '{fahrzeug} vor Ort {t} Uhr',
+    metaFahrzeugZurueck: '{fahrzeug} zurück {t} Uhr',
     metaFahrzeugCleared: '{fahrzeug}: Zeit entfernt',
     // the two states read identically as «Material «keine»» — one of them says the opposite
     metaMittelNoneOn: 'Material: «keine verwendet» bestätigt',
@@ -425,8 +399,7 @@ export const reportCopy = {
     attachmentsCount: '{n} Foto(s)',
     attachmentsNone: 'keine',
     attachmentsCaption: 'Bildlegende (z. B. «Ausweis Lenker»)',
-    attachmentsPending: 'noch nicht hochgeladen',
-    attachmentsFailed: 'Foto {name} konnte nicht hochgeladen werden – es erscheint nicht im Druck.',
+    attachmentsPending: 'noch nicht synchronisiert',
     // Was ↶ zurücknimmt, in der Sprache der Beilage – und der Toast, der das Löschen sofort
     // zurückholt (Bestätigen-mit-Rückgängig, wie beim Geschoss).
     attachmentAdded: 'Foto hinzugefügt',
@@ -441,11 +414,14 @@ export const reportCopy = {
     // sie ist das eine, was jemand gelesen haben muss, bevor er ihn verschickt.
     // ⚠️ EINE Zeile (29.09.2026): der Reiter sagt schon «lesen»; die fünf Zeilen darunter sagten
     // es nochmals und schoben «Link erstellen» auf dem Handy unter den Falz – im Teilen-Blatt und
-    // wortgleich in «Weitergeben». Die lange Erklärung (beide Zielgruppen, beide Zeiträume) steht
-    // jetzt in der Hilfe, «Rapport & Abschluss». Vor und nach dem Erstellen derselbe Satz: «bis du
-    // ihn aufhebst» sagt der Knopf «Link aufheben» direkt darunter.
-    shareHead: 'Weitergeben',
-    shareLede: 'Kein Login, gilt auch nach dem Abschluss.',
+    // wortgleich in «Teilen». Die lange Erklärung (beide Zielgruppen, beide Zeiträume) steht
+    // jetzt in der Hilfe, «Rapport & Abschluss».
+    // VOR dem Erstellen sagt der Satz selbst «bis du den Link aufhebst» – den Knopf «Link aufheben»
+    // gibt es da noch nicht, und «gilt auch nach dem Abschluss» allein las sich als «für immer»
+    // (Owner-Pick UX-Journeys, 25.11.2026 · B2·55; ersetzt «vor und nach dem Erstellen derselbe
+    // Satz», 29.09.2026). NACH dem Erstellen sagt es der Knopf direkt darunter.
+    shareHead: 'Teilen',
+    shareLede: 'Kein Login. Gilt auch nach dem Abschluss – bis du den Link aufhebst.',
     shareLiveLede: 'Kein Login, gilt auch nach dem Abschluss.',
     shareCreate: 'Link erstellen',
     shareBusy: 'Link wird erstellt …',
@@ -459,8 +435,9 @@ export const reportCopy = {
     // wird erst wieder, wenn die Antwort da ist.
     shareLoadFailed: 'Link konnte nicht geladen werden.',
     shareRetry: 'Erneut versuchen',
-    shareCreateFailed: 'Link erstellen fehlgeschlagen',
+    shareCreateFailed: 'Link nicht erhalten – erneut versuchen',
     shareCopy: 'Adresse kopieren',
+    shareManualCopy: 'Automatisches Kopieren fehlgeschlagen. Adresse manuell kopieren.',
     shareCopied: 'Kopiert',
     // Der QR ist die eigentliche Übergabe im Einsatz: Tablet hinhalten statt Adresse diktieren.
     shareScan: 'Mit der Kamera scannen',
@@ -476,8 +453,8 @@ export const reportCopy = {
     shareRevokeBody: 'Die Adresse funktioniert danach nicht mehr. Wer sie gerade offen hat, sieht '
       + 'ab sofort nichts mehr. Ein neuer Link lässt sich jederzeit erstellen – er ist dann eine '
       + 'andere Adresse.',
-    shareRevokeConfirm: 'Ja, aufheben',
-    shareRevokeFailed: 'Link aufheben fehlgeschlagen',
+    shareRevokeConfirm: 'Link aufheben',
+    shareRevokeFailed: 'Aufheben nicht bestätigt – Linkstatus erneut laden',
     // ── Zweite Art Link: «Nur Atemschutz – bedienen» (01.09.) ──
     // Ein Einsatz kann seine Atemschutz-Überwachung abgeben: wer den Link öffnet, bekommt die
     // Tafel dieses einen Einsatzes auf dem eigenen Handy und bedient sie. Beide Arten wohnen im
@@ -498,19 +475,19 @@ export const reportCopy = {
     // Atemschutzüberwachung, und genau das muss der Lauftext darunter weiterhin sagen: der Link
     // gibt eine Sicherheitsaufgabe aus der Hand, nicht eine Liste.
     shareKindAtem: 'Trupps · bedienen',
-    shareAsLede: 'Wer den Link öffnet, sieht nur die Trupp-Tafel dieses Einsatzes – die '
-      + 'Atemschutzüberwachung – und bedient sie mit: Trupp anmelden, Kontakt, Druck, Rückzug, '
-      + 'Draussen. Keine Karte, kein Verlauf. Gilt, bis der Einsatz abgeschlossen ist.',
+    shareAsLede: 'Wer den Link öffnet, sieht nur die Trupps dieses Einsatzes und bedient sie mit: Trupp '
+      + 'anmelden, Kontakt, Druck, Rückzug, Draussen. Keine Karte, kein Verlauf. Gilt, bis der '
+      + 'Einsatz abgeschlossen ist.',
     // «… oder bis du ihn aufhebst» sagt der rote Knopf «Link aufheben» direkt darunter (27.09.2026)
     shareAsLiveLede: 'Gilt bis zum Abschluss.',
     shareAsWarn: 'Was hier eingetragen wird, steht im Rapport unter «Atemschutzüberwachung». Gib den '
       + 'Link nur an die Person, die überwacht.',
     // …und heisst wie der Reiter darüber («Nur Trupps»), dieselbe Regel wie bei shareRevokeTitle:
     // ein Name pro Link.
-    shareAsRevokeTitle: 'Link zur Trupp-Tafel aufheben?',
-    shareAsRevokeBody: 'Die Adresse funktioniert danach nicht mehr. Wer die Tafel gerade offen '
-      + 'hat, kann ab sofort nichts mehr eintragen. Ein neuer Link lässt sich jederzeit erstellen '
-      + '– er ist dann eine andere Adresse.',
+    shareAsRevokeTitle: 'Trupps-Link aufheben?',
+    shareAsRevokeBody: 'Die Adresse funktioniert danach nicht mehr. Wer die Trupps gerade offen hat, kann ab sofort '
+      + 'nichts mehr eintragen. Ein neuer Link lässt sich jederzeit erstellen – er ist dann eine '
+      + 'andere Adresse.',
     // ⚠️ Hier stand bis 03.09. eine dritte Art Link: der Einsatz-Link der Alarmierung, von Hand
     // erzeugt. Er sagte denselben Satz wie der Lese-Link oben, brauchte aber den Schlüssel der
     // Wehr und starb mit dem Abschluss – also war er als Übergabe immer die schlechtere Hälfte
@@ -522,7 +499,7 @@ export const reportCopy = {
     // wurde, darum setzt sie ihn nie selbst.
     linksMarkDone: '{title} als erledigt markieren',
     linksMarkOpen: '{title} wieder als offen markieren',
-    linksDoneAt: 'erledigt · {at}',
+    linksDoneAt: 'erledigt · {at} Uhr',
     // Nach dem Öffnen einmal nachfragen: der Tab ist weg, der Haken wäre sonst vergessen.
     linksOpened: '{title} geöffnet.',
     linksOpenedAction: 'Erledigt',
@@ -568,27 +545,42 @@ export const reportCopy = {
     controlHints: '{n} Hinweise',
     // the heading of the open steps inside the chip's popover
     controlOpenHead: 'Noch offen',
-    plansPrintNone: 'Pläne werden nicht gedruckt – bei Bedarf im Menü ▾ zuschalten.',
-    plansPrintAnnotated: '{n} Pläne mit Anmerkungen werden gedruckt.',
-    plansPrintAll: 'Alle Pläne werden gedruckt.',
     missingTranscripts: '{n} Audioeintrag/-einträge ohne Transkript – fürs Protokoll nachtragen.',
     fixTranscripts: 'Im Verlauf ergänzen',
     // Names WHO and WHY. On paper it said «N Person(en) ohne verwertbare Zeiten» – a number over
     // an abstraction nobody could do anything with. Most common cause: an open block inheriting
     // the Einsatzende, which lies BEFORE its own start.
     unresolvedHours: '{names}: Zeiten laufen rückwärts oder fehlen – nicht in den Einsatzstunden.',
-    pendingMedia: '{n} Foto/Audio noch nicht hochgeladen – wird bei Verbindung ergänzt; auf anderen Geräten evtl. noch nicht sichtbar.',
-    pendingMediaConfirm: '{n} Foto/Audio noch nicht hochgeladen – bleiben auf diesem Gerät gespeichert',
+    pendingMedia: '{n} Foto/Audio noch nicht synchronisiert – wird mit Netz ergänzt; auf anderen Geräten evtl. noch nicht sichtbar.',
+    pendingMediaConfirm: '{n} Foto/Audio noch nicht synchronisiert – bleiben auf diesem Gerät gespeichert',
     // Kein fehlendes Feld, sondern ein Zustand: Es hat nie jemand gemeldet, dass diese Trupps
     // zurück sind. Ab dem Abschluss stehen ihre Uhren auf dem Einsatzende – das hier ist der
     // letzte Moment, in dem gefragt wird. Ohne Zahlwort-Plural: «Noch im Einsatz: 1» liest sich
     // genauso wie «Noch im Einsatz: 3».
     truppsDeployedConfirm: 'Noch im Einsatz: {n} – nie rausgemeldet',
-    stateNote: 'Stand: ganzer Einsatz bis Rapport-Erstellung ({at}).',
+    // Verursacher (25.11.2026): wer den Einsatz verursacht hat – an ihn geht die Rechnung. Gleiche
+    // Zeile wie die Kontaktperson (Name + Telefon + «Entfällt»), aber freiwillig.
+    verursacherLabel: 'Verursacher',
+    verursacherClear: 'Verursacher leeren',
+    verursacherPlaceholder: 'Name / Firma / Kennzeichen',
+    verursacherTelefon: 'Telefon Verursacher',
+    verursacherCall: 'Verursacher anrufen',
+    // «Beilagen › Fotos» lists the Verlauf's photos too, read-only (owner pick UX journeys B3·13,
+    // 25.11.2026) – «Verlauf», never «Beilage»: they print in the Einsatzjournal, not as a Beilage
+    attachmentsCountOne: '1 Foto',
+    attachmentsJournalPhoto: 'Foto',
+    attachmentsJournalPrints: 'Verlauf {t} · druckt im Einsatzjournal',
+    attachmentsJournalAt: 'Verlauf {t}',
+    // the Karte as a GeoJSON file for Zivilschutz, Polizei, Kanton (lib/lageGeojson) – a row of the
+    // PDF ▾ menu; `geojsonStand` goes INTO the file and says whose state it holds
+    geojsonExport: 'Karte herunterladen (GeoJSON)',
+    geojsonStand: 'Stand dieses Geräts – auch noch nicht gesendete Änderungen',
   },
-  // Station print relay — «Ausdrucken» (preflight + capture)
+  // Station print relay — «Drucken» (preflight + capture)
   printRelay: {
-    send: 'Ausdrucken',
+    send: 'Drucken',
+    // the folded head tile's word (beside «PDF»)
+    sendShort: 'Drucken',
     sending: 'Wird gesendet …',
     // ⚠️ «In der Warteschlange», nicht «gesendet». Eingereiht ist nicht gedruckt: was die App
     // weiss, ist dass der Auftrag in einer Warteschlange liegt. «Gesendet» klang nach erledigt –
@@ -609,20 +601,20 @@ export const reportCopy = {
     jobOpenSince: 'Seit {t} in der Warteschlange',
     jobCheck: 'Prüfen',
     jobCancel: 'Abbrechen',
-    jobUnreachable: 'Druckauftrag nicht erreichbar – Verbindung prüfen',
+    jobUnreachable: 'Druckauftrag nicht erreichbar – Netz prüfen',
     // 404 vom Relay: der 7-Tage-Sweep des Backends hat den Auftrag weggeräumt – genau der Fall
     // «Relay war eine Woche down». Ohne eigene Antwort blieb das Band für immer stehen, und
     // «Prüfen» sagte «nicht erreichbar» über einen Host, der soeben geantwortet hatte. Kein
     // «Rapport erstellt»-Stempel: ob je ein Blatt herauskam, weiss niemand – der Satz sagt das.
     jobGone: 'Druckauftrag nicht mehr auffindbar – falls kein Ausdruck herauskam, erneut drucken.',
     // every print goes through a confirm modal — no accidental paper (2026-07-18)
-    confirmTitle: 'Ausdrucken',
+    confirmTitle: 'Drucken',
     confirmMsg: 'Einsatzrapport an den Stationsdrucker senden?',
-    confirmBtn: 'Ausdrucken',
+    confirmBtn: 'Drucken',
     undo: 'Rückgängig',
     cancelled: 'Druckauftrag abgebrochen',
     undoTooLate: 'Zu spät – der Auftrag ist schon beim Drucker',
-    failed: 'Senden an Stationsdrucker fehlgeschlagen',
+    failed: 'Nicht gedruckt – PDF herunterladen und von Hand drucken',
     online: 'Stationsdrucker erreichbar',
     offline: 'Stationsdrucker offline',
     // ⚠️ Nur der Titel, kein Erklärtext. «Der Auftrag wird gedruckt, sobald das Relay wieder

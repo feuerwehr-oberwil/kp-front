@@ -15,16 +15,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
-import { getDeploymentConfig } from '../lib/deploymentConfig'
+import { applyCaptureConfig, getDeploymentConfig } from '../lib/deploymentConfig'
 import { scrollBehavior } from '../lib/reducedMotion'
-import { fillTemplate, hhmm, stripUnprintable, unitLabel, compareText, fmtWhen } from '../lib/format'
+import { fillTemplate, stripUnprintable, compareText, fmtWhen, formatTime } from '../lib/format'
 import { Icon, IconSprite } from '../lib/icons'
+import { Button } from '../components/Button'
+import { cx } from '../lib/cx'
+import { matchesQuery, searchQuery } from '../lib/search'
 import { Splash } from '../components/Splash'
 import { ShellLoader } from '../components/ShellLoader'
 import { currentLineFor, mittelLineCount, visibleMittel } from '../lib/mittel'
 import { missingSteps, type AbschlussFacts, type AbschlussStep } from '../lib/abschluss'
 import { addPartnerOrg } from '../lib/partnerOrgs'
-import { Overlays, toast } from '../lib/ui'
+import { Overlays, toast, undoToast } from '../lib/ui'
 import { Overlay } from '../lib/overlays'
 import { prepareUploadImage } from '../lib/imagePrep'
 import { capturePrintTransport, enqueuePrint, fetchPrintStatus, type PrintRelayStatus } from '../lib/printRelay'
@@ -32,18 +35,20 @@ import { trackPrintJob } from '../lib/printJobToast'
 import type { AttendanceEntry, MittelEntry } from '../types'
 import type { PartnerContact, ReportMeta } from '../lib/workspace'
 import { Combo } from '../components/Combo'
-import { TimeField } from '../components/TimeField'
-import { fahrzeugRows, gruppenRows, setFahrzeugZeit, setGruppeZeit, zeitFromClock } from '../lib/alarmzeiten'
+import { DateTimeField } from '../components/TimeField'
+import { fahrzeugRows, gruppenRows } from '../lib/alarmzeiten'
+import { serverNow } from '../lib/serverClock'
 import { incidentDays } from '../lib/zeitplanFormat'
 import type { IncidentMeta, Workspace } from '../lib/incidents'
 import {
-  CAPTURE_FRESH_MS, CaptureError, attendanceForPickedName, attendanceForTypedName, autoOpenTarget, captureApi,
+  CaptureError, attendanceForPickedName, attendanceForTypedName, autoOpenTarget, captureApi, isCurrentCapture,
   isNetworkFailure, nextGuestId, onServerTime, saveAction, withTimeout, type CaptureAction, type CapturePerson,
 } from '../lib/captureClient'
 import {
   makeDebouncedFlush, serverSkewMinutes, type DebouncedFlush,
 } from '../lib/captureDraft'
 import { PersonenSection } from './PersonenSection'
+import { useResumingPoll } from '../lib/useResumingPoll'
 import { MaterialSection, type MatProbe } from './MaterialSection'
 import { ZeitenSection } from './ZeitenSection'
 import { AngabenSection } from './AngabenSection'
@@ -201,11 +206,26 @@ export default function CaptureApp() {
     }))
   }
 
+  /** the list on screen was read while the tab was visible – only such a list may auto-open */
+  const listReadVisible = useRef(false)
+  /** when the list was last read – the empty poster says it (mock pick kpf-04 C, 13.12.2026) */
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null)
   const load = useCallback(async () => {
     if (!token) { setError(appConfig.copy.capture.invalid); return }
     try {
-      const [list, people] = await Promise.all([captureApi.incidents(token), captureApi.roster(token)])
+      const visible = !document.hidden
+      let listAt = new Date()
+      const [list, people, parts] = await Promise.all([
+        captureApi.incidents(token).then((l) => { listAt = new Date(); return l }),
+        captureApi.roster(token), captureApi.config(token),
+      ])
+      // Before the state below re-renders the form: its pickers (Fahrzeuge, Alarmgruppen,
+      // Material, Partner, rank order) and the Rapport-PDF read these parts off the config, and
+      // this page has no session — `/api/config` gave it the branding only.
+      applyCaptureConfig(parts)
+      listReadVisible.current = visible
       setIncidents(list)
+      setCheckedAt(listAt)
       setRoster(people)
       setError(null)
     } catch (e) {
@@ -213,6 +233,45 @@ export default function CaptureApp() {
     }
   }, [token])
   useEffect(() => { void load() }, [load])
+
+  // ⚠️ The picker re-reads the list while it is on screen (Astra hunt kp-front-16, 12.12.2026):
+  // a crew that scanned a minute before the KP opened the Einsatz stood on «Zurzeit kein
+  // erfassbarer Einsatz» until somebody reloaded. Every KP_POLL_MS and on every return to the
+  // tab (no gap: the crew comes back to see whether it opened); never under an open Einsatz, nor
+  // while one is opening – the form's target never changes by itself. A failed read keeps the
+  // list it has (useResumingPoll).
+  const picking = !!token && !incident && !opening && incidents !== null && !error
+  /** the list read in flight, if any – «Jetzt prüfen» waits for it rather than for nothing */
+  const listRead = useRef<Promise<void> | null>(null)
+  /** list reads that came back – a tap that adds none failed, and says so */
+  const goodReads = useRef(0)
+  const refreshList = useCallback(() => {
+    const read = (async () => {
+      if (!token) return
+      const visible = !document.hidden
+      const list = await captureApi.incidents(token)
+      listReadVisible.current = visible
+      setIncidents(list)
+      setCheckedAt(new Date())
+      goodReads.current++
+    })()
+    listRead.current = read
+    read.finally(() => { if (listRead.current === read) listRead.current = null }).catch(() => {})
+    return read
+  }, [token])
+  const checkList = useResumingPoll(picking, refreshList, { pollMs: KP_POLL_MS, resumeGapMs: 0 })
+  // «Jetzt prüfen» on the empty poster: the same guarded round as the poll, by hand. A tap while
+  // a poll reads (the guard drops the tap's own round) stays busy until that read is back.
+  const [checking, setChecking] = useState(false)
+  // A failed tap says so (the poll's own failures stay quiet: it keeps the list it has).
+  const checkNow = () => {
+    setChecking(true)
+    const before = goodReads.current
+    void (listRead.current ?? checkList()).catch(() => {}).finally(() => {
+      setChecking(false)
+      if (goodReads.current === before) toast(C.listCheckFailed, { icon: 'warn', tone: 'fail', kind: 'list-check' }) // one at a time
+    })
+  }
 
   // clock-skew watch: any /api/capture/* response may carry X-Server-Time — a device clock
   // minutes off silently corrupts every erfasste Zeit, so say it (non-blocking, header
@@ -225,8 +284,11 @@ export default function CaptureApp() {
     return () => onServerTime(null)
   }, [])
 
+  /** the one-time auto-open below has run, or a row was tapped first */
+  const autoOpened = useRef(false)
   const openIncident = useCallback(async (i: IncidentMeta) => {
     if (!token) return
+    autoOpened.current = true // a tapped row is the pick: no later auto-open races it
     setOpening(true) // splash while the workspace fetches — a tapped row must react at once
     try {
       const { workspace } = await captureApi.workspace(token, i.id)
@@ -241,15 +303,14 @@ export default function CaptureApp() {
 
   // the overwhelmingly common case is "we just came back from THE incident" — skip the
   // picker screen entirely (one less decision); Zurück still reaches the list. The list
-  // may now carry stale unreported backlog rows, so the pick is the single FRESH incident
-  // (autoOpenTarget), not simply the single listed one.
-  const autoOpened = useRef(false)
+  // may carry stale unreported backlog rows, so the pick is autoOpenTarget's: the single
+  // running Einsatz, else the single fresh one. Never from a hidden tab, nor from a list read
+  // while it was hidden (Sol r2 S1, r3 S1): such a read could pick an Übung a real Einsatz joins
+  // before the crew looks. A read started after the return re-runs this with the list as it is.
   useEffect(() => {
-    if (autoOpened.current || incident || !incidents) return
+    if (autoOpened.current || incident || !incidents || document.hidden || !listReadVisible.current) return
     const target = autoOpenTarget(incidents, Date.now())
-    if (!target) return
-    autoOpened.current = true
-    void openIncident(target)
+    if (target) void openIncident(target)
   }, [incidents, incident, openIncident])
 
   // freshness poll for the KP latch — ONLY while it's still false (latched forever once
@@ -287,10 +348,9 @@ export default function CaptureApp() {
     try {
       const blob = await prepareUploadImage(file)
       const up = await captureApi.uploadPhoto(token, incident.id, blob, file.name || 'beilage.jpg')
-      const ok = await run({ kind: 'addAttachment', id: up.id, url: up.url })
-      if (ok) savedToast()
+      await run({ kind: 'addAttachment', id: up.id, url: up.url })
     } catch {
-      toast(C.beilagenFailed, { icon: 'warn', tone: 'warn' })
+      toast(C.beilagenFailed, { icon: 'warn', tone: 'fail' })
     }
   }
 
@@ -368,7 +428,7 @@ export default function CaptureApp() {
   const addPartner = (typed: string) => {
     const next = addPartnerOrg(partners, stripUnprintable(typed))
     if (!next) return
-    void run({ kind: 'setMeta', patch: { partnerContacts: next } }).then((ok) => { if (ok) savedToast() })
+    void run({ kind: 'setMeta', patch: { partnerContacts: next } })
   }
   const [partnerDraft, setPartnerDraft] = useState('')
   const commitPartner = () => {
@@ -379,11 +439,19 @@ export default function CaptureApp() {
   const savePartner = (i: number, over: Partial<PartnerContact>) => {
     const next = partners.map((p, j) => (j === i ? { ...p, ...over } : p))
     if (JSON.stringify(next) === JSON.stringify(partners)) return
-    void run({ kind: 'setMeta', patch: { partnerContacts: next } }).then((ok) => { if (ok) savedToast() })
+    void run({ kind: 'setMeta', patch: { partnerContacts: next } })
   }
+  // a removal says so, with the way back (duck sweep FEEDBACK.3) – the field echoes are gone
   const removePartner = (i: number) => {
-    void run({ kind: 'setMeta', patch: { partnerContacts: partners.filter((_, j) => j !== i) } })
-      .then((ok) => { if (ok) savedToast() })
+    const before = partners
+    void run({ kind: 'setMeta', patch: { partnerContacts: partners.filter((_, j) => j !== i) } }).then((ok) => {
+      if (ok) undoToast(fillTemplate(C.mittelRemoved, { label: before[i].org }), () => { void run({ kind: 'setMeta', patch: { partnerContacts: before } }) }, undefined, { glyph: 'trash' })
+    })
+  }
+  const removeBeilage = (a: { id: string; url: string; caption?: string }) => {
+    void run({ kind: 'removeAttachment', id: a.id }).then((ok) => {
+      if (ok) undoToast(C.beilageRemoved, () => { void run({ kind: 'addAttachment', id: a.id, url: a.url, caption: a.caption }) }, undefined, { glyph: 'trash' })
+    })
   }
 
   const endedAt = rm?.endedAt
@@ -391,11 +459,9 @@ export default function CaptureApp() {
   const kontaktTel = rm?.kontaktpersonTelefon
   const presentCount = Object.values(attendance).filter((a) => a.status === 'present').length
 
-  const savedToast = () => toast(C.savedOk, { icon: 'check', tone: 'success', duration: 1600 })
-
   const retryLast = async () => {
     if (!lastFailed) return
-    if (await run(lastFailed)) savedToast()
+    await run(lastFailed)
   }
 
   // meta saves from the debounced text fields bypass run()'s global busy gate: a flush
@@ -422,8 +488,7 @@ export default function CaptureApp() {
   // (± taps must feel instant; the network write coalesces). null = cleared → undefined in meta.
   const [gerettetePending, setGerettetePending] = useState<{ personen?: number | null; tiere?: number | null }>({})
   const [geretteteFlush] = useState(() => makeDebouncedFlush<{ personen?: number; tiere?: number } | undefined>(600, async (g) => {
-    const ok = await flushMetaRef.current({ gerettete: g })
-    if (ok) savedToast()
+    await flushMetaRef.current({ gerettete: g })
   }))
   const savedPersonen = gerettetePending.personen !== undefined ? gerettetePending.personen : (rm?.gerettete?.personen ?? null)
   const savedTiere = gerettetePending.tiere !== undefined ? gerettetePending.tiere : (rm?.gerettete?.tiere ?? null)
@@ -489,10 +554,10 @@ export default function CaptureApp() {
   }, [catalogue])
   // catalogue search mirrors the Personen filter — filters across groups by label
   const shownGroups = useMemo(() => {
-    const q = matSearch.trim().toLowerCase()
+    const q = searchQuery(matSearch)
     if (!q) return catalogueGroups
     return catalogueGroups
-      .map(([cat, items]) => [cat, items.filter((i) => i.label.toLowerCase().includes(q))] as const)
+      .map(([cat, items]) => [cat, items.filter((i) => matchesQuery(q, i.label))] as const)
       .filter(([, items]) => items.length > 0)
   }, [catalogueGroups, matSearch])
   /** The Mannschaft PLUS whoever is on this Einsatz without a roster row — a Gast typed into the
@@ -511,8 +576,11 @@ export default function CaptureApp() {
    *  «wen habe ich schon abgehakt», and somebody who has left is abgehakt. */
   const recordedCount = people.filter((p) => attendance[p.id]).length
   const filteredRoster = useMemo(
-    () => people.filter((p) => p.display_name.toLowerCase().includes(search.toLowerCase()))
-      .filter((p) => !onlyRecorded || !!attendance[p.id]),
+    () => {
+      // the one search fold (lib/search): «Mueller» finds Müller here as on the tablet
+      const q = searchQuery(search)
+      return people.filter((p) => (!q || matchesQuery(q, p.display_name)) && (!onlyRecorded || !!attendance[p.id]))
+    },
     [people, search, onlyRecorded, attendance],
   )
 
@@ -535,7 +603,6 @@ export default function CaptureApp() {
     if (!actions.length) return
     setSearch('') // the hits that answered «Kel» are not the way to the next person
     for (const action of actions) if (!(await run(action))) return
-    savedToast()
   }
 
   // --- material: the WHOLE catalogue as a stepper list (no picker — recognition over
@@ -561,13 +628,10 @@ export default function CaptureApp() {
         if (p[key] !== menge) return p // newer taps queued — keep the optimistic count
         const rest = { ...p }; delete rest[key]; return rest
       })
+      // a count taken to 0 is a removal and offers the way back; any other count is on the
+      // stepper itself, so it says nothing (toast diet, 17.11.2026: 1→8 stacked eight pills)
       if (menge === 0 && prev > 0) {
-        toast(fillTemplate(C.mittelRemoved, { label: probe.label }), {
-          icon: 'warn',
-          action: { label: C.undo, onClick: () => { void run({ ...base, menge: prev }).then((ok) => { if (ok) savedToast() }) } },
-        })
-      } else if (menge !== prev) {
-        toast(fillTemplate(C.mittelSet, { label: probe.label, n: menge, unit: unitLabel(probe.unit) }), { icon: 'check', tone: 'success', duration: 1600 })
+        undoToast(fillTemplate(C.mittelRemoved, { label: probe.label }), () => { void run({ ...base, menge: prev }) }, undefined, { glyph: 'trash' })
       }
       return true
     } catch (e) {
@@ -631,7 +695,9 @@ export default function CaptureApp() {
   const captureReportArgs = async (token: string, incident: IncidentMeta) => {
     const { defaultReportOptions } = await import('../lib/report')
     let events: import('../types').TimelineEvent[] = []
-    try { events = (await captureApi.journal(token, incident.id)).entries.map((e) => e.row) } catch { /* PDF without Verlauf beats no PDF */ }
+    // newest first, as the Rapport's own Verlauf hands it over – the report reads the Pendenzen
+    // walking it backwards (lib/report), and the API lists oldest first (Sol review, K8)
+    try { events = (await captureApi.journal(token, incident.id)).entries.map((e) => e.row).reverse() } catch { /* PDF without Verlauf beats no PDF */ }
     return {
       incident,
       draft: {
@@ -657,7 +723,7 @@ export default function CaptureApp() {
         // no kiosk cookie on this surface — the poster token authenticates the composer
         transport: { url: `/api/capture/incidents/${incident.id}/report/pdf`, headers: { 'X-Capture-Token': token } },
       }), 30_000)
-    } catch { toast(C.pdfFailed, { icon: 'warn', tone: 'warn' }) } finally { setPdfBusy(false) }
+    } catch { toast(C.pdfFailed, { icon: 'warn', tone: 'fail' }) } finally { setPdfBusy(false) }
   }
 
   // Station print relay: the same rapport straight onto the station printer — the phone
@@ -709,7 +775,7 @@ export default function CaptureApp() {
       // the poster has no Rapport head to keep an outstanding job on — but the toast still says
       // «in der Warteschlange», and why, instead of «gesendet»
       trackPrintJob(t, jobId, undefined, { relayOffline: !printStatus?.online })
-    } catch { toast(R.failed, { icon: 'warn', tone: 'warn' }) } finally { setPrintBusy(false) }
+    } catch { toast(R.failed, { icon: 'warn', tone: 'fail' }) } finally { setPrintBusy(false) }
   }
 
   // Zeiten grid (Gruppen/Fahrzeuge) — same rows as the EL's Rapport form, prefilled by
@@ -718,22 +784,17 @@ export default function CaptureApp() {
 
   const gruppenCfg = getDeploymentConfig().alarms?.groups ?? []
   const fahrzeugeCfg = getDeploymentConfig().fleet?.vehicles ?? []
-  // Both grids resolve an entered clock against the ALARM, exactly like the EL's Rapport form
-  // and the Ende/Rückmeldung fields further down. `incident.started_at` is the base that won:
-  // the poster is filled in hours after the Einsatz, so the old `?? new Date()` fallback dated
-  // an Ausrückzeit by when somebody happened to type it rather than by when they drove out —
-  // and past midnight the two are different days. The fallback is gone rather than repaired:
-  // these handlers only exist on screen 2, where an Einsatz is picked, and `run()` refuses to
-  // save without one anyway.
-  const onGruppeZeit = (id: string, hhmm: string | null, day?: Date) => {
+  // Both grids take the instant the picker showed, date included — the same control and the same
+  // rule as the EL's Rapport form (docs/rapport.md › Times); null clears the row.
+  // One row per save (`setZeit`), not the whole list this page loaded: a time another device
+  // wrote meanwhile stays.
+  const onGruppeZeit = (id: string, iso: string | null) => {
     if (!incident) return
-    const next = setGruppeZeit(rm?.gruppen, id, zeitFromClock(incident.started_at, hhmm ?? '', day))
-    void run({ kind: 'setMeta', patch: { gruppen: next.length ? next : undefined } }).then((ok) => { if (ok) savedToast() })
+    void run({ kind: 'setZeit', grid: 'gruppen', id, iso })
   }
-  const onFahrzeugZeit = (id: string, hhmm: string | null, day?: Date) => {
+  const onFahrzeugZeit = (id: string, iso: string | null) => {
     if (!incident) return
-    const next = setFahrzeugZeit(rm?.fahrzeuge, id, 'ausgerueckt', zeitFromClock(incident.started_at, hhmm ?? '', day))
-    void run({ kind: 'setMeta', patch: { fahrzeuge: next.length ? next : undefined } }).then((ok) => { if (ok) savedToast() })
+    void run({ kind: 'setZeit', grid: 'fahrzeuge', id, iso })
   }
 
   // A section with nothing in it is a dead end: the header promises content and the body
@@ -780,7 +841,7 @@ export default function CaptureApp() {
     return (
       <div className="cv-shell"><IconSprite /><Overlays /><div className="cv-card cv-center">
         <Icon id="warn" /><p>{error}</p>
-        <button type="button" className="cv-btn" onClick={() => { setError(null); void load() }}>{C.retry}</button>
+        <Button onClick={() => { setError(null); void load() }}>{C.retry}</Button>
       </div></div>
     )
   }
@@ -798,6 +859,13 @@ export default function CaptureApp() {
           <div className="cv-card cv-center">
             <p>{C.noIncidents}</p>
             <p className="cv-hint">{C.noIncidentsHint}</p>
+            {/* the list re-reads by itself (useResumingPoll above) – say so, with the time of the
+                last good read, so the crew does not reload or fall back to paper too early */}
+            <div className="cv-live-check">
+              <p className="cv-kp-live"><span className="cv-kp-dot" aria-hidden="true" />{C.listLive}</p>
+              {checkedAt && <p className="cv-hint">{fillTemplate(C.listCheckedAt, { time: formatTime(checkedAt) })}</p>}
+              <Button onClick={checkNow} disabled={checking}>{checking ? C.listChecking : C.listCheckNow}</Button>
+            </div>
           </div>
         )}
         {/* Two groups, not one flat list: the list carries the fresh Einsatz AND the whole
@@ -806,8 +874,8 @@ export default function CaptureApp() {
             only appears when a group actually has rows (the common case is one row, no
             headers at all). */}
         {([
-          [C.groupCurrent, incidents.filter((i) => Date.now() - Date.parse(i.started_at) < CAPTURE_FRESH_MS)],
-          [C.groupBacklog, incidents.filter((i) => Date.now() - Date.parse(i.started_at) >= CAPTURE_FRESH_MS)],
+          [C.groupCurrent, incidents.filter((i) => isCurrentCapture(i, Date.now()))],
+          [C.groupBacklog, incidents.filter((i) => !isCurrentCapture(i, Date.now()))],
         ] as const).map(([label, rows]) => rows.length === 0 ? null : (
           <div key={label} className="cv-list">
             {incidents.length > 1 && <div className="cv-list-head">{label}</div>}
@@ -835,7 +903,13 @@ export default function CaptureApp() {
   // afterwards could not be put on the right day. A read is not a ticking clock — nothing here
   // schedules a re-render, so the per-second re-render that once cost the phone its battery
   // stays gone.
-  const zeitDays = incidentDays(incident.started_at, Date.now())
+  const zeitDays = incidentDays(incident.started_at, serverNow())
+  /** the Rückmeldung's name + time as ONE key, like the tablet's (reportForm · rueckMeta): both
+   *  gone → no key at all */
+  const saveRueck = (patch: { name?: string; at?: string }) => {
+    const next = { ...rm?.rueckmeldungElz, ...patch }
+    return run({ kind: 'setMeta', patch: { rueckmeldungElz: next.name || next.at ? next : undefined } })
+  }
   return (
     <div className="cv-shell"><IconSprite /><Overlays />
       <header className="cv-head">
@@ -867,36 +941,36 @@ export default function CaptureApp() {
       <div className="cv-acc">
         {hasPersonen && (
           <PersonenSection open={openSection === 'personen'} onToggle={() => toggleSection('personen')} sectionRef={(el) => { sectionRefs.current.personen = el }}
-            incident={incident} zeitDays={zeitDays} busy={busy} attendance={attendance} rosterIds={rosterIds}
+            zeitDays={zeitDays} busy={busy} attendance={attendance} rosterIds={rosterIds}
             filteredRoster={filteredRoster} presentCount={presentCount} recordedCount={recordedCount}
             search={search} setSearch={setSearch} onlyRecorded={onlyRecorded} setOnlyRecorded={setOnlyRecorded}
             showTapHelp={showTapHelp} setShowTapHelp={setShowTapHelp} guestOffer={guestOffer}
-            tapPerson={tapPerson} addGuest={addGuest} run={run} savedToast={savedToast} />
+            tapPerson={tapPerson} addGuest={addGuest} run={run} />
         )}
 
         {hasMaterial && (
           <MaterialSection open={openSection === 'material'} onToggle={() => toggleSection('material')} sectionRef={(el) => { sectionRefs.current.material = el }}
             busy={busy} rm={rm} mittel={mittel} lines={lines} shownGroups={shownGroups} extraLines={extraLines}
             matSearch={matSearch} setMatSearch={setMatSearch} matPending={matPending} stepMittel={stepMittel}
-            run={run} savedToast={savedToast} />
+            run={run} />
         )}
 
         {hasZeiten && (
           <ZeitenSection open={openSection === 'zeiten'} onToggle={() => toggleSection('zeiten')} sectionRef={(el) => { sectionRefs.current.zeiten = el }}
-            busy={busy} rm={rm} zeitDays={zeitDays} gruppenCfg={gruppenCfg} fahrzeugeCfg={fahrzeugeCfg}
+            busy={busy} rm={rm} zeitDays={zeitDays} alarmIso={rm?.alarmiertAt ?? incident.started_at} gruppenCfg={gruppenCfg} fahrzeugeCfg={fahrzeugeCfg}
             onGruppeZeit={onGruppeZeit} onFahrzeugZeit={onFahrzeugZeit} />
         )}
 
         <AngabenSection open={openSection === 'angaben'} onToggle={() => toggleSection('angaben')} sectionRef={(el) => { sectionRefs.current.angaben = el }}
           incident={incident} rm={rm} roster={roster} rankOf={rankOf} kontaktperson={kontaktperson} kontaktTel={kontaktTel}
           savedPersonen={savedPersonen} savedTiere={savedTiere} setGerettete={setGerettete}
-          run={run} flushMeta={flushMeta} markPickedPresent={markPickedPresent} savedToast={savedToast} />
+          run={run} flushMeta={flushMeta} markPickedPresent={markPickedPresent} />
 
         <PartnerSection open={openSection === 'partner'} onToggle={() => toggleSection('partner')} sectionRef={(el) => { sectionRefs.current.partner = el }}
           busy={busy} partners={partners} partnerRows={partnerRows} partnerDraft={partnerDraft} setPartnerDraft={setPartnerDraft}
           commitPartner={commitPartner} savePartner={savePartner} removePartner={removePartner} run={run} />
         <BeilagenSection open={openSection === 'beilagen'} onToggle={() => toggleSection('beilagen')} sectionRef={(el) => { sectionRefs.current.beilagen = el }}
-          busy={busy} attachments={attachments} uploading={uploading} addBeilagen={addBeilagen} run={run} savedToast={savedToast} />
+          busy={busy} attachments={attachments} uploading={uploading} addBeilagen={addBeilagen} removeBeilage={removeBeilage} run={run} />
       </div>
 
       {/* Abschluss: Einsatzende + Rückmeldung ELZ live right before the PDF — they are
@@ -909,11 +983,11 @@ export default function CaptureApp() {
                   either. The wheel stays for everything filled in the morning after. */}
               <div className="cv-row" data-step="zeiten">
                 <span>{C.ende}</span>
-                <TimeField ariaLabel={C.ende} value={hhmm(endedAt)} disabled={busy} nowLabel={C.jetzt}
-                  days={zeitDays} valueDay={endedAt ? new Date(endedAt) : undefined}
-                  onCommit={(hhmm, day) => {
-                    const iso = zeitFromClock(incident.started_at, hhmm ?? '', day)
-                    if (iso) void run({ kind: 'setMeta', patch: { endedAt: iso } }).then((ok) => { if (ok) savedToast() })
+                {/* the tablet's control and rule: date + time, «Leeren» clears it (12.11.2026 — a
+                    cleared field used to be ignored here, so a wrong Einsatzende stuck) */}
+                <DateTimeField ariaLabel={C.ende} value={endedAt} disabled={busy} nowLabel={C.jetzt} days={zeitDays}
+                  onCommit={(iso) => {
+                    void run({ kind: 'setMeta', patch: { endedAt: iso ?? undefined } })
                   }} />
               </div>
               <div className="cv-row" data-step="rueckmeldung">
@@ -930,7 +1004,6 @@ export default function CaptureApp() {
                       onChange={(v) => {
                         void run({ kind: 'setMeta', patch: { rueckmeldungElz: { ...rm?.rueckmeldungElz, name: v || undefined } } }).then(async (saved) => {
                           if (!saved) return
-                          savedToast()
                           // presence only: who called the ELZ was on the Einsatz, but no derived
                           // Bemerkung — the Rückmeldung is already its own line on the Rapport
                           await markPickedPresent(v, saved)
@@ -938,12 +1011,9 @@ export default function CaptureApp() {
                       }}
                     />
                   </div>
-                  <TimeField ariaLabel={C.rueckZeit} value={hhmm(rm?.rueckmeldungElz?.at)} disabled={busy} nowLabel={C.jetzt}
-                    days={zeitDays} valueDay={rm?.rueckmeldungElz?.at ? new Date(rm.rueckmeldungElz.at) : undefined}
-                    onCommit={(hhmm, day) => {
-                      const iso = zeitFromClock(incident.started_at, hhmm ?? '', day)
-                      if (iso) void run({ kind: 'setMeta', patch: { rueckmeldungElz: { ...rm?.rueckmeldungElz, at: iso } } }).then((ok) => { if (ok) savedToast() })
-                    }} />
+                  <DateTimeField ariaLabel={C.rueckZeit} value={rm?.rueckmeldungElz?.at} disabled={busy} nowLabel={C.jetzt}
+                    days={zeitDays}
+                    onCommit={(iso) => { void saveRueck({ at: iso ?? undefined }) }} />
                 </div>
               </div>
       </section>
@@ -954,11 +1024,11 @@ export default function CaptureApp() {
           read «Noch leer: Einsatzende, Kurzbericht», then hunted for them yourself down a page
           six sections long, after having already pressed print. */}
       {shownMissing.length > 0 && (
-        <div className="cv-missing" role="status">
+        <div className="form-warn form-warn-amber cv-missing" role="status">
           <Icon id="warn" />
-          <span className="cv-missing-k">{C.missingHead}</span>
+          <span>{C.missingHead}</span>
           {shownMissing.map((s) => (
-            <button key={s} type="button" className="cv-missing-go"
+            <button key={s} type="button" className="form-warn-act"
               title={fillTemplate(C.missingGo, { step: AB.steps[s] })}
               aria-label={fillTemplate(C.missingGo, { step: AB.steps[s] })}
               onClick={() => jumpToStep(s)}
@@ -973,11 +1043,13 @@ export default function CaptureApp() {
       <div className="cv-pdfbar">
         {/* KP active → the buttons step back to quiet secondary styling (never hidden or
             disabled — a phone print must stay possible, it's just no longer the main path) */}
-        <button className={`cv-btn cv-pdf${kpActive ? ' cv-quiet' : ''}`} disabled={busy || pdfBusy} onClick={() => setConfirmOut('pdf')}>
-          {pdfBusy ? <ShellLoader /> : <Icon id="doc" />} {pdfBusy ? R.sending : C.rapportPdf}
-        </button>
+        <Button variant={kpActive ? 'secondary' : 'primary'} className={cx('cv-pdf', kpActive && 'cv-quiet')}
+          disabled={busy || pdfBusy} onClick={() => setConfirmOut('pdf')}
+          icon={pdfBusy ? <ShellLoader /> : <Icon id="doc" />}>
+          {pdfBusy ? R.sending : C.rapportPdf}
+        </Button>
         {printStatus?.available && (
-          <button className={`cv-btn print-send${kpActive ? ' cv-quiet' : ''}${printStatus.online ? '' : ' offline'}`}
+          <Button className={cx('print-send', kpActive && 'cv-quiet', !printStatus.online && 'offline')}
             disabled={busy || printBusy} onClick={() => setConfirmOut('print')}
             title={printStatus.online ? R.online : R.offline}>
             <span className="print-send-main">
@@ -986,7 +1058,7 @@ export default function CaptureApp() {
               {printBusy ? R.sending : R.send}
             </span>
             {!printStatus.online && <span className="print-send-off">{R.offline}</span>}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -1009,7 +1081,7 @@ export default function CaptureApp() {
           {/* an Übung produces a Rapport that looks exactly like a real one on paper — say
               so at the one moment it can still be stopped, right before it is printed */}
           {incident.is_exercise && (
-            <p className="cv-hint cv-modal-warn"><Icon id="warn" /> {C.exerciseHint}</p>
+            <p className="form-warn form-warn-amber form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{C.exerciseHint}</span></p>
           )}
           {/* the title + Ausdrucken button ARE the confirmation — no filler sentence;
               only the offline store-and-forward warning earns a line */}
@@ -1017,15 +1089,15 @@ export default function CaptureApp() {
             /* just the fact. The sentence that used to stand here promised that the job «wird
                gedruckt, sobald das Relay wieder erreichbar ist» — a claim about the future that
                made queuing sound like printing. */
-            <p className="cv-hint cv-modal-warn"><Icon id="warn" /> {R.offline}</p>
+            <p className="form-warn form-warn-amber form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{R.offline}</span></p>
           )}
           <div className="cv-modal-actions">
-            <button className="cv-btn" onClick={() => setConfirmOut(null)}>{C.cancel}</button>
-            <button className="cv-btn cv-primary" onClick={confirmOutput}>
+            <Button onClick={() => setConfirmOut(null)}>{C.cancel}</Button>
+            <Button variant="primary" onClick={confirmOutput}>
               {confirmOut === 'print'
                 ? (printStatus?.online ? R.confirmBtn : R.offlineConfirmBtn)
                 : C.rapportPdf}
-            </button>
+            </Button>
           </div>
         </Overlay>
       )}

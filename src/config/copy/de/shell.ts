@@ -17,7 +17,7 @@ export const shellCopy = {
   // the left navigation rail (Karte · Pläne group · Checkliste · Trupps)
   // (no «Objekt wählen» any more: the rail is pure navigation, the object sits on the
   //  plan surface – see whiteboard.objectLabel)
-  navRail: { map: 'Karte', plansGroup: 'Pläne', plansChoose: 'Plan wählen', rapportGroup: 'Einsatz', pageGroup: 'Seite wählen', assign: 'Plan zuweisen', expand: 'Ausklappen', collapse: 'Einklappen', resize: 'Leiste anpassen', scrollMore: 'Weitere anzeigen',
+  navRail: { map: 'Karte', plansGroup: 'Pläne', plansChoose: 'Plan wählen', pageGroup: 'Seite wählen', assign: 'Plan zuweisen', expand: 'Ausklappen', collapse: 'Einklappen', resize: 'Leiste anpassen', scrollMore: 'Weitere anzeigen',
     // the accessible name of the tool rail's view bar (ToolRail · Ebenen · Ansichten · zoom, tablet/laptop)
     viewBar: 'Ansicht' },
   // «Trupp finden» – the one place that answers «wo steht Trupp 2», across Karte UND Pläne.
@@ -26,13 +26,22 @@ export const shellCopy = {
     title: 'Trupp finden',
     // «oder Name»: the list searches the people in a Trupp too — the foot said so a second time until 29.09.2026
     placeholder: 'Trupp oder Name …',
-    noMatches: 'Kein Trupp gefunden',
     // shown INSTEAD of the list when nothing is placed anywhere — the honest answer, and it
     // says where a Trupp comes from rather than leaving an empty box
-    empty: 'Noch kein Trupp platziert.',
-    emptyHint: 'Trupps werden auf der Karte oder auf einem Plan platziert – über die Truppkarte unter «Trupps» oder das Trupp-Werkzeug.',
+    empty: 'Noch kein Trupp auf Karte oder Plan.',
+    emptyHint: 'Trupp unter «Trupps» oder mit dem Trupp-Werkzeug auf Karte oder Plan setzen.',
     // the row's own status word, when the Trupp board says the Trupp has come back out
     raus: 'raus',
+    // the dock tile's word (ToolDock · short) – the title, which fits; fr/it need a shorter one
+    titleShort: 'Trupp finden',
+  },
+  // What is on screen before anybody opens the «Funktionen & Hilfe» overlay; its own text is a part of
+  // its own (../help.ts). `videos` is the menu row that opens the Lern-Clips site (lib/lernen).
+  // `introFallback`: the first paragraph while the station has not written a helpIntro (/admin shows it).
+  help: {
+    menu: 'Funktionen & Hilfe',
+    videos: 'Videoanleitungen',
+    introFallback: 'KP Front ist die digitale Lage- und Einsatzführung deiner Feuerwehr: taktische Karte, Objektpläne, Atemschutzüberwachung und ein gemeinsames Verlaufsprotokoll – alles live auf mehreren Geräten gleichzeitig.',
   },
   panels: { layers: 'Ebenen', history: 'Verlauf' },
   // LayerPanel: the toggle aria-label appends one of these state words after the layer name
@@ -56,5 +65,8 @@ export const shellCopy = {
     loadingOf: 'Wird geladen … {done} von {total}',
     loadEmpty: 'Keine Daten in dieser Ebene',
     loadFailed: 'Nicht geladen – aus- und wieder einschalten',
+    // Die leise Zeile unter einer Ebene, die «Standard» wegen der Einsatzkategorie einschaltet
+    // (Runde 14.11.2026 #11: «Standard» liess die Abwasser-Leitungen an – ohne zu sagen, warum)
+    standardFor: 'Standard bei {kategorie}',
   },
 } as const

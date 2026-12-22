@@ -15,18 +15,19 @@ import re
 import tempfile
 import uuid
 import zipfile
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
-from PIL import Image, ImageOps
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
-from .. import audio, database, storage
+from .. import audio, database, image_safety, incident_archive, storage
 from ..auth.dependencies import CurrentEditor, CurrentRecordWriter, CurrentUser
 from ..auth.incident_link import link_session_incident
 from ..credentials import get as credential
@@ -89,6 +90,21 @@ MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 _CHUNK = 1024 * 1024
 
 
+async def refuse_too_many_pixels(key: str) -> None:
+    """The pixel check of a stored photo upload (app/image_safety): over the limit, the blob is
+    deleted and the upload answers 413 – the refusal the clients already treat as permanent, like
+    the byte cap. The capture route calls this too. The blob is published but not yet owned by a
+    transaction, so a request cancelled during the check deletes it too."""
+    try:
+        if await asyncio.to_thread(image_safety.within_limits, storage.local_path(key)):
+            return
+    except BaseException:
+        storage.delete(key)
+        raise
+    storage.delete(key)
+    raise HTTPException(status_code=413, detail="Bild zu gross (zu viele Pixel)")
+
+
 def _looks_like_isobmff(head: bytes) -> bool:
     """M4A is an ISO-BMFF container: box size (4 bytes) then the literal 'ftyp'."""
     return len(head) >= 12 and head[4:8] == b"ftyp"
@@ -98,17 +114,48 @@ def _looks_like_isobmff(head: bytes) -> bool:
 # bytes back UNDER that label — so for the types a decoder or viewer will open, the head
 # bytes have to actually be that type. Hand-rolled prefix checks on the first chunk (which
 # is read anyway), deliberately not python-magic. Types without an entry (txt/csv/zip/office)
-# pass unsniffed; audio keeps its own M4A check above.
+# pass unsniffed; M4A keeps its own ISO-BMFF check above.
 _MAGIC_PREFIXES = {
     "image/jpeg": b"\xff\xd8\xff",
     "image/png": b"\x89PNG\r\n\x1a\n",
     "application/pdf": b"%PDF-",
+    # the audio a recorder or a phone hands over (hunt 24.11.2026, access-control F9: any bytes
+    # labelled as one of these were stored, and the player could not open them)
+    "audio/webm": b"\x1a\x45\xdf\xa3",  # EBML (Matroska/WebM) – Chrome's MediaRecorder
+    "audio/ogg": b"OggS",
 }
+
+
+#: how much zero padding may stand before an MP3's first frame
+_MPEG_PROBE = 64 * 1024
+
+
+def _mpeg_frame_at(head: bytes, i: int) -> bool:
+    """An MPEG audio frame header at `i`: the 11 sync bits, a real layer (00 is AAC's ADTS, which
+    shares the sync) and no reserved version."""
+    if i + 1 >= len(head) or head[i] != 0xFF:
+        return False
+    b = head[i + 1]
+    return b & 0xE0 == 0xE0 and bool(b & 0x06) and (b >> 3) & 0x03 != 0x01
+
+
+def _looks_like_mpeg_audio(head: bytes) -> bool:
+    """MP3: an ID3 tag first, or a frame header at the start or after zero padding (bounded). Not
+    a scan for a frame anywhere – a JPEG holds the sync bits somewhere in its first kilobytes."""
+    if head.startswith(b"ID3"):
+        return True
+    probe = head[:_MPEG_PROBE]
+    start = len(probe) - len(probe.lstrip(b"\x00"))
+    return _mpeg_frame_at(probe, start)
 
 
 def _matches_declared_type(content_type: str, head: bytes) -> bool:
     if content_type == "image/webp":  # RIFF container: 'RIFF' <size> 'WEBP'
         return len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+    if content_type == "audio/wav":  # RIFF / RIFX (big-endian) / RF64 container: <id> <size> 'WAVE'
+        return len(head) >= 12 and head[:4] in (b"RIFF", b"RIFX", b"RF64") and head[8:12] == b"WAVE"
+    if content_type == "audio/mpeg":
+        return _looks_like_mpeg_audio(head)
     prefix = _MAGIC_PREFIXES.get(content_type)
     return prefix is None or head.startswith(prefix)
 
@@ -122,13 +169,21 @@ async def upload_media(
     user: CurrentRecordWriter,
     file: UploadFile = File(...),
     kind: str = Form(...),
+    upload_id: str | None = Form(None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    # `upload_id` is the client's id for the capture: the same id again (a retry after a proxy
+    # timeout lost the first response) returns the file already stored rather than a second copy.
+    # (A comment, not a docstring – FastAPI publishes a docstring as the operation description.)
     if kind not in ("photo", "audio", "file"):
         raise HTTPException(status_code=422, detail="kind muss 'photo', 'audio' oder 'file' sein")
-    inc = (await db.execute(select(Incident.id).where(Incident.id == incident_id))).scalar_one_or_none()
+    inc = (
+        await db.execute(select(Incident.is_archived, Incident.is_exercise).where(Incident.id == incident_id))
+    ).one_or_none()
     if inc is None:
         raise HTTPException(status_code=404, detail=INCIDENT_NOT_FOUND)
+    if upload_id and (stored := await _uploaded(db, incident_id, upload_id)):
+        return _media_body(stored)
 
     content_type = file.content_type or "application/octet-stream"
     allowed = {"photo": _ALLOWED_PHOTO, "audio": _ALLOWED_AUDIO}.get(kind, _ALLOWED_FILE)
@@ -163,14 +218,66 @@ async def upload_media(
             status_code=413,
             detail=f"Datei zu gross (Maximum {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)",
         ) from None
-    storage.created_in_transaction(db, key)
+    if kind == "photo":
+        await refuse_too_many_pixels(key)
 
     # The DB row exists only after a complete, size-checked write — an aborted upload leaves
     # neither a partial blob (put_astream cleans up) nor a dangling Media record.
-    media = Media(incident_id=incident_id, kind=kind, storage_key=key, content_type=content_type, created_by=user.id)
-    db.add(media)
-    await db.flush()
-    return {"id": str(media.id), "url": f"/api/media/{media.id}", "kind": kind, "content_type": content_type}
+    media = Media(
+        incident_id=incident_id,
+        kind=kind,
+        storage_key=key,
+        content_type=content_type,
+        created_by=user.id,
+        upload_id=upload_id,
+    )
+    try:
+        # A savepoint: the retry can arrive while the first request is still writing, and the
+        # loser of that race must give back its blob (rolled back with the savepoint) and answer
+        # with the winner's row.
+        async with db.begin_nested():
+            storage.created_in_transaction(db, key)
+            # ⚠️ The lifecycle again, now, under the incident lock (hunt 24.11.2026,
+            # data-consistency F1): the read above is as old as the upload, and a close plus a
+            # finished Ablage pass in between left the photo out of the off-site copy, marked
+            # delivered. Held to the commit, so either the close sees this row or this upload sees
+            # the close and owes the Ablage a pass. Inside the savepoint: whatever fails here gives
+            # the blob back.
+            inc = (
+                await db.execute(
+                    select(Incident.is_archived, Incident.is_exercise)
+                    .where(Incident.id == incident_id)
+                    .with_for_update()
+                )
+            ).one_or_none()
+            if inc is None:  # deleted during the upload
+                raise HTTPException(status_code=404, detail=INCIDENT_NOT_FOUND)
+            db.add(media)
+            await db.flush()
+    except IntegrityError:
+        if upload_id and (stored := await _uploaded(db, incident_id, upload_id)):
+            return _media_body(stored)
+        raise
+    # A capture that reaches an Einsatz after its close (the offline queue, a late Beilage) is
+    # owed to the Einsatz-Ablage too (docs/incident-archive.md) – one outbox row, no Graph call.
+    if inc.is_archived and not inc.is_exercise:
+        await incident_archive.enqueue(db, incident_id)
+    return _media_body(media)
+
+
+async def _uploaded(db: AsyncSession, incident_id: uuid.UUID, upload_id: str) -> Media | None:
+    return (
+        await db.execute(select(Media).where(Media.incident_id == incident_id, Media.upload_id == upload_id))
+    ).scalar_one_or_none()
+
+
+def _media_body(media: Media) -> dict:
+    return {
+        "id": str(media.id),
+        "url": f"/api/media/{media.id}",
+        "kind": media.kind,
+        "content_type": media.content_type,
+    }
 
 
 def _deny_media_outside_link_scope(request: Request, media: Media) -> None:
@@ -199,7 +306,7 @@ _MAX_DISPOSITION_LEN = 150
 
 
 def _disposition_name(given: str | None, media_id: uuid.UUID, ext: str) -> str:
-    """The name a Beilage is saved under: the operator's own, sanitised, or the id fallback.
+    """The name a Verlauf Datei is saved under: the operator's own, sanitised, or the id fallback.
 
     The store has no filename column, so the journal row hands its name over as ``?name=``.
     Path separators and non-printable characters are dropped and the length is capped; the
@@ -207,7 +314,9 @@ def _disposition_name(given: str | None, media_id: uuid.UUID, ext: str) -> str:
     a different one — gets the stored one appended), so the MIME allowlist keeps deciding what
     the saved file is, never the query string. Anything that sanitises to nothing falls back.
     """
-    fallback = f"beilage-{media_id}{ext}"
+    # «Datei», the Verlauf's word for a non-image file (a picture is a «Foto», `foto-…`; «Beilage»
+    # is an enclosure of the Rapport — docs/glossary.md, ENT.12)
+    fallback = f"datei-{media_id}{ext}"
     cleaned = "".join(c for c in (given or "")[: _MAX_DISPOSITION_LEN * 2] if c.isprintable() and c not in "/\\")
     stem = cleaned.strip().strip(".")
     if ext and stem.lower().endswith(ext.lower()):
@@ -228,11 +337,11 @@ async def get_media(
     if media is None or not storage.exists(media.storage_key):
         raise HTTPException(status_code=404, detail="Medium nicht gefunden")
     _deny_media_outside_link_scope(request, media)
-    # ⚠️ A generic Beilage goes out as a DOWNLOAD (`filename=` sets Content-Disposition:
+    # ⚠️ A generic Datei goes out as a DOWNLOAD (`filename=` sets Content-Disposition:
     # attachment), never inline: a stored document must not be rendered by the browser inside
     # the app's own origin. That header also OVERRIDES the client's `download` attribute, so the
     # operator's own filename has to arrive here — the journal chip appends `?name=` (Journal.tsx)
-    # and `_disposition_name` sanitises it; without it the row falls back to `beilage-<id><ext>`.
+    # and `_disposition_name` sanitises it; without it the row falls back to `datei-<id><ext>`.
     if media.kind == "file":
         ext = _EXT.get(media.content_type or "") or mimetypes.guess_extension(media.content_type or "") or ""
         return FileResponse(
@@ -260,25 +369,89 @@ async def get_media(
 # rendering is one PIL decode, the file is tiny, and the incident's own media directory keeps
 # everything belonging to that Einsatz together (a hard delete of the incident removes the
 # original, and an orphaned 20 kB derivative is harmless where a missing one is a broken row).
+#
+# ⚠️ The decode is bounded (app/image_safety): a picture over the pixel limit, or one Pillow cannot
+# read, gets a 404 – the chip then shows no picture – and NEVER the original, which is exactly the
+# full decode on a phone this route exists to prevent. Renders are single-flight per picture (ten
+# devices opening the Verlauf at once start one decode) and at most `_THUMB_RENDERS` at a time.
+# A request waits at most `_THUMB_WAIT_S` for its render, then answers 503: a stalled render keeps
+# its slot, never the request (and never the pool connection – released before the wait).
+# `ensure_thumbnail` is the one entry point; the Objektbesuch photo route uses it too. The Tafel
+# page rendition below (also the Objektbesuch full view) shares the gate and the single flight
+# (`_ensure_rendition`).
 THUMB_EDGE = 320
 _THUMB_QUALITY = 78
+_THUMB_RENDERS = 2
+#: ~15× the slowest render measured (a 64 MP RGBA PNG: 1 s), so a few renders queued ahead still
+#: finish; well under a proxy's timeout, and short enough that a chip does not hang on a phone.
+_THUMB_WAIT_S = 15.0
+_thumb_gate = asyncio.Semaphore(_THUMB_RENDERS)
+_thumb_jobs: dict[str, asyncio.Future[None]] = {}
 
 
 def _thumb_key(storage_key: str) -> str:
     return f"{storage_key}.thumb{_EXT['image/jpeg']}"
 
 
-def _render_thumb(source_path: str, dest_key: str) -> None:
-    """Decode, downscale and store one thumbnail. Blocking — call it in a worker thread."""
-    with Image.open(source_path) as opened:
-        # EXIF orientation is applied here, not in CSS: the chip is square-cropped by the layout,
-        # and a sideways thumbnail next to an upright viewer reads as a different picture.
-        # (Its own name — exif_transpose returns a plain Image, not the ImageFile it was given.)
-        im = ImageOps.exif_transpose(opened) or opened
-        im.thumbnail((THUMB_EDGE, THUMB_EDGE))
-        buf = io.BytesIO()
-        im.convert("RGB").save(buf, format="JPEG", quality=_THUMB_QUALITY, optimize=True)
+def _render_jpeg(source_path: str, dest_key: str, edge: int, quality: int) -> None:
+    """Decode, downscale and store one derived JPEG. Blocking — call it in a worker thread."""
+    # EXIF orientation is applied (by upright_thumbnail), not left to CSS: the chip is square-cropped
+    # by the layout, and a sideways thumbnail next to an upright viewer reads as a different picture.
+    im = image_safety.upright_thumbnail(source_path, edge)
+    buf = io.BytesIO()
+    im.convert("RGB").save(buf, format="JPEG", quality=quality, optimize=True)
     storage.put_bytes(dest_key, buf.getvalue())
+
+
+def _render_thumb(source_path: str, dest_key: str) -> None:
+    """The list/marker thumbnail (`THUMB_EDGE`)."""
+    _render_jpeg(source_path, dest_key, THUMB_EDGE, _THUMB_QUALITY)
+
+
+async def _gated_render(source_path: str, dest_key: str, render: Callable[[str, str], None]) -> None:
+    async with _thumb_gate:
+        if not storage.exists(dest_key):  # a render that finished while this one queued
+            await asyncio.to_thread(render, source_path, dest_key)
+
+
+async def _ensure_thumb(source_path: str, dest_key: str, render: Callable[[str, str], None]) -> None:
+    """Render the derivative once, however many requests ask for it at the same time. Shielded:
+    a client that goes away does not cancel the render the others wait on."""
+    job = _thumb_jobs.get(dest_key)
+    if job is None:
+        job = asyncio.ensure_future(_gated_render(source_path, dest_key, render))
+        _thumb_jobs[dest_key] = job
+        job.add_done_callback(lambda _j: _thumb_jobs.pop(dest_key, None))
+    await asyncio.shield(job)
+
+
+async def ensure_thumbnail(db: AsyncSession, source_path: str, dest_key: str, label: str) -> None:
+    """Make sure the thumbnail at `dest_key` exists, or answer for the route: 404 «Kein
+    Vorschaubild» when the picture cannot be thumbnailed (over the pixel limit, undecodable),
+    503 when the render did not finish within `_THUMB_WAIT_S`. Never the original. Ends the
+    route's transaction first, so a queued request holds no pool connection. `label` names the
+    picture in the log."""
+    await _ensure_rendition(db, source_path, dest_key, label, _render_thumb)
+
+
+async def _ensure_rendition(
+    db: AsyncSession, source_path: str, dest_key: str, label: str, render: Callable[[str, str], None]
+) -> None:
+    """`ensure_thumbnail` for any derived JPEG – the thumbnail or the Tafel page rendition: the
+    same gate, the same single flight, the same answers."""
+    if storage.exists(dest_key):
+        return
+    await db.commit()
+    try:
+        await asyncio.wait_for(_ensure_thumb(source_path, dest_key, render), _THUMB_WAIT_S)
+    except TimeoutError:
+        logger.warning("thumbnail for %s still rendering after %s s", label, _THUMB_WAIT_S)
+        raise HTTPException(status_code=503, detail="Vorschaubild noch nicht bereit") from None
+    except Exception:
+        # too many pixels (image_safety.TooManyPixelsError) or a file Pillow cannot decode,
+        # which surfaces as OSError, ValueError, SyntaxError, EOFError, struct.error …
+        logger.warning("thumbnail failed for %s — no thumbnail", label, exc_info=True)
+        raise HTTPException(status_code=404, detail="Kein Vorschaubild") from None
 
 
 @router.get("/media/{media_id}/thumb")
@@ -289,20 +462,76 @@ async def get_media_thumb(
     db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
     """A small JPEG for list chips and map markers. Photos only — everything else is a 404, so a
-    caller can never make this route decode an arbitrary stored blob."""
+    caller can never make this route decode an arbitrary stored blob. A photo that cannot be
+    thumbnailed is a 404 too («Kein Vorschaubild»), never the original; a render that takes too
+    long is a 503 (`ensure_thumbnail`)."""
     media = (await db.execute(select(Media).where(Media.id == media_id))).scalar_one_or_none()
     if media is None or media.kind != "photo" or not storage.exists(media.storage_key):
         raise HTTPException(status_code=404, detail="Medium nicht gefunden")
     _deny_media_outside_link_scope(request, media)
     key = _thumb_key(media.storage_key)
-    if not storage.exists(key):
-        try:
-            await asyncio.to_thread(_render_thumb, storage.local_path(media.storage_key), key)
-        except (OSError, ValueError, Image.DecompressionBombError):
-            # An undecodable image (or one too large to open safely) must not cost the row its
-            # picture: fall back to the original, which is what every caller used to get.
-            logger.warning("thumbnail failed for media %s — serving the original", media_id, exc_info=True)
-            return FileResponse(storage.local_path(media.storage_key), media_type=media.content_type or None)
+    await ensure_thumbnail(db, storage.local_path(media.storage_key), key, f"media {media_id}")
+    return FileResponse(storage.local_path(key), media_type="image/jpeg")
+
+
+# ─── Tafel page rendition ──────────────────────────────────────────────────────────────
+#
+# A photo that becomes a page of the Tafel (docs/board-templates.md › Foto-Seiten) is shown on
+# EVERY device, cached offline by editor/EL devices (sw-media-cache · `tafel-pages`) and printed in
+# the Rapport (api/report · `resolve_photo_pages`) – always as THIS rendition, never the original:
+# an accepted upload can be a small file of a huge picture (#932), and the page must look the same,
+# upright, on screen and on paper so the ink's 0..1 coordinates land where they were drawn.
+# The thumbnail's twin: the same bounded decode, EXIF turn, gate, single flight and answers
+# (`_ensure_rendition`), stored once next to the original as `<key>.page.jpg`. A hard delete of
+# the Einsatz removes it with the original (api/incidents · delete_incident, demo_reset).
+# The Objektbesuch Foto sheet shows the same rendition of a visit photo (`ensure_page_copy`,
+# api/object_visits · `/attachments/{attId}/view`): a device without the photo never decodes the
+# original there either.
+PAGE_EDGE = 2200
+_PAGE_QUALITY = 85
+
+
+def page_key(storage_key: str) -> str:
+    """Where a photo's Tafel page rendition lives in storage."""
+    return f"{storage_key}.page{_EXT['image/jpeg']}"
+
+
+def _render_page(source_path: str, dest_key: str) -> None:
+    """The Tafel page rendition (`PAGE_EDGE`)."""
+    _render_jpeg(source_path, dest_key, PAGE_EDGE, _PAGE_QUALITY)
+
+
+async def ensure_page_copy(db: AsyncSession, storage_key: str, label: str) -> str:
+    """The storage key of the page rendition of the stored photo at `storage_key`, rendered on
+    first use. Answers like `ensure_thumbnail` (404 / 503, never the original); the caller has
+    checked that the original is a stored photo. `label` names the picture in the log."""
+    key = page_key(storage_key)
+    await _ensure_rendition(db, storage.local_path(storage_key), key, label, _render_page)
+    return key
+
+
+async def ensure_page_rendition(db: AsyncSession, media: Media) -> str:
+    """`ensure_page_copy` of an incident photo – the Tafel page and the Rapport use it."""
+    return await ensure_page_copy(db, media.storage_key, f"media {media.id} page")
+
+
+@router.get("/media/{media_id}/page")
+async def get_media_page(
+    media_id: uuid.UUID,
+    request: Request,
+    _user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> FileResponse:
+    """The picture of a Tafel photo page: an upright JPEG at most `PAGE_EDGE` px on its long side.
+    Photos only, like the thumbnail; a photo that cannot be rendered is a 404 («Kein
+    Vorschaubild»), never the original; a render that takes too long is a 503."""
+    media = (await db.execute(select(Media).where(Media.id == media_id))).scalar_one_or_none()
+    if media is None or media.kind != "photo" or not storage.exists(media.storage_key):
+        raise HTTPException(status_code=404, detail="Medium nicht gefunden")
+    # Not on the link allowlists (an Einsatz-Link session has no Tafel pages), so a link never
+    # reaches here – guarded anyway, like `get_peaks`.
+    _deny_media_outside_link_scope(request, media)
+    key = await ensure_page_rendition(db, media)
     return FileResponse(storage.local_path(key), media_type="image/jpeg")
 
 
@@ -487,7 +716,10 @@ async def start_transcription(
 
 
 @router.get("/media/{media_id}/transcription")
-async def get_transcription(media_id: uuid.UUID, _user: CurrentUser, db: AsyncSession = Depends(get_db)) -> dict:
+async def get_transcription(media_id: uuid.UUID, _user: CurrentEditor, db: AsyncSession = Depends(get_db)) -> dict:
+    """The transcription job and its UNREVIEWED segments – editor-only like starting and deciding
+    them (hunt 24.11.2026, access-control F8): an el or viewer read the drafts nobody had checked,
+    and a status read could mark an orphaned job failed."""
     job = (await db.execute(select(SttJob).where(SttJob.media_id == media_id))).scalar_one_or_none()
     if job is None:
         return {"status": "none", "error": None, "segments": None}

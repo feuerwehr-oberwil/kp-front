@@ -1,7 +1,8 @@
 """Traccar GPS integration — lifted from kp-rueck (severing the kp-rueck dependency).
 
-A fresh Traccar session per call. Speed converted knots→km/h. The VehiclePosition shape is
-byte-for-byte what the frontend's useVehiclePositions already consumes.
+One Traccar session, kept until Traccar refuses it or the credentials change. Speed converted
+knots→km/h. The VehiclePosition shape is byte-for-byte what the frontend's useVehiclePositions
+already consumes.
 
 Two things sit in front of the client (24.09.2026, post-mortem of the Übung on 23.09.2026):
 
@@ -17,6 +18,7 @@ Two things sit in front of the client (24.09.2026, post-mortem of the Übung on 
 import asyncio
 import time
 from datetime import datetime
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -43,7 +45,8 @@ class VehicleTrail(BaseModel):
 
 
 class TraccarClient:
-    """Stateless client whose credentials are resolved PER CALL, never at construction.
+    """Client whose credentials are resolved PER CALL, never at construction; the one state it
+    keeps is the Traccar session of the last login (``_login``).
 
     ⚠️ They used to be read in ``__init__``, which ran at import — so the module-level
     ``traccar_client`` below froze whatever ``.env`` said at boot and a station could not
@@ -51,6 +54,11 @@ class TraccarClient:
     ``app.credentials``, which serves ``.env`` first and the admin-set value otherwise; the
     properties are the same three names, so nothing downstream changed.
     """
+
+    #: (URL, account, password) of the last login and its session cookies. Reused until Traccar
+    #: answers 401 or the credentials change, so a poll is two reads instead of a login and two
+    #: reads. In memory only, like the credential snapshot it is keyed by.
+    _login: tuple[tuple[str, str, str], httpx.Cookies] | None = None
 
     @property
     def base_url(self) -> str:
@@ -85,24 +93,27 @@ class TraccarClient:
             return False
         return urlsplit(self.base_url).scheme == "https"
 
-    async def _session(self, client: httpx.AsyncClient) -> httpx.Cookies:
-        r = await client.post(
-            f"{self.base_url}/api/session",
-            data={"email": self.email, "password": self.password},
-            timeout=10.0,
-        )
+    def _kept(self, key: tuple[str, str, str]) -> httpx.Cookies | None:
+        """The session of the last login, if it was made with these credentials."""
+        login = self._login
+        return login[1] if login is not None and login[0] == key else None
+
+    async def _log_in(self, client: httpx.AsyncClient, key: tuple[str, str, str]) -> httpx.Cookies:
+        self._login = None
+        r = await client.post(f"{key[0]}/api/session", data={"email": key[1], "password": key[2]}, timeout=10.0)
         r.raise_for_status()
+        self._login = (key, r.cookies)
         return r.cookies
 
     async def get_vehicle_positions(self) -> list[VehiclePosition]:
         if not self.is_configured:
             return []
         async with httpx.AsyncClient() as client:
-            cookies = await self._session(client)
-            dev_r = await client.get(f"{self.base_url}/api/devices", cookies=cookies, timeout=10.0)
+            call = _Call(self, client)
+            dev_r = await call.get("/api/devices")
             dev_r.raise_for_status()
             devices = {d["id"]: d for d in dev_r.json()}
-            pos_r = await client.get(f"{self.base_url}/api/positions", cookies=cookies, timeout=10.0)
+            pos_r = await call.get("/api/positions")
             pos_r.raise_for_status()
             result: list[VehiclePosition] = []
             for pos in pos_r.json():
@@ -134,8 +145,8 @@ class TraccarClient:
         now = datetime.now(UTC)
         frm = now - timedelta(minutes=minutes)
         async with httpx.AsyncClient() as client:
-            cookies = await self._session(client)
-            dev_r = await client.get(f"{self.base_url}/api/devices", cookies=cookies, timeout=10.0)
+            call = _Call(self, client)
+            dev_r = await call.get("/api/devices")
             dev_r.raise_for_status()
             devices = dev_r.json()
 
@@ -146,11 +157,10 @@ class TraccarClient:
 
             async def fetch_one(d: dict) -> VehicleTrail | None:
                 async with sem:
-                    hr = await client.get(
-                        f"{self.base_url}/api/positions",
+                    hr = await call.get(
+                        "/api/positions",
                         params={"deviceId": d["id"], "from": frm.isoformat(), "to": now.isoformat()},
-                        cookies=cookies,
-                        timeout=15.0,
+                        wait_s=15.0,
                     )
                 if hr.status_code != 200:
                     return None
@@ -170,6 +180,38 @@ class TraccarClient:
 
             results = await asyncio.gather(*(fetch_one(d) for d in devices))
             return [t for t in results if t is not None]
+
+
+class _Call:
+    """The session of ONE positions or trails call. It starts on the kept session, or logs in.
+    A 401 on the kept session means Traccar dropped it: the call logs in once – concurrent reads
+    share that login – and repeats each refused read once. A 401 on a session made during this
+    call is answered as it is, as it always was. The credentials are read once, so a change in
+    /admin during the call cannot split it across two servers."""
+
+    def __init__(self, traccar: TraccarClient, client: httpx.AsyncClient) -> None:
+        self._traccar = traccar
+        self._client = client
+        self._key = (traccar.base_url, traccar.email, traccar.password)
+        self._kept = traccar._kept(self._key)
+        self._kept_refused = False
+        self._fresh: asyncio.Task[httpx.Cookies] | None = None
+
+    async def _cookies(self) -> httpx.Cookies:
+        if self._kept is not None and not self._kept_refused:
+            return self._kept
+        if self._fresh is None:
+            self._fresh = asyncio.ensure_future(self._traccar._log_in(self._client, self._key))
+        return await self._fresh
+
+    async def get(self, path: str, *, params: dict[str, Any] | None = None, wait_s: float = 10.0) -> httpx.Response:
+        url = f"{self._key[0]}{path}"
+        cookies = await self._cookies()
+        r = await self._client.get(url, params=params, cookies=cookies, timeout=wait_s)
+        if r.status_code == 401 and self._kept is not None and cookies is self._kept:
+            self._kept_refused = True
+            r = await self._client.get(url, params=params, cookies=await self._cookies(), timeout=wait_s)
+        return r
 
 
 traccar_client = TraccarClient()

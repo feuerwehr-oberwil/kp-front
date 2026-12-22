@@ -149,14 +149,18 @@ describe('the base map of a view', () => {
     expect(viewTiles({ west: 5.9, south: 45.8, east: 10.5, north: 47.8 }, 12)).toBeNull()
   })
 
-  it('a tile may be stored under any subdomain template', () => {
-    expect(tileUrls(TPL, t(16, 34, 22))).toEqual(['https://a.tiles.example/16/34/22.png', 'https://b.tiles.example/16/34/22.png'])
+  // the host MapLibre asks: (x + y) % n (hunt 24.11.2026, karte F6) – a copy under another
+  // subdomain is one the worker never serves
+  it('a tile is stored under the one URL the map asks for', () => {
+    expect(tileUrls(TPL, t(16, 34, 22))).toEqual(['https://a.tiles.example/16/34/22.png'])
+    expect(tileUrls(TPL, t(16, 34, 23))).toEqual(['https://b.tiles.example/16/34/23.png'])
   })
 
-  it('a tile counts as covered when it or a parent within reach is stored, under any template', async () => {
+  it('a tile counts as covered when it or a parent within reach is stored under its URL', async () => {
     const stored = new Set([
-      'https://b.tiles.example/16/100/200.png', // the tile itself, under the second host
-      'https://a.tiles.example/14/25/50.png', // the grandparent of 16/101/201 (and of 16/100/200)
+      'https://a.tiles.example/16/100/200.png', // the tile itself, under its host ((100 + 200) % 2 = 0)
+      'https://b.tiles.example/14/25/50.png', // the grandparent of 16/101/201 ((25 + 50) % 2 = 1)
+      'https://b.tiles.example/16/400/400.png', // under the WRONG host: not there for the map
     ])
     const has = async (u: string) => stored.has(u)
     const tiles = [t(16, 100, 200), t(16, 101, 201), t(16, 400, 400)]
@@ -268,5 +272,22 @@ describe('the register answers kept on the device', () => {
 
   it('beyond the limit the oldest are dropped', () => {
     expect(noteBuildingAsked(['a', 'b', 'c'], 'd', 3)).toEqual({ index: ['d', 'a', 'b'], drop: ['c'] })
+  })
+})
+
+// Astra hunt kp-front-8 (12.12.2026): Workbox's ExpirationPlugin refuses a cached response older
+// than `maxAgeSeconds` by its Date header — offline, the plan did not open while this lamp
+// (openPlanProbe · cache.match) still said «auf dem Gerät». A pinned revision is immutable, so
+// its cache keeps no age limit at all; `maxEntries` alone bounds it, and an evicted entry is
+// gone from `cache.match` too, so the lamp and the worker agree.
+describe('the pinned-plan cache', () => {
+  it('has no age limit the lamp cannot see', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('../../../vite.config.ts', import.meta.url), 'utf8')
+    const from = src.indexOf("cacheName: 'reference-plans'")
+    const block = src.slice(from, src.indexOf('urlPattern:', from)) // this route only
+    const expiration = /expiration:\s*\{([^}]*)\}/.exec(block)?.[1] ?? ''
+    expect(expiration).toMatch(/maxEntries/)
+    expect(expiration).not.toMatch(/maxAgeSeconds/)
   })
 })

@@ -135,9 +135,9 @@ How each field is derived – none of them is a new column:
 
 An object's position comes from its import: the station's private importer and `admin_objects
 load/push` write the manifest's `lat`/`lng`, the SharePoint pull geocodes the folder's address
-when it creates an object, `admin_objects_repair geocode-missing` / `repair-sharepoint-keys` fill the
-ones without. ⚠️ **None of them may take a fuzzy match** (review round 2, 17.10.2026: ARA Birsig,
-«Erlenstrasse 60» without its town — `geocode()` appended the home locality, swisstopo had no
+when it creates an object, `admin_objects_repair geocode-missing` fills the ones without. ⚠️
+**None of them may take a fuzzy match** (review round 2, 17.10.2026: ARA Birsig, «Erlenstrasse
+60» without its town — `geocode()` appended the home locality, swisstopo had no
 Erlenstrasse in Oberwil and answered «Vorderbergstrasse 60, 4104 Oberwil», 1.1 km from the real
 place in Therwil). They all go through `geocode.locate`: an EXACT street + number, inside the
 region bias's bbox (`map.geocoder.bboxLv95` — the brigade's area, never a hard-coded town list),
@@ -204,7 +204,7 @@ What it reuses, so nothing forks:
 | map, layers, vehicles, measure path, georef raster, weather radar | `MapView` (read-only, no drawings: its base props only, none of the tactical ones — `components/mapViewProps`) + `MapLayers` (a `polygons` overlay kind draws the outlines) |
 | Ebenen | `LayerPanel`, under its OWN device key (`kp.layers.karte`, `lib/karte/session`), without the Einsatz-only layers (taktisch, Skizzen, Personen) and the catalogue's «Unterirdische Bauten» (its own Station row stands in); the radar's choice too (`kp.karte.radar`) |
 | tools | the Einsatz's `ToolRail` (tablet) / the folded `navrail` bar (phone: Karte · Checkliste │ Messen · Gefahrgut · Ebenen — «Checkliste» below), `ToolDock` + `MeasurePanel` WITHOUT «Als Linie/Fläche übernehmen» (and without a line saying it is not saved — nothing here is), stacked on the phone like an Einsatz's: dock 8px above the bar, readout 8px above the dock (sweep 30.10.2026 #7), one bar lower because the Karte has no tool bar, `MapViewsButton` without saved views |
-| weather | `useWeather` + `WeatherBadge` |
+| weather | `useWeather` + `WeatherBadge` — in the bar on a tablet; on a phone the Einsatz map's float top right under the bar (`.phone-wx`, owner 01.12.2026), on the bare map only, under a Meldeleiste strip, gone while the alarm card stands |
 | plans | the NavRail classes and `PlanGlyph` (tablet rail), rows in the object's panel; a module opens in the Einsatz's plan reader — the Plan surface's `Whiteboard`, read-only, on the current revision (below); the Gebäude is the same `Whiteboard` on the Einsatz's floor stack (`lib/floorPackBinding · floorPackOf` / `packBuildingDoc`, below) |
 | plan titles | the module catalogue the Einsatz's plan chooser labels its tiles from (`lib/planOrder · moduleCatalogue`), through `lib/karte/plans · planTitle` (below) |
 | the phone sheet | Ebenen's own: `.layers-card`, `overlays/SheetGrab`, `overlays/useSwipeDismiss` |
@@ -218,19 +218,26 @@ The rules that are easy to break:
   «the keyboard shortcuts … also in the peacetime mode»). `lib/karte/hotkeys · resolveKarteHotkey`
   decodes on top of `lib/hotkeys · resolveHotkey`, so K Karte · C Checkliste · 1–9 the selected
   object's module · D Messen · B Ebenen · G Mein Standort · 0 Einpassen · + − zoom (the map, or the
-  open plan through the reader's `fitRef` / `keysRef`) · ⌘ , Einstellungen · ? Hilfe mean the same
+  open plan through the reader's `fitRef` / `keysRef`) · ⌘ , «Einstellungen» · ? Hilfe mean the same
   in both. Only what the Einsatz has no surface for is the viewer's own: **P** Punkt setzen, **U**
   Gefahrgut (UN number), **/** and **⌘ K** the search; every other Einsatz key decodes to nothing
   here and is never claimed. Escape peels one layer back towards the plain map: search → compass
-  menu → armed tool → open plan → selection. The letters stand on the tiles from the same tables
+  menu → armed tool → open plan → selection (on a phone the sheet first, as its ✕; with the sheet
+  shut the next Esc deselects) – the Einsatz's one ladder (`lib/hotkeyRoute ·
+  routeEscape`, tactical-objects.md). The letters stand on the tiles from the same tables
   (`KARTE_TOOL_KEY` through ToolRail's `toolKey`, `SURFACE_KEY` on Karte · Checkliste,
   `PANEL_KEY` on Ebenen). ⚠️ Nothing reaches the viewer while one of App's sheets is over it
-  (`keysOff`: Einstellungen, Hilfe, Rückmeldung, the demo welcome …), nor with its own menu or
-  «Auf diesem Gerät» open, nor from inside a dialog or a field.
+  (`keysOff`: Hilfe, Rückmeldung, the demo welcome …), nor with its own menu or the «Einstellungen»
+  open, nor from inside a dialog or a field.
 - **Own state, never an Einsatz's.** No workspace, no saved drawing, no plan binding, no journal
   row. Measurements, the Gefahrgut rings and a dropped pin are component state; only the Ebenen and
   the view (`KarteView`: frame, selected object, open plan or the Checkliste, in sessionStorage) are kept —
-  `karteViewSnapshot` is the one door into storage (`lib/karte/karte.test.ts` pins it).
+  `karteViewSnapshot` is the one door into storage (`lib/karte/karte.test.ts` pins it). **Not the
+  open tool** (rare-user round 17.11.2026, C3): back from an Einsatz the first tap on an object
+  measured instead of selecting it, so the place comes back and the tool starts put down; a tool
+  that takes the next tap is also put down when the app returns from the background
+  (`lib/useOnResume`, the Einsatz's rule). The Ebenen tile wears the Einsatz's amber dot while
+  «Fahrzeuge» – the one content layer here – is off (`lib/layerPreset · contentLayerHidden`).
 - **A building is an object only by official data, containment or an exact address.** An object
   is drawn as its `footprint` (the buildings its name, use area or parcel give, above), else as
   the OSM outline that CONTAINS its own coordinate (`lib/karte/places · objectBuildings`); a tap
@@ -251,7 +258,7 @@ The rules that are easy to break:
   and isn't using the normal style»; its picked half a neutral surface pill since review round 4,
   not the blue choice fill — the panel's one rhythm, below): **Objekt** (no plan count since
   27.10.2026 – the tiles right under it show the plans) |
-  **<the house's street>** («Dieses Haus» until the register, asked at the tapped point as a
+  **<the house's street>** («Dieses Gebäude» until the register, asked at the tapped point as a
   building tap asks, names it), one line per half — a long street ends in «…», so the switch has
   the same height on both levels and for every name. One tap switches, both ways, on the tablet
   and the phone sheet. The map reveals the house that was TAPPED (moving only when it is under the
@@ -286,7 +293,7 @@ The rules that are easy to break:
   plans»). Whether an object has plans is its colour: the station's category (below), or, with
   no categories configured, the default look — ink rim, dot and outline with plans (the named
   token `--obj-plans`: near-white at night, near-black by day; owner's pick 7A, 23.10.2026 — it was
-  red, and red is danger's: the running Einsatz's chip is now the Karte's one red), a faded grey rim
+  red, and red is danger's: the running Einsatz's chip is the Karte's one red), a faded grey rim
   and dot without (`Karte.module.css · .bare`). No count on any tag or row; the sheet's plan rows are
   the only list of plans.
 - **Dots, and a name only where it fits** (owner, 17.10.2026; `lib/karte/labels`). Below z16 every
@@ -318,8 +325,7 @@ The rules that are easy to break:
   1: «prioritize … based on proximity and not based on their type»). ONE list, nearest first, at
   most five rows: station objects within `NEARBY_RADIUS_M` (160 m) and hydrants mixed
   (`lib/karte/places · nearbyPlaces`). The nearest hydrant is always in it, however far — in place
-  of the fifth row when five closer things fill it (no «Nächster» tag since 20.10.2026: the order says it). A hydrant row is tinted
-  blue, titled «Hydrant» (the FireGIS export has no numbers; the old «Hydrant 632» was an index)
+  of the fifth row when five closer things fill it (no «Nächster» tag since 20.10.2026: the order says it). A hydrant row is titled «Hydrant» (the FireGIS export has no numbers; the old «Hydrant 632» was an index)
   with the compass direction from the selected place (8 directions) under it. The mouse over the
   row (a tap on touch, which keeps it until tapped again) shows that hydrant on the map: a ring on
   it, a dashed line from the selected place, the metres at the line's middle; the map moves when
@@ -331,9 +337,12 @@ The rules that are easy to break:
 - **The panel, in one order** (owner, 17.10.2026 · review round 2; its top 27.10.2026 · mocks
   2B/2C), the same for an object on the phone and on the tablet: head (kind, name, address, ✕) ·
   the station's word (Sofortmassnahmen, then Bemerkungen, no source line since 27.10.2026 — what matters most in
-  a hurry) · Pläne & Module as tiles, two to a line (the plan's name only, offline the «auf diesem
-  Gerät» mark — below) · Gebäude laut Register as bullets (the hazards first, each with ⚠ and its word) · In der Nähe ·
-  Objektbesuche · the actions LAST, «Objektbesuch» and «Melden». A plain building or a dropped pin keeps that order with what
+  a hurry) · Pläne & Module as full-width rows named by the plan's title (the module number in the
+  badge, offline the «auf diesem Gerät» mark — below) · Gebäude laut Register as bullets (the hazards first, each with ⚠ and its word) · In der Nähe ·
+  Objektbesuche · the actions, «Objektbesuch» and «Melden» (no map-portal links under them since
+  14.11.2026) – last in reading order, but PINNED at the panel's foot while the sections scroll
+  above them, phone and tablet alike (owner pick UX journeys, 25.11.2026 · B2·58: both walkers
+  scrolled past the hydrants for the visit button). A plain building or a dropped pin keeps that order with what
   it has (Register as the same bullets, In der Nähe, Melden; a pin also «Koordinaten kopieren»), a
   plan-less object too (no tiles). Every part is a top-level section with its head — no card
   around the first ones, no tabs (owner, 27.10.2026: «keep everything top level»). The action row is two equal halves where both labels fit; else the longer
@@ -344,6 +353,14 @@ The rules that are easy to break:
   viewer's `karte:objektplan` twin), which keeps the capability. Section titles are the sheet's
   group heads (eyebrow, no glyph); a missing or quiet fact is a line, not a box — only a warning
   (no coordinates, the register unreachable) keeps its box.
+- **The eye goes to the station's word** (owner, 12.11.2026 · variant A «Leiser Rest»: «focus is
+  directed here to the other stuff rather than the current plans»). Same order, colour only, in
+  the panel and in the Einsatz's Gebäude card alike (`BuildingFacts`): Sofortmassnahmen AND
+  Bemerkungen in full `--ink`; the plan tiles the panel's ONE lifted surface (`--surface` + the
+  1px `--border-soft` ring, the glyph in `--ink`); the register lines one step back in `--ink-dim`
+  (a hazard line stays `--ink` – a known hazard never fades with the rest); «In der Nähe» flat
+  (`ListCard look="quiet"`: no card, no hairlines, no blue on hydrant rows; a lit row keeps its
+  `--sel-wash`). Every eyebrow is `--ink-faint`; «Register-Hinweis» is `--ink-dim` in both.
 - **One rhythm** (owner, Karte Haus review round 4: «do a ui hierarchy pass. it feels like some
   buttons are larger than others»; picked mock A, the phone sheet too): one size per role in the
   panel. Every list row is 44px with a 14px title (round 6) and its quiet sub on the title's line («Hydrant südlich»; it
@@ -461,23 +478,29 @@ The rules that are easy to break:
   neatly in focus like it should be»). A tap selects in place (the map only moves when the place
   is under the panel), so the object stood wherever it was tapped — at the bottom right, say —
   and stayed there after a plan. Leaving a plan or the Gebäude for the map now eases the selected
-  object's point into the middle of the free map (500 ms, the zoom kept); ✕ still gives back the
+  object's point into the middle of the free map (`useKarteCamera · CAMERA_MS`, 400 ms like every Karte camera move, the zoom kept); ✕ still gives back the
   camera from before the selection. On the tablet the free map is right of the panel and left of
   the tool rail, under the bar, from the rails' published widths (`--rail-w`, `--vrail-w`), so the
   expanded rail (round 5's chevron) moves it too — the fixed 440 px it replaced put a searched
   object 68 px under an expanded rail's panel (`lib/karte/camera · besidePanel`; the same frame for
   a search pick, a deep link and «Objektplan»). Checked in a browser by
   `e2e/karte-plan-back-camera.mjs`.
-- **A plan tile is the plan's name, nothing else** (owner, review round 4: «just "modul 1",
+- **A plan row in the object's sheet says the plan's TITLE** (owner pick UX journeys, 25.11.2026 ·
+  B2·61): «Übersicht», «Zugang & Objekt» – `lib/karte/plans · planTitle`, with the object's own
+  name before a dash dropped (`titleUnderObject`: the head already says it) – one row a line, the
+  module number only in the badge («1», «2/3»). Both walkers were sent for «die Übersicht» and had
+  to guess which «Modul N» it was. This replaces «the tile is the plan's name, nothing else, two
+  to a line» (review round 4, 27.10.2026 · mock 2C) for the sheet only.
+- **Everywhere else a plan is named by its name** (owner, review round 4: «just "modul 1",
   "modul 2", etc. is enough»; 27.10.2026: «spelled out as Wasser, and then with 1 or 2 if there
   are multiple … the same way as for photovoltaic, where it's just PV»). ONE rule, `lib/navRail ·
-  planLabel`, read by every place a plan is named — these tiles, both rails, the phone's «Plan
-  wählen», the Objektbesuch and the Verknüpfen toggle: «Modul 1», «Modul 2/3», «Modul 4»,
+  planLabel`, read by both rails, the phone's «Plan wählen», the Objektbesuch and the Verknüpfen
+  toggle: «Modul 1», «Modul 2/3», «Modul 4»,
   «PV», «RWA», «Wasser», «Wasser 2», «PV 15» — a numbered module «Modul N», a sub-slot its own
   word (up to three letters upper-cased, a longer one capitalised), never «Modul 5-…» and never
   a lone letter. From the module key, never a file title or the catalogue's code («M4», «W»). No
-  title, no «PDF · 1 Seite · auf Karte ausgerichtet», no number badge; the «Gebäude» tile says
-  «Gebäude». Offline the ●/◐/○ mark trails the words (its word for a screen reader in the label).
+  «PDF · 1 Seite · auf Karte ausgerichtet»; the «Gebäude» tile says «Gebäude». Offline the ●/◐/○
+  mark trails the words (its word for a screen reader in the label).
   A key that is no module key says the plan's title.
 - **Plan titles** (`lib/karte/plans · planTitle`, the tablet rail and the view label): many sheets in the real catalogue are titled by
   their file name, «<object> – <module key>» («Migros – modul2», «Sägestrasse 8 - Schulhaus
@@ -485,12 +508,12 @@ The rules that are easy to break:
   ich herein», «Zugang & Objekt», «Photovoltaik»); a clean title («Übersicht», «Gemeindehaus –
   Übersicht») stays. A family sub-slot without an entry says its own name («Wasser»), a numbered
   sibling keeps its number («Wasser 2»), an unknown key reads «Modul N». The tablet rail's tile
-  names (its accessible label) read the document's title; the panel's tiles, the expanded rail's
-  words and the view label read `planLabel` (above) – the title overflows a 216px rail.
+  names (its accessible label) and the sheet's plan rows read the document's title; the expanded
+  rail's words and the view label read `planLabel` (above) – the title overflows a 216px rail.
 - **A head that is still being looked up is a skeleton**, never «Gebäude» or «…» in place of a
   name: a tapped building until the register answers (a searched address is named at once), a
-  dropped pin until its address is known. A plain building carries no «Kein Stationsobjekt …»
-  box — the kicker says «Gebäude» and the line under the name says «Kein Stationsobjekt» once
+  dropped pin until its address is known. A plain building carries no «Kein Objekt …»
+  box — the kicker says «Gebäude» and the line under the name says «Kein Objekt erfasst» once
   known. Nothing more is added about what the station did not record.
 - **«Register-Hinweis» is tap to open** (owner, review round 4: «should be tap to open and this
   blabla (gwr, stand, etc.) should all be hidden by default»). Under «Gebäude laut Register» the
@@ -512,11 +535,12 @@ The rules that are easy to break:
   Station erfasst …» line went with review round 7, for objects and for plain buildings alike
   (owner, 20.10.2026: «knowing that there could be something but it isn't filled doesn't help
   anyone in case of an emergency»). The panel simply ends with its actions. A dropped pin keeps
-  its factual first sentence («Kein Stationsobjekt an diesem Punkt.») without the «Fehlende
+  its factual first sentence («Kein Objekt an diesem Punkt.») without the «Fehlende
   Angaben heissen nicht …» tail.
 - **The panel remembers where it was scrolled to** (owner, 20.10.2026): leaving an Einsatzobjekt
-  for a plan, an Objektbesuch or the other level and coming back puts «Objektbesuch» back under
-  the thumb instead of the top of the sheet. Per place (`KartePanel · scrollKey`), the last 12,
+  for a plan, an Objektbesuch or the other level and coming back puts the reader back where they
+  were instead of the top of the sheet («Objektbesuch» itself is pinned at the foot since
+  25.11.2026). Per place (`KartePanel · scrollKey`), the last 12,
   restored once the sections that were still loading have made the body tall enough again.
   Another object starts at the top.
 - **Doors by role.** «Objektbesuch» / «Melden» only for `objectVisits.captureRoles`
@@ -539,14 +563,14 @@ The rules that are easy to break:
 - **Ebenen: «Alle ein» / «Alle aus» / «Standard»** (review round 2), the Einsatz's three chips
   over the viewer's own layers (`lib/karte/layerPresets`). «Standard» is the deployment's default
   set as the viewer opens with no device choice, the Basiskarte included; «Alle» / «Keine» switch
-  every overlay, never the Basiskarte. The viewer's station rows (Stationsobjekte, category rows)
+  every overlay, never the Basiskarte. The viewer's station rows (Objekte, category rows)
   are layers here: on in «Standard», switched by both chips — whatever rows the panel lists, none
   is named in the code. The aligned plan on the map is not (a plan backdrop is switched on on
   purpose, and the Einsatz's chips leave plan rasters alone too). The radar: off with «Standard»
   and «Alle aus», left by «Alle ein», no chip lit while it is on. Transparencies stay.
 - **Ebenen: Grundkarte, then «Station»** (owner, review round 4: «it's the most relevant one in
   this case»; round 5: «move grundkarte above station»): under the three chips come the base-map
-  tiles, then the station group — Stationsobjekte and the colour categories — above Inhalte, Wasser
+  tiles, then the station group — Objekte and the colour categories — above Inhalte, Wasser
   and Wetter (`LayerPanel · leadTwinGroups`). The Einsatz's Ebenen keep their order.
 - **Typing on a phone** (review round 3, 17.10.2026 — round 2's keyboard handling did nothing on
   the owner's real iPhone). The bar is the menu button + a **search button** (its twin since round 4); the tablet keeps
@@ -554,10 +578,13 @@ The rules that are easy to break:
   is the first line with the ✕ beside it, the results / the readout scroll under it. The search
   opens with the keyboard up (`primeKeyboard` inside the tap); a pick closes it and selects; it
   stays (at its Ebenen height) when the keyboard goes, until a pick or ✕ — a tap on the map then
-  only lets the keyboard go. Gefahrgut likewise stays with its result after ✓; a tap on its tab
+  only lets the keyboard go. Every way out (✕, Esc, a push down, a pick) leaves its field
+  empty for the next search (UX pattern sweep 29.11.2026: the field has no ✕ of its own, and a
+  pick's name stood in it, to be backspaced away); the tablet's bar keeps the pick's name. The
+  tablet's field answers Esc in two steps, as every search: with text it empties, then it closes
+  the list. Gefahrgut likewise stays with its result after ✓; a tap on its tab
   with no UN number opens it with the caret in the field and the number pad up, with a number set
-  it opens on the result without the keyboard (a Gefahrgut restored with the session never takes
-  the caret — only a tap may raise iOS's keyboard). The map is not moved for the rings.
+  it opens on the result without the keyboard (only a tap may raise iOS's keyboard). The map is not moved for the rings.
   - With the keyboard up the sheet keeps its height but stands **on the keyboard's top edge**,
     never taller than the room under the top bar less a 24 px strip of map
     (`lib/iosKeyboard · useKeySheet`, pure `keyboardTop` / `keySheetBox`).
@@ -592,11 +619,23 @@ The rules that are easy to break:
     app frame: every move on the list cancelled, the field kept). WebKit on Linux has no native
     touch scroll, so whether iOS keeps scrolling the list in the touch that closed the keyboard
     only the iPhone shows; either way the next drag scrolls it.
+  - **Without the keyboard it closes like Ebenen** (owner, 01.12.2026: the search «doesn't close
+    properly with pulling down» — only the 24-px grab bar and the strip by the ✕ answered, so most
+    pulls did nothing; owner's pick over «a bigger handle only»). With the keys down a pull
+    anywhere moves the sheet and a long one closes it: the grab bar, the field line, the RESTING
+    field (no caret — a tap still types; the pull marks the sheet `data-swipe-pulled`, so
+    `noPanTouchEnd` gives it no caret) and a row with the list at its top. A push up scrolls the
+    list. With the keys up the rules below hold: a drag on the list closes the keyboard, never the
+    sheet (`KarteKeySheet` asks `headOnly` at each press: the field has the caret). Round 7's
+    «never moves the sheet» was about that keys-up drag. Search and Gefahrgut alike.
+    · Check: `e2e/karte-search-scroll.mjs`, «no keyboard» — a short pull on a row at the list's
+    top moves the sheet and it springs back; a long pull on the grab bar, the list or the resting
+    field closes it, the field without a caret. Red on the base for the list and the field.
   - **Only the list scrolls** (owner, review round 4: «scrolling in the main search bar is rather
-    ugly and moves everything»). The grab bar and the field line are the sheet's handle; a drag
-    over the results is the list's alone — it never pulls the sheet, even at the list's top
-    (`useSwipeDismiss · headOnly`), and the list neither rubber-bands nor hands its scroll on to
-    the page at its ends (`overscroll-behavior: none`). The search sheet stands at its full
+    ugly and moves everything»). With the keyboard up the grab bar and the field line are the
+    sheet's handle; a drag over the results is the list's alone — it never pulls the sheet, even
+    at the list's top (`useSwipeDismiss · headOnly`), and the list neither rubber-bands nor hands
+    its scroll on to the page at its ends (`overscroll-behavior: none`). The search sheet stands at its full
     height from the first frame (`KarteKeySheet · fill`), so a result list that grows or shrinks
     under the typing never moves the field. The iOS page lock above stays.
   - **Round 5** (owner, 18.10.2026: «Scrolling in the search input still messes up things and
@@ -756,9 +795,10 @@ The rules that are easy to break:
   different padding and coloration from the info button that you get when measuring»). «Auf die
   Karte tippen, um einen Punkt zu setzen.» and the Messen dock's ⓘ are the SAME surface now, not
   two look-alikes a hand's width apart: `DockInfo · MapHelpCard`, the message surface at the foot
-  of the map (on a phone in the message lane). `MeasurePanel · MapHint` renders it with
-  `role="status"` — an instruction that appeared because a tool was armed — and the ⓘ with
-  `role="tooltip"`. Hints use the width they need (review round 2): max-content up to 440 px, the
+  of the map (on a phone in the message lane). «Punkt setzen»'s dock stands it as its own card
+  (`ToolDock` › `info` with `open`, `role="status"` — an instruction that appeared because a tool
+  was armed), led by the tool's name tile like every armed dock (UX sweep 29.11.2026 #24); the ⓘ
+  opens it with `role="tooltip"`. Hints use the width they need (review round 2): max-content up to 440 px, the
   bars' width on a phone.
 - **A measure readout steps off the line, not off the node** (owner, review round 7: «when
   measuring and setting a lot of nodes close together, the distances between the nodes can be
@@ -794,7 +834,8 @@ The rules that are easy to break:
   lands on the viewer's own address again — read views and reports included (`App` · `ovReturn`).
 - **Alarms** reach the viewer through the Meldeleiste and the same two banners as the
   Objektbesuche; nothing switches by itself. A running Einsatz is the red chip in the bar (a strip
-  under it on a phone); a tap opens it.
+  under it on a phone's Checkliste); a tap opens it. A live Einsatz's Atemschutz alarm is said by
+  that same chip (below) – shown, with no tone and no Meldeleiste row on the home.
 - **«Update verfügbar»** (review round 7, owner: no word of a new version on the new home): the
   viewer mounts the Einsatz's own `UpdateBanner`, so a waiting build is the same calm row in the
   same strip — «Jetzt aktualisieren» everywhere but iOS, «App schliessen & neu öffnen» there,
@@ -828,9 +869,10 @@ device Anleitungen to read in peace time — the Einsatz tab's word and glyph
   on top and the grip widen it to 216px with the words beside the glyphs, open per mount like the
   Einsatz's. «Beschriftung» (Einstellungen) puts the word under each glyph, as on every other bar
   of the viewer and the Einsatz (owner, 07.11.2026 – the view bar's words beside unlabelled
-  rails read as a fault) – and ⚠️ unlike the Einsatz's NavRail the chevron and grip STAY with the
-  words on (`.rail-keeps-exp`; losing them was the regression fixed on 20.10.2026), so `labels` is
-  not handed to `useRail`, which collapses a labelled rail. The right `ToolRail`, its view bar,
+  rails read as a fault) – and with the words on the chevron and grip GO, as on the Einsatz's
+  NavRail (owner, 16.11.2026: «drop the collapsible left sidebar … when the subtitle things are
+  on»; this reverses the 20.10.2026 call that kept them): `labels` goes to `useRail`, which
+  collapses a labelled rail. The right `ToolRail`, its view bar,
   the plan reader's rail and the phone bar read the same preference. It publishes `--rail-w` through
   `lib/useRail`, which the object panel, the plan reader, the floor list and this surface sit beside. On the Checkliste the right `ToolRail` is gone (as on a plan) and the bar's
   field searches the library; the map's own search words are kept for the way back.
@@ -1013,7 +1055,7 @@ for that layer:
 
 The viewer never downloads anything on its own for offline use; it READS what the device already
 holds and says so (`src/lib/karte/availability.ts` decides, `components/karte/useKarteOffline.ts`
-and `KarteDevice.tsx` probe). No «ganze Station herunterladen»: that would be several GB (owner,
+and `KarteDevice.tsx · KarteDeviceRows` probe). No «ganze Station herunterladen»: that would be several GB (owner,
 16.10.2026); deliberate downloads of chosen objects or areas come later.
 
 | What | Where it is kept | Filled by |
@@ -1030,9 +1072,15 @@ and `KarteDevice.tsx` probe). No «ganze Station herunterladen»: that would be 
 
 What the surface shows offline:
 
-- **«Auf diesem Gerät» opens with «Alarm auf diesem Gerät»** (3am sweep §1, 23.10.2026): the four
-  readiness rows (installed · Benachrichtigung · Alarm-Abo · Anmeldung) with their one-tap fixes,
-  the Testalarm and the opt-out – the same as under Einstellungen › Gerät. Since 28.10.2026 (owner's
+- **«Einstellungen» › «Dieses Gerät» › «Alarm auf diesem Gerät»** (3am sweep §1, 23.10.2026;
+  one sheet with the Einstellungen since 13.11.2026, M9 – it was «Auf diesem Gerät» on home; since
+  round 2b a FOLDED section after the prefs: one summary row «Alarm ✓ · Offline ✓ · App
+  installiert», opening by itself for an offline door or a part that needs the operator): the
+  four readiness rows (installed · Benachrichtigung · Alarm-Abo · Anmeldung) with their one-tap
+  fixes – plus an amber fifth, «Konto · Einsatzleiter · nur Atemschutz-Alarme, kein «Neuer
+  Einsatz»», for an account «Neuer Einsatz» does not wake (`NEW_ALARM_ROLES`, editor only; M2,
+  17.11.2026), and a denied «Benachrichtigung» names where its switch is on this device
+  (`lib/permissionPath`) – the Testalarm and the opt-out – the same sheet inside an Einsatz. Since 28.10.2026 (owner's
   pick 17A) they fold into ONE line with no heading: «✓ Alarm bereit · Getestet am …» with the
   Testalarm on it and a ⌄ that opens the green rows and the opt-out; a row that is amber
   («Alarm bereit · 1 Hinweis …») or red («Kein Alarm auf diesem Gerät») always stands open under it
@@ -1041,8 +1089,14 @@ What the surface shows offline:
   bar) shows only when a row is red or nothing was checked for 90 days, never while an Einsatz runs,
   never under the menu or the search; «Später» hides it 30 days, «Keine Alarme auf diesem Gerät»
   for good. Green = no card, not a line.
+- **The bar's «Bereit für Alarme»** (owner pick UX journeys B3·6, 25.11.2026; `AlarmReadyPill`):
+  a quiet pill after the weather, green while the last alarm poll (the incident list or the Divera
+  pool) answered less than 60 s ago, red «Keine Verbindung – Alarme kommen nicht an» once one
+  fails (`lib/alarmPollHealth`); the lamp alone on a phone. A tap shows «Verbindung» and the
+  «Alarm auf diesem Gerät» line above in a popover. Before the first answer it shows nothing.
 - **The bar's «Offline» chip** (a dot only on the phone) stands where the weather was and opens
-  **«Auf diesem Gerät»**: Objektkatalog · Karte (this view) · Pläne (PDFs of the whole catalogue) ·
+  **«Dieses Gerät»** scrolled to what the device holds (`KarteDeviceRows`, under the Alarm line;
+  the «Keine Basiskarte» Meldung opens it the same way): Objektkatalog · Karte (this view) · Pläne (PDFs of the whole catalogue) ·
   Gebäuderegister · Gefahrgut · Adresssuche · Wetter/Fahrzeuge · Gerätespeicher (Pläne counts the
   plans that open here, by the rule above), each with ● on
   this device / ◐ partly / ○ only online AND the same in words. The Gebäuderegister is never ●: only
@@ -1065,7 +1119,7 @@ What the surface shows offline:
 - **The base map:** where the device holds neither a tile nor a parent MapLibre could scale up (4
   levels), the viewer HATCHES the tile (a `polygons` overlay with `hatch`, the Schraffur pattern),
   so a blank area reads as «no map stored» and objects stay on top. Probed only while offline or
-  while «Auf diesem Gerät» is open, 300 ms after the map settles, at most 96 tiles a view. The
+  while «Dieses Gerät» is open, 300 ms after the map settles, at most 96 tiles a view. The
   first base tile that fails offline also raises the Einsatz's «Keine Basiskarte» Meldung
   (`NoBasemapMeldung`, here with its action «Verfügbarkeit»), once per visit, withdrawn when the
   link is back.
@@ -1126,7 +1180,7 @@ With no Einsatz open, an **account** lands on the viewer at `/` instead of the o
   name (`identity.shortName`, ≤ 8 characters, Verwaltung › Station & Karte › «Kurzname»; FWO:
   «FWO»), then ▾. Neither set → a neutral menu symbol (☰ ▾), never the word «Einsätze»; a mark that
   does not load steps back to the symbol. Phone and tablet alike (the tablet's «keiner offen / 1
-  läuft» sub line went with the word — the red chip beside it names the running Einsatz). A small
+  läuft» sub line went with the word — the chip beside it names the running Einsatz). A small
   **red dot** on its corner while an Einsatz runs or an alarm waits (it was a count); the count is
   in its accessible name: «Menü – <appName>, 2 offen».
 - **The running chip** (owner's pick 6A, 23.10.2026, sweep F.2) names the first REAL Einsatz —
@@ -1137,6 +1191,15 @@ With no Einsatz open, an **account** lands on the viewer at `/` instead of the o
   was a strip under the bar), where it takes what the two leave: the title and the address end in
   «…», «+N» never gives way. Only the phone's Checkliste, whose bar holds the library's field, keeps
   it as a strip under the bar. The Einsatz's own bar (IncidentSwitcher, the title ▾) is not this button.
+  It is solid red (it was ink with a red alarm chip beside it in round 2; owner, 13.11.2026: the two
+  competed for the bar – one red chip again); an Übung's chip wears the Übung tag's hatching (M2).
+- **The chip says an alarm** (owner's pick «Same chip says it», 13.11.2026): while a live
+  Ernstfall has a Trupp at the alarm tier (`atemschutz_due` on the incident list, lib/foreignAlarm ·
+  `homeAlarm`) the chip names THAT Einsatz and says so on its own line: «⚠ Zimmerbrand · 2 Alarme»
+  – the name ellipsises, the count never does. No tone and no Meldeleiste row on the home; an
+  Übung's alarm never changes the chip. A tap then mutes that Einsatz's tone (as «Zum Trupp») and
+  opens it ON the most urgent Trupp (App · openOnTrupp, notifyTarget · handOverNotifyTarget); with
+  no alarm it opens the Einsatz as always.
 - **The arrival** (owner, 20.10.2026, after Wispr Flow's streak grid: «a very subtle loading
   animation for the stuff that arrives» — picked «Welle» from a gallery of real-app clips). The
   catalogue answers in one go and the dots and name tags used to land in one frame; now each
@@ -1162,17 +1225,21 @@ With no Einsatz open, an **account** lands on the viewer at `/` instead of the o
   the one the viewer covers too, whose row only steps the viewer aside), the alarms waiting to be
   taken (bell · «Neuer Alarm» · title · address · «Öffnen», and the × that hides one on this
   device only — both locked while a take runs), «Alle Einsätze», «Einsatz eröffnen» (editors);
-  then «App»: Objektbesuche, Einstellungen, **«Auf diesem Gerät»** (the viewer's own availability
-  sheet, in the slot the Einsatz menu gives «Offline-Bereitschaft», which is about an open
-  Einsatz), Funktionen & Hilfe, Installieren where offered; who is signed in with Abmelden, the
+  then «App»: Objektbesuche, **«Einstellungen»** (ONE row and word in both menus since 13.11.2026,
+  M9 – «Dieses Gerät» for a day, the folded section's name since round 2b; on home with the viewer's own availability rows, in an Einsatz with its Offline-Bereitschaft),
+  Funktionen & Hilfe, Installieren where offered; who is signed in with Abmelden, the
   build label. With nothing running and nothing to take, one quiet line says «Keine offenen
   Einsätze». The Rückmeldung prompt (`trouble`) heads the sheet. App hands the handlers to
   `components/HomeMenus · HomeMenu`; the viewer only opens and closes the sheet (`einsaetze.render(close, onDevice)`). The
   red dot is running Einsätze + alarms waiting to be taken. The old card (`components/HomeMenus · LauncherBody`) is
   left only for a link session whose Einsatz could not be fetched.
 - **Alarms** show in the Meldeleiste and the banner (no «Anhängen»: no Einsatz is being worked on
-  screen); nothing switches by itself. Taking one keeps the 12 s «Alarm übernommen · Rückgängig»,
-  and the undo returns to the viewer, not into another open Einsatz.
+  screen); nothing switches by itself. Taking one puts a quiet «Rückgängig» on its «Einsatzdaten prüfen»
+  row until «Passt» or the first entry (owner pick 03.12.2026), and the undo returns to the viewer, not into another open Einsatz. The banner's ✕ puts only the
+  banner away on this device: the alarm stays listed in «Einsätze ▾» and in the Einsatz menu – a
+  bell where a running row shows its age, the Stichwort and the address, «Öffnen», no ✕ – until it
+  is opened or 3 h old, and it keeps the red dot lit (owner, 17.11.2026: «Just list it, no hidden
+  state»; `lib/diveraDismiss · waitingAlarms`).
 - **From an Einsatz:** **«Einsatz verlassen»** (owner, 17.10.2026; it was «Karte & Objekte» in the
   «App» group) — about this Einsatz, so in the Einsätze group as the first action under the
   running rows, above «Alle Einsätze», with the map glyph (never the Abmelden one). «verlassen» must

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { stubMatchMedia } from '../test/dom.test-utils'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { BuildingDoc, PlanDocument } from '../types'
 import type { SymbolsApi } from '../lib/useSymbols'
@@ -29,6 +30,7 @@ import { Whiteboard } from './Whiteboard'
 import { PHONE_QUERY } from '../lib/useIsPhone'
 import { georefDispatch, georefSnapshot, registerGeorefPhoneTarget, resetGeorefMode } from '../lib/georefMode'
 import { GeorefModeBars } from './GeorefMode'
+import { appConfig } from '../config/appConfig'
 import { Overlays } from '../lib/ui'
 import { TILE_AR } from '../lib/whiteboard'
 
@@ -39,10 +41,6 @@ beforeAll(() => {
   // jsdom has neither pointer capture nor a layout engine — the capture layer needs both
   Element.prototype.setPointerCapture ??= () => {}
   Element.prototype.releasePointerCapture ??= () => {}
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
 })
 afterEach(() => { cleanup(); resetGeorefMode(); store.pairs = [] })
 
@@ -113,7 +111,7 @@ describe('the Plan sheet behind the Objekt chip', () => {
     const { container } = renderBoard()
     expect(container.querySelectorAll('.wb-botleft .wb-lamp')).toHaveLength(1)
     expect(screen.queryByText('Verknüpft')).toBeNull()
-    expect(screen.queryByText('Ref. auto')).toBeNull()
+    expect(screen.queryByText('Massstab auto')).toBeNull()
     expect(objectChip().getAttribute('aria-expanded')).toBe('false')
   })
 
@@ -125,7 +123,7 @@ describe('the Plan sheet behind the Objekt chip', () => {
     expect(georefSnapshot().planId).toBe('modul2')
     // the row carries the instrument and nothing else — ONE indicator, where the finger already
     // was. The free-order sentence IS the instruction: no per-point prompt, no fixed order.
-    expect(screen.getByText(/Dieselbe Stelle auf Modul und Karte antippen/)).toBeTruthy()
+    expect(screen.getByText(/Dieselbe Stelle auf Plan und Karte antippen/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Objekt, Karte und Massstab/ })).toBeNull()
     // ⚠️ «Schliessen», NOT «Abbrechen». Points are saved as they are placed, so leaving the mode
     // discards nothing — the word that promised otherwise is the bug this pins (27.08.).
@@ -147,8 +145,8 @@ describe('the Plan sheet behind the Objekt chip', () => {
     const karte = fact(/^Karte: Verknüpft/)
     expect(within(karte).getByText('aus 2 Punkten')).toBeTruthy()
     expect(within(karte).getByRole('button', { name: 'Dritten Punkt setzen' })).toBeTruthy()
-    expect(within(karte).getByRole('button', { name: 'Deckung prüfen' })).toBeTruthy()
-    expect(within(karte).getByRole('button', { name: 'Zurücksetzen' })).toBeTruthy()
+    expect(within(karte).getByRole('button', { name: 'Überlagerung prüfen' })).toBeTruthy()
+    expect(within(karte).getByRole('button', { name: 'Entfernen' })).toBeTruthy()
   })
 
   it('offers to add points instead of claiming it will correct a calculated pair', () => {
@@ -165,30 +163,78 @@ describe('the Plan sheet behind the Objekt chip', () => {
     store.pairs = TWO
     renderBoard()
     openSheet()
-    const massstab = fact(/^Massstab: Ref\. auto/)
+    const massstab = fact(/^Massstab: Massstab auto/)
     expect(within(massstab).getByText(/aus der Kartenverknüpfung/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: /kalibrieren/i })).toBeNull()
   })
 
-  // the hand calibration is a tap away in the sheet (and through Messen, as ever); calibrating,
-  // the row is the instrument and a tap on it stops
-  it('calibrates by hand from the sheet, the row carrying the instruction meanwhile', () => {
+  // the hand calibration is a tap away in the sheet (and through Messen, as ever). Calibrating is a
+  // mode of the Messen dock (M13 A, 17.11.2026): «Massstab» lit there, however it was entered, and
+  // nothing at the bottom – no armed pill, no instruction line; the row keeps its chips.
+  const dock = () => within(document.querySelector('.wb-dock') as HTMLElement)
+  const pressed = (name: string) => dock().getByRole('button', { name }).getAttribute('aria-pressed')
+  const calibrating = () => {
+    expect(pressed('Massstab')).toBe('true')
+    expect(pressed('Strecke')).toBe('false')
+    expect(pressed('Fläche')).toBe('false')
+    expect(document.querySelector('.armed-pill-row')).toBeNull()
+    expect(objectChip()).toBeTruthy()
+    // what to tap STANDS in the dock's card, step by step (rare-user r4) – so the dock draws no ⓘ,
+    // and no «Leeren» either: the phone's row fits 360px
+    expect(screen.getByRole('status').textContent).toBe(
+      '1. Ein Ende des Massstabs antippen\n2. Das andere Ende antippen\n3. Die reale Länge eingeben')
+    expect(dock().getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Strecke', 'Fläche', 'Massstab', 'Abbrechen'])
+  }
+
+  it('calibrates by hand from the sheet: the Messen dock with «Massstab» lit', () => {
     renderBoard()
     openSheet()
     expect(fact(/^Massstab: nicht kalibriert/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Massstab kalibrieren' }))
     expect(screen.queryByRole('group', { name: 'Plan · Modul 2' })).toBeNull()
-    const instrument = screen.getByRole('button', { name: 'Zwei Punkte des Massstabs antippen' })
-    fireEvent.click(instrument)
-    expect(screen.queryByRole('button', { name: 'Zwei Punkte des Massstabs antippen' })).toBeNull()
-    expect(objectChip()).toBeTruthy()
+    calibrating()
+    // «Abbrechen» stops it, and the dock and its card go with it
+    fireEvent.click(dock().getByRole('button', { name: 'Abbrechen' }))
+    expect(document.querySelector('.wb-dock')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('keeps the hand calibration reachable through Messen too', () => {
+  it('offers no «Massstab» mode on a sheet whose scale comes from the link', () => {
+    store.pairs = TWO
     renderBoard()
     fireEvent.click(screen.getAllByRole('button', { name: 'Messen' })[0])
-    fireEvent.click(screen.getByRole('button', { name: 'Massstab kalibrieren' }))
-    expect(screen.getAllByText('Zwei Punkte des Massstabs antippen').length).toBeGreaterThan(0)
+    expect(dock().getByRole('button', { name: 'Strecke' })).toBeTruthy()
+    expect(dock().queryByRole('button', { name: 'Massstab' })).toBeNull()
+  })
+
+  // rare-user r4: Messen on a plan without a scale IS calibrating – «Strecke» and «Fläche» wait
+  it('lights «Massstab» by itself when Messen opens on a plan without a scale', () => {
+    renderBoard()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Messen' })[0])
+    calibrating()
+    expect(dock().getByRole('button', { name: 'Strecke' })).toHaveProperty('disabled', true)
+  })
+
+  it('opens Messen on «Strecke» with its ⓘ on a plan with a scale, and «Massstab» re-calibrates there', () => {
+    render(<>
+      <Whiteboard
+        plans={[modul]} activeId="modul2" annos={[]} onChange={() => {}} planScale={{ modul2: { mPerU: 2, refM: 20, ar: 1 / TILE_AR } }}
+        building={null} onSelectBuilding={() => {}} onAddFloor={() => {}} onRemoveFloor={() => {}}
+        slimTools sym={sym} onRecent={() => {}} log={() => {}} hist={{}} setHist={() => {}} focus={null}
+      />
+      <Overlays />
+    </>)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Messen' })[0])
+    expect(pressed('Strecke')).toBe('true')
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(dock().getByRole('button', { name: appConfig.copy.whiteboard.dockHints.measure })).toBeTruthy()
+    fireEvent.click(dock().getByRole('button', { name: 'Massstab' }))
+    expect(pressed('Massstab')).toBe('true')
+    // …the card stands, the ⓘ is gone; «Strecke» goes back to measuring and takes the card along
+    expect(screen.getByRole('status')).toBeTruthy()
+    fireEvent.click(dock().getByRole('button', { name: 'Strecke' }))
+    expect(pressed('Strecke')).toBe('true')
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   // A locked session (el, Führungsansicht, viewer, replay) keeps the READING — tone and words —
@@ -198,9 +244,9 @@ describe('the Plan sheet behind the Objekt chip', () => {
     renderBoard('modul2', true)
     openSheet()
     expect(fact(/^Karte: Verknüpft/)).toBeTruthy()
-    expect(fact(/^Massstab: Ref\. auto/)).toBeTruthy()
+    expect(fact(/^Massstab: Massstab auto/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Dritten Punkt setzen' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Zurücksetzen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Entfernen' })).toBeNull()
     expect(screen.queryByRole('button', { name: /kalibrieren/i })).toBeNull()
   })
 })
@@ -244,13 +290,14 @@ describe('an idle georeference never intercepts the board', () => {
     expect(screen.getByText(/auseinander/)).toBeTruthy() // the baseline, not the two-pairs note
   })
 
-  it('returns to Passung when the transfer picker is cancelled', () => {
+  // a live sheet ends on its head ✕ (17.11.2026 – its «Abbrechen · Fertig» footer went)
+  it('returns to Passung when the transfer picker is closed', () => {
     store.pairs = TWO
     renderBoard()
     openSheet()
-    fireEvent.click(screen.getByRole('button', { name: 'Übertragen' }))
-    expect(screen.getByRole('heading', { name: /Passung übertragen/ })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Kopieren' }))
+    const picker = screen.getByRole('heading', { name: /Verknüpfung kopieren/ }).closest<HTMLElement>('[role="dialog"]')!
+    fireEvent.click(within(picker).getByRole('button', { name: 'Schliessen' }))
     expect(sheet()).toBeTruthy()
   })
 
@@ -258,11 +305,11 @@ describe('an idle georeference never intercepts the board', () => {
     store.pairs = TWO
     renderBoard()
     openSheet()
-    fireEvent.click(screen.getByRole('button', { name: 'Übertragen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Kopieren' }))
     fireEvent.click(screen.getByRole('button', { name: /Modul 3/ }))
     const confirm = await screen.findByRole('alertdialog')
     fireEvent.click(within(confirm).getByRole('button', { name: 'Abbrechen' }))
-    expect(await screen.findByRole('heading', { name: /Passung übertragen/ })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: /Verknüpfung kopieren/ })).toBeTruthy()
     // under the open picker the sheet is aria-hidden, so it is found by its words, not its role
     expect(screen.getByText('Plan · Modul 2')).toBeTruthy()
   })
@@ -271,7 +318,7 @@ describe('an idle georeference never intercepts the board', () => {
     store.pairs = TWO
     renderBoard()
     openSheet()
-    fireEvent.click(screen.getByRole('button', { name: 'Zurücksetzen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Entfernen' }))
     const confirm = await screen.findByRole('alertdialog')
     fireEvent.keyDown(confirm, { key: 'Escape' })
     expect(await screen.findByRole('group', { name: 'Plan · Modul 2' })).toBeTruthy()
@@ -288,21 +335,21 @@ describe('an idle georeference never intercepts the board', () => {
     expect(screen.getByRole('button', { name: /^Punkt 1 –/ })).toBeTruthy()
   })
 
-  it('opens Deckung prüfen directly and keeps that action available with an unmatched point', () => {
+  it('opens Überlagerung prüfen directly and keeps that action available with an unmatched point', () => {
     store.pairs = TWO
     renderBoard()
     openSheet()
-    fireEvent.click(screen.getByRole('button', { name: 'Deckung prüfen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Überlagerung prüfen' }))
     expect(georefSnapshot().check).toBe(true)
 
     act(() => georefDispatch({ type: 'check', on: false }))
     act(() => georefDispatch({ type: 'planTap', pt: { x: 0.4, y: 0.4 } }))
     expect(georefSnapshot().slots.filter((sl) => !sl.map)).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Deckung prüfen' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Überlagerung prüfen' })).toBeTruthy()
   })
 })
 
-describe('leaving Deckung prüfen', () => {
+describe('leaving Überlagerung prüfen', () => {
   it('uses the coverage return path on Escape instead of abandoning its parent', () => {
     georefDispatch({ type: 'start', planId: 'modul2', pairs: TWO, aspect: 1.5, check: true, returnToQuality: true })
     render(<GeorefModeBars />)
@@ -315,11 +362,7 @@ describe('leaving Deckung prüfen', () => {
 
 describe('the phone can start a pair on either surface', () => {
   it('commits the fixed Plan target only through the explicit action', () => {
-    const previous = window.matchMedia
-    window.matchMedia = ((q: string) => ({
-      matches: q === PHONE_QUERY, media: q, onchange: null,
-      addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
+    stubMatchMedia((q) => q === PHONE_QUERY)
     try {
       act(() => georefDispatch({ type: 'start', planId: 'modul2', pairs: [], aspect: 1.5 }))
       const unregister = registerGeorefPhoneTarget('plan', () => ({ x: 0.45, y: 0.35 }))
@@ -328,18 +371,14 @@ describe('the phone can start a pair on either surface', () => {
       expect(georefSnapshot().slots).toEqual([{ plan: { x: 0.45, y: 0.35 }, kind: 'gesetzt' }])
       unregister()
     } finally {
-      window.matchMedia = previous
+      vi.unstubAllGlobals()
     }
   })
 
   // ⚠️ The steps live behind the STATUS (sweep 27.10.2026 #13, the owner's pick «A»): the slim
   // bar is one row, and the status «0/2 Paare ⓘ» opens exactly what to do, naming the plan.
   it('opens the steps behind the status, naming the plan, sticky once opened', () => {
-    const previous = window.matchMedia
-    window.matchMedia = ((q: string) => ({
-      matches: q === PHONE_QUERY, media: q, onchange: null,
-      addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
+    stubMatchMedia((q) => q === PHONE_QUERY)
     try {
       act(() => georefDispatch({ type: 'start', planId: 'modul2', pairs: [], aspect: 1.5 }))
       render(<GeorefModeBars planLabel="Wasser" />)
@@ -354,35 +393,47 @@ describe('the phone can start a pair on either surface', () => {
       expect(screen.getByText(/dieselbe Stelle unter das Fadenkreuz/)).toBeTruthy()
       unregister()
     } finally {
-      window.matchMedia = previous
+      vi.unstubAllGlobals()
     }
   })
 
-  // «Schliessen» turns into «Fertig» the moment two pairs stand; «+» stays one tap away for the
-  // optional third point the steps offer as a check.
-  it('turns the exit into «Fertig» once two pairs link the plan', () => {
-    const previous = window.matchMedia
-    window.matchMedia = ((q: string) => ({
-      matches: q === PHONE_QUERY, media: q, onchange: null,
-      addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
+  // The exit stays ✕ «Schliessen» once two pairs stand (M7 C, 13.11.2026: closing loses nothing,
+  // «Fertig» only commits a draft); the status says «Verknüpft», and it leaves the mode.
+  it('keeps the exit «Schliessen» once two pairs link the plan, and leaves the mode', () => {
+    stubMatchMedia((q) => q === PHONE_QUERY)
     try {
       act(() => georefDispatch({ type: 'start', planId: 'modul2', pairs: TWO, aspect: 1.5 }))
       render(<GeorefModeBars planLabel="Modul 2" />)
       expect(screen.getByRole('button', { name: /^2\/2 Verknüpft/ })).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+      expect(screen.queryByRole('button', { name: 'Fertig' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Schliessen' }))
       expect(georefSnapshot().planId).toBeNull()
     } finally {
-      window.matchMedia = previous
+      vi.unstubAllGlobals()
+    }
+  })
+
+  // toast diet, 17.11.2026: «+» with the cross off the surface says so on the dock, not as a toast
+  it('says «Fadenkreuz zuerst …» on the dock when «+» finds no target, and the next «+» clears it', () => {
+    stubMatchMedia((q) => q === PHONE_QUERY)
+    const outside = appConfig.copy.whiteboard.georef.targetOutside
+    try {
+      act(() => georefDispatch({ type: 'start', planId: 'modul2', pairs: [], aspect: 1.5 }))
+      render(<GeorefModeBars planLabel="Modul 2" />)
+      fireEvent.click(screen.getByRole('button', { name: 'Punkt setzen' }))
+      expect(screen.getByText(outside).closest('[data-georef-controls]')).toBeTruthy()
+      expect(document.querySelector('.toast')).toBeNull()
+      const unregister = registerGeorefPhoneTarget('plan', () => ({ x: 0.45, y: 0.35 }))
+      fireEvent.click(screen.getByRole('button', { name: 'Punkt setzen' }))
+      expect(screen.queryByText(outside)).toBeNull()
+      unregister()
+    } finally {
+      vi.unstubAllGlobals()
     }
   })
 
   it('switches to Karte before any Modul point exists and records a map-first half', () => {
-    const previous = window.matchMedia
-    window.matchMedia = ((q: string) => ({
-      matches: q === PHONE_QUERY, media: q, onchange: null,
-      addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
+    stubMatchMedia((q) => q === PHONE_QUERY)
     try {
       act(() => georefDispatch({ type: 'start', planId: 'modul2', pairs: [], aspect: 1.5 }))
       render(<GeorefModeBars planLabel="Modul 2" />)
@@ -394,7 +445,7 @@ describe('the phone can start a pair on either surface', () => {
       expect(georefSnapshot().slots).toEqual([{ map: { lng: 7.5, lat: 47.5 }, kind: 'gesetzt' }])
       unregister()
     } finally {
-      window.matchMedia = previous
+      vi.unstubAllGlobals()
     }
   })
 })
@@ -428,11 +479,7 @@ describe('the armed plan surface places on a tap and pans on a drag', () => {
   })
 
   it('a phone tap only aims or pans; it never commits without Punkt setzen', () => {
-    const previous = window.matchMedia
-    window.matchMedia = ((q: string) => ({
-      matches: q === PHONE_QUERY, media: q, onchange: null,
-      addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
+    stubMatchMedia((q) => q === PHONE_QUERY)
     try {
       const { capture } = arm()
       fireEvent.pointerDown(capture, at(400, 300))
@@ -440,7 +487,7 @@ describe('the armed plan surface places on a tap and pans on a drag', () => {
       expect(georefSnapshot().slots).toEqual([])
     } finally {
       cleanup()
-      window.matchMedia = previous
+      vi.unstubAllGlobals()
     }
   })
 
@@ -537,16 +584,16 @@ describe('the Gebäude measures off its Grundriss, not off a hand calibration', 
     renderStack()
     const sh = stackSheet()
     expect(within(sh).queryByRole('region', { name: /^Karte:/ })).toBeNull()
-    const massstab = within(sh).getByRole('region', { name: /^Massstab: Ref\. auto/ })
+    const massstab = within(sh).getByRole('region', { name: /^Massstab: Massstab auto/ })
     expect(within(massstab).getByText(/aus dem Gebäudegrundriss/)).toBeTruthy()
   })
 
-  it('reads «Ref. auto» even with a stored calibration on the stack, and offers no calibration', () => {
+  it('reads «Massstab auto» even with a stored calibration on the stack, and offers no calibration', () => {
     // ⚠️ `ar` must be the stack's own measure space (1 / TILE_AR) or isStale drops the
     // calibration before the precedence question is even asked — and the test proves nothing.
     renderStack({ gebaeude: { mPerU: 999, refM: 12, ar: 1 / TILE_AR } })
     const sh = stackSheet()
-    expect(within(sh).getByRole('region', { name: /^Massstab: Ref\. auto/ })).toBeTruthy()
+    expect(within(sh).getByRole('region', { name: /^Massstab: Massstab auto/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /kalibrieren/i })).toBeNull()
   })
 })

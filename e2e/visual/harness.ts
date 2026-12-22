@@ -1,6 +1,7 @@
 import { request as apiRequest, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import type { StationObjects } from '../../src/lib/api/stationReference'
 import type { KarteView } from '../../src/lib/karte/session'
+import type { Prefs } from '../../src/lib/prefs'
 import { buildingAlreadyRead, isolateFromOutside, retire, seedIncident, signIn, waitForWorkspace, POLL_MS, type Seeded } from '../perf/harness'
 
 // The freezing half of the screenshot regression tests (e2e/screens.visual.ts,
@@ -156,16 +157,18 @@ const CATALOGUE: StationObjects = {
 
 /** Sign the context in and open «Karte & Objekte» in `theme`, on the canned catalogue. The stack
  *  must have no open Einsatz (every state retires its own) or the bar would show it running. */
-export async function openKarte(page: Page, theme: 'day' | 'night' = 'day') {
+export async function openKarte(page: Page, theme: 'day' | 'night' = 'day', more: Partial<Prefs> = {}) {
   const context = page.context()
   await context.route('**/api/reference/objects', (route) => route.fulfill({ json: CATALOGUE }))
   for (const set of ['houses', 'underground']) await context.route(`**/api/reference/${set}*`, (route) => route.fulfill({ json: { enabled: false } }))
-  // what the device remembers, written before any app code runs: its theme (lib/prefs, the prefs
-  // cookie) and where the Karte was looking (lib/karte/session)
+  // what the device remembers, written before any app code runs: its theme and its name (lib/prefs,
+  // the prefs cookie – a device without a name gets «Name dieses Geräts» over the home,
+  // lib/deviceName) and where the Karte was looking (lib/karte/session)
+  const prefs: Partial<Prefs> = { theme, deviceName: 'Tablet 1', deviceNameAsked: true, ...more }
   await context.addInitScript(([prefs, view]) => {
     document.cookie = `kp-front-prefs=${encodeURIComponent(prefs)}; path=/`
     sessionStorage.setItem('kp.karte.view', view)
-  }, [JSON.stringify({ theme }), JSON.stringify(KARTE_VIEW)] as const)
+  }, [JSON.stringify(prefs), JSON.stringify(KARTE_VIEW)] as const)
   await signIn(context.request)
   await startClock(page)
   await page.goto('/karte')
@@ -183,17 +186,40 @@ export async function retireIncident(baseURL: string, id: string) {
 }
 
 /** Nothing left to arrive: fonts in, no shell-trail loader (components/ShellLoader — its viewBox
- *  is its only stable mark), no opening cover, no image still decoding, and — inside an Einsatz —
- *  every outbox acknowledged: the head's mark is «Gespeichert» (panels/IncidentSwitcher ·
- *  `ip-status-synced`). The opening saves once; a shot taken while that save was in flight
- *  showed the amber «pending» dot instead of the ✓ (09.10.2026). */
+ *  is its only stable mark), no opening cover, no image still decoding, no toast, and — inside an
+ *  Einsatz — every outbox acknowledged: the head's pill says `data-sync="synced"`
+ *  (panels/IncidentSwitcher – it draws no ✓ since round 2b). The opening saves once; a shot taken
+ *  while that save was in flight showed the «pending» mark instead of the ✓ (09.10.2026). A toast
+ *  lives a few seconds of REAL time (lib/ui · toast), so a shot with one in it is a race: the first
+ *  tap of a state arms the alarm tone, and «Alarmton an» stood beside the symbol editor. */
 export async function settled(page: Page) {
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction((faces) => faces.every((face) => document.fonts.check(face)), FACES, { polling: POLL_MS, timeout: 10_000 })
   await page.waitForFunction(() => {
-    if (document.querySelector('svg[viewBox="480 245 270 315"], .login.splash')) return false
-    const sync = document.querySelector('.ip-status, .ip-offline-chip')
-    if (sync && !sync.classList.contains('ip-status-synced')) return false
+    if (document.querySelector('svg[viewBox="480 245 270 315"], .login.splash, .toaster .toast')) return false
+    const sync = document.querySelector('[data-sync]')
+    if (sync && sync.getAttribute('data-sync') !== 'synced') return false
     return [...document.images].every((img) => img.complete)
   }, undefined, { polling: POLL_MS, timeout: 30_000 })
+  await freshLayers(page)
+}
+
+/** Draws every `will-change: transform` layer again before the shot. Chromium keeps the FIRST
+ *  drawing of such a layer while the page does not change, and that first drawing differs from run
+ *  to run although the DOM is the same to 1/1000 px: the Plan board (09-whiteboard · .wb-board)
+ *  came out in one of two pictures, its caption «erledigt Sanität eingetroffen» 1 px apart
+ *  (9 of 264 local runs, CI run 45962484082). A layer drawn again once the page stands is the same
+ *  every time (145 of 145). `will-change: auto` for two frames drops the layer; putting it back
+ *  makes a new one. A state with no such layer is untouched. */
+async function freshLayers(page: Page) {
+  await page.evaluate(async () => {
+    const layers = [...document.querySelectorAll<HTMLElement>('*')].filter((el) => getComputedStyle(el).willChange.includes('transform'))
+    if (!layers.length) return
+    const twoFrames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const inline = layers.map((el) => el.style.willChange)
+    for (const el of layers) el.style.willChange = 'auto'
+    await twoFrames()
+    layers.forEach((el, i) => { el.style.willChange = inline[i] })
+    await twoFrames()
+  })
 }

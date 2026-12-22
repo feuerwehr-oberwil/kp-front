@@ -22,7 +22,7 @@ vi.mock('./FleetAttributesViewer', () => ({ FleetAttributesViewer: () => null })
 
 import { ConfigProvider } from './ConfigContext'
 import { FleetSection } from './ConfigSections'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.fleet
 const STORED = { id: 'tlf-1', label: 'TLF Talheim 1', winfapAlias: 'TLF' }

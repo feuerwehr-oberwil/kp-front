@@ -7,6 +7,7 @@ import { Icon } from './icons'
 import { bareBlack } from './glyphTile'
 import { readingAge, symbolReading } from './symbols'
 import { useMinuteClock } from './minuteClock'
+import { doneOf } from './objectDone'
 import type { SymbolProps } from '../types'
 
 // Shared rendering of a placed FireGIS tactical symbol — used IDENTICALLY by the
@@ -215,7 +216,7 @@ function SpreadArrows({ spread, color }: { spread: Spread; color: string }) {
 // different); see `storey` in TacticalSymbol for the one-storey cases
 const floorRangeBadge = (from: number, to: number) => `${floorBadge(from)}/${floorBadge(to)}`
 
-export function TacticalSymbol({ svg, sizePx, rotation = 0, overlay, count, floor, floorFrom, floorTo, spread, caption, origin, measured, docked, done, className }: {
+export function TacticalSymbol({ svg, sizePx, rotation = 0, overlay, count, floor, floorFrom, floorTo, spread, caption, origin, measured, done, className }: {
   svg: string
   /** rendered edge length in px (square) */
   sizePx: number
@@ -254,13 +255,6 @@ export function TacticalSymbol({ svg, sizePx, rotation = 0, overlay, count, floo
    *  S3, 27.10.2026). See ReadingPill. Never suppressed by the label pass, which books it as the
    *  glyph's own footprint (useLabelPass). */
   measured?: SymbolProps
-  /** Angedockte Trupps (lib/docking, 15.09.2026): this symbol carries at least one Trupp marker,
-   *  drawn as the same `link` glyph the marker itself wears — the bond is then readable from both
-   *  ends. The string is the crews' names and is only ever the badge's TITLE: the map shows the
-   *  glyph, the words stay on the Atemschutz card and in the symbol's own panel.
-   *  ⚠️ KARTE ONLY, like the bond itself — the Plan and the printed Kroki pass nothing and render
-   *  exactly as they did. */
-  docked?: string
   /** «Gelöscht / erledigt» (lib/objectDone · doneBadge): the HH:MM it was declared over. The
    *  glyph and its Entwicklung arrows go GREY (`.ts-done`, the `--done-*` tokens) and the time
    *  stands in the top-left corner, in the storey badge's chrome. The caption, the badges and the
@@ -318,11 +312,6 @@ export function TacticalSymbol({ svg, sizePx, rotation = 0, overlay, count, floo
       {count != null && count > 1 && (
         <span className="sym-count">{count}</span>
       )}
-      {/* the one free corner: storey top-right, count bottom-right, the docked Trupp markers
-          themselves bottom-left (lib/docking · dockSlotOffset) */}
-      {docked && (
-        <span className="sym-dock" title={docked} aria-label={docked}><Icon id="link" /></span>
-      )}
       {/* …and the fourth corner, top-left, is the «erledigt» time (lib/objectDone) */}
       {done && <span className="sym-done">{done}</span>}
       {measured && <ReadingPill props={measured} floor={storey} />}
@@ -341,13 +330,15 @@ export function TacticalSymbol({ svg, sizePx, rotation = 0, overlay, count, floo
  * outline plus its age once the reading is old (lib/symbols · symbolReading), the dashed pill with
  * the icon alone before the first reading. Its own component so only these few marks subscribe to
  * the minute clock that ages them. `inline` = the same pill in a list row (ReadingParts); `bare` =
- * the icon alone in the same colours, the «Messungen» chip's round button (ReadingsChip, 9A).
+ * the icon alone in the same colours, the «Messungen» chip's glyph (ReadingsChip, 9A).
+ * An «erledigt» Messpunkt recedes like every done symbol (ENT.3, 17.11.2026): `done` greys the
+ * pill on every surface it is drawn on – the value stays readable, its A1/A2 colour does not shout.
  */
 export function ReadingPill({ props, floor, inline = false, bare = false }: { props: SymbolProps; floor?: number; inline?: boolean; bare?: boolean }) {
   const r = symbolReading(props, useMinuteClock())
   if (!r) return null
   return (
-    <span className={`sym-pill${inline ? ' inline' : ''}${bare ? ' bare' : ''}${r.text ? '' : ' empty'}${r.level === 'ok' ? '' : ` ${r.level}`}${r.stale ? ' stale' : ''}`}>
+    <span className={`sym-pill${inline ? ' inline' : ''}${bare ? ' bare' : ''}${r.text ? '' : ' empty'}${r.level === 'ok' ? '' : ` ${r.level}`}${r.stale ? ' stale' : ''}${doneOf(props) ? ' done' : ''}`}>
       <Icon id="messgeraet" />
       {!bare && r.text}
       {!bare && r.stale && <span className="sym-pill-age">{readingAge(r)}</span>}

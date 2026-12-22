@@ -20,12 +20,12 @@
   min-height: calc(var(--tap) + 2 * var(--head-pad-y));
   padding: var(--head-pad-y) max(var(--sp-3), env(safe-area-inset-right)) var(--head-pad-y) max(var(--sp-2), env(safe-area-inset-left));
 }
-.headTitles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--head-sub-gap); }
-.headTitles h1 { margin: 0; font: var(--head-title); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* ⚠️ --head-sub is a SIZE, not a font: as `font:` the rule was dropped and the line fell back to
-   16px — the head was 60px on the overview and 62 on a visit (14.10.2026). The sub line and the
-   visit's status line are one 16px line box, so every head of the surface has the same height. */
-.headTitles p { margin: 0; font: var(--fw-medium) var(--head-sub)/16px var(--body); color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the titles and their type are every page head's (Surface.module.css · the page-head type): the
+   <h1> in `--head-title`, the quiet line `--head-sub` at regular weight in a 16px line box. The sub
+   line and the visit's status line (`.headStatus`) are one 16px line, so every head of the surface
+   has the same height (60px on the overview and 62 on a visit until 14.10.2026). A column, so the
+   status button stretches to the titles' width. */
+.headTitles { composes: headTitles from '../Surface.module.css'; display: flex; flex-direction: column; }
 /* back and «⋯» are <IconButton> (08.10.2026, stage 2) */
 
 /* ── the scrolling body ── */
@@ -49,9 +49,8 @@
 
 /* ── section eyebrow + count ── */
 .sec {
-  display: flex; align-items: center; gap: 8px; margin: var(--sp-3) 4px 0;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+  composes: eyebrow from global;
+  display: flex; align-items: center; gap: 8px; margin: var(--sp-3) 4px 0; }
 .count {
   display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-xs);
   font: var(--fw-heavy) var(--fs-micro) var(--body); letter-spacing: 0; background: var(--ink-fill); color: var(--on-accent-ink);
@@ -91,7 +90,7 @@
 .msg { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-2); }
 .msgHead { display: flex; align-items: center; gap: 8px; }
 .msgHead > :global(.i), .msgHead > svg { flex: none; width: 16px; height: 16px; color: var(--warn-glyph); }
-.msgTitle { font: var(--fw-heavy) var(--fs-2) var(--body); color: var(--ink); }
+.msgTitle { font: var(--fw-bold) var(--fs-2)/1.4 var(--body); color: var(--ink); }   /* the form-warn sentence's 700, never 800 (T3) */
 .msgBody { margin: 0; font: var(--fw-medium) var(--fs-2)/1.45 var(--body); color: var(--ink-dim); }
 .msgActs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .versions { display: grid; gap: var(--sp-2); margin: 2px 0; }
@@ -118,14 +117,14 @@
 .toneWarn :global(.i), .toneWarn svg { color: var(--amber-strong); }
 .toneBad :global(.i), .toneBad svg { color: var(--red-strong); }
 .statusRows { display: grid; gap: 12px; }
-.statusRows h3 { margin: 0 0 var(--sp-1); font: var(--field-label); color: var(--ink-dim); }
+.statusRows h3 { margin: 0 0 var(--sp-1); } /* its type: THE field label (`field-label` in StatusLine) */
 .statusRows p { margin: 0; font: var(--fw-medium) var(--fs-2)/1.45 var(--body); color: var(--ink); }
 
 /* ── checklist rows ── */
 /* no hairlines between questions: the section card separates enough, the air does the rest */
 .ck { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); }
 .ck + .ck { padding-top: var(--sp-2); }
-.phase { padding: var(--sp-3) var(--sp-4) 0; font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint); }
+.phase { composes: eyebrow from global; padding: var(--sp-3) var(--sp-4) 0; }
 .q { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font: var(--fw-medium) var(--fs-3)/1.35 var(--body); color: var(--ink); }
 .q :global(.ip-badge) { align-self: center; }
 .wide :global(.useg) { display: flex; width: 100%; flex-wrap: nowrap; }
@@ -138,7 +137,7 @@
 .inline > input { flex: 1 1 auto; min-width: 0; }
 .unit { flex: none; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink-dim); }
 .field { display: flex; flex-direction: column; gap: var(--sp-1); }
-.field > span { font: var(--field-label); color: var(--ink-dim); }
+/* its label <span> wears THE field label (`field-label`, 13-incident) */
 .textarea { min-height: 88px; width: 100%; font-size: var(--fs-3); }
 .input { font-size: var(--fs-3); }
 
@@ -150,6 +149,8 @@
   background: var(--fill-soft);
 }
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* the empty tile (no picture yet, or none this device can show): a photo icon, centred */
+.thumb .thumbEmpty { position: absolute; inset: 0; margin: auto; width: 40%; height: 40%; color: var(--ink-faint); }
 .thumbBadge {
   position: absolute; right: 4px; top: 4px; display: grid; place-items: center; width: 22px; height: 22px;
   border-radius: 50%; background: var(--surface); color: var(--amber-strong); box-shadow: var(--e3);
@@ -166,21 +167,20 @@
 .addTile:active { background-image: linear-gradient(var(--press), var(--press)); }
 .linked { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .linked .thumb { width: 56px; }
-.hiddenInput { display: none; }
 
-/* ── the add button (the ONE «add» look: framed, --tap, ink 14/700) ── */
-.add {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 0 var(--sp-4);
-  border: none; background: none; font: var(--fw-bold) var(--fs-2) var(--body); color: var(--ink); cursor: pointer; text-align: left;
-}
-.add :global(.i), .add svg { width: 16px; height: 16px; }
-.add:active { background-image: linear-gradient(var(--press), var(--press)); }
-/* under the rows of a ListCard (Korrekturvorschläge): the rows' hairline above it */
-:global(.list-row) + .add { box-shadow: inset 0 1px 0 var(--border-soft); }
+/* ── the add button: THE button (<Button>, the ONE «add» look: framed «+ word», --tap, ink 14/700 –
+   button sweep SHEETS.10, 17.11.2026); this only places it under its card ── */
+.add { margin-top: var(--sp-2); }
 
 /* ── a sheet's body bits ── */
 .preview { width: 100%; aspect-ratio: 4 / 3; border-radius: var(--r-sm); overflow: hidden; background: var(--fill-soft); }
 .preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* a picture too large to show on this device (Sheets · PhotoPreview): icon + one line, centred */
+.previewNote {
+  display: grid; place-items: center; align-content: center; gap: var(--sp-2); padding: var(--sp-3);
+  text-align: center; font: var(--fw-medium) var(--fs-2)/1.4 var(--body); color: var(--ink-dim);
+}
+.previewNote :global(.i), .previewNote svg { width: 32px; height: 32px; color: var(--ink-faint); }
 .dashed {
   padding: var(--sp-3); border: 1px dashed var(--border); border-radius: var(--r-sm); background: transparent;
   font: var(--fw-medium) var(--fs-3) var(--body); color: var(--ink);
@@ -192,18 +192,6 @@
 .select { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); text-align: left; cursor: pointer; }
 .select > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select > svg { flex: none; width: 14px; height: 14px; color: var(--ink-dim); }
-
-/* ── menu popup (the SurfaceControls recipe) ── */
-.menuPop {
-  min-width: 200px; max-width: min(320px, 92vw);
-  max-height: var(--menu-room, 70dvh); overflow-y: auto; overscroll-behavior: contain;
-  padding: var(--bar-pad); border-radius: var(--r-bar);
-  background: var(--surface); box-shadow: var(--e4); border: 1px solid var(--glass-edge);
-}
-.menuItem {
-  display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap);
-  padding: 0 var(--sp-3); cursor: pointer; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); outline: none;
-}
 
 /* ── completed view ── */
 .sumHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -266,8 +254,10 @@ button.sumToggle:active { background-image: linear-gradient(var(--press), var(--
   /* a 16px line in the layout, a 44px tap: the button is --tap tall and gives back the rest in
      margin (a ::after hit area was clipped to the line by the overflow below) */
   display: flex; align-items: center; gap: 2px var(--sp-2); min-width: 0; max-width: 100%; height: var(--tap);
-  margin: calc((16px - var(--tap)) / 2) 0; padding: 0; border: none; background: none; cursor: pointer; text-align: left;
-  font: var(--fw-medium) var(--head-sub)/16px var(--body); color: var(--ink-dim); white-space: nowrap; overflow: hidden;
+  /* …and it hangs `--head-sub-gap` under the title, as the quiet <p> does */
+  margin: calc((16px - var(--tap)) / 2 + var(--head-sub-gap)) 0 calc((16px - var(--tap)) / 2);
+  padding: 0; border: none; background: none; cursor: pointer; text-align: left;
+  font: var(--fw-regular) var(--head-sub)/16px var(--body); color: var(--ink-dim); white-space: nowrap; overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }
 .headStatus .seg { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -282,7 +272,7 @@ button.sumToggle:active { background-image: linear-gradient(var(--press), var(--
 .field { min-width: 0; }
 
 /* ── the «Ort» card of a visit at a place (PlaceCard): aerial snippet + pin, label, LV95 ── */
-.fieldLabel { font: var(--field-label); color: var(--ink-dim); }
+.fieldLabel { composes: field-label from global; } /* THE field label (13-incident · .field-label) */
 .miniMap { position: relative; height: 128px; overflow: hidden; border-radius: var(--r-sm); background: var(--map-bg); }
 .miniPlane { position: absolute; left: 50%; top: 0; transform: translateX(-50%); }
 .miniPlane img { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; }
@@ -300,10 +290,18 @@ button.sumToggle:active { background-image: linear-gradient(var(--press), var(--
   padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
   overflow-x: auto;
 }
-.planTabs > * { width: min(680px, 100%); margin: 0 auto; }
+/* the tabs in the page's column, edge on edge with its cards (.col: 680 minus its sides, the
+   safe-area inset where it is wider – a notched phone on its side).
+   ⚠️ `display: flex`: the Segmented track is inline-flex, and an inline box ignores `margin: auto`
+   – the row stood at the screen's left edge, under a centred head (owner, 25.11.2026) */
+.planTabs > * { display: flex; margin: 0 auto;
+  width: min(calc(680px - max(var(--sp-3), env(safe-area-inset-left)) - max(var(--sp-3), env(safe-area-inset-right))), 100%); }
 .planBody { position: relative; flex: 1 1 auto; min-height: 0; background: var(--app-bg); }
 
 /* a work list's finished stop: its number turns into a green tick (the chip stays for what still
    needs an eye — Mängel, photos on the way, a draft) */
 .numDone { background: var(--green-16); color: var(--green-strong); }
 .numDone :global(.i), .numDone svg { width: 14px; height: 14px; }
+/* the current pick in a pick-one sheet (Checkliste wechseln): the trailing ✓ in the choice blue (duck sweep LISTS.9) */
+.pickTick { display: grid; place-items: center; width: 20px; height: 20px; color: var(--sel); }
+.pickTick :global(.i) { width: 18px; height: 18px; }

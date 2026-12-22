@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, apiGet, apiPut } from '../lib/api'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 import { fillTemplate } from '../lib/format'
 import { fold } from '../lib/search'
 import { downloadUrl } from '../lib/download'
@@ -22,7 +22,11 @@ import {
 } from '../objectVisits/api'
 import { DEFAULT_DESTINATION, DEFAULT_LOCATION_FOLDER, destinationValid, previewFolder, previewLocationFolder } from '../objectVisits/folders'
 import { personName, type DeliveryRow, type NotifyState, type VisitFiling, type VisitSummary, type VisitTemplate } from '../objectVisits/types'
-import { getPath, useConfig } from './ConfigContext'
+import { getPath, useConfig, type ConfigCtx } from './ConfigContext'
+import { NUMBER_GUARDS, TEXT_MAX_LENGTH, fitsText } from './configGuards'
+import { tooLongNote } from './tooLongNote'
+import { useStoredRows } from './useStoredRows'
+import { apiErrorText } from './apiErrors'
 import {
   Card, ConfirmButton, CopyChip, EmptyState, RecordRows, RecordTable, ResultChip, SettingRow, SettingsNote,
   SettingsSheet, StatusBadge, Table, fmtDateTime,
@@ -36,6 +40,7 @@ const C = () => appConfig.copy.admin.objectVisits
 
 /** `owner_contact` from «Kontakt Eigentümer» — the organizer's key, typed once. */
 const fieldSlug = (s: string) => fold(s).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+  .slice(0, TEXT_MAX_LENGTH['objectVisits.proposalFields.0.id'])
 
 export function ObjectVisitsView({ onNavigate }: { onNavigate: (id: string) => void }) {
   return (
@@ -51,9 +56,11 @@ export function ObjectVisitsView({ onNavigate }: { onNavigate: (id: string) => v
   )
 }
 
-function useOv(): { ov: DeploymentObjectVisits; set: (path: (string | number)[], v: unknown) => void } {
+const LOCK = NUMBER_GUARDS['objectVisits.lockAfterHours']
+
+function useOv(): { ov: DeploymentObjectVisits; set: ConfigCtx['set'] } {
   const { draft, set } = useConfig()
-  const ov = getPath<DeploymentObjectVisits>(draft, ['objectVisits']) ?? {}
+  const ov = getPath(draft, ['objectVisits']) ?? {}
   return { ov: ov && typeof ov === 'object' ? ov : {}, set }
 }
 
@@ -109,12 +116,12 @@ function ModuleSheet({ onNavigate }: { onNavigate: (id: string) => void }) {
       {/* how long a completed visit may still be corrected (owner, 20.10.2026); the SERVER
           enforces it — empty is «never lock», never «lock at once» */}
       <SettingRow label={T.lockHours} tip={T.lockHoursTip}>
-        <input className="adm-input" type="number" min={0} max={8760} step={1}
+        <input className="adm-input" type="number" min={LOCK.min} max={LOCK.max} step={1}
           value={typeof ov.lockAfterHours === 'number' ? ov.lockAfterHours : ov.lockAfterHours === null ? '' : DEFAULT_VISIT_LOCK_HOURS}
           onChange={(e) => {
             const raw = e.target.value.trim()
             const n = Number(raw)
-            set(['objectVisits', 'lockAfterHours'], raw === '' ? null : Number.isFinite(n) ? Math.min(8760, Math.max(0, Math.round(n))) : null)
+            set(['objectVisits', 'lockAfterHours'], raw === '' ? null : Number.isFinite(n) ? Math.min(LOCK.max, Math.max(LOCK.min, Math.round(n))) : null)
           }} />
       </SettingRow>
       <SettingRow label={T.checklists} tip={T.checklistsTip} span>
@@ -129,56 +136,95 @@ function ModuleSheet({ onNavigate }: { onNavigate: (id: string) => void }) {
 
 // ─── Felder für Vorschläge ─────────────────────────────────────────────────────────────────
 
-function ProposalFieldsEditor() {
+/** A Korrekturvorschlag field as the editor holds it. `since` says when the row came to its
+ *  Kennung: 0 for a stored field, the next number for every edit that changes the Kennung. */
+type FieldRow = { id: string; label: string; since?: number }
+
+/** «Felder für Vorschläge»: the Korrekturvorschlag fields (`objectVisits.proposalFields`). A row
+ *  the server would refuse stays here with its reason and is not written – a stored one past a
+ *  bound stays in the save as stored (useStoredRows). Of two rows with one
+ *  Kennung the one that came to it LAST takes the warning – the row being edited, never the
+ *  saved field it now collides with. */
+export function ProposalFieldsEditor() {
   const T = C()
   const { ov, set } = useOv()
-  const stored = Array.isArray(ov.proposalFields) ? ov.proposalFields : []
-  const [editing, setEditing] = useState<{ id: string; label: string }[] | null>(null)
+  const stored: FieldRow[] = Array.isArray(ov.proposalFields) ? ov.proposalFields : []
+  const [editing, setEditing] = useState<FieldRow[] | null>(null)
+  // A row's key is its index (the Kennung is edited in the row). So a delete or an add gives every
+  // row a new key: an armed «Löschen?» is dropped instead of deleting the row that moved up.
+  const [layout, setLayout] = useState(0)
   const rows = editing ?? stored
-  const problem = (f: { id: string; label: string }, i: number, all: { id: string; label: string }[]): string | null => {
+  /** Why a row is not written, length aside; null = no such reason. */
+  const reason = (f: FieldRow, i: number, all: readonly FieldRow[]): string | null => {
     const id = f.id?.trim()
-    if (!id || !f.label?.trim()) return T.fieldIncomplete
-    return all.findIndex((o) => o.id?.trim() === id) === i ? null : T.fieldDuplicate
+    // the holder of a Kennung: the row that has had it longest, the upper one on a tie – checked
+    // before the label, so a new row given a taken Kennung first says that
+    const holder = all.reduce((h, o, j) => (o.id?.trim() === id && (h < 0 || (o.since ?? 0) < (all[h].since ?? 0)) ? j : h), -1)
+    return id && holder !== i ? T.fieldDuplicate : !id || !f.label?.trim() ? T.fieldIncomplete : null
   }
-  const write = (next: { id: string; label: string }[]) => {
+  /** …and none longer than the schema allows: the boxes hold typing to it (configGuards).
+   *  `stored`: the wording for a stored original (useStoredRows · keptOriginals). `raw`: the
+   *  values as they are sent – a stored original goes out untrimmed. */
+  const lengthNote = (f: FieldRow, stored = false, raw = false) => tooLongNote([
+    ['objectVisits.proposalFields.0.label', T.fieldLabel, raw ? f.label : f.label?.trim()],
+    ['objectVisits.proposalFields.0.id', T.fieldId, raw ? f.id : f.id?.trim()],
+  ], stored)
+  const { edited, saved, keptOriginals } = useStoredRows(stored, (all) => all.filter((f, i) => reason(f, i, all) === null && lengthNote(f) === null),
+    (f) => !fitsText('objectVisits.proposalFields.0.label', f.label) || !fitsText('objectVisits.proposalFields.0.id', f.id))
+  const write = (next: FieldRow[]) => {
     setEditing(next)
-    set(['objectVisits', 'proposalFields'], next.filter((f, i) => problem(f, i, next) === null).map((f) => ({ id: f.id.trim(), label: f.label.trim() })))
+    set(['objectVisits', 'proposalFields'], saved(next, (f) => ({ id: f.id.trim(), label: f.label.trim() })))
   }
-  const patch = (i: number, over: Partial<{ id: string; label: string }>) => write(rows.map((r, j) => (j === i ? { ...r, ...over } : r)))
+  const reshape = (next: FieldRow[]) => { setLayout((n) => n + 1); write(next) }
+  const patch = (i: number, over: Partial<FieldRow>) => {
+    const tick = Math.max(0, ...rows.map((r) => r.since ?? 0)) + 1
+    write(rows.map((r, j) => {
+      if (j !== i) return r
+      const row = { ...r, ...over }
+      return edited(r, row.id?.trim() === r.id?.trim() ? row : { ...row, since: tick })
+    }))
+  }
   const setLabel = (i: number, label: string) => {
     const row = rows[i]
     const follows = !row.id?.trim() || row.id === fieldSlug(row.label ?? '')
     patch(i, follows ? { label, id: fieldSlug(label) } : { label })
   }
+  const kept = keptOriginals(rows)
   return (
     <RecordTable title={T.fields} tip={T.fieldsTip} recordLabel={T.fieldsRecord}>
       {rows.length === 0 && <SettingsNote>{T.fieldsEmpty}</SettingsNote>}
       {rows.map((row, i) => {
-        const warn = problem(row, i, rows)
+        // a row the save replaces by its stored original blocks every save until it is fixed: the
+        // field still too long in the edit, else the original's, beside any other reason
+        const original = kept.get(row)
+        const warns = (original
+          ? [reason(row, i, rows), lengthNote(row, true) ?? lengthNote(original, true, true)]
+          : [reason(row, i, rows) ?? lengthNote(row)])
+          .filter((w) => w !== null)
         return (
           <RecordRows
-            key={i}
+            key={`${layout}:${i}`}
             name={row.label?.trim() || appConfig.copy.admin.common.newEntry}
             meta={row.id?.trim() || undefined}
             action={(
               <ConfirmButton className="adm-formlink-x" ariaLabel={T.fieldRemove} label={<Icon id="trash" />}
-                question={T.fieldRemoveConfirm} danger onConfirm={() => write(rows.filter((_, j) => j !== i))} />
+                question={T.fieldRemoveConfirm} danger onConfirm={() => reshape(rows.filter((_, j) => j !== i))} />
             )}
           >
             <SettingRow label={T.fieldLabel}>
               <input className="adm-input" type="text" value={row.label ?? ''} placeholder={T.fieldLabelPlaceholder}
-                onChange={(e) => setLabel(i, e.target.value)} />
+                maxLength={TEXT_MAX_LENGTH['objectVisits.proposalFields.0.label']} onChange={(e) => setLabel(i, e.target.value)} />
             </SettingRow>
             <SettingRow label={T.fieldId}>
               <input className="adm-input adm-input-mono" type="text" value={row.id ?? ''} placeholder={T.fieldIdPlaceholder}
-                onChange={(e) => patch(i, { id: e.target.value })} />
+                maxLength={TEXT_MAX_LENGTH['objectVisits.proposalFields.0.id']} onChange={(e) => patch(i, { id: e.target.value })} />
             </SettingRow>
-            {warn && <SettingsNote tone="warn">{warn}</SettingsNote>}
+            {warns.map((w) => <SettingsNote key={w} tone="warn">{w}</SettingsNote>)}
           </RecordRows>
         )
       })}
       <SettingsNote>
-        <button type="button" className="adm-formlink-add" onClick={() => write([...rows, { id: '', label: '' }])}>
+        <button type="button" className="adm-formlink-add" onClick={() => reshape([...rows, { id: '', label: '' }])}>
           <Icon id="plus" />{T.fieldAdd}
         </button>
       </SettingsNote>
@@ -187,6 +233,10 @@ function ProposalFieldsEditor() {
 }
 
 // ─── Ablageziel · SharePoint ───────────────────────────────────────────────────────────────
+
+/** The destination's boxes with a schema length (configGuards · TEXT_MAX_LENGTH). */
+const DEST_TEXT = ['siteUrl', 'library', 'root', 'objectFolder', 'visitFolder', 'locationFolder'] as const
+type DestText = (typeof DEST_TEXT)[number]
 
 function DestinationCard({ onNavigate }: { onNavigate: (id: string) => void }) {
   const T = C()
@@ -217,7 +267,7 @@ function DestinationCard({ onNavigate }: { onNavigate: (id: string) => void }) {
         ? { tone: 'ok', text: said ? `${T.testOk} · ${said}` : T.testOk }
         : { tone: 'err', text: said ? `${T.testFailed} · ${said}` : T.testFailed })
     } catch (e) {
-      setTest({ tone: 'err', text: e instanceof ApiError ? `${T.testFailed} · ${e.detail}` : T.testFailed })
+      setTest({ tone: 'err', text: e instanceof ApiError ? `${T.testFailed} · ${apiErrorText(e)}` : T.testFailed })
     } finally {
       setBusy(false)
     }
@@ -240,9 +290,11 @@ function DestinationCard({ onNavigate }: { onNavigate: (id: string) => void }) {
     objectName: T.previewPlace, locationLabel: T.previewPlace, date: new Date().toISOString().slice(0, 10),
     checklist: T.previewPlaceChecklist, visitId: 'ov0000000000000-7f3a',
   })
-  const text = (key: 'siteUrl' | 'library' | 'root' | 'objectFolder' | 'visitFolder' | 'locationFolder', label: string, opts: { mono?: boolean; placeholder?: string; tip?: string } = {}) => (
+  const tooLong = tooLongNote(DEST_TEXT.map((k) => [`objectVisits.destinations.0.${k}`, T[k], dest[k]] as const))
+  const text = (key: DestText, label: string, opts: { mono?: boolean; placeholder?: string; tip?: string } = {}) => (
     <SettingRow label={label} tip={opts.tip} span>
       <input className={`adm-input${opts.mono ? ' adm-input-mono' : ''}`} type="text" value={dest[key] ?? ''}
+        maxLength={TEXT_MAX_LENGTH[`objectVisits.destinations.0.${key}`]}
         placeholder={opts.placeholder} onChange={(e) => patch({ [key]: e.target.value })} />
     </SettingRow>
   )
@@ -261,7 +313,9 @@ function DestinationCard({ onNavigate }: { onNavigate: (id: string) => void }) {
           ))}
         </span>
       </SettingRow>
-      {!destinationValid(dest) && <SettingsNote tone="warn">{T.destIncomplete}</SettingsNote>}
+      {/* a value past its length names that box – the general line («https:// …, beide Ordner»)
+          would send the admin to the wrong one */}
+      {!destinationValid(dest) && <SettingsNote tone="warn">{tooLong ?? T.destIncomplete}</SettingsNote>}
       {text('siteUrl', T.siteUrl, { mono: true, placeholder: T.siteUrlPlaceholder })}
       {text('library', T.library)}
       {text('root', T.root, { mono: true })}
@@ -307,7 +361,7 @@ function DeliveriesCard() {
       setResult({ tone: 'ok', text: T.retried })
       reload()
     } catch (e) {
-      setResult({ tone: 'err', text: e instanceof ApiError ? `${T.retryFailed} · ${e.detail}` : T.retryFailed })
+      setResult({ tone: 'err', text: e instanceof ApiError ? `${T.retryFailed} · ${apiErrorText(e)}` : T.retryFailed })
     }
   }
   const failedDests = Array.isArray(rows) ? [...new Set(rows.filter((r) => r.state === 'failed').map((r) => r.destination))] : []
@@ -342,7 +396,7 @@ function DeliveriesCard() {
               <td className="adm-mono">{r.destination}</td>
               <td className="adm-num">{`${r.deliveredRevision ?? '–'} / ${r.wantedRevision ?? '–'}`}</td>
               <td>
-                <StatusBadge label="" state={T.deliveryStates[r.state] ?? r.state}
+                <StatusBadge label="" state={appConfig.copy.objectVisits.deliveryStates[r.state] ?? r.state}
                   tone={r.state === 'delivered' ? 'on' : r.state === 'failed' ? 'err' : r.state === 'paused' ? 'off' : 'warn'} />
               </td>
               <td className="adm-num">{r.attempts}</td>
@@ -382,7 +436,7 @@ function IntegrationKeyCard() {
       setShown(key)
       setConfigured(true)
     } catch (e) {
-      setError(e instanceof ApiError ? `${T.keyFailed} · ${e.detail}` : T.keyFailed)
+      setError(e instanceof ApiError ? `${T.keyFailed} · ${apiErrorText(e)}` : T.keyFailed)
     } finally {
       setBusy(false)
     }
@@ -428,7 +482,7 @@ function FilingCell({ filings }: { filings: VisitFiling[] }) {
     <span className="adm-ov-filing">
       {filings.map((f) => (
         <span key={f.destination} className="adm-ov-filing-row">
-          <StatusBadge label="" state={T.deliveryStates[f.state] ?? f.state} tone={filingTone(f.state)} />
+          <StatusBadge label="" state={appConfig.copy.objectVisits.deliveryStates[f.state] ?? f.state} tone={filingTone(f.state)} />
           {f.folder && <CopyChip value={f.folder} display={shortFolder(f.folder)} />}
           {f.error && <span className="adm-ov-err">{f.error}</span>}
         </span>
@@ -508,7 +562,7 @@ function NotifyCard({ onNavigate }: { onNavigate: (id: string) => void }) {
       setState(await adminSetNotify(ids))
       setResult({ tone: 'ok', text: T.notifySaved })
     } catch (e) {
-      setResult({ tone: 'err', text: e instanceof ApiError ? `${T.notifyFailed} · ${e.detail}` : T.notifyFailed })
+      setResult({ tone: 'err', text: e instanceof ApiError ? `${T.notifyFailed} · ${apiErrorText(e)}` : T.notifyFailed })
     } finally {
       setBusy(false)
     }

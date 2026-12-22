@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { answerDigest, conflictValue, recentPlaceVisits, summaryTitle, syncLabel, syncShort, visitTitle } from './ovFormat'
 import { appConfig } from '../../config/appConfig'
+import { summaryRow } from '../../objectVisits/wire.test-utils'
 
 // The head of a visit is one phone line (owner, 03.10.2026: «Entwur · Gespeichert 1 · Ablage wa»):
 // where the glyph says what happened, only the time is left; the sheet keeps the long words.
@@ -8,12 +9,17 @@ describe('syncShort', () => {
   const at = '2026-10-03T13:42:00+02:00'
   it('drops the word where the glyph says it', () => {
     expect(syncShort({ kind: 'saved', at } as never)).toBe(syncLabel({ kind: 'saved', at } as never).replace(/^\D+/, ''))
-    expect(syncShort({ kind: 'saved', at } as never)).not.toContain('Gespeichert')
+    expect(syncShort({ kind: 'saved', at } as never)).not.toContain('Synchronisiert')
     expect(syncShort({ kind: 'local', at } as never)).not.toMatch(/Gerät/)
   })
   it('keeps the word where there is no time to show', () => {
     expect(syncShort({ kind: 'conflict' } as never)).toBe(appConfig.copy.objectVisits.sync.conflict)
     expect(syncShort({ kind: 'local' } as never)).toBe(appConfig.copy.objectVisits.sync.local)
+  })
+  // toast diet, 17.11.2026: a send that found no network is said here, not as a toast
+  it('says «offline» when the last send found no network', () => {
+    expect(syncShort({ kind: 'changes', at, offline: true } as never)).toMatch(new RegExp(` · ${appConfig.copy.objectVisits.sync.offline}$`))
+    expect(syncShort({ kind: 'changes', at } as never)).not.toContain(appConfig.copy.objectVisits.sync.offline)
   })
 })
 
@@ -49,9 +55,9 @@ describe('a visit at a place, named and summed up', () => {
     const rows = recentPlaceVisits(
       [{ doc: doc('ov-a', 'completed', '2026-10-16T17:00:00+02:00') }, { doc: doc('ov-b', 'draft', '2026-10-16T18:00:00+02:00') }],
       [
-        { id: 'ov-b', objectId: null, objectName: null, target_kind: 'location', location: { label: 'x', address: null, lat: 1, lng: 2 }, lifecycle: 'completed', revision: 1, ready: true, visitedAt: '2026-10-16T18:00:00+02:00' },
-        { id: 'ov-c', objectId: null, objectName: null, target_kind: 'location', location: { label: 'bei Hydrant', address: null, lat: 1, lng: 2 }, lifecycle: 'completed', revision: 1, ready: true, visitedAt: '2026-10-17T08:00:00+02:00', checklist: { id: 'f', title: 'Fehlermeldung' } },
-        { id: 'ov-d', objectId: 'u1', objectName: 'Schulhaus', lifecycle: 'completed', revision: 1, ready: true, visitedAt: '2026-10-18T08:00:00+02:00' },
+        summaryRow({ id: 'ov-b', objectId: null, objectName: null, target_kind: 'location', location: { label: 'x', address: null, lat: 1, lng: 2 }, lifecycle: 'completed', revision: 1, ready: true, visitedAt: '2026-10-16T18:00:00+02:00' }),
+        summaryRow({ id: 'ov-c', objectId: null, objectName: null, target_kind: 'location', location: { label: 'bei Hydrant', address: null, lat: 1, lng: 2 }, lifecycle: 'completed', revision: 1, ready: true, visitedAt: '2026-10-17T08:00:00+02:00', checklist: { id: 'f', title: 'Fehlermeldung' } }),
+        summaryRow({ id: 'ov-d', objectId: 'u1', objectName: 'Schulhaus', lifecycle: 'completed', revision: 1, ready: true, visitedAt: '2026-10-18T08:00:00+02:00' }),
       ],
     )
     // ov-b is a draft on this device (the newer fact), ov-d is at an object

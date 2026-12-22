@@ -4,7 +4,8 @@ import { appConfig } from '../config/appConfig'
 import { isOfficer, rankOrder } from '../lib/rank'
 import { ComboMenu, ComboRank, useComboMenu, type ComboEntry, type ComboMenuClasses } from './ComboMenu'
 
-/** The panel/wizard skin — 13px type on --fill-soft, global `.combo-*` in 06-contextpanel.css. */
+/** The panel/wizard LIST skin — global `.combo-*` in 06-contextpanel.css (the field itself is THE
+ *  pick field there, `.combo-pick`, shared with PersonField and the Linien-Editor's triggers). */
 const CLASSES: ComboMenuClasses = {
   menu: 'combo-menu', menuPortal: 'combo-menu-portal',
   opt: 'combo-opt', optOn: 'on',
@@ -14,7 +15,7 @@ const CLASSES: ComboMenuClasses = {
 }
 
 /**
- * A custom dropdown over plain strings, styled like the Atemschutz Trupp picker (tap-to-open
+ * A custom dropdown over plain strings: THE pick field (tap-to-open
  * menu, no native select chrome). The portalled menu and everything in it comes from
  * `ComboMenu`; this file is the string policy — what the options are, how they sort, and the
  * field itself. With `allowCustom` a non-listed value is typed straight into the menu's search
@@ -30,9 +31,9 @@ export function Combo({ value, options, groups, placeholder, searchPlaceholder, 
    *  renders these groups instead of the flat `options` list (which still backs value matching). */
   groups?: { label: string; options: string[] }[]
   placeholder: string
-  /** the OPEN menu's own search row placeholder. Defaults to `copy.combo.searchPlaceholder`
-   *  («Person suchen …») — right for the roster pickers this control was built for, wrong for a
-   *  picker over anything else (material, unit, Quelle …), so a non-roster caller passes its own. */
+  /** the OPEN menu's own search row placeholder, naming what is searched («Kategorie suchen …»).
+   *  Without it: the neutral `copy.combo.searchPlaceholder` («Suchen …»), or `searchOrType` with
+   *  `allowCustom`. */
   searchPlaceholder?: string
   /** offer the free-type door: the menu's search row doubles as the entry field and the
    *  «‹X› verwenden» row under the matches commits what is typed (ComboMenu · custom) */
@@ -86,12 +87,14 @@ export function Combo({ value, options, groups, placeholder, searchPlaceholder, 
 
   return (
     <div className="combo" ref={rootRef}>
+      {/* THE pick field (06-contextpanel · `.combo-pick`): ONE end slot – the ▾, or THE field ✕
+          (13-incident · `.ci-clear`) in its place once there is something to clear */}
       <button ref={pickRef} type="button" className={`combo-pick${value ? '' : ' empty'}`} aria-haspopup="listbox" aria-expanded={combo.open} onClick={combo.toggle}>
         <span className="combo-pick-name">{value || placeholder}</span>
-        <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>
+        {!(clearable && value) && <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>}
       </button>
       {clearable && value && (
-        <button type="button" className="combo-clear" aria-label={appConfig.copy.clear} onMouseDown={(e) => e.preventDefault()} onClick={() => onChange('')}><Icon id="close" /></button>
+        <button type="button" className="ci-clear" aria-label={appConfig.copy.clear} onMouseDown={(e) => e.preventDefault()} onClick={() => onChange('')}><Icon id="close" /></button>
       )}
       <ComboMenu
         state={combo}

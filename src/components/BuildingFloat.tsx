@@ -5,8 +5,12 @@ import { cx } from '../lib/cx'
 import type { BuildingInfo } from '../lib/api/building'
 import { buildingChipSummary } from '../lib/buildingCard'
 import { useOnlyOpenCard } from '../lib/floatCards'
+import { useLayer } from '../lib/overlays/layer'
+import { useIsPhone } from '../lib/useIsPhone'
+import { useRailLabels } from '../lib/useDevicePrefs'
 import { BuildingCard } from './BuildingCard'
 import s from './BuildingFloat.module.css'
+import { readsStrip } from '../lib/laneVars'
 
 /**
  * The Gebäude-Steckbrief ON the surface (owner, 09.10.2026: «on the map directly, not in the
@@ -17,15 +21,29 @@ import s from './BuildingFloat.module.css'
  * Lage is drawn (Brandherd, Fahrzeuge, the first Trupp all stand at the Einsatzort), moves with every
  * pan, and has no plan-side twin. The row never covers a symbol, it is the same place on both
  * surfaces (Lage ↔ Plan), and the floating row already budgets for it (15-mobile · --float-row,
- * the message lane stands above it). The card is non-modal like the Passung beside it: the map
- * stays pannable, ✕ or the chip closes it.
+ * the message lane stands above it). The card is non-modal: no scrim, nothing trapped. ✕, the
+ * chip, Esc, the native back and a tap beside it close it – a tap on the MAP beside it ONLY closes
+ * it, it never pans, selects or places on the map under it (lib/overlays/layer, owner call 2,
+ * 17.11.2026). A tap on a rail, the tool bar or the head closes it AND does what it says (owner
+ * pick UX journeys M·2, 25.11.2026 – replaces call 2 for those bars: the card is open on every
+ * first visit, and «Symbol» doing nothing on the first tap read as a frozen app).
  *
  * Closed, the chip says what it is and what a crew must not miss: «Gebäude-Info», then the hazards
- * as glyph + WORD («⚠ Gebäude-Info · Gas · PV») – ONE wording on the Karte and every plan, phone
- * included (owner pick C8, 05.11.2026: «always Gebäude-Info when it's about the info»; a phone and
- * the plan's row said «⚠ Gas» alone, or the bare glyph). Not «Gebäude» + the storey glyph: that is
- * the rail's Gebäude tile, a surface of its own. Nothing to say → no chip (lib/buildingCard ·
- * hasBuildingContent).
+ * as glyph + WORD («⚠ Gebäude-Info · Gas · PV») on a tablet (owner pick C8, 05.11.2026: «always
+ * Gebäude-Info when it's about the info»). OPEN, it is lit like a pressed tile (owner pick M4 B,
+ * 18.11.2026) – the chip toggles the card, and now looks it; no chevron (owner, 18.11.2026 evening). Not «Gebäude» + the storey glyph: that is the rail's
+ * Gebäude tile, a surface of its own. Nothing to say → no chip (lib/buildingCard · hasBuildingContent).
+ * With «Beschriftung der Werkzeugleisten» off (owner, Üben feedback 27.11.2026) the word goes, as
+ * the bars' words do – ⓘ alone, or ⚠ + the hazard words, which are the fact and stay.
+ *
+ * ⚠️ On a PHONE it is a TILE, always (button round 17.11.2026, owner pick 12C + follow-up «the whole
+ * phone floating row = tiles»; 09-whiteboard · .wb-tile): the 22px glyph over its 11/700 word, the
+ * family's height, like the Eintrag FAB and the building / Objekt tile it shares a glass with. The
+ * word is «Info» – the building tile beside it already says «Gebäude» or the street – or, with a
+ * hazard, the hazard words in the hazard tone under the ⚠ («⚠ Heizöl»). The SHAPE never flips with
+ * the content any more (12A / 16.11. switched chip ↔ tile on a hazard); a long hazard list
+ * ellipsises inside the capped tile, and `aria-label` / `title` keep the full sentence. Beside the
+ * street it is the tile that gives way first (round 18.11.2026 #2 – the street is spelt out).
  *
  * ⚠️ ONE action, so one glyph and one label (owner, 09.11.2026 – mock nov09-gebaeude-sofort, «do not
  * split»): the Objekt's Sofortmassnahmen are a count badge on the chip («Gebäude-Info ②»), the way
@@ -49,42 +67,53 @@ export function BuildingFloat({ info, autoOpen = false, onRead }: {
   const [auto, setAuto] = useState(autoOpen)
   if (autoOpen !== auto) { setAuto(autoOpen); if (autoOpen) setOpen(true) }
   const summary = buildingChipSummary(info)
+  const phone = useIsPhone()
+  const worded = useRailLabels() === 'short'
   const read = useRef(onRead)
   useEffect(() => { read.current = onRead })
   const close = useCallback(() => { setOpen(false); read.current?.() }, [])
   // one card of the chip row at a time: another opening closes this one (lib/floatCards)
   useOnlyOpenCard(open, close)
-  // Esc closes it, like every other floating card
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, close])
+  // the way out is every layer's (lib/overlays/layer, 17.11.2026): a tap beside the card only
+  // closes it (it did nothing), Esc closes it ALONE – it used to also drop the Lage's selection or
+  // put the Plan's placement down with the same press – the native back closes it, and focus goes
+  // back to the chip. A rail / tool / head tile goes through (`throughBars`, owner pick M·2).
+  const anchor = useRef<HTMLSpanElement>(null)
+  const chip = useRef<HTMLButtonElement>(null)
+  useLayer({ open, onClose: close, inside: [anchor], returnFocus: chip, throughBars: true })
   if (!summary) return null
   const C = appConfig.copy.building
   return (
-    <span className={s.anchor}>
+    <span className={s.anchor} ref={anchor}>
       <button
+        ref={chip}
         type="button"
-        // the floating family's own chip (`.wb-scale-chip`) — the module only adds the hazard tone;
-        // it never had a `.chip` of its own, and reading one printed «undefined» into the class
-        className={cx('wb-scale-chip', open && 'arm', summary.hazard && s.hazard)}
+        // the floating family's own chip (`.wb-scale-chip`), a tile on a phone (`.wb-tile`) — the
+        // module only adds the hazard tone and the count badge
+        className={cx('wb-scale-chip wb-tile', open && 'arm', summary.hazard && s.hazard, !worded && !summary.hazard && 'wb-chip-bare')}
         aria-label={summary.label}
         title={summary.label}
         aria-expanded={open}
+        // bare (words off, no hazard), a hold names it and opens nothing (lib/holdTooltip · data-holdname)
+        data-holdname={(!worded && !summary.hazard) || undefined}
         onClick={() => (open ? close() : setOpen(true))}
       >
         <Icon id={summary.hazard ? 'warn' : 'info'} />
         {/* a KNOWN hazard is the words after the dot, in the hazard tone (hill climb r15, Opus 5):
             in ink the chip read as one more neutral control. The plate stays neutral – no fill,
             this is a fact to read, not an alarm. */}
-        <span>{C.chipTitle}{summary.hazard && <> · <b className={s.words}>{summary.words.join(' · ')}</b></>}</span>
-        {/* the Objekt's Sofortmassnahmen are inside: their count, in the one count-badge idiom */}
-        {summary.measures > 0 && <span className={s.count} aria-hidden>{summary.measures}</span>}
+        {/* «Beschriftung … Aus» (owner, Üben feedback 27.11.2026): the word «Gebäude-Info» / «Info»
+            goes like the bars' words, the hazard words stay – they are the fact, not a name */}
+        {phone || !worded
+          ? summary.hazard ? <span><b className={s.words}>{summary.words.join(' · ')}</b></span> : worded && <span>{C.chipTitleShort}</span>
+          : <span>{C.chipTitle}{summary.hazard && <> · <b className={s.words}>{summary.words.join(' · ')}</b></>}</span>}
+        {/* the Objekt's Sofortmassnahmen are inside: their count, in the one count-badge idiom –
+            while the card is open it shows them. Open = LIT (09-whiteboard · .wb-scale-chip.arm),
+            no chevron, open or closed (owner 18.11.2026 «drop the chevron»; the card keeps its ✕) */}
+        {summary.measures > 0 && !open && <span className={s.count} aria-hidden>{summary.measures}</span>}
       </button>
       {open && (
-        <div className={s.pop} role="dialog" aria-label={C.title}>
+        <div className={s.pop} ref={readsStrip} data-msg-lane="" role="dialog" aria-label={C.title}>
           <BuildingCard info={info} onClose={close} />
         </div>
       )}

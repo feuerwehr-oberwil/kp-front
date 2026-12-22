@@ -18,7 +18,7 @@ export const mapCopy = {
     { id: 'symbol-slot', slot: true, icon: '', label: '' },
     { id: 'line', icon: 'pen', label: 'Linie', kind: 'tool' },
     { id: 'area', icon: 'area', label: 'Fläche', kind: 'tool' },
-    { id: 'circle', icon: 'circle', label: 'Absperrkreis', kind: 'tool' },
+    { id: 'circle', icon: 'circle', label: 'Absperrkreis', kind: 'tool', short: 'Sperrkreis' },
     // (no divider between Absperrkreis and Notiz — it cost a rail row to separate two groups
     // that are both «etwas auf die Karte setzen»; the one before Symbol followed it on 22.09.)
     { id: 'note', icon: 'type', label: 'Notiz', kind: 'tool' },
@@ -36,7 +36,7 @@ export const mapCopy = {
     // single Linie tool (Freihand-drag ↔ Punkte toggle lives in its dock), mirroring the Karte map
     { id: 'line', icon: 'pen', label: 'Linie' },
     { id: 'area', icon: 'area', label: 'Fläche' },
-    { id: 'circle', icon: 'circle', label: 'Absperrkreis' },
+    { id: 'circle', icon: 'circle', label: 'Absperrkreis', short: 'Sperrkreis' },
     { id: 'text', icon: 'type', label: 'Notiz' },
     { id: 'resource', icon: 'flag', label: 'Trupp' },
     // Messen: node-based distance/area on the plan (uses the calibrated scale). Calibration
@@ -68,42 +68,65 @@ export const mapCopy = {
     fit: 'Einpassen',
     locate: 'Mein Standort',
     save: 'Ansicht speichern',
-    hint: 'Eine Ansicht speichert die Karte wie sie gerade ist – Position, Zoom und Drehung. Tippe eine gespeicherte Ansicht an, um dorthin zu springen (z.B. zwischen Nordübersicht und der Karte gedreht wie du stehst). Kompass lange drücken: direkt einpassen.',
+    hint: 'Eine Ansicht merkt sich Ausschnitt, Zoom und Drehung – antippen springt dorthin.',
     rename: 'Umbenennen',
     delete: 'Löschen',
-    saved: 'Ansicht gespeichert',
-    deleteTitle: 'Ansicht löschen',
-    deleteMsg: '«{name}» löschen?',
+    deleted: 'Ansicht «{name}» gelöscht',
   },
   toast: {
-    audioSaved: 'Audionotiz gespeichert ({secs}s)',
     micDenied: 'Kein Mikrofonzugriff – als Platzhalter vermerkt',
     // the mic WAS granted; the recorder itself would not start (unsupported format/hardware)
-    micFailed: 'Aufnahme konnte nicht gestartet werden',
-    merged: 'Änderungen zusammengeführt',
+    micFailed: 'Aufnahme nicht gestartet – erneut versuchen',
+    // a permission denied long ago (rare-user round F9, 17.11.2026; lib/permissionPath): what is
+    // blocked, then where its switch is on THIS platform – «Mein Standort» never does nothing
+    micBlocked: 'Mikrofon gesperrt – erlauben unter {path}',
+    locateBlocked: 'Standort gesperrt – erlauben unter {path}',
+    locateNone: 'Kein Standort gefunden – erneut versuchen',
+    permissionPath: {
+      location: {
+        iosApp: 'iPhone-Einstellungen › Datenschutz & Sicherheit › Ortungsdienste › Safari-Websites',
+        iosSafari: 'iPhone-Einstellungen › Apps › Safari › Standort',
+        android: 'Chrome ⋮ › Einstellungen › Website-Einstellungen › Standort',
+        desktop: 'dem Symbol links der Adresse › Standort',
+      },
+      microphone: {
+        iosApp: 'iPhone-Einstellungen › Apps › Safari › Mikrofon',
+        iosSafari: 'iPhone-Einstellungen › Apps › Safari › Mikrofon',
+        android: 'Chrome ⋮ › Einstellungen › Website-Einstellungen › Mikrofon',
+        desktop: 'dem Symbol links der Adresse › Mikrofon',
+      },
+      notifications: {
+        iosApp: 'iPhone-Einstellungen › Mitteilungen › {app}',
+        iosSafari: 'iPhone-Einstellungen › Mitteilungen › {app}',
+        android: 'Android-Einstellungen › Apps › {app} › Benachrichtigungen',
+        desktop: 'dem Symbol links der Adresse › Benachrichtigungen',
+      },
+    },
   },
   // help shown by the info (ℹ) button on each tool dock — the instructions
   // that used to sit in the bottom hint bar
   dockHints: {
-    lasso: 'Mit einem Finger einen Rahmen um mehrere Objekte ziehen. Mit zwei Fingern verschiebt sich weiterhin die Karte. Nochmals auf «Mehrfach» tippen führt zurück zur Auswahl.',
-    line: 'Auf der Karte ziehen oder Punkte tippen, um eine Linie zu zeichnen. Farbe, Breite und Stil danach im Editor.',
+    lasso: 'Rahmen um mehrere Objekte ziehen – dann gemeinsam verschieben oder entfernen.',
     /** …per input mode, because the two take different gestures: «Freihand» draws only with a
-     *  drag (a tap does nothing), «Punkte» only with taps and ✓. These and `area` are the Karte's
-     *  AND the Plan's (WbControls), so they name no surface (UX sweep M4, 20.10.2026): a node
-     *  draft finishes on ✓ on both, never on a double tap — that zooms, as everywhere. */
-    lineFreehand: 'Ziehen, um eine Linie zu zeichnen. Für einzelne Punkte: «Punkte». Farbe, Breite und Stil danach im Editor.',
-    lineNodes: 'Punkte tippen, mit ✓ abschliessen. Farbe, Breite und Stil danach im Editor.',
-    area: 'Ziehen zeichnet den Umriss frei – für einen Brandrand, der keine Ecken hat. Oder mindestens drei Eckpunkte tippen, mit ✓ abschliessen.',
-    circle: 'Von der Mitte zum Rand ziehen setzt den Radius in Metern. Radius und Füllung danach im Editor anpassen.',
-    note: 'Auf die Karte tippen, um eine Notiz zu setzen – sie öffnet sich direkt zum Tippen. Grösse, Farbe und Klartext danach im Panel der Notiz.',
-    team: 'Auf die Karte tippen und den Trupp aus der Liste wählen. Zum Verschieben ziehen.',
-    shape: 'Auf die Karte tippen, um die Form zu platzieren. «Mehrere platzieren» einschalten, um mehrere nacheinander zu setzen.',
+     *  drag (a tap does nothing), «Punkte» only with taps and ✓ – the Fläche's too (`areaFreehand`
+     *  / `areaNodes`, button sweep audit B4, 17.11.2026: ONE text said «Eckpunkte tippen» in
+     *  Freihand). They are the Karte's AND the Plan's (WbControls), so they name no surface (UX
+     *  sweep M4, 20.10.2026): a node draft finishes on ✓ on both, never on a double tap — that
+     *  zooms, as everywhere. The Trupp's `team` is both surfaces' too (audit B8). */
+    lineFreehand: 'Mit dem Finger ziehen – die Linie folgt. Gerade Stücke: «Punkte».',
+    lineNodes: 'Punkt für Punkt tippen, dann ✓ Fertig.',
+    circle: 'Von der Mitte zum Rand ziehen.',
+    note: 'Tippen, wo die Notiz hin soll – dann schreiben.',
+    team: 'Tippen, dann den Trupp wählen – einen gesetzten Trupp ziehen, um ihn zu verschieben.',
+    shape: 'Tippen setzt die Form. Für mehrere: «Mehrere platzieren».',
     // Eine Rotation ist eine Strecke zwischen zwei Orten, also wird sie auch so gelegt:
     // erst der Wasserbezug, dann die Brandstelle. Auf einem Symbol halten, bis der Ring
     // zu ist, setzt den Punkt genau darauf.
-    rotationStart: 'Ersten Punkt tippen – dort, wo das Wasser bezogen wird. Auf einem Zeichen halten, bis der Ring voll ist, setzt den Punkt genau darauf.',
-    rotationEnd: 'Zweiten Punkt tippen – die Brandstelle. Nochmals auf denselben Punkt tippen legt eine Rotation in Standardlänge hin.',
-    measure: 'Punkte auf die Karte tippen. Strecke zeigt Distanz und Höhenprofil, Fläche zeigt Flächeninhalt und Umfang. Punkte ziehen zum Verschieben, das + in der Mitte einer Strecke setzt einen Zwischenpunkt, einen Punkt gedrückt halten (am Computer Rechtsklick) entfernt ihn.',
+    rotationStart: 'Ersten Punkt tippen – wo das Wasser bezogen wird. Auf einem Symbol halten setzt ihn genau darauf.',
+    rotationEnd: 'Zweiten Punkt tippen – die Brandstelle. Nochmals auf den ersten Punkt: übliche Länge.',
+    measure: 'Punkte tippen. Punkt halten entfernt ihn.',
+    areaFreehand: 'Rundum ziehen – die Fläche schliesst sich beim Loslassen.',
+    areaNodes: 'Ecke für Ecke tippen, dann ✓ Fertig.',
   },
   map: {
     incidentHere: 'Einsatzort',
@@ -119,7 +142,29 @@ export const mapCopy = {
     // and nothing said why. One Meldeleiste row per Einsatz, gone the moment the link is back.
     noTilesTitle: 'Keine Basiskarte für diesen Ausschnitt gespeichert',
     noTilesSub: 'Offline – Objekte und Linien werden ohne Karte gezeigt',
-    noTilesAction: 'Offline-Bereitschaft',
+    noTilesAction: 'Was offline da ist',
     noTilesDismiss: 'Ausblenden',
+    // Live positions on the Karte: a Traccar vehicle's status word, keyed by Traccar's own status
+    // value (unknown values show raw), and a crew phone's self-reported position («Standort
+    // teilen»). `lastFix` / `accuracy` are the detail-row labels of that position.
+    live: {
+      vehicleStatus: { online: 'Online', offline: 'Offline', unknown: 'Unbekannt' } as Record<string, string>,
+      selfReported: 'Selbstauskunft',
+      selfReportedAge: 'Selbstauskunft · vor {n} min',
+      lastFix: 'Letzte Position',
+      accuracy: 'Genauigkeit',
+      // the Traccar vehicle's detail rows (`useVehiclePositions` · toEntity) and its subtitle; with
+      // the feed silent past GPS_STALE_AFTER_MS the subtitle and one more row say since when
+      fieldStatus: 'Status',
+      fieldSpeed: 'Geschwindigkeit',
+      fieldCourse: 'Kurs',
+      fieldPlace: 'Standort',
+      fieldLastGps: 'Letzte GPS-Pos.',
+      vehicleSubtitle: 'GPS · {status}',
+      vehicleSubtitleStale: 'GPS · veraltet ({n} min)',
+      fieldFeed: 'GPS-Feed',
+      feedSilent: 'seit {n} min keine Daten',
+      feedUnreachable: 'GPS nicht erreichbar',
+    },
   },
 } as const

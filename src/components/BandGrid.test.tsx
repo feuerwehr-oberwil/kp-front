@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { BandGrid } from './BandGrid'
 import { appConfig } from '../config/appConfig'
@@ -8,16 +8,6 @@ import { fmtDayShort } from '../lib/zeitplanFormat'
 import type { Person, Shift, ShiftBand } from '../types'
 
 afterEach(cleanup)
-
-// TimeField picks its input mode from the pointer type; jsdom has no matchMedia, so pin it to the
-// desktop (typing) variant — the wheel popover is TimeField's own concern.
-beforeAll(() => {
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
-})
 
 // local wall clock, so «07–12» in an assertion is the same 07–12 the grid prints
 const T = (h: number, m = 0) => {
@@ -334,5 +324,28 @@ describe('a change that would reach past the watch', () => {
     fireEvent.click(cellsOf('Meier A.')[1])
     expect(props.onCycleCell).toHaveBeenCalled()
     expect(screen.queryByText(appConfig.copy.schichten.crossTitle)).toBeNull()
+  })
+})
+
+// owner, 17.11.2026 (duck sweep CONT.3): closing an edit with a change saves it; «Abbrechen» drops it
+describe('the band sheet · closing keeps what was typed', () => {
+  const S = appConfig.copy.schichten
+  const openFrüh = () => {
+    const props = mount()
+    fireEvent.click(screen.getAllByRole('button', { name: /^Früh ·/ })[0])
+    fireEvent.change(screen.getByLabelText(S.labelField), { target: { value: 'Morgen' } })
+    return props
+  }
+
+  it('✕ with a renamed band saves the name', () => {
+    const props = openFrüh()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.closeDialog }))
+    expect(props.onSaveBand).toHaveBeenCalledWith('bd1', 'Morgen', früh.from, früh.to)
+  })
+
+  it('«Abbrechen» throws the change away', () => {
+    const props = openFrüh()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.cancel }))
+    expect(props.onSaveBand).not.toHaveBeenCalled()
   })
 })

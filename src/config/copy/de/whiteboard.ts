@@ -3,9 +3,8 @@
 // top of that file before adding or renaming a key here.
 
 export const whiteboardCopy = {
-  // data-layer messages (lib/incidents): generated incident title + client-side GeoJSON checks
+  // data-layer messages (lib/incidents): client-side GeoJSON checks
   incidents: {
-    migratedTitle: 'Migrierter Arbeitsstand',
     geojsonNotJson: 'Keine gültige JSON-Datei.',
     geojsonNotFc: 'Kein GeoJSON FeatureCollection.',
     geojsonNotWgs84: 'Koordinaten wirken wie LV95, nicht WGS84 [lng, lat]. Vorher nach EPSG:4326 umprojizieren.',
@@ -15,8 +14,6 @@ export const whiteboardCopy = {
     fallbackObjectName: 'Objekt',
   },
   notes: {
-    deleteTitle: 'Notiz entfernen',
-    deleteMsg: 'Diese Notiz enthält Text. Wirklich entfernen?',
     // note styling — shared by the Karte map and the Plan whiteboard (same controls in the
     // armed-tool dock before placing and in the detail panel afterwards)
     section: 'Notiz',
@@ -30,6 +27,8 @@ export const whiteboardCopy = {
     lookPlain: 'Klartext',
     color: 'Farbe',
     done: 'Fertig',
+    lookPillWhat: 'Zettel – Text auf einem Kärtchen',
+    lookPlainWhat: 'Klartext – nur die Schrift, ohne Kärtchen',
   },
   whiteboard: {
     pan: 'Auswahl',
@@ -43,13 +42,17 @@ export const whiteboardCopy = {
     // pill's second word and «… offen»
     grundriss: { wand: 'Wand' },
     dockHints: {
-      wand: 'Punkte tippen – nahe am rechten Winkel rastet die Wand gerade oder rechtwinklig ein, sonst läuft sie frei. Den letzten Punkt nochmals tippen oder ✓ beendet sie, der erste Punkt schliesst sie. Das Werkzeug bleibt aktiv.',
-      draw: 'Auf den Plan ziehen, um frei zu zeichnen. Farbe, Breite und Stil danach im Editor.',
-      circle: 'Von der Mitte zum Rand ziehen setzt den Radius. Radius, Farbe und Füllung danach im Editor anpassen – in echten Metern, sobald der Massstab kalibriert ist.',
-      text: 'Auf den Plan tippen, um eine Notiz zu setzen – sie öffnet sich direkt zum Tippen. Grösse, Farbe und Klartext danach im Panel der Notiz.',
-      resource: 'Auf den Plan tippen, um einen Trupp zu setzen. Zum Verschieben ziehen.',
-      scale: 'Die zwei Endpunkte des gedruckten Massstabs antippen, dann die reale Länge eingeben. Danach zeigen Linien mit «Länge» echte Meter.',
-      measure: 'Punkte auf den Plan tippen. «Strecke» zeigt die Distanz, «Fläche» den Inhalt + Umfang – in echten Metern, sobald der Massstab kalibriert ist. Punkte ziehen zum Verschieben, einen Punkt gedrückt halten entfernt ihn.',
+      wand: 'Ecke für Ecke tippen, die Wand bleibt rechtwinklig – fertig mit ✓ oder dem ersten Punkt.',
+      circle: 'Von der Mitte zum Rand ziehen.',
+      text: 'Tippen, wo die Notiz hin soll – dann schreiben.',
+      measure: 'Punkte tippen. Punkt halten entfernt ihn.',
+      // calibrating's steps, one per line in the Messen dock's standing card (WbControls ·
+      // WbToolDocks, rare-user r4 17.11.2026); a done step reads ✓ instead of its number
+      scaleStep1: 'Ein Ende des Massstabs antippen',
+      scaleStep2: 'Das andere Ende antippen',
+      scaleStep3: 'Die reale Länge eingeben',
+      /** a Tafel photo page (lib/tafelPhoto): its scale is a known length on the photo, a door's width */
+      scaleStep1Photo: 'Ein Ende einer bekannten Strecke antippen, z. B. einer Türbreite',
     },
     // Plan-Massstab (calibrate against a printed scale bar so plan lines read in metres)
     scale: {
@@ -61,34 +64,40 @@ export const whiteboardCopy = {
       cancel: 'Abbrechen',
       // The chip floats ABOVE the plan, so every word costs plan. The icon already says
       // «Massstab»; the text only says where you stand.
-      chipCalibrated: 'Ref. {m} m',
-      chipAuto: 'Ref. auto',
-      chipAutoHint: 'Ref. automatisch – Massstab aus der Kartenverknüpfung',
+      chipCalibrated: 'Massstab {m} m',
+      chipAuto: 'Massstab auto',
+      chipAutoHint: 'Massstab automatisch – aus der Verknüpfung mit der Karte',
       // the Gebäude floor-stack (A7): the scale comes from the footprint's ground size, not a fit
-      chipAutoStackHint: 'Ref. automatisch – Massstab aus dem Gebäudegrundriss',
+      chipAutoStackHint: 'Massstab automatisch – aus dem Gebäudegrundriss',
       chipUncalibrated: 'nicht kalibriert',
       recalibrate: 'Neu kalibrieren',
       calibrate: 'Massstab kalibrieren',
-      calibrateHint: 'Zwei Punkte des Massstabs antippen',
       stale: 'Massstab neu prüfen',
-      saved: 'Massstab kalibriert ({m} m Referenz)',
+      saved: 'Massstab kalibriert ({m} m Strecke)',
       // #3: persist a calibration station-wide (across incidents) so plans measure out of the box
       persistTitle: 'Massstab merken?',
       saveAll: 'Für alle Pläne',
       saveThis: 'Nur dieser Plan',
-      savedAll: 'Als Standard-Massstab gespeichert',
-      savedThis: 'Massstab für diesen Plan gespeichert',
       /** ⚠️ Der Massstab landet im STATIONS-Dokument, nicht im Einsatz — das kann scheitern
        *  (kein Empfang, oder jemand anders hat das Dokument inzwischen geändert). Die beiden
        *  Zeilen darüber wurden früher gemeldet, bevor überhaupt jemand geantwortet hatte. */
-      saveFailed: 'Massstab speichern fehlgeschlagen',
+      saveFailed: 'Massstab nicht als Vorgabe gespeichert – erneut versuchen',
       needsCalibration: 'Massstab festlegen: die zwei Enden des Massstabs antippen',
       needsCalibrationViewer: 'Messen erst möglich, wenn der Massstab kalibriert ist',
+      /** Messen on a plan without a scale opens the scale dialog – this says why (C9, 17.11.2026) */
+      promptWhy: 'Dieser Plan hat noch keinen Massstab – zuerst eine bekannte Strecke angeben',
+      /** the Verlauf row when «Rückgängig» on «Massstab kalibriert» takes it back */
+      undone: 'Massstab zurückgenommen',
+      /** a Tafel photo page (lib/tafelPhoto): escape plans rarely carry a scale bar – a door does */
+      promptBodyPhoto: 'Reale Länge der abgegriffenen Strecke, z. B. eine Türe (≈ 0,9 m):',
+      /** the «why» line on a Tafel photo page: a photo, not a plan */
+      promptWhyPhoto: 'Dieses Foto hat noch keinen Massstab – zuerst eine bekannte Strecke angeben',
+      /** the label of an unmeasured Linie / Fläche on a Tafel photo page: no scale bar to tap */
+      needsCalibrationPhoto: 'Massstab festlegen: die zwei Enden einer bekannten Strecke antippen, z. B. einer Türbreite',
     },
     // «Karte verknüpfen» – die Paarung markanter Punkte, die den Plan auf die Karte legt
     // (lib/georef · fitSimilarity, lib/georefMode). Zwei Punkte genügen; erst der dritte misst.
     georef: {
-      chipUnlinked: 'Karte verknüpfen',
       // ⚠️ Der Chip sagt EIN Wort: dass dieses Blatt an der Karte hängt. Die Güte stand früher
       // daneben («Verknüpft · ⌀ 10.8 m») – ein Satz in einer Reihe von Dreiwort-Pillen, und eine
       // Zahl ohne «aus wie vielen Paaren» sagt nichts. Der Farbton trägt weiterhin, ob die
@@ -100,7 +109,6 @@ export const whiteboardCopy = {
       chipTwoPoints: 'aus 2 Punkten',
       chipResidual: '⌀ {m} m',
       linkTitle: 'Plan mit der Karte verknüpfen',
-      openQuality: 'Referenz prüfen und korrigieren',
       // ⚠️ Die Naht trägt KEINE Beschriftung mehr – weder «KARTE VERKNÜPFEN» noch «Karte
       // geliehen». Beides war Erklärung des Layouts statt Anweisung; die Leiste am Fuss sagt,
       // welcher Modus läuft und was als Nächstes zu tippen ist. Die gestrichelte Linie genügt.
@@ -108,7 +116,7 @@ export const whiteboardCopy = {
       // ⚠️ Beispiele und «Reihenfolge egal» standen bis 15.09. hier mit auf der Zeile: drei
       // Aussagen in einer Anweisung, die man mitten im Tippen liest. Sie stehen jetzt im (i)
       // darunter (`freeOrderTip`), wo man sie beim ersten Mal sucht und danach nie wieder.
-      freeOrderTap: 'Dieselbe Stelle auf Modul und Karte antippen',
+      freeOrderTap: 'Dieselbe Stelle auf Plan und Karte antippen',
       // hinter dem (i), auf beiden Formfaktoren: woran man eine gute Stelle erkennt
       freeOrderTip: 'Gut sind eindeutige Punkte – Hausecke, Hydrant, Wegkreuzung. Die Reihenfolge ist egal, gesetzte Hälften suchen sich ihr Gegenstück selber.',
       // ── die schmale Telefon-Leiste (Sweep 27.10.2026 #13, Mock A) ──────────────────────────
@@ -124,18 +132,19 @@ export const whiteboardCopy = {
       movePhone: 'Punkt {n} verschieben – die neue Stelle unter das Fadenkreuz schieben, dann «+».',
       // WO auf dem Plan: mit seinem Namen (PLANS' Beschriftung, «Wasser», «Modul 1»), sonst das Wort
       onPlanNamed: 'auf «{name}»',
-      onPlanUnnamed: 'auf dem Modul',
+      onPlanUnnamed: 'auf dem Plan',
       // «Verschieben» ist bewaffnet: der nächste Tipp auf dieser Fläche setzt genau diese Hälfte
       moveMap: 'Punkt {n} verschieben – neue Stelle auf der Karte antippen, der alte verschwindet.',
-      movePlan: 'Punkt {n} verschieben – neue Stelle auf dem Modul antippen, der alte verschwindet.',
+      movePlan: 'Punkt {n} verschieben – neue Stelle auf dem Plan antippen, der alte verschwindet.',
       title: 'Karte verknüpfen',
       // offene Hälften: gesetzt, aber noch ohne Gegenstück auf der anderen Fläche
       barOpen: '{n} offen',
-      // Zähler je Fläche – die Statuszeile «Karte 3 · Modul 2».
-      // ⚠️ Steht NUR, wenn die beiden Zahlen auseinanderlaufen (15.09.): «Karte 3 · Modul 3» war
+      // Zähler je Fläche – die Statuszeile «Karte 3 · Plan 2». EIN Wort für die Fläche: «Plan»
+      // («Modul» nur im Namen eines Plans, «Modul 1»; Duck-Sweep ENT.10, 17.11.2026).
+      // ⚠️ Steht NUR, wenn die beiden Zahlen auseinanderlaufen (15.09.): «Karte 3 · Plan 3» war
       // eine Zeile, die nie etwas meldete. Ungleich heisst «eine Hälfte hängt» – und genau dann
       // ist der Zähler die Warnung, als die er gedacht war (GeorefMode · georefStatus).
-      sideProgress: 'Karte {map} · Modul {plan}',
+      sideProgress: 'Karte {map} · Plan {plan}',
       // Statuszeile, zweite Hälfte: WO die offene Hälfte fehlt. Das bernsteinfarbene Kreuz, das
       // dasselbe sagt, steht unter Umständen auf der Fläche, die das Telefon gerade nicht zeigt.
       statusOpenMap: 'Punkt {n} fehlt noch auf der Karte.',
@@ -152,17 +161,16 @@ export const whiteboardCopy = {
       // Knopf drückte, um eine schiefe Ausrichtung loszuwerden, fand den Plan danach trotzdem
       // verknüpft. Zum Wegwerfen gibt es «Alle Punkte zurücksetzen», mit Rückfrage.
       closeMode: 'Schliessen',
-      done: 'Fertig',
       // ⚠️ OHNE Nummer. Die Taste wirkt auf der sichtbaren Fläche, und welche Nummer der Tipp
       // bekommt, entscheidet die Zuordnung – die Zahl stünde also gelegentlich falsch da.
       placePoint: 'Punkt setzen',
       targetOutside: 'Fadenkreuz zuerst auf die sichtbare Fläche bewegen',
       // Sichtprüfung nach dem Ausrichten: der Blattumriss liegt auf der Karte, man sieht sofort,
       // ob die Ecken zusammenfallen. Einmalig – kein Dauer-Layer.
-      checkFit: 'Deckung prüfen',
-      checkOpacity: 'Sichtbarkeit der Modul-Deckung',
+      checkFit: 'Überlagerung prüfen',
+      checkOpacity: 'Deckkraft des Plans',
       checkMap: 'Karte',
-      checkPlan: 'Modul',
+      checkPlan: 'Plan',
       crossTitle: 'Punkt {n} – ziehen verschiebt, antippen zeigt Optionen',
       pendingCrossTitle: 'Punkt {n} offen – ziehen verschiebt, antippen zeigt Optionen',
       // das kleine Popover eines angetippten Kreuzes – ersetzt den unsichtbaren Aufnehm-Zustand,
@@ -174,21 +182,21 @@ export const whiteboardCopy = {
       popOpen: 'offen',
       // steht im Popover einer OFFENEN Hälfte: so entsteht ein Paar von Hand (bleibt fix)
       popPairHint: 'Zum Zuordnen den offenen Punkt auf der anderen Fläche antippen',
-      detailsTitle: 'Details zur Passung',
-      saveFailed: 'Verknüpfung speichern fehlgeschlagen',
+      detailsTitle: 'Genauigkeit',
+      saveFailed: 'Verknüpfung nicht gespeichert – erneut versuchen',
       // Passungs-Anzeige. ⚠️ EINE Zeile zur Güte, mehr nicht: Blattbreite, Drehung und die
       // Restfehler je Punkt standen hier, weil sie sich rechnen liessen – gelesen hat sie
       // niemand mitten im Einsatz. Was zählt, ist «wie viele Paare» und «wie weit daneben».
-      qualityTitle: 'Passung',
+      qualityTitle: 'Genauigkeit',
       pairs: 'Paare',
       // aus 3 Paaren gemessen; bei 2 Paaren steht stattdessen chipTwoPoints (georef · residualClaim)
       qualityDeviation: 'Abweichung ⌀ {m} m',
       // ⚠️ Anweisungen, keine Vorhaltungen (29.08.): zuerst, was zu TUN ist – fett auf der
       // Karte –, nach dem Gedankenstrich der Grund. «kleine Tippfehler wirken über den ganzen
       // Plan» war die Folge ohne den Ausweg.
-      warnTwoPoints: 'Zwei Paare lösen exakt – erst ein dritter Punkt zeigt, wie gut die Passung wirklich ist.',
+      warnTwoPoints: 'Zwei Paare lösen exakt – erst ein dritter Punkt zeigt, wie genau die Verknüpfung wirklich ist.',
       warnCollinear: 'Den nächsten Punkt abseits der Linie setzen – die bisherigen liegen fast auf einer Linie, quer dazu ist die Lage unbestimmt.',
-      warnBaseline: 'Den nächsten Punkt weiter weg setzen – die Punkte liegen erst {m} m auseinander, grössere Abstände machen die Passung stabiler.',
+      warnBaseline: 'Den nächsten Punkt weiter weg setzen – die Punkte liegen erst {m} m auseinander, grössere Abstände machen die Verknüpfung genauer.',
       // ── Ampel (lib/georefMode · georefLamp) ────────────────────────────────────────────────
       // ⚠️ Sie steht die ganze Zeit im Balken, nicht erst in der Passung. Der Balken zählte
       // bisher Paare («2 Paare») – eine Zahl, zu der niemand eine Meinung haben kann. Was fehlt,
@@ -207,43 +215,44 @@ export const whiteboardCopy = {
       // Die zwei Blattecken-Paare sind synthetisch: die Flächen sprechen die HERKUNFT aus,
       // statt Punkte zu zählen, die niemand gesetzt hat («2 Paare» wirkte wie erfunden).
       lampAutoHead: 'Automatisch ausgerichtet',
-      // die Station hat den automatischen Vorschlag geprüft und freigegeben (Admin › Objektpläne)
+      // die Station hat den automatischen Vorschlag geprüft und freigegeben (Admin › Objektpläne).
+      // Eine freigegebene Passung gilt als VERKNÜPFT (18.09.2026): kein «ungemessen», kein
+      // Warnton, kein ⌀ (aus zwei synthetischen Paaren gibt es keinen). Nur diese eine Zeile –
+      // ein Satz darunter sagte dasselbe nochmals (Owner 18.11.2026, «duplicate»).
       lampApprovedHead: 'Von der Station freigegeben',
-      // …und eine freigegebene Passung gilt als VERKNÜPFT (18.09.2026): kein «ungemessen»,
-      // kein Warnton. Ein ⌀ steht trotzdem nicht da – aus zwei synthetischen Paaren gibt es
-      // keinen zu berechnen; der Satz sagt stattdessen, wer für die Passung geradesteht.
-      lampApprovedBody: 'Die Station hat die Deckung geprüft und diese Passung freigegeben.',
       chipAuto: 'ungemessen',
-      warnAuto: 'Referenzpunkte setzen, um die Passung zu messen – bisher gilt die Sichtprüfung der Deckung.',
-      autoAddPoints: 'Referenzpunkte setzen',
+      warnAuto: 'Punkte setzen, um die Genauigkeit zu messen – bisher ist sie nur von Auge geprüft.',
+      autoAddPoints: 'Punkte setzen',
       // genau EIN eigener Punkt neben der Automatik (zwei ersetzen sie – settleSlots)
       autoOneHead: 'Automatisch ausgerichtet · 1 Punkt',
-      autoOneBody: 'Ein zweiter Punkt ersetzt die Automatik durch echte Referenzpunkte.',
+      autoOneBody: 'Ein zweiter Punkt ersetzt die Automatik durch gesetzte Punkte.',
       autoOnePoint: '1 Punkt',
       // «Fertig»/«Schliessen» mit offenen Hälften: sagen, was wegfiel, statt still zu schlucken
-      openDroppedOne: 'Offener Punkt verworfen – ein Referenzpunkt braucht beide Flächen',
-      openDroppedMany: '{k} offene Punkte verworfen – ein Referenzpunkt braucht beide Flächen',
+      openDroppedOne: 'Offener Punkt verworfen – ein Punkt braucht beide Flächen',
+      openDroppedMany: '{k} offene Punkte verworfen – ein Punkt braucht beide Flächen',
       // ab dem dritten Paar: es gibt keinen «vierten Punkt» zu lehren, nur noch einen weiteren
       addMore: 'Punkte hinzufügen',
-      transfer: 'Übertragen',
-      transferTitle: 'Passung übertragen',
-      transferBody: 'Die Referenzpunkte von {source} werden kopiert. Danach kann jedes Modul separat angepasst werden.',
+      transfer: 'Kopieren',
+      transferTitle: 'Verknüpfung kopieren',
+      transferBody: 'Die Punkte von {source} werden kopiert. Danach kann jeder Plan separat angepasst werden.',
       transferLinked: 'bereits verknüpft',
-      transferCompleted: 'übertragen',
-      transferReplaceTitle: 'Passung von {target} ersetzen?',
-      transferReplaceBody: 'Die vorhandenen Referenzpunkte von {target} werden durch die Passung von {source} ersetzt.',
-      transferDone: 'Passung auf {target} übertragen – Deckung dort prüfen',
-      reset: 'Zurücksetzen',
-      resetTitle: 'Referenz zurücksetzen?',
-      resetBody: 'Die Verknüpfung zwischen diesem Plan und der Karte wird gelöscht. Die Punkte müssen danach neu gesetzt werden.',
-      resetDone: 'Referenz zurückgesetzt',
+      transferCompleted: 'kopiert',
+      transferReplaceTitle: 'Verknüpfung von {target} ersetzen?',
+      transferReplaceBody: 'Die Punkte von {target} werden durch die Verknüpfung von {source} ersetzt.',
+      transferDone: 'Verknüpfung auf {target} kopiert – Überlagerung dort prüfen',
+      reset: 'Entfernen',
+      resetTitle: 'Verknüpfung entfernen?',
+      resetBody: 'Die Verknüpfung zwischen diesem Plan und der Karte wird entfernt. Die Punkte müssen danach neu gesetzt werden.',
       // In der Leiste des laufenden Modus: alle Paare weg, der Modus bleibt an – man setzt ja
       // sofort neu. «Abbrechen» daneben behält, was steht.
       clearPoints: 'Zurücksetzen',
       clearTitle: 'Alle Punkte zurücksetzen?',
-      clearBody: 'Die gesetzten Punkte werden gelöscht, die Verknüpfung des Plans mit der Karte fällt damit weg. Das Setzen beginnt von vorn.',
+      clearBody: 'Die gesetzten Punkte werden entfernt, die Verknüpfung des Plans mit der Karte fällt damit weg. Das Setzen beginnt von vorn.',
       // ein aufgenommener Punkt: entweder neu setzen (antippen) oder ganz weg
-      removePoint: 'Punkt löschen',
+      removePoint: 'Punkt entfernen',
+      // dieselbe Frage für EINEN Punkt eines Stationsplans: er gilt für jeden Einsatz, kein ↶
+      removePointTitle: 'Punkt {n} entfernen?',
+      removePointBody: 'Der Punkt wird aus der Verknüpfung dieses Stationsplans entfernt – für alle Einsätze. Das lässt sich nicht rückgängig machen.',
       // In den Ebenen bekommt jedes verknüpfte Blatt seine eigene Zeile (lib/georefTwins ·
       // planRasterRows): das Blatt selbst als Bild unter der Tinte der Karte. Der Plan-Code steht
       // drin, damit «welches Blatt liegt hier?» keine Rückfrage ist. Die Objekte darauf brauchen
@@ -257,28 +266,26 @@ export const whiteboardCopy = {
       // Rückfallname eines Symbols ohne Beschriftung: das Wort steht im Etikett, damit die
       // Plakette nie leer bleibt (lib/entityGlyph, lib/georefTwins · contentTwinName).
       twinUnnamed: 'Symbol',
+      // der Bestätigen-Knopf der Frage «Verknüpfung von … ersetzen?» – nicht «Kopieren» (transfer)
+      transferReplaceConfirm: 'Ersetzen',
     },
     finishShape: 'Fertig',
     cancelShape: 'Abbrechen',
     insertVertex: 'Punkt einfügen',
-    dragVertex: 'Eckpunkt ziehen, gedrückt halten zum Löschen',
+    dragVertex: 'Eckpunkt ziehen – gedrückt halten entfernt ihn',
     dragRadius: 'Radius ziehen',
-    groupDeleteTitle: 'Auswahl entfernen',
-    groupDeleted: 'Auswahl entfernt',
     groupDeletedN: '{n} Objekte vom Plan entfernt',
     placeText: 'Notiz auf Plan gesetzt',
     placeSymbol: 'Symbol «{name}» auf Plan gesetzt',
-    placeLine: 'Linie auf Plan gezeichnet',
-    placeArea: 'Fläche auf Plan gezeichnet',
     placeWand: 'Wand auf Plan gezeichnet',
-    placeCircle: 'Absperrkreis auf Plan gezeichnet',
     placeTeam: '{name} auf Plan gesetzt',
     selectTrupp: 'Welcher Trupp?',
     newTeam: 'Neuer Trupp',
     // A Trupp stands in exactly ONE place. Tapping it again in this list MOVES it — what was
     // meant was almost always a second Trupp. Hence greyed out instead of selectable.
     truppPlacedHere: 'schon hier',
-    showTrupp: 'Bei den Trupps zeigen',
+    // = atemschutz.alarmRowGo / drawingEditor.truppShow – one word for the door (ENT.2)
+    showTrupp: 'Zum Trupp',
     markPosition: 'Position markieren',
     positionMarked: '{name}: Position markiert',
     // The trash on a Trupp marker that carries a Spur asks WHICH of the two goes (18.09.2026,
@@ -288,11 +295,9 @@ export const whiteboardCopy = {
     removeMarker: 'Marker entfernen',
     removeMarkerTrail: 'Marker und Spur entfernen',
     clearTrail: 'Spur entfernen',
-    clearTrailConfirm: 'Alle {n} markierten Positionen von {name} entfernen? Die Spur verschwindet von Karte und Plan.',
     trailCleared: '{name}: Spur entfernt',
+    markerTrailRemoved: '{name} und Spur entfernt',
     trails: 'Spuren',
-    trailsOn: 'Spuren einblenden',
-    trailsOff: 'Spuren ausblenden',
     ghostTrailHint: 'Spur von {name} – der Truppmarker wurde entfernt',
     ghostTrailTitle: 'Spur von {name}',
     ghostTrailAsk: 'Der Truppmarker wurde entfernt, seine Spur ist geblieben. Den Trupp am Ende der Spur wieder platzieren – oder die Spur entfernen?',
@@ -342,9 +347,6 @@ export const whiteboardCopy = {
     floorShow: 'einblenden',
     floorHidden: 'ausgeblendet',
     removeFloor: 'Geschoss entfernen',
-    removeFloorConfirm: '{floor}: {n} Markierungen dieses Geschosses werden entfernt oder gekürzt. Geschoss trotzdem entfernen?',
-    removeFloorConfirmOne: '{floor}: 1 Markierung dieses Geschosses wird entfernt oder gekürzt. Geschoss trotzdem entfernen?',
-    floorRemoved: 'Geschoss entfernt',
     /** the Verlauf row for the act itself (25.09.2026) — it used to write only its ↶ row */
     floorRemovedLog: 'Geschoss {floor} entfernt',
     floorRemovedLogMarks: 'Geschoss {floor} entfernt – {n} Markierungen entfernt oder gekürzt',
@@ -385,20 +387,16 @@ export const whiteboardCopy = {
     /** Ein Gebäude zum ersten Mal übernommen (noch kein Stapel da) — der ↶-Schritt dafür. */
     buildingTaken: 'Gebäude übernommen',
     replaceBuilding: 'Anderes Gebäude wählen',
-    replaceBuildingConfirm: 'Der bisherige Geschoss-Stapel wird verworfen und durch den neuen Umriss ersetzt.',
     // ⚠️ Der LEGACY-Fall: ein Gebäude ohne Georeferenz lässt sich nicht auf dem Boden verorten,
     // also gibt es nichts, woran die Markierungen hängen könnten. Sie liegen im Koordinaten-
     // system des ALTEN Umrisses und würden auf einem anderen stillschweigend woanders bedeuten.
-    // Sie gehen weg – aber nie ungefragt und nie ohne Rückweg.
-    replaceBuildingConfirmMarks: 'Auf den Geschossen stehen {n} Markierungen. Sie hängen am bisherigen Umriss und lassen sich nicht auf einen anderen übertragen – sie werden entfernt. «Rückgängig» im Hinweis holt sie zurück.',
+    // Sie gehen weg – aber nie still und nie ohne Rückweg: der Hinweis danach zählt sie und holt
+    // sie zurück (die Lösch-Regel, 13.11.2026: kein Rückfragen mehr vor dem Wechsel).
     // Trägt das bestehende Gebäude eine Georeferenz, wird umgerechnet statt verworfen: jede
     // Markierung geht über den BODEN in den neuen Umriss, behält also den Ort, den sie meint,
     // statt den Platz, den sie im alten Rechteck hatte. Die Geschosse kommen mit.
-    replaceBuildingConfirmKeep: 'Der neue Umriss tritt an die Stelle des bisherigen. Die Geschosse bleiben erhalten.',
-    replaceBuildingConfirmCarry: 'Der neue Umriss tritt an die Stelle des bisherigen. Die Geschosse bleiben, und {n} Markierungen werden mit übertragen – sie behalten ihren Ort am Boden.',
     // ⚠️ Was nicht mehr auf dem neuen Umriss liegt, wird weggelassen und nicht an den Rand
     // geschoben: eine an eine falsche Wand geheftete Markierung liest sich wie Wissen.
-    replaceBuildingConfirmCarryDrop: '{n} Markierungen werden auf den neuen Umriss übertragen und behalten ihren Ort am Boden. {d} liegen nicht mehr darauf und fallen weg. «Rückgängig» im Hinweis holt alles zurück.',
     // ⚠️ Der Weg zurück zur Auswahl. «Umrisse» und «Gebäude» sind EINE Kachel in der Leiste
     // (23.08.) – wer ein anderes Gebäude will, tippt hier, nicht auf eine zweite Kachel.
     backToBuilding: 'Zurück zum Gebäude',
@@ -450,13 +448,10 @@ export const whiteboardCopy = {
     nearbyBannerTitle: 'Nächstes Objekt, nicht die Einsatzadresse.',
     nearbyBannerBody: 'Einsatz: {incident} · Plan: {object} ({distance}).',
     nearbyBannerNoAddress: 'ohne Adresse',
-    objectActive: 'Pläne von «{name}»',
     objectReset: 'Auf nächstes Objekt zurücksetzen',
-    // tapping an object in the picker swaps the plans of EVERY module at once, so it
-    // is gated behind a confirmation to avoid an accidental tap blowing away context.
-    objectSwitchConfirmTitle: 'Anderes Objekt laden',
-    objectSwitchConfirm: 'Die Pläne aller Module werden auf «{name}» umgestellt. Aktuelles Objekt wechseln?',
-    objectSwitchConfirmCta: 'Objekt laden',
+    // ein Objektwechsel tauscht die Pläne ALLER Module – er wirkt sofort und ist ein ↶-Schritt
+    // (wie «Gebäude ersetzt»); das ist sein Name in «Rückgängig: …»
+    objectSwitched: 'Objekt gewechselt',
     // Gebäudeview orientation: the footprint auto-rotates so its longest axis runs
     // horizontal; the north arrow shows the applied rotation; the toggle is reversible.
     northLabel: 'N',
@@ -468,9 +463,20 @@ export const whiteboardCopy = {
     // the rotation popover the north dial opens (30.08. – replaces the hidden dial drag)
     orientMenuTitle: 'Gebäude drehen',
     orientSliderLabel: 'Drehung',
-    // the dial's word in the rail (shown with «Beschriftung · Wörter»): the door, or the read-out
-    orientRail: 'Drehen',
+    // the dial's word in the rail (shown with «Beschriftung · Wörter»), door and read-out alike
     northRail: 'Norden',
+    // ENT.8 (17.11.2026): a Plan row is the Karte's row for the same act (drawing.ts · log), plus
+    // where – so a Verlauf filtered for «Rettungsachse» or «Pfeil» finds both halves (a removal
+    // already wrote the Karte's «TLF entfernt»)
+    drawnOnPlan: '{name} auf Plan gezeichnet',
+    shapeOnPlan: '{name} auf Plan platziert',
+    // the Trupp marker bar's worded door to its rare acts (TwinTeamPill, rare-user M10)
+    barMore: 'Mehr',
+    /** the Trupp marker bar's short word for «Position markieren» (rare-user round 2, M12) */
+    markShort: 'Markieren',
+    /** the Trupp marker bar's short word for «Atemschutz-Trupp» on a loose marker (owner, 17.11.2026: «just
+     *  Trupp, to save some space»); the full word stays as title, aria-label and «Mehr» row */
+    joinShort: 'Trupp',
   },
   // the Tafel's pages (10.10.2026, docs/board-templates.md): the free «Skizze» plus the pages a
   // board template offers (FKS «Erste Führung», FKS 8.1 …) — the page strip, the «+ Seite» list,
@@ -489,17 +495,15 @@ export const whiteboardCopy = {
     printThis: 'Diese Seite',
     printAll: 'Alle Seiten ({n})',
     printBusy: 'PDF wird erstellt …',
-    printOffline: 'Drucken braucht die Verbindung zum Server. Die Seite ist gespeichert – drucken, sobald das Gerät wieder online ist.',
-    printFailed: 'Die Seite konnte nicht gedruckt werden – bitte nochmals versuchen.',
+    printOffline: 'Drucken braucht Netz. Die Seite ist gespeichert – drucken, sobald das Gerät wieder Netz hat.',
+    printFailed: 'Seite nicht gedruckt – erneut versuchen',
     // the page's timeline on screen and paper (lib/boardForm · pageStamp)
     stampCreated: 'Erstellt {at}',
     stampEdited: 'zuletzt bearbeitet {at}',
-    removeTitle: 'Seite entfernen?',
-    removeMsg: 'Alles, was auf «{page}» steht, geht mit. Rückgängig (↶) holt es zurück.',
     mapLabel: 'Lagekarte – tippen öffnet die Karte',
     mapOpen: 'Zur Karte',
     mapPrint: 'Im Rapport: die Karte zum Zeitpunkt des Drucks',
-    head: { title: 'Einsatz', address: 'Adresse', alarm: 'Alarm', el: 'Einsatzleiter' },
+    head: { title: 'Einsatz', address: 'Adresse', alarm: 'Zeit Alarmierung', el: 'Einsatzleiter' },
     tag: 'Stichwort',
     done: 'Erledigt',
     trendNone: 'Tendenz offen',
@@ -521,5 +525,19 @@ export const whiteboardCopy = {
     rowDeleted: '«{text}» gelöscht',
     rowDeletedEmpty: 'Zeile gelöscht',
     rowDeletedTick: '«{text}» gelöscht – Haken in der Checkliste entfernt',
+    // a photo as a Tafel page (lib/tafelPhoto, docs/board-templates.md · Foto-Seiten): the page's
+    // title («Foto», «Foto 2» …), its kind in the Rapport's print menu, the three «+ Seite» items,
+    // what the page says while its picture is not there, and «Foto aus dem Verlauf»
+    photoTitle: 'Foto',
+    photoKind: 'Fotos',
+    photoTake: 'Foto aufnehmen',
+    photoLibrary: 'Foto aus der Mediathek',
+    photoVerlauf: 'Foto aus dem Verlauf',
+    photoPending: 'Foto wird hochgeladen …',
+    photoFailed: 'Foto konnte nicht hochgeladen werden',
+    photoMissing: 'Foto fehlt',
+    photoOffline: 'Foto nicht offline verfügbar',
+    photoLoadFailed: 'Foto konnte nicht geladen werden',
+    photoNone: 'Noch kein hochgeladenes Foto im Verlauf',
   },
 } as const

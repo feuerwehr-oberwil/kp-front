@@ -1,25 +1,21 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubMatchMedia } from '../test/dom.test-utils'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { RailKey, ToolRail } from './ToolRail'
 import { PANEL_KEY } from '../lib/hotkeys'
 import { karteToolKey } from '../lib/karte/hotkeys'
 import { appConfig } from '../config/appConfig'
 import { slimTools, MAP_READONLY_TOOLS } from '../lib/readOnlyTools'
-import { loadPrefs, savePrefs } from '../lib/prefs'
 
 afterEach(() => { cleanup(); document.cookie = 'kp-front-prefs=; max-age=0; path=/' })
 
-/** jsdom has no `matchMedia`, and the rail asks it whether this is a phone (lib/useIsPhone) —
+/** The rail asks whether this is a phone (lib/useIsPhone) —
  *  the bar folds there. Every suite below is the vertical rail unless it says otherwise. */
 let phone = false
 beforeEach(() => {
   phone = false
-  window.matchMedia = ((query: string) => ({
-    matches: phone, media: query, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as typeof window.matchMedia
+  stubMatchMedia(() => phone)
 })
 
 // The rail a locked surface gets is the SAME component with a smaller tool list — same place,
@@ -315,20 +311,28 @@ describe('the phone bar', () => {
     expect(onPick).not.toHaveBeenCalledWith('area')
   })
 
+  // round 15.11.2026 r2: «Absperrkreis» does not fit the «+» tile – the tile wears the short word,
+  // the button keeps the long name
+  it('wears an armed tool\'s short word where its name does not fit the tile', () => {
+    renderPhone('circle')
+    const tile = screen.getByRole('button', { name: 'Absperrkreis' })
+    expect(tile.querySelector('.vrail-label')?.textContent).toBe('Sperrkreis')
+  })
+
   it('leaves the vertical rail every tool and its old word', () => {
     render(<ToolRail className="tool-rail" primary={appConfig.copy.primarySymbol} tools={appConfig.copy.mapTools} active="select" onPick={vi.fn()} controls={null} />)
     for (const name of ['Linie', 'Trupp', appConfig.copy.primarySymbol.label]) expect(screen.getByRole('button', { name })).toBeTruthy()
   })
 })
 
-// «Tastenkürzel anzeigen» (lib/prefs · keyHints): each tool tile wears the letter the keyboard binds
+// each tool tile wears the letter the keyboard binds
 describe('the shortcut letters', () => {
   const rail = (over: Partial<React.ComponentProps<typeof ToolRail>> = {}) => render(
     <ToolRail className="tool-rail" primary={appConfig.copy.primarySymbol} tools={appConfig.copy.mapTools}
       active="line" onPick={vi.fn()} controls={null} {...over} />)
   const letters = () => [...document.querySelectorAll('.vrail-tool .rail-key')].map((el) => el.textContent)
 
-  it('are on every tool tile by default – Symbol included', () => {
+  it('are on every tool tile – Symbol included', () => {
     rail()
     // Auswahl · Symbol · Linie · Fläche · Absperrkreis · Notiz · Trupp · Messen
     expect(letters()).toEqual(['V', 'S', 'L', 'F', 'U', 'N', 'T', 'D'])
@@ -340,12 +344,6 @@ describe('the shortcut letters', () => {
     cleanup()
     rail({ active: 'lasso' })
     expect(letters()[0]).toBe('W') // the tile wears Mehrfach, and Mehrfach is W
-  })
-
-  it('are not rendered when the device pref is off', () => {
-    savePrefs({ ...loadPrefs(), keyHints: false })
-    rail()
-    expect(letters()).toEqual([])
   })
 
   // the Karte & Objekte viewer binds its own keys (lib/karte/hotkeys): Pin P · Messen D · Gefahrgut U
@@ -368,12 +366,6 @@ describe('the shortcut letters', () => {
     it('Ebenen wears B', () => {
       bar()
       expect(barLetter()).toBe('B')
-    })
-
-    it('follows the same device pref', () => {
-      savePrefs({ ...loadPrefs(), keyHints: false })
-      bar()
-      expect(barLetter()).toBeNull()
     })
 
     it('never on a phone, where the controls are the folded bar\'s', () => {

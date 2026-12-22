@@ -14,8 +14,11 @@ import { besidePanel, cameraOnClose, returnOnSelect, type Camera, type CameraRet
 import { coordOf } from '../../lib/karte/search'
 import type { Sel } from '../../lib/karte/selection'
 import type { StationObject } from '../../lib/api/stationReference'
-import type { LngLat } from '../../types'
+import type { LngLat, MapCamera } from '../../types'
+import type { LiveValue } from '../../lib/liveValue'
 import type { ViewsApi } from '../MapViewsMenu'
+import { toast } from '../../lib/ui'
+import { locateFailedText } from '../../lib/permissionPath'
 
 /** how much of a phone's height the object sheet may cover (Ebenen's cap, 15-mobile · .layers-card):
  *  a place framed for it stands in the strip above */
@@ -29,6 +32,11 @@ const railPx = (name: string) => parseFloat(getComputedStyle(document.documentEl
 export const panelPad = (phone: boolean): Padding => (phone
   ? { top: 80, bottom: window.innerHeight * SHEET_SHARE, left: 0, right: 0 }
   : besidePanel(railPx('--rail-w'), railPx('--vrail-w')))
+/** THE length of a Karte camera move the app makes (a search pick, a tap's reveal, Gesamtansicht,
+ *  the way back from a plan, the Plan-Overlay and Hydrant framing). 400 ms: long enough to show
+ *  where the map went, short enough not to hold up the next tap (design pass C8, 18.11.2026 – they
+ *  ran 500–700 ms). The camera given back on close stays a touch quicker (350 ms). */
+export const CAMERA_MS = 400
 
 /** Selecting and closing, for the surface's select/deselect actions. Closing gives the camera back
  *  (owner, review round 4 — lib/karte/camera): the camera before the selection is kept here, the
@@ -63,14 +71,14 @@ export function useKarteCamera(mapRef: RefObject<MapRef | null>, phone: boolean,
     watchingMoves.current = true
     map.on('movestart', (e) => { if ((e as { originalEvent?: unknown }).originalEvent) camBack.current = null })
   }, [mapRef])
-  const flyTo = (at: LngLat, z = 17.6) => mapRef.current?.easeTo({ center: at, zoom: Math.max(zoom, z), padding: panelPad(phone), duration: 700 })
+  const flyTo = (at: LngLat, z = 17.6) => mapRef.current?.easeTo({ center: at, zoom: Math.max(zoom, z), padding: panelPad(phone), duration: CAMERA_MS })
   /** keep the tapped place visible beside / above the panel, without changing the zoom */
   const reveal = (at: LngLat) => {
     const map = mapRef.current
     if (!map) return
     const p = map.project(at)
     const hidden = phone ? p.y > window.innerHeight * (1 - SHEET_SHARE) - 16 || p.y < 90 : p.x < panelPad(false).left
-    if (hidden) map.easeTo({ center: at, padding: panelPad(phone), duration: 500 })
+    if (hidden) map.easeTo({ center: at, padding: panelPad(phone), duration: CAMERA_MS })
   }
   return { noteSelect, giveCameraBack, watchUserMoves, flyTo, reveal }
 }
@@ -87,29 +95,31 @@ export function useFrameOnReturn(mapRef: RefObject<MapRef | null>, p: { openDoc:
     const was = docWas.current
     docWas.current = openDoc ? { doc: openDoc.doc.id, sel } : null
     if (!was || openDoc || !panelShown || was.sel !== sel) return
-    if (at) mapRef.current?.easeTo({ center: at, padding: panelPad(phone), duration: 500 })
+    if (at) mapRef.current?.easeTo({ center: at, padding: panelPad(phone), duration: CAMERA_MS })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per way back from a document
   }, [openDoc])
 }
 
-/** The compass menu's handlers: north up, the whole village, where I stand. */
-export function useCompassViews(mapRef: RefObject<MapRef | null>, objects: readonly StationObject[], view: { center: LngLat; zoom: number; bearing: number }, holdHint: string): ViewsApi {
+/** The compass menu's handlers: north up, the whole village, where I stand. `camera` is the same
+ *  view as a store, for the open menu (MapViewsMenu · ViewsApi.camera). */
+export function useCompassViews(mapRef: RefObject<MapRef | null>, objects: readonly StationObject[], view: MapCamera, camera: LiveValue<MapCamera>, holdHint: string): ViewsApi {
   const fitAll = () => {
     const pts = objects.map(coordOf).filter((c): c is LngLat => !!c)
-    if (pts.length < 2) { mapRef.current?.easeTo({ center: deploymentDefaultCenter() ?? view.center, zoom: 15 }); return }
+    if (pts.length < 2) { mapRef.current?.easeTo({ center: deploymentDefaultCenter() ?? view.center, zoom: 15, duration: CAMERA_MS }); return }
     const lngs = pts.map((p) => p[0]), lats = pts.map((p) => p[1])
-    mapRef.current?.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 64, duration: 600 })
+    mapRef.current?.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 64, duration: CAMERA_MS })
   }
-  /** one GPS fix, then zoom (≥ 17) onto it; `orElse` when there is no position */
-  const locate = (orElse?: () => void) => {
-    if (!navigator.geolocation) { orElse?.(); return }
-    navigator.geolocation.getCurrentPosition((p) => mapRef.current?.easeTo({ center: [p.coords.longitude, p.coords.latitude], zoom: Math.max(view.zoom, 17) }), () => orElse?.(), { enableHighAccuracy: true, timeout: 10_000 })
+  /** one GPS fix, then zoom (≥ 17) onto it; `orElse` when there is no position (null: no GPS at all) */
+  const locate = (orElse: (err: GeolocationPositionError | null) => void) => {
+    if (!navigator.geolocation) { orElse(null); return }
+    navigator.geolocation.getCurrentPosition((p) => mapRef.current?.easeTo({ center: [p.coords.longitude, p.coords.latitude], zoom: Math.max(view.zoom, 17) }), orElse, { enableHighAccuracy: true, timeout: 10_000 })
   }
   return {
-    list: [], current: view, onGo: NOOP, onSave: NOOP, onRename: NOOP, onDelete: NOOP,
+    list: [], camera, onGo: NOOP, onSave: NOOP, onRename: NOOP, onDelete: NOOP,
     onResetNorth: () => mapRef.current?.easeTo({ bearing: 0 }),
     onFit: fitAll,
-    onLocate: () => locate(),
+    // «Mein Standort» never does nothing: blocked names where to allow it (lib/permissionPath)
+    onLocate: () => locate((err) => toast(locateFailedText(err), { icon: 'locate', tone: 'fail' })),
     // holding the compass goes to where I stand – more often wanted than the whole village (owner,
     // Karte Haus round 2); no position (denied, timed out, no GPS) fits the village as before
     hold: { run: () => locate(fitAll), hint: holdHint },

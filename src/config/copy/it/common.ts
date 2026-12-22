@@ -7,14 +7,16 @@ type Keys =
   | 'baseMap' | 'floor' | 'hoseHint' | 'symbolSearchPlaceholder' | 'closeDialog'
   | 'sheetGrip' | 'edit' | 'primarySymbol' | 'done' | 'cancel' | 'exerciseBadge'
   | 'exerciseInitial' | 'keepPlacing' | 'delete' | 'remove' | 'undo' | 'redo' | 'undoNamed'
-  | 'redoNamed' | 'undoLost' | 'undoDomains' | 'undoSurfaces' | 'undoTopDropped'
-  | 'undoDroppedWhat' | 'play' | 'clear' | 'clearSearch' | 'noHits'
+  | 'redoNamed' | 'undoLost' | 'removedToast' | 'undoDomains' | 'undoSurfaces' | 'undoTopDropped'
+  | 'undoDroppedWhat' | 'play' | 'clear' | 'clearSearch' | 'noHits' | 'keepPlacingShort' | 'filterNoHits'
+  | 'filterStrip' | 'undoStep'
+  | 'filterStrip' | 'timeOfDay' | 'roles'
 
 export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   baseMap: 'Mappa di base',
-  floor: { eg: 'PT', og: '{n}° PS', ug: '{n}° PI' },
+  floor: { eg: 'PT', og: '{n}° PS', ug: '{n}° PI', ogShort: 'Su', ugShort: 'Giù' },
   hoseHint: '~{n} tubi',
-  symbolSearchPlaceholder: 'Cerca simbolo tattico …',
+  symbolSearchPlaceholder: 'Cerca segno convenzionale …',
   closeDialog: 'Chiudi',
   edit: 'Modifica',
   primarySymbol: { label: 'Simbolo' },
@@ -28,8 +30,10 @@ export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   undoNamed: 'Annulla: {action}',
   redoNamed: 'Ripristina: {action}',
   undoLost: 'Non più annullabile',
+  removedToast: { note: 'Nota rimossa', freed: '{what}, {n} linee staccate', freedOne: '{what}, 1 linea staccata', joinedTitle: '{what} ha {n} linee', joinedTitleOne: '{what} ha 1 linea', joinedOnly: 'Solo simbolo', joinedOnlyGroup: 'Solo selezione', joinedWith: 'Con le linee', withLines: '{what} e {n} linee rimossi', withLine: '{what} e 1 linea rimossi', group: 'Selezione', groupN: '{n} oggetti', noteWhat: 'Nota',
+  },
   undoDomains: {
-    reference: 'Riferimento adattato',
+    reference: 'Collegamento adattato',
     blattform: 'Forma del foglio misurata',
     karte: 'Modifica sulla mappa',
     plan: 'Modifica su «{plan}»',
@@ -57,4 +61,21 @@ export const commonCopy: Localizable<Pick<Copy, Keys>> = {
   sheetGrip: 'Regola l\'altezza del dettaglio',
   exerciseBadge: 'Esercitazione',
   exerciseInitial: 'E',
+  keepPlacingShort: 'Multipli',
+  filterNoHits: 'Nessuna voce in questa selezione.',
+  filterStrip: {
+    filtered: 'Filtrato:',
+    sorted: 'Ordinato:',
+    count: '{n} di {m}',
+    showAll: 'Mostra tutto',
+  },
+  undoStep: {
+    placed: '{name} posato',
+    removed: '{name} rimosso',
+    moved: '{name} spostato',
+    changed: '{name} modificato',
+    saved: 'salvato',
+  },
+  timeOfDay: '{time}',
+  roles: { viewer: 'Osservatore', editor: 'Editore', el: 'Capo intervento' },
 }

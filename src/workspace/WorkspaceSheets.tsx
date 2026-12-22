@@ -1,17 +1,18 @@
 // The workspace's sheets that are not a surface: the Hilfe, the one «Teilen» sheet for every link,
-// the install guide, the Offline-Bereitschaft, the Einstellungen and the Rückmeldung. Split out of
+// the install guide, «Dieses Gerät» (its Offline part included) and the Rückmeldung. Split out of
 // IncidentWorkspace (E1, 09.10.2026) verbatim: which of them is open, and what each one's parent
 // is (a child sheet suspends its parent rather than destroying it), is still the workspace's
 // state — see useSheets and the `*Parent` states there.
 
-import type { Dispatch, SetStateAction } from 'react'
-import { HelpOverlay } from '../components/HelpOverlay'
+import type { ComponentProps, Dispatch, SetStateAction } from 'react'
+import { HelpSheet } from './HelpSheet'
 import { InstallGuide } from '../components/InstallGuide'
-import { ShareIncidentSheet, OfflineReadinessSheet, SettingsSheet, FeedbackSheet } from '../components/panels'
+import { ShareIncidentSheet, OfflineReadiness, SettingsSheet, FeedbackSheet } from '../components/panels'
 import { isDemoMode } from '../lib/deploymentConfig'
 import { currentFix } from '../lib/devicePosition'
-import type { IncidentMeta, SyncStatus } from '../lib/incidents'
+import type { IncidentMeta } from '../lib/incidents'
 import type { SymbolSurface, RailLabels } from '../lib/prefs'
+import { SaveStatusNow, type SaveStatusStore } from '../lib/saveStatus'
 import type { PlanDatasetRef } from '../lib/useObjectPlans'
 import type { useShareMyPosition } from '../lib/useShareMyPosition'
 import type { useSymbols } from '../lib/useSymbols'
@@ -28,18 +29,18 @@ export interface WorkspaceSheetsProps {
   setAtemschutzLinkOn: Dispatch<SetStateAction<boolean>>
   installGuideOpen: boolean
   setInstallGuideOpen: Dispatch<SetStateAction<boolean>>
+  /** «Dieses Gerät» opened from an offline door — the same sheet as `settingsOpen`, scrolled to
+   *  its Offline part (M9, 13.11.2026: «Offline-Bereitschaft» is no sheet of its own any more) */
   offlineReadyOpen: boolean
   setOfflineReadyOpen: Dispatch<SetStateAction<boolean>>
-  offlineProbeUrls: { tiles: string[]; plan: string; references: string[] }
+  offlineProbeUrls: ComponentProps<typeof OfflineReadiness>['probeUrls']
   sym: ReturnType<typeof useSymbols>
-  backendPlans: Record<string, string>
   manualObject: { id: string; name: string; address?: string | null; plans: Record<string, string>; titles: Record<string, string>; datasets: Record<string, PlanDatasetRef> } | null
   liveWeather: ReturnType<typeof useWeather>
   personnel: Person[]
-  syncStatus: SyncStatus
-  lastSyncedAt: number | null
-  syncNow: () => Promise<void>
-  downloadOffline: (opts?: { quiet?: boolean }) => Promise<void>
+  /** the Einsatz's save state (lib/saveStatus), read by the Offline part alone */
+  saveStatus: SaveStatusStore
+  downloadOffline: (opts?: { quiet?: boolean }) => Promise<boolean>
   reloadPersonnel: () => Promise<void>
   cancelOffline: () => void
   offlineProgress: { done: number; total: number } | null
@@ -54,10 +55,6 @@ export interface WorkspaceSheetsProps {
   setSymbolCaptions: Dispatch<SetStateAction<CaptionMode>>
   railLabels: RailLabels
   setRailLabels: (v: RailLabels) => void
-  offlineRadiusM: number
-  setOfflineRadiusM: Dispatch<SetStateAction<number>>
-  offlineAuto: boolean
-  setOfflineAuto: Dispatch<SetStateAction<boolean>>
   keepScreenOn: boolean
   setKeepScreenOn: Dispatch<SetStateAction<boolean>>
   linkScoped: boolean
@@ -76,17 +73,17 @@ export interface WorkspaceSheetsProps {
 
 export function WorkspaceSheets({
   helpOpen, setHelpOpen, shareLink, incidentMeta, setShareLink, setAtemschutzLinkOn, installGuideOpen,
-  setInstallGuideOpen, offlineReadyOpen, setOfflineReadyOpen, offlineProbeUrls, sym, backendPlans,
-  manualObject, liveWeather, personnel, syncStatus, lastSyncedAt, syncNow, downloadOffline,
+  setInstallGuideOpen, offlineReadyOpen, setOfflineReadyOpen, offlineProbeUrls, sym,
+  manualObject, liveWeather, personnel, saveStatus, downloadOffline,
   reloadPersonnel, cancelOffline, offlineProgress, settingsOpen, feedbackOpen, sharePick, shareParent,
   setSettingsOpen, symbolScale, setSymbolScale, symbolCaptions, setSymbolCaptions, railLabels,
-  setRailLabels, offlineRadiusM, setOfflineRadiusM, offlineAuto, setOfflineAuto, keepScreenOn,
+  setRailLabels, keepScreenOn,
   setKeepScreenOn, linkScoped, setFeedbackParent, setFeedbackOpen, share, setShareParent, setSharePick,
   feedbackParent, canWriteRecord, photoPosition, setPhotoPosition,
 }: WorkspaceSheetsProps) {
   return (
     <>
-      {helpOpen && <HelpOverlay onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
       {/* ONE sheet for every «Teilen» door — its own tabs are the chooser (03.09.). `archived`
           drops the Atemschutz tab, which dies with the Einsatz. */}
       {shareLink && (
@@ -104,38 +101,32 @@ export function WorkspaceSheets({
         />
       )}
       {installGuideOpen && <InstallGuide onClose={() => setInstallGuideOpen(false)} />}
-      {offlineReadyOpen && (
-        <OfflineReadinessSheet
-          onClose={() => setOfflineReadyOpen(false)}
-          probeUrls={offlineProbeUrls}
-          symbolsReady={sym.ready}
-          planCount={Object.keys(backendPlans).length}
-          objectLabel={manualObject?.name ?? null}
-          weatherOk={liveWeather.data != null}
-          weatherError={liveWeather.error != null}
-          personnelCount={personnel.length}
-          syncStatus={syncStatus}
-          lastSyncedAt={lastSyncedAt}
-          onSyncNow={syncNow}
-          onLoadAll={() => { void downloadOffline(); void reloadPersonnel() }}
-          onCancel={cancelOffline}
-          loading={offlineProgress != null}
-          progress={offlineProgress}
-        />
-      )}
-      {settingsOpen && !feedbackOpen && !(sharePick && shareParent === 'settings') && (
+      {(settingsOpen || offlineReadyOpen) && !feedbackOpen && !(sharePick && shareParent === 'settings') && (
         <SettingsSheet
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => { setSettingsOpen(false); setOfflineReadyOpen(false) }}
+          focus={offlineReadyOpen ? 'offline' : undefined}
+          readiness={
+            <SaveStatusNow store={saveStatus}>{(saved) => <OfflineReadiness
+              probeUrls={offlineProbeUrls}
+              symbolsReady={sym.ready}
+              objectLabel={manualObject?.name ?? null}
+              weatherOk={liveWeather.data != null}
+              weatherError={liveWeather.error != null}
+              personnelCount={personnel.length}
+              syncStatus={saved.badge}
+              lastSyncedAt={saved.lastSyncedAt}
+              onLoadAll={() => { void reloadPersonnel(); return downloadOffline() }}
+              onCancel={cancelOffline}
+              loading={offlineProgress != null}
+              progress={offlineProgress}
+            />}</SaveStatusNow>
+          }
           symbolScale={symbolScale}
           onSymbolScale={setSymbolScale}
           symbolCaptions={symbolCaptions}
           onSymbolCaptions={setSymbolCaptions}
           railLabels={railLabels}
           onRailLabels={setRailLabels}
-          offlineRadiusM={offlineRadiusM}
-          onOfflineRadius={setOfflineRadiusM}
-          offlineAuto={offlineAuto}
-          onOfflineAuto={setOfflineAuto}
           keepScreenOn={keepScreenOn}
           onKeepScreenOn={setKeepScreenOn}
           // «Standort zu Fotos» — switching it on here asks the browser right away, on this tap
@@ -148,7 +139,7 @@ export function WorkspaceSheets({
           // verwenden» — never the act. Switching it on opens the sheet (the device has to know
           // whose position it would be reporting); switching it off revokes and stops.
           shareAs={share.ready ? (share.pref?.displayName ?? null) : null}
-          onSharePosition={!isDemoMode()
+          onSharePosition={!isDemoMode() && !linkScoped
             ? (on) => {
               if (on) {
                 setShareParent('settings')
@@ -167,7 +158,7 @@ export function WorkspaceSheets({
           operator mid-incident — the trouble prompt lives on the launcher (see lib/trouble). */}
       {feedbackOpen && <FeedbackSheet onClose={(reason) => {
         setFeedbackOpen(false)
-        if (reason === 'complete' && feedbackParent === 'settings') setSettingsOpen(false)
+        if (reason === 'complete' && feedbackParent === 'settings') { setSettingsOpen(false); setOfflineReadyOpen(false) }
         setFeedbackParent(null)
       }} />}
     </>

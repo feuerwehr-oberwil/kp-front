@@ -25,8 +25,6 @@ export function restoreUmlauts(s: string): string {
   return UMLAUTS.reduce((acc, [re, rep]) => acc.replace(re, rep), s)
 }
 
-// Avatar initials from a display name, umlaut-folded so "Führungsunterstützung" → "FU"
-// (not "FÜ"). Single word → its first two letters; multiple → first + last initial.
 function foldUmlauts(s: string): string {
   return s
     .replace(/[ÄäÀ-Åà-å]/g, (c) => (c === c.toUpperCase() ? 'A' : 'a'))
@@ -34,29 +32,39 @@ function foldUmlauts(s: string): string {
     .replace(/[Üüù-ü]/g, (c) => (c === c.toUpperCase() ? 'U' : 'u'))
     .replace(/ß/g, 'SS')
 }
+// a generational suffix is not the surname: «Carl Meier III» is «CM», not «CI»
+const NAME_SUFFIX = /^(jr|sr|ii|iii|iv)\.?$/i
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+const leading = (word: string, n: number) => Array.from(graphemes.segment(word), (g) => g.segment).slice(0, n).join('')
+
+/** Avatar initials from a display name, umlaut-folded so «Führungsunterstützung» → «FU» (not
+ *  «FÜ»). Single word → its first two characters; several → first + last initial, a trailing
+ *  Jr/Sr/II/III/IV skipped. Cut by GRAPHEME (design pass A6, 18.11.2026): «🦊 Fox» is «🦊F» – a
+ *  UTF-16 cut left half a surrogate, a «�» on the avatar and a URIError when the shared-position
+ *  marker SVG (usePersonPositions) went through `encodeURIComponent` (mapImages). */
 export function initials(name: string): string {
-  const parts = foldUmlauts(name).trim().split(/\s+/).filter(Boolean)
+  const words = foldUmlauts(name).trim().split(/\s+/).filter(Boolean)
+  const parts = words.filter((w, i) => i === 0 || !NAME_SUFFIX.test(w))
   if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+  if (parts.length === 1) return leading(parts[0], 2).toUpperCase()
+  return (leading(parts[0], 1) + leading(parts[parts.length - 1], 1)).toUpperCase()
 }
 
 // Display label for a backend role (editor/el/viewer). Display-only; the wire value
 // keeps the English role name. Read from the copy catalogue inside the call, so the
 // deployment locale applies (module-level capture would freeze it — docs/copy-and-wording.md).
 export function roleLabel(role: string): string {
-  const C = appConfig.copy.admin.members
-  return role === 'editor' ? C.roleEditor : role === 'el' ? C.roleEl : C.roleViewer
+  const C = appConfig.copy.roles
+  return role === 'editor' ? C.editor : role === 'el' ? C.el : C.viewer
 }
 
+/** A symbol's display label: the active locale's `copy.symbolNames` entry, else the raw library
+ *  name with its prefix and numbers stripped and its umlauts restored. The raw name stays the
+ *  stored identity; only the label localizes. */
 export function formatSymbolName(name: string): string {
-  // localized display label wins, then the per-deployment displayNames override (keeps de output
-  // identical + custom overrides working), then strip prefix/numbers and restore umlauts
   const key = name.trim()
   const localized = appConfig.copy.symbolNames[key]
   if (localized) return localized
-  const override = appConfig.symbols.displayNames[key]
-  if (override) return override
   const base = key.replace(prefixPattern, '').replace(/^\d+\s+\d+\s+/, '').trim()
   return restoreUmlauts(base)
 }
@@ -81,14 +89,15 @@ export function fmtMMSS(totalSec: number): string {
  * NOT padded — this is a duration read as a number, not a clock (see `fmtMMSS` for that one).
  *
  * `compact` is the LABEL form, used where the duration annotates something else (an imported
- * Sprachmemo in a list): under a minute it says «47s» rather than «0:47», and it rounds to the
+ * Sprachmemo in a list): under a minute it says «47 s» (number, space, unit – the toast's «42 s»,
+ * WORD.12) rather than «0:47», and it rounds to the
  * nearest second instead of truncating, because a label is written once from a finished file.
  * The player's live readout does neither — a counter that rounds up would show the end of a
  * clip a second before it arrives.
  */
 export function fmtDuration(sec: number, { compact = false } = {}): string {
   const s = Math.max(0, compact ? Math.round(sec) : Math.floor(sec))
-  if (compact && s < 60) return `${s}s`
+  if (compact && s < 60) return `${s} s`
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
   return h > 0 ? `${h}:${pad2(m)}:${pad2(r)}` : `${m}:${pad2(r)}`
 }
@@ -102,19 +111,29 @@ export function fmtSpanShort(ms: number): string {
   return `${Math.floor(mins / 60)} h ${pad2(mins % 60)}`
 }
 
-/** A due time that fell to the next day (an exact Uhrzeit earlier than now rolls forward). */
-export function isNextDay(iso: string): boolean {
-  const due = new Date(iso)
-  const today = new Date()
-  return due.getDate() !== today.getDate() || due.getMonth() !== today.getMonth()
+/** A time of day as a value, in the locale's words: «22:10 Uhr» (`copy.timeOfDay`; en/fr/it keep
+ *  the bare clock). Owner pick UX journeys B2·43, 25.11.2026: a time of day ends on «Uhr», a
+ *  duration never – a walker read «00:15» as the Einsatz clock's «5:00». For a clock that stands
+ *  alone in a line (a banner's sub, the bell's due time); a template that frames the time says
+ *  «{t} Uhr» in its own copy. '' stays '', so a missing stamp never reads «Uhr». */
+export function timeOfDay(clock: string): string {
+  return clock ? fillTemplate(appConfig.copy.timeOfDay, { time: clock }) : ''
 }
 
-/** «06:30» or «06:30 · morgen» — a Wiedervorlage's due time, with the day when it is not today.
+/** «06:30 Uhr» or «06:30 Uhr · morgen» — a Wiedervorlage's due time, with the day when it is not today.
  *  The composer said «morgen» while the banner and the journal row showed the bare clock, so a
- *  reminder set for 06:30 tomorrow read as one that was already 14 hours overdue. */
-export function dueClock(iso: string): string {
-  const t = formatTime(new Date(iso))
-  return isNextDay(iso) ? `${t}${appConfig.copy.journal.reminderTomorrow}` : t
+ *  reminder set for 06:30 tomorrow read as one that was already 14 hours overdue. A due time on
+ *  any OTHER day (yesterday's, once an Einsatz has crossed midnight) is `fmtWhen`'s «16.11. 23:50»
+ *  – «morgen» was said of every day that was not today (duck sweep LISTS.10, 17.11.2026). Every
+ *  shape says «Uhr» (timeOfDay, B2·43): the bell's time stands beside the Einsatz clock. */
+export function dueClock(iso: string, now = new Date()): string {
+  const d = new Date(iso)
+  if (d.toDateString() === now.toDateString()) return timeOfDay(formatTime(d))
+  const tomorrow = new Date(now)
+  tomorrow.setDate(now.getDate() + 1)
+  return d.toDateString() === tomorrow.toDateString()
+    ? `${timeOfDay(formatTime(d))}${appConfig.copy.journal.reminderTomorrow}`
+    : timeOfDay(fmtWhen(iso, { todayShort: true, now }))
 }
 
 /** Local wall-clock HH:MM (24h, always zero-padded) from a Date or an ISO string — the
@@ -149,17 +168,30 @@ export function fmtWhen(
   return d.toDateString() === now.toDateString() ? clock : `${localeDate(d, { day: '2-digit', month: '2-digit' })} ${clock}`
 }
 
-/** ISO ⇄ <input type="datetime-local"> string (local time, minute precision). */
-export function dtLocalValue(iso?: string | null): string {
+/**
+ * The day half of a Rapport time as its field reads it (docs/rapport.md › Times): «12.11.» – and
+ * «31.12.2025» when the day is not in `refYear`, the Einsatz's own year. Fixed Swiss order, like
+ * the trigger has always been: the field is narrow and its shape must not move with the locale.
+ */
+export function fieldDay(d: Date, refYear: number): string {
+  const dm = `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.`
+  return d.getFullYear() === refYear ? dm : `${dm}${d.getFullYear()}`
+}
+
+/** What an empty Rapport time field reads: its day half, its clock half, and both on one line. */
+export const FIELD_DAY_EMPTY = '--.--.'
+export const FIELD_CLOCK_EMPTY = '--:--'
+export const FIELD_WHEN_EMPTY = `${FIELD_DAY_EMPTY} ${FIELD_CLOCK_EMPTY}`
+
+/**
+ * A Rapport time as the form and every read-out of it say it: «12.11. 11:26», the year only off
+ * the Einsatz's year («31.12.2025 23:50»). Missing or unparseable → ''. The PDF keeps its own
+ * formats (lib/report · formatDateTime).
+ */
+export function fieldWhen(iso: string | null | undefined, refYear: number): string {
   if (!iso) return ''
   const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
-}
-export function dtLocalToIso(local: string): string | undefined {
-  if (!local) return undefined
-  const d = new Date(local)
-  return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
+  return Number.isNaN(d.getTime()) ? '' : `${fieldDay(d, refYear)} ${hhmm(d)}`
 }
 
 /**
@@ -177,15 +209,50 @@ export function formatLocale(): string {
   return id.includes('-') ? id : `${id}-CH`
 }
 
-/** `Date#toLocaleDateString` in the deployment's locale (formatLocale) — the options stay the
- *  caller's, so each surface keeps its own shape («08.10.», «08.10.2026», «Mi 08.10.»). */
-export function localeDate(date: Date | string | number, opts?: Intl.DateTimeFormatOptions): string {
-  return new Date(date).toLocaleDateString(formatLocale(), opts)
+// One formatter per (locale, option set): `toLocale*String(locale, opts)` builds a new ICU
+// formatter on every call, ~50× the cost of `format()` on a cached one, and the Verlauf and the
+// Rapport format several stamps per row. A formatter keeps the zone it was built in, so the cached
+// ones are UTC formatters fed the date's LOCAL wall time (`getHours()` & co. always read the
+// current zone): a TZ switch in a test or a device that changes zone can never leave one stale.
+// Not for a zone name – zoneIfTwice builds its own.
+const formatters = new Map<string, Intl.DateTimeFormat>()
+
+function utcFormat(opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const locale = formatLocale()
+  const key = `${locale} ${JSON.stringify(opts)}`
+  let f = formatters.get(key)
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, { ...opts, timeZone: 'UTC' })
+    formatters.set(key, f)
+  }
+  return f
 }
 
-/** `Date#toLocaleString` (date AND time) in the deployment's locale (formatLocale). */
-export function localeDateTime(date: Date | string | number, opts?: Intl.DateTimeFormatOptions): string {
-  return new Date(date).toLocaleString(formatLocale(), opts)
+/** `date` in the deployment's locale (formatLocale) and the local zone, through a cached
+ *  formatter for `opts` – for anything that formats per row or per tick; hoist `opts` to a
+ *  constant. An invalid date reads «Invalid Date», as `toLocale*String` says it. */
+export function formatDate(date: Date, opts: Intl.DateTimeFormatOptions): string {
+  if (Number.isNaN(date.getTime())) return String(date)
+  const wall = new Date(0)
+  wall.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate())
+  wall.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds())
+  return utcFormat(opts).format(wall)
+}
+
+const DATE_DEFAULT: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'numeric', day: 'numeric' }
+const DATE_TIME_DEFAULT: Intl.DateTimeFormatOptions = { ...DATE_DEFAULT, hour: 'numeric', minute: 'numeric', second: 'numeric' }
+
+/** A date in the deployment's locale (formatLocale) — the options stay the caller's, so each
+ *  surface keeps its own shape («08.10.», «08.10.2026», «Mi 08.10.»). Without options: numeric day,
+ *  month and year, as `toLocaleDateString` says it. Options must name a date field. */
+export function localeDate(date: Date | string | number, opts: Intl.DateTimeFormatOptions = DATE_DEFAULT): string {
+  return formatDate(new Date(date), opts)
+}
+
+/** Date AND time in the deployment's locale (formatLocale). Without options: the numeric date and
+ *  the time with seconds, as `toLocaleString` says it. */
+export function localeDateTime(date: Date | string | number, opts: Intl.DateTimeFormatOptions = DATE_TIME_DEFAULT): string {
+  return formatDate(new Date(date), opts)
 }
 
 /** Text order by the deployment's language (names, catalogue labels, Gerät groups). */
@@ -193,24 +260,78 @@ export function compareText(a: string, b: string): number {
   return a.localeCompare(b, formatLocale())
 }
 
-/** HH:MM (24 h, two digits; with seconds on request) in the deployment's locale (formatLocale). */
+const HOUR_MS = 3_600_000
+const sameWall = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()
+  && a.getDate() === b.getDate() && a.getHours() === b.getHours() && a.getMinutes() === b.getMinutes()
+
+/**
+ * The instant a local wall time names (picker wheels: year, month 1–12, day, hour, minute), across
+ * the clock changes (hunt 24.11.2026, records-rapport F6): null when the spring change skips it
+ * (02:15 on the last Sunday of March never happened); at the autumn change 02:15 happens twice,
+ * and `prefer` – the value the picker opened on – keeps its own one, else the first.
+ */
+export function wallInstant(v: { y: number; mo: number; d: number; h: number; mi: number }, prefer?: Date): Date | null {
+  const guess = new Date(v.y, v.mo - 1, v.d, v.h, v.mi, 0, 0).getTime()
+  const hits = [-HOUR_MS, 0, HOUR_MS].map((dt) => new Date(guess + dt)).filter((c) => c.getFullYear() === v.y
+    && c.getMonth() === v.mo - 1 && c.getDate() === v.d && c.getHours() === v.h && c.getMinutes() === v.mi)
+  if (!hits.length) return null
+  return hits.find((c) => prefer && c.getTimezoneOffset() === prefer.getTimezoneOffset()) ?? hits[0]
+}
+
+/** « MEZ» / « MESZ» when the autumn change shows this wall time twice (the printed Verlauf tells
+ *  the two 02:15 apart), else ''. Builds its formatter fresh: the zone name needs the live zone,
+ *  and only one hour a year asks for it. */
+export function zoneIfTwice(date: Date): string {
+  const twice = [-HOUR_MS, HOUR_MS].some((dt) => sameWall(new Date(date.getTime() + dt), date))
+  if (!twice) return ''
+  const zone = new Intl.DateTimeFormat(formatLocale(), { timeZoneName: 'short' }).formatToParts(date)
+    .find((p) => p.type === 'timeZoneName')?.value
+  return zone ? ` ${zone}` : ''
+}
+
+const HM: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
+const HMS: Intl.DateTimeFormatOptions = { ...HM, second: '2-digit' }
+
+/** HH:MM (24 h, two digits; with seconds on request) in the deployment's locale (formatLocale).
+ *  An invalid date reads «Invalid Date». */
 export function formatTime(date: Date, withSeconds = false): string {
-  return date.toLocaleTimeString(formatLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    ...(withSeconds ? { second: '2-digit' as const } : {}),
-  })
+  return formatDate(date, withSeconds ? HMS : HM)
 }
 
 export function fillTemplate(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''))
 }
 
-/** The street part of an address — everything before its first comma («Schlossgasse 9, 9999
- *  Musterdorf» → «Schlossgasse 9»); '' for none. What the phone's Einsatz pill leads with
- *  (owner, 07.10.2026: «the address is more important than the type»). */
+// A trailing «4104 Oberwil BL»: a postal code and a town word after it (so a 4-digit house
+// number before the postal code, «Hauptstrasse 1001 4104 Oberwil», is not taken for one).
+const PLZ_TOWN = /\s+\d{4,5}\s+\p{L}.*$/u
+// «Sägestrasse 2», «Im Link 12a»: a word, then a house number at the end.
+const HOUSE_NO = /\p{L}.*\s\d{1,4}\s?[a-z]?$/iu
+// A segment that is only a locality: «4104 Oberwil», «Oberwil (BL)».
+const LOCALITY = /^\d{4,5}\s|\([A-Z]{2}\)$/
+
+/**
+ * The street + house number of an address, '' for none — for every shape the app stores:
+ * swisstopo's comma-less label («Sägestrasse 2 4104 Oberwil BL», map search · backend
+ * app/geocode), the comma form («Sägestrasse 2, 4104 Oberwil») and Divera's locality-first
+ * one («Oberwil (BL), Sägestrasse 2»), in town or not. An address without a house number
+ * keeps its first non-locality segment («Bahnhof Oberwil»). The top bar's Einsatz pill
+ * (`einsatzHeadName`).
+ */
 export function streetPart(address: string | null | undefined): string {
-  return (address ?? '').split(',')[0].trim()
+  const parts = (address ?? '').split(',').map((p) => p.replace(PLZ_TOWN, '').trim()).filter(Boolean)
+  return parts.find((p) => HOUSE_NO.test(p)) ?? parts.find((p) => !LOCALITY.test(p)) ?? parts[0] ?? ''
+}
+
+/**
+ * What the top bar's Einsatz pill names (round 18.11.2026 #7, owner: «Clean up header main title
+ * to just address»): the street + house number (`streetPart`), else – an Einsatz without an
+ * address – its title. Phone and tablet, open and closed alike; the name stands in the menu card.
+ * It was «Stichwort · street» (12.11.2026), and on a phone the squeezed Stichwort left an orphan
+ * «·» in front of a cut street.
+ */
+export function einsatzHeadName(title: string, address: string | null | undefined): string {
+  return streetPart(address) || title.trim()
 }
 
 /**

@@ -90,7 +90,7 @@ flowchart TB
 | --- | --- | --- | --- |
 | Tactical symbols (FKS) | KP-Front-authored (`tools/gen_symbols.py`) | bundled `public/tactical-symbols.json`, also seeded into the reference store | ✅ cached |
 | Hazmat UN-Nr → Stoff (ADR) | UNECE ADR table | static `public/un-hazard.json` (lib/unHazard) | ✅ in-app |
-| Base map tiles | swisstopo WMTS · OSM · canton WMS | **browser fetches tile servers directly** | ⚠️ pre-cached areas only – a per-device setting (Offline-Vorbereitung) can pre-cache automatically shortly after an incident opens, instead of relying on the manual «Alles für offline laden» |
+| Base map tiles | swisstopo WMTS · OSM · canton WMS | **browser fetches tile servers directly** | ⚠️ pre-cached areas only – the installed app pre-caches by itself shortly after an incident opens (Offline-Vorbereitung, always on since 13.11.2026; the box is the station's `map.offlineRadiusM`), besides the manual «Alles für offline laden» |
 | Geocoding / address search | swisstopo geo.admin | backend proxy `GET /api/geocode` | ✗ online only |
 | Weather / wind | MeteoSwiss → Open-Meteo fallback | backend proxy `GET /api/weather`; recorded by the scheduler (`weather.observe`) | last value cached |
 | Weather layer (radar) | MeteoSwiss radar (ODIM HDF5, open data) | polled by the backend in EVERY serving process (`weather_layer.py`, every 5 min), not by the leader — it is a display cache that records nothing; devices read `GET /api/weather/layer` and `GET /api/weather/radar/{key}.png` | last answer kept, greyed with «Stand hh:mm» once stale |
@@ -196,7 +196,7 @@ nothing, and a new scheduler leader starts from the record.
 
 | Observation | Where | Record |
 | --- | --- | --- |
-| Fahrzeug «vor Ort» / «verlassen» | `vehicle_presence.py`, inside the 30 s GPS sweep (`_vehicle_samples_sweep`); rings ≤ 150 m / ≥ 300 m, 90 s settle, stamped with the FIRST report in the new zone | a `vehicle.presence` audit event per transition (`vp:<device>:<n>`, the restart memory); Verlauf rows for the first arrival and the last departure only (`vps-<n>-<zone>-gps-<device>`, the departure once the vehicle stayed away 20 min or observation ends); `reportMeta.fahrzeuge[].gps` (zone, an, ab, Fahrten) for the vehicle table and the Rapport — server-owned, kept on every client save (`keep_server_gps`); `vorOrt` first-writer-wins against the external geofence (`api/alarms · apply_milestones`). Never `zurueck`: that is «back at the depot», the geofence's |
+| Fahrzeug «vor Ort» / «verlassen» | `vehicle_presence.py`, inside the 30 s GPS sweep (`_vehicle_samples_sweep`); rings ≤ 150 m / ≥ 300 m, 90 s settle, stamped with the FIRST report in the new zone | a `vehicle.presence` audit event per transition (`vp:<device>:<n>`, the restart memory); Verlauf rows for the first arrival and the last departure only (`vps-<n>-<zone>-gps-<device>`, the departure once the vehicle stayed away 20 min or observation ends); `reportMeta.fahrzeuge[].gps` (zone, an, ab, Fahrten) for the Rapport (the «n Fahrten» in the Zeiten section and on paper, the Auswertung) — server-owned, kept on every client save (`keep_server_gps`); `vorOrt` first-writer-wins against the external geofence (`api/alarms · apply_milestones`). Never `zurueck`: that is «back at the depot», the geofence's |
 | Wetter | `observations.py`, every 10 min (`_weather_sweep`), past the request cache | one `weather.observe` event per reading, `wx:<incident>:<observed_at>` (the shape the replay reads) |
 | Winddrehung | `observations.py` — ≥ 45° at ≥ 10 km/h, held over two readings on the same side, from one source + station | one Verlauf row `wxd-<observed_at>` with `writtenAt`; devices show it once on the Meldeleiste for 30 min from `writtenAt` |
 | Divera-Alarme | `_divera_tick`: 30 s while no incident runs, 120 s while one does, exponential back-off on 429 | the pool; the webhook stays the primary intake, devices only READ `/api/divera/pool` |
@@ -224,7 +224,7 @@ all of it runs on dev and demo data.
   vehicles «vor Ort» at 19:43 because a tablet woke up (GPS said 19:23–19:28), one weather
   reading ×5, 469 Divera polls — and writes nothing while every screen sleeps. Devices only
   READ (the pool, the Verlauf, the `reportMeta.fahrzeuge[].gps` block behind the Rapport's
-  «Fahrzeuge GPS · live» table); an older build's own copies are acknowledged and dropped at
+  «n Fahrten»); an older build's own copies are acknowledged and dropped at
   the endpoints (`api/journal · observed_by_server`, `api/events · SERVER_OBSERVED_OPS`). A
   new observation ⇒ a scheduler job registered unconditionally (no-op when unconfigured) with
   a derived id, never a device-side effect. Three rules an observer keeps (review 25.09.2026):
@@ -247,16 +247,17 @@ the registrations).
 | `vehicle_samples` | 30 s | GPS track + «vor Ort» / «verlassen» (table above) |
 | `weather_observe` | 10 min | weather record + wind shift (table above) |
 | `push_sweep` | 30 s | Web Push for überfällige Trupps, Alarmdruck and due Wiedervorlagen (`push.py`) |
-| `heartbeat` | 60 s | the dead-man's-switch ping to `HEALTHCHECK_PING_URL`, only if `/ready`'s data-layer check passes |
+| `heartbeat` | 60 s | the dead-man's-switch ping to `HEALTHCHECK_PING_URL`, only if `/ready`'s data-layer check passes; to `…/fail` with the «Braucht Aufmerksamkeit» list while it is not empty (`attention.py`) |
 | `sharepoint_pull` | 60 s tick | station data from SharePoint into the existing importers ([`sharepoint-connector.md`](sharepoint-connector.md)) |
 | `object_visit_delivery` | 30 s | files Objektbesuche into SharePoint ([`object-visits-sharepoint.md`](object-visits-sharepoint.md)) |
+| `incident_archive` | 30 s | files closed Einsätze – photos, Rapport-PDF, Sprachnotizen, Beilagen – into SharePoint ([`incident-archive.md`](incident-archive.md)) |
 | `roster_snapshot` | `roster.snapshotIntervalMin` | a published roster file into `personnel` |
 | `personnel_autosync` | nightly, ~04:17 | the Divera roster, where `roster.autoSync` asks for it |
 | `plan_pull` | hourly | an S3 plan library – boot-gated on `PLANS_S3_*`, the only job that is |
 | `plan_alignments` · `plan_tiles` | 10 s · 15 s, idle once done | CV alignment of each plan revision; tile pyramids per plan PDF |
 | `auto_archive` | hourly | archives untouched auto-opened and stale Einsätze and idle Übungen (`alarms.autoArchiveDays`, `alarms.staleIncidentDays`, `alarms.exerciseAutoCloseHours`) |
 | `positions_sweep` · `visit_hashes_sweep` | hourly · daily | deletes expired shared positions and visit-dedup rows (privacy promises, always on) |
-| `print_jobs_sweep` | hourly | deletes station-printer jobs (each holds a Rapport PDF) after 7 days, relay configured or not |
+| `print_jobs_sweep` | 5 min | ends a job the print agent claimed and never reported (`failed` after 35 min), and deletes station-printer jobs (each holds a Rapport PDF) after 7 days, relay configured or not |
 | `object_footprints` | 120 s, idle once every object is asked | «Karte & Objekte»: the buildings of each station object, the Einsatzgebiet's houses and the underground buildings from the official sources ([`karte-objekte.md`](karte-objekte.md)) |
 | `credentials_refresh` | 30 s | keeps the credential snapshot fresh |
 | `weather_radar` | 5 min, every process | the radar display cache – not leader-only, records nothing |
@@ -342,6 +343,9 @@ sequenceDiagram
 The browser also keeps the incident in **IndexedDB** (`src/lib/idb.ts`; localStorage is only a
 fallback for small device preferences) and queues writes while offline, so the
 app keeps working without connectivity and reconciles on reconnect.
+An open that takes too long, or fails on a device that has opened it before, is «cannot be read
+right now», never an empty store: reads fail for ten seconds and then try again. What is written
+meanwhile goes to localStorage and counts as the newest copy.
 
 Workspace writes, journal rows and client audit events have separate durable queues. The
 shared saved indicator combines all three: it cannot turn green while one queue still has

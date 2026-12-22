@@ -1,16 +1,3 @@
-/* ---- Einsatzdaten: the gloved floor ---------------------------------------------------------
-   Nothing in this panel reached --tap, and the two extremes were the wrong way round: the
-   SMALLEST target (≈19px) removed the incident's location, and the largest was a full-width
-   primary that moves it. Same instrument the Rapport uses — raised where a finger aims, left
-   alone for a mouse. */
-@media (pointer: coarse) {
-  .ip-ac-row { min-height: var(--tap); }
-  .ip-objrow { min-height: var(--tap); }
-  .ip-loc-clear { width: var(--tap); height: var(--tap); display: grid; place-items: center; }
-  /* (`.ip-ix-methods .ip-btn` — every .ip-btn is --tap tall on every pointer since 08.10.2026) */
-  /* the «Übung» row is an `OnOff` pair (28.09.2026) — `.useg` is tap-tall unconditionally,
-     so it needs no floor here (it was a native checkbox with a ~16px hit box once). */
-}
 
 /* ---- Rapport: the gloved floor ------------------------------------------------------------
    Everything on this surface that a finger aims at reaches --tap on a touch screen. These sit
@@ -19,14 +6,14 @@
    the rest of this file already uses for exactly this. */
 @media (pointer: coarse) {
   .rp-check-main { min-height: var(--tap); }
-  .report-att-x { width: var(--tap); height: var(--tap); }
+  /* (the Beilagen / partner bins `.report-att-x` are <IconButton> – --tap on every pointer) */
   /* (the partner rows are the shared TickRow since 20.10.2026 — --tap tall on every pointer) */
   /* (`.report-row-add` wears THE button since 08.10.2026 — --tap tall on every pointer) */
   /* The Rapport head's «noch offen» chips (55×18px, 5–7px apart — the smallest targets in the
      product) are GONE (23.09.2026). Raising them to var(--tap) had been tried and reverted: four
      44px pills wrap onto two rows, and once the strip wraps the ::after pads of two rows overlap.
      The fix was the markup's, as this note said it would be: what is still open is listed in the
-     ONE Kontrolle chip («⚠ 4 noch offen»), whose popover rows are 44px (`.rp-control-step`). */
+     ONE Kontrolle chip («⚠ 4 noch offen»), whose popover rows are 44px (ListRow, rail density). */
 }
 
 /* ---- App chrome: the floor every surface inherits ------------------------------------------
@@ -41,7 +28,6 @@
    got 42×42. The condition was never about width; it was about a finger. */
 @media (pointer: coarse) {
   .tb-act { min-width: var(--tap); min-height: var(--tap); }
-  .tb-act.icon { min-width: var(--tap); }
   /* the Einsatz pill is as tall as the bar's buttons (13-incident) – their floor is its floor */
   .ip-switch > .ip-switch-btn { min-height: var(--tap); }
   /* The one alarm affordance in the app — what you tap when a Trupp is überfällig — and it was
@@ -53,10 +39,6 @@
      the other seven. (It only renders while that edge actually overflows, so on a rail that fits
      there is no cost.) */
   .nav-more, .vrail-more { height: var(--tap); }
-  /* Compass · Zoom · Standort, top-right of the map — 42×42, i.e. exactly the two pixels short
-     that `.tb-act` above was, and picked the same way: a number that looked right rather than one
-     measured against a finger. The glass cluster grows 2px with them; nothing else moves. */
-  .tu-btn { width: var(--tap); height: var(--tap); }
   /* The rest of the bar (22.09.2026, measured on an iPad-sized coarse pointer): the Einsatz pill
      and the Einsatzuhr were 31px tall, the weather 42 — beside a .tb-act that had just been
      raised to 44. The bar is already 62px tall around that button, so none of these move it. */
@@ -68,6 +50,9 @@
      `.ip-card-act` here lost to it and Bearbeiten · Teilen · Abschliessen stood 36px under a finger
      (hill climb r34). Named with the tile's classes, so the floor outranks it in any order. */
   .ip-card-act.head-tile.sm, .ip-menu-logout { min-height: var(--tap); }
+  /* the Hilfe index rows (34px, 13.11.2026): a column of rows 2px apart, so they grow rather
+     than wear a pad that would answer for the neighbour */
+  .help-toc-i { min-height: var(--tap); }
   /* the latched hold's two targets (Sprachnotiz · Foto, 10-journal) take the button's height,
      and the button is --tap under a finger (`.tb-act` above) – they stood at 42 */
   .hold-target { min-height: var(--tap); }
@@ -84,8 +69,8 @@
 @media (pointer: coarse) {
   /* (a Detail field's remove ✕ and the drawing editor's «›» to the coupled Trupp stood here at 32px;
      both are <IconButton> since 08.10.2026, a --tap square at every pointer) */
-  /* the capture app's «fehlt noch» chips (32px), wrapping in a 6px-gap row */
-  .cv-missing-go { min-height: var(--tap); }
+  /* (the capture app's «fehlt noch» chips are the form warning's `.form-warn-act` since 15.11.2026,
+     36px with its own 44px pad) */
   /* the Verlauf's «wieder in …» offers on a closed Pendenz (≈24px), side by side 5px apart */
   .jr-again-btn { min-height: var(--tap); }
   /* A segmented option (06-contextpanel · .useg) is --tap less the track's 3px on each side, so
@@ -110,8 +95,8 @@
 
 /* ---- The drawing controls stay as they are — decided, not overlooked ------------------------
    A sweep on 28.08. listed the plan dock's own controls as under the floor: the colour swatches
-   at 30px (.wb-sw, .dh-color), the width and line-style buttons at 38×34 (.wb-ww, .wb-ls,
-   .dh-width) and the plan-picker pin at 34 (.pp-pin). (The list also named the shape editor's
+   at 30px (.wb-sw – gone with the dock's swatches, «D pur» –, .dh-color), the width buttons at 38×34 (.wb-ww, gone likewise; the editors' width and line-style
+   pickers are `Segmented` since 13.11.2026 and carry the tap floor) and the plan-picker pin at 34 (.pp-pin). (The list also named the shape editor's
    own 40×36 size stepper; that one is gone — it is the shared ±stepper now, on the drawing
    panel's `--de-h`, which is the same call made once for the whole panel in 08-toasts.) They are deliberately left alone, and the three ways of «fixing» them were drawn
    out before that was decided:
@@ -126,3 +111,22 @@
    None of them is clearly better than the size that is there, which is judged big enough in the
    hand. ⚠️ So: not a gap. Do not re-open it from a measurement alone — it takes a report of an
    actual mis-tap in the field, and then the answer is probably the wider dock, not the pad. */
+
+/* ---- No field under 16px on touch (design pass E1, 18.11.2026) -------------------------------
+   iOS zooms the page into a focused field whose text is under 16px and does not zoom back out.
+   `maximum-scale=1` (index.html) stops that, but a fix should not lean on the zoom lock – the
+   owner kept the lock and asked for the fields. So every text field set below 16px is 16px
+   (`--fs-3`) under a finger; a mouse keeps the denser size. The element rule is the floor for a
+   field no class sizes (the UA's 13.33px). A layer that MIRRORS a field's text (the composer's
+   and the Audio sheet's name marks) grows with it, or the marks slide off their words.
+   CSS-module fields carry the same rule in their own file (WheelPicker · daySel, MapViewsMenu ·
+   input, TafelFormPage · cell), the admin's in admin.css, and the map note's textarea takes
+   `max(16px, …)` of its own size (08-toasts · .note-pill-input). The Plan's text box does not:
+   its size is the plan's (it zooms and prints 1:1). Find a new one:
+   `font-size` under 16px on an input, textarea or select. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: var(--fs-3); }
+  .ctx-note-input, .ctx-notes-input, .draw-editor .de-input, .wb-resource-input,
+  .jc-text, .jc-text-marks,
+  .ap-add-row input, .ap-add-marks, .ap-draft-tx, .ap-row-input, .jr-transcript textarea { font-size: var(--fs-3); }
+}

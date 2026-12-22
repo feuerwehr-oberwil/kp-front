@@ -3,7 +3,7 @@ import { mergeWorkspace } from './mergeWorkspace'
 import { buildDirectReportPayload, signedPartOf } from './reportPdfDirect'
 import {
   activeSignatures, addSignature, canonicalJson, isBlank, sha256Hex,
-  shortChecksum, signatureScope, signatureState, strokesPath, voidAll, type ReportSignature,
+  shortChecksum, signatureScope, signatureState, strokesPath, type ReportSignature,
 } from './reportSignature'
 import type { TimelineEvent } from '../types'
 
@@ -32,18 +32,11 @@ describe('reportSignature · the record', () => {
     expect(activeSignatures(next).el?.id).toBe('new')
   })
 
-  it('«Ändern» voids every live signature and keeps the history', () => {
-    const out = voidAll([sig(), sig({ id: 'k', role: 'kdt' }), sig({ id: 'x', voidedAt: '2026-10-14T00:00:00.000Z', voidReason: 'replaced' })], '2026-10-15T05:00:00.000Z', 'aendern')
-    expect(out.map((g) => g.voidReason)).toEqual(['aendern', 'aendern', 'replaced'])
-    expect(out[2].voidedAt).toBe('2026-10-14T00:00:00.000Z')
-    expect(activeSignatures(out)).toEqual({})
-  })
-
   it('is valid while the signed part hashes the same, and «ungültig» once it does not', () => {
     expect(signatureState(sig(), 'aaa')).toBe('valid')
     expect(signatureState(sig(), 'bbb')).toBe('stale')
-    // not computed yet: no flash of «ungültig» while the hash is on its way
-    expect(signatureState(sig(), undefined)).toBe('valid')
+    // not computed yet: pending – never «valid» for content nobody has hashed
+    expect(signatureState(sig(), undefined)).toBe('pending')
   })
 
   it('the workspace merge keeps both devices\' signatures and an earlier void', () => {
@@ -98,6 +91,22 @@ describe('reportSignature · signedPartOf (the PDF payload\'s signed part)', () 
     expect(signedPartOf(args({ summary: 'Keller' }))).not.toBe(signedPartOf(args()))
     const present = { p2: { status: 'present', in: '2026-10-15T00:55:00.000Z' } }
     expect(signedPartOf(args({ attendance: present }))).not.toBe(signedPartOf(args()))
+  })
+
+  // owner, 14.11.2026: signed while open, the signature survives the close and a reopen without edits
+  it('closing and reopening alone do not change it once the Einsatzende is set – an edit does', () => {
+    const ended = { summary: 'Küche', einsatzleiter: 'Widmer Céline', endedAt: '2026-10-15T02:05:00.000Z' }
+    const at = (state: object, meta: object = ended) => signedPartOf({
+      ...args({ attendance: { p1: { status: 'present', in: '2026-10-15T00:55:00.000Z' } } }),
+      incident: { id: 'i1', title: 'Brand', started_at: '2026-10-15T00:47:00.000Z', ...state } as never,
+      draft: { meta, generatedAt: '2026-10-15T02:20:00.000Z', proof: {}, options: { journal: true, attendance: true, mittel: true } } as never,
+    })
+    const open = at({ is_archived: false })
+    const closed = at({ is_archived: true, closed_at: '2026-10-15T02:06:00.000Z', last_closed_at: '2026-10-15T02:06:00.000Z' })
+    const reopened = at({ is_archived: false, closed_at: '2026-10-15T02:06:00.000Z', last_closed_at: '2026-10-15T02:06:00.000Z' })
+    expect(closed).toBe(open)
+    expect(reopened).toBe(open)
+    expect(at({ is_archived: false }, { ...ended, summary: 'Keller' })).not.toBe(open)
   })
 
   it('the printed payload carries the signatures it was given', () => {

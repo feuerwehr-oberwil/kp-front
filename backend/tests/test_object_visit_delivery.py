@@ -450,3 +450,20 @@ async def test_housekeeping_bumps_each_visit_once_in_order(client, editor, setup
         (await db_session.execute(select(ObjectVisit.id, ObjectVisit.seq).where(ObjectVisit.id.in_([a, b])))).all()
     )
     assert seqs[0].seq != seqs[1].seq and abs(seqs[0].seq - seqs[1].seq) == 1
+
+
+# --- pixel limits (app/image_safety) ---------------------------------------------------------
+
+
+def test_the_report_photo_is_upright_and_a_crafted_huge_png_prints_as_a_placeholder():
+    import io
+
+    from PIL import Image
+
+    from app import object_visit_report
+    from tests.image_fixtures import blank_png, camera_jpeg
+
+    with Image.open(io.BytesIO(object_visit_report.downscale_photo(camera_jpeg(4032, 3024, 6)) or b"")) as im:
+        assert im.size == (1050, 1400)
+    assert object_visit_report.downscale_photo(blank_png(13000, 13000)) is None
+    assert object_visit_report._photo_flowable(blank_png(13000, 13000), 100, 100) is None

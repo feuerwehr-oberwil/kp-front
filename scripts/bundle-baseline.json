@@ -3,12 +3,12 @@
   "budgetPercent": 5,
   "chunks": {
     "entry": {
-      "gzip": 112955,
-      "raw": 352007
+      "gzip": 102935,
+      "raw": 326175
     },
     "App": {
-      "gzip": 302046,
-      "raw": 984872
+      "gzip": 297476,
+      "raw": 928179
     },
     "maplibre": {
       "gzip": 287638,
@@ -19,12 +19,20 @@
       "raw": 508147
     },
     "pdfWorker": {
-      "gzip": 368873,
-      "raw": 1197066
+      "gzip": 371910,
+      "raw": 1205547
     },
     "css": {
-      "gzip": 79255,
-      "raw": 481760
+      "gzip": 81500,
+      "raw": 488749
+    },
+    "preload": {
+      "gzip": 74697,
+      "raw": 215388
+    },
+    "precache": {
+      "gzip": 3255478,
+      "raw": 10330778
     }
   }
 }

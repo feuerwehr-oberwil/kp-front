@@ -7,16 +7,33 @@
    surface does differently is the direction — its template rail sits BESIDE the pane, so it
    keeps the default row. No gap between the two: the rail's hairline is the seam (owner pick A,
    review round 5, 20.10.2026 – see .cl-main). */
-.cl-surface { composes: shell from './Surface.module.css'; }
+/* a size container: the sticky search band (below) paints the page's gradient ground at the
+   SURFACE's size (100cqw × 100cqh), so its strip of it lines up with the ground around it */
+.cl-surface { composes: shell from './Surface.module.css'; container-type: size; }
 
 /* left rail. 248px on a tablet, growing with the viewport to 400px: the document pane is a centred
    760px column anyway, so a wide screen has the room for a long title («Viele Personen (Schule /
    Heim / Saal)» is 300px in Sora bold 16 – with the row's and the rail's padding it needs ~380px) on
    ONE line. 40vw − 150px is 248px up to ~1000px, ~320px on an iPad landscape (1180), ~396px at 1366.
    `--cl-rail-w` so the Karte library's wider column (ChecklistLibrary · .column) follows the same curve. */
-.cl-rail { --cl-rail-w: clamp(248px, 40vw - 150px, 400px); flex: 0 0 var(--cl-rail-w); overflow-y: auto; scrollbar-gutter: stable; padding: var(--sp-3) var(--sp-2); background: var(--surface);
+/* `--cl-pad-t` / `--cl-pad-x` / `--cl-ground` are the rail's padding and fill, named so the sticky
+   search band below can reach out over exactly that padding and wear exactly that fill */
+.cl-rail { --cl-rail-w: clamp(248px, 40vw - 150px, 400px); --cl-pad-t: var(--sp-3); --cl-pad-x: var(--sp-2); --cl-ground: var(--surface);
+  flex: 0 0 var(--cl-rail-w); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  padding: var(--cl-pad-t) var(--cl-pad-x); background: var(--cl-ground);
   border-right: 1px solid var(--glass-edge); display: flex; flex-direction: column; gap: 16px; }
-.cl-rail-search { margin: 2px 0 4px; }   /* THE search (components/SearchField, 29.09.2026) — placement only */
+/* THE search (components/SearchField, 29.09.2026) in a band that stays PINNED at the rail's top
+   while the list scrolls (owner 16.11.2026: «keep the searchbar sticky»): a long list is filtered
+   by scrolling to a name, and the field had already scrolled away. The band covers the rail's top
+   padding (negative margin, same padding back) on the rail's own fill, so rows slide under a solid
+   strip instead of showing above or through the grey pill – the ComboMenu `.searchRow` pattern.
+   The fill is sized to the surface (`.cl-surface` is the container) and anchored at the band's
+   top-left, which is the surface's: the phone's ground is a radial gradient, and sized to the band
+   it would be the whole gradient squeezed into one strip. A plain colour ignores the size. */
+.cl-rail-search { position: sticky; top: calc(-1 * var(--cl-pad-t)); z-index: 1; flex: none;
+  margin: calc(-1 * var(--cl-pad-t)) calc(-1 * var(--cl-pad-x)) 0;
+  padding: calc(var(--cl-pad-t) + 2px) var(--cl-pad-x) 4px;
+  background: var(--cl-ground) 0 0 / 100cqw 100cqh no-repeat; }
 /* all groups («Passend», Aufgaben, each reference template, the devices) are peers under the search bar –
    THE ListGroup with the shared rows (ChecklistRail); the Stichwort's dot as a row's lead */
 .cl-rail-groups { display: flex; flex-direction: column; gap: var(--sp-4); }
@@ -33,7 +50,7 @@
    --cl-col on that white, CENTRED in the pane (owner 20.10.2026, after round 5: «not all to the
    left with a huge gap to the right»). The phone and the ≤760 one-page layout keep the page
    ground (below). */
-.cl-main { --cl-col: 760px; flex: 1 1 auto; min-width: 0; overflow-y: auto; scrollbar-gutter: stable;
+.cl-main { --cl-col: 760px; flex: 1 1 auto; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
   padding: var(--sp-6) clamp(var(--sp-5), 4vw, var(--sp-7)); background: var(--surface); }
 .cl-main > * { margin-inline: auto; }
 
@@ -50,6 +67,10 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cl-runner-head[data-fit-wrap] { flex-wrap: wrap; }
 .cl-runner-head[data-fit-wrap] > .cl-runner-titles { flex-basis: 100%; }
+/* on its own row the title may take two lines before its «…» (design pass D6, 18.11.2026): one
+   line cut a long list name even where the row had nothing else to share. The whole name in `title`. */
+.cl-runner-head[data-fit-wrap] > .cl-runner-titles h2 { white-space: normal; overflow-wrap: break-word;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 /* the subtitle's last fold takes the whole line, not just its words (ChecklistRunner, 30.09.2026) */
 .cl-runner-titles p[data-folded] { display: none; }
 .cl-overall { flex: none; display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
@@ -70,9 +91,9 @@
 .cl-phase > :global(.useg) { margin: var(--sp-3) 0 var(--sp-1); }
 
 .cl-items { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); }
-/* (outline read `--item-edge`: none on a phone page – Surface.module.css · the phone block) */
+/* (edge: the shared `--item-ring`, none on a phone page – Surface.module.css · the phone block) */
 .cl-item { display: flex; align-items: flex-start; gap: var(--sp-3); background: var(--surface); border-radius: var(--r-ctl);
-  padding: var(--sp-2); box-shadow: 0 0 0 1px var(--item-edge, var(--border-soft)); }
+  padding: var(--sp-2); box-shadow: var(--item-ring); }
 /* ticking is THE action on this surface: box + text are the shared TickRow (F7, 20.10.2026), the
    whole item the target; a done item says so by its ticked box and its faded text — the card
    keeps its plain surface (it was a green card with a green box, the one green tick in the app) */
@@ -86,8 +107,11 @@
   padding: 1px var(--sp-2); border-radius: var(--r-xs); }
 .cl-milestone { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-micro); font-weight: var(--fw-medium); color: var(--ink-faint); }
 .cl-milestone :global(.i) { width: 12px; height: 12px; }
-/* completion metadata is secondary — small & muted, not a bright green banner (feedback: too prominent) */
-.cl-tickinfo { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-faint); font-weight: var(--fw-medium); }
+/* completion metadata is secondary — small & muted, not a bright green banner (feedback: too prominent).
+   «09:52 · Führungsunterstützung» is a time AND a role: the role in the body face, the clock – also
+   when it stands alone (a problem tick, a tick with no author) – a mono figure (T1) */
+.cl-tickinfo { font-size: var(--fs-micro); color: var(--ink-faint); font-weight: var(--fw-medium); }
+.cl-ticktime { font-family: var(--mono); }
 /* a `problems` list (05.11.2026, owner pick 7A): a tick is «ist ein Problem», not «erledigt» – the
    text keeps its ink, the card says «on the Tafel» in the choice tint. The Tendenz stands at the end
    of the item's OWN line (staging review 06.11.2026, owner: «we don't need this much empty space»
@@ -102,23 +126,23 @@
 @media (--phone) { .cl-trend-label { display: none; } }
 .cl-trend-glyph { font-size: var(--fs-4); line-height: 1; }
 .cl-trend :global(.useg-btn:not(.on)) .cl-trend-glyph[data-trend='up'] { color: var(--red-strong); }
-.cl-trend :global(.useg-btn:not(.on)) .cl-trend-glyph[data-trend='down'] { color: var(--green); }
+.cl-trend :global(.useg-btn:not(.on)) .cl-trend-glyph[data-trend='down'] { color: var(--green-strong); }
 /* the deep link (Zeichnen / Verlauf / Plan): its glyph alone in a --tap square, so the item's text
-   keeps the row (27.10.2026, owner pick 11A); the word is its aria-label and title */
-.cl-deeplink { flex: none; align-self: center; display: grid; place-items: center; width: var(--tap); height: var(--tap);
-  padding: 0; border: none; background: var(--blue-12); color: var(--blue-strong); cursor: pointer; border-radius: var(--r-sm); }
-@media (hover: hover) { .cl-deeplink:hover { background: var(--blue-16); } }
-.cl-deeplink:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
-.cl-deeplink :global(.i) { width: 19px; height: 19px; }
+   keeps the row (27.10.2026, owner pick 11A); the word is its aria-label and title. THE framed
+   <IconButton variant="secondary"> – it was a blue tile (style sweep T2); this only places it */
+.cl-deeplink { align-self: center; }
 
 /* read, not ticked (ChecklistReader, 19.10.2026): the items stand in an <ol>, each with its
    number where the box would be, and one quiet line above the first phase says where ticking
-   happens */
-ol.cl-items { list-style: none; padding: 0; margin-bottom: 0; }
-ol.cl-items > .cl-item { padding: var(--sp-3); }
-.cl-num { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
-  box-shadow: inset 0 0 0 2px var(--border); font: var(--fw-heavy) var(--fs-2) var(--body); color: var(--ink-dim);
-  font-variant-numeric: tabular-nums; }
+   happens. The items are the Anleitung's steps (ManualReader.module.css · .mn-step): a hairline
+   between them, not a card each – one surface, read top to bottom (owner's iPhone, 24.11.2026:
+   Führungskreis like Pio). The ticked runner keeps its cards: there each item is a target. */
+ol.cl-items { list-style: none; padding: 0; margin-bottom: 0; gap: 0; }
+ol.cl-items > .cl-item { padding: var(--sp-4) 0; background: none; box-shadow: none; border-radius: 0;
+  border-top: 1px solid var(--border-soft); }
+ol.cl-items > .cl-item:first-child { border-top: 0; padding-top: var(--sp-1); }
+/* THE step number of Nachschlagen is ManualReader.module.css · .mn-num (style sweep T5, 15.11.2026),
+   which ChecklistRunner sets beside `.cl-num`; this only centres the item text on it */
 .cl-num + .cl-item-body { align-self: center; }
 .cl-ro-note { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3);
   border-radius: var(--r-ctl); background: var(--fill-soft); font-size: var(--fs-2); color: var(--ink-dim); }
@@ -129,13 +153,6 @@ ol.cl-items > .cl-item { padding: var(--sp-3); }
 .cl-empty-hint { font-size: var(--fs-2); color: var(--ink-faint); padding: var(--sp-1) 2px; }   /* no italics (29.09.2026 · C8) */
 
 /* --- reference playbook --- */
-.cl-search { display: flex; align-items: center; gap: 8px; background: var(--surface); border-radius: var(--r-ctl);
-  padding: var(--sp-2) var(--sp-3); box-shadow: 0 0 0 1px var(--border-soft); }
-.cl-search :global(.i) { width: 15px; height: 15px; color: var(--ink-faint); flex: none; }
-/* the app's one field focus (01-tokens · --focus-*, 28.09.2026); its resting edge is a ring too */
-.cl-search:focus-within { box-shadow: inset 0 0 0 1px var(--focus-edge), var(--focus-halo); }
-.cl-search input { border: none; outline: none; background: transparent; font-family: var(--body);
-  font-size: var(--fs-2); color: var(--ink); width: 100%; }
 .cl-ref-chip { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-faint); }
 .hz-red .cl-ref-chip { background: var(--red); }
 .hz-orange .cl-ref-chip { background: var(--amber); }
@@ -192,7 +209,7 @@ ol.cl-items > .cl-item { padding: var(--sp-3); }
   box-shadow: var(--e3); display: block; background: var(--surface); }
 .cl-ref-zoomhint { position: absolute; right: 8px; bottom: 8px; width: 30px; height: 30px;
   display: grid; place-items: center; border-radius: 50%; background: var(--glass);
-  border: 1px solid var(--glass-edge); backdrop-filter: blur(8px); color: var(--ink-dim); }
+  border: 1px solid var(--glass-edge); backdrop-filter: var(--float-blur); color: var(--ink-dim); }
 .cl-ref-zoomhint :global(.i) { width: 15px; height: 15px; }
 @media (hover: hover) { .cl-ref-figbtn:hover .cl-ref-zoomhint { color: var(--ink); } }
 /* the img fills the button, so the wash lands on the zoom hint too — the visible part */
@@ -260,8 +277,8 @@ ol.cl-items > .cl-item { padding: var(--sp-3); }
   .cl-main { background: none; }
   /* the picker rail collapses to the .cl-rail-toggle row after a pick (ChecklistsView), so
      while open it may take real height — picking is the only job of that moment */
-  .cl-rail { flex: none; max-height: 44dvh; width: auto; border-right: none;
-    border-bottom: 1px solid var(--glass-edge); padding: 8px; gap: 8px; }
+  .cl-rail { --cl-pad-t: 8px; --cl-pad-x: 8px; flex: none; max-height: 44dvh; width: auto; border-right: none;
+    border-bottom: 1px solid var(--glass-edge); gap: 8px; }
   /* #4: list-only mode (nothing opened yet) — the list owns the whole surface instead of
      being capped at 44dvh with a preview beneath it */
   /* while the list owns the whole surface it is the thing the FAB lands on — .cl-main got its
@@ -269,8 +286,11 @@ ol.cl-items > .cl-item { padding: var(--sp-3); }
      circle. Same shared reserve, 0 for a viewer. */
   /* …and it is the Karte library's phone list (owner 20.10.2026: «the landing is the reference»):
      the groups' white cards and the device cards on the page ground, a step more between groups */
-  .cl-rail.cl-rail-full { max-height: none; flex: 1 1 auto; border-bottom: none; background: transparent; gap: var(--sp-3);
-    padding: var(--sp-3) var(--head-pad-x) calc(var(--sp-3) + var(--fab-safe, 0px)); }
+  /* on the page ground (the shell's `--app-bg`): the rail itself stays transparent, the sticky
+     search band wears the ground (`--cl-ground`) – transparent, the rows would show through it */
+  .cl-rail.cl-rail-full { --cl-pad-t: var(--sp-3); --cl-pad-x: var(--head-pad-x); --cl-ground: var(--app-bg);
+    max-height: none; flex: 1 1 auto; border-bottom: none; background: transparent; gap: var(--sp-3);
+    padding-bottom: calc(var(--sp-3) + var(--fab-safe, 0px)); }
   .cl-rail-full .cl-rail-groups { gap: var(--sp-5); }
   /* collapsed state: one slim row — current selection + chevron — reopens the list; the
      checklist/playbook below gets the full remaining height (the «fullsize text» ask) */
@@ -309,11 +329,11 @@ ol.cl-items > .cl-item { padding: var(--sp-3); }
      the page as flat sections under the Rapport's eyebrow heads (17-rapport.css ·
      .report-pre-section h3), a hairline between them. (Beside the rail there is no document card
      either since review round 5: the pane is the white surface – .cl-main.) */
-  /* (48px, under the 60px page heads: it carries no tile, so it does not pay for a tile's row)
-     …and, as every page head on a phone, no band: no fill, no hairline (sweep 30.10.2026 #12,
-     Surface.module.css · the phone block) */
-  .cl-rail-toggle { padding: 12px var(--head-pad-x); font: var(--head-title); color: var(--ink);
-    background: none; border-bottom: 0; }
+  /* the page head's height, 60 (`--tap` + `--head-pad-y` twice; Sol review PR #702 – it was 48, the
+     one head on a phone that stood shorter than the others), and, as every page head on a phone, no
+     band: no fill, no hairline (sweep 30.10.2026 #12, Surface.module.css · the phone block) */
+  .cl-rail-toggle { min-height: calc(var(--tap) + 2 * var(--head-pad-y)); padding: var(--head-pad-y) var(--head-pad-x);
+    font: var(--head-title); color: var(--ink); background: none; border-bottom: 0; }
   .cl-ref { flex-direction: column; }
   /* the title is the chooser's, the category is the chip beside it — nothing to say twice */
   .cl-ref-doc-head { display: none; }

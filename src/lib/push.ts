@@ -1,5 +1,5 @@
-import { apiGet, apiPost, ApiError } from './api'
-import { linkPageOwnsSession } from './linkMode'
+import { apiGet, apiPost, ApiError, timeoutSignal } from './api'
+import { linkPageOwnsSession, linkSessionHeaders } from './linkMode'
 import { patchReadinessStore, readReadinessStore } from './alarmReadiness'
 
 /**
@@ -13,6 +13,9 @@ import { patchReadinessStore, readReadinessStore } from './alarmReadiness'
  * Every successful registration is dated in the device's readiness record (`subscribedAt`): the
  * server drops a registration nobody renewed in 180 days, and the «Alarm-Abo» row turns red at
  * 150 so somebody sees it coming (3am sweep §1.3, 23.10.2026).
+ *
+ * «Abmelden» drops this browser's registration (`forgetPushRegistration`, lib/auth) without an
+ * opt-out: the next sign-in on the device registers again.
  */
 
 function b64ToUint8(base64: string): Uint8Array {
@@ -45,6 +48,14 @@ export function pushAvailable(): Promise<boolean> {
   return available
 }
 
+/** Date a registration that went through – unless «Keine Alarme» was tapped while it was under way:
+ *  the subscription is dropped then, and a date would keep the «Alarm-Abo» row green. */
+function stampRegistered(): boolean {
+  if (readReadinessStore().optedOut) return false
+  patchReadinessStore({ subscribedAt: Date.now() })
+  return true
+}
+
 /** Idempotent per session; call after login and again after a permission grant. */
 export async function ensurePushSubscription(force = false): Promise<boolean> {
   // ⚠️ Not from a page whose own link session answers (the Atemschutz-Link, the terminal): the
@@ -67,13 +78,16 @@ export async function ensurePushSubscription(force = false): Promise<boolean> {
         userVisibleOnly: true,
         applicationServerKey: b64ToUint8(key).buffer as ArrayBuffer,
       }))
+    if (readReadinessStore().optedOut) return false // «Keine Alarme» meanwhile: never even posted
     const json = sub.toJSON()
     if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false
     await apiPost('/api/push/subscriptions', { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } })
-    patchReadinessStore({ subscribedAt: Date.now() })
-    return true
+    return stampRegistered()
   } catch {
     return false // never let push plumbing break the app
+  } finally {
+    // «Keine Alarme» tapped while this ran found nothing to drop yet: what was registered since goes too
+    if (readReadinessStore().optedOut) await disablePush()
   }
 }
 
@@ -85,29 +99,63 @@ export async function renewPushSubscription(): Promise<boolean> {
   if (!sub) return false
   try {
     const r = await fetch('/api/push/subscriptions/renew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sub) })
-    if (!r.ok) return false
-    patchReadinessStore({ subscribedAt: Date.now() })
-    return true
+    return r.ok && stampRegistered()
   } catch { return false }
 }
 
 /** «Keine Alarme auf diesem Gerät»: drop the browser's subscription and the server's row, and
- *  remember the choice so no boot re-subscribes. Reversible: `enablePush`. */
-export async function disablePush(): Promise<void> {
-  patchReadinessStore({ optedOut: true, laterUntil: null })
-  const sub = await currentSubscription()
-  if (!sub) return
-  // a DELETE with a body — api.ts's apiDelete carries none; same-origin cookies ride along
-  try { await fetch('/api/push/subscriptions', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sub) }) } catch { /* the row expires on its own */ }
+ *  remember the choice so no boot re-subscribes. Reversible: `enablePush`. The registration's date
+ *  goes with it: kept, a later «einschalten» that the browser refuses left the «Alarm-Abo» row
+ *  green over a device that gets no alarm. */
+export function disablePush(): Promise<void> {
+  patchReadinessStore({ optedOut: true, laterUntil: null, subscribedAt: null })
+  optingOut = forgetPushRegistration(OPT_OUT_TIMEOUT_MS)
+  return optingOut
+}
+/** How long the opt-out's DELETE may take: an «einschalten» waits behind it. */
+const OPT_OUT_TIMEOUT_MS = 3_000
+
+/** The last opt-out, until its round trips are through: an «einschalten» right after it (its ↶)
+ *  registers behind it, or the opt-out would end the registration that was just dated. */
+let optingOut: Promise<void> = Promise.resolve()
+
+/** «Abmelden» (and the round trips of «Keine Alarme»): drop THIS browser's registration – first the browser's subscription, then the
+ *  server's row of that endpoint (api/push · unsubscribe; the account's other devices keep
+ *  theirs). Best effort, never rejects; lib/auth starts it beside the logout POST, and the DELETE
+ *  gives up after `timeoutMs`. The browser goes first: a sign-in in this or another tab then
+ *  registers a NEW endpoint instead of re-posting the one being dropped, and a DELETE that is
+ *  refused (the logout landed first) or not reached (offline) leaves only a row whose endpoint is
+ *  dead – the sender prunes it at the next alarm (push · `_send_one` answers 404/410 as «gone»).
+ *  On its own no opt-out (`disablePush`): the next sign-in's App mount registers again – and until one
+ *  succeeds, the readiness record says this device is not registered. */
+export async function forgetPushRegistration(timeoutMs: number): Promise<void> {
+  attempted = false
   try {
-    const reg = await navigator.serviceWorker.ready
-    await (await reg.pushManager.getSubscription())?.unsubscribe()
-  } catch { /* best-effort */ }
+    // getRegistration, not `.ready`: no worker means no subscription, and `.ready` would wait forever
+    const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription()
+    const json = sub?.toJSON()
+    if (!sub || !json?.endpoint || !json.keys?.p256dh || !json.keys?.auth) return
+    const body = JSON.stringify({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } })
+    try { await sub.unsubscribe() } catch { /* the browser refused: the server's row goes all the same */ }
+    // The next sign-in's App mount has to SUBSCRIBE anew, without a user gesture, and a browser may
+    // refuse that. Undated, the «Alarm-Abo» row turns red with its fix (a tap) instead of
+    // staying green over a device that gets no alarm (alarmReadiness · readinessRows).
+    patchReadinessStore({ subscribedAt: null })
+    // ⚠️ A bare fetch, not the api client: its 401 → refresh would rotate the cookies behind the
+    // logout, and a fresh access cookie would outlive the sign-out.
+    await fetch('/api/push/subscriptions', {
+      method: 'DELETE',
+      headers: { ...linkSessionHeaders(), 'content-type': 'application/json' },
+      body,
+      signal: timeoutSignal(timeoutMs),
+    })
+  } catch { /* no worker or push here, or the DELETE did not get through */ }
 }
 
 /** «Alarme aus · einschalten»: forget the opt-out and register again (permission permitting). */
 export async function enablePush(): Promise<boolean> {
   patchReadinessStore({ optedOut: false })
+  await optingOut
   return ensurePushSubscription(true)
 }
 
@@ -142,7 +190,8 @@ export async function sendTestPush(): Promise<TestPushOutcome> {
 }
 
 /** The home-screen badge the service worker sets on a «Neuer Einsatz» push (sw-notify.js) —
- *  cleared once the app has the alarm in front of the operator. Unsupported browsers: no-op. */
+ *  cleared whenever the app is in front (main.tsx · visibilitychange), because then the app shows
+ *  the alarm itself. Unsupported browsers: no-op. */
 export function clearAppBadge(): void {
   try { void navigator.clearAppBadge?.() } catch { /* not supported */ }
 }

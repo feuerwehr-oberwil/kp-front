@@ -20,7 +20,9 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { DRAG_DEADZONE_PX } from './useHoldToDrag'
+import { useLayer } from './overlays/layer'
 import { beginTransformChrome, endTransformChrome } from './transformChrome'
+import { holdLiveGesture } from './liveGeometry'
 
 export type ArmMode = 'move' | 'rotate'
 type Phase = 'start' | 'move' | 'end'
@@ -65,6 +67,20 @@ export interface ArmedTurn {
   deg: number
 }
 
+/** the finger down while the mode is armed */
+interface ArmedGesture {
+  pid: number
+  x0: number; y0: number
+  /** last sample, so a disarm mid-drag can still close the write */
+  lx: number; ly: number
+  on: boolean
+  centre: { x: number; y: number } | null
+  /** last raw pointer bearing (deg) and the accumulated turn */
+  prev: number; acc: number
+  /** lets go of the Einsatz's hold on this gesture (lib/liveGeometry · holdLiveGesture) */
+  release: () => void
+}
+
 export function useArmedTransform({ enabled, surface, centreClient, onMove, onRotate, onGrab, resetKey }: ArmedTransformDeps) {
   // The mode is stamped with WHAT it was armed on, and read back only while that still stands —
   // so «a different selection disarms», «a tool change disarms» and «read-only cannot arm» are
@@ -80,18 +96,13 @@ export function useArmedTransform({ enabled, surface, centreClient, onMove, onRo
   useEffect(() => {
     setArm((cur) => (cur && cur.key !== armKey ? null : cur))
   }, [armKey])
+  // Escape disarms the mode and nothing else (CONT.2, 17.11.2026): it joins the one Esc stack
+  // (lib/overlays/layer), so the key is taken before the surface's ladder can also drop the
+  // selection – the hose stays selected with its bar and its card
+  useLayer({ open: !!armed, onClose: () => setArm(null), inside: [], outside: false, back: false })
   /** the live turn, for the on-surface guide; null whenever no turn is in the hand */
   const [turn, setTurn] = useState<ArmedTurn | null>(null)
-  const live = useRef<{
-    pid: number
-    x0: number; y0: number
-    /** last sample, so a disarm mid-drag can still close the write */
-    lx: number; ly: number
-    on: boolean
-    centre: { x: number; y: number } | null
-    /** last raw pointer bearing (deg) and the accumulated turn */
-    prev: number; acc: number
-  } | null>(null)
+  const live = useRef<ArmedGesture | null>(null)
   // latest-ref mirrors, synced in an effect rather than during render: the gesture listeners are
   // bound for the whole armed period, so they must read fresh callbacks without rebinding
   // mid-drag (the same rule useMapCanvasGestures documents).
@@ -132,6 +143,7 @@ export function useArmedTransform({ enabled, surface, centreClient, onMove, onRo
     const close = () => {
       const st = live.current
       live.current = null
+      st?.release()
       idle()
       cb.current.onGrab?.(false)
       if (!st?.on) return
@@ -142,10 +154,21 @@ export function useArmedTransform({ enabled, surface, centreClient, onMove, onRo
       if (live.current || e.isPrimary === false || exempt(e.target)) return
       e.stopPropagation()
       const c = cb.current.centreClient()
-      live.current = {
+      // ⚠️ held by the open Einsatz: its close drops the gesture – no 'end', no last 'move',
+      // nothing written. This effect's cleanup is PASSIVE, so it ran after the Einsatz had closed
+      // and sent 'end' to the old Einsatz's writers; the Karte's Form turn also sent a 'move' that
+      // was shown under the next Einsatz (third review of #904, 29.11.2026 – the «+» drag's rule,
+      // MapView · handOffNodeDrag)
+      const st: ArmedGesture = {
         pid: e.pointerId, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, on: false, centre: c,
         prev: c ? (Math.atan2(e.clientY - c.y, e.clientX - c.x) * 180) / Math.PI : 0, acc: 0,
+        release: holdLiveGesture(() => {
+          if (live.current !== st) return
+          live.current = null
+          cb.current.onGrab?.(false)
+        }),
       }
+      live.current = st
       cb.current.onGrab?.(true)
     }
     const move = (e: PointerEvent) => {
@@ -184,7 +207,6 @@ export function useArmedTransform({ enabled, surface, centreClient, onMove, onRo
     // pointerdown — stopping one says nothing about the other. Capturing them on the surface is
     // what actually keeps the map still under an armed drag; `onGrab` stays as the second lock.
     const native = (e: Event) => { if (!exempt(e.target)) e.stopPropagation() }
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setArm(null) }
     el.addEventListener('pointerdown', down, true)
     el.addEventListener('mousedown', native, true)
     el.addEventListener('touchstart', native, true)
@@ -192,7 +214,6 @@ export function useArmedTransform({ enabled, surface, centreClient, onMove, onRo
     window.addEventListener('pointermove', move, true)
     window.addEventListener('pointerup', up, true)
     window.addEventListener('pointercancel', up, true)
-    window.addEventListener('keydown', key)
     return () => {
       el.removeEventListener('pointerdown', down, true)
       el.removeEventListener('mousedown', native, true)
@@ -201,7 +222,6 @@ export function useArmedTransform({ enabled, surface, centreClient, onMove, onRo
       window.removeEventListener('pointermove', move, true)
       window.removeEventListener('pointerup', up, true)
       window.removeEventListener('pointercancel', up, true)
-      window.removeEventListener('keydown', key)
       close()
       setTurn(null) // the mode is over — `close` alone would re-seat the pivot for it
     }

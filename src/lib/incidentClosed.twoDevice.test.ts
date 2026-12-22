@@ -1,6 +1,8 @@
+// @vitest-environment jsdom
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderHook, waitFor } from '@testing-library/react'
 
 // TWO DEVICES, ONE EINSATZ, CLOSED ON ONE OF THEM (N3, staging walk-through 25.09.2026).
 //
@@ -109,12 +111,13 @@ async function fakeFetch(input: string, init: RequestInit = {}): Promise<Respons
 
 const { serverRoundTrip } = await import('./jsonb.test-utils')
 const { __resetIdbForTests } = await import('./idb')
-const { WorkspaceSync } = await import('./api/workspaceSync')
+const { WorkspaceSync, setWorkspaceCacheOwner } = await import('./api/workspaceSync')
 const { pollWorkspaceSince } = await import('./api/workspace')
 const { archiveIncident, reactivateIncident } = await import('./api/incidents')
 const { JournalStore } = await import('./journalStore')
 const { AuditEventStore } = await import('./auditEventStore')
 const { onIncidentClosed, onIncidentReopened } = await import('./incidentClosed')
+const { useLifecycleElsewhere } = await import('../workspace/useLifecycleElsewhere')
 
 const INC = 'inc'
 const TRUPP = { id: 'tr2', name: 'Trupp 2', status: 'drin', lastContactTime: '2026-09-25T12:40:00Z' }
@@ -126,13 +129,14 @@ const EARLY = '2026-09-25T12:44:00Z'
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory()
   __resetIdbForTests()
+  setWorkspaceCacheOwner('user-b')
   Object.assign(server, {
     open: true, closedAt: null, rev: 1, rows: [], events: [], online: true, recordPuts: 0,
     ws: { trupps: [TRUPP], reportMeta: { kurzbericht: 'Brand gelöscht' }, entities: [] },
   })
   vi.stubGlobal('fetch', vi.fn(fakeFetch))
 })
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllGlobals(); setWorkspaceCacheOwner(null) })
 
 describe('a close on phone A reaches phone B, and B’s late Tafel writes are refused and kept', () => {
   it('B hears it, nothing live lands in the record, the Meldung does, everything refused is kept', async () => {
@@ -280,7 +284,7 @@ describe('the refused slot is never overwritten blind', () => {
       expect(await idb.idbGet(KEY)).toEqual(earlier) // untouched
       const parkedTo = write.mock.calls.map((c) => c[0]).filter((k) => k.startsWith(KEY))
       expect(parkedTo).toHaveLength(1)
-      expect(parkedTo[0]).toMatch(new RegExp(`^${KEY}:\\d+$`))
+      expect(parkedTo[0]).toMatch(new RegExp(`^${KEY}:owner:user-b:refusal`))
       expect(sync.refusedCount).toBe(1)
       write.mockRestore()
       sync.dispose()
@@ -317,13 +321,27 @@ describe('«Wieder öffnen» on phone A reaches phone B the same way back', () =
     expect(await pollWorkspaceSince(INC, sync.rev)).toBeNull()
     expect(reopenedHeard).toContain('poll')
 
-    // the Einsatz runs again: what was parked is sent (IncidentWorkspace calls exactly these)
-    await journal.requeueRefused()
-    await audit.requeueClosed()
-    await sync.requeueRefused()
-    expect(server.rows.map((r) => r.id)).toContain('r-kontakt')
-    expect(server.events.map((e) => e.client_id)).toContain('ev-kontakt')
-    expect((server.ws.trupps as typeof TRUPP[])[0].lastContactTime).toBe(LATE)
+    // the Einsatz runs again: the workspace's own closed → running transition sends what was
+    // parked (useLifecycleElsewhere), over B's real stores
+    // ⚠️ through the hook, not the three requeue calls: the test sent the parked rows itself and
+    // passed with the hook's resend removed (hunt 24.11.2026, tests-quality F2)
+    const useLifecycle = (running: boolean) => useLifecycleElsewhere({
+      sync, running, flushEvents: () => audit.flush(), outboxReadOnly: false, lifecycleElsewhere: null,
+      incidentMeta: { id: INC },
+      journal: { refusedCount: journal.refusedCount, requeueRefused: () => journal.requeueRefused(), recoveryData: () => journal.recoveryData(), rows: [] },
+      auditDelivery: { subscribe: (l) => audit.subscribe(l), view: () => audit.view(), requeueClosed: () => audit.requeueClosed(), getRecoveryData: () => audit.getRecoveryData() },
+    })
+    const hook = renderHook(useLifecycle, { initialProps: false })
+    hook.rerender(true)
+    // …until the SERVER holds all three and the hook's resend has settled (its count of what went
+    // is set only after every requeue resolved) — the parked counts clear before delivery does
+    await waitFor(() => {
+      expect(server.rows.map((r) => r.id)).toContain('r-kontakt')
+      expect(server.events.map((e) => e.client_id)).toContain('ev-kontakt')
+      expect((server.ws.trupps as typeof TRUPP[])[0].lastContactTime).toBe(LATE)
+      expect(hook.result.current.lifecycleRefused).toBe(3)
+    })
+    hook.unmount()
     expect([sync.refusedCount, journal.refusedCount, audit.closedCount]).toEqual([0, 0, 0])
     // …and a reload finds nothing parked any more (the slots were emptied)
     const again = new WorkspaceSync(INC)

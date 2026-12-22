@@ -1,6 +1,8 @@
+import { appConfig } from '../config/appConfig'
 import { findForms, formHasContent, type BoardFormData } from './boardForm'
 import { labelText } from './boardTemplate'
 import { problemRegister, problemView, type ProblemSource } from './problemLink'
+import { isPhotoPage } from './tafelPhoto'
 import type { BoardAnno } from '../types'
 
 // Which of the Tafel's pages go into the Rapport PDF (owner, 09.11.2026 – mock nov09-fks-blaetter,
@@ -10,6 +12,14 @@ import type { BoardAnno } from '../types'
 // and the Rapport sheet (the agenda for the NEXT rapport, mostly pre-printed) only when asked for.
 // The ReportPreflight menu lists `tafelPrintKinds`; reportPdfDirect · tafelPayload filters with
 // `tafelKindPrints`, so the menu and the paper can never disagree.
+// The Tafel's PHOTO pages (lib/tafelPhoto) are one kind of their own, «Fotos» (`PHOTO_KIND`),
+// listed while one is on the Tafel and ON by default: a photo page is a figure, never «empty».
+// They never pass `pageFilled` – an older build, which knows no photo section, reads them as an
+// empty kind and leaves them out of its Rapport, which is accepted.
+
+/** The print kind of the Tafel's photo pages – outside the page id syntax (`[a-z0-9-]`,
+ *  lib/boardTemplate), so no station page, «kp-foto» included, can share its checkbox. */
+export const PHOTO_KIND = ':fotos'
 
 /** The FKS template's page ids that have a fixed place in the menu, present or not. */
 export const EF_PAGE_ID = 'ef'
@@ -29,6 +39,11 @@ export function tafelPrintKinds(annos: readonly BoardAnno[], problems?: ProblemS
   const register = problemRegister(forms, problems)
   const kinds = new Map<string, TafelPrintKind>()
   for (const a of forms) {
+    if (isPhotoPage(a)) {
+      const k = kinds.get(PHOTO_KIND) ?? { id: PHOTO_KIND, title: appConfig.copy.tafel.photoKind, count: 0, filled: true }
+      kinds.set(PHOTO_KIND, { ...k, count: k.count + 1 })
+      continue
+    }
     const { id, title } = a.form.page
     const k = kinds.get(id) ?? { id, title: labelText(title, locale), count: 0, filled: false }
     kinds.set(id, { ...k, count: k.count + 1, filled: k.filled || pageFilled(problemView(a, forms, problems, register)) })

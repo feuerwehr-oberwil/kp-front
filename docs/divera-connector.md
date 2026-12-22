@@ -154,7 +154,8 @@ POST https://<your deployment>/api/divera/webhook?secret=<the secret>
 
 The secret may travel either as the `?secret=` query parameter or as an **`X-Webhook-Secret`**
 header – use the header if Divera lets you set one, so the secret stays out of your own proxy
-logs. Anything without a valid secret is refused with 403 and nothing is stored.
+logs. Nothing is stored without a valid secret: with no secret configured the webhook is off
+and answers **403**; a missing or wrong secret is answered with **401**.
 
 ### The Divera side
 
@@ -194,8 +195,10 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
 - **The Einsatz opens itself.** No wizard between the crew and the Karte (decided 2026-08-02);
   correcting type, priority or position afterwards costs seconds. An incident nobody attended is
   not silently counted – `editor_opened_at` stays empty and the statistics export drops it.
-- **⚠️ Except while one is already running.** If an unarchived Einsatz was started within the
-  last **4 hours**, the new alarm is *held in the pool* instead. A second alarm during a running
+- **⚠️ Except while one is already running.** If a real Einsatz that is still running (status
+  offen or in Arbeit, not archived, not an Übung) was started within the last **4 hours**, the new
+  alarm is *held in the pool* instead. A closed Einsatz with its Rapport still open, or an Übung,
+  never holds a real alarm. A second alarm during a running
   Einsatz is far more often a Nachalarm or a reworded group SMS than a second Einsatz, and
   opening it would split the operational picture in two. The incoming-alarm banner then offers
   both «öffnen» and «zuordnen» – zuordnen is the one that keeps the GPS milestones together.
@@ -206,8 +209,8 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   service worker shows it with icon, badge and vibration, keeps it on the lock screen until
   somebody acts (`requireInteraction`) and sets the home-screen badge until the app has the alarm
   in front of the operator (`public/sw-notify.js`, `src/lib/push.ts · clearAppBadge`).
-- **Whether THIS device would wake** is on the Karte home – «Auf diesem Gerät» › «Alarm auf diesem
-  Gerät», and under Einstellungen › Gerät (`src/lib/alarmReadiness.ts`, 3am sweep §1,
+- **Whether THIS device would wake** is in «Einstellungen» › «Dieses Gerät» › «Alarm auf
+  diesem Gerät», on home and inside an Einsatz (`src/lib/alarmReadiness.ts`, 3am sweep §1,
   23.10.2026): installed · Benachrichtigung · Alarm-Abo · Anmeldung, each red row with its one-tap
   fix, «Testalarm senden» (`POST /api/push/test`, one push to the caller's own registration, one
   per minute) and the opt-out «Keine Alarme auf diesem Gerät» (push off, reversible there). A nudge
@@ -219,6 +222,26 @@ webhooks cannot call a `divera247.com/api/...` URL. There is no loopback.
   (`refresh_token_expire_days`), with rotation and revocation unchanged.
 - **The pool is visible** at `/admin` → **Alarmierung**: the alarms taken from Divera that are
   not yet assigned to an Einsatz, plus «Aktualisieren» and a connection test.
+- **A follow-up waits for the crew – «Alarm aktualisiert»** (15.11.2026, `app/alarm_update.py`).
+  When the Leitstelle sends a second SMS for the same incident, Divera merges it into the same
+  alarm and it arrives again with a later `ts_update`. If that alarm opened a still-running
+  Einsatz, the new title, Meldung and address are stored on the Einsatz as ONE pending update –
+  also after an editor opened it – and **nothing is overwritten**. Every editor and el device
+  shows a row in the Meldeleiste: old → new per field, «Übernehmen» (every field nobody changed
+  by hand in the Einsatzdaten; the pin follows the address, the Einsatzart does not follow the
+  title), «Bearbeiten» (the Einsatzdaten with the alarm's value beside each field) and ✕ (hidden
+  for every device – the Einsatz menu then carries a quiet row «Alarm aktualisiert · Zeigen» for
+  3 h, and «Zeigen» makes it pending again, `POST …/alarm-update/show`, rare-user round F7,
+  17.11.2026; no strip in the Meldeleiste). In «Bearbeiten», saving a replacement address waits for its pin lookup.
+  Dismissing the sheet during the lookup keeps the address pending. Reopening it retries the
+  lookup before saving. The accepted address and both pin coordinates travel together even when
+  the coordinates match the ones the form opened with. A completed miss clears the old pin,
+  and a later manual pick takes precedence. Saving another field
+  leaves the latest Alarmmeldung on the server unless the operator changed its text.
+  The arrival and the decision are Verlauf rows, so they print in the Rapport.
+  A later update replaces a pending one; one that says nothing new makes no row. An alarm only
+  *attached* to an Einsatz keeps the pool behaviour. The generic intake and FireHub have no such
+  path: they drop a repeated delivery and carry no update stamp.
 
 ---
 
@@ -237,7 +260,7 @@ the CLI or in the config document, not in a form:
 |-------|---------------------------|
 | `"safe"` | **the default.** Applies joins, renames and Dienstgrad changes. A member who has left Divera is **counted and left active**, and the outstanding number is reported on System › Verbindungen – a disappearance is as often a broken feed or a changed scope as a resignation |
 | `"full"` | the same, and stale members are **deactivated**. Never a deletion: every past Einsatz and Rapport keeps its names |
-| `"off"` | nothing unattended. «Mannschaft synchronisieren» under `/admin` → **Personal** still works exactly as before |
+| `"off"` | nothing unattended. «Mit Divera abgleichen» under `/admin` → **Personal** still works exactly as before |
 
 Two guarantees hold at every level, and they are the reason this can be left on:
 
@@ -346,12 +369,13 @@ Where the data comes from, so nothing new has to be set up:
 
 | What you see | What happened | What to do |
 |--------------|---------------|------------|
-| Webhook answers **403** | no secret configured, or the value does not match | check the **Divera Webhook-Secret** field and the URL registered in Divera – and remember `.env` outranks the stored value |
+| Webhook answers **403** | no secret configured – the webhook is off | set the **Divera Webhook-Secret** field – and remember `.env` outranks the stored value |
+| Webhook answers **401** | the secret is missing from the request or does not match | check the secret in the URL / header registered in Divera against the EFFECTIVE secret – the `.env` value when one is set, else the **Divera Webhook-Secret** field |
 | Alarms arrive, but **up to 30 s late** (two minutes while an Einsatz runs) | the webhook is not registered (or the tier does not carry it) and you are running on the poll | Step 3; on FREE, this is the expected behaviour |
 | **HTTP 401 / 403** on the row | the key is wrong, was rotated, or its scope changed | re-enter the accesskey. For the personnel key, the rights of its user are the usual cause |
 | **HTTP 429** | polling too hard, or the tier's rate limit (FREE: one alarm per five minutes) | nothing to fix in KP Front; the next poll succeeds |
 | Sync succeeds but **everybody is rankless** | the alarm key is doing the personnel pull – it returns an empty `qualifications` list | fill in **Divera Accesskey (Personal)** with a key that can read Qualifikationen (Step 1) |
 | Ranks come back **unchanged after a Divera edit** | the qualification name does not match any entry in `roster.ranks` | compare the two lists; either rename in Divera or add the spelling to the station's rank list |
 | A member who left is **still active** | `roster.autoSync` is `"safe"` – by design | deactivate them under `/admin` → **Personal**, or set `"full"` |
-| A second alarm **did not open an Einsatz** | the split-dispatch guard: an Einsatz started less than 4 h ago is running | open or attach it from the incoming-alarm banner. Attaching is what keeps the milestones together |
+| A second alarm **did not open an Einsatz** | the split-dispatch guard: a real Einsatz started less than 4 h ago is still running | open or attach it from the incoming-alarm banner. Attaching is what keeps the milestones together |
 | «zuletzt synchronisiert» **stands still** while the row is green | it cannot: a failed run does not move it. The row is telling you the truth – look at the last attempt and the last error |

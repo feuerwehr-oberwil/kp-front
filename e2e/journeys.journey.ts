@@ -1,8 +1,8 @@
 import { request as apiRequest, type Page } from '@playwright/test'
 import { expect, PIN, test, EINSATZ_RAIL } from './helpers'
 import {
-  Results, blocking, buildingAlreadyRead, calibrate, cdpFor, centre, counters, drain, instrument, isAppApi, isolateFromOutside, median,
-  painted, recordNetwork, remember, retained, retire, routeTally, seedIncident, signIn, timeTo,
+  Results, blocking, buildingAlreadyRead, calibrate, cdpFor, centre, counters, coverMarks, drain, instrument, isAppApi, isolateFromOutside, median,
+  painted, recordNetwork, remember, retained, retire, routeTally, seedIncident, shown, signIn, timeTo,
   waitForWorkspace, watchNetwork, CPU_THROTTLE, POLL_MS, type Seeded,
 } from './perf/harness'
 
@@ -118,21 +118,31 @@ test('cold start: kiosk login → the Einsatz on the Karte', async ({ page, base
   const from = Date.now()
   const t0 = performance.now()
   await page.goto('/')
-  await page.locator('.roster-tile').first().waitFor({ state: 'visible' })
+  // what a kiosk user waits for: the boot cover gone over the roster (ungated until baselined)
+  const coverOff = page.waitForFunction(() => !document.querySelector('.boot-splash'), undefined, { polling: POLL_MS, timeout: 30_000 })
+    .then(() => performance.now() - t0)
+  coverOff.catch(() => {}) // handled where it is awaited, after total_ms
+  await shown(page, { css: '.roster-tile' })
   j.r.set('login_screen_ms', performance.now() - t0, 'ms')
-  // the PIN typed, the ✓ pressed: from here on it is the app's time, not the test's
-  await page.locator('.roster-tile').first().click()
-  await page.locator('.pinpad').waitFor({ state: 'visible' })
+  // the PIN typed, the ✓ pressed: from here on it is the app's time, not the test's. Raw input
+  // and polled ends, because total_ms runs on: a locator click or wait would add its retry steps
+  const tile = await centre(page, '.roster-tile')
+  await page.mouse.click(tile.x, tile.y)
+  await shown(page, { css: '.pinpad' })
   for (const digit of PIN) await page.keyboard.press(digit)
+  const loginInPage = await page.evaluate(() => performance.now())
   const loginAt = performance.now()
   await page.keyboard.press('Enter')
-  await page.locator(EINSATZ_RAIL).waitFor({ state: 'visible', timeout: 60_000 })
+  await shown(page, { css: EINSATZ_RAIL }, { timeout: 60_000 })
   j.r.set('pin_to_workspace_ms', performance.now() - loginAt, 'ms')
   // the opening cover lifts once the first screen is whole — or at its 8 s cap (lib/bootCover):
   // a number near 8 000 here means something it waits for never arrived
   await waitForWorkspace(page)
   j.r.set('pin_to_ready_ms', performance.now() - loginAt, 'ms')
   j.r.set('total_ms', performance.now() - t0, 'ms')
+  j.r.set('login_cover_off_ms', await coverOff, 'ms')
+  // …and which of its waits came last, after the PIN like pin_to_ready_ms (ungated)
+  for (const [name, ms] of Object.entries(await coverMarks(page, loginInPage))) j.r.set(name, ms, 'ms')
   const { long } = await drain(page)
   j.r.set('blocking_ms', blocking(long), 'ms')
   j.r.set('long_tasks', long.length, 'count')
@@ -161,21 +171,25 @@ test('warm reload: the installed app opens the Einsatz again', async ({ page, ba
   const shell: number[] = []
   const ready: number[] = []
   const blocked: number[] = []
+  const waits: Record<string, number[]> = {}
   let reqs: ReturnType<typeof j.net.since> = []
   for (let i = 0; i < 3; i++) {
     const from = Date.now()
     const t0 = performance.now()
     await page.reload()
-    await page.locator(EINSATZ_RAIL).waitFor({ state: 'visible', timeout: 60_000 })
+    await shown(page, { css: EINSATZ_RAIL }, { timeout: 60_000 })
     shell.push(performance.now() - t0)
     await waitForWorkspace(page)
     ready.push(performance.now() - t0)
+    // since the reload's navigation start, like reload_to_ready_ms
+    for (const [name, ms] of Object.entries(await coverMarks(page))) (waits[name] ??= []).push(ms)
     await page.waitForTimeout(2_000)
     blocked.push(blocking((await drain(page)).long))
     reqs = j.net.since(from)
   }
   j.r.set('reload_to_workspace_ms', median(shell), 'ms')
   j.r.set('reload_to_ready_ms', median(ready), 'ms')
+  for (const [name, ms] of Object.entries(waits)) j.r.set(name, median(ms), 'ms')
   j.r.set('blocking_ms', median(blocked), 'ms')
   // the last reload's traffic: a static request here means the precache missed something
   recordNetwork(j.r, '', reqs)
@@ -225,6 +239,65 @@ test('surface tour: every surface, four laps — switch time and what each lap l
   j.r.save()
 })
 
+// The KP phone (Redmi Note 11, measured 29.11.2026 on demo.kp-front.ch): a finger on a bottom-bar
+// tile until the next painted frame, the Event Timing of that tap (what INP is made of). The
+// Rapport took 300–340 ms there, ~290 ms of it the paint after a 2–6 ms handler, against 200–260 ms
+// for the other tiles. The phone's viewport and touch, and a fixed 4× CPU throttle while the taps
+// are timed (a mid-range phone's speed): the Karte is left before the clock starts, so no software
+// WebGL frame lands inside it (harness · CPU_THROTTLE).
+test.describe('phone', () => {
+  test.use({ viewport: { width: 491, height: 1000 }, deviceScaleFactor: 2.2, isMobile: true, hasTouch: true })
+  const PHONE_CPU = 4
+
+  // a bar tile by its visible word: the Rapport's NAME carries its open count («Rapport · 4 offen»)
+  const tile = (page: Page, label: string) => page.locator('nav.navrail .nav-item').filter({ has: page.locator('.nav-label', { hasText: new RegExp(`^${label}$`) }) })
+  const TILES = [['Rapport', 'rapport'], ['Checkliste', 'checklists'], ['Trupps', 'atemschutz']] as const
+  const on = (page: Page, mode: string) => page.waitForFunction((m) => !!document.querySelector(`.app.mode-${m}`), mode, { polling: POLL_MS, timeout: 30_000 })
+
+  test('phone tabs: tap a bottom-bar tile → the next frame', async ({ page, baseURL }) => {
+    if (!baseURL) throw new Error('no baseURL')
+    const j = await open(page, baseURL, 'phone-tabs')
+    await page.goto('/')
+    await waitForWorkspace(page)
+    // every chunk loaded once, like the surface tour's lap 0
+    for (const [label, mode] of TILES) {
+      await tile(page, label).click()
+      await on(page, mode)
+      await page.waitForTimeout(500)
+    }
+    await j.cdp.send('Emulation.setCPUThrottlingRate', { rate: PHONE_CPU })
+    const per: Record<string, number[]> = {}
+    const task: Record<string, number[]> = {}
+    const style: Record<string, number[]> = {}
+    for (let lap = 0; lap < 5; lap++) {
+      for (const [label, mode] of TILES) {
+        const at = await centre(page, tile(page, label))
+        await page.waitForTimeout(500)
+        await drain(page)
+        const c0 = await counters(j.cdp)
+        await page.touchscreen.tap(at.x, at.y)
+        await on(page, mode)
+        await painted(page)
+        const c1 = await counters(j.cdp)
+        await page.waitForTimeout(300) // the Event Timing entry lands after its frame
+        ;(per[label] ??= []).push(Math.max(0, ...(await drain(page)).interactions))
+        // the main thread's work for the tap and its frames, and the style recalc in it: steadier
+        // than the Event Timing figure, which comes in steps of 8 ms
+        ;(task[label] ??= []).push((c1.TaskDuration - c0.TaskDuration) * 1000)
+        ;(style[label] ??= []).push((c1.RecalcStyleDuration - c0.RecalcStyleDuration) * 1000)
+      }
+    }
+    await j.cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE })
+    for (const [label] of TILES) {
+      const k = label.toLowerCase()
+      j.r.set(`tap_${k}_ms`, median(per[label]), 'ms')
+      j.r.set(`tap_${k}_task_ms`, median(task[label]), 'ms')
+      j.r.set(`tap_${k}_style_ms`, median(style[label]), 'ms')
+    }
+    j.r.save({ cpuThrottle: PHONE_CPU, taps: per })
+  })
+})
+
 test('karte & tafel: draw ten Linien, drop ten Absperrkreise', async ({ page, baseURL }) => {
   const j = await open(page, baseURL!, 'edit')
   await page.goto('/')
@@ -268,13 +341,18 @@ test('karte & tafel: draw ten Linien, drop ten Absperrkreise', async ({ page, ba
   const cordonTool = page.getByRole('button', { name: 'Absperrkreis', exact: true })
   await cordonTool.click() // the ink layer is there only while a drawing tool is armed
   await page.locator('.wb-ink').first().waitFor({ state: 'visible' })
-  const ink = (await page.locator('.wb-ink').first().boundingBox())!
   const rings = page.locator('.wb-ink-svg circle')
   await drain(page)
   const taps: number[] = []
   for (let i = 0; i < 10; i++) {
     // a placed circle hands the board back to «Auswahl»: arm the tool again, untimed
     if (i) await cordonTool.click()
+    // ⚠️ Where the sheet is NOW, not where it was before the first tap (13.11.2026): a placed circle
+    // opens its editor card, and the board pans the sheet aside when the circle would lie under it.
+    // With words under the rail glyphs (M8) the card stands 32px further in, the pans grew, and a
+    // spot measured once landed beside the sheet on the tenth tap – no circle, a 30 s timeout. A crew
+    // taps the sheet where it sees it.
+    const ink = (await page.locator('.wb-ink').first().boundingBox())!
     const before = await rings.count()
     const x = ink.x + ink.width * (0.2 + (i % 5) * 0.15), y = ink.y + ink.height * (i < 5 ? 0.35 : 0.65)
     taps.push(await timeTo(page, () => page.mouse.click(x, y),
@@ -311,7 +389,8 @@ test('verlauf: ten Meldungen, the full Verlauf, another device\'s entry', async 
   await page.waitForEvent('requestfinished', { predicate: (r) => /\/positions$/.test(new URL(r.url()).pathname), timeout: 20_000 }).catch(() => null)
   await drain(page)
   const from = Date.now()
-  const field = page.getByPlaceholder('Was ist passiert? Meldung, Beobachtung, Entscheid …')
+  const placeholder = 'Was ist passiert? Meldung, Beobachtung, Entscheid …'
+  const field = page.getByPlaceholder(placeholder)
   const submits: number[] = []
   for (let i = 0; i < 10; i++) {
     await page.getByRole('button', { name: 'Eintrag', exact: true }).click()
@@ -319,7 +398,7 @@ test('verlauf: ten Meldungen, the full Verlauf, another device\'s entry', async 
     const at = await centre(page, page.getByRole('button', { name: 'Erfassen', exact: true }))
     // the long poll this Meldung wakes, asked again — the first held request issued after the tap
     const rearmed = page.waitForRequest((r) => /\/journal\?.*\bwait=1\b/.test(r.url()), { timeout: 15_000 })
-    submits.push(await timeTo(page, () => page.mouse.click(at.x, at.y), () => field.waitFor({ state: 'hidden' })))
+    submits.push(await timeTo(page, () => page.mouse.click(at.x, at.y), () => shown(page, { css: `[placeholder*="${placeholder}" i]` }, { state: 'hidden' })))
     // ⚠️ Untimed: let the Meldung land before the next one — its POST, the pull after it, and the
     // long poll it woke, asked again. Typed back to back, a POST fell into the long poll's 250 ms
     // re-arm gap (pollBackoff · LONG_POLL_SPACING_MS) on some runs and woke nothing, or two
@@ -335,14 +414,15 @@ test('verlauf: ten Meldungen, the full Verlauf, another device\'s entry', async 
   // the whole Verlauf: 316 seeded rows and the ten new ones — opened three times, the median
   // (one opening swung 224 → 374 ms between two runs of the same build)
   const toggle = page.getByRole('button').filter({ has: page.getByText('Verlauf', { exact: true }) }).first()
-  const newest = page.getByText('Perf Meldung 10', { exact: false }).first()
+  const newestText = 'Perf Meldung 10'
+  const newest = page.getByText(newestText, { exact: false }).first()
   const opens: number[] = []
   const blocked: number[] = []
   for (let i = 0; i < 3; i++) {
     // by its visible word: with open Pendenzen the button is NAMED by the count («6 offen»)
     const at = await centre(page, toggle)
     await drain(page)
-    opens.push(await timeTo(page, () => page.mouse.click(at.x, at.y), () => newest.waitFor({ state: 'visible' })))
+    opens.push(await timeTo(page, () => page.mouse.click(at.x, at.y), () => shown(page, { text: newestText })))
     blocked.push(blocking((await drain(page)).long))
     if (i < 2) {
       await page.keyboard.press('Escape') // the open drawer covers its own button
@@ -360,7 +440,7 @@ test('verlauf: ten Meldungen, the full Verlauf, another device\'s entry', async 
     data: { entries: [{ id: `perf-remote-${Date.now()}`, t: new Date().toTimeString().slice(0, 5), at: new Date().toISOString(), icon: 'note', kind: 'journal', text: remote }] },
   })
   expect(res.ok(), `remote journal POST: HTTP ${res.status()} ${await res.text()}`).toBeTruthy()
-  await page.getByText(remote).first().waitFor({ state: 'visible', timeout: 30_000 })
+  await shown(page, { text: remote })
   j.r.set('remote_entry_visible_ms', performance.now() - t0, 'ms')
 
   // ⚠️ Settle for 2 s AND until the audit outbox has gone out: it flushes 4 s after the last act
@@ -390,9 +470,10 @@ test('trupps: three rounds of Funkkontakt for every Trupp inside', async ({ page
   for (let round = 0; round < 3; round++) {
     for (const name of j.seeded.trupps) {
       const at = await centre(page, card(name).getByRole('button', { name: 'Kontakt', exact: true }))
+      const within = await card(name).elementHandle()
       // confirmed = the card's contact clock starts again from 0:00
-      taps.push(await timeTo(page, () => page.mouse.click(at.x, at.y),
-        () => card(name).getByText(/^0:0[01]$/).first().waitFor({ state: 'visible', timeout: 30_000 })))
+      taps.push(await timeTo(page, () => page.mouse.click(at.x, at.y), () => shown(page, { text: /^0:0[01]$/ }, { within })))
+      await within.dispose()
       await page.waitForTimeout(2_500) // the radio exchange with the next Trupp
     }
   }

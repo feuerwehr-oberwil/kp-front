@@ -6,8 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
-import { fillTemplate } from '../lib/format'
-import { toast } from '../lib/ui'
+import { afterPaint } from '../lib/idle'
 import { activityMoments, loadReplay, stateAt, vehiclesAt, type ReplayBundle } from '../lib/replay'
 import { autoRotation, vehicleSymbolSvg } from '../lib/useVehiclePositions'
 import type { Drawing, Entity, TimelineEvent } from '../types'
@@ -25,8 +24,8 @@ export function initialKrokiAt(kept: { krokiAt: number | null } | null, lastPrin
 function replayVehicles(bundle: ReplayBundle, at: number): Entity[] {
   return vehiclesAt(bundle.samples, at).map((v) => ({
     id: `replay-veh-${v.deviceId}`, kind: 'vehicle', layer: appConfig.gps.layerId,
-    coord: v.coord, symbolSvg: vehicleSymbolSvg(String(v.deviceId), autoRotation(v.course), v.course != null),
-    label: fillTemplate(appConfig.copy.replay.vehicle, { id: v.deviceId }), live: true, directed: v.course != null,
+    coord: v.coord, symbolSvg: vehicleSymbolSvg(v.name, autoRotation(v.course), v.course != null),
+    label: v.name, live: true, directed: v.course != null,
   }))
 }
 
@@ -42,7 +41,9 @@ function replayVehicles(bundle: ReplayBundle, at: number): Entity[] {
  * actually what prints. `pastScene` is null while the reconstruction is in flight and after one
  * fails, and the Kroki then falls back to the LIVE Lage — a caption saying «Stand 21:14» over a
  * picture of 23:00 is a false statement on a document that is a legal record. No caption is the
- * honest fallback.
+ * honest fallback. `atFailed`: the reconstruction for the chosen instant failed – said at the Stand
+ * row (KrokiFramingPanel, a form warning), not as a toast over the open Rapport (toast diet,
+ * 17.11.2026); the next instant answers for itself.
  */
 export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events }: {
   incidentId: string
@@ -54,6 +55,7 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
   const [at, setAt] = useState<number | null>(initialAt)
   const [pastScene, setPastScene] = useState<PastScene | null>(null)
   const [busy, setBusy] = useState(false)
+  const [failedAt, setFailedAt] = useState<number | null>(null)
   // WHEN anything happened, for the Stand slider's tick marks. Derived from the SAME source the
   // replay bar uses, so the two surfaces cannot disagree about where the Einsatz has substance:
   // the recorded actions plus the Verlauf rows that carry an absolute time.
@@ -79,7 +81,7 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
         if (!alive) return
         setPastScene({ entities: [...(ws?.entities ?? []), ...replayVehicles(bundle, at)], drawings: ws?.drawings ?? [] })
       } catch {
-        if (alive) { setPastScene(null); toast(appConfig.copy.preflight.krokiAtFailed, { icon: 'warn', tone: 'warn' }) }
+        if (alive) { setPastScene(null); setFailedAt(at) }
       } finally {
         if (alive) setBusy(false)
       }
@@ -91,16 +93,18 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
   // Loaded when the crop becomes visible, not on the first drag: the ticks exist to aim that
   // drag, so arriving after it would be arriving too late. Best-effort — a replay bundle that
   // will not load costs the marks, never the slider.
+  // A frame after the mount (lib/idle · afterPaint): the Rapport mounts this hook whatever its tab,
+  // and the bundle's two GETs held up the phone's first picture of the Rapport (29.11.2026).
   useEffect(() => {
     if (!shown) return
     let alive = true
-    void (async () => {
+    const cancel = afterPaint(() => void (async () => {
       try {
         const bundle = await loadBundle()
         if (alive) setAuditMoments(activityMoments(bundle.events))
       } catch { /* no marks from the audit side; the slider still works */ }
-    })()
-    return () => { alive = false }
+    })())
+    return () => { alive = false; cancel() }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the panel becoming visible
   }, [shown, incidentId])
   // ⚠️ The journal moments come from the LIVE timeline (the same rows the Verlauf's own strip
@@ -113,5 +117,6 @@ export function useKrokiMoment({ incidentId, startedAt, initialAt, shown, events
   )
 
   const printedAt = at != null && pastScene ? new Date(at).toISOString() : null
-  return { at, setAt, busy, pastScene, moments, printedAt }
+  const atFailed = at != null && failedAt === at && !busy
+  return { at, setAt, busy, pastScene, moments, printedAt, atFailed }
 }

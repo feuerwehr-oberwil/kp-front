@@ -8,7 +8,9 @@ completed Rapport — the backlog the station still owes paperwork for — plus 
 within `alarms.captureWindowHours` (default 12) regardless of report state. Deliberately
 narrow: list those incidents, read roster, read/save the ATTENDANCE PART of the workspace,
 append journal rows, and upload a Rapport-Beilage (photo). No create/delete/meta/admin, nothing
-when no secret is set (fail-closed).
+when no secret is set (fail-closed). Of the deployment config it reads the parts its form
+needs (``GET /config`` · api/config · ``CAPTURE_PARTS``), because the public config no longer
+carries them.
 
 The workspace endpoints are key-scoped (`CAPTURE_WORKSPACE_KEYS`). They used to hand out and
 overwrite the whole `map_workspace_json` blob, which meant a poster token could read and
@@ -32,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import personnel as personnel_svc
 from .. import storage
 from ..alarms import get_alarms_config
-from ..api.media import _ALLOWED_PHOTO, MAX_UPLOAD_BYTES, _matches_declared_type
+from ..api.media import _ALLOWED_PHOTO, MAX_UPLOAD_BYTES, _matches_declared_type, refuse_too_many_pixels
 from ..api.media import _CHUNK as _MEDIA_CHUNK
 from ..auth.capture_limiter import capture_limiter
 from ..auth.client_ip import client_ip
@@ -42,14 +44,15 @@ from ..database import get_db
 from ..deployment_config import config_row
 from ..models import DeploymentConfig, Incident, Media, Personnel
 from ..schemas import (
+    CapturePersonOut,
     IncidentMeta,
     JournalAppendIn,
     JournalEntryOut,
     JournalPage,
-    PersonnelOut,
     WorkspaceOut,
     WorkspacePut,
 )
+from .config import CAPTURE_PARTS, pick_parts, stored_document
 
 if TYPE_CHECKING:  # the composer chain is heavy; this file only names the type
     from .report import ReportAssetScope
@@ -61,7 +64,7 @@ if TYPE_CHECKING:  # the composer chain is heavy; this file only names the type
 #
 # Derived from what src/capture/CaptureApp.tsx actually touches: it reads ws.attendance,
 # ws.mittel and ws.reportMeta and nothing else, and its save actions (cycleAttendance,
-# restoreAttendance, setTimes, setAttendanceNote, setMittel, setMeta) write only those three.
+# restoreAttendance, setTimes, setAttendanceNote, setMittel, setMeta, setZeit) write only those three.
 # If the capture UI ever needs another key, widening this set is a deliberate decision with a
 # doc change attached — which is exactly the review step that was missing before.
 #
@@ -167,11 +170,13 @@ async def _check_token(
 ) -> None:
     """The poster gate, as a dependency — every route below carries it.
 
-    Reads the row without creating one: a deployment that never minted a poster secret answers
-    403 and must not gain a config row from being probed.
+    Reads the secret column, not the config document, and never creates the row: a deployment
+    that never minted a poster secret answers 403 and must not gain a config row from being probed.
     """
-    row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
-    _POSTER.check_request(row.capture_secret if row else None, request, x_capture_token)
+    secret = (
+        await db.execute(select(DeploymentConfig.capture_secret).where(DeploymentConfig.id == 1))
+    ).scalar_one_or_none()
+    _POSTER.check_request(secret, request, x_capture_token)
 
 
 async def _capture_incidents(db: AsyncSession) -> list[Incident]:
@@ -221,16 +226,25 @@ async def list_capture_incidents(db: AsyncSession = Depends(get_db)) -> list[Inc
     return await _capture_incidents(db)
 
 
-@router.get("/roster", response_model=list[PersonnelOut], dependencies=[Depends(_check_token)])
+@router.get("/config", dependencies=[Depends(_check_token)])
+async def capture_config(db: AsyncSession = Depends(get_db)) -> dict:
+    """The parts of the deployment config the poster's form and its Rapport-PDF read
+    (api/config · ``CAPTURE_PARTS``), in the config document's own shape."""
+    doc, _raw = await stored_document(db)
+    return pick_parts(doc.model_dump(mode="json"), CAPTURE_PARTS)
+
+
+@router.get("/roster", response_model=list[CapturePersonOut], dependencies=[Depends(_check_token)])
 async def capture_roster(db: AsyncSession = Depends(get_db)):
-    """Active Mannschaft for the attendance checklist and the Einsatzleiter/Rückmeldung pickers."""
+    """Active Mannschaft for the attendance checklist and the Einsatzleiter/Rückmeldung pickers.
+    Names and ranks only: no Divera id (``CapturePersonOut``)."""
     rows = list((await db.execute(select(Personnel).where(Personnel.is_active.is_(True)))).scalars())
     # Same names, same order, same sort as the KP tablet's roster — the two lists are read
     # side by side (phone ticks off, tablet checks) and must not disagree on either.
-    order = await personnel_svc.load_roster_name_order(db)
+    order = await personnel_svc.load_roster_name_order(db) or personnel_svc.DEFAULT_NAME_ORDER
     out = []
     for p in rows:
-        served = PersonnelOut.model_validate(p)
+        served = CapturePersonOut.model_validate(p)
         served.display_name = personnel_svc.person_display_name(p, order)
         out.append(served)
     out.sort(key=lambda person: personnel_svc.name_sort_key(person.display_name))
@@ -423,7 +437,7 @@ async def capture_upload_media(
 
     PHOTOS ONLY, and only for an incident this token may reach — the poster records paperwork,
     and a Beilage is paperwork. Everything else about the upload is the editor route's rules
-    (`api/media`): the same content-type allowlist, the same size cap, the same storage. No
+    (`api/media`): the same content-type allowlist, the same size and pixel caps, the same storage. No
     `kind` parameter, because there is exactly one kind the poster may add: audio would be a
     recording of people, which is not what the clipboard by the door is for.
 
@@ -457,6 +471,7 @@ async def capture_upload_media(
             status_code=413,
             detail=f"Datei zu gross (Maximum {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)",
         ) from None
+    await refuse_too_many_pixels(key)
     storage.created_in_transaction(db, key)
 
     # created_by stays NULL: a poster upload has no user behind it, and inventing one would put

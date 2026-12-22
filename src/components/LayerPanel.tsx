@@ -4,7 +4,11 @@ import { Icon } from '../lib/icons'
 import { appConfig } from '../config/appConfig'
 import { Chip } from './Chip'
 import { Slider } from './Slider'
+import { useLiveValue, type LiveValue } from '../lib/liveValue'
+import { useCommitDraftOnUnmount } from '../lib/useCommitDraftOnUnmount'
+import { usePageHide } from '../lib/usePageHide'
 import { SheetGrab, useSwipeDismiss } from '../lib/overlays'
+import { useLayer } from '../lib/overlays/layer'
 import type { TwinLayerRow } from '../lib/georefTwins'
 import type { LayerPreset } from '../lib/layerPreset'
 import { useLayerData, type LayerData } from '../lib/layerData'
@@ -14,9 +18,15 @@ import { fillTemplate, fmtFileSize } from '../lib/format'
 /** The «Niederschlag (Radar)» row (components/WeatherLayer) — a device pref routed by id like a
  *  twin, with the colour key under it while it is on. Absent when the deployment serves no
  *  weather layer (WEATHER_LAYER_ENABLED=false): a row that can never show anything is not drawn. */
-export interface WeatherLayerRow extends TwinLayerRow {
+export interface WeatherLayerRow extends Omit<TwinLayerRow, 'opacity'> {
   attribution: string
   legend: { min_mm_h: number; color: string }[]
+  /** the transparency, 0–100: a store its slider moves (workspace/useKarteWeather) – a drag renders
+   *  the slider and the map's radar layer, not the panel's host */
+  opacity: LiveValue<number>
+  /** the slider's gesture ended (released, its key lifted, or taken away) or the slider went:
+   *  remember the value – a no-op when it is already remembered */
+  saveOpacity: () => void
 }
 
 const NO_GROUPS: readonly string[] = []
@@ -64,25 +74,24 @@ interface Props {
    *  selected, none of them for a hand-switched set (05.10.2026, owner: «ebenen should have an
    *  indication when using standard or all on / off») */
   preset?: LayerPreset
+  /** the Einsatz's category (its German label, incidentMeta.type). A row that «Standard» switches
+   *  on BECAUSE of it (`LayerDef.autoActivate`) says so in a quiet second line – «Standard bei
+   *  Elementarereignis» (round 14.11.2026 #11: «Standard» kept the Abwasser layers on and nothing
+   *  said why). Absent on the Karte home, whose «Standard» knows no category. */
+  category?: string | null
   /** the weather radar row, last on the panel (its own group, «Wetter») */
   weather?: WeatherLayerRow
   /** one quiet line above the credits — «Karte & Objekte» says there that its Ebenen are its own */
   note?: string
 }
 
-export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfterGroup, leadTwinGroups = NO_GROUPS, groupsAfterTwins = NO_GROUPS, onClose, onShowAll, onHideAll, onReset, preset, weather, note }: Props) {
+export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfterGroup, leadTwinGroups = NO_GROUPS, groupsAfterTwins = NO_GROUPS, onClose, onShowAll, onHideAll, onReset, preset, category, weather, note }: Props) {
   /* One transparency row, for a real `LayerDef` and for a Georeferenz twin alike — the twin ids
      are not `LayerDef` ids and persist elsewhere (georefTwins · isTwinLayerId → the device's
      `twinLayerOpacity`), but the row is the panel's, so both go through the same control and the
-     same `onOpacity(id, …)`. The value reads out live beside it while the finger moves. */
+     same `onOpacity(id, …)`. (The radar's is its own leaf: RadarOpacity.) */
   const opacityRow = (id: string, opacity: number, label: string) => (
-    <div className="opacity" onClick={(e) => e.stopPropagation()}>
-      <Slider value={opacity} onChange={(v) => onOpacity(id, v)}
-        ariaLabel={`${label} – ${appConfig.copy.layerPanel.opacity}`} valueText={`${opacity} %`} />
-      {/* the live read-out — its own class, never a bare `span`: the row's styling would
-          otherwise reach into the Slider's own spans (see 05-navrail.css · .opacity-v) */}
-      <span className="opacity-v">{opacity}%</span>
-    </div>
+    <OpacityRow value={opacity} label={label} onChange={(v) => onOpacity(id, v)} />
   )
   /* What a GeoJSON Ebene is doing, in its own row (owner, review round 7: «Leitungen loads quite
      a lot of data … I need some sort of loading state»). The app fetches those files itself
@@ -111,6 +120,10 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
     const note = load ? loadNote(load) : null
     return { loading: load?.state === 'loading', note }
   }
+  /** why «Standard» switches this row on, if the Einsatz's category is the reason */
+  const standardWhy = (l: LayerDef) => category && l.autoActivate?.includes(category)
+    ? fillTemplate(L.standardFor, { kategorie: appConfig.copy.intake.kategorienLabels[category] ?? category })
+    : null
   const bases = layers.filter((l) => l.base)
   // What the map on screen is made of, credited: every VISIBLE layer's attribution, split at its
   // commas so «© OpenStreetMap-Mitwirkende» from two layers is named once. On a phone this is
@@ -180,6 +193,11 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
      other phone sheet. The gesture measures that the card sits on the bottom edge, so the tablet's
      side card never has it. */
   const swipe = useSwipeDismiss({ onClose: onClose ?? (() => {}), enabled: !!onClose })
+  // the way out is every layer's (lib/overlays/layer, owner call 2, 17.11.2026): a tap beside the
+  // panel only closes it, on every width – the phone's catch-all backdrop did that alone, the
+  // tablet's side card let the tap act on the map; Esc closes it alone and focus goes back to
+  // where it was (the Ebenen tile, or the [[B]] key's surface); the native back closes it
+  useLayer({ open: !!onClose, onClose: onClose ?? (() => {}), inside: [cardRef] })
 
   // `lc-panel` tells Ebenen apart from the other cards that wear `.layers-card` (the Karte's
   // Gefahrgut): it is opened from the view bar, so on a tablet it opens upward from there (05-navrail)
@@ -243,6 +261,8 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
             <div className="lgroup">{group}</div>
             {rows.map((l) => {
               const { loading, note } = loadRow(l)
+              // the download's state outranks the reason: it is the line that is changing
+              const sub = note?.sub ?? standardWhy(l)
               return (
               <Fragment key={l.id}>
                 {/* a real <button> so the toggle is keyboard-operable + focusable; the inline
@@ -255,7 +275,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                   /* …and what it is doing is part of what the row announces — the status line
                      itself is NOT a live region: at one update per 120 ms it would read the
                      megabytes out loud over and over. */
-                  aria-label={`${l.label} – ${l.visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}${note ? ` – ${note.sub}` : ''}`}
+                  aria-label={`${l.label} – ${l.visible ? appConfig.copy.layerPanel.stateVisible : appConfig.copy.layerPanel.stateHidden}${sub ? ` – ${sub}` : ''}`}
                   onClick={() => onToggle(l.id)}
                 >
                   {/* `ShellLoader`, not the boot mascot: in-workspace activity is what it is
@@ -267,7 +287,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
                   </span>
                   <span className="name">
                     {l.label}
-                    {note && <small>{note.sub}</small>}
+                    {sub && <small>{sub}</small>}
                     {note?.pct != null && (
                       <span className="lload-bar"><i style={{ width: `${note.pct}%` }} /></span>
                     )}
@@ -303,7 +323,7 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
               <span className="name">{weather.label}{weather.sub && <small>{weather.sub}</small>}</span>
               <span className="eye"><Icon id={weather.visible ? 'eye' : 'eyeoff'} /></span>
             </button>
-            {weather.visible && weather.opacity !== undefined && opacityRow(weather.id, weather.opacity, weather.label)}
+            {weather.visible && <RadarOpacity row={weather} />}
             {weather.visible && weather.legend.length > 0 && (
               <div className="lc-wx-key" aria-hidden>
                 <span className="lc-wx-ramp" style={{ background: `linear-gradient(to right, ${weather.legend.map((step) => step.color).join(', ')})` }} />
@@ -322,4 +342,35 @@ export function LayerPanel({ layers, onToggle, onOpacity, twins = [], twinsAfter
       </div>
     </div>
   )
+}
+
+/** A layer's transparency slider; the value reads out live beside it while the finger moves. */
+function OpacityRow({ value, label, onChange, onCommit, onCancel }: {
+  value: number
+  label: string
+  onChange: (v: number) => void
+  onCommit?: () => void
+  onCancel?: () => void
+}) {
+  return (
+    <div className="opacity" onClick={(e) => e.stopPropagation()}>
+      <Slider value={value} onChange={onChange} onCommit={onCommit} onCancel={onCancel}
+        ariaLabel={`${label} – ${appConfig.copy.layerPanel.opacity}`} valueText={`${value} %`} />
+      {/* the live read-out — its own class, never a bare `span`: the row's styling would
+          otherwise reach into the Slider's own spans (see 05-navrail.css · .opacity-v) */}
+      <span className="opacity-v">{value}%</span>
+    </div>
+  )
+}
+
+/** The radar's transparency (WeatherLayerRow · opacity): a drag moves this leaf and the map's radar
+ *  layer, never the panel or its host. Remembered once the gesture ends – a drag the browser takes
+ *  away keeps what it showed, so it is remembered too. So is a drag the slider does not live to see
+ *  end (review of #902): Escape closes Ebenen under the finger, the page is left mid-drag – the map
+ *  showed the new value, the next Einsatz opened with the old one. */
+function RadarOpacity({ row }: { row: WeatherLayerRow }) {
+  const value = useLiveValue(row.opacity)
+  useCommitDraftOnUnmount(row.saveOpacity)
+  usePageHide(row.saveOpacity)
+  return <OpacityRow value={value} label={row.label} onChange={row.opacity.set} onCommit={row.saveOpacity} onCancel={row.saveOpacity} />
 }

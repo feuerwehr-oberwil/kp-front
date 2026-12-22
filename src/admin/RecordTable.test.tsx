@@ -21,7 +21,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // browser.
 
 import { ConfirmButton, RecordRows, RecordTable, SettingRow, SettingsNote } from './ui'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.common
 

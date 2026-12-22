@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useCallback, useState, useEffect, type ReactNode } from 'react'
 import { Icon } from '../../lib/icons'
-import { toast } from '../../lib/ui'
+import { toast, undoToast } from '../../lib/ui'
 import { loadPrefs, savePrefs, applyTheme, resolveTheme, SYMBOL_SCALE, type ThemeMode, type RailLabels, type SymbolSurface } from '../../lib/prefs'
 import { appConfig } from '../../config/appConfig'
 import type { CaptionMode } from '../../types'
@@ -10,13 +10,17 @@ import { DemoLanguagePicker } from '../DemoLanguage'
 import { loadRoster } from '../../lib/usePersonnel'
 import { Modal } from './_shared'
 import { OnOff, Segmented } from '../Segmented'
-import { Stepper } from '../Stepper'
 import { Slider } from '../Slider'
 import { Button } from '../Button'
 import { ShellLoader } from '../ShellLoader'
 import { compareText } from '../../lib/format'
 import { AlarmReadinessRows } from '../karte/AlarmReadiness'
-import { useKeyHints } from '../../lib/useDevicePrefs'
+import { useAlarmReadiness } from '../karte/useAlarmReadiness'
+import { readinessSummary } from '../../lib/alarmReadiness'
+import { ListCard, ListRow } from '../ListRow'
+import { OfflineStateContext, type DevicePartState } from './deviceState'
+import { onDevicePrefsReset, resetDevicePrefs, useDevicePrefs } from '../../lib/useDevicePrefs'
+import { DeviceNameField } from '../DeviceName'
 
 /** Percent for a symbol multiplier — «110 %» is a size anyone reads at a glance, «1.1» is not.
  *  No-break space before the sign, so the number and its unit never split across a line. */
@@ -47,34 +51,48 @@ function ScaleRow({ surface, label, sub, value, onChange }: {
   )
 }
 
-/** Einstellungen: device prefs only (theme, symbol size, rail words, shortcut letters, offline
- *  radius, screen wake — local cookie) plus per-device utilities. The «Einsatz» doctrine values (Funkkontakt-
- *  Intervall, Nachfrist, Funkkanal) left this sheet 28.08.: station configuration belongs in
- *  /admin, where whoever set it up changes it — not under the finger of an unknowing operator
- *  at 3am (per-incident overrides already written keep working; the doctrine is the source). */
+/** «Einstellungen» (13.11.2026, M9 – owner pick A; named «Dieses Gerät» until round 2b): ONE sheet
+ *  for this device, one scroll, on home and inside an Einsatz. It was three: Einstellungen, the
+ *  Einsatz's «Offline-Bereitschaft» and home's «Auf diesem Gerät». Top to bottom –
+ *   · «Bedienung»: the device prefs (theme, symbol size, captions, rail words, screen wake,
+ *     Standort – local cookie) – the settings come first (owner, 13.11.2026: «the settings should
+ *     be the settings and not just some info»);
+ *   · «Gerät auf Standard zurücksetzen»;
+ *   · «Dieses Gerät» FOLDED (`DeviceSection`): one summary row «Alarm ✓ · Offline ✓ · App
+ *     installiert» over the Alarm line (AlarmReadinessRows) and the caller's `readiness` block –
+ *     the Einsatz's OfflineReadiness or home's KarteDeviceRows. It opens by itself for an opener
+ *     that points at it (`focus="offline"`: home's Offline chip, «Keine Basiskarte», the close's
+ *     media step – scrolled to) and while a part needs the operator (alarm not set up, nothing
+ *     offline yet);
+ *   · the per-device utilities (Vorlagen, Rückmeldung).
+ *  Three rows left on 13.11.2026 (owner picks PLACE.7): «Tastenkürzel anzeigen» and
+ *  «Offline-Vorbereitung» are fixed on, the «Offline-Umkreis» is the station's (/admin › Station &
+ *  Karte, `map.offlineRadiusM`). The «Einsatz» doctrine values (Funkkontakt-Intervall, Nachfrist,
+ *  Funkkanal) left this sheet 28.08.: station configuration belongs in /admin, where whoever set it
+ *  up changes it — not under the finger of an unknowing operator at 3am (per-incident overrides
+ *  already written keep working; the doctrine is the source). */
 export function SettingsSheet({
-  onClose, symbolScale, onSymbolScale, symbolCaptions, onSymbolCaptions, railLabels, onRailLabels, offlineRadiusM, onOfflineRadius, offlineAuto, onOfflineAuto, keepScreenOn, onKeepScreenOn, photoPosition, onPhotoPosition, themeCoord, onFeedback,
-  shareAs, onSharePosition, onChangeShareName,
+  onClose, symbolScale, onSymbolScale, symbolCaptions, onSymbolCaptions, railLabels, onRailLabels, keepScreenOn, onKeepScreenOn, photoPosition, onPhotoPosition, themeCoord, onFeedback,
+  shareAs, onSharePosition, onChangeShareName, readiness, focus,
 }: {
   onClose: () => void
+  /** what this device holds offline, under the Alarm line in «Bereit?» — the caller's, because
+   *  only it knows the facts (an Einsatz: OfflineReadiness; home: KarteDeviceRows). Omitted
+   *  where there is nothing to probe (the launcher). */
+  readiness?: ReactNode
+  /** open scrolled to that part instead of the top */
+  focus?: 'offline'
   /** tactical-symbol size per surface, as multipliers (lib/prefs · SYMBOL_SCALE) */
   symbolScale: Record<SymbolSurface, number>
   onSymbolScale: (surface: SymbolSurface, v: number) => void
   /** on-canvas symbol captions (Aus/Auto/Alle) — device pref like the symbol sizes */
   symbolCaptions: CaptionMode
   onSymbolCaptions: (m: CaptionMode) => void
-  /** words under the rail glyphs — device pref, off by default, ON on a phone (lib/prefs ·
-   *  railLabelsFor, 29.09.2026). Both rails at once: they are one decision («soll da Text
+  /** words under the rail glyphs — device pref, ON by default on every device (lib/prefs ·
+   *  railLabelsFor, 13.11.2026). Both rails at once: they are one decision («soll da Text
    *  stehen»), not two. */
   railLabels: RailLabels
   onRailLabels: (v: RailLabels) => void
-  /** radius (m) cached around the incident for offline + scope of the Leitungskataster layers */
-  offlineRadiusM: number
-  onOfflineRadius: (m: number) => void
-  /** quiet self-warm shortly after opening an Einsatz (lib/prefs · offlineAuto). Default true;
-   *  false = «Aus» (manual only) — the button in the Offline-Bereitschaft sheet stays either way. */
-  offlineAuto: boolean
-  onOfflineAuto: (v: boolean) => void
   /** keep the screen awake while an incident is open — device pref, default on */
   keepScreenOn: boolean
   onKeepScreenOn: (v: boolean) => void
@@ -96,7 +114,8 @@ export function SettingsSheet({
   onChangeShareName?: () => void
 }) {
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadPrefs().theme ?? 'auto')
-  const [keyHints, setKeyHints] = useKeyHints()
+  // a reset (or its undo, from the toast) rewrote the theme too
+  useEffect(() => onDevicePrefsReset(() => setThemeMode(loadPrefs().theme ?? 'auto')), [])
   const setTheme = (m: ThemeMode) => {
     setThemeMode(m)
     savePrefs({ ...loadPrefs(), theme: m })
@@ -146,20 +165,22 @@ export function SettingsSheet({
         partnerOrgs: dc.report?.partnerOrgs ?? [],
       })
     } catch {
-      toast(cp.blankSheetFailed, { icon: 'warn', tone: 'warn' })
+      toast(cp.blankSheetFailed, { icon: 'warn', tone: 'fail' })
     } finally { setSheetBusy(false) }
   }
 
   return (
-    <Modal title={cp.title} onClose={onClose}>
+    <Modal title={cp.sheetTitle} onClose={onClose}>
       <div className="set-sheet">
         <section className="set-group">
-          <h3 className="set-group-t">{cp.deviceGroup}</h3>
-          {/* «Alarm auf diesem Gerät» (3am sweep §1, 23.10.2026): the same line as the Karte home's
-              «Auf diesem Gerät», so the fix is also where somebody looks for a switch — one line
-              that opens, no heading of its own (sweep 28.10.2026, 17A) */}
-          <AlarmReadinessRows className="set-alarm" />
+          <h3 className="set-group-t">{cp.handGroup}</h3>
           <div className="set-card">
+            {/* which device this is – every Verlauf row it writes says so (owner pick UX journeys
+                B3·47, 25.11.2026, lib/deviceName). First: it is asked at the first login too. */}
+            <div className="set-row">
+              <span className="set-row-l">{cp.deviceName}<small>{cp.deviceNameSub}</small></span>
+              <DeviceNameField />
+            </div>
             <div className="set-row">
               {/* the line under the name says what the selected option does – it is what tells
                   «Automatisch» (time of day) and «Gerät» (the OS setting) apart */}
@@ -193,24 +214,10 @@ export function SettingsSheet({
                   «Aus | Wörter»; the stored value keeps its 'off' | 'short' names */}
               <OnOff ariaLabel={cp.railLabels} value={railLabels === 'short'} onChange={(v) => onRailLabels(v ? 'short' : 'off')} />
             </div>
-            <div className="set-row">
-              <span className="set-row-l">{cp.keyHints}<small>{cp.keyHintsSub}</small></span>
-              {/* its own device-pref store (useKeyHints), not a prop: the rails read it too and the
-                  sheet sits over them – no parent threads it, nothing remounts */}
-              <OnOff ariaLabel={cp.keyHints} value={keyHints} onChange={setKeyHints} />
-            </div>
-            <div className="set-row">
-              <span className="set-row-l">{cp.offlineRadius}<small>{cp.offlineRadiusSub}</small></span>
-              <Stepper value={offlineRadiusM} min={500} max={3000} step={250} format={(v) => (v < 1000 ? `${v} m` : `${v / 1000} km`)} onChange={onOfflineRadius} ariaLabel={cp.offlineRadius} />
-            </div>
             {/* The yes/no rows below are the ONE binary idiom, `OnOff` – «Aus | An», in that
                 order (28.09.2026). They each built their own pair, «Ein | Aus» or «Erlaubt | Aus»,
                 with «on» on the LEFT – the mirror image of every editor sheet's switch, so the same
                 thumb-position meant «on» here and «off» there. */}
-            <div className="set-row">
-              <span className="set-row-l">{cp.offlineAuto}<small>{cp.offlineAutoSub}</small></span>
-              <OnOff ariaLabel={cp.offlineAuto} value={offlineAuto} onChange={onOfflineAuto} />
-            </div>
             <div className="set-row">
               <span className="set-row-l">{cp.keepScreenOn}<small>{cp.keepScreenOnSub}</small></span>
               <OnOff ariaLabel={cp.keepScreenOn} value={keepScreenOn} onChange={onKeepScreenOn} />
@@ -253,6 +260,22 @@ export function SettingsSheet({
           <p className="set-group-foot">{cp.deviceFoot}</p>
         </section>
 
+        {/* The way back (13.11.2026, PLACE.7): a slider pushed to the end at a drill has no mark
+            to find 100 % again. The sub names what resets and what stays; the toast takes it
+            back (lib/useDevicePrefs · resetDevicePrefs) – a device pref is not on the
+            Einsatz's undo timeline (docs/undo.md), so the toast is the only undo. Its own card
+            after the prefs it resets (M9 A). */}
+        <div className="set-card">
+          <div className="set-row">
+            <span className="set-row-l">{cp.resetDevice}<small>{cp.resetDeviceSub}</small></span>
+            <Button icon={<Icon id="undo" />} onClick={() => undoToast(cp.resetDeviceDone, resetDevicePrefs(), undefined, { kind: 'device-reset' })}>
+              {cp.resetDeviceBtn}
+            </Button>
+          </div>
+        </div>
+
+        <DeviceSection readiness={readiness} focus={focus} />
+
         {/* The «Einsatz» group (Funkkontakt-Intervall, Nachfrist, Funkkanal) left this sheet
             28.08.: station doctrine belongs in /admin, where whoever set it up changes it — not
             under the finger of an unknowing operator at 3am. The per-incident override plumbing
@@ -280,5 +303,99 @@ export function SettingsSheet({
         </section>
       </div>
     </Modal>
+  )
+}
+
+/** One part of the summary row: its word after a ✓ (green) or a dot in its state's colour. */
+function SumPart({ state, word }: { state: DevicePartState | null; word: string }) {
+  return (
+    <span className={`set-sum-part set-sum-${state ?? 'unknown'}`}>
+      {state === 'ok' ? <Icon id="check" /> : <span className="set-sum-dot" aria-hidden />}{word}
+    </span>
+  )
+}
+
+/** «Dieses Gerät» as ONE folded section of the Einstellungen (round 2b, owner's pick 13.11.2026):
+ *  the summary row «Alarm ✓ · Offline ✓ · App installiert» – a part that is not green in its
+ *  state's colour – opens the full rows. The body stays MOUNTED while folded (`hidden`): the
+ *  Offline block probes the device to know its own state and reports it up (panels/deviceState),
+ *  which is what the summary and the self-opening read. A tap decides for good, once made. */
+function DeviceSection({ readiness, focus }: { readiness?: ReactNode; focus?: 'offline' }) {
+  const cp = appConfig.copy.settings
+  const { rows, available, store, linkSession } = useAlarmReadiness()
+  const [offline, setOffline] = useState<DevicePartState | null>(null)
+  const report = useCallback((v: DevicePartState) => setOffline(v), [])
+  const installed = rows.find((r) => r.key === 'installed')
+  const alarm: DevicePartState | null = linkSession ? null
+    : available === false || store.optedOut ? 'warn'
+      : readinessSummary(rows.filter((r) => r.key !== 'installed')).state
+  const needs = alarm === 'red' || offline === 'red'
+  const [chosen, setChosen] = useState<boolean | null>(null)
+  const open = chosen ?? (focus === 'offline' || needs)
+  // opened from an offline door: start there. A callback ref – the sheet mounts its body after
+  // this component's effects.
+  const [scrolled, setScrolled] = useState(false)
+  const offlineRef = (el: HTMLDivElement | null) => {
+    if (!el || focus !== 'offline' || scrolled) return
+    setScrolled(true)
+    el.scrollIntoView?.({ block: 'start' })
+  }
+  const parts = (
+    <span className="set-sum">
+      {alarm && <SumPart state={alarm} word={cp.deviceSumAlarm} />}
+      {readiness && <SumPart state={offline} word={cp.deviceSumOffline} />}
+      {installed && <SumPart state={installed.state} word={installed.state === 'ok' ? cp.deviceSumApp : cp.deviceSumNoApp} />}
+    </span>
+  )
+  return (
+    <section className="set-group" data-device-section={open ? 'open' : 'folded'}>
+      <ListCard>
+        <ListRow title={cp.deviceGroup} sub={parts} chevron={false} onClick={() => setChosen(!open)} aria-expanded={open}
+          end={<Icon id="chevron-down" className="chev" />} data-device-summary="" />
+      </ListCard>
+      <div className="set-device-body" hidden={!open}>
+        {/* «Alarm auf diesem Gerät» (3am sweep §1, 23.10.2026): would a «Neuer Einsatz» wake this
+            device? One line that opens (sweep 28.10.2026, 17A) */}
+        <AlarmReadinessRows className="set-alarm" />
+        {readiness && (
+          <OfflineStateContext.Provider value={report}>
+            <div ref={offlineRef} className="set-ready" data-device-part="offline">{readiness}</div>
+          </OfflineStateContext.Provider>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/** «Einstellungen» with no Einsatz open (the launcher, «Karte & Objekte», the Objektbesuche): owns
+ *  the pref state itself (mounted only while open, reads/writes the prefs cookie directly). The
+ *  Karte home hands it its `readiness` (KarteDeviceRows); the launcher has none to hand. */
+export function HomeDeviceSheet({ onClose, onFeedback, readiness, focus }: {
+  onClose: () => void
+  onFeedback?: () => void
+  readiness?: ReactNode
+  focus?: 'offline'
+}) {
+  const { symbolScale, setSymbolScale, symbolCaptions, setSymbolCaptions, keepScreenOn, setKeepScreenOn, railLabels, setRailLabels } = useDevicePrefs()
+  useEffect(() => {
+    // the legacy `symbolSize` key rides along in the spread untouched — see prefs · symbolScales
+    savePrefs({ ...loadPrefs(), symbolScaleMap: symbolScale.map, symbolScaleBoard: symbolScale.board, symbolCaptions, keepScreenOn, railLabels })
+  }, [symbolScale, symbolCaptions, keepScreenOn, railLabels])
+  return (
+    <SettingsSheet
+      onClose={onClose}
+      symbolScale={symbolScale}
+      railLabels={railLabels}
+      onRailLabels={setRailLabels}
+      onSymbolScale={setSymbolScale}
+      symbolCaptions={symbolCaptions}
+      onSymbolCaptions={setSymbolCaptions}
+      keepScreenOn={keepScreenOn}
+      onKeepScreenOn={setKeepScreenOn}
+      themeCoord={null}
+      onFeedback={onFeedback}
+      readiness={readiness}
+      focus={focus}
+    />
   )
 }

@@ -27,11 +27,12 @@ function mount(canPresent = false) {
 }
 
 describe('the presentation follow runs only while one is presented', () => {
-  afterEach(() => { resetPresentationMarkers(); vi.clearAllMocks() })
+  afterEach(() => { vi.useRealTimers(); resetPresentationMarkers(); vi.clearAllMocks() })
 
   it('asks nothing while the workspace follow says none runs – and an editor may still start one', async () => {
+    vi.useFakeTimers()
     const h = mount(true)
-    await act(async () => { await new Promise((r) => setTimeout(r, 2500)) }) // past the loop's first spacing
+    await act(() => vi.advanceTimersByTimeAsync(2500)) // past the loop's first spacing
     expect(api.pollPresentation).not.toHaveBeenCalled()
     expect(h.result.current.available).toBe(false)
     expect(h.result.current.canStart).toBe(true)
@@ -39,17 +40,19 @@ describe('the presentation follow runs only while one is presented', () => {
   })
 
   it('starts at once when the marker names one, and lets go when it is gone', async () => {
+    vi.useFakeTimers() // every round of the loop is on this clock
     api.pollPresentation.mockImplementation(async () => running)
     const h = mount()
     act(() => setPresentationMarker('inc-1', 'p1'))
-    await waitFor(() => expect(h.result.current.follow).toEqual({ kind: 'invited', id: 'p1' }), { timeout: 1000 })
+    await act(() => vi.advanceTimersByTimeAsync(0)) // «at once»: no spacing passes
+    expect(h.result.current.follow).toEqual({ kind: 'invited', id: 'p1' })
     expect(h.result.current.available).toBe(true)
 
     act(() => setPresentationMarker('inc-1', null))
     expect(h.result.current.follow.kind).toBe('none')
     expect(h.result.current.available).toBe(false)
     const asked = api.pollPresentation.mock.calls.length
-    await act(async () => { await new Promise((r) => setTimeout(r, 600)) })
+    await act(() => vi.advanceTimersByTimeAsync(2500)) // past the restarted loop's first spacing
     expect(api.pollPresentation.mock.calls.length).toBe(asked)
     h.unmount()
   })
@@ -88,6 +91,42 @@ describe('a follower follows more than the map', () => {
     expect(checklistPick('inc-2')).toEqual({ kind: 'tpl', id: 'fu' })
     expect(setJournalOpen).toHaveBeenCalledWith(true)
     await waitFor(() => expect(h.result.current.mapStrokes.map((x) => x.line.points.length)).toEqual([2]))
+    h.unmount()
+  })
+})
+
+describe('presenting the Karte', () => {
+  afterEach(() => { vi.useRealTimers(); resetPresentationMarkers(); vi.clearAllMocks() })
+
+  // perf sweep 2 (29.11.2026, block 17f): a map move fires every frame and the send throttle lets
+  // one view through per 150 ms – the view (two layout reads) was built on every frame and dropped
+  it('builds the view only for what it sends: a burst of moves reads the layout twice', async () => {
+    vi.useFakeTimers()
+    api.startPresentation.mockImplementation(async () => ({ ...running, presenter: { client: 'me', name: 'Ich', link: false } }))
+    api.pollPresentation.mockImplementation(async () => running)
+    let reads = 0
+    const container = document.createElement('div')
+    container.getBoundingClientRect = () => { reads++; return { left: 0, top: 0, right: 400, bottom: 800, width: 400, height: 800 } as DOMRect }
+    const handlers: (() => void)[] = []
+    const map = {
+      on: (_: string, f: () => void) => handlers.push(f), off: () => {},
+      getContainer: () => container, getCanvasContainer: () => container, unproject: () => ({ lng: 7.5, lat: 47.5 }), getZoom: () => 16, getBearing: () => 0,
+    }
+    const mapRef = { current: { getMap: () => map } } as unknown as Parameters<typeof usePresentation>[0]['mapRef']
+    const h = renderHook(() => usePresentation({
+      incidentId: 'inc-1', enabled: true, canPresent: true, isLink: false, mode: 'map', setMode: () => {},
+      activePlanId: 'tafel', setActivePlanId: () => {}, mapRef, setPlanFocus: () => {},
+    }))
+    await act(async () => { await h.result.current.start() })
+    await act(() => vi.advanceTimersByTimeAsync(400)) // the start's own view has gone
+    expect(handlers.length).toBeGreaterThan(0)
+    reads = 0
+    const sent = api.sendPresentationSignal.mock.calls.length
+    act(() => { for (let i = 0; i < 10; i++) handlers.forEach((f) => f()) })
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    // the leading view and the trailing one (where the map came to rest) – each built once
+    expect(api.sendPresentationSignal.mock.calls.length - sent).toBe(2)
+    expect(reads).toBe(2)
     h.unmount()
   })
 })

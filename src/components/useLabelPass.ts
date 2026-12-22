@@ -1,15 +1,14 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { Map as MlMap } from 'maplibre-gl'
-import type { CaptionMode, Drawing, Entity, LayerId, LngLat } from '../types'
+import type { CaptionMode, Drawing, Entity, LayerId, LngLat, Trupp } from '../types'
 import { dockSlots } from '../lib/docking'
 import { boxesOverlap, cachedLabelSize, LABEL_RANK, placeLabels, type LabelBox, type LabelCandidate, type LabelStyle } from '../lib/labelPass'
-import { CRUMB_LABEL_DX, CRUMB_LABEL_STYLE, effectiveLayer, END_TAG_LABEL_STYLE, READOUT_LABEL_STYLE, READOUT_WORDS_STYLE, shapePx, symPx, SYM_CAPTION_GAP, SYM_CAPTION_STYLE, SYM_PILL_STYLE, teamDockAnchor, teamStripPx, TEAM_DOT_GAP, TEAM_DOT_PX, TEAM_LABEL_STYLE } from '../lib/mapView'
-import { noteWPx } from '../lib/notes'
-import { SHAPE_MAX_PX, shapeAspect } from '../lib/shapes'
-import { floorBadge } from '../lib/symbolRender'
+import { CRUMB_LABEL_DX, CRUMB_LABEL_STYLE, effectiveLayer, END_TAG_LABEL_STYLE, groundShapePx, noteBoxPx, READOUT_LABEL_STYLE, READOUT_WORDS_STYLE, shapeSizeM, SHAPE_DOT_BELOW_PX, symPx, SYM_CAPTION_GAP, SYM_CAPTION_STYLE, SYM_PILL_STYLE, teamDockAnchor, teamNameAtZoom, TEAM_DOT_PX, TEAM_LABEL_STYLE, TEAM_NAME_MIN_ZOOM, TEAM_PLATE_TUCK } from '../lib/mapView'
+import { shapeAspect } from '../lib/shapes'
+import { endTagLabel } from '../lib/endTagSpots'
 import { isNamedPerson, readingPillText, symbolCaptionBoxText, symbolReading } from '../lib/symbols'
 import { softHyphenateText } from '../lib/symbolWrap'
-import type { LineTone, TeamLineBadge } from '../lib/truppLines'
+import { truppMarkerTone, type LineTone, type TeamLineBadge } from '../lib/truppLines'
 
 // ── label-pass geometry: the numbers the stylesheet and MapView's Markers use, said once ──────
 // The pass measures a label before it exists in the DOM, so the chrome around its text has to
@@ -48,15 +47,6 @@ function readoutPlateSize(lines: readonly { text: string; words: boolean }[]): {
   return { w: w + chromeW, h: h + chromeH }
 }
 
-/** the end tag's text as the label pass measures it – the Leitung's own facts only. The Trupp on
- *  it is never printed here (15.09.): its marker stands at this very end, and that IS the name. */
-function endTagText(d: Drawing): string {
-  const parts: string[] = []
-  if (d.lineNo != null) parts.push(String(d.lineNo))
-  if (d.content) parts.push(d.content)
-  if (d.floorTag != null) parts.push(floorBadge(d.floorTag))
-  return parts.join(' · ')
-}
 
 /** Everything on the Lage that prints a label, as MapView has already resolved it. */
 export interface LabelPassScene {
@@ -70,6 +60,10 @@ export interface LabelPassScene {
   selectedEntityIds: string[]
   /** the Leitung each Trupp marker works (lib/truppLines · teamLineBadges) */
   teamLines: ReadonlyMap<string, TeamLineBadge>
+  /** the board's Trupps and their alarm tiers – a Trupp in alarm keeps its name zoomed out
+   *  (lib/mapView · teamNameAtZoom) */
+  trupps?: readonly Trupp[]
+  truppSeverities?: Readonly<Record<string, 1 | 2>>
   drawingsVisible: boolean
   /** the FKS-decorated lines with their alarm tone, each end tag at its ground point + the Marker's
    *  px offset (MapView · lib/endTagSpots · endTagOffset) */
@@ -95,42 +89,57 @@ export interface LabelPassScene {
  * lib/labelPass: one rank order, one AABB test, nothing moves, and what does not fit is not
  * drawn — its owner paints a 6px ink dot instead. See labelPass.ts for the why.
  *
+ * Below TEAM_NAME_MIN_ZOOM the resting Trupp names and the trail times are not drawn at all – not
+ * candidates, not booked – and their keys join the result (M3 A, 18.11.2026): every Trupp is its
+ * dot on its point, except the selected one and one in alarm.
+ *
  * Returns the keys NOT to draw: `cap:<entity>`, `team:<entity>`, `tag:<line>`, `dl:<drawing>`,
  * `cl:<circle>`, `crumb:<entity>:<index>` (a trail breadcrumb's time – its dot stays). Pure over `px` (screen px of a ground point at the current camera).
  */
 export function mapLabelDecisions(px: (c: LngLat) => { x: number; y: number }, scene: LabelPassScene): ReadonlySet<string> {
-  const { initialCenter, entities, isVisible, zoom, symMul, captionMode, selectedId, selectedEntityIds, teamLines,
-    drawingsVisible, lineDecor, drawLabels, circleLabels, selectedDrawingId, storedDrawings, hiddenTrails, chrome = [] } = scene
+  return wallOff(arbitrate(px, scene), scene.chrome ?? [])
+}
+
+/** The pass before the chrome: what arbitration hides, and the candidates the chrome may take off. */
+interface Arbitrated { suppressed: ReadonlySet<string>; cands: readonly LabelCandidate[] }
+
+/** `mapLabelDecisions` without the chrome walls – the O(n²) part, which `useLabelPass` keeps
+ *  while the scene and the camera stand still. */
+function arbitrate(px: (c: LngLat) => { x: number; y: number }, scene: LabelPassScene): Arbitrated {
+  const { initialCenter, entities, isVisible, zoom, symMul, captionMode, selectedId, selectedEntityIds, teamLines, trupps, truppSeverities,
+    drawingsVisible, lineDecor, drawLabels, circleLabels, selectedDrawingId, storedDrawings, hiddenTrails } = scene
   // ties inside a rank go to whatever is nearer the incident — never to placement order
   const hub = px(initialCenter)
   const near = (p: { x: number; y: number }) => Math.hypot(p.x - hub.x, p.y - hub.y)
   const occupied: LabelBox[] = []
   const cands: LabelCandidate[] = []
-  // a docked Trupp marker stands on its HOST's bottom-left corner, not on its own coordinate
-  // (lib/docking · dockSlotOffset) — the pass books the box the eye actually sees, or it would
-  // clear labels for ground nothing is drawn on and let real ones collide on the corner
+  /** labels the zoom alone takes off (see above) – never arbitrated, simply not there */
+  const zoomedOut: string[] = []
+  // a docked Trupp marker stands BESIDE its host tile, not on its own coordinate (lib/docking ·
+  // dockSlotOffset) — the pass books the box the eye actually sees, or it would clear labels for
+  // ground nothing is drawn on and let real ones collide beside the tile
   const dockedSlots = dockSlots(entities)
 
   // Seed: every visible glyph. A label may cover empty ground, never another symbol.
   for (const e of entities) {
     if (!Array.isArray(e.coord) || !isVisible(effectiveLayer(e))) continue
-    const dock = teamDockAnchor(e, entities, dockedSlots, zoom, symMul,
-      e.kind === 'team' ? teamStripPx(e.label ?? '') : undefined)
+    const dock = teamDockAnchor(e, entities, dockedSlots, zoom, symMul)
     const own = px(dock?.host.coord ?? e.coord)
     const p = dock ? { x: own.x + dock.dx, y: own.y + dock.dy } : own
-    const g = e.kind === 'shape' ? shapePx(e.sizeM, e.coord[1], zoom, SHAPE_MAX_PX[e.shape ?? 'square'])
+    const note = e.kind === 'note' ? noteBoxPx(e) : null
+    const g = note ? note.w : e.kind === 'shape' ? Math.max(groundShapePx(shapeSizeM(e), e.coord[1], zoom), SHAPE_DOT_BELOW_PX)
       : e.kind === 'photo' ? 56
-      : e.kind === 'note' ? noteWPx(e.noteW)
       : e.kind === 'team' ? TEAM_DOT_PX
       : symPx(e.kind, e.coord[1], zoom, symMul)
-    // a stretched Rechteck/Rauch is g wide but g × aspect tall — seed the real box, or a
-    // label happily lands on the lower half of a tall shape it believes is square
-    const gh = e.kind === 'shape' ? g * shapeAspect(e.shape ?? 'square', e.aspect) : g
+    // a stretched Rechteck/Rauch is g wide but g × aspect tall, and a note is its text's lines
+    // tall — seed the real box, or a label lands on the lower half of a tall shape it believes
+    // is square, or yields to empty map above and below a one-line note
+    const gh = note ? note.h : e.kind === 'shape' ? g * shapeAspect(e.shape ?? 'square', e.aspect) : g
     const isSel = e.id === selectedId || selectedEntityIds.includes(e.id)
     if (e.kind === 'team') {
-      // a resting Trupp marker is `[dot][gap][name]` anchored by its LEFT edge (MapMarkers):
-      // the DOT sits on the coordinate and the name hangs off to the right of it, so dropping
-      // the name below moves nothing on screen
+      // a resting Trupp marker is ONE piece, the dot its head, anchored by its LEFT edge
+      // (MapMarkers): the DOT sits on the coordinate and the plate runs right from the dot's
+      // centre, so dropping the name below moves nothing on screen
       const label = e.label ?? ''
       const s = cachedLabelSize(label, LABEL_STYLE.team)
       occupied.push({ x: p.x - TEAM_DOT_PX / 2, y: p.y - TEAM_DOT_PX / 2, w: TEAM_DOT_PX, h: TEAM_DOT_PX })
@@ -138,7 +147,9 @@ export function mapLabelDecisions(px: (c: LngLat) => { x: number; y: number }, s
       const badge = teamLines.get(e.id)
       // the selected Trupp shows its full pill instead of the bare name — not a candidate,
       // but its footprint still has to push everything else away
-      if (label && !isSel) {
+      if (label && !isSel && !teamNameAtZoom(zoom, truppMarkerTone(e.truppId, trupps, truppSeverities))) {
+        zoomedOut.push(`team:${e.id}`)
+      } else if (label && !isSel) {
         // ⚠️ A joined marker shares the rank of its Leitung's tag: a Leitung whose Trupp is due
         // or overdue outranks everything but the selection, and that is the one label on the
         // map somebody's air depends on.
@@ -148,7 +159,7 @@ export function mapLabelDecisions(px: (c: LngLat) => { x: number; y: number }, s
         // never suppressed – it books its box so everything else yields, and a docked marker
         // beside a busy symbol no longer shrinks to a bare dot.
         cands.push({ key: `team:${e.id}`, rank, pinned: true, dist: near(p),
-          box: { x: p.x + TEAM_DOT_PX / 2 + TEAM_DOT_GAP, y: p.y - s.h / 2, w: s.w, h: s.h } })
+          box: { x: p.x + TEAM_DOT_PX / 2 - TEAM_PLATE_TUCK, y: p.y - s.h / 2, w: s.w, h: s.h } })
       }
       continue
     }
@@ -179,7 +190,9 @@ export function mapLabelDecisions(px: (c: LngLat) => { x: number; y: number }, s
     // Leitung end tags. A tag whose Atemschutz-Trupp is due or overdue outranks everything
     // except the selection — that is the one label on the map somebody's air depends on.
     for (const ld of lineDecor) {
-      const text = endTagText(ld.d)
+      // the facts and the plain person on the Leitung – never its Trupp: the marker standing at
+      // this very end IS that name (lib/endTagSpots · endTagLabel)
+      const text = endTagLabel(ld.d)
       if (!text) continue
       const p = px(ld.tagAt)
       const s = cachedLabelSize(text, LABEL_STYLE.endTag)
@@ -212,6 +225,7 @@ export function mapLabelDecisions(px: (c: LngLat) => { x: number; y: number }, s
     const trail = e.kind === 'team' ? e.trail ?? [] : []
     if (!trail.length || !Array.isArray(e.coord) || !isVisible(effectiveLayer(e)) || hiddenTrails.has(e.id)) continue
     trail.forEach((c, i) => {
+      if (zoom < TEAM_NAME_MIN_ZOOM) { zoomedOut.push(`crumb:${e.id}:${i}`); return }
       const p = px(c.coord)
       const s = cachedLabelSize(c.t, CRUMB_LABEL_STYLE)
       cands.push({ key: `crumb:${e.id}:${i}`, rank: LABEL_RANK.crumb, dist: trail.length - 1 - i,
@@ -230,7 +244,12 @@ export function mapLabelDecisions(px: (c: LngLat) => { x: number; y: number }, s
   // 04.11.2026). CHROME_PAD widens each box so «against» counts. Applied AFTER the pass and never to
   // captions – MapView reports the hidden captions to the plan twins, and a symbol under the map's
   // top bar must not lose its caption on the Plan – nor to the selection or a pinned label.
-  const suppressed = placeLabels(cands, occupied)
+  const suppressed = zoomedOut.length ? new Set([...placeLabels(cands, occupied), ...zoomedOut]) : placeLabels(cands, occupied)
+  return { suppressed, cands }
+}
+
+/** The chrome walls over an arbitrated pass (see «The chrome is a wall too» above). */
+function wallOff({ suppressed, cands }: Arbitrated, chrome: readonly LabelBox[]): ReadonlySet<string> {
   if (!chrome.length) return suppressed
   const walls = chrome.map((b) => ({ x: b.x - CHROME_PAD, y: b.y - CHROME_PAD, w: b.w + 2 * CHROME_PAD, h: b.h + 2 * CHROME_PAD }))
   const out = new Set(suppressed)
@@ -256,18 +275,55 @@ function chromeBoxes(container: HTMLElement): LabelBox[] {
   })
 }
 
+/** The chrome's boxes as one string, in page px – what workspace/MapStage watches between the
+ *  Karte's renders, so the walls above follow a chrome that moved without the map rendering. */
+export function chromeKey(): string {
+  return [...document.querySelectorAll<HTMLElement>(CHROME_SELECTOR)]
+    .map((el) => { const r = el.getBoundingClientRect(); return `${r.left},${r.top},${r.width},${r.height}` })
+    .join('|')
+}
+
+/** Same plain data: arrays, plain objects, Maps and Sets by content, anything else (a function, a
+ *  class instance) by identity. MapView rebuilds its derived scene members (`lineDecor`,
+ *  `drawLabels`, `teamLines` …) on every render, so identity alone would never match. */
+function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameData(x, b[i]))
+  if (a instanceof Map) return b instanceof Map && a.size === b.size && [...a].every(([k, v]) => b.has(k) && sameData(v, b.get(k)))
+  if (a instanceof Set) return b instanceof Set && a.size === b.size && [...a].every((v) => b.has(v))
+  if (Object.getPrototypeOf(a) !== Object.prototype || Object.getPrototypeOf(b) !== Object.prototype) return false
+  const ka = Object.keys(a)
+  const ra = a as Record<string, unknown>, rb = b as Record<string, unknown>
+  return ka.length === Object.keys(b).length && ka.every((k) => k in rb && sameData(ra[k], rb[k]))
+}
+
+/** The last arbitration per map instance, with what it was taken for (see `useLabelPass`). */
+const lastPass = new WeakMap<MlMap, { scene: LabelPassScene; frame: number; pass: Arbitrated }>()
+
+/** `arbitrate`, unless this map's last pass was taken for the same scene and frame. */
+function arbitrateOnce(m: MlMap, scene: LabelPassScene, frame: number): Arbitrated {
+  const last = lastPass.get(m)
+  if (last && last.frame === frame && sameData(last.scene, scene)) return last.pass
+  const pass = arbitrate((c) => m.project(c as [number, number]), scene)
+  lastPass.set(m, { scene, frame, pass })
+  return pass
+}
+
 /**
- * MapView's label pass: runs `mapLabelDecisions` on every render against the live map, and
- * reports which symbol captions it hid (`onCaptionSuppressionChange` — the plan twins hide the
- * same ones). `bumpLabelFrame` is the re-run trigger for a pure PAN, which changes no other
- * state here but moves every label on screen: MapView bumps it on moveend — pan, zoom and rotate
- * all end there. Deliberately NOT per frame: labels appearing and disappearing under a moving
- * finger read as flicker, so the decision is taken once the map comes to rest.
+ * MapView's label pass: arbitrates the labels against the live map, walls them off from the
+ * chrome, and reports which symbol captions it hid (`onCaptionSuppressionChange` — the plan twins
+ * hide the same ones). Deliberately NOT per frame: labels appearing and disappearing under a
+ * moving finger read as flicker, and the arbitration compares every label with every other. So it
+ * is kept until the scene changes by content (a new object, a selection, a caption edit, a drag's
+ * release) or `bumpLabelFrame` – MapView calls it on moveend: pan, zoom and rotate all end there.
+ * The chrome walls are applied on every render, read fresh: the chrome moves without telling the
+ * map (a rail opening, the Meldeleiste pushing the phone's read-outs, the FAB lifted over a dock).
  */
 export function useLabelPass(mapInst: RefObject<MlMap | null>, scene: LabelPassScene, onCaptionSuppressionChange?: (ids: ReadonlySet<string>) => void) {
-  const [, bump] = useState(0)
+  const [frame, bump] = useState(0)
   const m = mapInst.current
-  const suppressedLabels = m ? mapLabelDecisions((c) => m.project(c as [number, number]), { ...scene, chrome: chromeBoxes(m.getContainer()) }) : NO_LABELS
+  const suppressedLabels = m ? wallOff(arbitrateOnce(m, scene, frame), chromeBoxes(m.getContainer())) : NO_LABELS
   const suppressedCaptionKey = [...suppressedLabels]
     .filter((key) => key.startsWith('cap:'))
     .map((key) => key.slice(4))

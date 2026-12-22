@@ -102,6 +102,38 @@ describe('holdTooltip', () => {
     expect(bubble()).toBeNull()
   })
 
+  // design pass C10: a chip group is read by sweeping along it – the 220 ms dwell once, not per chip
+  it('after a hover bubble, the next coded chip answers at once; ~300 ms with none open, the wait is back', () => {
+    const chip = (label: string, code: string) => {
+      const c = document.createElement('button')
+      c.setAttribute('aria-label', label)
+      c.setAttribute('data-holdexplain', '')
+      c.textContent = code
+      document.body.appendChild(c)
+      return c
+    }
+    const s = chip('Sicherung', 'S'), n = chip('Nasse Haltelinie', 'N'), g = chip('Gegenfeuer', 'G')
+    // a dwell that never showed its bubble does not warm the group
+    ptr('pointerover', s, { pointerType: 'mouse' })
+    vi.advanceTimersByTime(100)
+    ptr('pointerout', s, { pointerType: 'mouse' })
+    ptr('pointerover', n, { pointerType: 'mouse' })
+    expect(bubble()).toBeNull()
+    vi.advanceTimersByTime(220)
+    expect(bubble()?.textContent).toBe('Nasse Haltelinie')
+    // …one that did: the neighbour answers on arrival
+    ptr('pointerout', n, { pointerType: 'mouse' })
+    ptr('pointerover', g, { pointerType: 'mouse' })
+    expect(bubble()?.textContent).toBe('Gegenfeuer')
+    // none open for longer than the warm window: cold again
+    ptr('pointerout', g, { pointerType: 'mouse' })
+    vi.advanceTimersByTime(301)
+    ptr('pointerover', s, { pointerType: 'mouse' })
+    expect(bubble()).toBeNull()
+    vi.advanceTimersByTime(220)
+    expect(bubble()?.textContent).toBe('Sicherung')
+  })
+
   it('an ordinary icon-only button keeps its native tooltip on a mouse', () => {
     ptr('pointerover', btn, { pointerType: 'mouse' })
     vi.advanceTimersByTime(400)
@@ -121,6 +153,27 @@ describe('holdTooltip', () => {
     ptr('pointerdown', btn)
     vi.advanceTimersByTime(600)
     expect(bubble()).toBeNull()
+  })
+
+  // Üben feedback (owner 27.11.2026, «Yes, hold names them»): with the words off, Verlauf and the
+  // Gebäude-Info / Messungen chips are a glyph alone – their host marks them, and a hold names them
+  it('a bare panel door ([data-holdname]) IS claimed – held it names, the release opens nothing; a tap opens', () => {
+    const onClick = vi.fn()
+    btn.setAttribute('aria-expanded', 'false')
+    btn.setAttribute('data-holdname', 'true')
+    btn.setAttribute('aria-label', 'Verlauf')
+    btn.innerHTML = '<svg></svg><span aria-hidden="true">J</span>' // the corner key letter is no word
+    btn.addEventListener('click', onClick)
+    ptr('pointerdown', btn)
+    vi.advanceTimersByTime(520)
+    expect(bubble()?.textContent).toBe('Verlauf')
+    ptr('pointerup', btn)
+    ptr('click', btn)
+    expect(onClick).not.toHaveBeenCalled()
+    ptr('pointerdown', btn)
+    ptr('pointerup', btn)
+    ptr('click', btn)
+    expect(onClick).toHaveBeenCalledTimes(1)
   })
 
   it('a hold whose release sent no click does not eat the next real tap', () => {

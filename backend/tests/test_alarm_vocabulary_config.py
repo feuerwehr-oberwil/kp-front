@@ -23,7 +23,9 @@ from app import alarm_keywords, divera
 from app.schemas import DeploymentConfigIn
 
 # What a deployment with NO override classifies with — the literal values as of the rename,
-# and as they were before it. Order included: the matcher takes the first hit.
+# and as they were before it, plus the six Ausrückordnung Einsatzarten that matched nothing until
+# 2026-11-11 and TIER moved to Technische Hilfeleistung (FKS). Order included: the matcher takes
+# the first hit.
 SHIPPED_TITLE_MAP = [
     ("FEUER", "Brandbekämpfung"),
     ("BRAND", "Brandbekämpfung"),
@@ -43,7 +45,13 @@ SHIPPED_TITLE_MAP = [
     ("BMA", "BMA / unechte Alarme"),
     ("FEHLALARM", "BMA / unechte Alarme"),
     ("DIENST", "Dienstleistungen"),
-    ("TIER", "Gerettete Tiere"),
+    ("TIER", "Technische Hilfeleistung"),
+    ("VERUNREINIGUNG", "Ölwehr"),
+    ("WASSERSCHADEN", "Technische Hilfeleistung"),
+    ("TÜRÖFFNUNG", "Technische Hilfeleistung"),
+    ("HILFELEISTUNG", "Technische Hilfeleistung"),
+    ("ELEMENTAR", "Elementarereignis"),
+    ("MED USTÜ", "Diverse Einsätze"),
 ]
 
 SHIPPED_HIGH_PRIORITY = [
@@ -207,7 +215,8 @@ async def test_a_row_edited_around_the_validator_degrades_loudly(config_row, cap
 
 
 @pytest.mark.asyncio
-async def test_get_config_says_which_vocabulary_is_running(client):
+async def test_get_config_says_which_vocabulary_is_running(client, editor):
+    assert (await client.post("/api/auth/login", json={"user_id": str(editor.id), "pin": "135790"})).status_code == 200
     r = await client.get("/api/config")
     assert r.status_code == 200
     status = r.json()["alarmVocabulary"]

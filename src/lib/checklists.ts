@@ -35,6 +35,7 @@ import { apiGet } from './api'
 import { readThrough } from './idb'
 import genericAction from '../data/checklists/generic-action.json'
 import type { FormTrend } from './boardForm'
+import { matchesAnyQuery, matchesQuery, searchQuery, type SearchQuery } from './search'
 
 // --- template schema (matches the bundled JSON) ----------------------------------
 
@@ -279,6 +280,13 @@ export const isProblemTemplate = (t: ChecklistTemplate) => t.kind === 'action' &
 /** how long a warmed list is handed out before a newer one is asked for behind it */
 export const TEMPLATES_FRESH_MS = 5 * 60_000
 let warm: { at: number; list: Promise<ChecklistTemplate[]> } | null = null
+/** the newest list that has LANDED (see warmTemplatesNow) */
+let landed: ChecklistTemplate[] | undefined
+function load(): Promise<ChecklistTemplate[]> {
+  const list = loadTemplates()
+  void list.then((l) => { landed = l; void warmManualImages(l) }, () => {})
+  return list
+}
 
 /**
  * The templates WITHOUT the wait (20.09.2026). `loadTemplates` is network-first, and it was only
@@ -292,15 +300,22 @@ let warm: { at: number; list: Promise<ChecklistTemplate[]> } | null = null
  * caller may apply when it lands, so a station that corrected a list mid-Einsatz still sees it.
  */
 export function warmTemplates(now = Date.now()): { list: Promise<ChecklistTemplate[]>; newer: Promise<ChecklistTemplate[]> | null } {
-  if (!warm) { warm = { at: now, list: loadTemplates() }; void warm.list.then(warmManualImages); return { list: warm.list, newer: null } }
+  if (!warm) { warm = { at: now, list: load() }; return { list: warm.list, newer: null } }
   if (now - warm.at <= TEMPLATES_FRESH_MS) return { list: warm.list, newer: null }
   const stale = warm.list
-  warm = { at: now, list: loadTemplates() }
-  void warm.list.then(warmManualImages)
+  warm = { at: now, list: load() }
   return { list: stale, newer: warm.list }
 }
+/**
+ * The warmed list itself, once it has landed – for a surface's FIRST render. Seeded from the
+ * promise alone, a surface mounted on an empty list, and the `.then` put the real one in a
+ * second render of the whole surface before its first frame (KP phone, 29.11.2026: ~20 ms of a
+ * Rapport tap at CPU ÷4). Seed `useState` from this; the `.then` that follows hands React the
+ * same array, which it skips.
+ */
+export function warmTemplatesNow(): ChecklistTemplate[] | undefined { return landed }
 /** test seam */
-export function resetWarmTemplates() { warm = null }
+export function resetWarmTemplates() { warm = null; landed = undefined }
 
 /** Every image URL the read-only kinds show: an Anleitung's cover and step images and a
  *  reference entry's diagrams. The templates are offline-cached as JSON; these are what
@@ -394,17 +409,16 @@ export function templateProgress(template: ChecklistTemplate, state: TemplateSta
   return { done, total, pct: total ? Math.round((done / total) * 100) : 0 }
 }
 
+/** lower case, trimmed – a length-keeping form, for the snippet's match position and the
+ *  Divera keyword lengths. A SEARCH goes through lib/search, never through this. */
 const norm = (s: string) => s.toLowerCase().trim()
 
-/** Filter reference entries by a free-text query over title + keywords. Empty
- *  query returns all entries unchanged. */
+/** Filter reference entries by a free-text query over title + keywords, through the one search
+ *  fold (lib/search: umlauts both ways, one typo). Empty query returns all entries unchanged. */
 export function searchEntries(entries: RefEntry[], query: string): RefEntry[] {
-  const q = norm(query)
+  const q = searchQuery(query)
   if (!q) return entries
-  return entries.filter((e) => {
-    if (norm(e.title).includes(q)) return true
-    return (e.keywords ?? []).some((k) => norm(k).includes(q))
-  })
+  return entries.filter((e) => matchesAnyQuery(q, e.title, ...(e.keywords ?? [])))
 }
 
 /** All reference entries across every reference template, flattened. */
@@ -480,12 +494,12 @@ export interface DeviceGroup { device: string; manuals: ChecklistTemplate[] }
  *  – it was by name), so the station decides both which device leads and that «Aufbau» comes
  *  before «Abbau». A device's chapters are numbered in this order (DevicePage). */
 export function manualGroups(templates: ChecklistTemplate[], query: string): DeviceGroup[] {
-  const q = norm(query)
+  const q = searchQuery(query)
   const groups = new Map<string, ChecklistTemplate[]>()
   for (const t of templates) {
     if (t.kind !== 'manual') continue
     const device = deviceOf(t)
-    if (q && ![t.title, device, t.subtitle ?? '', ...(t.keywords ?? [])].some((w) => norm(w).includes(q))) continue
+    if (q && !matchesAnyQuery(q, t.title, device, t.subtitle, ...(t.keywords ?? []))) continue
     groups.set(device, [...(groups.get(device) ?? []), t])
   }
   return [...groups.entries()].map(([device, manuals]) => ({ device, manuals }))
@@ -544,18 +558,18 @@ export interface LibraryHits {
   references: { template: ChecklistTemplate; entries: LibraryHit<RefEntry>[] }[]
 }
 
-/** first of `texts` containing q, as a reason */
-const firstText = (texts: (string | undefined)[], q: string): HitReason => {
-  const hit = texts.find((t) => t && norm(t).includes(q))
+/** first of `texts` matching q, as a reason */
+const firstText = (texts: (string | undefined)[], q: SearchQuery): HitReason => {
+  const hit = texts.find((t) => t && matchesQuery(q, t))
   return hit ? { text: hit } : null
 }
 const blockText = (b: ContentBlock): string[] =>
   b.type === 'table' ? [...(b.head ?? []), ...b.rows.flat(), b.caption ?? ''] : b.type === 'image' ? [b.caption ?? ''] : [b.text]
 
 /** whether `t` matches q, and why: the names first, then keywords, then the body */
-function reason(names: string[], keywords: string[], body: () => (string | undefined)[], q: string): HitReason | false {
-  if (names.some((n) => norm(n).includes(q))) return null
-  const kw = keywords.find((k) => norm(k).includes(q))
+function reason(names: string[], keywords: string[], body: () => (string | undefined)[], q: SearchQuery): HitReason | false {
+  if (matchesAnyQuery(q, ...names)) return null
+  const kw = keywords.find((k) => matchesQuery(q, k))
   if (kw) return { keyword: kw }
   return firstText(body(), q) ?? false
 }
@@ -568,7 +582,8 @@ function reason(names: string[], keywords: string[], body: () => (string | undef
  * surface shows its home instead). The Einsatz rail keeps its narrower title/keyword search.
  */
 export function searchLibrary(templates: ChecklistTemplate[], query: string): LibraryHits {
-  const q = norm(query)
+  // the one search fold (lib/search): umlauts both ways, one typo
+  const q = searchQuery(query)
   const out: LibraryHits = { manuals: [], checklists: [], references: [] }
   if (!q) return out
   for (const t of templates) {

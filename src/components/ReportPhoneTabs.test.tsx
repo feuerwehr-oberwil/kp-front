@@ -5,24 +5,12 @@
 // each block — not pixels. That pair IS the mechanism: get it wrong and a section either never
 // appears or appears in all three tabs.
 import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 
 vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
 
 import { ReportPreflight, requestReportStep } from './ReportPreflight'
-
-// The Rapport asks whether it is on a phone (useIsPhone → matchMedia) to decide whether the
-// Kroki map may be mounted; jsdom implements no matchMedia. Pinned to «not a phone», which is
-// the surface these tests are about.
-beforeAll(() => {
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
-})
-
 
 afterEach(cleanup)
 
@@ -72,7 +60,7 @@ describe('Einsatzrapport · phone tabs', () => {
 
   it('switches when a tab is picked', () => {
     const { body } = setup()
-    fireEvent.click(screen.getByRole('button', { name: /Personal & Mittel/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Personal & Material/ }))
     expect(body().dataset.phoneTab).toBe('werwas')
   })
 
@@ -125,6 +113,38 @@ describe('Einsatzrapport · phone tabs', () => {
     await waitFor(() => expect(body().dataset.phoneTab).toBe('bericht'))
   })
 
+  // ⚠️ iOS Safari reveals a focused field itself, `preventScroll` or not: focused while the sheet
+  // was still scrolling, the Kurzbericht landed with its label hidden under the head (11.11.2026).
+  // So the field takes focus only once the sheet's scroll has settled.
+  /** the Kurzbericht 600px down a sheet that can scroll 1400px; `scrollTo` recorded, not run */
+  const jumpSetup = () => {
+    const { body } = setup()
+    const step = document.querySelector('[data-step="kurzbericht"]') as HTMLElement
+    vi.spyOn(step, 'getBoundingClientRect').mockReturnValue({ top: 600 } as DOMRect)
+    Object.defineProperty(body(), 'scrollHeight', { value: 2000 })
+    Object.defineProperty(body(), 'clientHeight', { value: 600 })
+    const scrollTo = vi.fn()
+    body().scrollTo = scrollTo as unknown as HTMLElement['scrollTo']
+    return { body: body(), scrollTo, field: step.querySelector('textarea') as HTMLTextAreaElement }
+  }
+  it('focuses the named field only after the jump has finished scrolling', async () => {
+    const { body, scrollTo, field } = jumpSetup()
+    act(() => requestReportStep('kurzbericht'))
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 588 })))
+    expect(document.activeElement).not.toBe(field)
+    act(() => { body.dispatchEvent(new Event('scrollend')) })
+    expect(document.activeElement).toBe(field)
+  })
+  // …and a tap of the operator's own while it scrolls wins: a late focus would take their typing
+  it('drops the pending focus when the operator taps something else first', async () => {
+    const { body, scrollTo, field } = jumpSetup()
+    act(() => requestReportStep('kurzbericht'))
+    await waitFor(() => expect(scrollTo).toHaveBeenCalled())
+    act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })) })
+    act(() => { body.dispatchEvent(new Event('scrollend')) })
+    expect(document.activeElement).not.toBe(field)
+  })
+
   // ⚠️ The same box carries WHAT WILL PRINT. The surface unmounts on every hop to
   // Anwesenheit/Mittel/Verlauf — the documented working loop — and the print-section toggles
   // used to be plain state: switch «Einsatzjournal» off, step away to fix a name, come back and
@@ -166,17 +186,23 @@ describe('Einsatzrapport · phone tabs', () => {
     const incident = { ...(INCIDENT as object), id: 'i-done' } as typeof INCIDENT
     const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Weitere Druckoptionen' }))
     const journal = () => screen.getByRole('menuitemcheckbox', { name: 'Einsatzjournal' })
+    // everything recorded and the PDF made: the head carries the green close (owner pick H2 C)
+    const done = {
+      alarmiertAt: START.toISOString(), endedAt: new Date(START.getTime() + 3_600_000).toISOString(), einsatzleiter: 'Widmer Céline',
+      kontaktpersonNone: true, summary: 'Zimmerbrand gelöscht', rueckmeldungNone: true, mittelConfirmedNone: true,
+      reportMadeAt: new Date().toISOString(),
+    }
     const sheet = (onComplete?: () => Promise<boolean>) => (
       <ReportPreflight
-        incident={incident} reportMeta={{ alarmiertAt: START.toISOString() }} events={[]}
-        annotatedPlanCount={0} truppCount={0} attendanceCount={0} mittelCount={0}
+        incident={incident} reportMeta={done} events={[]}
+        annotatedPlanCount={0} truppCount={0} attendanceCount={1} mittelCount={0}
         mapContentCount={0} onSaveMeta={vi.fn()} onComplete={onComplete}
       />
     )
 
     const onComplete = vi.fn(async () => true)
     const first = render(sheet(onComplete))
-    fireEvent.click(screen.getByRole('button', { name: /Personal & Mittel/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Personal & Material/ }))
     openMenu()
     fireEvent.click(journal())
     fireEvent.click(screen.getAllByRole('button', { name: 'Einsatz abschliessen' })[0])
@@ -190,7 +216,6 @@ describe('Einsatzrapport · phone tabs', () => {
     expect(isChecked(journal())).toBe(true)
   })
 })
-
 
 // ── the head→first-card distance, which has to be the same on all three tabs ──────────────
 //
@@ -206,6 +231,9 @@ describe('Einsatzrapport · phone tabs', () => {
 //
 // So: on each tab the FIRST child of the body that is not hidden must be the column the tab's
 // content lives in, and nothing empty may stand between the top of the body and the first card.
+/** the body of a rule that drops a section's hairline: the line, its padding, and the press
+ *  wash's top that follows the padding (13-incident · `--rp-pt`, 14.11.2026) */
+const NO_LINE = 'border-top:0;padding-top:0;--rp-pt:0px;'
 const phoneTabCss = (() => {
   // …from the repo root: under jsdom `import.meta.url` is an http URL, not a file one
   const css = readFileSync(`${process.cwd()}/src/styles/13-incident.css`, 'utf8')
@@ -217,7 +245,7 @@ const phoneTabCss = (() => {
     // section (one surface, 30.09.2026), which must never touch `display`. Anything else keyed
     // on the tab means this test has to be re-read.
     const flat = body.replace(/\s/g, '')
-    if (flat === 'border-top:0;padding-top:0;') continue
+    if (flat === NO_LINE) continue
     expect(flat).toBe('display:none;')
     out.push(...sel.split(',').map((s) => s.trim()).filter(Boolean))
   }
@@ -231,7 +259,7 @@ const noLineCss = (() => {
     .replace(/\/\*[\s\S]*?\*\//g, '')
   const out: string[] = []
   for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (body.replace(/\s/g, '') !== 'border-top:0;padding-top:0;') continue
+    if (body.replace(/\s/g, '') !== NO_LINE) continue
     // split on the commas BETWEEN selectors only — `:not(a, b)` carries its own
     let depth = 0, cur = ''
     for (const ch of sel) {
@@ -285,7 +313,7 @@ describe('Einsatzrapport · phone tabs · the first card sits at the same height
 
   it.each([
     ['bericht', /Bericht/, '.rp-col-form', '.report-pre-meta'],
-    ['werwas', /Personal & Mittel/, '.rp-col-side', '.rp-check[data-step="anwesenheit"]'],
+    ['werwas', /Personal & Material/, '.rp-col-side', '.rp-check[data-step="anwesenheit"]'],
     ['beilagen', /Beilagen/, '.rp-col-side', '.rp-check[data-tab="beilagen"]'],
   ])('opens %s on its own first card, with no empty wrapper above it', (tab, name, col, card) => {
     const { body } = setup()
@@ -315,7 +343,7 @@ describe('Einsatzrapport · phone tabs · the first card sits at the same height
   // first one of the tab, right under the head's own edge. Exactly one section per tab drops it.
   it.each([
     ['bericht', /Bericht/, '.report-pre-meta'],
-    ['werwas', /Personal & Mittel/, '.rp-check[data-step="anwesenheit"]'],
+    ['werwas', /Personal & Material/, '.rp-check[data-step="anwesenheit"]'],
     ['beilagen', /Beilagen/, '.rp-check[data-tab="beilagen"]'],
   ])('draws no hairline over the first section of %s, and one over every other', (tab, name, first) => {
     const { body } = setup()
@@ -333,7 +361,7 @@ describe('Einsatzrapport · phone tabs · the first card sits at the same height
   // 12px gaps paid above the first card, and that is zero on every tab.
   it('pays no gap for a wrapper that holds nothing for the tab on screen', () => {
     const { body } = setup()
-    for (const [name, tab] of [[/Bericht/, 'bericht'], [/Personal & Mittel/, 'werwas'], [/Beilagen/, 'beilagen']] as const) {
+    for (const [name, tab] of [[/Bericht/, 'bericht'], [/Personal & Material/, 'werwas'], [/Beilagen/, 'beilagen']] as const) {
       pick(name)
       expect(body().dataset.phoneTab).toBe(tab)
       const empties: string[] = []

@@ -50,7 +50,7 @@ const currentPath = (): string => (typeof location === 'undefined' ? '/' : locat
 /**
  * Does this page's own link session outrank whatever login the device holds?
  *
- * True for the ATEMSCHUTZ links (per-incident and standing): «Überwachung abgeben» means this
+ * True for the ATEMSCHUTZ links (per-incident and standing): «Trupps teilen» means this
  * phone becomes the Überwachung, and the colleague at the Eingang may well be a member with a
  * login of their own — the board is still what that page must show. True for the TERMINAL for
  * the same reason turned around: the enrolled PC IS the terminal, whoever last logged in on
@@ -83,6 +83,16 @@ export function onLinkPage(pathname = currentPath()): boolean {
   // same way an /l/<token> page is — station-data writes (the measured-aspect note, notably)
   // are an editor's business, whoever happens to be signed in on the box.
   return pathname === TERMINAL_PATH || linkTokenFromPath(pathname) !== null
+}
+
+/** Is this page the handed-over Atemschutz board – a per-Einsatz `/l/a…` or a standing `/l/s…`
+ *  link? The Trupp clock stamps its rows with it (types · TruppReading.via), so the tablet can say
+ *  a Kontakt came from the Eingang (owner pick UX journeys M·12, 25.11.2026). */
+export function onAtemschutzLink(pathname = currentPath()): boolean {
+  const token = linkTokenFromPath(pathname)
+  if (!token) return false
+  const kind = linkKindFromToken(token)
+  return kind === 'atemschutz' || kind === 'atemschutz-standing'
 }
 
 /** The header for one request, from the address bar. */

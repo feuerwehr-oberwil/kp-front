@@ -1,27 +1,28 @@
-// The Karte's tool docks and rail: the bottom-centre dock of whichever tool is armed (symbol,
-// lasso, line, area, note, team, circle, measure, shape), the tool rail itself (the slim set on a
-// locked surface), the symbol palette and the «Welcher Trupp?» picker. Split out of
+// The Karte's tool docks and rail: the dock of whichever tool is armed (symbol, lasso, line, area,
+// note, team, circle, measure, shape) – each but Messen's led by the armed tool's readout tile
+// (ToolDock · armed) –, the tool rail itself (the slim set on a locked surface), the symbol palette and the «Welcher Trupp?» picker. Split out of
 // IncidentWorkspace (E1, 09.10.2026) verbatim; the tool state and every handler stay the
 // workspace's and come in as props (`mapUI` gates each piece exactly as before).
 
-import type { Dispatch, SetStateAction, RefObject } from 'react'
+import type { ComponentProps, Dispatch, SetStateAction, RefObject } from 'react'
 import type { MapRef } from 'react-map-gl/maplibre'
-import { ArmedSymbolGlyph, ArmedToolPill } from '../components/ArmedToolPill'
-import { type ViewsApi, MapViewsButton } from '../components/MapViewsMenu'
+import type { ViewsApi } from '../components/MapViewsMenu'
+import { MapViewControls } from '../components/MapViewControls'
 import { MeasurePanel } from '../components/MeasurePanel'
+import { useLivePath } from '../lib/liveGeometry'
 import { Palette } from '../components/Palette'
 import { ToolDock } from '../components/ToolDock'
-import { RailKey, ToolRail } from '../components/ToolRail'
+import { ToolRail } from '../components/ToolRail'
 import { appConfig } from '../config/appConfig'
-import { armedToolIcon, armedToolName } from '../lib/armedTool'
+import { armedReadout } from '../lib/armedTool'
+import { fillTemplate } from '../lib/format'
 import { isAtemschutzTrupp } from '../lib/atemschutz'
-import { formatSymbolName } from '../lib/format'
-import { PANEL_KEY } from '../lib/hotkeys'
+import { truppStateWord } from '../components/truppCardText'
 import { Icon } from '../lib/icons'
-import { layerPresetLabel, type LayerPreset } from '../lib/layerPreset'
+import type { LayerPreset } from '../lib/layerPreset'
 import { Overlay } from '../lib/overlays'
 import type { PlacedTrupp } from '../lib/placedTrupps'
-import { ShapeGlyph, SHAPE_DEFS, SHAPE_TWO_POINT } from '../lib/shapes'
+import { SHAPE_TWO_POINT } from '../lib/shapes'
 import type { useCoordPicker } from '../lib/useCoordPicker'
 import { adoptedRelay, type useMeasure } from '../lib/useMeasure'
 import type { useSymbols } from '../lib/useSymbols'
@@ -32,7 +33,9 @@ export interface MapToolDocksProps {
   mapUI: boolean
   tool: MapTool
   pending: string | null
-  setPending: Dispatch<SetStateAction<string | null>>
+  pendingLabel?: string
+  /** arm a symbol, `label` = the name it is placed with (lib/useTacticalSelection · usePlacement) */
+  setPending: (symbol: string | null, label?: string) => void
   setTool: Dispatch<SetStateAction<MapTool>>
   placeLock: boolean
   setPlaceLock: Dispatch<SetStateAction<boolean>>
@@ -63,9 +66,10 @@ export interface MapToolDocksProps {
   pick: (id: string) => void
   panel: 'layers' | null
   layersPreset: LayerPreset
+  /** a content layer is off on this device (lib/layerPreset · contentLayerHidden) */
+  layersHidden: boolean
   togglePanel: (name: 'layers') => void
   viewsApi: ViewsApi
-  view: { bearing: number; center: LngLat; zoom: number }
   readOnly: boolean
   isEl: boolean
   viewsOpen: boolean
@@ -87,49 +91,45 @@ export interface MapToolDocksProps {
   placeGenericTeam: (c: LngLat) => void
 }
 
+/** The Karte's Messen panel, over the Strecke with a node being dragged merged in
+ *  (lib/liveGeometry): the drag writes the path on release, and the panel – alone, not the docks –
+ *  follows the finger as it always did. */
+function LiveMeasurePanel(props: ComponentProps<typeof MeasurePanel>) {
+  return <MeasurePanel {...props} coords={useLivePath('measure', props.coords)} />
+}
+
 export function MapToolDocks({
-  mapUI, tool, pending, setPending, setTool, placeLock, setPlaceLock, lineMode, settleDraft,
+  mapUI, tool, pending, pendingLabel, setPending, setTool, placeLock, setPlaceLock, lineMode, settleDraft,
   setLineMode, draftActive, draftOpen, commitDraft, areaMode, setAreaMode, setTeamPick, placed, setFindTruppOpen,
   measure, pendingShape, setPendingShape, setRotStart, rotStart, tacticalLocked, createLine,
-  createArea, replayActive, railLabels, slimMapTools, pick, panel, layersPreset, togglePanel, viewsApi,
-  view, readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
+  createArea, replayActive, railLabels, slimMapTools, pick, panel, layersPreset, layersHidden, togglePanel, viewsApi,
+  readOnly, isEl, viewsOpen, sharePick, shareParent, toggleViews, coord, mapRef, paletteOpen,
   sym, setPaletteOpen, pickShape, teamPick, trupps, truppColors, placeTruppOnMap, placeGenericTeam,
 }: MapToolDocksProps) {
+  // the armed tool's readout, the first tile of its dock (ToolDock · armed, lib/armedTool) – every
+  // dock below but Messen's, whose results panel names the tool
+  const armed = armedReadout(tool, appConfig.copy.mapTools, { symbol: pending, label: pendingLabel, svg: pending ? sym.byName[pending] : undefined, shape: pendingShape })
   return (
     <>
-      {/* the armed tool's readout — ONE pill, bottom centre, glyph + name (3am sweep point 3,
-          23.10.2026). A symbol wears its own SVG and name, the others their rail glyph and word;
-          Linie/Fläche say their input mode. The symbol tool has no dock any more: the pill IS
-          its readout, «Mehrere platzieren» stands beside it, and the way out is the ✕ beside that
-          (27.10.2026), the rail tile or Escape. Never while Messen is armed, on any size – its results
-          panel stands in that spot and the pill covered its numbers (sweep 30.10.2026 #3). */}
-      {mapUI && tool !== 'select' && tool !== 'measure' && (() => {
-        if (tool === 'symbol') {
-          if (!pending) return null
-          // the ✕ puts it down exactly as Escape does (useMapActions · cancelPlacement) – the Plan's twin
-          return <ArmedToolPill glyph={<ArmedSymbolGlyph svg={sym.byName[pending] ?? ''} />} name={formatSymbolName(pending) || pending}
-            lock={{ on: placeLock, onToggle: () => setPlaceLock((v) => !v) }}
-            onClose={() => { setPending(null); setPendingShape(null); setRotStart(null); setTool('select') }} />
-        }
-        if (tool === 'shape') {
-          if (!pendingShape) return null
-          return <ArmedToolPill glyph={<ShapeGlyph kind={pendingShape} color="currentColor" aspect={SHAPE_DEFS[pendingShape].defaultAspect} fit />}
-            name={appConfig.copy.shapes.names[pendingShape] ?? appConfig.copy.shapes.kindLabel} />
-        }
-        const name = armedToolName(tool, appConfig.copy.mapTools, { lineMode, areaMode })
-        const icon = armedToolIcon(tool, appConfig.copy.mapTools)
-        if (!name || !icon) return null
-        return <ArmedToolPill glyph={<Icon id={icon} />} name={name} />
-      })()}
+      {/* the symbol's dock (owner pick 15 + the phone WIP of 16.11., 17.11.2026): [Unfall · Mehrere ·
+          Abbrechen] – the readout tile, «Mehrere platzieren» and the ✕, which puts the symbol down
+          exactly as Escape does (useMapActions · cancelPlacement; the Plan's twin). The bottom-centre
+          pill that stood here (3am sweep point 3, 23.10.2026) is gone on every size. */}
+      {mapUI && tool === 'symbol' && armed && (
+        <ToolDock armed={armed} groups={[
+          [{ type: 'close', onClick: () => { setPending(null); setPendingShape(null); setRotStart(null); setTool('select') } }],
+          [{ type: 'toggle', icon: 'place-repeat', label: appConfig.copy.keepPlacing, short: appConfig.copy.keepPlacingShort, on: placeLock, onClick: () => setPlaceLock((v) => !v) }],
+        ]} />
+      )}
       {/* active-tool option docks — the right-edge column (a bottom bar on the phone) */}
       {mapUI && tool === 'lasso' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: () => setTool('select') }],
           [{ type: 'info', text: appConfig.copy.dockHints.lasso }],
         ]} />
       )}
       {mapUI && tool === 'line' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: () => { setTool('select'); settleDraft() } }],
           // input mode: Freihand (drag) ↔ Punkte (tap each vertex, ✓ to finish)
           [
@@ -144,7 +144,7 @@ export function MapToolDocks({
         ]} />
       )}
       {mapUI && tool === 'area' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: () => { setTool('select'); settleDraft() } }],
           [
             { type: 'toggle', icon: 'pen', label: appConfig.copy.drawingEditor.modeFreehand, on: areaMode === 'freehand', onClick: () => { setAreaMode('freehand'); settleDraft() } },
@@ -152,14 +152,15 @@ export function MapToolDocks({
             ...(areaMode === 'nodes' ? [{ type: 'go' as const, disabled: !draftActive, onClick: commitDraft }] : []),
           ],
           // «D pur» like the line dock above: styling happens in the editor afterwards
-          [{ type: 'info', text: appConfig.copy.dockHints.area }],
+          // per input mode, as the Linie's (audit B4): in Freihand a tap does nothing
+          [{ type: 'info', text: areaMode === 'nodes' ? appConfig.copy.dockHints.areaNodes : appConfig.copy.dockHints.areaFreehand }],
         ]} />
       )}
       {/* Notiz armed — «D pur» (09.09.) here too: a fresh note opens its detail panel with the
           caret already in the text (notePlacedId), and Zettel/Klartext, S/M/L and the colour
           live THERE — where they also write the next note's defaults. */}
       {mapUI && tool === 'note' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: () => setTool('select') }],
           [{ type: 'info', text: appConfig.copy.dockHints.note }],
         ]} />
@@ -167,7 +168,7 @@ export function MapToolDocks({
       {/* Trupp — the one tool that had NO dock (testing feedback 2026-07-15): every active
           tool shows a ✕ + ⓘ so nobody is stranded wondering what the mode does */}
       {mapUI && tool === 'team' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: () => { setTeamPick(null); setTool('select') } }],
           // ⚠️ «Trupp finden» lives HERE, on the tool the question is about — not in the left
           // rail, which navigates between surfaces. Reaching for the Trupp tool is already the
@@ -176,44 +177,46 @@ export function MapToolDocks({
           // on the tool's own dock, its absence would read as a tool that lost a button.
           [{
             // its OWN glyph (29.09.2026, T8), not the lens the Suche's tile wears right below
-            type: 'action', icon: 'trupp-find', label: appConfig.copy.truppFinder.title,
+            type: 'action', icon: 'trupp-find', label: appConfig.copy.truppFinder.title, short: appConfig.copy.truppFinder.titleShort,
             disabled: placed.length === 0, onClick: () => setFindTruppOpen(true),
           }],
           [{ type: 'info', text: appConfig.copy.dockHints.team }],
         ]} />
       )}
       {mapUI && tool === 'circle' && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: () => setTool('select') }],
           [{ type: 'info', text: appConfig.copy.dockHints.circle }],
         ]} />
       )}
+      {/* Messen: every way out KEEPS the measurement – ✕, Esc, another tool, a surface trip; arming
+          Messen again shows it and the next tap extends it. «Leeren» is the one wipe (UX sweep
+          29.11.2026 #10, owner pick B – the same on the Plan and the station viewer). */}
       {mapUI && tool === 'measure' && (
         <ToolDock groups={[
-          [{ type: 'close', onClick: () => { measure.reset(); setTool('select') } }],
+          [{ type: 'close', onClick: () => setTool('select') }],
           [
             { type: 'toggle', icon: 'measure', label: appConfig.copy.measure.modeLine, on: measure.mode === 'line', onClick: () => measure.setMode('line') },
             { type: 'toggle', icon: 'area', label: appConfig.copy.measure.modeArea, on: measure.mode === 'area', onClick: () => measure.setMode('area') },
           ],
-          [{ type: 'action', icon: 'trash', label: appConfig.copy.measure.clear, disabled: !measure.path.length, onClick: () => measure.setPath(() => []) }],
+          [{ type: 'action', icon: 'trash', label: appConfig.copy.clear, disabled: !measure.path.length, onClick: () => measure.setPath(() => []) }],
           [{ type: 'info', text: appConfig.copy.dockHints.measure }],
         ]} />
       )}
       {mapUI && tool === 'shape' && pendingShape && (
-        <ToolDock groups={[
+        <ToolDock armed={armed} groups={[
           [{ type: 'close', onClick: () => { setPendingShape(null); setRotStart(null); setTool('select') } }],
-          // currentColor, not #fff: the dock is light by day since 20.10.2026 (3am sweep, nit)
-          [{ type: 'glyph', node: <ShapeGlyph kind={pendingShape} color="currentColor" aspect={SHAPE_DEFS[pendingShape].defaultAspect} fit /> }],
+          // the Form's name and preview lead the dock as its readout tile (`armed`, pick 14)
           // a two-point shape is placed by naming two places, so «mehrere nacheinander» has no
           // meaning for it — the «Mehrere platzieren» toggle is simply not offered
-          ...(SHAPE_TWO_POINT[pendingShape] ? [] : [[{ type: 'toggle' as const, icon: 'place-repeat', label: appConfig.copy.keepPlacing, on: placeLock, onClick: () => setPlaceLock((v) => !v) }]]),
+          ...(SHAPE_TWO_POINT[pendingShape] ? [] : [[{ type: 'toggle' as const, icon: 'place-repeat', label: appConfig.copy.keepPlacing, short: appConfig.copy.keepPlacingShort, on: placeLock, onClick: () => setPlaceLock((v) => !v) }]]),
           // …and the hint says which of the two taps is due
           [{ type: 'info', text: !SHAPE_TWO_POINT[pendingShape] ? appConfig.copy.dockHints.shape
             : rotStart ? appConfig.copy.dockHints.rotationEnd : appConfig.copy.dockHints.rotationStart }],
         ]} />
       )}
       {mapUI && tool === 'measure' && (
-        <MeasurePanel mode={measure.mode} coords={measure.path} profile={measure.profile} profileLoading={measure.loading}
+        <LiveMeasurePanel mode={measure.mode} coords={measure.path} profile={measure.profile} profileLoading={measure.loading}
           relay={measure.relay}
           // «Als Linie/Fläche übernehmen»: the measured points become a real line resp. Fläche
           // (createLine/createArea drop into Select with it active, so its editor opens straight
@@ -227,7 +230,7 @@ export function MapToolDocks({
             ? () => {
               const coords = measure.path
               const relay = adoptedRelay(measure.relay)
-              measure.reset()
+              measure.setPath(() => []) // the adopted path – the other mode's stays
               if (measure.mode === 'line') createLine(coords, undefined, { props: relay })
               else createArea(coords)
             }
@@ -255,39 +258,27 @@ export function MapToolDocks({
           active={tool}
           open={draftOpen}
           onPick={pick}
-          controls={(() => {
-            const c = appConfig.copy.nav
-            return (
-              <>
-                {/* Ebenen — in the view bar (the phone: the bar's pinned end), so it never scrolls
-                    out of reach on short iPads; the Basiskarte choice lives inside its panel (the BaseSwitcher popover and
-                    the standalone Koordinaten button are folded away — coords is a row in
-                    the compass menu now, testing feedback 2026-07-14) */}
-                {/* which preset the Ebenen match is lit in the panel and said in the name — no mark
-                    on the glyph (05.10.2026, owner: «no need for this indicator») */}
-                <button className={`vrail-nbtn vrail-layers ${panel === 'layers' ? 'on' : ''}`} title={`${appConfig.copy.panels.layers} · ${layerPresetLabel(layersPreset)}`} aria-label={`${appConfig.copy.panels.layers} – ${layerPresetLabel(layersPreset)}`} aria-pressed={panel === 'layers'} onClick={() => togglePanel('layers')}><span className="vrail-glyph"><Icon id="layers" /></span><span className="vrail-label">{appConfig.copy.panels.layers}</span><RailKey k={PANEL_KEY.layers} /></button>
-                {/* multi-purpose compass: always shown, rotates to the live bearing, and opens the
-                    saved-views menu (Nach Norden · Einpassen · Standort · Koordinaten · saved
-                    framings · Ansicht speichern). `|| isEl` as on MapUtility's twin: saved views
-                    live in the shared blob, which the el record slice never pushes. */}
-                <MapViewsButton api={viewsApi} bearing={view.bearing} readOnly={readOnly || isEl} variant="rail" btnClassName="vrail-nbtn vrail-views" activeClassName="on" glyphClassName="vrail-compass" label={appConfig.copy.mapViews.title} open={viewsOpen && !(sharePick && shareParent === 'views')} onOpenChange={toggleViews} coordsOn={coord.mode !== 'off'} onToggleCoords={coord.cycle} />
-                {/* zoom ±: mouse only (.vrail-zoom is hidden under 1024px and on a coarse
-                    pointer). Every touch form factor pinches. «+» first, as on every map (owner
-                    pick C9, 05.11.2026). The pair is its own group, split from the compass by the
-                    rails' one hairline (owner pick C12) – the view bar draws it before the first
-                    .vrail-zoom (07-toolrail), so it goes wherever the buttons go. */}
-                <button className="vrail-nbtn vrail-zoom" title={c.zoomIn} aria-label={c.zoomIn} onClick={() => mapRef.current?.zoomIn()}><span className="vrail-glyph"><Icon id="plus" /></span><span className="vrail-label">{c.zoomIn}</span></button>
-                <button className="vrail-nbtn vrail-zoom" title={c.zoomOut} aria-label={c.zoomOut} onClick={() => mapRef.current?.zoomOut()}><span className="vrail-glyph"><Icon id="minus" /></span><span className="vrail-label">{c.zoomOut}</span></button>
-              </>
-            )
-          })()}
+          // the Karte's view controls – the SAME set the Wiedergabe stands in its own view bar
+          // (MapViewControls). `|| isEl`: saved camera views live in the shared blob
+          // (cameraViews), which the el record slice never pushes – offering «Speichern» would
+          // fake a shared save.
+          controls={
+            <MapViewControls
+              onZoomIn={() => mapRef.current?.zoomIn()} onZoomOut={() => mapRef.current?.zoomOut()}
+              views={viewsApi} readOnly={readOnly || isEl}
+              viewsOpen={viewsOpen && !(sharePick && shareParent === 'views')} onViewsOpenChange={toggleViews}
+              coordsOn={coord.mode !== 'off'} onToggleCoords={coord.cycle}
+              layersOn={panel === 'layers'} onToggleLayers={() => togglePanel('layers')}
+              layersPreset={layersPreset} layersHidden={layersHidden}
+            />
+          }
         />
       )}
 
       {mapUI && paletteOpen && sym.ready && (
         <Palette
           sym={sym}
-          onPick={(name) => { setTool('symbol'); setPending(name); setPaletteOpen(false) }}
+          onPick={(name, label) => { setTool('symbol'); setPending(name, label); setPaletteOpen(false) }}
           onPickShape={pickShape}
           // PHONE: Linie · Fläche · Absperrkreis · Notiz · Trupp are the sheet's first section
           // there, because they have left the bar for it (lib/toolFold). `pick` closes the sheet.
@@ -311,7 +302,8 @@ export function MapToolDocks({
           className="wb-trupp-pick ui-dialog"
           ariaLabel={appConfig.copy.whiteboard.selectTrupp}
         >
-          <div className="wb-trupp-pick-head">{appConfig.copy.whiteboard.selectTrupp}</div>
+          <div className="wb-trupp-pick-head">{appConfig.copy.whiteboard.selectTrupp}
+            <button type="button" className="ip-x" aria-label={appConfig.copy.closeDialog} onClick={() => { setTeamPick(null); setTool('select') }}><Icon id="close" /></button></div>
           {/* A Trupp lives at exactly ONE place, so picking one that is already on the map
               does not add a second marker — it MOVES the existing one, silently, and the
               operator who wanted a second Trupp has just relocated the first. Placed ones
@@ -334,8 +326,8 @@ export function MapToolDocks({
                 {isAtemschutzTrupp(t) && <span className="wb-trupp-as" title={appConfig.copy.atemschutz.kindAtemschutz}>{appConfig.copy.atemschutz.asMark}</span>}
                 {here
                   ? <i>{appConfig.copy.whiteboard.truppPlacedHere}</i>
-                  : t.status === 'raus' ? <i>{appConfig.copy.atemschutz.status.raus}</i>
-                  : t.lineNumber ? <i>Ltg {t.lineNumber}</i> : null}
+                  : t.status === 'raus' ? <i>{truppStateWord(t)}</i>
+                  : t.lineNumber ? <i>{fillTemplate(appConfig.copy.atemschutz.lineChip, { n: t.lineNumber })}</i> : null}
               </button>
             )
           })}

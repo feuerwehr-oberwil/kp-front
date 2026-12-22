@@ -4,6 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { incidentSlot } from '../lib/draftKeep'
+import { scrollBehavior } from '../lib/reducedMotion'
 import type { AbschlussStep } from '../lib/abschluss'
 import type { ReportOptions } from '../lib/report'
 
@@ -94,12 +95,17 @@ export function useReportPlace(
   // returns to the tab it left from; a fresh Einsatz opens on «Bericht», which is the first
   // section of the printed rapport.
   const [phoneTab, setPhoneTab] = useState<PhoneTab>(() => kept?.tab ?? 'bericht')
+  /** Where the body stands, as the last scroll (or our own reset / jump) left it – the unmount
+   *  stores THIS, never `scrollTop`: read in the cleanup while the next surface mounts, that read
+   *  forced a full layout on every switch away from the Rapport. */
+  const topRef = useRef(kept?.top ?? 0)
   /** Picked by hand — each tab starts at ITS top, never at the scroll offset of the one before
    *  (which is a different page of different length). The «noch offen» chips do NOT go through
    *  here: they scroll to their own field instead. */
   const pickTab = (t: PhoneTab) => {
     setPhoneTab(t)
     if (bodyRef.current) bodyRef.current.scrollTop = 0
+    topRef.current = 0
   }
 
   /**
@@ -120,7 +126,12 @@ export function useReportPlace(
     setPhoneTab(STEP_TAB[step])
     requestAnimationFrame(() => requestAnimationFrame(() => flashStep(step)))
   }
+  /** Stops the focus a jump still owes (see flashStep) – a newer jump, the operator's own tap or
+   *  drag, or the unmount. Null when nothing is pending. */
+  const pendingFocus = useRef<(() => void) | null>(null)
+  useEffect(() => () => pendingFocus.current?.(), [])
   const flashStep = (step: AbschlussStep) => {
+    pendingFocus.current?.()
     const body = bodyRef.current
     const el = body?.querySelector<HTMLElement>(`[data-step="${step}"]`)
     if (!body || !el) return
@@ -129,11 +140,18 @@ export function useReportPlace(
     // heading the chip just named off the top of the screen, so the jump lands somewhere
     // plausible and unrecognisable. Putting the target's top just under the sheet's top edge is
     // the same thing a reader would do with their thumb.
-    const top = el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 12
+    // clamped to the scroll range, so a target the sheet cannot bring up that far (near the
+    // foot of the page) does not count as a scroll that is still to come
+    const want = el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 12
+    const top = Math.max(0, Math.min(want, body.scrollHeight - body.clientHeight))
+    const moves = Math.abs(top - body.scrollTop) > 1
     // jsdom has no element scrollTo – and the jump is driven from a timer, so a throw there is an
     // unhandled error that fails the whole run rather than one test
-    if (typeof body.scrollTo === 'function') body.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-    else body.scrollTop = Math.max(0, top)
+    if (typeof body.scrollTo === 'function') body.scrollTo({ top, behavior: scrollBehavior() })
+    else body.scrollTop = top
+    // where the jump stands now (its target when instant, its start when smooth – the scroll
+    // events follow the rest); the layout is clean from the measure above
+    topRef.current = body.scrollTop
     // …and the same two-beat ink ring the Atemschutz board uses when a locked Anwesenheits-Zeile
     // sends you to a card (Atemschutz.module.css · truppFlash). One surface, one way of saying
     // «this one» — a soft 1.2 s background wash read as a rendering artefact rather than a point.
@@ -142,8 +160,37 @@ export function useReportPlace(
     el.classList.add('rp-flash')
     window.setTimeout(() => el.classList.remove('rp-flash'), 2000)
     // the field the step is ABOUT, focused where there is one — a chip that scrolls to a text
-    // box the operator then has to tap is one tap short of finishing the job
-    el.querySelector<HTMLElement>('textarea, input, button')?.focus({ preventScroll: true })
+    // box the operator then has to tap is one tap short of finishing the job.
+    // ⚠️ Only once the scroll has SETTLED. iOS Safari runs its own «keep the caret visible» pass
+    // on focus, `preventScroll` or not: focused mid-scroll, it cut the smooth scroll short and put
+    // the textarea 16px under the head (`scroll-margin-block`) – with the label the chip had just
+    // named hidden above it (owner's iPhone, 11.11.2026). Settled, the field is already in view
+    // and that pass has nothing to move. Where `scrollend` never comes (a browser without the
+    // event), the sheet is sampled until it stands still. A tap or drag of the operator's own in
+    // the meantime cancels it: they have moved on, and a late focus would put their typing into
+    // the field they left.
+    const field = el.querySelector<HTMLElement>('textarea, input, button')
+    if (!field) return
+    if (!moves) { field.focus({ preventScroll: true }); return }
+    let timer = 0
+    let last = Number.NaN
+    const stop = () => {
+      window.clearTimeout(timer)
+      body.removeEventListener('scrollend', settled)
+      document.removeEventListener('pointerdown', stop, true)
+      body.removeEventListener('wheel', stop)
+      if (pendingFocus.current === stop) pendingFocus.current = null
+    }
+    const settled = () => { stop(); field.focus({ preventScroll: true }) }
+    const sample = () => {
+      if (body.scrollTop === last) settled()
+      else { last = body.scrollTop; timer = window.setTimeout(sample, 150) }
+    }
+    body.addEventListener('scrollend', settled)
+    document.addEventListener('pointerdown', stop, true)
+    body.addEventListener('wheel', stop, { passive: true })
+    timer = window.setTimeout(sample, 600)
+    pendingFocus.current = stop
   }
 
   // …and the outside ask (see requestReportStep). Through a ref because `jumpToStep` is rebuilt
@@ -160,7 +207,7 @@ export function useReportPlace(
   }, [])
 
   // Scroll keep-alive across the Anwesenheit/Mittel/Verlauf round trip (see rapportKept):
-  // restore before paint on mount, capture on unmount. There is no «close» any more: leaving is
+  // restore before paint on mount, follow the scroll (`topRef`), store it on unmount. There is no «close» any more: leaving is
   // choosing another surface in the rail, which unmounts this one and captures the scroll — and
   // «Einsatz abschliessen» forgets the kept place itself, because coming back to a completed
   // rapport should start at the top.
@@ -175,9 +222,15 @@ export function useReportPlace(
   const forgotten = useRef(false)
   useLayoutEffect(() => {
     const el = bodyRef.current
-    if (el && kept) el.scrollTop = kept.top
+    // seeded with where the restore LANDED: a Rapport that got shorter meanwhile clamps it, and
+    // without a scroll event the next exit would store the old offset. Read at mount, not on exit.
+    if (el && kept) { el.scrollTop = kept.top; topRef.current = el.scrollTop }
+    // a scroll event comes after the browser has scrolled, so its read is free
+    const follow = () => { if (el) topRef.current = el.scrollTop }
+    el?.addEventListener('scroll', follow, { passive: true })
     return () => {
-      if (el && !forgotten.current) rapportKept.write(incidentId, { top: el.scrollTop, tab: phoneTabRef.current, ...snapshotRef.current() })
+      el?.removeEventListener('scroll', follow)
+      if (el && !forgotten.current) rapportKept.write(incidentId, { top: topRef.current, tab: phoneTabRef.current, ...snapshotRef.current() })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

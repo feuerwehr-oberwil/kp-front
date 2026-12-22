@@ -41,8 +41,8 @@ Naming: the code domain is `object_visits` / `objectVisits` / `ov`. **`backend/a
   holds reusable organizer routes, never visible to crews. Annual publication is one
   transaction with a stale-revision guard; a round's stable ref and stop snapshot survive
   rescheduling/withdrawal. Never copy last year's completions into a new round. `scheduledOn`
-  is a calendar day, separate from `closesAt`; archived rounds retain visits and accept late
-  offline sync. Field history is collapsed, overdue work stays visible. Contract:
+  is a calendar day, separate from `closesAt`; archived and past-`closesAt` rounds retain
+  visits and accept late offline sync. Field history is collapsed, overdue work stays visible. Contract:
   `docs/object-visits.md` · Visit programmes.
 
 ## Ids
@@ -94,8 +94,8 @@ checklists filter it out), and visit surfaces only use `kind: "visit"`.
 (`GET /api/objects/{id}` through the offline cache, `src/objectVisits/plans.ts`), each by the
 plan's name alone, exactly as the object on the Karte names it («Modul 1», «Wasser», «PV» –
 `lib/navRail · planLabel`; owner, 27.10.2026: no «· Übersicht», no subtitle); a row opens
-`/api/reference/<plan id>?v=<version>` in the in-app reader (PdfScroller, one history entry so
-the back gesture closes it). Nothing about plans is stored in the visit.
+`/api/reference/<plan id>?v=<version>` in the in-app reader (PdfScroller, an `Overlay`, so the
+back gesture closes it like every layer – ui-conventions › Overlays). Nothing about plans is stored in the visit.
 
 **Changing the checklist.** A draft's ⋯ menu offers «Checkliste wechseln»
 (`doc.ts · switchChecklist`): the new snapshot replaces the old, answers of an item with the same
@@ -156,7 +156,7 @@ Objekte starts the latter (`/besuche/neu?lat=&lng=&label=[&address=][&from=karte
   line, a place visit shows the **«Ort» card** — a small aerial snippet (plain raster tiles of
   the station's «Satellit» base around the point, offline whatever the device has), the label
   with a «Pin»/«Adresse» badge (`placeKind`: «Adresse» when the label is the address's first
-  part), LV95, and «Kein Stationsobjekt. Ablage: Allgemeine Meldungen. …» — and once finished,
+  part), LV95, and «Kein Objekt. Ablage: Allgemeine Meldungen. …» — and once finished,
   one line «label · LV95 …». A checklist without OK/Mangel questions (a Fehlermeldung) shows what
   was reported on the visit card («Hydrant · Neuer Hydrant fehlt im Plan»), never «Keine Mängel».
   The Übersicht lists the finished place visits under «Meldungen an Orten» (drafts stay under
@@ -164,7 +164,7 @@ Objekte starts the latter (`/besuche/neu?lat=&lng=&label=[&address=][&from=karte
 - **`from=karte`.** A launch with `&from=karte` keeps it on the visit's address
   (`/besuche/<id>?from=karte`); «Zurück» then leaves the surface to `/karte` instead of the
   Übersicht, and a finished visit offers «Zurück zur Karte» (route · `KARTE_PATH`).
-- **Report.** The fact panel of a place visit reads «Objekt: – (Ort ohne Stationsobjekt)», «Ort:
+- **Report.** The fact panel of a place visit reads «Objekt: – (Ort ohne Objekt)», «Ort:
   label (Pin|Adresse)», «Adresse» (when known), «Koordinaten: LV95 … · WGS84 …» and «Ablage» (the
   folder of the first enabled destination). No map picture: the report renders on the server,
   offline-safe, and fetching tiles there is neither.
@@ -268,6 +268,7 @@ Refusals carry a `code` at the top of the body **and** a German `detail`:
 | `PUT /{id}` | body `{opId, baseRevision: int\|null, doc}` → `200 {revision, ready, missing, visit}` · `409 {code:"revision_conflict", revision, visit}` · `422` · same `opId` again ⇒ the stored first answer (idempotent replay, even if newer revisions exist) |
 | `PUT /{id}/attachments/{attId}` | raw bytes; headers `Content-Type`, `X-Content-SHA256` (hex). `201 {id, sha256, size}` new · `200` same id+hash already stored · `409 {code:"attachment_conflict"}` same id other hash · `422` hash/body mismatch, type not jpeg/png/webp (magic bytes), > 15 MB. The visit must exist (send the doc first). |
 | `GET /{id}/attachments/{attId}[?thumb=1]` | the bytes (thumb: 320 px JPEG, derived, regenerable) |
+| `GET /{id}/attachments/{attId}/view` | the Foto sheet's picture when the device holds no copy: upright JPEG ≤ 2200 px (the Tafel page rendition, stored once as `<key>.page.jpg`), never the original · `404` «Kein Vorschaubild» for a photo it cannot render · `503` while the render waits. Same readers as the original. The export (`Als Datei sichern`) and the organizer still read the original |
 | `GET /{id}/revisions` · `GET /{id}/revisions/{n}` | `[{revision, lifecycle, acceptedAt, acceptedBy, ready}]` · the full document of revision n |
 | `GET /{id}/report.pdf[?revision=n]` | the readable report (ReportLab), latest revision by default |
 
@@ -298,6 +299,10 @@ off? **No** — with a valid key, module off ⇒ 404 like the field API.
 ref like `fwo-admin:fu-2026/B4` contains «/», and the server decodes `%2F` before routing, so
 either form arrives as the same id.
 
+Every JSON answer below is typed in [`openapi.json`](openapi.json) (`VisitProgrammeOut`,
+`Organizer*Out`, and the field API's `ObjectVisitOut` for a visit): generate a client from it
+instead of copying the shapes from this table.
+
 | Route | Purpose |
 |---|---|
 | `GET /object-visits/catalogue` | same as the field catalogue (`canCapture` false), plus `cartoBasemapKey` (nullable public browser credential) for the organizer's map. Allow the organizer's domain at CARTO too. |
@@ -306,7 +311,7 @@ either form arrives as the same id.
 | `GET /objects/by-ref/{source}/{externalId}` | resolve the organizer's id: `200 {objectId, name, address, lat, lng, folder, refs, hasPlans}` · `404` unknown ref. (The catalogue's `objects[].refs` resolves the same way in bulk.) |
 | `GET /objects/{objectId}/plans` | the object's plans, read-only, one per Modul-Slot: `200 [{module, title, revision, contentType, size}]` (`revision` = the plan's current version) · `404` unknown object. Plan-less object ⇒ `[]` |
 | `GET /objects/{objectId}/plans/{module}[?revision=n]` | the plan bytes (`application/pdf`, inline, header `X-Plan-Revision`) — current, or the pinned revision `n` (the same immutable revision store an Einsatz pins) · `404` unknown object/module/revision |
-| `PUT /visit-lists/{ref}` | body `{title, note?, closesAt?, objects:[{source, id, done?}]}` (ordered, ≤ 500). `done` = a completion the ORGANIZER already holds for that stop (e.g. last round in SchlüHü): `{at: "YYYY-MM-DD", by?: ≤120, source?: ≤60 (e.g. "SchlüHü"), note?: ≤500}`; unknown keys, a non-date `at` or NUL/surrogates ⇒ 422. Stored as sent and shown — KP Front never turns it into a visit. Unresolved refs (and their `done`) are kept and reported. `200 {ref, objectIds, unresolved, done: {"<objectId>": {…}}}` (resolved stops only; first entry wins if two refs name one object) · `DELETE /visit-lists/{ref}` → `200 {ref, deleted}` (idempotent) |
+| `PUT /visit-lists/{ref}` | body `{title, note?, closesAt?, scheduledOn?, objects:[{source, id, done?}]}` (ordered, ≤ 500). `closesAt` = ISO 8601 instant; `scheduledOn` = the round's calendar day `YYYY-MM-DD` (else 422); a PUT replaces the list, so a field left out is cleared. `done` = a completion the ORGANIZER already holds for that stop (e.g. last round in SchlüHü): `{at: "YYYY-MM-DD", by?: ≤120, source?: ≤60 (e.g. "SchlüHü"), note?: ≤500}`; unknown keys, a non-date `at` or NUL/surrogates ⇒ 422. Stored as sent and shown — KP Front never turns it into a visit. Unresolved refs (and their `done`) are kept and reported. `200 {ref, objectIds, unresolved, done: {"<objectId>": {…}}}` (resolved stops only; first entry wins if two refs name one object) · `DELETE /visit-lists/{ref}` → `200 {ref, deleted}` (idempotent) |
 | `GET /object-visits/changes?after=<seq>&limit=<≤500>` | `{items:[FeedItem], nextAfter}`; `FeedItem = {seq, id, objectId, objectRefs, objectName, workRef, revision, lifecycle, ready, visitedAt, updatedAt, by, with, findings, proposals:[…], deliveries:[…], url, target_kind, location}` — one item per visit at its latest state, ordered by `seq`. `objectRefs` is read LIVE from `object_refs`, so a ref attached later (an object upsert matching by folder) appears on the next poll. `nextAfter` = the last item's `seq`, or `after` when empty. **Downstream contract (C2, 16.10.2026):** `target_kind` is `"object"` or `"location"`; for `"location"` the object fields are null (`objectId`, `objectName`, `objectRefs: []`); `location` = `{label, address, lat, lng}` — the place as captured, or for an object visit the object's name, address and position. A reader tolerates both an item without them (an older server) and one with them |
 | `GET /object-visits/{id}` · `/report.pdf` · `/attachments/{attId}` | read-only copies for review |
 
@@ -335,12 +340,15 @@ and no imported completion ticks. Direct legacy list PUT/DELETE against a manage
 returns 409 `managed_list`; use the programme endpoint.
 
 Catalogue lists add `scheduledOn` (calendar date, no timezone conversion) and `archived`.
-The existing `closesAt` deadline remains separate. Field overview groups Today, Overdue,
-Upcoming and Undated, then «Kürzlich erledigt»: a complete round whose last stop was done in
-the last 7 days. Withdrawn rounds and older complete ones are not listed in the field app —
-the organizer holds that record (fwo-admin, the filed reports). An archived list (reached by
-link) opens existing visits but offers no new capture. Already captured/offline visits remain
-syncable after withdrawal. Old cached catalogues lacking these fields remain usable.
+The `closesAt` deadline is separate: once it has passed the round is over, complete or not
+(fwo-admin's Fahrschule evenings send the session day plus 23:59:59 Europe/Zurich, 14.11.2026).
+Field overview groups Today, Overdue, Upcoming and Undated, then «Kürzlich erledigt»: a complete
+round whose last stop was done in the last 7 days. Closed rounds – withdrawn (`archived`) or
+past `closesAt` – and older complete ones are not listed in the field app — the organizer holds
+that record (fwo-admin, the filed reports). A closed list (reached by link) opens existing
+visits but offers no new capture (`listClosed` in `src/lib/visitSchedule.ts`). Already
+captured/offline visits remain syncable after withdrawal or the deadline: the server checks
+neither. Old cached catalogues lacking these fields remain usable.
 
 Storage: `visit_programmes` plus `visit_lists.scheduled_on/archived`, Alembic
 `e2f3a4b5c6d7`. Old lists are undated/unarchived; migrations do not select or schedule them.
@@ -479,7 +487,7 @@ The importer's credentials are never used for writing. Admin labels: group `obje
 
 Validation: destination `id` lower-case `[a-z0-9_-]`, unique; `siteUrl` https; `root`,
 `objectFolder`, `visitFolder` plain paths (no `..`); `captureRoles` ⊆ `editor, el, viewer`;
-`lockAfterHours` an integer 0…8760 or `null`; proposal field ids unique. Nothing in the section is secret — `GET /api/config` is public.
+`lockAfterHours` an integer 0…8760 or `null`; proposal field ids unique. Nothing in the section is secret, but it needs a session: `GET /api/config` gives a caller without one the branding only (CONFIGURATION.md §1a).
 
 **Filing folders.** `objects.filing_folder` is set by the SharePoint plan pull — on every run,
 for every folder it lists: objects the pull created follow the folder name (a rename in

@@ -1,7 +1,6 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { appConfig } from '../config/appConfig'
 import { newId } from '../lib/ids'
-import { confirmDialog } from '../lib/ui'
 import { annoRefs, recordKey, type HistoryStep, type RecordKey } from '../lib/undoKeys'
 import type { BoardAnno } from '../types'
 
@@ -100,6 +99,11 @@ interface BoardDocDeps {
    *  the Tafel. The per-plan stacks above stay the thing that answers the step itself. */
   onCheckpoint?: (planId: string, step: string) => void
   onStepEnd?: () => void
+  /** the session may not write now (a running Wiedergabe, another tab's lock, a closed Einsatz):
+   *  a mutation that still arrives lays no undo step and writes nothing. `annos` is then not the
+   *  live sheet – in a Wiedergabe it is the RECORDED one, and a step holding it put that old sheet
+   *  over the live plan at the next ↶. */
+  locked?: boolean
   /** a ↶ / ↷ just put `to` in place of `from` — the Tafel goes to the page the step changed */
   onRestore?: (from: BoardAnno[], to: BoardAnno[]) => void
 }
@@ -116,7 +120,7 @@ interface BoardDocDeps {
  * drag is one step. The functions stay byte-for-byte equivalent to their former inline selves; the
  * gesture handlers in Whiteboard call the returned pushPast/commit/patchCommit/… as before.
  */
-export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore }: BoardDocDeps) {
+export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, editId, setEditId, historyRef, hist, setHist, onCheckpoint, onStepEnd, onRestore, locked = false }: BoardDocDeps) {
   // Per-document undo/redo, mirroring the map's history model. Every discrete
   // mutation checkpoints the previous annotation array; a continuous gesture
   // (chip drag) checkpoints once, on first movement, so a whole drag is one step.
@@ -128,6 +132,7 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
   const openStep = useRef<string | null>(null)
   const seenStep = useRef<string | null>(null)
   const pushPast = () => {
+    if (locked) return
     const step = newPlanStep()
     openStep.current = step
     setHist((m) => pushBoardPast(m, activeId, annos, step)); onCheckpoint?.(activeId, step)
@@ -139,17 +144,22 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
    * the first sample after it lays a fresh step (its snapshot is the merged sheet).
    */
   const set = (next: BoardAnno[]) => {
-    const open = openStep.current
-    if (open) {
-      // ⚠️ only a step this hook has SEEN on the stack counts as gone when it is missing: the
-      // stack arrives a render after `pushPast`, and the samples in between must fold, not heal
-      const standing = h.past.some((s) => s.id === open) || h.future.some((s) => s.id === open)
-      if (standing) seenStep.current = open
-      else if (seenStep.current === open) pushPast()
-    }
+    track()
     onChange(next)
   }
-  const commit = (next: BoardAnno[]) => { pushPast(); onChange(next); onStepEnd?.() }   // checkpoint + write
+  /** A gesture's sample that is only shown, not written (Whiteboard · showDrag), keeps the step
+   *  bookkeeping `set` keeps: the release is then that gesture's one write, and a step a merge
+   *  took away during it is laid again – by the sample after it, exactly as a written one would. */
+  const track = () => {
+    const open = openStep.current
+    if (!open) return
+    // ⚠️ only a step this hook has SEEN on the stack counts as gone when it is missing: the
+    // stack arrives a render after `pushPast`, and the samples in between must fold, not heal
+    const standing = h.past.some((s) => s.id === open) || h.future.some((s) => s.id === open)
+    if (standing) seenStep.current = open
+    else if (seenStep.current === open) pushPast()
+  }
+  const commit = (next: BoardAnno[]) => { if (locked) return; pushPast(); onChange(next); onStepEnd?.() }   // checkpoint + write
   // plan mutations now feed the hash-chained audit trail too (board.* ops) — previously
   // the whole Plan surface was invisible to replay/audit. Replay ignores these (it
   // reconstructs the board from snapshots), so they're audit-only and safe to add.
@@ -159,17 +169,6 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
   // page: the cell that changed, not ~5 KB of page per keystroke-commit)
   const patchCommit = (id: string, p: Partial<BoardAnno>, audit?: Record<string, unknown>) => { commit(annos.map((a) => (a.id === id ? { ...a, ...p } : a))); emit('board.edit', { id, ...(audit ?? { patch: p }), planId: activeId }) }
   const remove = (id: string) => { commit(annos.filter((a) => a.id !== id)); emit('board.delete', { id, planId: activeId }); if (selId === id) setSelId(null); if (editId === id) setEditId(null) }
-  // confirm before deleting a note that has been written (parity with the Lage map note).
-  // Answers whether the object actually went: a caller that armed something on the way in
-  // («Marker und Spur löschen», Whiteboard) has to take that back when the ask was declined.
-  const removeAnno = async (a: BoardAnno): Promise<boolean> => {
-    if (a.kind === 'text' && a.text?.trim()) {
-      const ok = await confirmDialog({ title: appConfig.copy.notes.deleteTitle, message: appConfig.copy.notes.deleteMsg, confirmLabel: appConfig.copy.remove, cancelLabel: appConfig.copy.cancel, danger: true })
-      if (!ok) return false
-    }
-    remove(a.id)
-    return true
-  }
   // `expect` = the step the timeline entry stands for; a different top is not stepped
   const undo = (expect?: string): boolean => {
     const c = hist[activeId]
@@ -178,7 +177,9 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
     setHist((m) => { const cc = m[activeId]!; return { ...m, [activeId]: { past: cc.past.slice(0, -1), future: [{ id: prev.id, snap: annos }, ...cc.future] } } })
     // ⚠️ a restore, not a placement: `gesture: false`, or a projection the snapshot still held at
     // an older spot would flip onto this sheet (lib/useObjectStore · setBoard, 24.09.2026)
-    onChange(prev.snap, { gesture: false }); setSelId(null); setEditId(null)
+    // the selection is NOT dropped here: it stays while its object exists (Whiteboard ·
+    // lib/pruneSelection, the Lage's rule); only an open text edit ends
+    onChange(prev.snap, { gesture: false }); setEditId(null)
     onRestore?.(annos, prev.snap)
     // ⚠️ No Verlauf row here since 08.09.2026. This is reached ONLY through the one global
     // timeline now (workspace/usePlanStacks · planStepAt), which writes the row itself — and writes
@@ -191,7 +192,7 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
     const next = c?.future[0]
     if (!next || (expect !== undefined && next.id !== expect)) return false
     setHist((m) => { const cc = m[activeId]!; return { ...m, [activeId]: { past: [...cc.past, { id: next.id, snap: annos }], future: cc.future.slice(1) } } })
-    onChange(next.snap, { gesture: false }); setSelId(null); setEditId(null)
+    onChange(next.snap, { gesture: false }); setEditId(null)
     onRestore?.(annos, next.snap)
     // …and the same for the way forward (see `undo` above).
     return true
@@ -201,5 +202,5 @@ export function useBoardDoc({ annos, onChange, emit, activeId, selId, setSelId, 
   // state; cleared on unmount so a stale plan undo can't fire from another surface.
   useEffect(() => { if (historyRef) historyRef.current = { undo, redo }; return () => { if (historyRef) historyRef.current = null } })
 
-  return { canUndo, canRedo, pushPast, set, commit, add, patch, patchCommit, remove, removeAnno, undo, redo }
+  return { canUndo, canRedo, pushPast, set, track, commit, add, patch, patchCommit, remove, undo, redo }
 }

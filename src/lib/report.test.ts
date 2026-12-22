@@ -259,6 +259,21 @@ describe('report journal rows', () => {
     expect(journalRows(events, plans).map((r) => r.id)).toEqual(['set', 'setU', 'setR'])
   })
 
+  // one deadline, one alarm line on paper too (lib/verlauf · repeatRuns): the plain row another
+  // device wrote before it heard of the Notfall prints as the Notfall one
+  it('prints the plain Atemschutz-Alarm and its Notfall twin as ONE line', () => {
+    const alarm = (id: string, m: number, text: string): TimelineEvent =>
+      ({ id, t: `11:0${m}`, at: `2026-12-05T10:0${m}:00.000Z`, icon: 'warn', text, kind: 'team', subjectId: 'T1' })
+    const turnus = '2026-12-05T10:00:00.000Z'
+    const events = [
+      alarm(`azal-T1-${turnus}`, 6, 'Atemschutz-Alarm: Trupp Fabich – Überfällig'),
+      alarm(`azal-T1-${turnus}-nf`, 6, 'Atemschutz-Alarm (Notfall): Trupp Fabich – Überfällig'),
+      alarm(`azcl-T1-${turnus}`, 9, 'Atemschutz-Alarm beendet: Trupp Fabich – Funkkontakt'),
+      alarm(`azcl-T1-${turnus}-nf`, 9, 'Atemschutz-Alarm (Notfall) beendet: Trupp Fabich – Funkkontakt'),
+    ]
+    expect(journalRows(events, plans).map((r) => r.id)).toEqual([`azal-T1-${turnus}-nf`, `azcl-T1-${turnus}-nf`])
+  })
+
   it('names the Bereich each row actually came from', () => {
     const at = (n: number) => `2026-08-08T2${n}:00:00.000Z`
     const events: TimelineEvent[] = [
@@ -372,9 +387,13 @@ describe('report journal rows', () => {
   })
 
   it('uses fallback date for legacy HH:MM rows', () => {
+    // local dates on both sides: the row's «12:34» is a wall-clock time on the Einsatz's own
+    // calendar day, so a UTC-midnight fixture failed west of Greenwich (tests-quality F6)
     const e: TimelineEvent = { id: 'a', t: '12:34', icon: 'type', text: 'Alt', kind: 'journal' }
-    expect(eventIso(e, '2026-06-23T00:00:00.000Z')).toContain('2026-06-23T')
-    expect(journalRows([e], plans, '2026-06-23T00:00:00.000Z')[0].iso).toBeTruthy()
+    const day = new Date(2026, 5, 23).toISOString()
+    const expected = new Date(2026, 5, 23, 12, 34).toISOString()
+    expect(eventIso(e, day)).toBe(expected)
+    expect(journalRows([e], plans, day)[0].iso).toBe(expected)
   })
 
   it('counts missing audio transcripts — sections written in the player count too', () => {
@@ -540,7 +559,7 @@ describe('report proof and Atemschutz labels', () => {
       id: 't1', name: 'Meier', entryPressureBar: 300, entryTime: '2026-08-08T22:20:00Z',
       lastContactTime: '2026-08-08T22:30:00Z', lowestBar: 260, status: 'aktiv', readings: [], ...over,
     })
-    expect(truppStatusLabel(t({ removedAt: '2026-08-08T22:50:00Z' }))).toBe('Von Tafel entfernt')
+    expect(truppStatusLabel(t({ removedAt: '2026-08-08T22:50:00Z' }))).toBe('Entfernt')
     expect(truppStatusLabel(t({}))).toBe('Im Einsatz')
   })
 })
@@ -832,6 +851,13 @@ describe('changedReportMetaFields (what the Verlauf row says)', () => {
     expect(out[0]).toContain('TLF') // the configured label, never the raw id
   })
 
+  // clearing a row's last time drops the row (lib/alarmzeiten) – that clear still writes its line
+  it('names a cleared Gruppe or Fahrzeug time whose row the clear dropped', () => {
+    const set = { ...base, gruppen: [{ id: 'g1', alarmedAt: '2026-08-10T12:00:00Z' }], fahrzeuge: [{ id: 'tlf', ausgerueckt: '2026-08-10T12:05:00Z' }] }
+    expect(changedReportMetaLines(set, { ...set, gruppen: undefined }).statements).toEqual(['Alarmzeit Gr. 1 entfernt'])
+    expect(changedReportMetaLines(set, { ...set, fahrzeuge: [] }).statements).toEqual(['TLF: Zeit entfernt'])
+  })
+
   it('never prints a raw field identifier on the signed rapport', () => {
     // `startedAt` has no human name; a row reading «startedAt» is worse than no row
     expect(changedReportMetaFields(base, { ...base, startedAt: '2026-08-10T12:00:00Z' })).toEqual([])
@@ -876,6 +902,16 @@ describe('report Pendenzen rows', () => {
     expect(pendenzRows(closedAgain)[0].erledigt).toMatch(/:05$/)
   })
 
+  // ENT.4 (17.11.2026): a withdrawn «wieder in …» was never raised – no «Erledigt» on paper
+  it('prints no row for a withdrawn re-raise', () => {
+    const again = [
+      entry('w1', '2026-08-16T21:01:00.000Z', 'Wiedervorlage zurückgenommen', { op: 'done', id: 'p3', withdrawn: true }),
+      entry('a1', '2026-08-16T21:00:30.000Z', 'Erinnerung gesetzt', { op: 'created', id: 'p3', text: 'Testpendenz 1', again: 'p1', dueAt: '2026-08-16T21:30:00.000Z' }),
+      ...events,
+    ]
+    expect(pendenzRows(again).map((r) => r.text)).toEqual(['Testpendenz 1', 'Patient an Sanität übergeben'])
+  })
+
   it('carries urgency, the assignee and every Meldung', () => {
     const [first, second] = pendenzRows(events)
     expect(first.urgent).toBe(true)
@@ -896,6 +932,36 @@ describe('report Pendenzen rows', () => {
     const [first, second] = pendenzRows(timed)
     expect(first.faellig).toBe('21:25') // moved by the Meldung, not the 21:15 it was raised with
     expect(second.faellig).toBeUndefined() // untimed item prints none
+  })
+
+  // the text «00:10» sorted above «23:50», and no row said which day it was on
+  it('orders by the instant past midnight and dates every clock like the rest of the sheet', () => {
+    const night: TimelineEvent[] = [
+      entry('d1', '2026-08-17T00:20:00', 'erledigt', { op: 'done', id: 'p1' }),
+      entry('e2', '2026-08-17T00:10:00', 'Strasse sperren', { op: 'created', id: 'p2', text: 'Strasse sperren', dueAt: '2026-08-17T00:40:00' }),
+      entry('e1', '2026-08-16T23:50:00', 'Werkhof aufbieten', { op: 'created', id: 'p1', text: 'Werkhof aufbieten' }),
+    ]
+    const rows = pendenzRows(night, { alarmedAt: '2026-08-16T23:40:00', endedAt: '2026-08-17T01:30:00' })
+    expect(rows.map((r) => [r.text, r.erteilt])).toEqual([
+      ['Werkhof aufbieten', '16.08. 23:50'],
+      ['Strasse sperren', '17.08. 00:10'],
+    ])
+    expect(rows[0].erledigt).toBe('17.08. 00:20')
+    expect(rows[1].faellig).toBe('17.08. 00:40')
+  })
+
+  it('keeps an old clock-only row in its slot, with no invented day', () => {
+    const legacy = { id: 'e0', t: '23:55', icon: 'type', text: 'alt', kind: 'journal', surface: 'map', reminder: { op: 'created', id: 'p0', text: 'alt' } } satisfies TimelineEvent
+    // newest first, as the Verlauf holds it: the record reads alt · spät · früh
+    const mixed = [
+      entry('e1', '2026-08-16T23:50:00', 'früh', { op: 'created', id: 'p1', text: 'früh' }),
+      entry('e2', '2026-08-17T00:10:00', 'spät', { op: 'created', id: 'p2', text: 'spät' }),
+      legacy,
+    ]
+    const rows = pendenzRows(mixed, { alarmedAt: '2026-08-16T23:40:00', endedAt: '2026-08-17T01:30:00' })
+    expect(rows.map((r) => [r.text, r.erteilt])).toEqual([
+      ['alt', '23:55'], ['früh', '16.08. 23:50'], ['spät', '17.08. 00:10'],
+    ])
   })
 })
 
@@ -1027,8 +1093,10 @@ describe('truppRunTimes (the Eintritt/Austritt the header prints)', () => {
 
   // …per side, so a Trupp exited before `exit` rows existed (19.08.) still prints its Austritt
   it('falls back to the card for a record written before the log carried that row', () => {
-    expect(truppRunTimes([r('13:44', 'entry')], { entryTime: '13:44', exitTime: '15:03' }))
-      .toEqual({ entries: ['13:44'], exits: ['15:03'], registered: [] })
+    // stored stamps are ISO (the pairing orders them by time)
+    const at = (hhmm: string) => `2026-08-01T${hhmm}:00Z`
+    expect(truppRunTimes([r(at('13:44'), 'entry')], { entryTime: at('13:44'), exitTime: at('15:03') }))
+      .toEqual({ entries: [at('13:44')], exits: [at('15:03')], registered: [] })
     expect(truppRunTimes(undefined, { entryTime: '13:44', exitTime: '15:03' }))
       .toEqual({ entries: ['13:44'], exits: ['15:03'], registered: [] })
   })
@@ -1141,6 +1209,12 @@ describe('normalizeReportMeta («entfällt» clears when the answer arrives)', (
     expect(out.kontaktpersonNone).toBe(false)
   })
 
+  it('…and the Verursacher\'s «Entfällt» falls the same way', () => {
+    expect(normalizeReportMeta({ verursacher: 'Max Muster' }, { verursacherNone: true }))
+      .toEqual({ verursacher: 'Max Muster', verursacherNone: false })
+    expect(normalizeReportMeta({ verursacherTelefon: '076 555 11 22' }, { verursacherNone: true }).verursacherNone).toBe(false)
+  })
+
   it('drops a flag the same patch tries to raise beside its value — nothing to widerrufen', () => {
     const out = normalizeReportMeta({ kontaktperson: 'Huber Res', kontaktpersonNone: true }, {})
     expect(out).toEqual({ kontaktperson: 'Huber Res' })
@@ -1242,6 +1316,32 @@ describe('krokiFitMaxZoom', () => {
 })
 
 // staging r3
+// owner pick UX journeys B3·47: the writing device prints where it changes, not on every row
+describe('journalRows · the device', () => {
+  it('keeps the device only where it changes', () => {
+    const at = (m: number) => `2026-11-25T14:${String(m).padStart(2, '0')}:00`
+    const row = (id: string, m: number, device?: string) =>
+      ({ id, t: '', at: at(m), icon: 'type', text: id, kind: 'journal' as const, ...(device ? { device } : {}) })
+    const rows = journalRows([row('d', 4, 'KP-Laptop'), row('c', 3), row('b', 2, 'Tablet 2'), row('a', 1, 'Tablet 2')], [])
+    expect(rows.map((r) => [r.id, r.device])).toEqual([['a', 'Tablet 2'], ['b', undefined], ['c', undefined], ['d', 'KP-Laptop']])
+  })
+})
+
+// owner pick UX journeys B2·6: a row moved to its real time prints there, and says when it was written
+describe('journalRows · a corrected time', () => {
+  it('sorts at the corrected time and carries the written one', () => {
+    const events = [
+      { id: 'b', t: '', at: '2026-11-25T00:41:00', icon: 'type', text: 'Eintreffen TLF', kind: 'journal' as const },
+      { id: 'a', t: '', at: '2026-11-25T00:40:00', icon: 'type', text: 'Wasserversorgung sichergestellt', kind: 'journal' as const,
+        atOriginal: '2026-11-25T00:44:00', timeCorrectedAt: '2026-11-25T01:04:00' },
+    ]
+    const rows = journalRows(events, [])
+    expect(rows.map((r) => r.id)).toEqual(['a', 'b'])
+    expect(rows[0]).toMatchObject({ timeCorrectedAt: '01:04', timeWritten: '00:44' })
+    expect(rows[1].timeCorrectedAt).toBeUndefined()
+  })
+})
+
 describe('journalRows · Nachtrag', () => {
   it('prints a row the server received after the close as a Nachtrag, in its own time order', () => {
     const closed = '2026-07-02T18:00:00Z'

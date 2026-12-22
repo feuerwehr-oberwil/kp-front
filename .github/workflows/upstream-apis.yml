@@ -5,8 +5,14 @@ name: Upstream APIs (daily)
 # The PR suite mocks every one of them, so it cannot notice a change on their side: MeteoSwiss
 # renamed its radar files on 13.10.2026 and the Karte showed no radar for five days.
 #
-# Never gates a merge (a flaky outside service must not block one). A red run opens the
-# `upstream-apis` issue, or comments on the open one; the next green run closes it.
+# `audit` runs the pnpm audit over the whole frontend tree, dev tooling included, at moderate
+# (exceptions in pnpm-workspace.yaml). It was part of the required «Frontend» check until
+# 04.12.2026 and turned main and every PR red with no code change (17.11., 01.12., 03.12.); the
+# required check keeps the production audit and the Picomatch guards (`just ci-frontend`).
+#
+# Never gates a merge (a flaky outside service or a new advisory must not block one). A red job
+# opens its issue (label `upstream-apis` or `dependency-audit`), or comments on the open one; the
+# next green run closes it.
 
 on:
   schedule:
@@ -66,5 +72,41 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           for n in $(gh issue list --label upstream-apis --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "Green again: $RUN_URL"
+          done
+
+  audit:
+    name: Dependency audit (full tree)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/node-deps
+
+      - name: pnpm audit (all dependencies, moderate)
+        run: pnpm audit --audit-level moderate
+
+      - name: Open or update the issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The full-tree dependency audit failed ([run]($RUN_URL)) – the log names the advisory, or the install or registry step that broke. For an advisory: update the package, or add a narrow exception with its reason and expiry to pnpm-workspace.yaml (docs/testing/ci.md)."
+          open=$(gh issue list --label dependency-audit --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "Still red: $RUN_URL"
+          else
+            gh label create dependency-audit --color d93f0b --description "Daily pnpm audit of the whole tree" 2>/dev/null || true
+            gh issue create --title "Dependency audit is failing" --label dependency-audit --body "$body"
+          fi
+
+      - name: Close the issue when green
+        if: success() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for n in $(gh issue list --label dependency-audit --state open --json number --jq '.[].number'); do
             gh issue close "$n" --comment "Green again: $RUN_URL"
           done

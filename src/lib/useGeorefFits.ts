@@ -17,8 +17,8 @@ import { georefForPlan, getStationPlanScales, loadStationPlanScales, stationPlan
 import { setGeorefLinkedHandler, useGeorefStorage } from './georefMode'
 import { planPreviewUrl, regionInkBox } from './pdfRaster'
 import { stackGroundFit } from './stackFit'
-import { floorPackOf, packBuildingDoc, PACK_TRIM_MS, trimmedPackFrame } from './floorPackBinding'
-import { buildingPackBinding } from './buildingPackBinding'
+import { floorPackOf, packBuildingDoc, PACK_TRIM_MS, sheetFloorsOf, trimmedPackFrame } from './floorPackBinding'
+import { stackPackBinding } from './buildingPackBinding'
 import { tileAspectOf } from './whiteboard'
 import { fillTemplate } from './format'
 
@@ -77,6 +77,13 @@ interface Args {
  * declaration order (see Args · histSide), and the step-label ref's local name (`…Ref`, as the
  * hooks linter reads refs by name). No memo or dependency list changed.
  */
+/** A sheet's image URL as the browser fetches it (absolute, or under the app's base) – the key of
+ *  its rendered preview. */
+function previewSource(imageUrl: string | undefined): string | undefined {
+  if (!imageUrl) return undefined
+  return imageUrl.startsWith('/') || /^https?:/.test(imageUrl) ? imageUrl : `${import.meta.env.BASE_URL}${imageUrl}`
+}
+
 export function useGeorefFits({
   planDocs, planScale, building, setBuilding, planBindings, activeObjectId, board, objects, rebake,
   planFitsRef, fitsVersion, setFitsVersion, stepLabelRef, histSide, readOnly, canWriteBlob, tacticalLocked, replayActive,
@@ -143,10 +150,7 @@ export function useGeorefFits({
   // plan id, so its tile ink bakes onto the Karte and the Karte's objects land on their storey
   // tile. It comes from the BUILDING, not from a station reference – so it stays out of the
   // reference bookkeeping below (signature, Verlauf rows) and re-bakes silently on its own effect.
-  const packBinding = useMemo(() => building?.pack
-    ? buildingPackBinding(building, planBindings)
-    : planBindings.find((binding) => binding.objectId === activeObjectId && binding.floors?.length) ?? null,
-  [building, planBindings, activeObjectId])
+  const packBinding = useMemo(() => stackPackBinding(building, planBindings, activeObjectId), [building, planBindings, activeObjectId])
   const floorPack = useMemo(() => floorPackOf(packBinding ? [packBinding] : [], packBinding?.objectId), [packBinding])
   useEffect(() => {
     if (building?.pack && !building.pack.bindingId && packBinding && canWriteBlob) {
@@ -310,23 +314,31 @@ export function useGeorefFits({
     setGeorefLinkedHandler((georefKey, pairs) => handLinked.current(georefKey, pairs))
     return () => setGeorefLinkedHandler(null)
   }, [])
+  // The rendered previews, keyed by the sheet's SOURCE URL – ⚠️ not by `p.id` (hunt 24.11.2026,
+  // karte F1): the id is the module slot («Modul 2»), which another building's Modul 2 shares, so
+  // after «Anderes Objekt» the previous building's drawing stood on the new one's footprint.
   const [georefPlanPreviews, setGeorefPlanPreviews] = useState<Record<string, string>>({})
   useEffect(() => {
     if (replayActive) return
     let cancelled = false
+    // only the sheets linked now are kept: a building visited before is the bounded raster cache's
+    // to remember (lib/pdfRaster), not this state's
+    const linked = new Set(linkedPlans.map((p) => previewSource(p.imageUrl)))
     for (const p of linkedPlans) {
-      if (!p.imageUrl || !twinPlanImageVisible(twinLayers, p.id) || georefPlanPreviews[p.id]) continue
-      const url = p.imageUrl.startsWith('/') || /^https?:/.test(p.imageUrl)
-        ? p.imageUrl
-        : `${import.meta.env.BASE_URL}${p.imageUrl}`
+      const url = previewSource(p.imageUrl)
+      if (!url || !twinPlanImageVisible(twinLayers, p.id) || georefPlanPreviews[url]) continue
       void planPreviewUrl(url, window.innerWidth, window.innerHeight).then((preview) => {
-        if (!cancelled) setGeorefPlanPreviews((cur) => cur[p.id] ? cur : { ...cur, [p.id]: preview })
+        if (!cancelled) {
+          setGeorefPlanPreviews((cur) => cur[url] ? cur
+            : { ...Object.fromEntries(Object.entries(cur).filter(([k]) => linked.has(k))), [url]: preview })
+        }
       }).catch(() => {})
     }
     return () => { cancelled = true }
   }, [replayActive, linkedPlans, twinLayers, georefPlanPreviews])
   const georefPlanRasters = useMemo(() => replayActive ? [] : linkedPlans.flatMap((p) => {
-    const url = georefPlanPreviews[p.id]
+    const source = previewSource(p.imageUrl)
+    const url = source ? georefPlanPreviews[source] : undefined
     if (!url || !twinPlanImageVisible(twinLayers, p.id)) return []
     const points = ([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }] as const)
       .map((pt) => { const c = p.fit.toMap(pt); return [c.lng, c.lat] as [number, number] })
@@ -343,6 +355,10 @@ export function useGeorefFits({
   // which is solved at the aspect it has actually measured (lib/planProjection · liveOverlay,
   // drawn by components/PlanLiveLayer).
   const activeLinkedPlan = linkedPlans.find((p) => p.id === activePlanId) ?? null
+  // the open sheet's OWN floor pack, when it shows one (Modul 6 with its storeys side by side): a
+  // symbol placed or moved into a storey drawing takes its storey (lib/floorPackBinding ·
+  // sheetFloorsOf, withDrawingStorey) – from this sheet's pinned binding, never the Gebäude's pack
+  const sheetFloors = sheetFloorsOf(planBindings, planDocs.find((p) => p.id === activePlanId)?.imageUrl ?? '')
   /**
    * The live feed this sheet draws — vehicles and shared responder positions, projected and
    * clipped against the plan's own fit (lib/planProjection · liveOverlay).
@@ -376,5 +392,5 @@ export function useGeorefFits({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replayActive, activeLinkedPlan, liveVehicles, livePeople.people, isVisible, fitsVersion, mapEntities])
 
-  return { linkedPlans, floorPack, georefPlanRasters, activeLinkedPlan, planLive, planPhotos }
+  return { linkedPlans, floorPack, sheetFloors, georefPlanRasters, activeLinkedPlan, planLive, planPhotos }
 }

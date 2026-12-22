@@ -20,7 +20,8 @@ const NEUTRAL_COLOR = '#6c7686' // --ink-faint, for roster tiles without an assi
 // Kiosk login gate. Built for fast, gloved 3am use on shared station/vehicle
 // tablets: pick a face (no typed identity), then tap a PIN and confirm with ✓.
 // Matches the "Karte Minimal" dark tactical language.
-export function LoginScreen() {
+// `onRosterAnswered`: the accounts are in, or could not be loaded – what waits for that starts now.
+export function LoginScreen({ onRosterAnswered }: { onRosterAnswered?: () => void }) {
   const { login } = useAuth()
   const [roster, setRoster] = useState<RosterEntry[] | null>(null)
   // The whole error, not just its headline: what happened, what to do about it, and the raw
@@ -58,8 +59,9 @@ export function LoginScreen() {
           ? { detail: e.detail, hint: rosterHint(e), code: e.status > 0 ? e.status : undefined }
           : { detail: appConfig.copy.login.connectionFailed })
       })
+      .finally(() => onRosterAnswered?.())
     return () => { alive = false }
-  }, [attempt])
+  }, [attempt, onRosterAnswered])
 
   // («Sitzung zurücksetzen» stood here until 02.09.: a dead Einsatz-Link cookie made the roster
   // answer 403, and the only way past it was shedding that cookie from this screen. The login
@@ -118,7 +120,7 @@ function MicrosoftLogin({ error }: { error: MicrosoftError | null }) {
   const C = appConfig.copy.login
   return (
     <div className="login-ms">
-      {error && <p className="login-ms-error" role="alert">{C.microsoftErrors[error]}</p>}
+      {error && <p className="form-warn form-warn-compact" role="alert"><Icon id="warn" /><span className="form-warn-text">{C.microsoftErrors[error]}</span></p>}
       <a className="ip-btn block" href="/api/auth/microsoft/start">
         <svg viewBox="0 0 16 16" aria-hidden>
           <rect width="7.5" height="7.5" fill="#f25022" /><rect x="8.5" width="7.5" height="7.5" fill="#7fba00" />
@@ -197,16 +199,19 @@ function Roster({ roster, error, onPick, onRetry }: {
 }) {
   if (error) {
     return (
-      <div className="login-state login-state-err">
-        <div className="login-err-head">
-          <Icon id="warn" />
-          <span>{error.detail}</span>
-        </div>
-        {error.hint && <p className="login-err-hint">{error.hint}</p>}
-        {error.code !== undefined && (
-          <p className="login-err-code">{fillTemplate(appConfig.copy.errors.httpCode, { code: error.code })}</p>
-        )}
-        <button type="button" className="ip-btn" onClick={onRetry}>{appConfig.copy.login.retry}</button>
+      // THE form warning (style sweep T3, 15.11.2026 – it was a red headline over loose lines and a
+      // full-width button): the failure in bold ink, the advice and the raw status under it in the
+      // sentence, «Erneut versuchen» its one compact action
+      <div className="form-warn login-err" role="alert">
+        <Icon id="warn" />
+        <span className="form-warn-text">
+          {error.detail}
+          {error.hint && <span className="login-err-hint">{error.hint}</span>}
+          {error.code !== undefined && (
+            <span className="login-err-code">{fillTemplate(appConfig.copy.errors.httpCode, { code: error.code })}</span>
+          )}
+        </span>
+        <button type="button" className="form-warn-act" onClick={onRetry}>{appConfig.copy.login.retry}</button>
       </div>
     )
   }
@@ -223,18 +228,24 @@ function Roster({ roster, error, onPick, onRetry }: {
     <>
       <div className="login-hint">{appConfig.copy.login.whoAreYou}</div>
       <div className={`roster ${solo ? 'roster-solo' : ''}`}>
-        {roster.map((r) => (
-          <button key={r.id} className="roster-tile" onClick={() => onPick(r)}>
-            <span className="roster-avatar" style={{ background: r.color ?? NEUTRAL_COLOR }}>
-              {initials(r.display_name)}
-            </span>
-            <span className="roster-meta">
-              <span className="roster-name">{r.display_name}</span>
-              <span className={`roster-role ${r.role}`}>{roleLabel(r.role)}</span>
-            </span>
-            <span className="roster-go" aria-hidden><Icon id="chevron" /></span>
-          </button>
-        ))}
+        {roster.map((r) => {
+          // a role account named after its role («Einsatzleiter») would read its name twice;
+          // a soft hyphen (U+00AD, see .roster-name) does not make the name different
+          const role = roleLabel(r.role)
+          const sameAsName = role.toLowerCase() === r.display_name.replace(/\u00AD/g, '').trim().toLowerCase()
+          return (
+            <button key={r.id} className="roster-tile" onClick={() => onPick(r)}>
+              <span className="roster-avatar" style={{ background: r.color ?? NEUTRAL_COLOR }}>
+                {initials(r.display_name)}
+              </span>
+              <span className="roster-meta">
+                <span className="roster-name">{r.display_name}</span>
+                {!sameAsName && <span className={`roster-role ${r.role}`}>{role}</span>}
+              </span>
+              <span className="roster-go" aria-hidden><Icon id="chevron" /></span>
+            </button>
+          )
+        })}
       </div>
     </>
   )
@@ -276,6 +287,10 @@ function LoginPinPad({ user, onLogin, onBack }: {
 }) {
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // a wrong PIN was typed on this visit to the pad: from then on the pad says who resets one
+  // (hunt 11.12.2026, kp-front-3 — a group account's PIN typed once, months ago, is easily
+  // forgotten, and the only hint sat in the help, behind this very login)
+  const [missed, setMissed] = useState(false)
   const [busy, setBusy] = useState(false)
   // read once per mount; repeated misses at it disarm it for this visit to the pad, or a PIN
   // that grew LONGER after a reset could never be typed past its old remembered length
@@ -313,6 +328,7 @@ function LoginPinPad({ user, onLogin, onBack }: {
       setPin('') // wipe the failed attempt so the next try starts clean
       if (e instanceof ApiError) {
         setError(e.detail)
+        if (e.status === 401) setMissed(true)
         if (e.status === 429) {
           const secs = e.retryAfter ?? 5
           setLockedUntil(Date.now() + secs * 1000)
@@ -336,6 +352,7 @@ function LoginPinPad({ user, onLogin, onBack }: {
       onSubmit={(full) => void submit(full)}
       disabled={disabled}
       message={error ?? (locked ? appConfig.copy.login.pleaseWait : undefined)}
+      note={missed ? appConfig.copy.login.pinForgotten : undefined}
       header={
         <button className="pin-backuser" onClick={onBack}>
           <Icon id="chevron" />

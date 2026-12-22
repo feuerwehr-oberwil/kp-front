@@ -6,9 +6,11 @@ import { ApiError, apiBeacon, apiGet, apiPost, LONG_POLL_TIMEOUT_MS } from './ap
 import { idbDel, idbKeys, idbRead, idbSet } from './idb'
 import { journalSlot as KEY, legacyJournalSlot as LEGACY_KEY } from './journalSlots'
 import { newId } from './ids'
-import { rowPhotos, swapUrl } from './verlauf'
+import { deviceName } from './deviceName'
+import { rowPhotos, swapUrl, type PhotoSlot } from './verlauf'
 import type { TimelineEvent } from '../types'
 import type { SyncStatus } from './api/workspaceSync'
+import type { Out } from './api/wire'
 import { isIncidentClosedRefusal, refusalClosedAt, reportIncidentClosed } from './incidentClosed'
 
 /**
@@ -39,8 +41,10 @@ import { isIncidentClosedRefusal, refusalClosedAt, reportIncidentClosed } from '
  *  at all (offline, or the round was aborted). See JournalStore.pull. */
 export type PullResult = 'new' | 'none' | 'failed'
 
-interface ServerRow { seq: number; row: TimelineEvent }
-interface JournalPage { entries: ServerRow[]; latest_seq: number }
+/** A row as the server keeps it. The server stores a row as opaque JSON (`row: dict`), so the
+ *  client's own row type stands in for it; the rest is the server's contract. */
+type ServerRow = Omit<Out<'JournalEntryOut'>, 'row'> & { row: TimelineEvent }
+type JournalPage = Omit<Out<'JournalPage'>, 'entries'> & { entries: ServerRow[] }
 /** `refused` (25.09.2026, N3): rows the server turned down because the Einsatz had been CLOSED by
  *  the time they arrived — a Kontakt tapped on a device that had not heard yet, the alarm clock's
  *  «Überfällig», a Tafel row queued offline. Unlike `dead` they are not an error anybody can fix:
@@ -49,15 +53,46 @@ interface JournalPage { entries: ServerRow[]; latest_seq: number }
  *  record is what it shows, and these rows are not in it. Kept, never dropped: persisted here,
  *  carried by `recoveryData` («Einträge sichern»), counted for the notice that says why — and
  *  sent again once the Einsatz runs again (`requeueRefused`, «Wieder öffnen»). Absent in older
- *  caches. */
-interface Persisted { rows: ServerRow[]; latestSeq: number; outbox: TimelineEvent[]; dead?: TimelineEvent[]; refused?: TimelineEvent[] }
+ *  caches.
+ *
+ *  `sent` (27.11.2026): rows the server took whose answer did not carry them – see SentRow.
+ *  Absent in older caches. */
+interface Persisted { rows: ServerRow[]; latestSeq: number; outbox: TimelineEvent[]; dead?: TimelineEvent[]; refused?: TimelineEvent[]; sent?: SentRow[] }
+
+/** A row that left the outbox as delivered while the answer held no copy of it – a retry after a
+ *  lost answer, which the server answers «nothing new» for a row it already holds. It is in no
+ *  pulled row yet, so without it the Verlauf showed the row nowhere until the next pull answered.
+ *  Kept on display until a pull holds it; it counts as sent (not pending, not «nur auf diesem
+ *  Gerät», never sent again). `upTo` bounds the seq the server holds it at: below the first row
+ *  that answer newly took (the server took the kept row before), else the answer's `latest_seq`.
+ *  display() folds it before every server row above `upTo`, so a later correction to the same
+ *  row still wins; and once the pull cursor has passed `upTo` without delivering it, the server
+ *  holds none (it drops rows only it may write) and the row goes. */
+interface SentRow { row: TimelineEvent; upTo: number }
 
 /** Whose outbox a store keeps: `key` is the identity (`<user id>:<link kind or 'login'>`), and
  *  `adoptsLegacy` says whether it takes over the shared pre-owner slot (the device login only). */
 export interface JournalOwner { key: string; adoptsLegacy: boolean }
 
-/** Merge snapshot `from` into `into`: rows by id; outbox, refused and dead deduped against what
- *  the server accepted and against each other. */
+/** What the Verlauf's React binding renders from (useJournal, through `JournalStore.view`).
+ *  Compared by value: a change that moves none of it – an IndexedDB write landing while the
+ *  status stays, a pull of rows this device already holds – renders nothing. */
+export interface JournalView {
+  /** changes exactly when `display()` or `rowShown` may answer differently */
+  rowsKey: string
+  syncStatus: SyncStatus
+  pendingCount: number
+  rejectedCount: number
+  refusedCount: number
+  /** see `unsentRowIds`; the same Set until its content changes */
+  unsentIds: ReadonlySet<string>
+  blobTimeline: TimelineEvent[]
+}
+
+const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((id) => b.has(id))
+
+/** Merge snapshot `from` into `into`: rows by id; outbox, refused, dead and sent deduped against
+ *  what the server accepted and against each other. */
 function mergePersisted(into: Persisted, from: Persisted): void {
   const rowIds = new Set(into.rows.map((r) => r.row.id))
   for (const r of from.rows ?? []) if (!rowIds.has(r.row.id)) into.rows.push(r)
@@ -71,7 +106,15 @@ function mergePersisted(into: Persisted, from: Persisted): void {
   into.outbox = into.outbox.filter((r) => !refused.has(r.id))
   const dead = new Map([...(from.dead ?? []), ...(into.dead ?? [])].map((r) => [r.id, r]))
   into.dead = [...dead.values()].filter((r) => !accepted.has(r.id) && !pending.has(r.id) && !refused.has(r.id))
+  // the server answered for a kept row: it supersedes a queued copy another snapshot still holds
+  const sent = new Map([...(from.sent ?? []), ...(into.sent ?? [])].map((r) => [r.row.id, r]))
+  into.sent = [...sent.values()].filter((r) => !accepted.has(r.row.id))
+  into.outbox = into.outbox.filter((r) => !sent.has(r.id))
+  into.refused = into.refused.filter((r) => !sent.has(r.id))
+  into.dead = into.dead.filter((r) => !sent.has(r.id))
   into.latestSeq = Math.max(into.latestSeq, from.latestSeq ?? 0)
+  // a kept row the merged cursor has already read past is not on the server (see SentRow)
+  into.sent = into.sent.filter((r) => r.upTo > into.latestSeq)
 }
 const FLUSH_BATCH = 400
 /** How soon a hydration whose IndexedDB read FAILED is tried again (see JournalStore.hydrate). */
@@ -150,8 +193,59 @@ export function chronological(rows: readonly TimelineEvent[]): TimelineEvent[] {
     .map((d) => d.row)
 }
 
+/**
+ * The Verlauf as it reads: enrichment patches folded onto their rows (corrections with their
+ * first wording, transcripts, media URLs), patch rows hidden, retracted rows gone – in the order
+ * given. The KP's store (`display`) and every other reader of raw rows go through this ONE fold;
+ * ⚠️ the QR-Erfassung printed the raw rows and so put corrected and withdrawn statements on
+ * paper (hunt 24.11.2026, records-rapport F4).
+ */
+export function foldJournalRows(out: readonly TimelineEvent[]): TimelineEvent[] {
+  // fold enrichment patches onto their targets, hide the patch rows
+  const patched = new Map(out.filter((r) => !r.patchOf).map((r) => [r.id, r]))
+  for (const p of out) {
+    if (!p.patchOf) continue
+    const target = patched.get(p.patchOf)
+    if (!target || target.id.startsWith('sys')) continue // server boundaries cannot be corrected by a client patch
+    const { id: _i, t: _t, at: _a, icon: _ic, text: _tx, patchOf: _p, textEdit, atEdit, transcriptSection, transcriptSectionEdit, ...fields } = p
+    const folded = patched.get(p.patchOf)!
+    patched.set(target.id, {
+      ...folded,
+      ...fields,
+      // a text correction rides in `textEdit` (patch rows carry a filler text: '') — and the
+      // patch's own time comes along as `correctedAt`, so the Verlauf can say the line was
+      // corrected instead of silently showing different words than were written (see types).
+      // `textOriginal` keeps the FIRST wording across any number of corrections — the printed
+      // rapport shows original + latest and skips the intermediates.
+      ...(textEdit ? { text: textEdit, correctedAt: p.at, textOriginal: folded.textOriginal ?? folded.text } : {}),
+      // a TIME correction moves the row to when it happened (B2·6): the folded `at` is the real
+      // time, so every reader sorts and prints it there; the written one rides along as
+      // `atOriginal` (the FIRST, across any number of corrections) and `timeCorrectedAt` says when
+      ...(atEdit && Number.isFinite(Date.parse(atEdit))
+        ? { at: atEdit, timeCorrectedAt: p.at, atOriginal: folded.atOriginal ?? folded.at }
+        : {}),
+      // transcript sections ACCUMULATE (each patch carries one; its id addresses the section),
+      // sorted by offset so the subtitle list reads in recording order however they arrived
+      ...(transcriptSection
+        ? { transcriptSections: [...(folded.transcriptSections ?? []), { id: p.id, ...transcriptSection }].sort((a, b) => a.at - b.at) }
+        : {}),
+      // …and an edit REPLACES one section's words in place (empty text removes it). No
+      // «korrigiert» mark: the recording is the original; its transcription may be fixed.
+      ...(transcriptSectionEdit
+        ? {
+            transcriptSections: (folded.transcriptSections ?? [])
+              .map((s) => (s.id === transcriptSectionEdit.id ? { ...s, text: transcriptSectionEdit.text } : s))
+              .filter((s) => s.text.trim() !== ''),
+          }
+        : {}),
+    })
+  }
+  // retracted rows fold out entirely (the record keeps original + retraction)
+  return out.filter((r) => !r.patchOf).map((r) => patched.get(r.id)!).filter((r) => !r.retracted)
+}
+
 export class JournalStore {
-  private state: Persisted = { rows: [], latestSeq: 0, outbox: [], dead: [], refused: [] }
+  private state: Persisted = { rows: [], latestSeq: 0, outbox: [], dead: [], refused: [], sent: [] }
   /** legacy blob rows in CHRONOLOGICAL (oldest-first) order — the blob stores newest-first */
   private legacy: TimelineEvent[] = []
   /** stable echo for buildPayload — recreated ONLY when the legacy set changes, so the
@@ -184,6 +278,11 @@ export class JournalStore {
   /** the server has answered a pull since this store was made (see rowShown) */
   private pulled = false
   private rereadTimer: ReturnType<typeof setTimeout> | null = null
+  /** bumped when the legacy set or the session overlay changes – both feed `display` (see view) */
+  private legacyGen = 0
+  private overlayGen = 0
+  private lastView: JournalView | null = null
+  /** called after every change; the listener asks `view()` whether anything it shows moved */
   onChange?: () => void
 
   /** this store's IndexedDB slot (KEY) — per identity, see JournalOwner */
@@ -285,6 +384,8 @@ export class JournalStore {
     const next = [...newestFirst].reverse()
     const changed =
       next.length !== this.legacy.length || next.some((r, i) => r.id !== this.legacy[i]?.id)
+    // the display reads the rows' content: a merge may change a legacy row and keep its id
+    if (changed || next.some((r, i) => r !== this.legacy[i] && JSON.stringify(r) !== JSON.stringify(this.legacy[i]))) this.legacyGen++
     this.legacy = next
     if (changed) this.blobEcho = [...this.legacy].reverse()
     if (!this.readOnly && this.legacy.length) {
@@ -310,7 +411,11 @@ export class JournalStore {
     // the overlay holds the FULL list (uploaded + pending) — it replaces the field wholesale
     // in display(), so a partial list here would hide the row's already-uploaded pictures
     if (row.photoUrls?.some(isBlob)) this.overlaySession(row.id, { photoUrls: row.photoUrls })
-    const clean = stripSessionUrls(row)
+    // every row THIS device writes says which device it was (lib/deviceName, B3·47) – never a
+    // patch: its fields fold onto the target, and a correction made on another tablet must not
+    // rename the device the row was written on
+    const device = row.patchOf || row.device ? undefined : deviceName()
+    const clean = stripSessionUrls(device ? { ...row, device } : row)
     this.state.outbox.push(clean)
     if (!this.initDone || this.readFailed) {
       this.preHydrationAppends.set(clean.id, clean)
@@ -324,8 +429,11 @@ export class JournalStore {
   /** Later-arriving enrichment (transcript, uploaded media URL) — a NEW row, never an edit.
    *  Clearing a field sends '' (never undefined: JSON.stringify drops undefined keys, and
    *  the clear would un-apply once the outbox copy is replaced by the server row). */
-  appendPatch(targetId: string, fields: Partial<Pick<TimelineEvent, 'transcript' | 'transcriptSection' | 'transcriptSectionEdit' | 'audioUrl' | 'photoUrl' | 'photoUrls' | 'photoGeo' | 'textEdit' | 'retracted'>>) {
+  appendPatch(targetId: string, fields: Partial<Pick<TimelineEvent, 'transcript' | 'transcriptSection' | 'transcriptSectionEdit' | 'audioUrl' | 'photoUrl' | 'photoUrls' | 'photoGeo' | 'textEdit' | 'atEdit' | 'retracted'>>) {
     const at = new Date().toISOString()
+    // a server URL supersedes the session one: the overlay would keep winning in display() and
+    // point the player at a blob: the media queue revokes once the link is acknowledged
+    if (fields.audioUrl && !isBlob(fields.audioUrl)) this.dropOverlayField(targetId, 'audioUrl')
     const clean = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v ?? '']))
     // two patches for one target can land in the same millisecond — on one device (newId's
     // counter) or on two (its random tail; a per-store counter restarted at 0 on each, 24.09.2026)
@@ -335,22 +443,24 @@ export class JournalStore {
   /** Session-only display fields (blob: URLs from a fresh capture / the media-queue restore). */
   overlaySession(id: string, fields: Partial<TimelineEvent>) {
     this.overlay.set(id, { ...this.overlay.get(id), ...fields })
+    this.overlayGen++
     this.emit()
   }
 
   /**
    * One picture of a row settled — an upload finished (`to` = server URL) or a queued capture
    * was restored after a reload (`to` = fresh blob: URL). Replaces THAT url and keeps the row's
-   * other pictures.
+   * other pictures. A `from` the row no longer lists (its session died) goes back to `place`, its
+   * place as captured (verlauf · swapUrl) — else to the end.
    *
    * The row's current photos are read from the store HERE rather than passed in: between the
    * capture and the upload landing, a caller-captured copy is stale (a React callback holds the
    * rows array of whichever render created it), and folding a one-element list over the row is
    * how a three-photo entry ends up printing one picture.
    */
-  swapPhoto(targetId: string, from: string, to: string) {
+  swapPhoto(targetId: string, from: string, to: string, place?: PhotoSlot) {
     const cur = this.display().find((r) => r.id === targetId)
-    const next = swapUrl(rowPhotos(cur ?? {}), from, to)
+    const next = swapUrl(rowPhotos(cur ?? {}), from, to, place)
     // pending pictures live in the overlay; once they have all uploaded it must go, or the
     // stale session list would keep winning over the patch in display()
     if (next.some(isBlob)) this.overlaySession(targetId, { photoUrls: next })
@@ -361,11 +471,16 @@ export class JournalStore {
   }
 
   private dropOverlayPhotos(id: string) {
+    this.dropOverlayField(id, 'photoUrls')
+  }
+
+  private dropOverlayField(id: string, field: 'photoUrls' | 'audioUrl') {
     const cur = this.overlay.get(id)
-    if (!cur || !('photoUrls' in cur)) return
-    const { photoUrls: _dropped, ...rest } = cur
+    if (!cur || !(field in cur)) return
+    const { [field]: _dropped, ...rest } = cur
     if (Object.keys(rest).length) this.overlay.set(id, rest)
     else this.overlay.delete(id)
+    this.overlayGen++
   }
 
   /** Concurrent callers await the same drain, including every successful follow-on batch.
@@ -413,6 +528,15 @@ export class JournalStore {
       const sent = new Set(batch.map((r) => r.id))
       this.state.outbox = this.state.outbox.filter((r) => !sent.has(r.id))
       this.adoptRows(res.entries) // display only — the pull cursor NEVER advances here
+      // a row the answer did not carry stays on display until a pull holds it (see SentRow)
+      const held = new Set(this.state.rows.map((r) => r.row.id))
+      const kept = batch.filter((r) => !held.has(r.id))
+      if (kept.length) {
+        const ids = new Set(kept.map((r) => r.id))
+        const firstTaken = Math.min(...res.entries.map((e) => e.seq))
+        const upTo = Number.isFinite(firstTaken) ? firstTaken - 1 : res.latest_seq
+        this.state.sent = [...(this.state.sent ?? []).filter((k) => !ids.has(k.row.id)), ...kept.map((row) => ({ row, upTo }))]
+      }
       if (!this.state.outbox.length) this.singleMode = false
       this.persist()
       this.emit()
@@ -474,9 +598,9 @@ export class JournalStore {
    *  soon as it commits, and a quiet Verlauf costs one request per 20 s. `signal` aborts that
    *  held request when the loop restarts or tears down.
    *
-   *  The outcome is a three-way answer, not a boolean, because the loop treats the two
-   *  non-productive cases differently: 'none' means the server answered (go straight into the
-   *  next round), 'failed' means it didn't (ease off before retrying). */
+   *  The outcome is a three-way answer, not a boolean: 'new' brought rows, 'none' means the
+   *  server answered with nothing new, 'failed' means it didn't answer. The cadence each one
+   *  gets is the loop's rule (useJournal). */
   async pull(opts?: { wait?: boolean; signal?: AbortSignal }): Promise<PullResult> {
     if (this.disposed) return 'none'
     const wait = opts?.wait ?? false
@@ -491,23 +615,43 @@ export class JournalStore {
       const firstPull = !this.pulled
       this.pulled = true
       if (!res.entries.length) {
-        if (firstPull) this.emit()
+        // the cursor is the server's head: a kept row it did not deliver, the server does not hold
+        const pruned = this.pruneSent()
+        if (pruned) this.persist()
+        if (pruned || firstPull) this.emit()
         return 'none'
       }
-      this.adoptRows(res.entries)
+      const before = { seq: this.state.latestSeq, outbox: this.state.outbox.length, dead: this.state.dead?.length ?? 0, refused: this.state.refused?.length ?? 0 }
+      const added = this.adoptRows(res.entries)
       this.state.latestSeq = Math.max(this.state.latestSeq, res.latest_seq)
       // another device may have pushed rows we still hold in the outbox (migration overlap)
       const server = new Set(this.state.rows.map((r) => r.row.id))
       this.state.outbox = this.state.outbox.filter((r) => !server.has(r.id))
       this.state.dead = (this.state.dead ?? []).filter((r) => !server.has(r.id))
       this.state.refused = (this.state.refused ?? []).filter((r) => !server.has(r.id))
-      this.persist()
-      this.emit()
+      const pruned = this.pruneSent()
+      // A page of rows already held (the drain's pull, a long-poll wake) changes nothing to keep
+      // or show. Even then it may advance the cursor or acknowledge a queued row – the queues
+      // only shrink here, so their lengths tell – and that must be written.
+      const changed = added > 0 || pruned || this.state.latestSeq !== before.seq || this.state.outbox.length !== before.outbox
+        || this.state.dead.length !== before.dead || this.state.refused.length !== before.refused
+      if (changed) this.persist()
+      if (changed || firstPull) this.emit()
       return 'new'
     } catch {
       /* offline (or the round was aborted) — the cached copy stands */
       return 'failed'
     }
+  }
+
+  /** Drop the kept rows a pull settled: delivered (the pulled copy shows), or read past without
+   *  delivery (the server holds none – see SentRow). `true` = some went. */
+  private pruneSent(): boolean {
+    const kept = this.state.sent ?? []
+    if (!kept.length) return false
+    const server = new Set(this.state.rows.map((r) => r.row.id))
+    this.state.sent = kept.filter((k) => !server.has(k.row.id) && k.upTo > this.state.latestSeq)
+    return this.state.sent.length !== kept.length
   }
 
   /** What buildPayload embeds in the blob: the FROZEN legacy echo (bounded — pre-migration
@@ -525,6 +669,14 @@ export class JournalStore {
 
   get rejectedCount(): number {
     return this.state.dead?.length ?? 0
+  }
+
+  /** The Verlauf rows still only on this device – queued or rejected – by the id of the row they
+   *  write or correct (a patch counts as its target). The delivery notice counts these and the
+   *  Verlauf marks them «nur auf diesem Gerät» (owner pick UX journeys B2·37, 25.11.2026: one
+   *  entry used to read «2 Einträge», the second being its audit event). */
+  unsentRowIds(): ReadonlySet<string> {
+    return new Set([...this.state.outbox, ...(this.state.dead ?? [])].map((r) => r.patchOf ?? r.id))
   }
 
   /** rows the closed Einsatz no longer took — parked, not owed (see Persisted · refused) */
@@ -585,7 +737,9 @@ export class JournalStore {
     }
   }
 
-  /** The UI's timeline: union (server ∪ legacy-not-yet-on-server ∪ outbox ∪ dead-lettered),
+  /** The UI's timeline: union (server ∪ legacy-not-yet-on-server ∪ outbox ∪ dead-lettered ∪
+   *  sent-not-yet-pulled; the first copy of an id wins, and a kept row whose id a pulled row
+   *  holds is skipped, so the pulled copy shows),
    *  patches folded, session overlays applied, and finally ordered newest-first by written
    *  time (`chronological`) — the union order is `seq` per source, which is acceptance order,
    *  not the order the operator wrote the rows. */
@@ -595,45 +749,19 @@ export class JournalStore {
     const push = (r: TimelineEvent) => {
       if (!seen.has(r.id)) { seen.add(r.id); out.push(r) }
     }
-    for (const r of this.state.rows) push(r.row)
+    // a kept row folds before every server row above its `upTo` (see SentRow)
+    const held = new Set(this.state.rows.map((r) => r.row.id))
+    const kept = (this.state.sent ?? []).filter((r) => !held.has(r.row.id)).sort((a, b) => a.upTo - b.upTo)
+    let k = 0
+    for (const r of this.state.rows) {
+      while (k < kept.length && kept[k].upTo < r.seq) push(kept[k++].row)
+      push(r.row)
+    }
+    while (k < kept.length) push(kept[k++].row)
     for (const r of this.legacy) push(r)
     for (const r of this.state.outbox) push(r)
     for (const r of this.state.dead ?? []) push(r)
-    // fold enrichment patches onto their targets, hide the patch rows
-    const patched = new Map(out.filter((r) => !r.patchOf).map((r) => [r.id, r]))
-    for (const p of out) {
-      if (!p.patchOf) continue
-      const target = patched.get(p.patchOf)
-      if (!target || target.id.startsWith('sys')) continue // server boundaries cannot be corrected by a client patch
-      const { id: _i, t: _t, at: _a, icon: _ic, text: _tx, patchOf: _p, textEdit, transcriptSection, transcriptSectionEdit, ...fields } = p
-      const folded = patched.get(p.patchOf)!
-      patched.set(target.id, {
-        ...folded,
-        ...fields,
-        // a text correction rides in `textEdit` (patch rows carry a filler text: '') — and the
-        // patch's own time comes along as `correctedAt`, so the Verlauf can say the line was
-        // corrected instead of silently showing different words than were written (see types).
-        // `textOriginal` keeps the FIRST wording across any number of corrections — the printed
-        // rapport shows original + latest and skips the intermediates.
-        ...(textEdit ? { text: textEdit, correctedAt: p.at, textOriginal: folded.textOriginal ?? folded.text } : {}),
-        // transcript sections ACCUMULATE (each patch carries one; its id addresses the section),
-        // sorted by offset so the subtitle list reads in recording order however they arrived
-        ...(transcriptSection
-          ? { transcriptSections: [...(folded.transcriptSections ?? []), { id: p.id, ...transcriptSection }].sort((a, b) => a.at - b.at) }
-          : {}),
-        // …and an edit REPLACES one section's words in place (empty text removes it). No
-        // «korrigiert» mark: the recording is the original; its transcription may be fixed.
-        ...(transcriptSectionEdit
-          ? {
-              transcriptSections: (folded.transcriptSections ?? [])
-                .map((s) => (s.id === transcriptSectionEdit.id ? { ...s, text: transcriptSectionEdit.text } : s))
-                .filter((s) => s.text.trim() !== ''),
-            }
-          : {}),
-      })
-    }
-    // retracted rows fold out of display entirely (the record keeps original + retraction)
-    const rows = out.filter((r) => !r.patchOf).map((r) => patched.get(r.id)!).filter((r) => !r.retracted)
+    const rows = foldJournalRows(out)
     // session overlay last (blob: URLs beat everything for display)
     const withOverlay = rows.map((r) => (this.overlay.has(r.id) ? { ...r, ...this.overlay.get(r.id) } : r))
     // reverse first (newest-first, `seq` within), then order by written time — the reverse is
@@ -667,9 +795,11 @@ export class JournalStore {
     this.disposed = false
   }
 
-  /** merge fetched/accepted rows into the local set — display state, no cursor movement */
-  private adoptRows(entries: ServerRow[]) {
+  /** merge fetched/accepted rows into the local set — display state, no cursor movement.
+   *  Returns how many rows were new. */
+  private adoptRows(entries: ServerRow[]): number {
     const have = new Set(this.state.rows.map((r) => r.row.id))
+    let added = 0
     for (const e of entries) {
       // the journal API validates no row shape — a row without a string id is not a row, and
       // `text`/`t` are what the Verlauf trims and prints, so they are coerced rather than trusted
@@ -677,9 +807,10 @@ export class JournalStore {
       if (!row || typeof row.id !== 'string') continue
       if (typeof row.text !== 'string') row.text = ''
       if (typeof row.t !== 'string') row.t = ''
-      if (!have.has(row.id)) { have.add(row.id); this.state.rows.push(e) }
+      if (!have.has(row.id)) { have.add(row.id); this.state.rows.push(e); added++ }
     }
-    this.state.rows.sort((a, b) => a.seq - b.seq)
+    if (added) this.state.rows.sort((a, b) => a.seq - b.seq)
+    return added
   }
 
   /**
@@ -694,11 +825,39 @@ export class JournalStore {
     return this.initDone && !this.readFailed && this.pulled ? false : undefined
   }
 
+  /**
+   * The values the Verlauf renders from, as one snapshot that keeps its identity until one of
+   * them changes (a `useSyncExternalStore` snapshot, see useJournal). `rowsKey` stands for the
+   * inputs of `display` and `rowShown`: server rows only grow, so their count is enough; the
+   * outbox, dead letters and kept rows by id; the legacy set and overlay by generation; and whether
+   * `rowShown` can answer yet – a receipt waiting on the first pull replays when it flips.
+   */
+  view(): JournalView {
+    const prev = this.lastView
+    const ready = this.initDone && !this.readFailed && this.pulled
+    const queued = JSON.stringify([...this.state.outbox, ...(this.state.dead ?? [])].map((r) => r.id))
+    const kept = JSON.stringify((this.state.sent ?? []).map((r) => r.row.id))
+    const rowsKey = `${this.state.rows.length}|${this.legacyGen}|${this.overlayGen}|${ready ? 1 : 0}|${queued}|${kept}`
+    let unsentIds = prev?.unsentIds ?? new Set<string>()
+    if (prev?.rowsKey !== rowsKey) {
+      const next = this.unsentRowIds()
+      if (!sameSet(next, unsentIds)) unsentIds = next
+    }
+    const next: JournalView = {
+      rowsKey, syncStatus: this.syncStatus, pendingCount: this.pendingCount, rejectedCount: this.rejectedCount,
+      refusedCount: this.refusedCount, unsentIds, blobTimeline: this.blobEcho,
+    }
+    if (prev && (Object.keys(next) as (keyof JournalView)[]).every((k) => prev[k] === next[k])) return prev
+    this.lastView = next
+    return next
+  }
+
   private knownIds(): Set<string> {
     const s = new Set(this.state.rows.map((r) => r.row.id))
     for (const r of this.state.outbox) s.add(r.id)
     for (const r of this.state.dead ?? []) s.add(r.id)
     for (const r of this.state.refused ?? []) s.add(r.id)
+    for (const r of this.state.sent ?? []) s.add(r.row.id)
     return s
   }
 
@@ -756,7 +915,7 @@ export class JournalStore {
       if (durable) {
         // Clear only rows actually contained in this committed snapshot. A new append can
         // arrive during another hydration while an older write is still settling.
-        const ids = new Set([...snapshot.rows.map((r) => r.row.id), ...snapshot.outbox.map((r) => r.id), ...(snapshot.dead ?? []).map((r) => r.id), ...(snapshot.refused ?? []).map((r) => r.id)])
+        const ids = new Set([...snapshot.rows.map((r) => r.row.id), ...snapshot.outbox.map((r) => r.id), ...(snapshot.dead ?? []).map((r) => r.id), ...(snapshot.refused ?? []).map((r) => r.id), ...(snapshot.sent ?? []).map((r) => r.row.id)])
         const handed = hydrationHandoffs.get(this.key)
         for (const id of ids) { this.preHydrationAppends.delete(id); handed?.delete(id) }
         if (handed?.size === 0) hydrationHandoffs.delete(this.key)

@@ -12,12 +12,12 @@ import { stampCrewFiled, unfiledTruppCrew } from '../lib/crewFiling'
 import { rosterFieldsToRefile } from '../lib/entityEdit'
 import { fillTemplate } from '../lib/format'
 import type { IncidentMeta } from '../lib/incidents'
-import { journalVocabulary } from '../lib/journalLinks'
+import { journalVocabulary, keepVocabulary } from '../lib/journalLinks'
 import { canonicalName, personIdForName } from '../lib/personnel'
 import { initialRapportPage, isRapportPage, writeRapportPage } from '../lib/rapportPages'
 import { mergeRoleNote, personStatusHint, roleConflictHint, rosterFieldRole, truppRoleNote, unrecordedCrewNames, type AssignableRole } from '../lib/roleAssignment'
 import { toast } from '../lib/ui'
-import type { Entity, TimelineEvent, Trupp, TruppFields, Person, AttendanceState, AttendanceEntry } from '../types'
+import type { Entity, SymbolProps, TimelineEvent, Trupp, TruppFields, Person, AttendanceState, AttendanceEntry } from '../types'
 import type { WorkspaceMode } from './types'
 import { useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react'
 
@@ -28,6 +28,8 @@ export interface UseRosterRolesInputs {
   attendance: AttendanceState
   allTrupps: Trupp[]
   phoneFold: boolean
+  /** the bar's tile opens the Rapport itself: the `el` role, a closed Einsatz (lib/rapportPages) */
+  rapportFirst: boolean
   mode: WorkspaceMode
   incidentMeta: IncidentMeta
   rosterIdByName: Map<string, string>
@@ -48,7 +50,7 @@ export interface UseRosterRolesInputs {
 }
 
 export function useRosterRoles({
-  linkedTrupps, truppOfPerson, pickablePersonnel, attendance, allTrupps, phoneFold, mode, incidentMeta,
+  linkedTrupps, truppOfPerson, pickablePersonnel, attendance, allTrupps, phoneFold, rapportFirst, mode, incidentMeta,
   rosterIdByName, rosterById, trupps, setSelectedId, log, canWriteRecord, attSet, openTruppSave,
   addGuest, replayActive, setAttendance, setTrupps, createTrupp, editTrupp, reactivateTrupp,
 }: UseRosterRolesInputs) {
@@ -72,8 +74,10 @@ export function useRosterRoles({
   // ⚠️ …and the TRUPPS themselves, as «Trupp Meier Anna» (journalLinks · journalVocabulary). Off
   // `allTrupps`, the unfiltered slice: a Trupp that has come out or been taken off the board is
   // still named in the rows written while it was working, and those must keep their marking.
+  // ⚠️ KEPT while its words are the same (journalLinks · keepVocabulary): a Kontakt or a Druck
+  // gives new Trupp objects but no new word, and a new array would re-mark every Verlauf row.
   const journalVocab = useMemo(
-    () => journalVocabulary(pickablePersonnel, attendance, truppNameOfPerson, allTrupps),
+    () => keepVocabulary(journalVocabulary(pickablePersonnel, attendance, truppNameOfPerson, allTrupps)),
     [pickablePersonnel, attendance, truppNameOfPerson, allTrupps],
   )
   // active-member names feeding the symbol detail comboboxes (Einsatzleiter / Offizier / Fahrer)
@@ -102,14 +106,15 @@ export function useRosterRoles({
   useEffect(() => {
     if (phoneFold && isRapportPage(mode)) writeRapportPage(incidentMeta.id, mode)
   }, [phoneFold, mode, incidentMeta.id])
-  /** where the bar's «Rapport» tile goes: back to the page this device left the group on, else
-   *  the first-open rule (nobody present yet → Anwesenheit, else the Rapport itself). */
+  /** where the bar's «Rapport» tile goes: the Rapport where it comes first (`rapportFirst`), else
+   *  back to the page this device left the group on, else the first-open rule (nobody present
+   *  yet → Anwesenheit, else the Rapport itself). */
   const rapportTarget = useMemo(
     // ⚠️ INSIDE the group the target is the page already showing: the memory is written by the
     // effect above, i.e. AFTER this render, so reading it here named the page just left and the
     // lit tile bounced between the last two pages. The memory only answers a tap from outside.
-    () => (isRapportPage(mode) ? mode : initialRapportPage({ incidentId: incidentMeta.id, presentCount: presentIds.size })),
-    [incidentMeta.id, presentIds.size, mode],
+    () => (isRapportPage(mode) ? mode : initialRapportPage({ incidentId: incidentMeta.id, presentCount: presentIds.size, rapportFirst })),
+    [incidentMeta.id, presentIds.size, mode, rapportFirst],
   )
 
   /** What is already known about a roster NAME — «unter AS», «Magazin», «gegangen». Shown on
@@ -166,7 +171,7 @@ export function useRosterRoles({
       setSelectedId(null)
       log('people', appConfig.copy.contextPanel.stopSharing, 'team')
     } catch {
-      toast(appConfig.copy.contextPanel.stopSharingFailed, { icon: 'warn', tone: 'warn' })
+      toast(appConfig.copy.contextPanel.stopSharingFailed, { icon: 'warn', tone: 'fail' })
     }
   }
 
@@ -379,7 +384,7 @@ export function useRosterRoles({
    * re-rendering the panel must not re-open a presence block somebody closed on purpose.
    */
   const ROSTER_FIELDS: readonly string[] = appConfig.symbols.rosterFields
-  const linkRosterFields = (prev: Entity, fields: Record<string, string>, opts?: { force?: boolean }) => {
+  const linkRosterFields = (prev: Pick<SymbolProps, 'symbol' | 'label' | 'fields'>, fields: Record<string, string>, opts?: { force?: boolean }) => {
     // ⚠️ Which fields actually moved is a decision with edge cases (a seeded blank is not a
     // change; a changed FUNKTION has to re-file the name beside it), so it lives in
     // lib/entityEdit · rosterFieldsToRefile with its own tests rather than inline here.

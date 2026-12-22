@@ -30,7 +30,7 @@ jobs:
   shoot:
     name: Shoot new baselines
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'visual-update'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # pinned with ci.yml's browser jobs – see `e2e` there
     timeout-minutes: 15
     env:
       SEED_PIN: '194731'   # the same throwaway values as ci.yml · «Visual»
@@ -43,17 +43,7 @@ jobs:
       - name: Build and boot the production stack
         uses: ./.github/actions/stack
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6; pnpm from packageManager
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install deps (Playwright)
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-deps
 
       - name: Install Playwright Chromium
         uses: ./.github/actions/playwright-browsers

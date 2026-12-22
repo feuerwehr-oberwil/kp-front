@@ -8,8 +8,12 @@
  * it with CSS `:has(...)`.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { appConfig } from '../config/appConfig'
+import { Alarm } from '../lib/alarm'
+import type { ForeignDue } from '../lib/foreignAlarm'
+import type { IncidentMeta } from '../lib/incidents'
+import { atemschutzMutedFor } from '../lib/useAtemschutzMute'
 import { atemschutzDoctrine } from '../lib/deploymentConfig'
 import { alarmRowKey, deriveTruppLive, truppAlarm } from '../lib/atemschutz'
 import { serverNow } from '../lib/serverClock'
@@ -35,6 +39,14 @@ import type { Trupp } from '../types'
 //    «Zum Trupp» lands on the most urgent of them (longest without contact, lowest pressure) –
 //    the board then shows the rest side by side, ranked the same way its header badge ranks.
 //    ⚠️ The row still names what its button acts on: the leaders are in the title.
+//  · LIVE DURING A REPLAY (full sweep 03.12.2026). The alarm runs on the live Trupps while the
+//    device replays a running Einsatz, so its row stands over the replayed past. `live` puts
+//    «Jetzt ·» before the title, so nobody reads it as part of that past, and the caller's
+//    «Zum Trupp» ends the replay first (WorkspaceMeldungen · toLiveTrupp).
+//  · THE INSTRUCTION WRAPS to a second line (`subLines`), not «…» – «Aucun contact radio –
+//    établir le contact immédiatement.» is the sentence that says what to do. On a phone held
+//    sideways the row goes compact instead: glyph, title and «Zum Trupp» on one line, no sub-line
+//    (08-toasts · the compact alarm row), so it fits the strip's short cap.
 //  · NO ✕. A Trupp that is überfällig cannot be waved away with nothing done. «Zum Trupp» is
 //    the one dismissal (28.08., field feedback): it acknowledges, silences the device AND takes
 //    the row down — the operator is now standing on the very board that shows the alarm in
@@ -134,7 +146,7 @@ export function atemschutzAlarmRows(
  * Publish one Meldeleiste row per alarm REASON, naming the Trupps in it. Renders nothing itself
  * (the strip paints) — mount it wherever the alarm state lives, beside the other publishers.
  */
-export function AtemschutzAlarmMeldungen({ trupps, severities, intervalMin, graceSec, onAcknowledge, onGoToTrupp, onBoard = false, canEdit = true, onShown }: {
+export function AtemschutzAlarmMeldungen({ trupps, severities, intervalMin, graceSec, onAcknowledge, onGoToTrupp, onBoard = false, canEdit = true, onShown, live = false }: {
   trupps: readonly Trupp[]
   /** per-Trupp tier from the alarm fold; only `2` is published (see the header) */
   severities: Record<string, 1 | 2>
@@ -156,6 +168,9 @@ export function AtemschutzAlarmMeldungen({ trupps, severities, intervalMin, grac
   /** which Trupps the strip names right now, as `alarmRowKey`s (empty while withheld) — the TopBar
    *  chip hides while its own alarm is among them (`azChipRedundant`) */
   onShown?: (keys: string[]) => void
+  /** the device replays the Einsatz while this alarm runs on the LIVE Trupps — the title says
+   *  «Jetzt» (see the header) */
+  live?: boolean
 }) {
   // No 1 Hz tick here, deliberately: the row carries no running clock (that is the TopBar chip's
   // job). The wall clock is only re-read when something about the Trupps changes, and every event
@@ -199,7 +214,7 @@ export function AtemschutzAlarmMeldungen({ trupps, severities, intervalMin, grac
   const markVisited = (g: AtemschutzAlarmGroup) =>
     setVisited((v) => ({ ...v, ...Object.fromEntries(g.rows.map((r) => [r.id, r.reason])) }))
   return <>{groups.map((g) => (
-    <AtemschutzAlarmMeldung key={g.reason} group={g} onAcknowledge={onAcknowledge}
+    <AtemschutzAlarmMeldung key={g.reason} group={g} live={live} onAcknowledge={onAcknowledge}
       onGo={(id) => { markVisited(g); onGoToTrupp(id) }}
       // a device that cannot end the alarm may at least stop being shouted at by it — the SAME
       // per-Trupp, per-reason bookkeeping, so a new emergency on a Trupp brings the row back
@@ -207,8 +222,9 @@ export function AtemschutzAlarmMeldungen({ trupps, severities, intervalMin, grac
   ))}</>
 }
 
-function AtemschutzAlarmMeldung({ group, onAcknowledge, onGo, onAck }: {
+function AtemschutzAlarmMeldung({ group, live, onAcknowledge, onGo, onAck }: {
   group: AtemschutzAlarmGroup
+  live: boolean
   onAcknowledge?: () => void
   onGo: (id: string) => void
   /** present only on a device that cannot edit Trupps — «Zur Kenntnis genommen» */
@@ -230,9 +246,10 @@ function AtemschutzAlarmMeldung({ group, onAcknowledge, onGo, onAck }: {
   const sub = pressure
     ? many ? az.alarmRowPressureManySub : fillTemplate(az.alarmRowPressureSub, { bar: row.bar ?? '', line: row.line ?? '' })
     : az.alarmRowOverdueSub
-  const title = many
+  const said = many
     ? fillTemplate(pressure ? az.alarmRowPressureMany : az.alarmRowOverdueMany, { count: group.rows.length, names: name })
     : fillTemplate(pressure ? az.alarmRowPressure : az.alarmRowOverdue, { name })
+  const title = live ? `${az.alarmRowNow} · ${said}` : said
   useMeldung({
     id: `atemschutz:${group.reason}`,
     kind: 'atemschutz',
@@ -243,6 +260,9 @@ function AtemschutzAlarmMeldung({ group, onAcknowledge, onGo, onAck }: {
     title,
     // a read-only device says so on the row, so its acknowledgement is not mistaken for a contact
     sub: onAck ? `${sub} · ${az.alarmRowReadOnly}` : sub,
+    // the instruction is what to do: two lines before the ellipsis (see the header). ⚠️ It is
+    // also how 08-toasts finds THIS row for the compact phone-landscape layout.
+    subLines: 2,
     // ONE move, and it is forward: the board is where a Funkkontakt or a Druckmeldung is
     // entered, i.e. where this row is actually ended. The read-only device's second button is
     // secondary and hides the row here only.
@@ -259,6 +279,64 @@ function AtemschutzAlarmMeldung({ group, onAcknowledge, onGo, onAck }: {
     // Since the label is the button's, the strip draws the title WITHOUT its underline (T13,
     // 29.09.2026): a link look on the loudest words, beside a button saying the same, was a
     // second door drawn twice.
+    onOpen: { label: az.alarmRowGo, onClick: go },
+  })
+  return null
+}
+
+/**
+ * ANOTHER Einsatz's Atemschutz alarm, raised in full on a device that is not working a live
+ * Ernstfall itself (FLOW.1, 13.11.2026 — which Einsätze qualify is lib/foreignAlarm ·
+ * loudForeignAlarms). The rows are the known ones with the Einsatz's name in front, one per
+ * Einsatz and reason, and the tone sounds while one stands that is not muted FOR THAT Einsatz (the
+ * mute stays per Einsatz, useAtemschutzMute). «Zum Trupp» mutes that Einsatz and switches to it,
+ * ON the Trupp (`onGo`). The tiers come from the incident list (`atemschutz_due`, the server's
+ * push computation), so they are as fresh as its 30 s poll — and gone while offline.
+ * No OS notification of its own: the server's push already carries the same alarm.
+ */
+export function ForeignAtemschutzMeldungen({ incidents, onGo }: {
+  /** the Einsätze loudForeignAlarms picked — empty silences everything */
+  incidents: readonly IncidentMeta[]
+  /** mute that Einsatz, switch to it, focus this Trupp */
+  onGo: (incident: IncidentMeta, truppId: string) => void
+}) {
+  const sounding = incidents.some((i) => !atemschutzMutedFor(i.id))
+  const alarm = useRef<Alarm | null>(null)
+  useEffect(() => {
+    if (!sounding && !alarm.current) return
+    alarm.current ??= new Alarm()
+    alarm.current.set(sounding ? 2 : 0)
+  }, [sounding])
+  useEffect(() => () => alarm.current?.stop(), [])
+  return <>{incidents.flatMap((i) => (['notfall', 'contact', 'pressure'] as const).map((reason) => {
+    const due = (i.atemschutz_due ?? []).filter((t) => t.reason === reason)
+    return due.length ? <ForeignAlarmMeldung key={`${i.id}:${reason}`} incident={i} reason={reason} due={due} onGo={onGo} /> : null
+  }))}</>
+}
+
+function ForeignAlarmMeldung({ incident, reason, due, onGo }: {
+  incident: IncidentMeta
+  reason: ForeignDue['reason']
+  due: ForeignDue[]
+  onGo: (incident: IncidentMeta, truppId: string) => void
+}) {
+  const az = appConfig.copy.atemschutz
+  const names = due.map((t) => t.name || az.truppFallbackName).join(' · ')
+  const many = due.length > 1
+  const title = reason === 'notfall'
+    ? fillTemplate(az.notfall.rowTitle, { name: names })
+    : reason === 'pressure'
+      ? fillTemplate(many ? az.alarmRowPressureMany : az.alarmRowPressure, { count: due.length, names, name: names })
+      : fillTemplate(many ? az.alarmRowOverdueMany : az.alarmRowOverdue, { count: due.length, names, name: names })
+  const go = () => onGo(incident, due[0].id)
+  useMeldung({
+    id: `atemschutz:foreign:${incident.id}:${reason}`,
+    kind: 'atemschutz',
+    tone: 'alarm',
+    icon: reason === 'pressure' ? 'manometer' : 'gauge',
+    title: fillTemplate(az.foreign.rowTitle, { einsatz: incident.title, title }),
+    sub: reason === 'notfall' ? az.foreign.notfallSub : reason === 'pressure' ? az.alarmRowPressureManySub : az.alarmRowOverdueSub,
+    actions: [{ label: az.alarmRowGo, primary: true, onClick: go }],
     onOpen: { label: az.alarmRowGo, onClick: go },
   })
   return null

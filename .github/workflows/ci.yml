@@ -32,17 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6; pnpm from packageManager
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24  # matches Dockerfile (node:24-slim); 20 went EOL 2026-04-30
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-deps
 
       # eslint's own cache (content-hashed, node_modules/.cache/eslint): a run re-lints only the
       # files that changed since the cached one. Keyed on the lockfile + config, so a plugin or
@@ -54,60 +44,15 @@ jobs:
           key: eslint-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js') }}-${{ github.sha }}
           restore-keys: eslint-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js') }}-
 
-      # Per-rule ratchet against scripts/eslint-baseline.json (scripts/lint-ratchet.mjs).
-      - name: Lint (eslint, per-rule ratchet)
-        run: pnpm lint
+      - uses: ./.github/actions/setup-just
 
-      # Dead code held to scripts/knip-baseline.json (scripts/knip-ratchet.mjs, config knip.json).
-      - name: Dead code (knip ratchet)
-        run: pnpm knip
+      # The same recipe `just ci` runs locally – what each check does is in the justfile.
+      - name: Lint, types, build, bundle and audits (just ci-frontend)
+        run: just ci-frontend
 
-      # The Playwright specs are Node code outside src/ — their own tsconfig (e2e/README.md).
-      - name: Type-check e2e (tsc -p tsconfig.e2e.json)
-        run: pnpm exec tsc -p tsconfig.e2e.json
-
-      - name: Browser suites cover every ordinary case exactly once
-        run: node scripts/check-e2e-suites.mjs
-
-      # pnpm build includes the application typecheck; don't run it twice on a cold runner.
-      - name: Build SPA
-        run: pnpm build
-
-      # Hidden sourcemaps (vite.config.ts · build.sourcemap, docs/SOURCEMAPS.md): they exist,
-      # no shipped file references them, and the service worker precaches none.
-      - name: Sourcemaps are hidden and not precached
-        run: node scripts/check-sourcemaps.mjs
-
-      # Gzipped entry / App / maplibre / pdf worker / CSS against scripts/bundle-baseline.json,
-      # +5 % budget. A growth the change buys on purpose: `--update`, own commit, with the reason.
-      - name: Bundle budget
-        run: node scripts/check-bundle-size.mjs
-
-      # GitHub Pages serves site/ verbatim, so the generated pages are committed.
-      # This fails if index.html / fr/index.html are behind the template or the
-      # texts – otherwise the site in the repo stops being the site on the web.
-      - name: Landing page is built from its sources
-        run: node site/build.mjs --check
-
-      # High/critical production advisories block the gate. Dependabot proposes routine
-      # bumps; any temporary exception must name one advisory and its expiry in this file.
-      # Exceptions are declared in pnpm-workspace.yaml · auditConfig.ignoreGhsas (minimatch, to 31.12.2026).
-      - name: Dependency audit (pnpm audit)
-        run: pnpm audit --prod --audit-level high
-
-      # Full-tree audit (SEC-11): the --prod gate above never sees dev-only tooling (Vite,
-      # Vitest, esbuild, …), so a class of advisories was invisible to CI. The full tree is
-      # currently clean (0), so gate at MODERATE — a stricter bar than --prod's high, so a future
-      # Moderate advisory in the toolchain fails CI too. Keep it clean rather than growing an
-      # ignore list — a toolchain bump is the fix, not a suppressed line here.
-      - name: Dependency audit, full tree (pnpm audit)
-        run: pnpm audit --audit-level moderate
-
-      # Blocking LICENSE audit (distinct from the vulnerability audit above): a new prod
-      # dependency with an AGPL-incompatible license fails CI. Allowlist + per-package
-      # overrides live in the script.
-      - name: License audit (prod deps)
-        run: python3 scripts/check_licenses.py frontend
+      # Not in ci-frontend, so the pre-push hook skips it (justfile · ci-lint-typed).
+      - name: Type-aware lint (just ci-lint-typed)
+        run: just ci-lint-typed
 
   # Coverage remains ONE complete run and one unchanged global floor, alongside static checks.
   frontend-tests:
@@ -117,14 +62,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Unit tests + coverage (vitest)
-        run: pnpm test:coverage
+      - uses: ./.github/actions/node-deps
+      - uses: ./.github/actions/setup-just
+      - name: Unit tests + coverage (just ci-unit)
+        run: just ci-unit
       - name: Coverage summary
         if: always()
         run: |
@@ -162,6 +103,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # the commit scan below reads the pull request's own commits
       # CLI via container (not gitleaks-action, which needs a license key for org repos).
       # Scans exactly the TRACKED tree at HEAD (git archive), so local .env files and
       # node_modules never enter the picture; deliberate test values carry inline
@@ -175,6 +118,29 @@ jobs:
           docker run --rm -v /tmp/scan:/repo \
             ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
             detect --source /repo --no-git --redact --exit-code 1
+      # ⚠️ The step above sees only the tree as it is at the END. A secret that one commit adds
+      # and a later commit takes out again passes it — and a merge commit carries both commits
+      # into main's history, where the secret stays readable. So a pull request's own commits
+      # are scanned too (same image, same rules, same `gitleaks:allow` comments).
+      #
+      # The range comes from the checkout itself: on a pull request HEAD is GitHub's merge of
+      # the base (first parent) and the PR head (second parent). A HEAD that is no such merge
+      # fails the step — it never scans an empty range. `--diff-merges=first-parent` makes
+      # `git log -p` show a merge commit INSIDE the pull request as its change against its first
+      # parent (what it brought in, a conflict resolution included); without it a merge commit
+      # shows no patch at all.
+      # `safe.directory`: the container's user is not the owner of the checkout.
+      - name: Scan the pull request's commits for secrets
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          base=$(git rev-parse --verify --quiet 'HEAD^1')
+          head=$(git rev-parse --verify --quiet 'HEAD^2')
+          echo "scanning $(git rev-list --count "$base..$head") commit(s): $base..$head"
+          docker run --rm -v "$PWD":/repo \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            detect --source /repo --log-opts "--diff-merges=first-parent $base..$head" --redact --exit-code 1
 
   # --- Shared files: the copies KP Front and KP Rück hold of the same files ------------
   # shared/MANIFEST.json lists every file the two products share by copy (telemetry sanitiser,
@@ -246,6 +212,39 @@ jobs:
           echo "Comparing with ${SIBLING_REPO} at ${SIBLING_REF}"
           python3 scripts/check_shared.py --sibling .sibling
 
+  # --- Static analysis: dead code, unused dependencies, duplicates --------------------
+  # The same recipe `just ci` runs locally (knip runs in «Frontend static» above), with the
+  # baseline guard (scripts/baseline-guard.mjs) in front. .jscpd.json and
+  # backend/.jscpd.json stay JSON without comments: jscpd silently ignores a config it cannot parse.
+  static-analysis:
+    name: Static analysis (jscpd + vulture + deptry)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # scripts/baseline-guard.mjs reads every commit since the merge base with main
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Sync backend dependencies (incl. dev)
+        working-directory: backend
+        run: uv sync --locked --extra dev
+
+      - uses: ./.github/actions/node-deps
+
+      - uses: ./.github/actions/setup-just
+
+      - name: Baseline guard, duplicates, dead code, dependencies (just ci-static-analysis)
+        run: just ci-static-analysis
+
   # --- Backend: ruff + migrations + pytest ------------------------------------------
   backend:
     name: Backend (ruff + alembic + pytest)
@@ -265,7 +264,7 @@ jobs:
         env:
           POSTGRES_USER: kpfront
           POSTGRES_PASSWORD: kpfront
-          POSTGRES_DB: kpfront
+          POSTGRES_DB: kpfront_test
         ports:
           - 5432:5432
         # Wait until Postgres is ready before the job's steps run.
@@ -278,7 +277,7 @@ jobs:
     env:
       # CI secret: 64-hex (>= 32 chars) so config.py accepts it; non-production value.
       SECRET_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef # gitleaks:allow
-      DATABASE_URL: postgresql+asyncpg://kpfront:kpfront@localhost:5432/kpfront
+      DATABASE_URL: postgresql+asyncpg://kpfront:kpfront@localhost:5432/kpfront_test
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -298,40 +297,7 @@ jobs:
         # the extra too (Dockerfile); an installation without it keeps the manual point flow.
         run: uv sync --locked --extra dev --extra georef
 
-      # Formatting is a gate, not a suggestion — same as kp-rueck. Fix locally with
-      # `uv run ruff format .` from backend/.
-      - name: Ruff format check
-        run: uv run ruff format --check .
-
-      # `.` not `app`: alembic/ and tests/ are lint-clean too, and code that CI never looks
-      # at is where the rot starts. Rule set + per-file ignores live in backend/pyproject.toml.
-      - name: Ruff lint
-        run: uv run ruff check .
-
-      # Blocking over the whole app tree. It went in at zero errors and must stay there —
-      # if this ever gets expensive to satisfy, fix the types, don't narrow the path.
-      - name: Type check (mypy)
-        run: uv run mypy app
-
-      # High/critical dependency advisories block the gate. Keep any unavoidable exception
-      # narrow (`--ignore-vuln ID`) and record its expiry/rationale next to the command.
-      - name: pip-audit (dependency vulnerabilities)
-        run: uv run --with pip-audit pip-audit
-
-      # Blocking LICENSE audit — same rationale as the frontend job's. Runs from the repo
-      # root (the script cd's into backend/ itself).
-      - name: License audit (deps)
-        working-directory: .
-        run: python3 scripts/check_licenses.py backend
-
-      - name: Alembic upgrade head
-        run: uv run alembic upgrade head
-
-      # The migrated schema must equal the models' metadata: a column, index or constraint
-      # declared on one side only fails here instead of in the next autogenerated migration.
-      # Fix the MODEL to match what the deployed migrations built; never rewrite an old migration.
-      - name: Migrated schema matches the models (alembic check)
-        run: uv run alembic check
+      - uses: ./.github/actions/setup-just
 
       # A throwaway database for a test run: nothing in it has to survive a crash, so it need not
       # wait for the disk. All three settings take effect on a reload (no restart; a service
@@ -342,19 +308,17 @@ jobs:
         env:
           PGPASSWORD: kpfront
         run: |
-          psql -h localhost -U kpfront -d kpfront -v ON_ERROR_STOP=1 \
+          psql -h localhost -U kpfront -d kpfront_test -v ON_ERROR_STOP=1 \
             -c "ALTER SYSTEM SET fsync = off" \
             -c "ALTER SYSTEM SET synchronous_commit = off" \
             -c "ALTER SYSTEM SET full_page_writes = off" \
             -c "SELECT pg_reload_conf()"
 
-      # `-n 4` (pytest-xdist): this step was 14.6 of the job's 15.6 minutes, serially, on a
-      # 4-vCPU runner. Each worker gets its own database (kpfront_gw0 …, tests/conftest.py) and
-      # builds the schema once instead of per test. `-n` is not in addopts on purpose: a plain
-      # `uv run pytest` stays serial. `--durations` keeps the slowest tests in sight — one slow
-      # test now holds up a whole worker.
-      - name: Pytest
-        run: uv run pytest -q -n 4 --durations=15
+      # The same recipe `just ci` runs locally (there `ci-backend` gives it a throwaway database):
+      # ruff format + lint, mypy, pip-audit, licenses, alembic upgrade + check, pytest.
+      - name: Ruff, mypy, audits, migrations, pytest (just ci-backend-checks)
+        working-directory: .
+        run: just ci-backend-checks
 
   # --- Image: lint + build + boot + smoke the actual production container ------------
   # CI builds the real Dockerfile/compose stack that Railway and self-hosters run, so a
@@ -368,9 +332,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Lint Dockerfile (hadolint)
         uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
-        continue-on-error: true  # advisory until the existing Dockerfile baseline is clean
         with:
           dockerfile: Dockerfile
+          config: .hadolint.yaml  # the ignored rules, each with its reason
+          failure-threshold: style  # every finding fails, down to style (the action's default is info)
       - name: Build the production image once
         uses: ./.github/actions/build-image
         with:
@@ -391,8 +356,14 @@ jobs:
   e2e:
     name: Browser tests (${{ matrix.suite }})
     needs: build-image
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # ⚠️ PINNED, not `ubuntu-latest`: Playwright's browsers are built per Ubuntu release, and the
+    # baselines are shot on this one. When `ubuntu-latest` moved to 26.04 (12.11.2026) the cached
+    # 24.04 WebKit could not start (libicudata.so.74) and every recovery run went red. Move the pin
+    # on purpose, in its own PR, in all four browser jobs (e2e, perf, visual, visual-baselines.yml).
+    runs-on: ubuntu-24.04
+    # workspace: 42 tests after ~5 min of setup sat at the 10-min limit (#700, 19.11.2026: cancelled
+    # with two tests to go, every one green); field and recovery keep the tighter guard
+    timeout-minutes: ${{ matrix.suite == 'workspace' && 15 || 10 }}
     strategy:
       fail-fast: false
       matrix:
@@ -451,17 +422,7 @@ jobs:
       # Browser-driven white-screen smoke against the SAME running production container.
       # Catches the catastrophic class the curl check can't see: a surface that throws on
       # mount, a wedged session, a build that loads blank.
-      - name: Install pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6; pnpm from packageManager
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install deps (Playwright)
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-deps
 
       - name: Install the suite's browsers
         uses: ./.github/actions/playwright-browsers
@@ -531,7 +492,7 @@ jobs:
   perf:
     name: Performance (user journeys vs baseline)
     needs: build-image
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # pinned with the browser jobs – see `e2e` above
     timeout-minutes: 15
     env:
       SEED_PIN: '194731'   # the same throwaway values as «Image» — see the notes there
@@ -546,22 +507,15 @@ jobs:
         with:
           image-artifact: production-image
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6; pnpm from packageManager
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install deps (Playwright)
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-deps
 
       - name: Install Playwright Chromium
         uses: ./.github/actions/playwright-browsers
 
+      # Advisory on a Dependabot PR (owner, 15.11.2026): a dependency bump moves bytes and timings
+      # nobody chose, and its PR has no author to fix them – the job still walks and reports.
       - name: Performance journeys (browser → running container) + report
+        continue-on-error: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
         env:
           E2E_BASE_URL: http://localhost:8000
           E2E_PIN: ${{ env.SEED_PIN }}
@@ -622,7 +576,7 @@ jobs:
   visual:
     name: Visual (screenshots vs baseline)
     needs: build-image
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # pinned with the browser jobs – see `e2e` above
     timeout-minutes: 15
     env:
       SEED_PIN: '194731'   # the same throwaway values as «Image» — see the notes there
@@ -637,22 +591,16 @@ jobs:
         with:
           image-artifact: production-image
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6; pnpm from packageManager
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install deps (Playwright)
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-deps
 
       - name: Install Playwright Chromium
         uses: ./.github/actions/playwright-browsers
 
+      # ADVISORY since 15.11.2026 (owner): the job runs and reports – summary, pictures, a warning –
+      # but a changed screenshot no longer blocks the merge. A stack that fails to boot still does.
       - name: Screenshots vs baseline (browser → running container) + report
+        id: shots
+        continue-on-error: true
         env:
           E2E_BASE_URL: http://localhost:8000
           E2E_PIN: ${{ env.SEED_PIN }}
@@ -667,8 +615,8 @@ jobs:
 
       # expected / actual / diff per state, and the html report with its slider. `actual/` is what
       # `just visual-accept <run-id>` takes as the new baselines.
-      - name: Upload the pictures (on failure)
-        if: failure()
+      - name: Upload the pictures (on a difference)
+        if: failure() || steps.shots.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: visual-results
@@ -678,8 +626,12 @@ jobs:
           retention-days: 14
 
       - name: Client errors reported by the app (on failure)
-        if: failure()
+        if: failure() || steps.shots.outcome == 'failure'
         run: docker compose logs --no-color app | grep 'kpfront.clienterror' || echo "no client-error lines in the container log"
+
+      - name: Say so when the screenshots differ (advisory)
+        if: steps.shots.outcome == 'failure'
+        run: echo "::warning title=Visual differs from baseline::see the job summary and the visual-results artifact. Intended? Take the baselines with just visual-accept ${{ github.run_id }} in its own commit."
 
       - name: Tear down
         if: always()

@@ -4,6 +4,7 @@ import { matchesQuery, type SearchQuery } from './search'
 import { abbreviateName } from './personnel'
 import type { TacticalObject } from './tacticalObjects'
 import { ghostCounterNames, type TruppTrail } from './truppTrails'
+import { isPhotoSheet } from './tafelPhoto'
 import type { LngLat, PlanDocument, Trupp, TruppKind } from '../types'
 
 /**
@@ -59,9 +60,11 @@ const teamNameRe = () => {
   return new RegExp(`^${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(\\d+)$`, 'i')
 }
 
-/** The number a generic chip name carries — «Trupp 3» → 3; a renamed chip → undefined. */
-export function teamNameNo(name: string | undefined): number | undefined {
-  const m = name?.trim().match(teamNameRe())
+/** The number a generic chip name carries — «Trupp 3» → 3; a renamed chip → undefined. Takes
+ *  `unknown`: the merge reads chip labels off the server's raw blob, which no gate has checked
+ *  (lib/truppNumbers), and a label that is not text carries no number. */
+export function teamNameNo(name: unknown): number | undefined {
+  const m = typeof name === 'string' ? name.trim().match(teamNameRe()) : null
   return m ? parseInt(m[1], 10) : undefined
 }
 
@@ -167,6 +170,9 @@ export function placedTrupps(
       const a = o.sheet.anno
       if (a.kind !== 'resource') continue
       const doc = planDocs.find((p) => p.id === o.sheet!.planId)
+      // a chip on the sheet of a Tafel photo page that was taken off the Tafel stands nowhere
+      // anybody can see – until ↶ brings the page back (lib/tafelPhoto)
+      if (!doc && isPhotoSheet(o.sheet.planId)) continue
       const t = truppOf(trupps, a.truppId)
       // a floor-stack chip says which storey; a flat plan has none to say
       const floor = a.floor ?? 0

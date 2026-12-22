@@ -122,6 +122,9 @@ class Incident(Base):
     source: Mapped[str] = mapped_column(String(16), nullable=False)  # 'divera' | 'manual' | 'migrated' | intake slug
     # Foreign alarm id for generic (non-Divera) intake sources; dedupe key per source.
     source_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The sender's own Einsatz number as people say it («Einsatz 14», «E-142» – AlarmIn.number),
+    # for search (Astra hunt kp-front-X5, 12.12.2026). Display only: `source_ref` stays the identity.
+    source_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Created by an alarm without a human (auto-open / generic intake) — only such incidents
     # are eligible for the untouched-auto-archive sweep.
     # NB: plain-string server_default — `text` here is the Text column above, not sqlalchemy.text
@@ -151,6 +154,21 @@ class Incident(Base):
     # deployment whose alerting system does not send origins all produce NULL — and none of
     # them mean "not a real alarm". A consumer that treats NULL as suspicious is wrong.
     alarm_origin: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Where a pin no person set came from, or why there is none (schemas · AddressPin):
+    # «guess» – this app geocoded the address itself when the alarm opened the Einsatz (the
+    # geocoder's first hit, which may be another house); «no_fit» – the alerting system found no
+    # geocoder hit that fits the address (milestone `address_pin`), so the guess was taken back
+    # and «Einsatzdaten prüfen» names the reason. NULL: the pin came from the alarm or a person.
+    # A person's coordinate retires «guess» (patch_incident), so «no_fit» never removes their pin.
+    address_pin: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # The addresses the alerting system said no geocoder hit fits (api/alarms · _no_fitting_pin),
+    # whitespace-normalised, the latest few. «no_fit» applies only while one is the Einsatz's
+    # address – also to an alarm update's address taken later or a «Rückgängig» back to one
+    # (alarm_update · accept, undo), which then gets no guess of its own.
+    address_no_fit: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    # When a «no_fit» took back this app's guess. Later than the shared «Einsatzdaten geprüft»
+    # stamp, it puts «Einsatzdaten prüfen» up again: the pin the crew confirmed is gone.
+    address_pin_removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # When it was closed THIS time (D2, 25.09.2026): stamped on every close, where `closed_at`
     # keeps the first. The Einsatzende, the Einsatzdauer and the end of the Anwesenheit default
@@ -205,6 +223,10 @@ class Incident(Base):
     details_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     map_workspace_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     workspace_rev: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # «Alarm aktualisiert» (15.11.2026): the latest Divera update of the alarm this Einsatz was
+    # opened from, waiting for the crew's decision – never applied by itself. Shape and rules:
+    # app/alarm_update. NULL = the alarm was never updated.
+    alarm_update_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -240,6 +262,24 @@ class Incident(Base):
         one, still ends it immediately.
         """
         return lifecycle_open(self.is_archived, self.status)
+
+    @property
+    def alarm_update(self) -> dict | None:
+        """The served half of `alarm_update_json` (schemas · IncidentMeta): a PENDING update with
+        something left to decide, or a HIDDEN one (every device folds it to a strip with «Zeigen»,
+        app/alarm_update · show) – taken, same or empty is nothing to show."""
+        rec = self.alarm_update_json
+        if not isinstance(rec, dict) or rec.get("state") not in ("pending", "hidden") or not rec.get("fields"):
+            return None
+        alarm = rec["alarm"]
+        return {
+            "state": rec["state"],
+            "at": rec["at"],
+            "title": alarm.get("title"),
+            "lat": alarm.get("lat"),
+            "lng": alarm.get("lng"),
+            "fields": rec["fields"],
+        }
 
 
 def lifecycle_open(is_archived: bool, status: str) -> bool:
@@ -383,6 +423,20 @@ class Media(Base):
     content_type: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # The client's id for this ONE capture (api/media · upload_media): a retry after a lost
+    # response sends it again and gets this row back instead of a second copy. Unique per
+    # Einsatz; NULL for uploads that carry none (older builds, the capture surface).
+    upload_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    __table_args__ = (
+        Index(
+            "ix_media_incident_upload_id",
+            "incident_id",
+            "upload_id",
+            unique=True,
+            postgresql_where=text("upload_id IS NOT NULL"),
+        ),
+    )
 
 
 class SttJob(Base):
@@ -409,7 +463,8 @@ class PrintJob(Base):
     """Queued Einsatzrapport-PDF for the station print relay.
 
     The backend composes the PDF at enqueue time; the on-site agent polls, claims the
-    oldest ``queued`` row, prints it, and reports back. Rows are transient — the paper is
+    oldest ``queued`` row, prints it, and reports back; a claimed row it never reports ends as
+    ``failed`` (print_relay.py · ``fail_lost_print_jobs``). Rows are transient — the paper is
     the artefact — and are swept after ``PRINT_JOB_RETENTION_DAYS`` (scheduler.py)."""
 
     __tablename__ = "print_jobs"
@@ -713,6 +768,59 @@ class ObjectVisitDeliveryLog(Base):
     event: Mapped[str] = mapped_column(String(32), nullable=False)
     revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class IncidentArchiveDelivery(Base):
+    """The Einsatz-Ablage outbox row for one Einsatz at one destination (docs/incident-archive.md).
+
+    ``wanted`` is bumped by every reason to look again (a close, a late upload, a new Rapport
+    version); a pass that claimed an older value finishes ``pending``, so nothing raised during
+    a pass is lost. ``remote_items`` is what is already filed – the folders by pattern, each
+    medium by id, each Rapport version – and is all a re-run needs to upload nothing twice.
+    """
+
+    __tablename__ = "incident_archive_deliveries"
+    __table_args__ = (
+        UniqueConstraint("destination", "incident_id", name="uq_incident_archive_deliveries_dest_incident"),
+        Index("ix_incident_archive_deliveries_due", "state", "next_attempt_at"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    destination: Mapped[str] = mapped_column(String(64), nullable=False)
+    incident_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    wanted: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    #: pending | delivered | failed | paused
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_owner: Mapped[str | None] = mapped_column(Text, nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: the destination config + credentials at failure – a change puts the row back to pending
+    failed_fingerprint: Mapped[str | None] = mapped_column(Text, nullable=True)
+    remote_items: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class IncidentArchiveReport(Base):
+    """The newest Rapport-PDF KP Front composed for an Einsatz – the copy the Einsatz-Ablage
+    files (docs/incident-archive.md). Kept only while the Ablage is switched on; one row per
+    Einsatz, replaced when a PDF of different content is composed. ``content_sha`` hashes the
+    payload without its print time, so printing the same Rapport twice is one version. An
+    explicitly recovered legacy print job instead hashes its source bytes in a separate domain
+    (admin_incident_archive); its storage prefix records the source job id."""
+
+    __tablename__ = "incident_archive_reports"
+
+    incident_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), primary_key=True)
+    content_sha: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_key: Mapped[str] = mapped_column(Text, nullable=False)
+    size: Mapped[int] = mapped_column(Integer, nullable=False)
+    composed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class ReferenceDataset(Base):
@@ -1271,6 +1379,11 @@ class ConnectorState(Base):
 
     * ``roster_snapshot`` — the roster-snapshot poll (app/roster_snapshot_sync.py), written by
       the scheduled tick and by «Jetzt abrufen».
+    * ``webhook:<hash>`` — one row per outbound alarm webhook receiver (app/webhooks.py), named
+      by a hash of its URL so the token is not stored, written once its delivery has ended.
+    * ``rapport:<incident id hex[:24]>`` — one row per Einsatz whose newest Rapport-PDF the
+      Einsatz-Ablage could not keep (app/incident_archive.py · keep_report_safely); deleted
+      by the next keep of that Einsatz that works.
 
     ``detail`` carries the connector-specific numbers the UI shows beside the timestamps (the
     personnel sync's added/updated/deactivated, and the stale members a 'safe' level leaves
@@ -1283,6 +1396,9 @@ class ConnectorState(Base):
     __tablename__ = "connector_states"
 
     #: 'divera_alarms' | 'traccar' | 'divera_personnel' | 'roster_snapshot' (app/connector_state.py)
+    #: | 'webhook:<sha256(url)[:24]>' (app/webhooks.py · receiver_state_name)
+    #: | 'client_errors' (the last error a device reported, api/diag · app/attention.py)
+    #: | 'rapport:<incident id hex[:24]>' (connector_state · report_keep_name)
     name: Mapped[str] = mapped_column(String(32), primary_key=True)
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: NEVER touched by a failed run, and never by a run that fetched nothing.

@@ -384,7 +384,7 @@ async def test_snapshot_reports_not_found_before_any_save(client, editor):
     inc = await _incident(client)
     r = await client.get(f"/api/incidents/{inc}/snapshot", params={"at": datetime.now(UTC).isoformat()})
     assert r.status_code == 200
-    assert r.json() == {"found": False, "occurred_at": None, "seq_at": None, "workspace": None}
+    assert r.json() == {"found": False, "occurred_at": None, "seq_at": None, "workspace": None, "next_at": None}
 
 
 async def test_snapshot_and_state_pick_the_nearest_save_at_or_before(client, editor, db_session):
@@ -418,6 +418,14 @@ async def test_snapshot_and_state_pick_the_nearest_save_at_or_before(client, edi
     body = r.json()
     assert datetime.fromisoformat(body["occurred_at"].replace("Z", "+00:00")) == t1
     assert body["found"] is True
+    # …and it says where its interval ends – the Wiedergabe reuses it until then (performance F2)
+    assert datetime.fromisoformat(body["next_at"].replace("Z", "+00:00")) == t2
+    early = await client.get(
+        f"/api/incidents/{inc}/snapshot", params={"at": datetime(2020, 1, 1, tzinfo=UTC).isoformat()}
+    )
+    assert datetime.fromisoformat(early.json()["next_at"].replace("Z", "+00:00")) == t1
+    last = await client.get(f"/api/incidents/{inc}/snapshot", params={"at": after.isoformat()})
+    assert last.json()["next_at"] is None
     assert body["seq_at"] == 1
     assert body["workspace"] == {"v": 1}
 
@@ -482,6 +490,34 @@ async def test_samples_filters_the_window_and_orders_by_ts(client, editor, db_se
     # hour_offset=0 sample excluded by `from_`; the remaining two come back ts-ascending
     assert [s["ts"] for s in got] == sorted(s["ts"] for s in got)
     assert len(got) == 2
+
+
+async def test_samples_carry_the_name_the_tracker_had_on_the_live_feed(client, editor, db_session):
+    """The rows hold only a device id; the replay must still say «TLF», not «Fahrzeug 3» – also
+    for an old Einsatz whose tracker is offline today. The name comes from the Einsatz's own
+    presence events (the newest wins); a device without one answers null (client fallback)."""
+    from app import vehicle_presence as vp
+
+    await _login(client, editor)
+    inc = await _incident(client)
+    inc_id = uuid.UUID(inc)
+    t = datetime(2020, 1, 1, 6, tzinfo=UTC)
+    for n, name in enumerate(("TLF alt", "TLF")):
+        await audit.append_event(
+            db_session,
+            incident_id=inc_id,
+            op_type=vp.OP_TYPE,
+            source=vp.EVENT_SOURCE,
+            payload={"device_id": 3, "name": name, "vehicle": None, "zone": "away", "n": n},
+            occurred_at=t,
+            client_id=vp.event_id(3, n),
+        )
+    for device_id in (3, 8):
+        db_session.add(VehicleSample(incident_id=inc_id, device_id=device_id, ts=t, lat=47.5, lng=7.5))
+    await db_session.commit()
+
+    got = (await client.get(f"/api/incidents/{inc}/samples")).json()
+    assert {s["device_id"]: s["device_name"] for s in got} == {3: "TLF", 8: None}
 
 
 # --- verify: the whole point of the hash chain ------------------------------------------------

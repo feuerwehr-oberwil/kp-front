@@ -27,6 +27,11 @@ export function isMapReadOnlyTool(id: string): boolean {
   return (MAP_READONLY_TOOLS as readonly string[]).includes(id)
 }
 
+/** …and the same question for a Plan tool (Whiteboard · locked). */
+export function isPlanReadOnlyTool(id: BoardTool): boolean {
+  return (PLAN_READONLY_TOOLS as readonly BoardTool[]).includes(id)
+}
+
 interface RailEntry { id: string; sep?: boolean; slot?: boolean; alt?: { id: string } }
 
 /**

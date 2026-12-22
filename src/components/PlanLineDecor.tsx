@@ -11,7 +11,7 @@ import type { BoardAnno, BoardTool, Trupp } from '../types'
 import { appConfig } from '../config/appConfig'
 import { markerParamsAlong, markerSpacing, markerGlyph, lerpPoint, lookbackPoint } from '../lib/lineStyle'
 import { TeilstueckFork, EndTag } from '../lib/lineDecor'
-import { boardPts, endTagText, placeEndTag, planArrowBackPx, planArrowHead, tagSize } from '../lib/endTagSpots'
+import { boardPts, endTagLabel, endTagPerson, placeEndTag, planArrowBackPx, planArrowHead, tagSize } from '../lib/endTagSpots'
 import { truppForLine, truppLineTone } from '../lib/truppLines'
 import { fmtDistance, hoseLengthHint } from '../lib/geo'
 import { hoseLines } from '../lib/hydraulics'
@@ -36,10 +36,12 @@ interface Props {
   labelDown: (e: React.PointerEvent, id: string, dx0: number, dy0: number) => void
   labelMove: (e: React.PointerEvent) => void
   labelUp: (e: React.PointerEvent) => void
+  /** the sheet is a Tafel photo page: the «calibrate first» nudge names a known length, not the scale bar */
+  photo?: boolean
 }
 
 /** One Linie's decoration; see the file header. */
-export function PlanLineDecor({ a, sW, sH, mapY, onSection, trupps, truppSeverities, planMetres, tagAt, tool, labelDown, labelMove, labelUp }: Props) {
+export function PlanLineDecor({ a, sW, sH, mapY, onSection, trupps, truppSeverities, planMetres, tagAt, tool, labelDown, labelMove, labelUp, photo = false }: Props) {
   const p = a.pts!
   const bpx = boardPts(a, sW, sH, mapY)
   const end = bpx[bpx.length - 1]
@@ -83,7 +85,7 @@ export function PlanLineDecor({ a, sW, sH, mapY, onSection, trupps, truppSeverit
   const distM = a.showDistance ? planMetres(a.pts!.map(([x, y]) => [x, y])) : null
   const labelLines: string[] = []
   if (distM != null) labelLines.push(`${fmtDistance(distM)} · ${hoseLengthHint(distM, hoseLines(a))}`)
-  else if (a.showDistance) labelLines.push(appConfig.copy.whiteboard.scale.needsCalibration)
+  else if (a.showDistance) labelLines.push(photo ? appConfig.copy.whiteboard.scale.needsCalibrationPhoto : appConfig.copy.whiteboard.scale.needsCalibration)
   if (a.label) labelLines.push(a.label)
   return (
     <>
@@ -102,18 +104,18 @@ export function PlanLineDecor({ a, sW, sH, mapY, onSection, trupps, truppSeverit
       )}
       {/* FKS Teilstück fork at the tip (rotated to the line's screen angle) */}
       {a.teilstueck && endShown && (
-        <span className="wb-line-deco" style={{ transform: `translate(${end[0]}px, ${end[1]}px) translate(-50%, -50%)` }}>
+        <span className="wb-line-deco wb-line-fork" style={{ transform: `translate(${end[0]}px, ${end[1]}px) translate(-50%, -50%)` }}>
           <TeilstueckFork angleDeg={ang} color={color} width={a.width ?? 5} />
         </span>
       )}
-      {/* one combined FKS tag (Leitung-Nr · content · Stockwerk · the Trupp) — PINNED to its line
+      {/* one combined FKS tag (Leitung-Nr · content · Stockwerk · the person on it) — PINNED to its line
           (owner pick, sweep 28.10.2026 #8b): beside its end, short of the arrowhead (hill climb r16),
           a fixed gap off the stroke at every zoom, on the first spot that covers no symbol, chip or
           other tag (planEndTagSpots). Never nudged by hand: the old drag offset was in sheet units,
           so it grew with the zoom, and a Karte line brought the ground point of its tag
           (endLabelAt) – both left the tag floating off its line. */}
-      {(a.content || a.lineNo != null || a.floorTag != null || lineTrupp) && (() => {
-        const text = endTagText(a)
+      {(a.content || a.lineNo != null || a.floorTag != null || lineTrupp || endTagPerson(a)) && (() => {
+        const text = endTagLabel(a)
         const { w, h } = tagSize(text)
         const at = tagAt ?? placeEndTag(bpx, w, h, [], planArrowBackPx(a))
         if (!onLine(bpx.length - 1, at)) return null
@@ -121,6 +123,7 @@ export function PlanLineDecor({ a, sW, sH, mapY, onSection, trupps, truppSeverit
           <span className="wb-line-deco" style={{ transform: `translate(${at[0]}px, ${at[1]}px) translate(-50%, -50%)` }}>
             <EndTag
               lineNo={a.lineNo} content={a.content} floorTag={a.floorTag}
+              who={endTagPerson(a)}
               tone={lineTone}
               color={color}
             />

@@ -2,8 +2,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 
-vi.mock('./ui', () => ({ confirmDialog: vi.fn() }))
-import { confirmDialog } from './ui'
+vi.mock('./ui', () => ({ confirmDialog: vi.fn(), toast: vi.fn() }))
+import { confirmDialog, toast } from './ui'
+import * as deploymentConfig from './deploymentConfig'
 import { useAbschluss } from './useAbschluss'
 import type { ReportMeta } from './workspace'
 import type { Trupp } from '../types'
@@ -13,8 +14,8 @@ import { appConfig } from '../config/appConfig'
 // The Abschluss block (moved out of IncidentWorkspace 23.09.2026). The confirm → flush → handover
 // order is pinned end to end in IncidentWorkspace.harness; these pin the derived values.
 const args = (over: Partial<Parameters<typeof useAbschluss>[0]> = {}): Parameters<typeof useAbschluss>[0] => ({
-  reportMeta: {} as ReportMeta, attendance: {}, mittel: [], openConflictCount: 0, trupps: [],
-  incidentMeta: { is_archived: false, status: 'offen', closed_at: null }, replayActive: false,
+  reportMeta: {} as ReportMeta, attendance: {}, mittel: [], openConflictCount: 0, trupps: [], openPendenzen: [], showVerlaufRow: vi.fn(), reportBeforeNachtrag: false,
+  incidentMeta: { is_archived: false, status: 'offen', closed_at: null },
   media: { pendingCount: 0, flush: vi.fn(async () => {}) } as never,
   onCompleteRapport: vi.fn(async () => true),
   setMode: vi.fn(), setPanel: vi.fn(), setOfflineReadyOpen: vi.fn(), requestReportStep: vi.fn(),
@@ -22,9 +23,8 @@ const args = (over: Partial<Parameters<typeof useAbschluss>[0]> = {}): Parameter
 })
 
 describe('useAbschluss', () => {
-  it('a running Einsatz monitors and freezes nothing; replay and an archived one stop the alarm', () => {
+  it('a running Einsatz monitors and freezes nothing; an archived one stops the alarm', () => {
     expect(renderHook(() => useAbschluss(args())).result.current).toMatchObject({ azMonitoring: true, azFrozenAt: undefined })
-    expect(renderHook(() => useAbschluss(args({ replayActive: true }))).result.current.azMonitoring).toBe(false)
     const closed = renderHook(() => useAbschluss(args({
       incidentMeta: { is_archived: true, status: 'offen', closed_at: '2026-09-23T12:00:00Z' },
       reportMeta: { endedAt: '2026-09-23T03:30:00Z' } as ReportMeta,
@@ -53,6 +53,35 @@ describe('useAbschluss', () => {
     const r = renderHook(() => useAbschluss(args())).result.current
     expect(r.abschlussMissing.length).toBeGreaterThan(0)
     expect(r.truppsStillOut).toBe(0)
+  })
+
+  // Opening the Rapport stores nothing (owner, UX journeys sign-off, 25.11.2026): the Kroki's
+  // Einsatzleiter the field shows counts as given on every door, and the close writes it
+  it('counts the shown Einsatzleiter and writes it with the close, once, beside the Einsatzende', async () => {
+    const shown = renderHook(() => useAbschluss(args({ shownEinsatzleiter: 'Hofer Simon' }))).result.current
+    expect(shown.abschlussMissing).not.toContain('einsatzleiter')
+    expect(renderHook(() => useAbschluss(args())).result.current.abschlussMissing).toContain('einsatzleiter')
+
+    vi.mocked(confirmDialog).mockReset().mockResolvedValueOnce(true)
+    const patchReportMeta = vi.fn()
+    // …and the same close puts that person on the Anwesenheit (owner, sign-off of #750, 26.11.2026)
+    const fileEinsatzleiterAtClose = vi.fn()
+    const h = renderHook(() => useAbschluss(args({ shownEinsatzleiter: 'Hofer Simon', patchReportMeta, fileEinsatzleiterAtClose })))
+    expect(fileEinsatzleiterAtClose).not.toHaveBeenCalled() // nothing before the close
+    await h.result.current.confirmAndComplete()
+    expect(patchReportMeta).toHaveBeenCalledTimes(1)
+    expect(patchReportMeta).toHaveBeenCalledWith({ endedAt: expect.any(String), einsatzleiter: 'Hofer Simon' })
+    expect(fileEinsatzleiterAtClose).toHaveBeenCalledExactlyOnceWith('Hofer Simon')
+
+    // a Rapport that names its own Einsatzleiter keeps it
+    vi.mocked(confirmDialog).mockResolvedValueOnce(true)
+    const own = vi.fn()
+    await renderHook(() => useAbschluss(args({
+      reportMeta: { einsatzleiter: 'Muster Leo', endedAt: '2026-11-25T14:27:00Z' } as ReportMeta,
+      shownEinsatzleiter: 'Hofer Simon', patchReportMeta: own, fileEinsatzleiterAtClose,
+    }))).result.current.confirmAndComplete()
+    expect(own).not.toHaveBeenCalled()
+    expect(fileEinsatzleiterAtClose).toHaveBeenCalledTimes(1) // still the first close's only
   })
 
   // review of #235
@@ -100,8 +129,8 @@ describe('useAbschluss', () => {
 
   // #227 × #235, staging integration
   it('the «beim Abschluss noch drin» rows are written under the close mark', async () => {
-    // the crews question («trotzdem») and then the Abschluss confirm
-    vi.mocked(confirmDialog).mockResolvedValueOnce(true).mockResolvedValueOnce(true)
+    // the crews question («trotzdem») — which is the confirm (FLOW.4)
+    vi.mocked(confirmDialog).mockResolvedValueOnce(true)
     const marks: boolean[] = []
     const noted: boolean[] = []
     const inside = { id: 'in', no: 1, name: 'Tst', auftrag: 'loeschen', status: 'aktiv',
@@ -146,7 +175,9 @@ describe('useAbschluss', () => {
       await expect(r.confirmAndComplete()).resolves.toBe(true)
       expect(ask.mock.calls[0][0]).toMatchObject({
         message: '1 Trupp noch angemeldet (#6 Muster Leo, Sicherungstrupp).',
-        confirmLabel: A.registeredStandDown, altLabel: A.registeredToBoard,
+        // the button names the Trupp and says «weiter», the note where the close really is (B2·15)
+        confirmLabel: '#6 nicht eingesetzt – weiter', altLabel: A.registeredToBoard,
+        note: A.registeredNext,
         // «Zur Tafel» is the focused, filled answer — an Enter closes nothing
         safeAnswer: 'alt',
       })
@@ -154,6 +185,14 @@ describe('useAbschluss', () => {
       expect(order).toEqual(['ask registered', 'ask abschluss', 'stand down', 'complete'])
       // every question of the chain carries a title (owner review 26.09.2026)
       expect(ask.mock.calls.map((c) => c[0].title)).toEqual([A.registeredTitle, A.confirmTitle])
+    })
+
+    it('several waiting Trupps: the button counts them and still says «weiter» (B2·15)', async () => {
+      const ask = vi.mocked(confirmDialog)
+      ask.mockReset().mockResolvedValueOnce(false)
+      const a = args({ trupps: [sich, { ...sich, id: 't7', no: 7, name: 'Graf Eva' }], standDownTrupps: vi.fn() })
+      await renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()
+      expect(ask.mock.calls[0][0]).toMatchObject({ confirmLabel: '2 Trupps nicht eingesetzt – weiter', note: A.registeredNext })
     })
 
     it('«schliessen», then «Abbrechen» on the Abschluss, stands NOTHING down', async () => {
@@ -164,6 +203,20 @@ describe('useAbschluss', () => {
       await expect(renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()).resolves.toBe(false)
       expect(standDownTrupps).not.toHaveBeenCalled()
       expect(a.onCompleteRapport).not.toHaveBeenCalled()
+    })
+
+    // review of #581: the `el` role closes too and cannot write the Tafel – it is still asked,
+    // but without a «Zur Tafel» it could do nothing on (sweep R2, 11.11.2026)
+    it('a closer that cannot stand down is asked the same question – «Abbrechen» focused, no «Zur Tafel»', async () => {
+      const ask = vi.mocked(confirmDialog)
+      ask.mockReset().mockResolvedValue(true)
+      const a = args({ trupps: [sich], onCompleteRapport: vi.fn(async () => true) })
+      await expect(renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()).resolves.toBe(true)
+      const spec = ask.mock.calls[0][0]
+      // its «Trotzdem abschliessen» is the confirm (FLOW.4): the confirm's own sentence comes along
+      expect(spec).toMatchObject({ title: A.registeredTitle, confirmLabel: A.insideClose, safeAnswer: 'cancel', note: `${A.boardNotYours} ${A.confirmMsg}` })
+      expect(spec.altLabel).toBeUndefined()
+      expect(ask).toHaveBeenCalledTimes(1)
     })
 
     it('«Zur Tafel» goes to the board and closes nothing', async () => {
@@ -191,16 +244,16 @@ describe('useAbschluss', () => {
 
     it('is not offered while a crew is still inside — the Abschluss asks about that one first', async () => {
       const ask = vi.mocked(confirmDialog)
-      // «trotzdem» on the crews-inside question, then «Abbrechen» on the Abschluss itself
-      ask.mockReset().mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+      // «trotzdem» on the crews-inside question closes (FLOW.4) — nothing about the waiting crew
+      ask.mockReset().mockResolvedValueOnce(true)
       const standDownTrupps = vi.fn()
       const a = args({
         trupps: [sich, { ...sich, id: 'in', no: 1, auftrag: 'loeschen', status: 'aktiv', entryTime: '2026-09-23T19:00:00Z' }],
         standDownTrupps,
       })
       await renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()
-      expect(ask).toHaveBeenCalledTimes(2)
-      expect(ask.mock.calls[1][0].message).not.toContain('angemeldet')
+      expect(ask).toHaveBeenCalledTimes(1)
+      expect(ask.mock.calls[0][0].title).toBe(A.insideTitle)
       expect(standDownTrupps).not.toHaveBeenCalled()
     })
 
@@ -240,11 +293,11 @@ describe('useAbschluss', () => {
     it('names them, focuses «Zur Tafel», and «Zur Tafel» closes nothing', async () => {
       const ask = vi.mocked(confirmDialog)
       ask.mockReset().mockResolvedValueOnce('alt' as never)
-      const a = args({ trupps: [inside] })
+      const a = args({ trupps: [inside], standDownTrupps: vi.fn() })
       await expect(renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()).resolves.toBe(false)
       expect(ask.mock.calls[0][0]).toMatchObject({
         message: '1 Trupp ist noch drin:',
-        items: [{ head: 'Trupp 1', text: 'Muster Leo / Graf Eva' }],
+        items: expect.arrayContaining([expect.objectContaining({ head: 'Trupp 1', text: 'Muster Leo / Graf Eva' })]),
         altLabel: appConfig.copy.abschluss.registeredToBoard,
         confirmLabel: appConfig.copy.abschluss.insideClose,
         safeAnswer: 'alt',
@@ -253,14 +306,52 @@ describe('useAbschluss', () => {
       expect(a.onCompleteRapport).not.toHaveBeenCalled()
     })
 
-    it('closing anyway goes on to the Abschluss itself — and writes no Austritt', async () => {
+    // FLOW.4 (owner pick 13.11.2026): one ask, not two
+    it('closing anyway IS the confirm — the Einsatz closes at once, writes no Austritt', async () => {
       const ask = vi.mocked(confirmDialog)
-      ask.mockReset().mockResolvedValueOnce(true).mockResolvedValueOnce(true)
+      ask.mockReset().mockResolvedValueOnce(true)
       const standDownTrupps = vi.fn()
       const a = args({ trupps: [inside], standDownTrupps })
       await expect(renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()).resolves.toBe(true)
-      expect(ask).toHaveBeenCalledTimes(2)
+      expect(ask).toHaveBeenCalledTimes(1)
+      expect(a.onCompleteRapport).toHaveBeenCalledTimes(1)
       expect(standDownTrupps).not.toHaveBeenCalled()
+      // the dropped confirm's sentence rides on the crew sheet, after what the close does to the crews
+      const A = appConfig.copy.abschluss
+      expect(ask.mock.calls[0][0]).toMatchObject({ noteLead: A.watchEnds, note: A.confirmMsg })
+    })
+
+    // FLOW.5: the `el` closes over crews it cannot report out — told what follows, in a line of its own
+    it('says the watch ends on every device, and lists the crews without marking one', async () => {
+      const ask = vi.mocked(confirmDialog)
+      ask.mockReset().mockResolvedValueOnce(false)
+      const second: Trupp = { ...inside, id: 'q', no: 2, name: 'Graf Eva', members: [] }
+      const a = args({ trupps: [inside, second] })
+      await renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()
+      const A = appConfig.copy.abschluss
+      const spec = ask.mock.calls[0][0]
+      expect(spec.items?.slice(0, 2)).toEqual([
+        { head: 'Trupp 1', text: 'Muster Leo / Graf Eva' },
+        { head: 'Trupp 2', text: 'Graf Eva' },
+      ])
+      // …and because this question IS the confirm, the open Mindestangaben follow the crews as the
+      // same link rows the dropped confirm showed (lead review of FLOW.4)
+      expect(spec.items?.slice(2)).toEqual(expect.arrayContaining([expect.objectContaining({ label: 'Kurzbericht' })]))
+      expect(spec).toMatchObject({ noteLead: A.watchEnds, note: `${A.boardNotYours} ${A.confirmMsg}` })
+      expect(spec.safeAnswer).toBe('cancel')
+    })
+
+    it('a Notfall and crews inside: only the LAST question carries the confirm\'s sentence', async () => {
+      const ask = vi.mocked(confirmDialog)
+      ask.mockReset().mockResolvedValueOnce(true).mockResolvedValueOnce(true)
+      const a = args({ trupps: [{ ...inside, notfallAt: '2026-09-25T10:20:00Z' }], standDownTrupps: vi.fn() })
+      await expect(renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()).resolves.toBe(true)
+      const A = appConfig.copy.abschluss
+      expect(ask.mock.calls.map((c) => [c[0].noteLead, c[0].note])).toEqual([[A.watchEnds, undefined], [A.watchEnds, A.confirmMsg]])
+      // …and the second lists the crew plainly, like any other (no red mark — owner, 13.11.2026)
+      expect(ask.mock.calls[1][0].items?.[0]).toEqual({ head: 'Trupp 1', text: 'Muster Leo / Graf Eva' })
+      // the first question is not the confirm: it lists the crews only
+      expect(ask.mock.calls[0][0].items).toBeUndefined()
     })
 
     // staging r3 F4: closing over them wrote nothing, and the record ended with open sorties
@@ -268,13 +359,13 @@ describe('useAbschluss', () => {
       const ask = vi.mocked(confirmDialog)
       const order: string[] = []
       const noteInsideAtClose = vi.fn((ts: Trupp[]) => { order.push(`note ${ts.map((t) => t.id).join(',')}`) })
-      ask.mockReset().mockResolvedValueOnce(true).mockResolvedValueOnce(true)
+      ask.mockReset().mockResolvedValueOnce(true)
       const a = args({ trupps: [inside], noteInsideAtClose, onCompleteRapport: vi.fn(async () => { order.push('complete'); return true }) })
       await renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()
       expect(order).toEqual(['note in', 'complete'])
-      // «Trotzdem» on the crews question, then «Zurück» on the list: nothing written
+      // «Abbrechen» on the crews question: nothing written
       noteInsideAtClose.mockClear()
-      ask.mockReset().mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+      ask.mockReset().mockResolvedValueOnce(false)
       await renderHook(() => useAbschluss(args({ trupps: [inside], noteInsideAtClose }))).result.current.confirmAndComplete()
       expect(noteInsideAtClose).not.toHaveBeenCalled()
     })
@@ -302,6 +393,22 @@ describe('useAbschluss', () => {
     })
   })
 
+  // show run 23.11.2026: «Trotzdem abschliessen» in the demo wrote the pre-filled Einsatzende,
+  // THEN was refused – an open Einsatz with an Ende, and one «offen» fewer in the Rapport
+  it('in the demo a confirmed close is refused before anything is written', async () => {
+    const demo = vi.spyOn(deploymentConfig, 'isDemoMode').mockReturnValue(true)
+    vi.mocked(confirmDialog).mockReset().mockResolvedValue(true)
+    const inside = { id: 'in', no: 1, name: 'Tst', auftrag: 'loeschen', status: 'aktiv',
+      entryTime: '2026-09-25T10:00:00Z', lastContactTime: '2026-09-25T10:04:00Z' } as unknown as Trupp
+    const a = args({ trupps: [inside], shownEinsatzleiter: 'Hofer Simon', patchReportMeta: vi.fn(), fileEinsatzleiterAtClose: vi.fn(), noteInsideAtClose: vi.fn(), markClosing: vi.fn(), flushOutboxes: vi.fn(async () => {}) })
+    await expect(renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()).resolves.toBe(false)
+    expect(toast).toHaveBeenCalledWith(appConfig.copy.demo.actionBlocked, expect.anything())
+    for (const write of [a.patchReportMeta, a.fileEinsatzleiterAtClose, a.noteInsideAtClose, a.markClosing, a.flushOutboxes, a.media.flush, a.onCompleteRapport]) {
+      expect(write).not.toHaveBeenCalled()
+    }
+    demo.mockRestore()
+  })
+
   /* The sheet's rows answer themselves and the Einsatzende is pre-filled (3am sweep, 23.10.2026,
      owner's point 4): «Zeiten» stood open on almost every close because nothing ever set it. */
   describe('the «Noch offen» sheet settles points in place', () => {
@@ -317,12 +424,12 @@ describe('useAbschluss', () => {
       const a = args({ patchReportMeta, onCompleteRapport: vi.fn(async () => { order.push('complete'); return true }) })
       await expect(renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()).resolves.toBe(true)
       const spec = ask.mock.calls[0][0] as Ask
-      // the Einsatzende row is the pre-filled one, already set, with «Ändern» – ONE row, in the
+      // the Einsatzende row is the pre-filled one, already set – ONE row, in the
       // step's own place down the page (after Kontaktperson), as on the print's list (31.10.2026)
       const labels = spec.items?.map((i) => typeof i === 'string' ? i : i.label)
       expect(labels?.filter((l) => l === A.ende)).toHaveLength(1)
       expect(labels?.indexOf(A.ende)).toBe(labels!.indexOf(A.steps.kontaktperson) + 1)
-      expect(spec.items?.[labels!.indexOf(A.ende)]).toMatchObject({ done: true, end: expect.stringMatching(/\d/), action: { label: A.endeChange, leaves: true } })
+      expect(spec.items?.[labels!.indexOf(A.ende)]).toMatchObject({ done: true, end: expect.stringMatching(/\d/) })
       expect(order).toEqual(['patch:endedAt', 'complete'])
       expect(patchReportMeta.mock.calls[0][0].endedAt).toMatch(/^\d{4}-/)
     })
@@ -340,43 +447,35 @@ describe('useAbschluss', () => {
       await renderHook(() => useAbschluss(args())).result.current.confirmAndComplete()
       const spec = ask.mock.calls[1][0] as Ask
       expect(spec.items?.some(prefilled)).toBe(false)
-      // …and the rows are plain links then: no buttons on a sheet that cannot write
-      expect(spec.items?.every((i) => typeof i === 'string' || !i.action)).toBe(true)
     })
 
-    it('a row\'s button writes at once; the re-read sheet keeps the row as done and re-words itself', async () => {
-      const ask = vi.mocked(confirmDialog)
-      ask.mockReset().mockResolvedValueOnce(false)
-      const patchReportMeta = vi.fn()
-      // everything but Material answered already
-      const meta = { endedAt: '2026-10-23T20:00:00Z', einsatzleiter: 'Muster', kontaktpersonNone: true, summary: 'ok', rueckmeldungNone: true } as ReportMeta
-      const a = args({ patchReportMeta, reportMeta: meta, attendance: { p1: {} } as never })
-      await renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()
-      const spec = ask.mock.calls[0][0] as Ask
-      expect(spec).toMatchObject({ confirmLabel: A.confirmAnyway, safeAnswer: 'cancel' })
-      const row = spec.items?.find((i) => typeof i !== 'string' && i.label === A.steps.mittel)
-      expect(row).toMatchObject({ action: { label: A.fix.mittel } })
-      if (typeof row === 'string' || !row?.action) throw new Error('no row')
-      row.action.onClick()
-      expect(patchReportMeta).toHaveBeenCalledWith({ mittelConfirmedNone: true })
-      // the sheet re-reads: nothing open any more — plain «Abschliessen», the row stays, done
-      const next = spec.refresh!()
-      expect(next).toMatchObject({ message: A.confirmMsg, confirmLabel: A.confirmBtn, safeAnswer: undefined })
-      expect(next.items?.[0]).toMatchObject({ label: A.steps.mittel, done: true, end: A.fix.mittel })
-    })
-
-    it('«Ändern» on the pre-filled Ende writes it and goes to the Rapport\'s field', async () => {
+    // UX pick B3·20 (25.11.2026): the tap only goes there – it wrote «jetzt» first until then, so a
+    // change of the end left «Einsatzende «14:30»» and then «14:28» in the Verlauf
+    it('a tap on the pre-filled Ende goes to the Rapport\'s field and writes nothing', async () => {
       const ask = vi.mocked(confirmDialog)
       ask.mockReset().mockResolvedValueOnce(false)
       const patchReportMeta = vi.fn()
       const a = args({ patchReportMeta })
       await renderHook(() => useAbschluss(a)).result.current.confirmAndComplete()
       const ende = (ask.mock.calls[0][0] as Ask).items?.find((i) => typeof i !== 'string' && i.label === A.ende)
-      if (typeof ende === 'string' || !ende?.action) throw new Error('no Ende row')
-      ende.action.onClick()
-      expect(patchReportMeta).toHaveBeenCalledWith({ endedAt: expect.stringMatching(/^\d{4}-/) })
+      if (typeof ende !== 'object' || !('onClick' in ende)) throw new Error('no Ende row')
+      ende.onClick()
+      expect(patchReportMeta).not.toHaveBeenCalled()
       expect(a.requestReportStep).toHaveBeenCalledWith('zeiten')
       expect(a.setMode).toHaveBeenCalledWith('rapport')
+    })
+
+    // UX pick B3·20: an Einsatzende the Rapport holds stays, and the sheet says so – «wieder» on a re-close
+    it('says the Rapport\'s Einsatzende stays instead of «festgehalten»', async () => {
+      const ask = vi.mocked(confirmDialog)
+      ask.mockReset().mockResolvedValue(false)
+      const reportMeta = { endedAt: '2026-11-25T13:27:00Z', reportMadeAt: '2026-11-25T13:30:00Z', kurzbericht: 'x' } as ReportMeta
+      await renderHook(() => useAbschluss(args({ reportMeta }))).result.current.confirmAndComplete()
+      const msgOf = (n: number) => { const s = ask.mock.calls[n][0] as Ask; return `${s.message} ${s.note ?? ''}` }
+      expect(msgOf(0)).toContain('Das Einsatzende bleibt 25.11. ')
+      expect(msgOf(0)).not.toContain(A.confirmMsg)
+      await renderHook(() => useAbschluss(args({ reportMeta, incidentMeta: { is_archived: false, status: 'offen', closed_at: '2026-11-25T13:33:00Z' } }))).result.current.confirmAndComplete()
+      expect(msgOf(1)).toContain('Der Einsatz wird wieder abgeschlossen.')
     })
   })
 })

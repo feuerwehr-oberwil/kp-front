@@ -16,7 +16,7 @@ vi.mock('../../lib/ui', async (importOriginal) => ({
 }))
 vi.mock('../../lib/incidents', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/incidents')>()),
-  listIncidents: async () => [{
+  listAllIncidents: async () => [{
     id: 'a1', title: 'Brand Scheune', status: 'abgeschlossen', is_archived: true, is_exercise: false,
     address: 'Musterweg 1', started_at: '2026-09-20T10:00:00Z', closed_at: '2026-09-20T11:30:00Z',
   }],
@@ -50,6 +50,6 @@ describe('«Alle Einsätze» · «Wieder öffnen» without a server', () => {
   it('shows the start and end of each Einsatz in its row', async () => {
     render(<HistoryPanel onClose={() => {}} onOpen={() => {}} />)
     await screen.findByText('Brand Scheune')
-    expect(document.querySelector('.ip-hist-when')?.textContent).toMatch(/\d\d:\d\d–\d\d:\d\d · 1\u00a0h\u00a030/)
+    expect(document.querySelector('.einsatz-row-when')?.textContent).toMatch(/\d\d:\d\d–\d\d:\d\d · 1\u00a0h\u00a030/)
   })
 })

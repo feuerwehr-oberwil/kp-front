@@ -136,17 +136,6 @@ export function currentLineFor(entries: MittelEntry[], probe: Pick<MittelEntry, 
   return deriveCurrentMittel(entries).get(mittelKey(probe))
 }
 
-/**
- * Is the removal written at `since` still the newest word on that line — the ONLY event for its
- * key since then, and a tombstone? The removal toast's «Rückgängig» appends an un-delete, and
- * after another device wrote to the line (a count, its own removal) that would overwrite them.
- */
-export function tombstoneStands(entries: MittelEntry[], probe: Pick<MittelEntry, 'materialId' | 'label' | 'unit' | 'sourceId' | 'sourceLabel'>, since: string): boolean {
-  const key = mittelKey(probe)
-  const after = entries.filter((e) => mittelKey(e) === key && e.at >= since)
-  return after.length === 1 && !!after[0].deleted && currentLineFor(entries, probe)?.entryId === after[0].id
-}
-
 /** Source-first grouping (the default view): `TLF → Lüfter 1 Stk`. Items with no source fall
  *  into one trailing group labelled `noSourceLabel`. */
 export interface SourceGroup {
@@ -365,7 +354,7 @@ const eq = (a: string | undefined, b: string) => normToken(a ?? '').trim() === n
  * what «Typ = Exhauster oder Luftrichtung = saugen» needs — a Lüfter switched to saugen is an
  * Exhauster whether or not anybody also set its Typ.
  */
-function whenHolds(when: Record<string, string> | Record<string, string>[] | undefined, m: SymbolMatch): boolean {
+function whenHolds(when: Record<string, string> | Record<string, string>[] | null | undefined, m: SymbolMatch): boolean {
   if (!when) return false
   if (Array.isArray(when)) return when.some((clause) => clauseHolds(clause, m))
   return clauseHolds(when, m)

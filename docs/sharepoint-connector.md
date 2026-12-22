@@ -188,6 +188,9 @@ are** – the names a brigade already gives its scans are the names KP Front rea
   it finds.
 - A PDF **no rule claims** – a `Begehungsprotokoll 2024.pdf` filed beside the plans – is skipped
   and logged. Nothing is invented for it.
+- A PDF **over the upload cap** (`MAX_UPLOAD_MB`) is not fetched. The System card asks for a
+  person and names each one with its size («dorfmatt/Modul 6.pdf (33.7 MB)»): shrink the PDF or
+  raise the cap, and the next run imports it.
 - A deployment whose catalogue carries **no `match` rule at all** imports no plans and says so
   on the System card: without it nothing can tell a Modul-PDF from any other document.
 - ⚠️ **Two files, one slot.** If two PDFs in the same folder resolve to the same slot, **neither**
@@ -214,9 +217,8 @@ are** – the names a brigade already gives its scans are the names KP Front rea
   `uv run python -m app.admin_objects_repair merge <old-id> --into <new-id>` (dry run; `--apply`).
   ⚠️ Until 11.09.2026 the whole folder string was keyed instead, which minted a second,
   address-less object beside every one a station had loaded by hand. A deployment that synced
-  before that repairs itself with
-  `cd backend && uv run python -m app.admin_objects_repair repair-sharepoint-keys` (dry-run; `--apply`
-  to perform it).
+  before that repaired itself with a one-off command, removed on 15.11.2026 – one that never
+  ran it does so on release 0.12.0 first (docs/AGENT-RUNBOOK.md › Census and repair).
 - **A folder whose files are not Modul plans never becomes an Einsatzobjekt.** A category folder
   full of overview sheets (`Grosspläne/`) or an empty one is skipped whole, and nothing is
   created for it. Say so up front with `ignore` (below) – this is only the safety net.
@@ -228,9 +230,9 @@ are** – the names a brigade already gives its scans are the names KP Front rea
   the app offers an Einsatzobjekt at an incident by distance, so an object without them appears
   at no Einsatz however many plans hang off it. The SharePoint card on `/admin` → System counts
   the ones that carry plans and no coordinates, and
-  `python -m app.admin_objects_repair repair-sharepoint-keys` lists them by name and address. Give those
-  a position in `/admin` → Objektpläne; the connector never overwrites a name, an address or a
-  coordinate anybody has typed.
+  `python -m app.admin_objects_repair geocode-missing` lists them by name and address (and places
+  what it can with `--apply`). Give the rest a position in `/admin` → Objektpläne; the connector
+  never overwrites a name, an address or a coordinate anybody has typed.
 - The same key produces the same object as the `admin_objects` CLI would, so a station that has
   been loading plans by hand and now switches to SharePoint **updates** its objects rather than
   duplicating them.
@@ -412,7 +414,7 @@ The status on the System card, and what it means:
 |--------|---------------|------------|
 | **noch nie gelaufen** | configured, but no sync has completed yet | press «Jetzt abgleichen» |
 | **aktuell** / **unverändert** | working. «unverändert» is what almost every poll finds | nothing |
-| **wartet auf Freigabe** | the Arbeitsmappe would do something that needs a person – or two Objektplan PDFs claim the same Modul slot, or no module carries a `match` rule, or a file would not download, or the run imported **nothing** and skipped everything it listed | Arbeitsmappe: `/admin` → **Daten › Arbeitsmappe**, preview and confirm. Objektpläne: the row names the clashing files; fix the module's `match` in the config. «nothing was imported …» names the dominant skip reason – nearly always a `path` one level too high. A download that failed is retried by the next run on its own |
+| **wartet auf Freigabe** | the Arbeitsmappe would do something that needs a person – or two Objektplan PDFs claim the same Modul slot, or no module carries a `match` rule, or a file would not download, or a Modul-PDF is over the upload cap, or the run imported **nothing** and skipped everything it listed | Arbeitsmappe: `/admin` → **Daten › Arbeitsmappe**, preview and confirm. Objektpläne: the row names the clashing files; fix the module's `match` in the config. «nothing was imported …» names the dominant skip reason – nearly always a `path` one level too high. A download that failed is retried by the next run on its own |
 | **abgelehnt – nichts geändert** | the folder listed nothing for an area that had something | check the folder still exists, is not renamed, and the app still has access to the site |
 | **nicht erreichbar** | the folder or the site could not be read | check `siteUrl`, `library` and `path` in the config; a renamed folder shows up here |
 | **Anmeldung abgelehnt** | Azure refused the app registration | the row prints Microsoft's own message. `AADSTS7000222` = the client secret has **expired** (step 3 again). `AADSTS7000215` = wrong secret. A 403 from Graph = the permission was never consented to, or `Sites.Selected` was never pointed at this site (step 2) |
@@ -456,16 +458,14 @@ name in the source's `ignore` list so the log stops mentioning it.
 **"A building shows up twice in Objektpläne."** Two folder names whose NAME halves differ in any
 way – a trailing word, a different spelling – are two objects, because that name is the key. Merge
 them in SharePoint, then fix up the leftover object in `/admin` → Objektpläne. Two rows that are
-the same building under two spellings fold together with `python -m app.admin_objects_repair
-merge-duplicates`; a pair minted by the pre-11.09.2026 whole-folder key (one row rich and one
-bare, the bare one holding the newer sheets) folds with `repair-sharepoint-keys`. Both report by
-default and write only with `--apply`.
+the same building under two names fold together with `python -m app.admin_objects_repair merge
+<loser-id> --into <survivor-id>` (`twins` lists likely pairs). It reports by default and writes
+only with `--apply`.
 
 **"A plan synced but no Einsatz shows it."** Look for coordinates. An Einsatzobjekt is offered at
 an incident by distance, so an object without a position never appears – and the plans under it
-are reachable by nobody. `python -m app.admin_objects_repair repair-sharepoint-keys` names every such
-object (with its address) without writing anything, and the System card carries the same count.
-To place them in one go, `python -m app.admin_objects_repair geocode-missing` looks each one up – by its
+are reachable by nobody. The System card carries the count. To list and place them in one go,
+`python -m app.admin_objects_repair geocode-missing` looks each one up – by its
 address, or by its **name** where the row has none, which is what an object imported years ago as
 a bare street («Benkenstrasse 66a») carries. It reports by default, prints the coordinates it
 would write, and writes them with `--apply`; anything the geocoder cannot place is left untouched

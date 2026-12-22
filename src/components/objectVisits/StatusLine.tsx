@@ -90,21 +90,21 @@ export function StatusLine({ status, rec, canSend, onSendNow }: {
         >
           <div className={s.statusRows}>
             <div>
-              <h3>{C.statusLifecycle}</h3>
+              <h3 className="field-label">{C.statusLifecycle}</h3>
               <p>{lifecycleLabel(lifecycle)}</p>
             </div>
             <div>
-              <h3>{C.statusDevice}</h3>
+              <h3 className="field-label">{C.statusDevice}</h3>
               <p className={syncTone(sync.kind)}>{syncLabel(sync)}</p>
               {deviceText().map((t) => <p key={t}>{t}</p>)}
             </div>
             <div>
-              <h3>{C.statusFiling}</h3>
+              <h3 className="field-label">{C.statusFiling}</h3>
               {delivery.kind === 'none'
                 ? <p>{C.statusNoFiling}</p>
                 : delivery.rows.map((d) => (
                   <p key={d.destination}>
-                    {fillTemplate(C.statusFilingRow, { destination: destinationLabel(d.destination, getDeploymentConfig().objectVisits?.destinations, () => C.destinationSharePoint), state: appConfig.copy.admin.objectVisits.deliveryStates[d.state] ?? d.state })}
+                    {fillTemplate(C.statusFilingRow, { destination: destinationLabel(d.destination, getDeploymentConfig().objectVisits?.destinations, () => C.destinationSharePoint), state: C.deliveryStates[d.state] ?? d.state })}
                     {d.error ? ` · ${d.error}` : ''}
                   </p>
                 ))}

@@ -111,25 +111,25 @@ describe('request — error mapping', () => {
     fetchMock.mockResolvedValueOnce(new Response('<html>502</html>', { status: 502, statusText: 'Bad Gateway' }))
     await expect(apiGet('/api/x')).rejects.toMatchObject({
       status: 502,
-      detail: 'Server nicht erreichbar',
-      hint: expect.stringContaining('startet er gerade neu'),
+      detail: 'Keine Antwort',
+      hint: expect.stringContaining('gleich erneut versuchen'),
     })
   })
 
   it('says the same for 503/504 — down or restarting is one situation to the operator', async () => {
     for (const status of [503, 504]) {
       fetchMock.mockResolvedValueOnce(new Response('', { status }))
-      await expect(apiGet('/api/x')).rejects.toMatchObject({ status, detail: 'Server nicht erreichbar' })
+      await expect(apiGet('/api/x')).rejects.toMatchObject({ status, detail: 'Keine Antwort' })
     }
   })
 
   it('separates a 500 from a gateway error — waiting does not help there', async () => {
     fetchMock.mockResolvedValueOnce(new Response('', { status: 500 }))
-    await expect(apiGet('/api/x')).rejects.toMatchObject({ status: 500, detail: 'Fehler auf dem Server' })
+    await expect(apiGet('/api/x')).rejects.toMatchObject({ status: 500, detail: 'Fehler bei der Verarbeitung' })
   })
 
   it('names the common client statuses', async () => {
-    const cases: [number, string][] = [[403, 'Keine Berechtigung'], [404, 'Vom Server nicht gefunden'], [413, 'Datei zu gross']]
+    const cases: [number, string][] = [[403, 'Keine Berechtigung'], [404, 'Nicht gefunden'], [413, 'Datei zu gross']]
     for (const [status, detail] of cases) {
       fetchMock.mockResolvedValueOnce(new Response('', { status }))
       await expect(apiGet('/api/x')).rejects.toMatchObject({ status, detail })
@@ -183,7 +183,7 @@ describe('request — error mapping', () => {
 // string, and that array is the only machine-readable account of what was wrong. Flattened it is
 // English Pydantic prose («Input should be a valid list»), which is what a German-speaking
 // volunteer was actually shown when a coordinate went in wrong – so the parsed pairs are kept as
-// `ApiError.fields` and admin/ConfigContext · describeRejectedFields turns them into a sentence
+// `ApiError.fields` and admin/apiErrors · describeRejectedFields turns them into a sentence
 // naming the field.
 //
 // ⚠️ That consumer is tested against a hand-built ApiError of its own (ConfigAutosave.test.tsx,
@@ -257,6 +257,19 @@ describe('request – the 422 validation array (ApiError.fields)', () => {
     const err = (await apiPut('/api/config', {}).catch((e: unknown) => e)) as ApiError
     expect(err.fields).toBeUndefined()
     expect(err.detail).toBe('Die Konfiguration wurde inzwischen geändert.')
+  })
+})
+
+describe('request – ApiError.serverMessage says whose sentence `detail` is', () => {
+  it.each([
+    ['a string detail', json({ detail: 'Dieser Plan wurde ersetzt – aktuelle Version prüfen' }, { status: 409 }), true],
+    ['a {code, message} detail', json({ detail: { code: 'stale', message: 'Bitte neu laden' } }, { status: 409 }), true],
+    ['an empty body', new Response('', { status: 409 }), false],
+    ['a {code} without a sentence', json({ detail: { code: 'stale' } }, { status: 409 }), false],
+  ])('%s', async (_, response, expected) => {
+    fetchMock.mockResolvedValueOnce(response)
+    const err = (await apiPost('/api/x', {}).catch((e: unknown) => e)) as ApiError
+    expect(err.serverMessage).toBe(expected)
   })
 })
 
@@ -358,7 +371,7 @@ describe('request — timeouts (half-open connections)', () => {
     const err = await apiGet('/api/x').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ApiError)
     expect((err as ApiError).status).toBe(0) // offline fallbacks key off this
-    expect((err as ApiError).detail).toMatch(/Zeitüberschreitung/)
+    expect((err as ApiError).detail).toBe('Keine Antwort')
   })
 
   it('carries a hint on the offline path too — cached Einsätze are still there', async () => {
@@ -372,7 +385,7 @@ describe('request — timeouts (half-open connections)', () => {
   it('distinguishes a hard network failure from a timeout in the message', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     const err = await apiGet('/api/x').catch((e: unknown) => e)
-    expect((err as ApiError).detail).toMatch(/nicht erreichbar/)
+    expect((err as ApiError).detail).toBe('Server nicht erreichbar')
   })
 
   it('leaves a keepalive beacon UNBOUNDED — its whole point is to outlive the page', () => {

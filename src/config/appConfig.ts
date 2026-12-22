@@ -1,15 +1,15 @@
 import type { AtemschutzAuftrag, EinfachAuftrag, SymbolControl } from '../types'
 import { getCopy, type Copy } from './copy'
 
-/** One symbol's curated defaults: which built-in steppers make sense for it
- *  (`controls`) and the empty detail rows it drops in with (`fields`). Omitted
- *  `controls` = none; omitted `fields` = no detail rows. See lib/symbols. */
 /** One alarm stage of a measured field: reached from `atLeast`, or below `below`. */
 interface AlarmLimit {
   atLeast?: number
   below?: number
 }
 
+/** One symbol's curated defaults: which built-in steppers make sense for it
+ *  (`controls`) and the empty detail rows it drops in with (`fields`). Omitted
+ *  `controls` = none; omitted `fields` = no detail rows. See lib/symbols. */
 interface SymbolPreset {
   controls?: SymbolControl[]
   fields?: string[]
@@ -42,10 +42,6 @@ interface SymbolPreset {
 const base = {
   appName: 'Incident Map',
   locale: 'de-CH',
-  storage: {
-    key: 'incident-map-workspace-v1',
-    legacyKeys: ['kp-front-poc-v5'],
-  },
   // Rückmeldung (see lib/feedbackReport). Nothing is ever sent automatically — this is only the
   // address the «E-Mail schreiben» button pre-addresses, and the operator sees the whole text
   // first. Upstream by default so a fresh self-hosted station's feedback reaches the people who
@@ -61,6 +57,9 @@ const base = {
     // internally overrides `mailto` and can blank `github` to hide the route entirely.
     github: 'https://github.com/feuerwehr-oberwil/kp-front',
   },
+  // The Lern-Clips site (narrated videos per help section, a separate site – the app only links
+  // to it). Station override or «off»: `identity.clipsUrl` (lib/lernen · clipsBase).
+  lernen: { url: 'https://lernen.kp-front.ch' },
   defaults: {
     operationalLayerId: 'taktisch', // placed symbols
     drawingLayerId: 'markup',   // freehand/area drawings, notes, photos
@@ -180,8 +179,7 @@ const base = {
     trailsPollMs: 30_000,
     // each live vehicle renders a generic vehicle glyph with its name + heading
     // baked in (see lib/useVehiclePositions.ts · vehicleSymbolSvg); no per-name
-    // symbol mapping needed.
-    status: { online: 'Online', offline: 'Offline', unknown: 'Unbekannt' } as Record<string, string>,
+    // symbol mapping needed. Its status words live in copy (`map.live.vehicleStatus`).
   },
   // Standort teilen — crew members reporting their own position from their own phones, so the
   // command post can see where people are working (the Wassertransport several kilometres out
@@ -200,8 +198,6 @@ const base = {
     /** GPS fixes worse than this are dropped rather than drawn: a 2 km circle rendered as a
      *  dot is a lie, and indoors/underground that is exactly what a phone reports */
     maxAccuracyM: 500,
-    selfReported: 'Selbstauskunft',
-    copyFields: { lastFix: 'Letzte Position', accuracy: 'Genauigkeit' },
   },
   // Multi-device live sync (HTTP, no WebSocket — the backend is last-write-wins on the
   // full workspace blob, polled with a `since`-rev conditional GET that 304s when nothing
@@ -331,91 +327,6 @@ const base = {
     // (below) lists 'rotation' in `controls`, so the drag-to-rotate handle and the
     // editor's Drehung stepper stay in sync from one source (see lib/symbols ·
     // ROTATABLE / symbolControls).
-    // short, clear display labels (raw library name → label). Anything not listed
-    // falls back to the prefix-stripped + umlaut-restored name.
-    displayNames: {
-      'VKF Feuer': 'Feuer',
-      'VKF Rettungen': 'Rettung',
-      'VKF Unfall': 'Unfall',
-      'VKF Gefaehrliche Stoffe': 'Gefahrstoffe',
-      'VKF Wasser': 'Wasser',
-      // damage/Naturereignis signatures (Faltkarte 11/2022, added 2026-07-02)
-      'FW Beschaedigung': 'Beschädigung',
-      'FW Teilzerstoerung': 'Teilzerstörung',
-      'FW Totalzerstoerung': 'Totalzerstörung',
-      'FW Ueberschwemmung': 'Überschwemmung',
-      'FW Gefahr allgemein': 'Gefahr',
-      'FW Gefahr Tafel': 'Gefahrentafel',
-      'FW Gefahr Radioaktiv': 'Radioaktiv',
-      'FW Gefahr Ex': 'Explosion',
-      'FW Gefahr G': 'Gas',
-      'FW Gefahr C': 'Chemie',
-      'FW Gefahr W': 'Wasser',
-      'FW Elektroanlage': 'Elektroanlage',
-      'FW Messpunkt': 'Messpunkt',
-      'VKF Patientensammelstelle': 'Patientensammelstelle',
-      'VKF Sanitaetshilfsstelle': 'Sanitätshilfsstelle',
-      'VKF Totensammelstelle': 'Totensammelstelle',
-      // FKS audit: this glyph (rectangle + two horizontal lines) is the FKS sign for Unverletzte,
-      // not a generic Sammelstelle — the assembly point is the separate FW Sammelplatz (□ + S).
-      'VKF Sammelstelle': 'Unverletzte',
-      'FW Sammelplatz': 'Sammelplatz',
-      'FW Warteraum': 'Warteraum',
-      'FW Verwundetennest': 'Verwundetennest',
-      'VKF Bereich Sanitaet': 'Sanität',
-      'VKF KP Front': 'KP Front',
-      'VKF Einsatzleiter': 'Einsatzleiter',
-      'FW Offizier': 'Offizier',
-      'VKF Kontrollposten': 'Kontrollposten',
-      'VKF Informationszentrum': 'Informationszentrum',
-      'VKF Bereich Materialdepot': 'Materialdepot',
-      'VKF Verkehrssperre ueberwacht': 'Verkehrssperre',
-      'VKF Drehleiter': 'Drehleiter',
-      'VKF Hubretter': 'Hubretter',
-      'VKF Fahrzeug': 'Fahrzeug',
-      'VKF Pumpe Typ2': 'Pumpe',
-      'FW Tauchpumpe': 'Tauchpumpe',
-      'FW Wassersauger': 'Wassersauger',
-      'VKF Helilandeplatz': 'Helilandeplatz',
-      'VKF Drohne': 'Drohne',
-      'VKF Luefter mobil': 'Lüfter',
-      'FW Entrauchung': 'Entrauchung',
-      'FW Kleinloeschgeraet': 'Kleinlöschgerät',
-      'FW Sprungretter': 'Sprungretter',
-      'FW Leiter': 'Leiter',
-      'SI Ueberflurhydrant': 'Überflurhydrant',
-      'SI Unterflurhydrant': 'Unterflurhydrant',
-      'VKF Innenhydrant': 'Innenhydrant',
-      'SI Wasserloeschposten': 'Wasserlöschposten',
-      'WV Loeschweier': 'Löschweiher',
-      'SI Wasserbezugsort': 'Wasserbezugsort',
-      'SI Wasserdruckversorgung': 'Wasserdruckversorgung',
-      'GB Lift': 'Lift',
-      'GB Kamin': 'Kamin',
-      'GB Abzug': 'Abzug',
-      'SI Schieber': 'Schieber',
-      'GB Elektrotableau': 'Elektrotableau',
-      'GB Sprinklerzentrale': 'Sprinklerzentrale',
-      'GB Brandmeldezentrale': 'Brandmeldezentrale',
-      'GB BMA Melder': 'BMA Melder',
-      'GB BMA-Z': 'BMA-Z',
-      'GB RWA-BS': 'RWA-BS',
-      'FW AED': 'AED',
-      'GB Fernsignaltableau': 'Fernsignaltableau',
-      'GB Schluesseldepot': 'Schlüsseldepot',
-      'GB BA Wand F30': 'Wand F30',
-      'GB BA Wand F60': 'Wand F60',
-      'GB BA Wand F180': 'Wand F180',
-      'GB Ture BS R30': 'Türe R30',
-      'GB Ture Durchgang': 'Durchgang',
-      'GB Treppe 8': 'Treppe',
-      'SI Nordpfeil': 'Nordpfeil',
-      'SI Windrichtung': 'Windrichtung',
-      'VKF Bereich Polizei': 'Polizei',
-      'VKF Bereich Chemiewehr': 'Chemiewehr',
-      'VKF Bereich Zivilschutz': 'Zivilschutz',
-      'VKF Bereich Feuerwehr': 'Feuerwehr',
-    } as Record<string, string>,
     // Per-symbol presets. On placement a symbol drops in with its empty `fields`
     // rows (operator just fills the blanks) and the editor shows only the `controls`
     // steppers that carry meaning for it: 'rotation' for directional glyphs (arrows,
@@ -512,7 +423,7 @@ const base = {
         'VKF Patientensammelstelle': { controls: ['count', 'floor'], fields: ['Bedienung'] },
         'VKF Sanitaetshilfsstelle': { controls: ['count', 'floor'], fields: ['Bedienung'] },
         'VKF Totensammelstelle': { controls: ['count', 'floor'], fields: ['Bedienung'] },
-        'VKF Sammelstelle': { controls: ['count', 'floor'], fields: ['Bedienung'] },   // FKS: Unverletzte (see displayNames)
+        'VKF Sammelstelle': { controls: ['count', 'floor'], fields: ['Bedienung'] },   // FKS: Unverletzte (see copy symbolNames)
         'FW Sammelplatz': { fields: ['Bedienung'] },
         'FW Warteraum': { fields: ['Bedienung'] },
         'FW Verwundetennest': { controls: ['count', 'floor'], fields: ['Bedienung'] },
@@ -679,9 +590,6 @@ const base = {
     hoseLengthM: 20,
     /** reserve margin added to a measured run before dividing into hose lengths (10 %) */
     hoseReservePct: 0.1,
-    /** Plan-Maßstab calibration: the reference length (m) the −/+ stepper pre-fills. Most plans
-     *  carry similar scale bars, so the LAST-used length is remembered and pre-filled from here. */
-    planScaleDefaultM: 10,
     /** quick-pick reference lengths offered next to the stepper (the common scale-bar values) */
     planScaleDefaultsM: [50, 100],
     /** ± step (m) of the Massstab-festlegen stepper */
@@ -708,8 +616,13 @@ const base = {
     atemschutzTone: { warn: '#e2920a', crit: '#e8392b' },
     /** distinct, well-separated accent colours assigned to teams (cycled by creation
      *  order). Kept apart from the draw `colors` so adding team hues never changes the
-     *  ink palette. Each is legible on white and against the others on a busy plan. */
-    teamColors: ['#1f6feb', '#e8392b', '#1f9d57', '#e2920a', '#8b5cf6', '#0891b2', '#db2777', '#65a30d', '#b45309', '#475569'],
+     *  ink palette. ⚠️ No state hue (M4, owner's pick A, 13.11.2026): no red, green or amber –
+     *  they say überfällig / gut / fällig right beside the ring – and no lime or brown, which
+     *  sit next to them. Violet first, never blue: the «Bereit» card's edge is the state blue.
+     *  Each is ≥ 3:1 against white, the day map and the night surface (lib/teamColors.test.ts);
+     *  the first six are the well-separated ones, indigo and sky only come with a seventh Trupp.
+     *  Markers stored with a retired hue are shown in its stand-in (lib/teamColors · shownTeamColor). */
+    teamColors: ['#8b5cf6', '#0891b2', '#db2777', '#1f6feb', '#6b7a90', '#c42fd8', '#6366f1', '#0284c7'],
   },
   // Atemschutzüberwachung (SCBA breathing-apparatus monitoring) defaults — Swiss FKS/CSSP
   // contact-timer model. The 5-min contact interval (+1 min Nachfrist before the hard alarm)

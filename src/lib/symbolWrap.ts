@@ -7,9 +7,9 @@
  * inside that component is exactly the break that costs a beat. So: `hyphens: manual` in the
  * CSS, and the seams are named here, at the COMPOUND boundaries.
  *
- * A display label, not the data: the soft hyphens are inserted at render time (Palette) and
- * never enter `symbolNames`, because that string is also what search matches on, what the
- * context panel titles and what the server prints. An invisible U+00AD in any of those is a
+ * A display label, not the data: the soft hyphens are inserted at render time (Palette, the
+ * context panel's title) and never enter `symbolNames`, because that string is also what search
+ * matches on and what the server prints. An invisible U+00AD in any of those is a
  * bug that only shows up in a Rapport.
  *
  * Keyed on the German labels (config/copy/de/symbols.ts · symbolNames) — they are the compounds. A
@@ -84,6 +84,25 @@ const SEAMS: Record<string, string> = {
   Löschwasserbecken: 'Lösch­wasser­becken',
   Schaummittel: 'Schaum­mittel',
   Atemschutzsammelstelle: 'Atemschutz­sammel­stelle',
+  Unverletztensammelstelle: 'Unverletzten­sammel­stelle',
+  // ── caption compounds: places and buildings (design pass 18.11.2026) ──
+  // A Hydrant or Sammelplatz caption names WHERE it is («gegenüber Gemeindeverwaltung»). Words
+  // past ~17 letters do not fit the 136px plate, so without a seam they broke at the last letter
+  // that fit («Gemeindeverwaltun-g»). Same rule as above: curated compound boundaries only.
+  Gemeindeverwaltung: 'Gemeinde­verwaltung',
+  Gemeindehaus: 'Gemeinde­haus',
+  Mehrfamilienhaus: 'Mehr­familien­haus',
+  Einfamilienhaus: 'Ein­familien­haus',
+  Feuerwehrmagazin: 'Feuerwehr­magazin',
+  Alterszentrum: 'Alters­zentrum',
+  Einkaufszentrum: 'Einkaufs­zentrum',
+  Mehrzweckhalle: 'Mehrzweck­halle',
+  Tiefgarage: 'Tief­garage',
+  // ── the line sheet's picks (Üben feedback, owner 27.11.2026) ──
+  // The Linienart's name stands under «Linienart» in the sheet's ~118px label column (DrawEditor ·
+  // `.de-pick`); at 124px «Wasserabwurfzone» broke as «Wasserabwurfzon / e». Every other Linienart
+  // and Linienende name fits whole.
+  Wasserabwurfzone: 'Wasser­abwurfzone',
 }
 
 /** The label with soft hyphens at its compound seams — for display in a narrow cell only. */

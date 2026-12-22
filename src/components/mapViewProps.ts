@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import type { CaptionMode, Drawing, Entity, LayerDef, LayerId, LineAttachment, LineEndpoint, LngLat, PreparedMapOverlay, Trupp } from '../types'
+import type { CaptionMode, Drawing, Entity, LayerDef, LayerId, LineAttachment, LineEndpoint, LngLat, MapCamera, PreparedMapOverlay, Trupp } from '../types'
 import type { TruppTrail } from '../lib/truppTrails'
-import type { WeatherRadar } from '../lib/weatherLayer'
+import type { MapRadar } from '../lib/useRadarPlayback'
 
 // MapView's props, split by who renders it. The map itself — camera, layers, Messen, the viewer
 // chrome — is `MapViewBaseProps`, and both surfaces pass it: the Einsatz (workspace/MapStage)
@@ -21,9 +21,8 @@ export interface MapViewBaseProps {
   initialCenter: LngLat
   initialZoom?: number
   initialBearing?: number
-  /** print/static render: fit these points once after load, no geolocation marker */
+  /** fit these points once after load (the incident's own content) */
   fitPoints?: LngLat[]
-  staticView?: boolean
   /** bump to take a single GPS fix and fly to it (the "Mein Standort" dot). On demand — no
    *  continuous watch — so the GPS chip isn't powered all shift. 0 = never located yet. */
   locateNonce?: number
@@ -37,6 +36,8 @@ export interface MapViewBaseProps {
    *  lock chip, no note edit/delete grips. The app-level callbacks are no-ops in this state,
    *  so a handle here would be a control that responds and changes nothing. */
   readOnly?: boolean
+  /** The Trupp form is picking a named destination on the map. */
+  pickingZiel?: boolean
   /** a placement tool is active (symbol/shape/note/area/measure) — map clicks should
    *  place/add a point rather than select a drawing under the cursor (e.g. an area fill) */
   placing?: boolean
@@ -44,20 +45,24 @@ export interface MapViewBaseProps {
    *  oneFingerZoom). Defaults to `placing`; the Karte narrows it, since there `placing` also
    *  covers its sheets (Ebenen), under which one finger must still zoom. */
   tapsPlace?: boolean
-  onView: (v: { bearing: number; center: LngLat; zoom: number }) => void
+  /** the camera came to rest (moveend) – never per frame of a gesture */
+  onView: (v: MapCamera) => void
   /** a base-layer tile failed while offline — there is no cached basemap for this view. Fires
    *  per failed tile; the caller decides how often to say so (IncidentWorkspace · NoBasemapMeldung). */
   onBasemapUnavailable?: () => void
   /** ONCE per MapView: the incident is framed and the first view has drawn everything it asked
    *  for (tiles and sources loaded or failed). The opening cover lifts on it (lib/bootCover). */
   onSettled?: () => void
+  /** the map is covered and sits out renders (MapStage · FreezableMapView): a node hold ends */
+  offScreen?: boolean
   /** measurement readouts pinned to the live measure path */
   measureLabels?: { coord: LngLat; text: string; strong?: boolean }[]
   /** draggable measurement vertices + the path kind they form (line / area) */
   measurePoints?: LngLat[]
   measureKind?: 'line' | 'area' | null
   onMeasureDrag?: (index: number, coord: LngLat) => void
-  /** click on a path segment → insert a vertex at `index` (between its endpoints) */
+  /** the «+» at a segment's midpoint → insert a vertex at `index` (between its endpoints) – the
+   *  only insert: a tap on the path is the next point (components/mapClick) */
   onMeasureInsert?: (index: number, coord: LngLat) => void
   /** double-click a vertex → delete it */
   onMeasureDelete?: (index: number) => void
@@ -69,8 +74,9 @@ export interface MapViewBaseProps {
     coordinates: [[number, number], [number, number], [number, number], [number, number]]
   }[]
   /** The «Niederschlag (Radar)» layer (components/WeatherLayer), while it is on: the frame on
-   *  screen, its transparency (0–100) and whether it is stale (drawn desaturated). */
-  weatherRadar?: { radar: WeatherRadar; frameIndex: number; opacity: number; stale: boolean } | null
+   *  screen and its transparency (0–100) as stores the source reads itself, so a step of the loop
+   *  renders the source and not the map – and whether it is stale (drawn desaturated). */
+  weatherRadar?: MapRadar | null
   /** extra map content drawn last, inside the map (react-map-gl Markers): «Karte & Objekte» puts its
    *  object name tags here (components/karte). The Einsatz passes nothing. */
   children?: ReactNode
@@ -80,6 +86,10 @@ export interface MapViewBaseProps {
   /** the quiet Einsatzort ring at `initialCenter` — off where the centre is no incident's place
    *  («Karte & Objekte»: just where the station view opens) */
   showOrigin?: boolean
+  /** steps when the map must render with none of its own props changed (workspace/MapStage ·
+   *  FreezableMapView): the floating chrome moved – the label pass walls its labels off it – or the
+   *  map came back from frozen. Unread: a new value only renders the map again. */
+  renderTick?: number
 }
 
 /** The Einsatz's Lage on the map: placed objects and Trupps, drawings and drafts, selection and
@@ -107,7 +117,8 @@ export interface MapTacticalProps {
   /** join a team marker to an Atemschutz-Trupp (undefined = let go) — see MapMarkers */
   onTeamTrupp?: (entityId: string, truppId: string | undefined) => void
   onTeamNewTrupp?: (entityId: string) => void
-  onTeamMark?: (id: string) => void
+  /** stamp the team marker's trail; `at` = where it is DRAWN when that is not its own point (docked) */
+  onTeamMark?: (id: string, at?: LngLat) => void
   /** rename an untracked team marker (absent = locked, or a Trupp-bound marker) */
   onTeamRename?: (id: string, name: string) => void
   /** see MapMarkers — the marker on the Karte is the only place a colour is still chosen */
@@ -127,7 +138,8 @@ export interface MapTacticalProps {
   draft: LngLat[]
   draftKind: 'line' | 'area' | null
   /** live editing of the in-progress draft (area/line tool), identical to the measure
-   *  path: drag a vertex, click a segment to insert, right-click a vertex to delete */
+   *  path: drag a vertex, its «+» to insert (a tap on the line is the next point), right-click a
+   *  vertex to delete */
   onDraftDrag?: (index: number, coord: LngLat) => void
   onDraftInsert?: (index: number, coord: LngLat) => void
   onDraftDelete?: (index: number) => void
@@ -215,6 +227,9 @@ export interface MapTacticalProps {
   /** Move AND/OR turn a marquee group in one writer: the bar streams a lng/lat delta, a turn in
    *  degrees about the group's centre, or (in principle) both, folded into one undo step. */
   onGroupTransform?: (ids: string[], entIds: string[], t: { dLng: number; dLat: number; deg: number }, phase: 'start' | 'move' | 'end') => void
+  /** «Duplizieren» on the selection bar (rare-user F18): ⌘D's writer (useMapActions ·
+   *  duplicateSelection) for a single object. Absent on a locked surface – the button is not drawn. */
+  onDuplicate?: () => void
   /** «Fertig» on the selection bar: end the editing state — clear every selection and close the
    *  sheets that were open for it. Exactly what a tap on the empty map already does. */
   onSelectionDone?: () => void

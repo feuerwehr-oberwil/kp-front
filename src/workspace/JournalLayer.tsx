@@ -3,9 +3,9 @@
 // 09.10.2026) verbatim; the rows themselves are written by the workspace (addJournal,
 // addPlayerEntry, the reminders), which hands its writers in as props.
 
-import type { Dispatch, ReactElement, ReactNode, SetStateAction } from 'react'
-import { AudioPlayerSheet } from '../components/AudioPlayerSheet'
+import { Suspense, type Dispatch, type ReactElement, type ReactNode, type SetStateAction } from 'react'
 import { Journal } from '../components/Journal'
+import { SurfaceBoundary } from '../components/SurfaceBoundary'
 import { type JournalDraft, JournalComposer } from '../components/JournalComposer'
 import { JournalDeliveryNotice } from '../components/JournalDeliveryNotice'
 import { appConfig } from '../config/appConfig'
@@ -13,14 +13,14 @@ import { combinedSyncStatus } from '../lib/combinedSyncStatus'
 import { type IncidentMeta, uploadMedia } from '../lib/incidents'
 import type { JournalLink } from '../lib/journalLinks'
 import type { PhotoPlacement } from '../lib/photoGeo'
-import { toast } from '../lib/ui'
-import { JOURNAL_SAVED_KIND } from './useJournalWriters'
-import type { useAuditEvents } from '../lib/useAuditEvents'
+import { undoToast } from '../lib/ui'
+import { useAuditView, type useAuditEvents } from '../lib/useAuditEvents'
 import type { useJournal } from '../lib/useJournal'
 import type { useMediaQueue } from '../lib/useMediaQueue'
 import type { useReminders } from '../lib/useReminders'
 import type { LiveTargets } from '../lib/verlauf'
 import type { TimelineEvent, PlanDocument } from '../types'
+import { AudioPlayerSheet } from './lazySurfaces'
 
 export interface JournalLayerProps {
   journalOpen: boolean
@@ -61,7 +61,7 @@ export interface JournalLayerProps {
   showPhotoOnMap: (entityId: string) => void
   player: { row: TimelineEvent; seekSec?: number } | null
   isEditor: boolean
-  addPlayerEntry: (text: string, atIso: string, quiet?: boolean) => string
+  addPlayerEntry: (text: string, atIso: string) => string
   composerOpen: boolean
   /** the session may write nothing (access · roleReadOnly): no composer mounts, whatever asked
    *  for one – the checklist's «Verlauf» link reached it past every other gate (RBAC audit V4) */
@@ -73,6 +73,11 @@ export interface JournalLayerProps {
   linkScoped: boolean
   /** the Verlauf's «von der Tafel»: open the «Aufträge / Pendenzen» page (workspace/useTafelPendenzen) */
   openTafelPendenzen?: () => void
+  /** «Trupp N» in a row: the Atemschutz board at that Trupp's card (IncidentWorkspace · showTrupp) */
+  showTrupp?: (truppId: string) => void
+  /** the Trupps in Notfall as a sentence names them (lib/notfall · notfallTerms) – the composer
+   *  offers no open Pendenz on a sentence that names one */
+  notfallNames: readonly string[]
 }
 
 export function JournalLayer({
@@ -81,8 +86,11 @@ export function JournalLayer({
   setJournalOpen, setJournalLandOn, journalFromRapport, setJournalFromRapport, openRapport, readOnly,
   enterReplay, reminders, setNoteOn, setComposerOpen, reRaisePendenz, media, setPlayer, photoOnMap,
   tacticalLocked, placePhotos, showPhotoOnMap, player, isEditor, addPlayerEntry, composerOpen, roleReadOnly,
-  addJournal, noteOn, linkScoped, openTafelPendenzen,
+  addJournal, noteOn, linkScoped, openTafelPendenzen, showTrupp, notfallNames,
 }: JournalLayerProps) {
+  // the audit outbox's counts, read here and not by the workspace (useAuditEvents · useAuditView):
+  // an event queued or delivered renders this layer, which is nothing while the Verlauf is shut
+  const audit = useAuditView(auditDelivery)
   return (
     <>
       {/* unified Verlauf + quick-add — rendered app-level so both open over either surface,
@@ -90,9 +98,10 @@ export function JournalLayer({
       {journalOpen && guarded('journal', (
         <Journal
           deliveryNotice={<JournalDeliveryNotice
-            status={combinedSyncStatus(journal.syncStatus, auditDelivery.status)}
-            count={journal.pendingCount + journal.rejectedCount + auditDelivery.pendingCount + auditDelivery.rejectedCount}
-            refused={auditDelivery.refusedCount + workspaceRoleParked}
+            status={combinedSyncStatus(journal.syncStatus, audit.status)}
+            // Verlauf rows, not rows plus their audit events (JournalDeliveryNotice · count)
+            count={journal.unsentIds.size || audit.pendingCount + audit.rejectedCount}
+            refused={audit.refusedCount + workspaceRoleParked}
             closedRefused={closedRefusedTotal}
             onRetry={async () => { await Promise.all([journal.retry(), auditDelivery.retry()]) }}
             onExport={exportEntries}
@@ -115,7 +124,9 @@ export function JournalLayer({
           onReplay={!replayActive ? () => { setJournalOpen(false); enterReplay() } : undefined}
           openReminders={reminders.open}
           onOpenTafel={openTafelPendenzen}
-          onReminderDone={!readOnly ? reminders.markDone : undefined}
+          // the drawer steps aside for the board it sends you to, landing consumed as on close
+          onShowTrupp={showTrupp && ((id) => { setJournalOpen(false); setJournalLandOn(null); showTrupp(id) })}
+          onReminderTick={!readOnly ? reminders.setDone : undefined}
           // tap a Pendenz → write a Meldung on it. The Verlauf steps aside so the composer is
           // not stacked on a drawer the operator can no longer see behind it.
           // ⚠️ The Verlauf STAYS OPEN behind it. Closing it meant that finishing a Meldung — or
@@ -128,15 +139,20 @@ export function JournalLayer({
           } : undefined}
           onReminderAgain={!readOnly && !replayActive ? reRaisePendenz : undefined}
           mediaStatusOf={media.statusOf}
+          // only while the notice says they wait: an in-flight row is no news (JournalDeliveryNotice)
+          unsentIds={['offline', 'error'].includes(combinedSyncStatus(journal.syncStatus, audit.status)) ? journal.unsentIds : undefined}
           onOpenPlayer={(e, seekSec) => setPlayer({ row: e, seekSec })}
           onEditText={!readOnly ? (id, text) => journal.appendPatch(id, { textEdit: text }) : undefined}
+          onEditTime={!readOnly ? (id, at) => journal.appendPatch(id, { atEdit: at }) : undefined}
           photoPlacement={photoOnMap}
           onPhotoPlace={!tacticalLocked && !replayActive ? (e) => placePhotos(e) : undefined}
           onPhotoShow={!replayActive ? showPhotoOnMap : undefined}
         />
       ))}
+      {/* lazy (workspace/lazySurfaces): its chunk is warmed on idle; its own fault line, so a
+          chunk that fails to load never takes the workspace down – its way out closes the player */}
       {player && (
-        <AudioPlayerSheet
+        <SurfaceBoundary surface="player" onToMap={() => setPlayer(null)}><Suspense fallback={null}><AudioPlayerSheet
           row={player.row}
           events={timeline}
           readOnly={readOnly}
@@ -150,23 +166,29 @@ export function JournalLayer({
           onAddEntry={!readOnly ? addPlayerEntry : undefined}
           // a voice memo's words land on the memo itself, as a transcript section at the
           // playhead — appended like every enrichment, never edited in place
+          // no «erfasst» toast: the section appears at the playhead (toast diet, 17.11.2026)
           onAddSection={!readOnly ? (atSec, text) => {
             journal.appendPatch(player.row.id, { transcriptSection: { at: atSec, text } })
-            toast(appConfig.copy.journal.saved, { icon: 'type', tone: 'success', kind: JOURNAL_SAVED_KIND })
           } : undefined}
           // fixing a section replaces its words in place ('' removes it) — the recording is
-          // the original, so no «korrigiert» mark and no new Verlauf line
-          onEditSection={!readOnly ? (sectionId, text) => journal.appendPatch(player.row.id, { transcriptSectionEdit: { id: sectionId, text } }) : undefined}
+          // the original, so no «korrigiert» mark and no new Verlauf line. Emptying one is a
+          // removal and says so, with the way back (duck sweep FEEDBACK.3): the section comes back
+          // as a fresh one at its old place. Verlauf patches are no ↶ step – the pill is the way back.
+          onEditSection={!readOnly ? (sectionId, text) => {
+            const rowId = player.row.id
+            const was = text.trim() === ''
+              ? journal.rows.find((r) => r.id === rowId)?.transcriptSections?.find((x) => x.id === sectionId)
+              : undefined
+            journal.appendPatch(rowId, { transcriptSectionEdit: { id: sectionId, text } })
+            if (was) undoToast(appConfig.copy.journal.sectionRemoved, () => journal.appendPatch(rowId, { transcriptSection: { at: was.at, text: was.text } }), undefined, { glyph: 'trash', kind: 'journal-patch' })
+          } : undefined}
           onPatchEntry={!readOnly ? (rowId, text) => journal.appendPatch(rowId, { textEdit: text }) : undefined}
           onRetractEntry={!readOnly ? (rowId) => {
             journal.appendPatch(rowId, { retracted: true })
-            toast(appConfig.copy.journal.entryRemoved, {
-              icon: 'trash', tone: 'default',
-              action: { label: appConfig.copy.undo, onClick: () => journal.appendPatch(rowId, { retracted: false }) },
-            })
+            undoToast(appConfig.copy.journal.entryRemoved, () => journal.appendPatch(rowId, { retracted: false }), undefined, { glyph: 'trash', kind: 'journal-patch' })
           } : undefined}
           onClose={() => setPlayer(null)}
-        />
+        /></Suspense></SurfaceBoundary>
       )}
       {composerOpen && !roleReadOnly && (
         <JournalComposer
@@ -185,6 +207,7 @@ export function JournalLayer({
           // sentence already names, and holds a picker for the rest.
           openPendenzen={reminders.open.map((r) => ({ id: r.id, text: r.text, urgent: !!r.urgent, createdAt: r.createdAt }))}
           onLinkPendenz={(pdz) => setNoteOn(pdz)}
+          quietTerms={notfallNames}
           incidentStartAt={incidentMeta.started_at}
           uploadAudio={(blob, filename) => uploadMedia(incidentMeta.id, blob, 'audio', filename)}
           // generic Beilagen (PDF & Co.) ride the same endpoint under kind 'file' — the server

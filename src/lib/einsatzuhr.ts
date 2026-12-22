@@ -1,80 +1,58 @@
 import { useEffect, useState } from 'react'
-import { fmtElapsedHM, formatTime } from './format'
+import { fmtElapsedHM } from './format'
 import { serverNow } from './serverClock'
-import { appConfig } from '../config/appConfig'
-import { loadPrefs, savePrefs } from './prefs'
 
 /* ── The Einsatzuhr ────────────────────────────────────────────────────────────────────────────
- * The bar's one clock: the running Einsatzdauer, the wall clock or the Einsatzbeginn, picked from
- * a LABELLED menu (each mode named, its value, a tick on the active one) rather than a blind
- * tap-to-cycle, so the reading is never ambiguous at 3am. The choice persists per device.
- * Two readers since 07.10.2026 (UI sweep, owner pick B3 · D): the tablet/desktop top bar
- * (TopBar · `.tb-einsatzuhr`), and on the PHONE the Einsatz pill itself, where the clock is the
- * second line under the Stichwort and the mode menu opens from the Einsatz card's Beginn pill
- * (panels/IncidentSwitcher). Both read and write the SAME choice through `useClockMode`; the
- * menu is components/Einsatzuhr · EinsatzuhrMenu. */
+ * The bar's one clock: the running Einsatzdauer, always (13.11.2026, owner pick PLACE.5). It was a
+ * per-device choice of Einsatzdauer, Uhrzeit or Einsatzbeginn, told apart only by its glyph and
+ * carried for a year into every later Einsatz – while the Einsatz card shows the start AND the
+ * duration («🕓 21:22 · 1 h 54») and the OS status bar shows the wall time. No menu, no pref: an
+ * old stored `clockMode` is ignored (lib/prefs).
+ * Two readers: the tablet/desktop top bar (TopBar · `.tb-einsatzuhr`), and on the PHONE the
+ * Einsatz pill itself, where the clock is the second line under the Stichwort
+ * (panels/IncidentSwitcher). */
 
-export type ClockMode = 'elapsed' | 'now' | 'start'
-export const CLOCK_MODES: ClockMode[] = ['elapsed', 'now', 'start']
-// distinct glyph per mode so the icon itself says which time you're reading: elapsed duration
-// (hourglass), current wall time (plain clock), start of the operation (flag).
-export const CLOCK_ICON: Record<ClockMode, string> = { elapsed: 'hourglass', now: 'clock', start: 'flag' }
-
-/** every mounted reader, so a pick in one is the reading in all of them */
-const readers = new Set<(m: ClockMode) => void>()
-
-function useClockMode(): [ClockMode, (m: ClockMode) => void] {
-  const [mode, setMode] = useState<ClockMode>(() => loadPrefs().clockMode ?? 'elapsed')
-  useEffect(() => {
-    readers.add(setMode)
-    return () => { readers.delete(setMode) }
-  }, [])
-  const pick = (m: ClockMode) => {
-    savePrefs({ ...loadPrefs(), clockMode: m })
-    readers.forEach((set) => set(m))
-  }
-  return [mode, pick]
-}
-
-export interface Einsatzuhr {
-  mode: ClockMode
-  pick: (m: ClockMode) => void
-  /** the reading in the chosen mode; '' for a start that does not parse (never «Invalid Date») */
-  text: string
-  /** the reading in any mode — the menu lists all three */
-  value: (m: ClockMode) => string
-  label: Record<ClockMode, string>
-}
+const MINUTE_MS = 60_000
+/** The longest the clock waits before it looks again. The timer aims at the minute boundary; this
+ *  catches what the timer cannot see coming – a server-clock correction (lib/serverClock). A look
+ *  that finds the same minute sets nothing, so it costs no render. */
+const RECHECK_MS = 10_000
 
 /**
- * `now` is the caller's ticking clock where it has one (the top bar ticks every second anyway);
- * without it the hook ticks its own — unless `idle`, for a reader that is not on screen at this
- * width (the switcher on a tablet), which then costs no re-render a second. The deployment's
- * clock (lib/serverClock), not the device's: the Einsatzdauer counts from a timestamp another
- * device wrote.
+ * The Einsatzdauer as the bar prints it; '' for a start that does not parse (never «Invalid
+ * Date»). It re-renders its caller once a minute, on the boundary of the ELAPSED time (an Einsatz
+ * opened at 14:02:37 flips at :37), not every second: the H:MM it prints changes no more often
+ * (perf sweep 26.11.2026 – the top bar rendered whole every second for it). A page that comes back
+ * from hidden or from sleep looks at once. No timer at all for an Einsatz that is over, a start
+ * that does not parse, or `idle` – a reader that is not on screen at this width (the switcher on
+ * a tablet, the bar on a phone). The deployment's clock (lib/serverClock), not the device's: the
+ * Einsatzdauer counts from a timestamp another device wrote.
  */
-export function useEinsatzuhr(startedAt?: string | null, endedAt?: string | null, now?: number, idle = false): Einsatzuhr {
-  const [mode, pick] = useClockMode()
-  const [ownNow, setOwnNow] = useState(() => serverNow())
-  const ticking = now === undefined && !idle
-  useEffect(() => {
-    if (!ticking) return
-    const t = setInterval(() => setOwnNow(serverNow()), 1000)
-    return () => clearInterval(t)
-  }, [ticking])
-  const at = now ?? ownNow
-  const E = appConfig.copy.einsatzuhr
+export function useEinsatzuhr(startedAt?: string | null, endedAt?: string | null, idle = false): string {
   const startMs = startedAt ? Date.parse(startedAt) : 0
+  const valid = Number.isFinite(startMs) && startMs > 0
   // An Einsatz that is OVER has a duration, not a stopwatch. It used to keep counting from
   // `now`, so an archived Einsatz opened from the Verlauf claimed «14:22» of Einsatzdauer for
   // something that lasted 40 minutes last Tuesday — the one number on the bar, wrong by days.
   const endMs = endedAt ? Date.parse(endedAt) : 0
   const stoppedAt = Number.isFinite(endMs) && endMs > startMs ? endMs : 0
-  const value = (m: ClockMode) =>
-    m === 'now' ? formatTime(new Date(at), true)
-      : m === 'start' ? formatTime(new Date(startMs))
-        : fmtElapsedHM((stoppedAt || at) - startMs)
-  const text = Number.isFinite(startMs) && startMs > 0 ? value(mode) : ''
-  return { mode, pick, text, value, label: { elapsed: E.modeElapsed, now: E.modeNow, start: E.modeStart } }
+  const running = valid && !stoppedAt && !idle
+  const [, setFlips] = useState(0)
+  useEffect(() => {
+    if (!running) return
+    let shown = Math.floor((serverNow() - startMs) / MINUTE_MS)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const look = () => {
+      clearTimeout(timer)
+      const elapsed = serverNow() - startMs
+      const minute = Math.floor(elapsed / MINUTE_MS)
+      if (minute !== shown) { shown = minute; setFlips((n) => n + 1) }
+      timer = setTimeout(look, Math.min(MINUTE_MS - (elapsed - minute * MINUTE_MS), RECHECK_MS))
+    }
+    look()
+    const onVisibility = () => { if (document.visibilityState === 'visible') look() }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility) }
+  }, [running, startMs])
+  return valid ? fmtElapsedHM((stoppedAt || serverNow()) - startMs) : ''
 }
-

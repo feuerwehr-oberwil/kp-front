@@ -2,7 +2,7 @@
 // (labels are measured with a canvas, which needs a `document`; jsdom falls back to an estimate)
 import { describe, expect, it } from 'vitest'
 import type { Drawing, Entity, LngLat } from '../types'
-import { SYM_CAPTION_GAP, symPx } from '../lib/mapView'
+import { SYM_CAPTION_GAP, symPx, TEAM_NAME_MIN_ZOOM } from '../lib/mapView'
 import { mapLabelDecisions, type LabelPassScene } from './useLabelPass'
 
 /** a flat screen: 1° = 1000 px, no camera */
@@ -31,6 +31,26 @@ describe('mapLabelDecisions — a Trupp\'s name is never the one that yields', (
   })
 })
 
+// M3 A (owner pick 18.11.2026): zoomed out, the names piled up around the Einsatzort
+describe('mapLabelDecisions — below TEAM_NAME_MIN_ZOOM a Trupp is its dot', () => {
+  const team = (id: string, lng: number, extra: Partial<Entity> = {}): Entity =>
+    ({ id, kind: 'team', layer: 'taktisch', coord: [lng, 0], label: `Trupp ${id}`, truppId: id, ...extra }) as Entity
+  const trupps = [{ id: 'A', status: 'aktiv' }, { id: 'B', status: 'aktiv' }] as never
+  const far = (z: number, over: Partial<LabelPassScene> = {}) =>
+    mapLabelDecisions(px, scene({ zoom: z, trupps, entities: [team('A', 0), team('B', 0.5, { trail: [{ coord: [0.5, 0.2], t: '15:02' }] })], ...over }))
+
+  it('takes every resting name and every trail time off; at the threshold they are back', () => {
+    expect(far(TEAM_NAME_MIN_ZOOM - 0.5)).toEqual(new Set(['team:A', 'team:B', 'crumb:B:0']))
+    expect(far(TEAM_NAME_MIN_ZOOM).size).toBe(0)
+  })
+
+  it('…but the Trupp in alarm keeps its name, and so does the selected one', () => {
+    expect(far(15, { truppSeverities: { A: 2 } }).has('team:A')).toBe(false)
+    expect(far(15, { truppSeverities: { A: 1 } }).has('team:A')).toBe(true)
+    expect(far(15, { selectedId: 'B' }).has('team:B')).toBe(false)
+  })
+})
+
 describe('mapLabelDecisions — Leitung end tags', () => {
   const line = (id: string, lineNo: number): Drawing => ({ id, kind: 'line', coords: [[0, 0], [0.1, 0]], lineNo } as Drawing)
   // two tags on the same spot: one on a Leitung whose Trupp is überfällig, one at rest
@@ -49,6 +69,28 @@ describe('mapLabelDecisions — Leitung end tags', () => {
 
   it('hidden drawings take no part in the pass', () => {
     expect(mapLabelDecisions(px, scene({ lineDecor, drawingsVisible: false })).size).toBe(0)
+  })
+})
+
+// show run 23.11.2026: a note booked `noteW` as a square, so a one-line «Eingang» note hid the end
+// tag of a Leitung ending ~100 px below it, on empty map
+describe('mapLabelDecisions — a note books the box it draws', () => {
+  const note: Entity = { id: 'N', kind: 'note', layer: 'taktisch', coord: [0, 0], label: 'Eingang', noteW: 220 }
+  const tagBelow = (dy: number) => [{ d: { id: 'L', kind: 'line', coords: [[0, 0], [0, 0.1]], lineNo: 1 } as Drawing,
+    tagAt: [0, dy / 1000] as LngLat, tagOffset: [0, 0] as const, tone: 'idle' as const }]
+
+  it('an end tag just below a one-line note is drawn', () => {
+    expect(mapLabelDecisions(px, scene({ entities: [note], lineDecor: tagBelow(40) })).has('tag:L')).toBe(false)
+  })
+
+  it('…and one on the note is not', () => {
+    expect(mapLabelDecisions(px, scene({ entities: [note], lineDecor: tagBelow(0) })).has('tag:L')).toBe(true)
+  })
+
+  it('…and a long word in a narrow note grows it downwards, over the same tag', () => {
+    const narrow: Entity = { ...note, label: 'Atemschutzsammelplatz', noteW: 90 }
+    expect(mapLabelDecisions(px, scene({ entities: [{ ...narrow, label: 'Eingang' }], lineDecor: tagBelow(30) })).has('tag:L')).toBe(false)
+    expect(mapLabelDecisions(px, scene({ entities: [narrow], lineDecor: tagBelow(30) })).has('tag:L')).toBe(true)
   })
 })
 

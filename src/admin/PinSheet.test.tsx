@@ -19,7 +19,7 @@ const { apiPost, ApiError } = vi.hoisted(() => {
 vi.mock('../lib/api', () => ({ apiPost, ApiError }))
 
 import { PinSheet } from './PinSheet'
-import { appConfig } from '../config/appConfig'
+import { appConfig } from './adminAppConfig'
 
 const C = appConfig.copy.admin.members
 const USER = { id: 'u1', display_name: 'Kunz Bea', color: null }

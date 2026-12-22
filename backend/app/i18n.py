@@ -69,10 +69,20 @@ DETAIL_TRANSLATIONS: dict[str, dict[str, str]] = {
         "fr": "Le dernier éditeur actif ne peut pas être désactivé ni rétrogradé.",
         "it": "L'ultimo editor attivo non può essere disattivato né declassato.",
     },
+    "Die Pläne dieses Objekts werden gerade synchronisiert – in ein paar Minuten erneut versuchen.": {
+        "en": "This object's plans are being synchronised right now – try again in a few minutes.",
+        "fr": "Les plans de cet objet sont en cours de synchronisation – réessayez dans quelques minutes.",
+        "it": "I piani di questo oggetto sono in fase di sincronizzazione – riprovare tra qualche minuto.",
+    },
     "Divera nicht konfiguriert (kein Access Key)": {
         "en": "Divera not configured (no access key)",
         "fr": "Divera non configuré (aucune clé d'accès)",
         "it": "Divera non configurato (nessuna chiave di accesso)",
+    },
+    "Ein Abgleich der Pläne läuft bereits – in ein paar Minuten erneut versuchen.": {
+        "en": "A plan synchronisation is already running – try again in a few minutes.",
+        "fr": "Une synchronisation des plans est déjà en cours – réessayez dans quelques minutes.",
+        "it": "Una sincronizzazione dei piani è già in corso – riprovare tra qualche minuto.",
     },
     "Einsatz nicht gefunden": {
         "en": "Incident not found",
@@ -103,6 +113,11 @@ DETAIL_TRANSLATIONS: dict[str, dict[str, str]] = {
         "en": "No refresh token",
         "fr": "Aucun jeton de rafraîchissement",
         "it": "Nessun token di aggiornamento",
+    },
+    "Keine Alarm-Aktualisierung offen": {
+        "en": "No alarm update pending",
+        "fr": "Aucune mise à jour d'alarme en attente",
+        "it": "Nessun aggiornamento d'allarme in sospeso",
     },
     "Keine Wetterdaten für diese Koordinate": {
         "en": "No weather data for this coordinate",

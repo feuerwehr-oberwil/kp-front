@@ -273,6 +273,39 @@ async def test_reset_removes_the_media_and_snapshot_files_of_the_wiped_incidents
     assert [key for key in files if storage.exists(key)] == []
 
 
+@pytest.mark.asyncio
+async def test_reset_removes_an_objektbesuch_photo_with_its_thumbnail_and_its_view(session_factory, monkeypatch):
+    """A visit photo has two derived copies next to it: the tile's thumbnail and the Foto sheet's
+    view (api/object_visits · `/view`, sweep 05.12.2026). The demo wipe takes all three."""
+    from app import storage
+    from app.models import ObjectVisit, ObjectVisitAttachment
+
+    monkeypatch.setenv("KP_DEMO_RESET", "1")  # this is the throwaway test database
+    monkeypatch.setattr(dr, "async_session_maker", session_factory)
+    photo = "visits/demo-visit/photo.jpg"
+    files = [photo, photo + ".thumb.jpg", photo + ".page.jpg"]
+    for key in files:
+        storage.put_bytes(key, b"x")
+    async with session_factory() as db:
+        db.add(ObjectVisit(id="demo-visit", lifecycle="draft", revision=1, doc={}))
+        await db.flush()
+        db.add(
+            ObjectVisitAttachment(
+                visit_id="demo-visit",
+                att_id="a1",
+                sha256="0" * 64,
+                size=1,
+                content_type="image/jpeg",
+                storage_key=photo,
+            )
+        )
+        await db.commit()
+
+    await dr.reset(wipe_objects=False)
+
+    assert [key for key in files if storage.exists(key)] == []
+
+
 class TestTheDemoGuardCoversEveryCaller:
     """`reset()` deletes every incident, its journal and the roster.
 
@@ -630,3 +663,19 @@ def test_the_demo_report_links_are_https():
     links = cfg["report"]["links"]
     assert links and all(link["url"].startswith("https://") for link in links)
     assert len({link["id"] for link in links}) == len(links)
+
+
+def test_the_seeded_plan_georeference_validates_and_names_a_shipped_object():
+    """The Schloss's Modul 1 georeference is keyed by its manifest id. The reset re-pushes the
+    objects with those ids – if the manifest's id moved, the key would silently point at no
+    sheet and the plan would show none of the Karte's symbols."""
+    from app.api.plan_scales import PlanScales
+
+    doc = PlanScales.model_validate(dr.DEMO_PLAN_SCALES)
+    manifest = json.loads(
+        (Path(__file__).resolve().parents[2] / "examples/demo-data/objects.manifest.json").read_text()
+    )
+    schloss = next(o for o in manifest["objects"] if o["id"] == dr.DEMO_SCHLOSS_OBJECT_ID)
+    assert "modul1" in {p["module"] for p in schloss["plans"]}
+    georef = doc.georefByPlan[f"object:{schloss['id']}:plan:modul1"]
+    assert len(georef.pairs) >= 2

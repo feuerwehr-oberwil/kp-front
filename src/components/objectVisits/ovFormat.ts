@@ -4,7 +4,8 @@
 import { useEffect, useState } from 'react'
 import { appConfig } from '../../config/appConfig'
 import { fillTemplate, fmtWhen, formatTime, unitLabel, formatLocale } from '../../lib/format'
-import { attachmentUrl } from '../../objectVisits/api'
+import { attachmentUrl, OV_ROUTES } from '../../objectVisits/api'
+import { overDecodeLimit } from '../../lib/imagePrep'
 import { readAttachment } from '../../objectVisits/store'
 import type { DeliveryState, SyncState } from '../../objectVisits/status'
 import type { Answer, Lifecycle, VisitConflict, VisitDoc, VisitSummary } from '../../objectVisits/types'
@@ -42,33 +43,60 @@ export function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : fillTemplate(many, { n })
 }
 
+/** What a photo tile or sheet shows: `url` null = its placeholder. */
+export interface PhotoUrl {
+  url: string | null
+  /** the device's thumbnail, for the img's onError when the server's full picture cannot load */
+  fallback: string | null
+  local: boolean
+  /** the sheet's picture is too large to decode here (lib/imagePrep · overDecodeLimit) */
+  tooLarge?: true
+}
+
 /**
- * The picture for a photo: the device's own thumbnail (or full blob) when it has one — offline
- * included — else the server's. A photo whose full bytes were released after the server
- * acknowledged them (outbox · releaseSettled) shows the server's full picture when it
- * can be fetched and falls back to the thumbnail on this device (`fallback`, for the img's
- * onError). Object URLs are revoked when the tile goes.
+ * The picture for a photo: the device's own thumbnail (`full`: its full blob) when it has one —
+ * offline included — else the server's. A tile never shows the full blob in place of a missing
+ * thumbnail: a picture too large to thumbnail (lib/imagePrep · overDecodeLimit) is too large to
+ * decode there too, so the tile keeps its empty placeholder (`url` null) until the photo is
+ * `uploaded`, then shows the server's thumbnail. The sheet (`full`) never decodes a picture over
+ * the limit either: it shows the server's thumbnail once `uploaded` – the server's original is the
+ * same picture – else its placeholder (`tooLarge`). From the server the sheet shows the photo's
+ * view (`OV_ROUTES.attachmentView`, ≤ 2200 px), never the original, which can be over the limit
+ * too. A photo whose full bytes were released after the server acknowledged them
+ * (outbox · releaseSettled) shows that view when it can be fetched and falls back to the
+ * thumbnail on this device (`fallback`, for the img's onError). Object URLs are revoked when the
+ * tile goes. The device's store is read once per photo: `uploaded` only picks the server's
+ * thumbnail for a photo that waits for it, so an upload landing while the sheet is open never
+ * swaps the picture on screen.
  */
-export function usePhotoUrl(visitId: string, attId: string, { full = false, remote = true } = {}): { url: string | null; fallback: string | null; local: boolean } {
-  const [state, setState] = useState<{ url: string | null; fallback: string | null; local: boolean }>({ url: null, fallback: null, local: false })
+export function usePhotoUrl(visitId: string, attId: string, { full = false, remote = true, uploaded = false } = {}): PhotoUrl {
+  // `awaitsServer`: the device holds a picture it cannot show (no thumbnail / over the limit)
+  const [state, setState] = useState<{ photo: PhotoUrl; awaitsServer: boolean }>({ photo: { url: null, fallback: null, local: false }, awaitsServer: false })
   useEffect(() => {
     let alive = true
     const made: string[] = []
     const mk = (b: Blob) => { const u = URL.createObjectURL(b); made.push(u); return u }
-    void readAttachment(attId).then((r) => {
-      if (!alive) return
+    const show = (photo: PhotoUrl, awaitsServer = false) => setState({ photo, awaitsServer })
+    void (async () => {
+      const r = await readAttachment(attId)
       const a = r.ok ? r.value : null
-      if (full && a?.blob) setState({ url: mk(a.blob), fallback: null, local: true })
-      else if (full && a?.thumb) setState({ url: remote ? attachmentUrl(visitId, attId) : mk(a.thumb), fallback: remote ? mk(a.thumb) : null, local: !remote })
-      else if (!full && (a?.thumb ?? a?.blob)) setState({ url: mk((a.thumb ?? a.blob)!), fallback: null, local: true })
-      else if (remote) setState({ url: attachmentUrl(visitId, attId, !full), fallback: null, local: false })
-    })
+      const tooLarge = full && a?.blob ? await overDecodeLimit(a.blob) : false
+      if (!alive) return
+      if (tooLarge) show({ url: null, fallback: null, local: true, tooLarge }, true)
+      else if (full && a?.blob) show({ url: mk(a.blob), fallback: null, local: true })
+      else if (full && a?.thumb) show({ url: remote ? OV_ROUTES.attachmentView(visitId, attId) : mk(a.thumb), fallback: remote ? mk(a.thumb) : null, local: !remote })
+      else if (!full && a?.thumb) show({ url: mk(a.thumb), fallback: null, local: true })
+      else if (!full && a?.blob) show({ url: null, fallback: null, local: true }, true)
+      else if (remote) show({ url: full ? OV_ROUTES.attachmentView(visitId, attId) : attachmentUrl(visitId, attId, true), fallback: null, local: false })
+    })()
     return () => {
       alive = false
       for (const u of made) URL.revokeObjectURL(u)
     }
   }, [visitId, attId, full, remote])
-  return state
+  return state.awaitsServer && remote && uploaded
+    ? { ...state.photo, url: attachmentUrl(visitId, attId, true), local: false }
+    : state.photo
 }
 
 
@@ -91,14 +119,20 @@ export function syncLabel(sync: SyncState): string {
 
 /** The HEAD's short form of the same state (owner, 03.10.2026: the long words did not fit a
  *  phone's head). Where the glyph already says what happened — ✓ saved, 🕑 on this device — only
- *  the time is left; everything else keeps its (short) word. The sheet keeps the long ones. */
+ *  the time is left; everything else keeps its (short) word. The sheet keeps the long ones.
+ *  A send that found no network adds «· offline» – the head is where that is said, not a toast
+ *  after every save point (toast diet, 17.11.2026). */
 export function syncShort(sync: SyncState): string {
-  switch (sync.kind) {
-    case 'saved':
-    case 'changes': return fmtWhen(sync.at, { todayShort: true })
-    case 'local': return sync.at ? fmtWhen(sync.at, { todayShort: true }) : appConfig.copy.objectVisits.sync.local
-    default: return syncLabel(sync)
-  }
+  const S = appConfig.copy.objectVisits.sync
+  const base = (() => {
+    switch (sync.kind) {
+      case 'saved':
+      case 'changes': return fmtWhen(sync.at, { todayShort: true })
+      case 'local': return sync.at ? fmtWhen(sync.at, { todayShort: true }) : S.local
+      default: return syncLabel(sync)
+    }
+  })()
+  return sync.offline ? `${base} · ${S.offline}` : base
 }
 
 /** The filing segment's words, or null when no destination is configured (hidden). */

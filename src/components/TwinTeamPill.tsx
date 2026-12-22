@@ -1,8 +1,8 @@
 /** The selected Truppmarker's pill + context bar — the ONE copy, for all four places it shows.
  *
  *  Twin doctrine: a projection carries the same capabilities through the same functions its
- *  original has — rename, Trupp-Join, Farbe, «Position markieren», the Spuren-Auge, the locked
- *  trash — plus the one door a projection alone needs, «zum Original». That bar used to be
+ *  original has — rename, Trupp-Join, Farbe, «Position markieren», the Spuren-Auge, the
+ *  delete rows — plus the one door a projection alone needs, «zum Original». That bar used to be
  *  written out four times: twice for the mirrors and once inside each NATIVE surface
  *  (MapMarkers' Trupp marker, Whiteboard's resource chip). The mirrors had already drifted once
  *  — the Plan carried the whole bar, the Karte a bare dot and a read-only plaque — so the same
@@ -16,15 +16,28 @@
  *  What a surface says by LEAVING A WRITER OUT is «this door is not mine to open»: an action
  *  that is absent draws no button. That is how the plan board keeps its chip colour in the
  *  SelectionBar (no swatch here), and how a read-only Karte shows the pill with no bar at all.
+ *
+ *  The card and the bar DOCK at the foot of the screen (round 18.11.2026, owner pick M1 A on the
+ *  phone, A «✥ ⟳ twin» on tablet + desktop the same day): beside the marker they hung right of the
+ *  dot, ran off the screen and covered the Lage. The bar stands in the ✥ ⟳ bar's slot, the card –
+ *  name, state, storey, time and a ✕ – on top of it (09-whiteboard · `.wb-pill-dock`; on a phone
+ *  the floating row's and the tool bar's slots, which step aside for it – 15-mobile). On the
+ *  surface only the ringed name stays. Both are portaled into the SURFACE (`DOCK_HOST`): out of
+ *  the marker's transform, which would pin a `fixed` box to the marker, and still inside the
+ *  surface, so a Karte hidden behind a Plan hides its dock with it.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from '../lib/icons'
-import { Menu } from '../lib/overlays'
+import { leaveOnEnter } from '../lib/fieldKeys'
+import { Menu, type MenuActionItem } from '../lib/overlays'
 import { MenuPick } from './MenuPick'
 import { appConfig } from '../config/appConfig'
 import { floorBadge } from '../lib/symbolRender'
 import { floorLabel } from '../lib/whiteboard'
-import type { TeamLineBadge } from '../lib/truppLines'
+import type { LineTone, TeamLineBadge } from '../lib/truppLines'
+import { truppStateWord } from './truppCardText'
+import { useRailLabels } from '../lib/useDevicePrefs'
 import type { Trupp } from '../types'
 
 /**
@@ -47,36 +60,48 @@ import type { Trupp } from '../types'
  * Cancel leaves the loose chip as it was. Both surfaces render this one function, so the row
  * exists here and nowhere else.
  */
-export function TruppJoinMenu({ truppId, trupps, pick, create, onNone }: {
+export function TruppJoinMenu({ truppId, trupps, pick, create, onNone, word }: TruppJoinProps & {
+  /** the bar's word under the glyph (TwinTeamPill · `barWord`) – absent with «Beschriftung» off */
+  word?: ReactNode
+}) {
+  return (
+    <Menu
+      trigger={
+        // the join's own glyph, the link (rare-user round 2, M12): the stopwatch is «Zum Trupp»'s,
+        // the Trupps page's door, and the two used to stand side by side wearing the same one
+        <button className="wb-pa" title={appConfig.copy.atemschutz.markerLabel} aria-label={appConfig.copy.atemschutz.markerLabel}>
+          <Icon id="link" />{word}
+        </button>
+      }
+      items={truppJoinItems({ truppId, trupps, pick, create, onNone })}
+    />
+  )
+}
+
+interface TruppJoinProps {
   truppId?: string; trupps: Trupp[]; pick: (truppId?: string) => void; create?: () => void
   /** «Kein Trupp» exists only on a marker that hangs on a hose (15.09., Bastian): it takes the
    *  marker off the Leitung – hose unlinked and uncoupled, marker a step away, still this Trupp's.
    *  A marker on nothing has no such entry; leaving the picture is the trash can. */
   onNone?: () => void
-}) {
-  return (
-    <Menu
-      popupClassName="de-menu-pop"
-      itemClassName={() => 'de-menu-item'}
-      trigger={
-        <button className="wb-pa" title={appConfig.copy.atemschutz.markerLabel} aria-label={appConfig.copy.atemschutz.markerLabel}>
-          <Icon id="people" />
-        </button>
-      }
-      items={[
-        ...(onNone ? [{ label: <MenuPick label={appConfig.copy.atemschutz.markerNone} on={false} />, onClick: onNone }] : []),
-        ...trupps.filter((t) => !t.removedAt && (t.status !== 'raus' || t.id === truppId)).map((t) => ({
-          label: <MenuPick label={t.name} on={t.id === truppId} />,
-          onClick: () => pick(t.id),
-        })),
-        // the plus sits in the tick's slot, so the row lines up with the picks above it
-        ...(create ? [{
-          label: <><span className="de-menu-tick on" aria-hidden><Icon id="plus" /></span><span>{appConfig.copy.whiteboard.newTeam}</span></>,
-          onClick: create,
-        }] : []),
-      ]}
-    />
-  )
+}
+
+/** The join sheet's rows – ONE list, drawn by the bar's «Atemschutz-Trupp» button and, on a linked
+ *  marker, by the same row inside «Mehr» (TwinTeamPill). */
+function truppJoinItems({ truppId, trupps, pick, create, onNone }: TruppJoinProps): MenuActionItem[] {
+  return [
+    ...(onNone ? [{ label: <MenuPick label={appConfig.copy.atemschutz.markerNone} on={false} />, onClick: onNone }] : []),
+    ...trupps.filter((t) => !t.removedAt && (t.status !== 'raus' || t.id === truppId)).map((t) => ({
+      label: <MenuPick label={t.name} on={t.id === truppId} />,
+      onClick: () => pick(t.id),
+    })),
+    // an ACTION row: its «+» leads, where an action's glyph stands – the picks' ✓ is trailing
+    // (MenuPick, duck sweep ELEM.7), so a lit glyph in a tick's slot no longer reads «picked»
+    ...(create ? [{
+      label: <><span className="de-menu-lead" aria-hidden><Icon id="plus" /></span><span>{appConfig.copy.whiteboard.newTeam}</span></>,
+      onClick: create,
+    }] : []),
+  ]
 }
 
 /** Every write the bar makes, each landing on the ONE source object the twin mirrors.
@@ -91,118 +116,32 @@ export interface TwinTeamActions {
   clearTrail?: () => void
   /** «Marker entfernen» — the trail it walked stays behind as a ghost (lib/truppTrails). Absent
    *  on a locked surface's bar, which keeps only «Im Atemschutz zeigen» and «Spur ein/aus»:
-   *  then there is no trash at all. */
+   *  then «Mehr» has no delete rows at all. */
   remove?: () => void
   /** «Marker und Spur löschen» — both at once, and NO ghost is left standing: the surface arms
    *  the reconciliation's `dropped` set before it removes, so the ghost is born already stamped
    *  (lib/truppTrails). Absent ⇒ the row is not offered, like every other writer here. */
   removeWithTrail?: () => void
   showTrupp?: (truppId: string) => void
-  /** pan the OTHER surface to the original — the MIRROR's one extra door, absent on a native */
-  toOriginal?: () => void
   toggleTrail?: () => void
-  /** «Lösen» on a joined marker (Karte, 15.09.): let go of the Leitung this Trupp is on. Offered
-   *  only where a `line` badge is also drawn — a surface that does not show the join does not
-   *  offer to break it. */
+  /** let go of the Leitung this Trupp is on (Karte, 15.09.). Offered only where a `line` badge is
+   *  also drawn — a surface that does not show the join does not offer to break it. */
   unlink?: () => void
-  /** let go of the symbol the marker is docked to (lib/docking) – the same «Lösen» glyph */
+  /** let go of the symbol the marker is docked to (lib/docking) – the same act as the host panel's
+   *  «Lösen» (useMapActions · undockTeam). Passed only while the marker IS docked. */
   undock?: () => void
 }
 
-/** How much of the stage an edge-hugging bar must keep to itself. */
-const EDGE_MARGIN = 8
-/** The gap the bar keeps from the marker — the same number `.wb-pill-acts` states in CSS. */
-const BAR_GAP = 9
-/** The lanes a phone pins over the bottom of the stage (pill row, tool rail, tool dock). They are
- *  `position: fixed` only where they actually cover the surface, and none of them exists on the
- *  Karte — so this is a query, never a table of per-surface offsets. */
-const BOTTOM_LANES = '.wb-botleft, .wb-tools, .wb-dock'
+/** Where the docked card + bar are portaled: the surface the marker is drawn on – the
+ *  Plan's board, or the Karte's map container (outside its canvas container, so MapLibre's own
+ *  gestures never see a press on the card). */
+const DOCK_HOST = '.whiteboard, .maplibregl-map'
 
-/**
- * Keep the action bar on screen. It hangs BELOW the marker, and a marker low on the stage put it
- * under the phone's fixed bottom lanes — or straight past the canvas' own `overflow: hidden`
- * edge, where it was simply cut off. So the bar MEASURES where it landed: not enough room below
- * (and more above) flips it above the marker, and it slides sideways until both canvas edges are
- * clear by EDGE_MARGIN. `data-flip="up"` is the one signal, so the connections panel that hangs
- * under the bar on the Plan follows it through a CSS sibling selector rather than a second
- * measurement. The anchor is the bar's own offset parent — `.wb-anno` on the Plan, `.marker` on
- * the Karte — so both surfaces get this from the same code.
- */
-function useBarPlacement(on: boolean) {
-  const ref = useRef<HTMLDivElement | null>(null)
-  const [place, setPlace] = useState({ up: false, dx: 0 })
-  /** the placement last handed to React — what `measure` compares against */
-  const placed = useRef(place)
-  /**
-   * ⚠️ `measure` sets state ONLY when the placement really changed (24.09.2026). It runs after
-   * every render, and it used to call `setPlace` every time — with an updater that returned the
-   * old value, which React still has to schedule and render to find out. Harmless alone; inside
-   * the live-GPS render storm of 23.09.2026 it was the update that tipped React's nested-update
-   * counter, so #185 was thrown HERE, in the tapped Trupp's pill, and took the Karte down.
-   * Compared against a ref, an unchanged measurement is no update at all.
-   */
-  const measure = useCallback(() => {
-    const el = ref.current
-    const anchor = el?.parentElement
-    if (!el || !anchor) return
-    const stage = el.closest('.wb-canvas')?.getBoundingClientRect()
-    const ceil = Math.max(stage?.top ?? 0, 0)
-    let floor = Math.min(stage?.bottom ?? window.innerHeight, window.innerHeight)
-    for (const lane of Array.from(document.querySelectorAll(BOTTOM_LANES))) {
-      const r = lane.getBoundingClientRect()
-      if (r.height > 0 && getComputedStyle(lane).position === 'fixed') floor = Math.min(floor, r.top)
-    }
-    const a = anchor.getBoundingClientRect()
-    const bar = el.getBoundingClientRect()
-    // whatever hangs under the bar counts towards the room the bar needs — it moves with it
-    const panel = anchor.querySelector('.wb-resource-connections')?.getBoundingClientRect()
-    const need = BAR_GAP + bar.height + (panel?.height ? panel.height + 4 : 0) + EDGE_MARGIN
-    const below = floor - a.bottom
-    const up = below < need && a.top - ceil > below
-    // ⚠️ The nudge is computed ABSOLUTELY — from where the bar would sit UNshifted — never as a
-    // correction to the shift already applied. Reading its own effect back makes the pass depend
-    // on the browser having laid the last one out, and one environment that does not (jsdom
-    // measures every rect as zero) walks the bar off the screen one pass per render.
-    const minX = (stage?.left ?? 0) + EDGE_MARGIN
-    const maxX = (stage?.right ?? window.innerWidth) - EDGE_MARGIN
-    // …and sideways by the WIDER of the bar and the panel under it (11.10.2026): the Plan's
-    // «Verbundene Linien» card is wider than the bar, and on a phone it hung off the screen edge
-    // while the bar beside it had been nudged clear. Both take the one nudge (`--acts-dx`).
-    const w = Math.max(bar.width, panel?.width ?? 0)
-    const home = a.left + a.width / 2 - w / 2
-    let dx = 0
-    if (home + w > maxX) dx = maxX - w - home
-    if (home + dx < minX) dx = minX - home
-    dx = Math.round(dx)
-    anchor.style.setProperty('--acts-dx', `${dx}px`)
-    if (placed.current.up === up && placed.current.dx === dx) return
-    placed.current = { up, dx }
-    setPlace(placed.current)
-  }, [])
-  // no dep array on purpose: every render re-measures, which is what a dragged or re-labelled
-  // marker needs — and costs nothing when nothing moved (see `measure`)
-  useLayoutEffect(() => { if (on) measure() })
-  // …while the listeners are bound once per opening, not re-bound on every render
-  useLayoutEffect(() => {
-    if (!on) return
-    window.addEventListener('resize', measure)
-    window.addEventListener('scroll', measure, true)
-    return () => {
-      window.removeEventListener('resize', measure)
-      window.removeEventListener('scroll', measure, true)
-    }
-  }, [on, measure])
-  return [ref, place] as const
-}
-
-export function TwinTeamPill({ name, time, color, originalLabel, raus, truppId, floor, trailCount, trailShown, trupps, line, acts, hit, renameRef, renaming: renamingProp, onRenaming }: {
+export function TwinTeamPill({ name, time, color, raus, truppId, floor, tone = 'idle', trailCount, trailShown, trupps, line, acts, hit, renameRef, renaming: renamingProp, onRenaming, onClose }: {
   name: string
   time?: string
   /** the colour actually painted (the source's own, or the palette's first) */
   color: string
-  /** «Auf Plan zeigen» / «Auf Karte zeigen» — which surface the original lives on. Mirrors
-   *  only: on a native surface the marker IS the original, so there is nowhere to send you. */
-  originalLabel?: string
   raus: boolean
   truppId?: string
   /** The storey this Trupp is working on — the Gebäude tile its chip sits on, or the `floor` its
@@ -212,6 +151,9 @@ export function TwinTeamPill({ name, time, color, originalLabel, raus, truppId, 
    *  tile. ABSENT on a Trupp placed straight onto the Karte — it is on no storey, and a «0»
    *  there would assert an EG nobody stated. */
   floor?: number
+  /** the Trupp's alarm tier (lib/truppLines · truppMarkerTone): `warn` / `crit` tint the pill the
+   *  board's amber / red, the same tier its resting dot and its Leitung's tag wear (ENT.1) */
+  tone?: LineTone
   trailCount: number
   trailShown: boolean
   trupps: Trupp[]
@@ -234,13 +176,23 @@ export function TwinTeamPill({ name, time, color, originalLabel, raus, truppId, 
   renameRef?: (el: HTMLInputElement | null) => void
   /** a surface that can open the rename from OUTSIDE this bar drives the flag itself — the plan
    *  board's double-click on a chip is the one such door. Leave both out (the Karte, both
-   *  mirrors: pen only) and the pill keeps the flag, since leaving the pill IS the commit. */
+   *  mirrors: «Mehr › Bearbeiten» only) and the pill keeps the flag, since leaving the pill IS the commit. */
   renaming?: boolean
   onRenaming?: (on: boolean) => void
+  /** the docked card's ✕: the selection ends. Absent ⇒ no ✕ (a tap beside still ends it). */
+  onClose?: () => void
 }) {
-  // inline rename on the pill's pen — the same grammar every surface uses
+  // inline rename («Mehr › Bearbeiten») — the same grammar every surface uses
   const [selfRenaming, setSelfRenaming] = useState(false)
-  const [barRef, barPlace] = useBarPlacement(!!acts)
+  // the dock (header): found from the pill once it is in the DOM, before the first paint. A pill
+  // drawn outside a surface (a unit test's bare marker) keeps card and bar on the marker.
+  const pillRef = useRef<HTMLSpanElement>(null)
+  const [dockHost, setDockHost] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const host = pillRef.current?.closest<HTMLElement>(DOCK_HOST)
+    if (host) setDockHost(host)
+  }, [])
+  const docked = !!dockHost
   const renaming = renamingProp ?? selfRenaming
   /* The field is CONTROLLED since 18.09.2026, for the ✕ beside it: a `defaultValue` input cannot
      be emptied from the outside, and «Trupp Nord 2» is exactly the kind of free-text name that
@@ -257,142 +209,161 @@ export function TwinTeamPill({ name, time, color, originalLabel, raus, truppId, 
   const newTrupp = acts?.newTrupp
   const showTrupp = acts?.showTrupp
   const mark = acts?.mark
-  const toOriginal = acts?.toOriginal
   const toggleTrail = acts?.toggleTrail
   const unlink = acts?.unlink
   const undock = acts?.undock
-  // ⚠️ the pill span carries the native class untouched: putting it on the hit shell made
-  // the button the flex container, and Safari's anonymous button box misplaced the cap.
-  const pill = (
-    <span className={`wb-resource-pill ${raus ? 'raus' : ''}${line ? ' joined' : ''}`}
-      style={{ '--team': color, ...(line ? { '--line': line.color } : null) } as CSSProperties}>
-      {/* The coupling, in the hose's ink, at the pill's LEFT edge — the same edge the marker is
-          anchored by, so the stub sits exactly where the line ends. Absolutely positioned: it
-          must not push the cap (and with it the coordinate the pill states) sideways. */}
-      <span className="wb-resource-cap" />
-      <span className="wb-resource-body">
-        <span className="wb-resource-name">
-          {renaming && rename
-            ? <span className="wb-resource-edit">
-                <input className="wb-resource-input" autoFocus={!renameRef} ref={renameRef} value={draft}
-                  onPointerDown={(ev) => ev.stopPropagation()}
-                  onChange={(ev) => setDraft(ev.target.value)}
-                  onBlur={(ev) => { rename(ev.target.value); setRenaming(false) }}
-                  onKeyDown={(ev) => {
-                    if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur()
-                    // Esc abandons: blur would commit, so drop the edit first
-                    if (ev.key === 'Escape') { ev.stopPropagation(); setDraft(name); setRenaming(false) }
-                  }} />
-                {/* ✕ empties the field WITHOUT committing or closing — `preventDefault` on the
-                    press keeps the focus (and the phone keyboard) on the field the operator is
-                    about to type the new name into, exactly as ClearableInput does it. */}
-                {draft !== '' && (
-                  <button type="button" className="wb-resource-clear"
-                    title={appConfig.copy.atemschutz.clearName} aria-label={appConfig.copy.atemschutz.clearName}
-                    onPointerDown={(ev) => { ev.preventDefault(); ev.stopPropagation() }}
-                    onClick={() => setDraft('')}
-                  ><Icon id="close" /></button>
-                )}
-              </span>
-            : <b>{name}</b>}
-          {/* no «#N» badge here either (14.09.) — on the picture the name alone is the label, the
-              number lives on the Atemschutz card (docs/trupp-naming.md §2) */}
-          {raus && <span className="wb-resource-raus">{appConfig.copy.atemschutz.status.raus}</span>}
-          {/* the storey, LAST: the cap is the coordinate this marker states, and everything in
-              front of it moves the point (see the cap comment above). Same chip chrome as the
-              Leitung's number beside it, in the Trupp's own ink. */}
-          {floor != null && <span className="team-floor" title={floorLabel(floor)}>{floorBadge(floor)}</span>}
+  /* ── The bar (rare-user round 2, owner pick M12 A, 17.11.2026) ── the daily doors stand, the rest
+     is behind «Mehr»: ONE Trupp button that changes – «Zum Trupp» on a linked marker, «Atemschutz-
+     Trupp» (join) on a loose one, never both side by side – then «Markieren», then «Lösen» while the
+     marker hangs on something (a Leitung, a symbol, or both – round 18.11.2026 evening, owner: «when
+     joined, also always show the unjoin button»; on the bar, not the card: at 390 px a framed
+     «Lösen» on the card cut the name to «Ko…»), then «Mehr». «Mehr»
+     holds, as glyph + full word: Atemschutz-Trupp (change the link, linked only) ·
+     Bearbeiten (rename, loose only) · Spuren ✓ · the delete rows, last.
+     Same on phone and tablet; one row at 390 px in every state. «Beschriftung» (the rails' setting)
+     only decides the LOOK: on, every button wears its word under the glyph; off, the same buttons
+     are bare glyphs. The `aria-label`s carry the full words either way. */
+  const worded = useRailLabels() === 'short'
+  const barWord = (w: string) => worded ? <span className="wb-pa-word">{w}</span> : null
+  const W = appConfig.copy.whiteboard
+  const releaseWord = appConfig.copy.contextPanel.dockedRelease
+  const zumTrupp = truppId && showTrupp ? truppId : undefined
+  const onNone = line && unlink && truppId ? unlink : undefined
+  const join = pick ? { truppId, trupps, pick, create: newTrupp, onNone } : undefined
+  /** «Mehr» shows its rows, or – after its «Atemschutz-Trupp» row – the join list in their place
+   *  (the app's Menu has no submenus; the row keeps the menu open and swaps what it lists) */
+  const [morePage, setMorePage] = useState<'rows' | 'join'>('rows')
+  const lead = (icon: string) => <span className="de-menu-lead" aria-hidden><Icon id={icon} /></span>
+  // «Lösen» (15.09.): the one explicit way to part the marker from what it hangs on – its Leitung,
+  // the symbol it is docked to, or both at once. Absent while it hangs on nothing.
+  const release = onNone || undock ? () => { onNone?.(); undock?.() } : undefined
+  const moreRows: MenuActionItem[] = [
+    // re-point a linked marker to another Trupp – on a loose marker the bar's own button does it
+    ...(zumTrupp && join ? [{
+      label: <>{lead('link')}<span>{appConfig.copy.atemschutz.markerLabel}</span></>,
+      onClick: () => setMorePage('join'), keepOpen: true,
+    }] : []),
+    // rename – a Trupp-bound marker is named by the Atemschutz board, so it has none: renaming it
+    // here would fork the two names apart
+    ...(!truppId && rename ? [{ label: <>{lead('pen')}<span>{appConfig.copy.edit}</span></>, onClick: () => setRenaming(true), keepsFocus: true }] : []),
+    // per-team visibility toggle, NOT deletion. Its name is the CONTROL («Spuren») with the menu's
+    // ✓ while shown, never the next action (duck sweep ELEM.5)
+    ...(trailCount > 0 && toggleTrail ? [{ label: <>{lead('eye')}<MenuPick label={W.trails} on={trailShown} /></>, onClick: toggleTrail }] : []),
+    /* ONE trash (18.09.2026), always last: the marker alone (its trail stays behind as a ghost the
+       incident owns, lib/truppTrails), and where it carries a Spur also the trail alone or both –
+       two danger rows that each confirm on the surface before anything is destroyed. */
+    ...(acts?.remove ? [
+      { label: trailCount > 0 ? W.removeMarker : appConfig.copy.remove, danger: trailCount === 0, onClick: () => acts.remove?.() },
+      ...(trailCount > 0 && acts.clearTrail ? [{ label: W.clearTrail, danger: true, onClick: () => acts.clearTrail?.() }] : []),
+      ...(trailCount > 0 && acts.removeWithTrail ? [{ label: W.removeMarkerTrail, danger: true, onClick: () => acts.removeWithTrail?.() }] : []),
+    ].map((r) => ({ ...r, label: <>{lead('trash')}<span>{r.label}</span></> })) : []),
+  ]
+  const outTrupp = raus ? trupps.find((t) => t.id === truppId) : undefined
+  /** The pill, in its two places. ON THE SURFACE it is the marker's own picture – the one that is
+   *  renamed in place, and the one the dock is found from; while the card is docked it is
+   *  the ringed name alone (and the storey: where it is). IN THE CARD it says everything. */
+  const pillOf = (onSurface: boolean) => {
+    const whole = !onSurface || !docked
+    return (
+      // ⚠️ the pill span carries the native class untouched: putting it on the hit shell made
+      // the button the flex container, and Safari's anonymous button box misplaced the cap.
+      <span ref={onSurface ? pillRef : undefined} data-docked={onSurface && docked ? '' : undefined}
+        className={`wb-resource-pill ${raus ? 'raus' : ''}${line ? ' joined' : ''}${tone === 'warn' || tone === 'crit' ? ` tone-${tone}` : ''}`}
+        style={{ '--team': color, ...(line ? { '--line': line.color } : null) } as CSSProperties}>
+        {/* The coupling, in the hose's ink, at the pill's LEFT edge — the same edge the marker is
+            anchored by, so the stub sits exactly where the line ends. Absolutely positioned: it
+            must not push the cap (and with it the coordinate the pill states) sideways. */}
+        <span className="wb-resource-cap" />
+        <span className="wb-resource-body">
+          <span className="wb-resource-name">
+            {onSurface && renaming && rename
+              ? <span className="wb-resource-edit">
+                  <input className="wb-resource-input" autoFocus={!renameRef} ref={renameRef} value={draft}
+                    onPointerDown={(ev) => ev.stopPropagation()}
+                    onChange={(ev) => setDraft(ev.target.value)}
+                    onBlur={(ev) => { rename(ev.target.value); setRenaming(false) }}
+                    enterKeyHint="done"
+                    // Return commits, Esc KEEPS what was typed – both leave the field, whose blur
+                    // renames (owner, 17.11.2026 – lib/fieldKeys; Esc used to abandon the edit)
+                    onKeyDown={(ev) => { if (leaveOnEnter(ev)) ev.stopPropagation() }} />
+                  {/* ✕ empties the field WITHOUT committing or closing — `preventDefault` on the
+                      press keeps the focus (and the phone keyboard) on the field the operator is
+                      about to type the new name into, exactly as ClearableInput does it. */}
+                  {draft !== '' && (
+                    <button type="button" className="wb-resource-clear"
+                      title={appConfig.copy.atemschutz.clearName} aria-label={appConfig.copy.atemschutz.clearName}
+                      onPointerDown={(ev) => { ev.preventDefault(); ev.stopPropagation() }}
+                      onClick={() => setDraft('')}
+                    ><Icon id="close" /></button>
+                  )}
+                </span>
+              : <b>{name}</b>}
+            {/* no «#N» badge here either (14.09.) — on the picture the name alone is the label, the
+                number lives on the Atemschutz card (docs/trupp-naming.md §2) */}
+            {/* the board's word for it (truppCardText · truppStateWord): a work squad is «Ohne
+                Auftrag», not the PA-out «Draussen» (ENT.7); a marker on no Trupp keeps the plain word */}
+            {whole && raus && <span className="wb-resource-raus">{outTrupp ? truppStateWord(outTrupp) : appConfig.copy.atemschutz.status.raus}</span>}
+            {/* the storey, LAST: the cap is the coordinate this marker states, and everything in
+                front of it moves the point (see the cap comment above). Same chip chrome as the
+                Leitung's number beside it, in the Trupp's own ink. */}
+            {floor != null && <span className="team-floor" title={floorLabel(floor)}>{floorBadge(floor)}</span>}
+          </span>
+          {whole && time && <i className="wb-resource-time">{time}</i>}
         </span>
-        {time && <i className="wb-resource-time">{time}</i>}
       </span>
-    </span>
+    )
+  }
+  const pill = pillOf(true)
+  const bar = acts && (
+    <div className={`wb-pill-acts${worded ? ' worded' : ''}${docked ? ' docked' : ''}`}
+      onPointerDown={(ev) => ev.stopPropagation()}>
+      {zumTrupp ? (
+        // the Trupps nav glyph (NavRail · stopwatch): a door to that page, never a warning ⚠
+        <button className="wb-pa wb-pa-show" title={W.showTrupp} aria-label={W.showTrupp}
+          onClick={() => showTrupp?.(zumTrupp)}><Icon id="stopwatch" />{barWord(W.showTrupp)}</button>
+      ) : join && <TruppJoinMenu {...join} word={barWord(W.joinShort)} />}
+      {/* the bar's short word for «Position markieren», whose full words stay title + label */}
+      {mark && (
+        <button className="wb-pa" title={W.markPosition} aria-label={W.markPosition}
+          onClick={mark}><Icon id="flag" />{barWord(W.markShort)}</button>
+      )}
+      {/* «Lösen» while the marker hangs on something – the glyph every bond cut wears; ↶ takes it back */}
+      {release && (
+        <button className="wb-pa" title={releaseWord} aria-label={releaseWord}
+          onClick={release}><Icon id="unlink" />{barWord(releaseWord)}</button>
+      )}
+      {moreRows.length > 0 && (
+        <Menu
+          onOpenChange={(open) => { if (open) setMorePage('rows') }}
+          trigger={
+            <button className="wb-pa wb-pa-more" title={W.barMore} aria-label={W.barMore}>
+              <Icon id="more" />{barWord(W.barMore)}
+            </button>
+          }
+          items={morePage === 'join' && join ? truppJoinItems(join) : moreRows}
+        />
+      )}
+    </div>
   )
   return (
     <>
       {hit ? hit(pill) : pill}
-      {acts && (
-        <div ref={barRef} className="wb-pill-acts" data-flip={barPlace.up ? 'up' : undefined}
-          style={{ transform: `translateX(calc(-50% + ${barPlace.dx}px))` }}
-          onPointerDown={(ev) => ev.stopPropagation()}>
-          {/* «Lösen» (15.09.): the one explicit way to part the marker from what it hangs on – its
-              Leitung, the symbol it is docked to, or both at once. A glyph, first in the bar: the
-              hose's own end tag says which Leitung, and the words «Leitung 1 · Trupp 3» said
-              nothing the picture did not. */}
-          {((line && unlink && truppId) || undock) && (
-            <button className="wb-pa wb-pa-unlink" title={appConfig.copy.contextPanel.dockedRelease} aria-label={appConfig.copy.contextPanel.dockedRelease}
-              onClick={() => { if (line && truppId) unlink?.(); undock?.() }}><Icon id="unlink" /></button>
-          )}
-          {/* rename — the touch path (double-tap→dblclick is unreliable on iOS). A Trupp-bound
-              marker is named by the Atemschutz board, so it gets no pen: renaming it here would
-              fork the two names apart. */}
-          {!truppId && rename && (
-            // lit while the field is open — the docks' pressed toggle (`--sel`), so the pen says
-            // which mode the pill is in; every other action on the bar is neutral (K3, 29.09.2026)
-            // ⚠️ `preventDefault` on the press, like the ✕ beside the field: without it the pen
-            // could never CLOSE the edit — pressing it blurred the input first (commit +
-            // `setRenaming(false)`), so the click that followed found `renaming` already false
-            // and opened the field straight back up.
-            <button className={`wb-pa${renaming ? ' wb-pa-edit' : ''}`} aria-pressed={renaming}
-              title={appConfig.copy.edit} aria-label={appConfig.copy.edit}
-              onPointerDown={(ev) => { ev.preventDefault(); ev.stopPropagation() }}
-              onClick={() => setRenaming(!renaming)}><Icon id="pen" /></button>
-          )}
-          {truppId && showTrupp && (
-            // the Trupps nav glyph (NavRail · stopwatch): this is a door to that page, not a
-            // warning — the ⚠ said «warning» on a Trupp that had none (K3, 29.09.2026)
-            <button className="wb-pa wb-pa-show" title={appConfig.copy.whiteboard.showTrupp} aria-label={appConfig.copy.whiteboard.showTrupp}
-              onClick={() => showTrupp(truppId)}><Icon id="stopwatch" /></button>
-          )}
-          {/* «Atemschutz-Trupp» — the join sheet (TruppJoinMenu above), whenever this surface
-              offers the door at all */}
-          {pick && <TruppJoinMenu truppId={truppId} trupps={trupps} pick={pick} create={newTrupp} onNone={line && unlink && truppId ? unlink : undefined} />}
-          {mark && (
-            <button className="wb-pa wb-pa-mark" title={appConfig.copy.whiteboard.markPosition} aria-label={appConfig.copy.whiteboard.markPosition}
-              onClick={() => mark()}><Icon id="flag" /></button>
-          )}
-          {/* per-team visibility toggle, NOT deletion — the ✕ here silently wiped the record */}
-          {trailCount > 0 && toggleTrail && (
-            <button className="wb-pa" title={trailShown ? appConfig.copy.whiteboard.trailsOff : appConfig.copy.whiteboard.trailsOn}
-              aria-label={appConfig.copy.whiteboard.trails} aria-pressed={trailShown} onClick={() => toggleTrail()}>
-              <Icon id={trailShown ? 'eye' : 'eyeoff'} />
-            </button>
-          )}
-          {toOriginal && originalLabel && (
-            <button className="wb-pa" title={originalLabel} aria-label={originalLabel}
-              onClick={() => toOriginal()}><Icon id="external" /></button>
-          )}
-          {/* ONE trash (18.09.2026). The bar carried two red-ish doors for a while — the trash and
-              a separate «Spur löschen» wearing the building-outline glyph — and the footprint did
-              not read as a delete at all. So the trash is the one delete on this bar, and where
-              the marker carries a Spur it ASKS which of the two goes (the app's own Menu, never a
-              native select): the marker alone (its trail stays behind as a ghost the incident
-              owns, lib/truppTrails), the trail alone, or both. The two trail rows are danger rows
-              and each confirms before anything is destroyed; a marker with no trail has nothing to
-              ask about and the trash removes it straight away, exactly as before. */}
-          {acts.remove && (trailCount > 0 ? (
-            <Menu
-              popupClassName="de-menu-pop"
-              itemClassName={() => 'de-menu-item'}
-              trigger={
-                <button className="wb-pa wb-pa-del" title={appConfig.copy.remove} aria-label={appConfig.copy.remove}>
-                  <Icon id="trash" />
-                </button>
-              }
-              items={[
-                { label: appConfig.copy.whiteboard.removeMarker, onClick: () => acts.remove?.() },
-                ...(acts.clearTrail ? [{ label: appConfig.copy.whiteboard.clearTrail, danger: true, onClick: () => acts.clearTrail?.() }] : []),
-                ...(acts.removeWithTrail ? [{
-                  label: appConfig.copy.whiteboard.removeMarkerTrail, danger: true,
-                  onClick: () => acts.removeWithTrail?.(),
-                }] : []),
-              ]}
-            />
-          ) : (
-            <button className="wb-pa wb-pa-del" title={appConfig.copy.remove} aria-label={appConfig.copy.remove}
-              onClick={() => acts.remove?.()}><Icon id="trash" /></button>
-          ))}
-        </div>
-      )}
+      {dockHost ? createPortal(
+        // ⚠️ React bubbles a portal's events up its COMPONENT tree – into the marker's press
+        // (select / hold-drag) and the Plan anno's double tap. The card stops them at its edge,
+        // as the bar always has.
+        <div className="wb-pill-dock">
+          <div className="wb-pill-card" onPointerDown={(ev) => ev.stopPropagation()} onDoubleClick={(ev) => ev.stopPropagation()}>
+            {pillOf(false)}
+            {onClose && (
+              <button type="button" className="wb-pill-card-x" title={appConfig.copy.closeDialog} aria-label={appConfig.copy.closeDialog}
+                onClick={onClose}><Icon id="close" /></button>
+            )}
+          </div>
+          {bar}
+        </div>,
+        dockHost,
+      ) : bar}
     </>
   )
 }

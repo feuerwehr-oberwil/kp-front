@@ -24,15 +24,35 @@ prints which stack runs and the file that pulled it in:
 - Docs, examples and CI workflows run neither stack unless a test reads them.
 
 GitHub CI still runs every gate on every PR, so a wrong skip turns the PR red, never main.
-`just ci-all` forces everything (it requires just 1.56 or later); its three dependencies run
-in parallel, and `just ci-no-backend` runs the first two:
+CI's Frontend, Backend and Static analysis jobs call the recipes below – one recipe per job,
+after the job's own setup – so a check added to a recipe runs on both sides. Each side keeps its
+own Postgres: CI a service container, `just ci-backend` a throwaway database on the dev Postgres.
+`just ci-all` forces everything (it requires just 1.56 or later); its five dependencies run
+in parallel, and `just ci-no-backend` runs all but the backend:
 
-- `just ci-frontend`: lint, browser-spec types and inventory, production build (including app
-  types), hidden sourcemaps, bundle/site checks, vulnerability and license audits.
+- `just ci-frontend`: lint (the app, the e2e specs, the build configs and `scripts/`),
+  browser-spec types and inventory, build-config types (`tsconfig.node.json`: `vite.config.ts`,
+  `vitest.mutation.config.ts`), production build (including app types), hidden sourcemaps, bundle/site checks, vulnerability and license audits.
+- `just ci-lint-typed`: the type-aware lint of `src/` (`pnpm lint:typed`, `eslint.typed.config.js`),
+  today one rule, `no-floating-promises`. CI's Frontend job runs it after `ci-frontend`. It is not
+  part of `ci-frontend`, so the pre-push hook skips it: with the untyped rules in one process eslint
+  ran out of heap (26.11.2026).
 - `just ci-unit`: the whole frontend suite with its unchanged global coverage floor. It uses
   four workers so it can coexist with TypeScript and pytest on a developer machine, eight
   under `ci-no-backend`, where no pytest runs beside it.
-- `just ci-backend`: migration/model drift, PostgreSQL tests, Ruff, mypy and dependency audits.
+- `just ci-backend`: migration/model drift, PostgreSQL tests, Ruff, mypy and dependency audits
+  (`just ci-backend-checks` – CI's «Backend» job – on a throwaway database).
+- `just ci-static-analysis`: duplicates (jscpd), dead backend code (vulture), unused and missing
+  backend dependencies (deptry) – CI's «Static analysis» job. A backend-only branch runs it too.
+
+`ci-frontend` audits the production dependencies (`pnpm audit --prod --audit-level high`), then
+`scripts/audit-toolchain.sh` guards the development-only Picomatch exception for
+GHSA-fc5q-39xc-vjpf: it includes 31 December 2026 UTC, and the gate fails from 1 January 2027
+UTC or as soon as a production dependency brings in Picomatch. The audit of the whole tree at
+moderate, dev tooling included, runs daily in «Upstream APIs (daily)»
+(`.github/workflows/upstream-apis.yml`, job «Dependency audit (full tree)»): a red run opens the
+`dependency-audit` issue, the next green run closes it. In the required check it turned main and
+every PR red with no code change (17.11., 01.12. and 03.12.2026).
 
 Use `just --jobs 1 ci-all` on a memory-constrained machine or to diagnose a timing-sensitive
 test.
@@ -48,13 +68,35 @@ test fixtures own worker cleanup. Development data is never the test target.
 Local PostgreSQL containers (development, performance and visual checks) publish their ports
 on `127.0.0.1` only. Their public test credentials must not expose a database to the LAN.
 
+### Several agents on one machine
+
+- Run every heavy recipe through `just gate <recipe> [args]` (for example `just gate ci`). It
+  holds `/tmp/kp-front-heavy.lock`, so only one heavy job runs at a time, and waits up to 9 min
+  for it.
+- `gate` retries a recipe (up to 3 attempts) only when it segfaulted: exit 139, or a failure whose
+  output shows a segfault (`pnpm exec` reports a crashed node as exit 1). Every other failure is
+  a real result: read the log tail it prints and fix the cause.
+- Run `gate` in the foreground. A gate in the background makes you poll its log.
+- Build once per change. When `just ci` selects the frontend gate, it already type-checks and
+  builds, so do not run `just check` or `just build` before it. For frontend validation on a
+  backend-only branch, run `just gate ci-frontend`.
+- For a throwaway stack or shots after a later edit, `just build-stack` builds without the
+  type-check. Then `VISUAL_SKIP_BUILD=1 just gate visual` reuses that `dist/`; drop the variable
+  when `dist/` is older than the source.
+- Before/after screenshots for a review: CI's «Visual» job shoots the states in
+  `e2e/screens.visual.ts` on every PR, so add a state there instead of shooting by hand. For an
+  existing state the committed baseline is the «before». A new state has no baseline: shoot it
+  once on the base revision if the review needs a pair.
+
 ## Mutation testing
 
 `pnpm test:mutation` runs Stryker against eleven critical frontend modules and their dedicated
-Vitest suites: workspace merging, JSON equality, the audit outbox and event scope, the undo
-timeline, serialized work, the server clock, sync alerts, Atemschutz calculations, alarm
-delivery and device alarm readiness. The source list in `stryker.config.json` and test list in
-`vitest.mutation.config.ts` define the scope; this is not an application-wide or backend score.
+Vitest suites: workspace merging, workspace sync, the media queue, the audit outbox and event
+scope, the undo timeline, the server clock, sync alerts, Atemschutz calculations, alarm
+delivery and device alarm readiness. JSON equality and serialized work left the list on
+26.11.2026 (97 % and 100 % in the audit below: nothing left to learn). The source list in
+`stryker.config.json` and test list in `vitest.mutation.config.ts` define the scope; this is not
+an application-wide or backend score.
 
 The runner changes copied source inside `.x-stryker-tmp`, never the working files. Four workers
 use Vitest's test-level coverage to select tests. Static mutants and every mutation operator
@@ -81,12 +123,34 @@ before/after comparison. Review `Survived` and `NoCoverage` mutants as missing-t
 fault. Equivalent changes can survive correct tests: record the reason instead of asserting
 private implementation details or suppressing mutation operators to improve the score.
 
-This is a quality check separate from the existing coverage floor and the seven required PR
+This is a quality check separate from the existing coverage floor and the eight required PR
 checks. It runs by hand, and every Monday in «Mutation testing (weekly)»
 (`.github/workflows/mutation.yml`, also Actions → Run workflow): a cold run whose per-module
-table lands in the job summary and whose HTML report is an artifact; it gates no merge. Its
-initial score floor is 78%; raise it deliberately as gaps close, never lower it to make a run
-pass. Run `just ci` before pushing as usual.
+table lands in the job summary and whose HTML report is an artifact; it gates no merge. Each
+module has its own floor in `scripts/mutation-floor.json`: its measured score, rounded down.
+`scripts/mutation-floor.mjs` writes the table and turns the run red when a module falls under
+its floor. A floor only goes up: raise it when a run measures the module higher, in its own
+commit; never lower it to make a run pass (the baseline guard holds that). A module new to the
+scope gets its floor from its first run. Run `just ci` before pushing as usual.
+
+One floor of 78 % over the whole scope held until workspace sync and the media queue joined it
+on 26.11.2026: the run of 30.11.2026 (job 141902628516, a cold run at `8d1754137`) scored
+73.85 % and stayed red with no module worse than before. Its scores are the floors:
+
+| Module | Score | Floor |
+| --- | ---: | ---: |
+| `api/workspaceSync.ts` | 61.53% | 61 |
+| `mergeWorkspace.ts` | 66.80% | 66 |
+| `auditEventStore.ts` | 72.41% | 72 |
+| `mediaQueue.ts` | 82.32% | 82 |
+| `atemschutz.ts` | 82.41% | 82 |
+| `alarm.ts` | 82.99% | 82 |
+| `serverClock.ts` | 87.31% | 87 |
+| `undoTimeline.ts` | 87.78% | 87 |
+| `alarmReadiness.ts` | 97.71% | 97 |
+| `syncAlert.ts` | 98.63% | 98 |
+| `eventScope.ts` | 100.00% | 100 |
+| all | 73.85% | – |
 
 ### Audit on 2026-10-28
 
@@ -149,15 +213,25 @@ Moved here from AGENTS.md on 2026-10-18, wording unchanged.
 
 **Tests** are Vitest, colocated as `*.test.ts(x)`: pure `src/lib` logic in the default node
 environment, and component and hook tests in jsdom (a `@vitest-environment jsdom` line at the
-top of the file – about half of the files); the backend uses pytest. Pre-commit covers backend Ruff and staged
-frontend ESLint, not the full gate. `just ci` also runs the coverage floor, the bundle budget,
-audits, licenses and `just schema-check` (a throwaway Postgres migrated to head, then `alembic
-check` against the models); image, secrets, e2e, visual and perf stay CI's.
+top of the file – about half of the files); the backend uses pytest. `just hooks` (once per
+clone) points git at `.githooks/`, whose pre-push hook runs `just ci-static` (the deterministic gates; the suites flake under load on a shared box and stay `just ci`'s and CI's); `git push --no-verify`
+skips it for a 3am hotfix. `just ci` also runs the coverage floor, the bundle budget,
+audits, licenses, the static analysis and `just schema-check` (a throwaway Postgres migrated to
+head, then `alembic check` against the models); image, secrets, shared files, e2e, visual and perf
+stay CI's.
 
+- **Corrections become checks.** The house eslint plugin `scripts/eslint-kp.mjs` (rule tests
+  beside it) holds what owner corrections taught: no raw `useEffect`/`useLayoutEffect` or timer
+  (`setTimeout`, `setInterval`, `requestAnimationFrame`, `requestIdleCallback`) in product code
+  outside `src/lib`, no screen text written into JSX, and a `-- reason` on every `eslint-disable`.
+  A rule starts as a ratcheted warning and becomes an error in `eslint.config.js` once its count
+  reaches 0 (screen text since 22.11.2026, like the `src/lib/incidents` and `src/lib/overlays`
+  import doors and the `crypto.randomUUID` ban).
 - **Ratchets only go down.** The eslint warnings per rule and what `eslint-disable` directives
   silence per rule (`scripts/eslint-baseline.json`, `rules` and `silenced`; `pnpm lint` fails when
   a count goes up, or down without `pnpm lint:update` – a non-null `!` outside the tests counts as
-  a warning), the style-debt
+  a warning; the type-aware rules the same way in `scripts/eslint-typed-baseline.json`, `pnpm
+  lint:typed` and `pnpm lint:typed:update`), the style-debt
   baseline (`src/styles/styleDebt.baseline.json`,
   [`ui-conventions.md`](../ui-conventions.md#tokens-the-cascade-and-the-scales); a count that went
   down is only a console note there, and in `controlDebt.test.ts`), the dead-code findings
@@ -167,8 +241,31 @@ check` against the models); image, secrets, e2e, visual and perf stay CI's.
   and the vitest
   coverage floor are lowered (the floor raised) when you fix something and never moved the other
   way to pass. The gzipped entry, App, maplibre, pdf-worker and CSS chunks have a +5 % budget
-  against `scripts/bundle-baseline.json` (`scripts/check-bundle-size.mjs`, CI); a deliberate
-  growth is an `--update` in its own commit, with the reason.
+  against `scripts/bundle-baseline.json` (`scripts/check-bundle-size.mjs`, CI), and so do two
+  sums: `preload`, every chunk `index.html` modulepreloads (loaded on every start beside the
+  entry), and `precache`, every file the service worker precaches (what a fresh install
+  downloads; an update re-fetches only the changed files). Each file is gzipped on its own (level 6, `zlib` default). A deliberate growth is an
+  `--update` in its own commit, with the reason.
+- **The baseline guard holds that rule** (`scripts/baseline-guard.mjs`, first step of
+  `just ci-static-analysis`). For every commit since the merge base with `origin/main` it compares
+  the limits each baseline file sets with the commit's parent's: the eslint, knip and style-debt
+  counts, each chunk's bundle limit (size plus budget), the coverage floor, both jscpd thresholds,
+  each perf metric's limit (value plus tolerance, on every runner speed the gate scales to),
+  jscpd's `minTokens`, `minLines` and `maxLines`, Stryker's `break` floor (unset since the
+  per-module floors) and each module's mutation floor. A loosened limit
+  fails when the same commit changes any other file; tightening always passes, and so does a new
+  baseline file. A new rule's first count is a raise too: commit it on its own. A merge commit may
+  take either parent's limit, but none looser than every parent has – a conflict in a baseline is
+  not the place to raise it. A bundle chunk that leaves the baseline is a retired chunk, not a
+  raise.
+  `controlDebt.test.ts` keeps its baseline in TypeScript and is not covered.
+- **Dead code and duplicates beyond knip** (`just ci-static-analysis`, part of `just ci` and the
+  required «Static analysis» check; `just lint-dead` adds knip): jscpd fails when the share of
+  duplicated lines goes above `threshold` in `.jscpd.json` (frontend, 1 %) or `backend/.jscpd.json`
+  (0.5 %). vulture (`[tool.vulture]` in `backend/pyproject.toml`, confidence 60) fails on a name
+  that is neither used nor in `backend/vulture_whitelist.py`, and deptry on an unused or missing
+  backend dependency. The baselines are of 25.11.2026: fix a new finding, or add it to the whitelist under its reason.
+  Never raise a threshold to pass.
 - **`jsdom` is held on 30.0.x** (`~30.0.1`, Dependabot ignores everything from 30.1.0): since
   30.1 its blob URLs cannot read the Node `Blob` Vitest supplies, so maplibre-gl fails at import
   and MapView, mapTwist and the IncidentWorkspace harness stop loading. MapLibre 6 did not fix
@@ -182,14 +279,15 @@ check` against the models); image, secrets, e2e, visual and perf stay CI's.
   24.09.2026). A spec imports `test` from `e2e/helpers`, never from `@playwright/test` (eslint
   enforces it). A report a test provokes on purpose is listed with `expectedClientErrors`;
   nothing turns the guard off.
-- **The look is gated too.** CI's «Visual» job shoots sixteen frozen states and compares them with
-  `e2e/visual/baseline/` (`maxDiffPixels: 20`). A changed pixel you did not mean is a regression;
+- **The look is checked, advisory.** CI's «Visual» job shoots sixteen frozen states and compares them with
+  `e2e/visual/baseline/` (`maxDiffPixels: 20`); since 15.11.2026 a difference is a warning with
+  the pictures attached, not a red check. A changed pixel you did not mean is still a regression;
   a look you changed on purpose gets new baselines from CI (`just visual-accept <run-id>`) in its
   own commit, saying why – never to turn the check green, never shot on a laptop
   ([`visual-regression.md`](visual-regression.md)).
 - **Performance is gated too.** CI's «Performance» job walks real user journeys on the busiest
   Einsatz on record and fails on regressions against `e2e/perf/baseline.json`; a red check
-  blocks the merge like a failing test, and a baseline is never accepted (nor a tolerance
+  blocks the merge like a failing test (except on a Dependabot PR, where it only reports), and a baseline is never accepted (nor a tolerance
   loosened) to turn it green. The rules for an agent are in
   [`perf-journeys.md`](perf-journeys.md#the-gate-is-part-of-done); read it before adding or
   changing a journey.
@@ -204,7 +302,7 @@ check` against the models); image, secrets, e2e, visual and perf stay CI's.
 
 **Verification before prod (the CI gate).** Prod deploys from `main`, so a red `main` reaches
 the field: develop on a branch, push, let `ci.yml` go **fully green**, *then* merge – never merge
-a red branch. **The gate is server-enforced:** branch protection on `main` requires the seven
+a red branch. **The gate is server-enforced:** branch protection on `main` requires the eight
 checks below to pass before a merge – *Performance (user journeys vs baseline)* since
 13.10.2026. `enforce_admins` is **off** on purpose, so a 3am hotfix can still bypass it – that is
 the only intended bypass, not a routine one.
@@ -216,10 +314,11 @@ The required checks retain their names, so branch protection needs no migration:
 | Frontend (tsc + build) | Requires both static/build checks and the complete coverage run; they start in parallel. |
 | Backend (ruff + alembic + pytest) | Locked Python install, real PostgreSQL, migrations/schema check, four-worker pytest and audits. |
 | Image (hadolint + build + smoke) | Requires the image build and all three isolated browser suites. Builds the real production image once, then drives every e2e spec against it except the journeys and screenshots – among them the white-screen smoke (`e2e/smoke.spec.ts`) and the field scenario of the Übung on 23.09.2026 (`e2e/field-scenario.spec.ts`: a parked vehicle sending GPS, a coupled Leitung, a tapped Trupp, and then three devices on one login). |
-| Visual (screenshots vs baseline) | Loads that run's image into its own stack; unchanged screenshot thresholds. |
-| Performance (user journeys vs baseline) | Loads that run's image into its own stack; unchanged journeys, calibration, confirmation and budgets. |
-| Secrets (gitleaks) | Scans the tracked tree. |
+| Visual (screenshots vs baseline) | Loads that run's image into its own stack; unchanged screenshot thresholds. Advisory: a difference warns and uploads the pictures, only a failed stack fails it. |
+| Performance (user journeys vs baseline) | Loads that run's image into its own stack; unchanged journeys, calibration, confirmation and budgets. Reports without failing on a Dependabot PR. |
+| Secrets (gitleaks) | Scans the tracked tree. On a pull request it also scans the commits of that pull request, so a secret that one commit adds and a later one removes is found. |
 | Shared files match KP Rück | Compares the shared manifest against the paired/default sibling branch. |
+| Static analysis (jscpd + vulture + deptry) | `just ci-static-analysis`: duplicates in both stacks, dead backend code, unused and missing backend dependencies. |
 
 The two aggregate checks run even after a dependency fails and accept only `success` from
 every child. A failed, skipped or cancelled child cannot make the required check green.
@@ -252,16 +351,25 @@ rejects empty suites, duplicate cases or missing cases.
 
 Every browser job (the three suites, Performance, Visual, «Visual baselines») installs its
 browsers through `.github/actions/playwright-browsers`: `~/.cache/ms-playwright` comes from the
-Actions cache, keyed on the Playwright version and the browser list, and a hit installs only the
-apt dependencies. The CDN download was what stalled jobs into their 10-minute timeout (seven of
-sixteen runs re-run by hand in October 2026); a Playwright bump starts one cold run per key.
+Actions cache, keyed on the runner image, the Playwright version and the browser list, and a hit
+installs only the apt dependencies. The CDN download was what stalled jobs into their 10-minute
+timeout (seven of sixteen runs re-run by hand in October 2026); a Playwright bump starts one cold
+run per key. The action reads the release from the runner’s `/etc/os-release`. The Actions
+expression for `env.ImageOS` yielded an empty key component on 2026-11-17.
 
-Before installing system packages, the action removes the Azure mirror from the runner's
-`/etc/apt/apt-mirrors.txt`, leaving the official Ubuntu archive and security mirrors. A slow
-Azure node can keep sending data without tripping apt's stall timeout
-([runner-images #14823](https://github.com/actions/runner-images/issues/14823)); recovery spent
-477 seconds downloading 119 MB on 2026-10-27, leaving too little time for its tests. The job
-timeout, browser inventory and test checks remain unchanged.
+These jobs run on a **pinned** image (`ubuntu-24.04`), not `ubuntu-latest`: Playwright builds its
+browsers per Ubuntu release and the visual baselines are shot on this one. On 2026-11-12
+`ubuntu-latest` moved to 26.04, the cache handed its 24.04 WebKit to the new image, it could not
+start (`libicudata.so.74`), and every recovery run failed without a line of the diff being at
+fault. Move the pin in its own PR, in all four jobs at once, and expect one cold run per key.
+
+Before installing system packages, the action selects the official Ubuntu archive and security
+mirrors when the runner lists the archive. It drops the higher-priority Azure and regional EC2
+entries in that case. Both have trickled packages without tripping apt's stall timeout. Recovery
+spent 477 seconds downloading 119 MB on 2026-10-27
+([runner-images #14823](https://github.com/actions/runner-images/issues/14823)), and a workspace
+job spent 474 seconds downloading 32 MB on 2026-11-17. With a custom mirror list that has no
+official archive, the runner keeps its configured sources.
 
 Every suite retains the client-error/render-storm guard, the field scenario's no-retry policy,
 and the browser's own observation windows. The other specs get one retry in CI; a test that

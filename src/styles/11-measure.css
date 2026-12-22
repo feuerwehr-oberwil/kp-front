@@ -29,7 +29,7 @@
    flips with the theme, so it is a dark hairline by day and a light one at night. */
 .draw-lock-chip { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
   background: var(--glass); border: 1px solid var(--ink-16); box-shadow: var(--e1);
-  color: var(--ink); cursor: pointer; padding: 0; backdrop-filter: blur(8px);
+  color: var(--ink); cursor: pointer; padding: 0; backdrop-filter: var(--float-blur);
   transition: color .12s var(--ease), border-color .12s var(--ease); }
 .draw-lock-chip { position: relative; touch-action: none; }
 /* 44px hit pad — the chip is the ONLY tap target on a locked shape */
@@ -59,8 +59,18 @@
    selecting an arrowed Linie hid the one thing that says which end it points at. Dropping the
    white fill gives the head its tip and flanks back; the grip is otherwise untouched — 24px,
    the same 3px --blue ring, the same 44px ::after hit pad, and it still steps aside during a
-   transform. Which node this is comes from lib/lineStyle · arrowEndIndices, shared with the Plan. */
+   transform. Which node this is comes from lib/lineStyle · endMarkIndices, shared with the Plan.
+   A line's two END pads are hollow too, so the hydrant or the vehicle an end sits on shows
+   through (owner pick UX journeys, 25.11.2026 · B2·49; MapView · editEndRing). */
 .draw-handle--ring { background: transparent; }
+/* …and the mark itself paints ABOVE that ring while the line is edited (round 14.11.2026 #8,
+   owner: «the -> isn't shown above the nodes»): MapView · EditArrowMark, a DOM copy of the canvas
+   head at MARKER_Z.endMark, and the Teilstück fork's own marker lifted to the same level – over
+   the ring AND the «Anschluss frei» disc (.free-coupling), which lay on the canvas head too. A thin
+   near-white edge (night too, like the marker plates) keeps the head legible on the blue ring.
+   Pointer-inert, so the ring under it stays the grip; and it stays while ✥ / ⟳ clears the grips
+   (lib/transformChrome) – it is the object's own picture, not furniture. */
+.draw-end-mark { display: block; overflow: visible; stroke: var(--on-accent-ink); stroke-width: 4; stroke-linejoin: round; }
 /* Insert-a-node «+» at a segment's midpoint — Messung, Lage-Zeichnung and the Plan's .wb-vins,
    which this matches pixel for pixel.
    ⚠️ DASHED and hollow, not a filled blue dot (19.08.): filled, it read as a node that is already
@@ -169,7 +179,7 @@
 .line-detach-chip { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
   border: 3px solid var(--red); background: var(--surface); color: var(--red-strong);
   box-shadow: var(--e1); cursor: pointer; }
-/* the geometrically-centred close glyph — a text "×" sits off-centre by its font metrics */
+/* the unlink glyph (the editor's «Lösen»), an Icon – geometrically centred, as no text glyph is */
 .line-detach-chip .i { width: 20px; height: 20px; stroke-width: 2.6; vertical-align: baseline; }
 /* press = the house ink wash (02-base.css); nothing moves */
 .line-detach-chip:active:not(:disabled) { background-image: linear-gradient(var(--press), var(--press)); }
@@ -191,9 +201,8 @@
    The old 8px of right padding pushed its chevron 8px inside the line the controls hold, and the
    2px margin-top nudged it off the rhythm by exactly enough to notice without being able to say why.
    ⚠️ The edges are held by an OUTDENT, not by zero padding: with `padding: 2px 0` the hover wash
-   ended flush on the «MESSUNG» letters and the chevron (owner, 30.10.2026). Like the app's other
-   fold heads (13-incident · summary.ip-group-head) the button reaches 8px past the column on both
-   sides and pads 8px back, so the text stays on the column and the wash frames it. */
+   ended flush on the «MESSUNG» letters and the chevron (owner, 30.10.2026). Like a fold head, the
+   button reaches 8px past the column on both sides and pads 8px back, so the text stays on the column and the wash frames it. */
 .draw-editor .de-prof-toggle { display: flex; align-items: center; justify-content: space-between;
   width: calc(100% + 16px); margin: 0 -8px; box-sizing: border-box;
   min-height: 48px; padding: 2px 8px; border: 0; border-radius: var(--r-sm);
@@ -216,27 +225,50 @@
 
 /* Verbindungen — reuses the editor's own .de-row / .de-preset rows verbatim so it reads as one more
    FKS group, not a separate widget. Only the target value, the note line and the detach get styling. */
-.draw-editor .de-conn-title {
-  padding: 4px 0 2px;
-  font: var(--eyebrow); letter-spacing: var(--eyebrow-track); text-transform: uppercase; color: var(--ink-faint);
-}
+.draw-editor .de-conn-title { padding: 4px 0 2px; }
 .draw-editor .de-conn-name { display: inline-flex; align-items: center; gap: 4px; max-width: 60%; padding: 0; border: 0;
   background: none; color: var(--ink); font-size: var(--fs-2); font-weight: var(--fw-medium); }
 .draw-editor .de-conn-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the ONE disabled (28.09.2026): the dim, not a colour swap */
 .draw-editor .de-conn-name:disabled { opacity: var(--disabled); cursor: default; }
-.draw-editor .de-conn-go { flex: none; color: var(--ink-faint); font-size: var(--fs-3); line-height: 1; }
 .draw-editor .de-conn-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 8px; font-size: var(--fs-1); color: var(--ink-dim); }
 .draw-editor .de-conn-note.warn { color: var(--red-strong); font-weight: var(--fw-bold); }
+/* «Enden» – the line editor's first row (DrawEditor · EndsRow, owner pick UX journeys, 25.11.2026
+   · B2·49): what the two ends hold, in words, the whole row a tap to «Verbindungen», and «Lösen»
+   at its control edge. One line; a long name ellipsizes, the hydrant's metres never do.
+   The label stands in the sheet's label column and the words start at the CONTROL edge, where
+   the Linienende segments under it start (owner, Üben feedback 27.11.2026: «the enden content
+   should also be on the right») – the label/value pair of `.de-row`, 06-contextpanel. */
+.draw-editor .de-ends { display: flex; align-items: center; gap: var(--sp-2); min-height: 52px; }
+.draw-editor .de-ends-go { flex: 1; min-width: 0; min-height: var(--tap); display: flex; align-items: center; gap: var(--ctx-col-gap);
+  padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-2); font-weight: var(--fw-bold);
+  text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.draw-editor .de-ends-go:disabled { cursor: default; opacity: 1; }
+.draw-editor .de-ends-k { flex: 0 0 var(--ctx-lbl); min-width: 0; color: var(--ink-dim); font-weight: var(--fw-medium); }
+/* the two ends wrap as units when they cannot share the column beside «Lösen» («✓ Hydrant 2 m»
+   over «→ 🔗 TLF»): squeezed onto one line, the docked name went to nothing and its 🔗 ran
+   under «Lösen». A docked end alone on its line still ellipsizes. */
+.draw-editor .de-ends-v { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-1); }
+.draw-editor .de-ends-to { flex: none; color: var(--ink-faint); font-weight: var(--fw-medium); }
+.draw-editor .de-end { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.draw-editor .de-end > span:not(.de-end-m, .de-ends-to) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draw-editor .de-end-m { flex: none; color: var(--ink-faint); font-weight: var(--fw-medium); }
+.draw-editor .de-end .i { flex: none; width: 16px; height: 16px; }
+.draw-editor .de-end-ok { color: var(--green-strong); }
+/* «→ nichts» is one short word: it keeps it, and the docked name beside it is the one that gives */
+.draw-editor .de-end--none { flex: none; color: var(--ink-faint); font-weight: var(--fw-medium); }
+.draw-editor .de-ends-detach { flex: none; padding-inline: var(--sp-3); }
+/* the hydrant end, alone on a line beside «Lösen», may not fit either («TLF → ✓ Hydrant 2 m»,
+   a line drawn from the vehicle to the hydrant, ran 5px under the button): its metres go under
+   «→ ✓ Hydrant», which stays one group (.de-end-w) – only a column too narrow for it
+   ellipsizes the word («Hydrante» beside «Libérer» once left → ✓ alone on a line) */
+.draw-editor .de-end--hyd { flex-wrap: wrap; row-gap: 0; }
+.draw-editor .de-end-w { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.draw-editor .de-end-w > span:not(.de-ends-to) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* (the note's «Ziel anzeigen» is THE button, <Button> — a framed button at the note's end since
    28.09.2026, owner pick A; it was an underlined blue word, 12px, a hyperlink in a command app) */
-/* also a row: the 28px height and the 2px/4px margins made the last line of the panel sit tighter
-   than everything above it, and its text started 4px in from the left edge the labels hold. */
-.draw-editor .de-conn-detach { display: inline-flex; align-items: center; margin: 0; min-height: 48px; padding: 2px 0;
-  border: 0; background: transparent; color: var(--red-strong); font-size: var(--fs-1); font-weight: var(--fw-bold); }
-@media (hover: hover) {
-  .draw-editor .de-conn-detach:hover { text-decoration: underline; }
-}
+/* (the detach, «Verbindung lösen», is a body act at the control edge – 08-toasts · `.de-act`; it
+   was a red 12.5 word with a hover underline until the button sweep SHEETS.3, 17.11.2026) */
 /* The GPS block at the head of the line editor while an end follows a vehicle (DrawEditor, D3):
    what it follows and how far off it is, the way back as the ONE filled button (green: it puts
    the line back where it was safe — the Meldung's «Am Einsatzort lassen» wears the same fill,
@@ -258,52 +290,51 @@
   .draw-editor .de-gps-back:hover { background: var(--green-solid-hover); border-color: var(--green-solid-hover); }
 }
 /* Verbundene Linien — flat rows in the sidebar idiom (hairline separators, chevron affordance),
-   not floating cards; the row label uses the friendly line name, not the raw id. */
-.ctx-connections button { width: 100%; min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+   not floating cards; the row label uses the friendly line name, not the raw id. ONE look for the
+   three «Verbindungen» lists (style sweep T5, 15.11.2026): the symbol panel, the Plan marker's
+   panel (PlanAnno · `.wb-resource-connections` places it) and the Linien-Editor's `.de-conn-name`
+   above – a jump is medium 14px ink + ›, a --tap row (it was 12.5/700 in 40px rows). */
+.ctx-connections > :is(button:not(.ip-btn), .ctx-conn-row) { width: 100%; min-height: var(--tap); display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 8px 0; border: 0; border-top: 1px solid var(--border-soft); background: none; color: var(--ink);
-  font-size: var(--fs-1); font-weight: var(--fw-bold); text-align: left; }
-.ctx-connections button:first-of-type { border-top: 0; }
-.ctx-connections button > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ctx-conn-go { flex: none; color: var(--ink-faint); font-size: var(--fs-3); line-height: 1; }
-/* …and the same slot carrying a WORD rather than a chevron: the «Lösen» on an angedockter Trupp
-   (15.09.). A row that separates something says so — an ✕ beside a row that also carries a trash
-   can elsewhere in the panel is a second destructive guess (same rule as .wb-pa-text). */
-.ctx-conn-release { flex: none; color: var(--red-strong); font-size: var(--fs-1); font-weight: var(--fw-bold); line-height: 1; }
+  font-size: var(--fs-2); font-weight: var(--fw-medium); text-align: left; }
+.ctx-connections > .ctx-section-label + * { border-top: 0; }
+.ctx-connections > :is(button, .ctx-conn-row) > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the jump's › is the app's chevron icon, 16px `--ink-dim`, like `.row-go` and `.factGo` (button
+   sweep SHEETS.12, 17.11.2026 – a typed › rode the text baseline and the font's weight) */
+:is(.ctx-conn-go, .draw-editor .de-conn-go) { flex: none; width: 16px; height: 16px; color: var(--ink-dim); }
+/* …and a row that SEPARATES something ends in «Lösen» – the neutral framed `unlink` + word (button
+   sweep SHEETS.3, 17.11.2026): an angedockter Trupp's row (`.ctx-conn-row`: the name, the button at
+   its end) and the «Angedockt an …» bond (`.ctx-conn-act`, under its label). It was a red word in
+   the go slot and a typed ×, and ✕ only closes. */
+.ctx-connections > .ip-btn.ctx-conn-act { margin: var(--sp-1) 0; }
+.ctx-conn-row > .ip-btn { flex: none; }
 /* Trupp picker + the jump to it, as ONE control group: the chevron sits against the picker the
    way a "go there" affordance does everywhere else in the panel, instead of repeating the name
    in a row of its own. The picker fills the column (27B), the jump stands at its end. */
 .draw-editor .de-trupp { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
-.draw-editor .de-trupp > .de-menu-trigger { flex: 1 1 auto; }
-/* the picker itself — our own button + Menu, sized and coloured like every other row control
-   (a native <select> dropped macOS chrome into the middle of the panel) */
-/* 44px like the steppers beside them (owner, 28.10.2026 · 19x) – Typ and Trupp alike; as wide
-   as the column (27B), the value at its start and the chevron at its end, like a Combo */
-.draw-editor .de-menu-trigger { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--tap);
-  padding: 8px 12px; border: 1px solid var(--glass-edge); border-radius: var(--r-ctl); background: var(--surface);
-  color: var(--ink); font: var(--fw-bold) var(--fs-2)/1.2 var(--body); cursor: pointer; }
+.draw-editor .de-trupp > .de-menu-trigger { flex: 1 1 auto; min-width: 0; }
+/* the picker itself — our own button + Menu (a native <select> dropped macOS chrome into the middle
+   of the panel). Its box, type, ▾ slot and OPEN look are THE pick field's (06-contextpanel ·
+   `.combo-pick`): 44px like the steppers beside it (owner, 28.10.2026 · 19x), as wide as the column
+   (27B). Only what it holds is its own: */
 .draw-editor .de-menu-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.draw-editor .de-menu-trigger svg { width: 14px; height: 14px; flex: none; opacity: .65; }
-.draw-editor .de-menu-trigger > .chev { margin-left: auto; }
 /* the Trupp that laid this Leitung and is already out — same dim + strike as its map marker
    (.team-dot.raus), so «wer war hier» stays readable without reading as «wer ist hier» */
 .draw-editor .de-menu-trigger .de-trupp-out { color: var(--ink-dim); text-decoration: line-through; }
-.draw-editor .de-menu-trigger .de-trupp-outnote { flex: none; color: var(--ink-dim); font: var(--fw-medium) var(--fs-micro)/1 var(--body); font-style: normal; }
-.draw-editor .de-menu-trigger[data-popup-open] { border-color: var(--ink-dim); }
-@media (hover: hover) {
-  .draw-editor .de-menu-trigger:hover { border-color: var(--ink-dim); }
-}
-/* max-width beside the min: collision handling shifts a popup back onto the screen, it cannot
-   shrink one that is wider than the screen. A long Trupp label is what would grow this past a
-   phone's width — same guard the print menu and the context menu already carry. */
-.de-menu-pop { min-width: 200px; max-width: min(320px, 92vw); padding: var(--bar-pad); border-radius: var(--r-bar); background: var(--surface);
-  box-shadow: var(--e4); border: 1px solid var(--glass-edge); z-index: var(--z-popover); }
-/* skin only — radius + hover/press ride on `.ui-menu-item` (13-incident.css · «ONE menu row») */
-.de-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap);
-  padding: 0 12px; cursor: pointer; font: var(--fw-medium) var(--fs-2) var(--body); color: var(--ink); outline: none; }
-/* the tick marks the current pick; the empty slot keeps every label on the same left edge */
-.de-menu-tick { flex: none; width: 15px; height: 15px; visibility: hidden; color: var(--blue); }
+/* …and where the row is narrow the NOTE gives way first (shrinks ~1000× faster, then ellipsises):
+   the struck-through name already says «out», the number is what tells the Trupps apart */
+.draw-editor .de-menu-trigger .de-trupp-outnote { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink-dim); font: var(--fw-medium) var(--fs-micro)/1 var(--body); font-style: normal; }
+/* The pick menus (Typ, Trupp, Tafel) are the plain Menu – shell and row in 13-incident.css · «THE
+   menu shell and row»; these are the parts inside a row. */
+/* the tick marks the current pick at the row's END, as the Menu radio's (13-incident ·
+   .ui-menu-radio; duck sweep ELEM.7): the leading slot is the pick-several checkbox's */
+.de-menu-tick { flex: none; width: 16px; height: 16px; margin-left: auto; visibility: hidden; color: var(--sel); }
 .de-menu-tick.on { visibility: visible; }
 .de-menu-tick svg { width: 100%; height: 100%; }
+/* an action row's leading glyph in a pick menu («+ Neuer Trupp», TwinTeamPill) */
+.de-menu-lead { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: var(--ink-dim); }
+.de-menu-lead svg { width: 100%; height: 100%; }
 /* the FKS letter before a line «Typ» (DrawEditor · MenuPick badge), on the trigger and in the menu */
 .de-menu-badge { flex: none; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px;
   border: 1px solid var(--glass-edge); border-radius: var(--r-sm); color: var(--ink-dim);
@@ -317,41 +348,57 @@
    (a move grip with a rotor tethered above it), the map's group grip, and the plan's group pill
    — all three grew at the selection's own centre, on top of the ink and of the vertex handles
    the finger was reaching for.
-   Same bottom inset as .coord-read (07-toolrail.css), and the phone rules for the two live in one
-   place (15-mobile.css) so they cannot drift apart or land on the bottom bars.
+   The phone rules for it and for .coord-read (07-toolrail.css) live in one place (15-mobile.css),
+   so they cannot drift apart or land on the bottom bars.
    Glass, not an ink-fill slab: it sits over the map, in the tool docks' own material. */
 /* FIXED, not absolute: the two surfaces hang it in containers that end in different places —
    the map's fills the screen, the plan's canvas already stops above the phone's two bottom bars —
    and «always the same spot» has to mean the same spot on the SCREEN. Nothing above it carries a
-   transform, so the viewport is the containing block on both. */
-.sel-bar { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: var(--z-chrome);
-  display: flex; align-items: center; gap: 8px; padding: var(--bar-pad);
-  border-radius: var(--r-cluster); background: var(--glass); backdrop-filter: blur(14px) saturate(1.4);
-  border: 1px solid var(--glass-line); box-shadow: var(--e4); animation: pop .16s var(--ease); }
-/* ✥ and ⟳ are DRAG targets, so they are grab-cursored and take no scroll/pan (touch-action) —
-   solid blue, the app's one colour for an action grip that transforms the whole object.
-   Square and icon-only: nothing appears or disappears inside them (the turn's degrees are read on
-   the surface now — .sel-turn), so the bar never re-flows under the finger that is using it. */
-.sel-bar-act { width: 52px; height: 44px; border: none; border-radius: var(--r-sm); padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--blue); color: var(--on-fill); cursor: grab; touch-action: none;
-  transition: background-color .14s var(--ease), box-shadow .14s var(--ease); }
+   transform, so the viewport is the containing block on both.
+   ⚠️ A BAR like every other (button sweep CHROME.2, owner 17.11.2026): it stands on the view
+   bar's baseline (16px up, the view bar's height `--view-bar-h` – 07-toolrail · .view-bar), so on
+   the Gebäude the ✥ ⟳ bar and Einpassen · Norden read as one bottom line; the phone sets it on
+   the dock row's place (15-mobile). */
+.sel-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: var(--z-chrome); animation: pop .16s var(--ease); }
+/* ── a ROW of bar tiles ── the ✥ ⟳ bar: the floating glass of every bar, the view
+   bar's tile (07-toolrail · .view-bar .vrail-nbtn) – a bare 46px square with its 22px glyph, and
+   with «Beschriftung» on (`.worded`, components read `useRailLabels`) the glyph over its word in
+   the dock's `.wb-dock-word` voice (11/700), `--vrail-tile` tall. The phone's row is the dock
+   row's twin (15-mobile). ⚠️ `.wb-dock-x` / `.wb-dock-tog` bring the dock's colours, and the
+   column's `sticky` on the ✕, which a row does not want – reset here. */
+.sel-bar { display: flex; align-items: center; gap: 4px; padding: var(--bar-pad);
+  border-radius: var(--r-bar); background: var(--glass); backdrop-filter: var(--float-blur);
+  border: 1px solid var(--glass-line); box-shadow: var(--e4); }
+.sel-bar > button { position: relative; order: 0; margin: 0; flex: none;
+  display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: none; border-radius: var(--r-sm); }
+.sel-bar > button .i { width: 22px; height: 22px; }
+.sel-bar.worded > button { grid-template-rows: 24px auto; align-content: center; gap: 2px;
+  width: auto; min-width: 76px; height: var(--vrail-tile); padding: 0 8px; }
+.sel-bar.worded .wb-dock-word { max-width: none; overflow: visible; }
+/* ✥ and ⟳ are DRAG targets, so they are grab-cursored and take no scroll/pan (touch-action).
+   At rest they are BARE like Ebenen and every rail tile (owner pick 22, 17.11.2026: the grey plate
+   `--dock-control-bg` is the way out's only – the ✕ «Schliessen» below); armed, the
+   ink pill (duck sweep ELEM.1, owner 17.11.2026 – «where you are», the same `--here-fill` the rail
+   marks its armed tool with). Blue stays «chosen» only: a resting solid-blue ✥ read as «move is
+   on» beside the dock's blue toggles. The word is the same armed or not, so the bar never re-flows
+   under the finger that is using it (the turn's degrees are read on the surface, .sel-turn). */
+.sel-bar-act { background: transparent; color: var(--ink); cursor: grab; touch-action: none;
+  transition: background-color .14s var(--ease), color .14s var(--ease); }
 .sel-bar-act:active { cursor: grabbing; }
+.sel-bar-act:active:not(.on) { background-image: linear-gradient(var(--press), var(--press)); }
 @media (hover: hover) {
-  .sel-bar-act:not(.on):hover { background: var(--blue-strong); }
+  .sel-bar-act:not(.on):hover { background: var(--hover); }
 }
 /* TAPPED rather than dragged, ✥ / ⟳ arm the same writers for the whole surface (the bar is
-   pinned bottom-centre, so pulling the grip DOWN runs the finger off the screen).
-   ⚠️ An armed grip is an ARMED TOOL, and it is painted like one: `--ink-fill`, exactly what the
-   tool rail marks its active tool with (.vrail-tool.on) — a deeper shade of the resting blue was
-   read as a hover, not as a mode. The blue ring around it keeps it in the bar's own family. The
-   ring is drawn OUTSIDE the button and the fill arrives on a transition, so nothing moves and
-   nothing flickers when a mode goes on or off. */
-.sel-bar-act.on { background: var(--here-fill); color: var(--on-here);
-  box-shadow: 0 0 0 2px var(--glass), 0 0 0 4px var(--blue); }
+   pinned bottom-centre, so pulling the grip DOWN runs the finger off the screen). An armed grip
+   is an ARMED TOOL, and it is painted like one. The fill arrives on a transition, so nothing
+   moves and nothing flickers when a mode goes on or off. */
+.sel-bar-act.on { background: var(--here-fill); color: var(--on-here); }
 @media (hover: hover) { .sel-bar-act.on:hover { background: var(--here-fill-hover); } }
 @media (prefers-reduced-motion: reduce) { .sel-bar-act { transition: none; } }
-.sel-bar-act .i { width: 19px; height: 19px; }
+/* «Duplizieren» (rare-user F18) is a TAP, not a grip: the pointer, and the page's own touch handling */
+.sel-bar-dup { cursor: pointer; touch-action: manipulation; }
+.sel-bar-dup:active { cursor: pointer; }
 
 /* …and the whole surface says which mode is on, under the cursor that will act on it. Mouse-only
    by nature; a gloved tablet reads the lit button and the cleared grips instead.
@@ -366,11 +413,15 @@ body[data-sel-arm="rotate"] .maplibregl-map,
 body[data-sel-arm="rotate"] .wb-canvas {
   cursor: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='%23ffffff' stroke-width='5'%3E%3Cpath d='M20 11a8 8 0 1 1-2.4-5.7'/%3E%3Cpath d='M20 4v4.2h-4.2'/%3E%3C/g%3E%3Cg stroke='%231f2937' stroke-width='2.4'%3E%3Cpath d='M20 11a8 8 0 1 1-2.4-5.7'/%3E%3Cpath d='M20 4v4.2h-4.2'/%3E%3C/g%3E%3C/svg%3E") 12 12, grab;
 }
-/* «Fertig» carries its word: it is the way OUT of the editing state, and the bar's only label.
-   ⚠️ NOT «Löschen» (02.09.) — deleting belongs in the object's own editor sheet and on the Delete
+/* A Mehrfach group's ✕ (SelectionBar · onClose): a tile of the bar at its end, the dock's ✕ look
+   (button sweep CHROME.4 – in a bar or a dock the ✕ is the bar's tile; `.ip-x` is for sheets and
+   cards). A single object has none here – its editor card's ✕ is the exit (M7 C, 13.11.2026: ✕
+   closes, «Fertig» only commits a draft; the bar's «Fertig» beside the card's ✕ was two exits).
+   ⚠️ NOT «Löschen» (02.09.) – deleting belongs in the object's own editor sheet and on the Delete
    key, not on chrome sitting two taps from every grip. */
-/* …and it is THE button (<Button>, 08.10.2026); placement only here */
-.sel-bar-done { flex: none; white-space: nowrap; }
+.sel-bar-x { background: var(--dock-control-bg); color: var(--ink-dim); cursor: pointer; }
+@media (hover: hover) { .sel-bar-x:hover { background: var(--dock-control-hover); color: var(--ink); } }
+.sel-bar-x:active { background-image: linear-gradient(var(--press), var(--press)); }
 
 /* ── the grips step aside while the whole object is moving (lib/transformChrome) ──────────────
    A selected Linie wears a pad on every vertex, a «+» in every gap, Verlängern on both ends and
@@ -438,15 +489,19 @@ body.sel-transforming .wb-grow { display: none; }
    value comes from geo · fmtDistance as one string (both surfaces share it), so the gap is
    closed here rather than by splitting the number from its unit. */
 .measure-readout { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 50%; translate: -50% 0;
-  z-index: var(--z-map-util); background: var(--glass); backdrop-filter: blur(14px) saturate(1.4);
+  z-index: var(--z-map-util); background: var(--glass); backdrop-filter: var(--float-blur);
   border: 1px solid var(--glass-line); border-radius: var(--r-cluster); box-shadow: var(--e4);
   padding: 12px 16px; font: var(--fw-bold) var(--fs-3)/1 var(--mono); color: var(--ink); font-variant-numeric: tabular-nums;
   word-spacing: -.3ch; pointer-events: none; white-space: nowrap; }
-/* below 860px the TopBar spans the full width (see MapUtility · .toputil) — drop under it.
+/* below 860px the TopBar spans the full width — drop under it.
    ⚠️ 76px, not the 66px it sat at until 05.09.: the bar is ~58px under a 10px offset, so 66
    parked the pill flush against its underside with no gap at all, while everything else that
    hangs under the bar — the Meteo read-out and the Standort pille (15-mobile.css · .phone-wx /
    .tb-share / .tb-gps) — clears it by the same 76. One rhythm under the bar, whatever is in it. */
 @media (max-width: 860px) {
   .measure-readout { top: calc(76px + env(safe-area-inset-top)); }
+}
+/* …and on a phone, where the bar sits 8px down, one --float-gap under it (15-mobile · --under-bar) */
+@media (--phone) {
+  .measure-readout { top: var(--under-bar); }
 }

@@ -2,7 +2,7 @@
 // The Rapport for a session that cannot edit it (viewer, view link, a closed Einsatz it may not
 // correct): read-outs, never a disabled form (RBAC audit 22.10.2026, §3 «Rapport for viewer»).
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appConfig } from '../config/appConfig'
 import type { ReportMeta } from '../lib/workspace'
 
@@ -11,13 +11,6 @@ vi.mock('./KrokiFramingPanel', () => ({ KrokiFramingPanel: () => null }))
 
 import { ReportPreflight } from './ReportPreflight'
 
-beforeAll(() => {
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
-})
 afterEach(cleanup)
 
 const INCIDENT = {
@@ -68,7 +61,14 @@ describe('Rapport · a viewer reads values, it meets no doors', () => {
   it('asks a session that never signs for no signature', () => {
     setup({ canEdit: false })
     expect(screen.queryByText(appConfig.copy.signature.cardTitle)).toBeNull()
-    expect(screen.queryByText(appConfig.copy.signature.runningHint)).toBeNull()
+  })
+})
+
+// owner, 14.11.2026: signing is the current state, independent of open / closed
+describe('Rapport · Unterschriften on an open Einsatz', () => {
+  it('offers both lines to the keeper of a running Rapport', () => {
+    setup({ canEdit: true })
+    expect(screen.getAllByRole('button', { name: appConfig.copy.signature.sign })).toHaveLength(2)
   })
 })
 
@@ -77,6 +77,16 @@ describe('Rapport · «Nichts verwendet» is the el’s answer too', () => {
     const { onSaveMeta } = setup({ canEdit: true })
     fireEvent.click(screen.getByRole('button', { name: appConfig.copy.abschluss.mittelNone }))
     expect((onSaveMeta.mock.lastCall?.[0] as ReportMeta).mittelConfirmedNone).toBe(true)
+  })
+
+  // the «Entfällt» model (duck sweep ELEM.9): answered, the dashed read-out and «Ändern» – no
+  // pressed toggle; «Ändern» takes the answer back
+  it('answered, reads as the dashed answer with «Ändern», which takes it back', () => {
+    const { onSaveMeta } = setup({ canEdit: true }, { mittelConfirmedNone: true })
+    expect(screen.queryByRole('button', { name: appConfig.copy.abschluss.mittelNone })).toBeNull()
+    expect(screen.getByText(appConfig.copy.abschluss.mittelNone).className).toContain('rz-none-val')
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.preflight.entfaelltUndo }))
+    expect((onSaveMeta.mock.lastCall?.[0] as ReportMeta).mittelConfirmedNone).toBeUndefined()
   })
 
   it('reads as the answer, not a button, where the Rapport cannot be edited', () => {

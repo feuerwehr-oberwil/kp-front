@@ -11,7 +11,7 @@ import { smartHyphens } from '../lib/smartHyphens'
 // (`className`, margins) and fills the lead slot, it never re-skins them.
 //
 // The look is global (13-incident · «THE LIST ROW»), so a `*.module.css` surface can reach it too:
-// `.list-row`, `.list-card` (+ `.list-card-rail`), `.list-group`, `.back-row`.
+// `.list-row`, `.list-card` (+ `.list-card-rail`, `.list-card-quiet`), `.list-group`, `.back-row`.
 //
 //   <ListGroup label="Checklisten" end="zum Lesen">
 //     <ListRow lead={<Icon id="check" />} title="Aufgaben FU" end="3 Phasen" onClick={…} />
@@ -61,28 +61,35 @@ export function ListRow({ lead, title, sub, end, chevron, on, disabled, onClick,
 
 /** Rows on one white card with hairlines between them. `look="rail"`: a list column's rows on
  *  the column's own ground – no card, compact rows with the one corner (the tablet library column,
- *  the Einsatz Checkliste rail). */
+ *  the Einsatz Checkliste rail). `look="quiet"`: a SECONDARY list under the surface's main content
+ *  – no card, no hairlines, the rows' words one step back (medium `--ink-dim` titles, `--ink-faint`
+ *  subs and glyphs), the container's row height kept (the Karte panel's «In der Nähe», owner
+ *  12.11.2026: it was the one lifted card and out-shouted the plans). */
 export function ListCard({ look = 'card', className, children, ...rest }: {
-  look?: 'card' | 'rail'
+  look?: 'card' | 'rail' | 'quiet'
   className?: string
   children: ReactNode
 } & Omit<HTMLAttributes<HTMLDivElement>, 'className'>) {
-  return <div className={cx('list-card', look === 'rail' && 'list-card-rail', className)} {...rest}>{children}</div>
+  return <div className={cx('list-card', look !== 'card' && `list-card-${look}`, className)} {...rest}>{children}</div>
 }
 
-/** A labelled group: the eyebrow (with an optional word or count at its right end), then its rows
- *  on a `ListCard`. `bare` puts the children straight under the label (photo cards, a grid). */
-export function ListGroup({ label, end, look, bare, className, children }: {
+/** A labelled group: the eyebrow, then its rows on a `ListCard`. `bare` puts the children straight
+ *  under the label (photo cards, a grid). A COUNT sits right after the label, the way the Trupps
+ *  board heads read («DRIN 3», «ANLEITUNGEN 12»); `end` is a WORD at the right end («zum Lesen») –
+ *  never a count there (duck sweep LISTS.12, 17.11.2026: the library put both in one slot). */
+export function ListGroup({ label, count, end, look, bare, className, children }: {
   label: string
+  /** how many rows the group shows */
+  count?: number
   end?: ReactNode
-  look?: 'card' | 'rail'
+  look?: 'card' | 'rail' | 'quiet'
   bare?: boolean
   className?: string
   children: ReactNode
 }) {
   return (
     <section className={cx('list-group', className)} aria-label={label}>
-      <div className="list-group-label"><span>{label}</span>{end != null && <span className="list-group-end">{end}</span>}</div>
+      <div className="list-group-label"><span>{label}{count != null && <span className="list-group-count"> {count}</span>}</span>{end != null && <span className="list-group-end">{end}</span>}</div>
       {bare ? children : <ListCard look={look}>{children}</ListCard>}
     </section>
   )

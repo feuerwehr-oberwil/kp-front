@@ -1,22 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { stubMatchMedia } from '../test/dom.test-utils'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AnwesenheitView } from './AnwesenheitView'
 import { appConfig } from '../config/appConfig'
 import { applyLocale } from '../config/copy'
-import { fillTemplate } from '../lib/format'
+import { fillTemplate, hhmm } from '../lib/format'
 import type { AttendanceState, Person } from '../types'
 import { PHONE_QUERY } from '../lib/useIsPhone'
 
 afterEach(cleanup)
-/** jsdom has no matchMedia; the surface asks it whether it is on a phone (useIsPhone) */
+/** the surface asks whether it is on a phone (useIsPhone) */
 let phone = false
 beforeAll(() => {
-  window.matchMedia = ((q: string) => ({
-    matches: phone && q === PHONE_QUERY, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
+  stubMatchMedia((q) => phone && q === PHONE_QUERY)
 })
 
 const people: Person[] = [{ id: 'p1', displayName: 'Meier Anna', active: true, updatedAt: 't' }]
@@ -277,6 +274,55 @@ describe('«Nur Anwesende» — the one-tap quick filter', () => {
     expect(screen.getByText(fillTemplate(appConfig.copy.noHits, { q: 'Muster' }))).toBeTruthy()
   })
 
+  // duck sweep LISTS.4: the quick ✓ while nobody is present yet printed «Keine Treffer für «».»
+  // – the way out is the «Gefiltert:» strip above the line (button sweep HEADS.3, 17.11.2026)
+  it('with only the filter on and no hit, says so and offers the way out', () => {
+    mount({ people: crew, attendance: {} as AttendanceState })
+    fireEvent.click(toggle())
+    expect(screen.queryByText(fillTemplate(appConfig.copy.noHits, { q: '' }))).toBeNull()
+    expect(screen.getByText(appConfig.copy.filterNoHits)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.filterStrip.showAll }))
+    expect(toggle().getAttribute('aria-pressed')).toBe('false')
+    expect(names()).toHaveLength(4)
+  })
+
+  // button sweep HEADS.3 (17.11.2026): a touch device shows no tooltip, so a narrowed Mannschaft
+  // read as the whole one – the strip names the pick and counts what is left
+  it('names what narrows the list and how much is left, and only while something does', () => {
+    mount({ people: crew, attendance })
+    expect(screen.queryByText(appConfig.copy.filterStrip.filtered)).toBeNull()
+    fireEvent.click(toggle())
+    const strip = screen.getByText(appConfig.copy.filterStrip.filtered).parentElement!
+    expect(strip.textContent).toContain(A.onlyPresentWord)
+    expect(strip.textContent).toContain(fillTemplate(appConfig.copy.filterStrip.count, { n: 1, m: 4 }))
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.filterStrip.showAll }))
+    expect(screen.queryByText(appConfig.copy.filterStrip.filtered)).toBeNull()
+    expect(names()).toHaveLength(4)
+  })
+
+  // owner pick 19 (button round 17.11.2026): Grad and Status are ONE «Filter» tile, one menu with
+  // a group per question – «Alle» first in each – and the groups still AND with each other
+  it('folds Grad and Status into one «Filter» menu whose groups AND, the strip naming both', () => {
+    const ranked = crew.map((p, i) => ({ ...p, rank: i < 2 ? 'Of' : 'Wm' }))
+    mount({ people: ranked, attendance })
+    expect(screen.getAllByRole('button', { name: A.filterLabel })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: A.filterLabel }))
+    const groups = screen.getAllByRole('group').map((g) => [...g.querySelectorAll('[role=menuitemcheckbox]')].map((r) => r.textContent))
+    expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-labelledby') && document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent))
+      .toEqual([A.rankFilterWord, A.statusFilterWord])
+    expect(groups.map((g) => g[0])).toEqual([A.rankAll, A.statusAll])
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Of' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: A.statusPresent }))
+    // Of = Anna + Felix, both anwesend (Felix at the Magazin); Beat and Rita are Wm
+    expect(names()).toEqual(['Meier Anna', 'Muster Felix'])
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: A.statusPresent }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: A.ortStation }))
+    expect(names()).toEqual(['Muster Felix'])
+    const strip = screen.getByText(appConfig.copy.filterStrip.filtered).parentElement!
+    expect(strip.textContent).toContain('Of')
+    expect(strip.textContent).toContain(A.ortStation)
+  })
+
   it('is offered on the crew list, not only while planning', () => {
     mount({ people: crew, attendance })
     expect(toggle()).toBeTruthy()
@@ -386,5 +432,159 @@ describe('a viewer reads the Zeitplan and the Zeiten', () => {
     fireEvent.click(screen.getByRole('button', { name: fillTemplate(A.openBlocksNote, { name: 'Meier Anna' }) }))
     expect(screen.getByText('Fahrer TLF')).toBeTruthy()
     expect(screen.queryByRole('textbox')).toBeNull()
+  })
+})
+
+// Duck sweep LISTS.1, 17.11.2026: «Noch kein Personal erfasst» flashed while the roster was
+// still on its way – empty only after the answer
+describe('an empty roster that is still loading', () => {
+  it('says it is loading, not that nobody is recorded', () => {
+    mount({ people: [], loading: true })
+    expect(screen.getAllByText(appConfig.copy.anwesenheit.loading).length).toBeGreaterThan(0)
+    expect(screen.queryByText(appConfig.copy.anwesenheit.emptyTitle)).toBeNull()
+  })
+  it('says empty once the answer came back empty', () => {
+    mount({ people: [], loading: false })
+    expect(screen.getByText(appConfig.copy.anwesenheit.emptyTitle)).toBeTruthy()
+  })
+})
+
+// Owner pick UX journeys M·7, 25.11.2026: a roll call goes by name – the list is A–Z, not grouped by
+// Grad; the Grad stays a chip on the row
+describe('the list goes by name, A–Z', () => {
+  it('orders by name across ranks and guests', () => {
+    const crew: Person[] = [
+      { id: 'p1', displayName: 'Wyss Daniel', rank: 'kdt', active: true, updatedAt: 't' },
+      { id: 'p2', displayName: 'Amrein Patrick', rank: 'fwm', active: true, updatedAt: 't' },
+      { id: 'p3', displayName: 'Egger Roger', rank: 'wm', active: true, updatedAt: 't' },
+    ]
+    const attendance = {
+      g1: { status: 'present', displayNameSnapshot: 'Bieri Lukas', intervals: [{ from: '2026-11-25T10:00:00.000Z' }] },
+    } as unknown as AttendanceState
+    mount({ people: crew, attendance })
+    const shown = ['Amrein Patrick', 'Bieri Lukas', 'Egger Roger', 'Wyss Daniel'].map((n) => screen.getByText(n))
+    for (let i = 1; i < shown.length; i++) {
+      // each name follows the one before it in the document
+      expect(shown[i - 1].compareDocumentPosition(shown[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+  })
+})
+
+// Owner pick UX journeys M·8, 25.11.2026: a stray tap on the row's Ort moved somebody to the Magazin
+// without a word, so a tap only opens the two-row choice. Owner note 26.11.2026: the row shows the
+// place's glyph alone – the words are in the menu and in the button's name.
+describe('the Ort is a glyph and a choice, never a one-tap flip', () => {
+  const A = appConfig.copy.anwesenheit
+  const here = {
+    p1: { status: 'present', intervals: [{ from: '2026-11-25T10:00:00.000Z' }] },
+  } as unknown as AttendanceState
+  const chip = () => screen.getByRole('button', { name: new RegExp(fillTemplate(A.ortPick, { name: 'Meier Anna' })) })
+
+  it('shows no word, names the place, and the tap only opens the menu', () => {
+    const onSetOrt = vi.fn()
+    mount({ attendance: here, onSetOrt })
+    expect(chip().textContent).toBe('')
+    expect(chip().getAttribute('aria-label')).toContain(A.ortScene)
+    fireEvent.click(chip())
+    expect(onSetOrt).not.toHaveBeenCalled()
+    expect(screen.getByRole('menuitemradio', { name: A.ortScene })).toBeTruthy()
+  })
+
+  it('moves the person only when the other place is picked', () => {
+    const onSetOrt = vi.fn()
+    mount({ attendance: here, onSetOrt })
+    fireEvent.click(chip())
+    fireEvent.click(screen.getByRole('menuitemradio', { name: A.ortScene }))
+    expect(onSetOrt).not.toHaveBeenCalled()
+    cleanup()
+    mount({ attendance: here, onSetOrt })
+    fireEvent.click(chip())
+    fireEvent.click(screen.getByRole('menuitemradio', { name: A.ortToStationPick }))
+    expect(onSetOrt).toHaveBeenCalledTimes(1)
+  })
+
+  // owner note 26.11.2026: the menu stayed open over the row it had just moved
+  it('closes the menu on a pick', async () => {
+    const onSetOrt = vi.fn()
+    mount({ attendance: here, onSetOrt })
+    fireEvent.click(chip())
+    fireEvent.click(screen.getByRole('menuitemradio', { name: A.ortToStationPick }))
+    expect(onSetOrt).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('menuitemradio')).toBeNull())
+  })
+
+  it('carries «‹ Rapport» in the head only while the Rapport opened the page', () => {
+    const back = vi.fn()
+    mount({ onBackToRapport: back })
+    fireEvent.click(screen.getByRole('button', { name: appConfig.copy.abschluss.backToRapport }))
+    expect(back).toHaveBeenCalledTimes(1)
+    cleanup()
+    mount()
+    expect(screen.queryByRole('button', { name: appConfig.copy.abschluss.backToRapport })).toBeNull()
+  })
+})
+
+// Owner pick UX journeys B3·22, 25.11.2026: a person ticked after the close read «noch da · läuft
+// 1 h 37», and both walkers set a «bis» by hand. Once there is an Einsatzende an open stretch runs
+// to it – the sheet says so, the record stays as it is.
+describe('an open stretch in an Einsatz with an Einsatzende', () => {
+  const A = appConfig.copy.anwesenheit
+  const startedAt = '2026-11-25T11:58:00.000Z'
+  const endedAt = '2026-11-25T13:27:00.000Z'
+  const open = (from: string) => {
+    mount({
+      startedAt, endedAt,
+      attendance: { p1: { status: 'present', intervals: [{ from }] } } as unknown as AttendanceState,
+    })
+    fireEvent.click(screen.getByRole('button', { name: fillTemplate(A.openBlocks, { name: 'Meier Anna' }) }))
+  }
+  // The «bis» field names the day when it is not today, so the clock stands on the Einsatzende's day.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-25T14:00:00.000Z'))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('reads «Ganzer Einsatz», ends at the Einsatzende and counts to it', () => {
+    open(startedAt)
+    expect(screen.getByText(A.wholeIncident)).toBeTruthy()
+    expect(screen.getByText('1 h 29')).toBeTruthy()
+    // the field names the day when it is not today (CI runs past midnight too)
+    expect(screen.getByRole('button', { name: new RegExp(`${A.bis} – Meier Anna: ${A.incidentEnd} .*${hhmm(new Date(endedAt))}`) })).toBeTruthy()
+    expect(screen.queryByText(A.running)).toBeNull()
+    expect(screen.queryByText(A.stillHere)).toBeNull()
+  })
+
+  it('reads «bis Einsatzende» for a stretch that started later', () => {
+    open('2026-11-25T12:27:00.000Z')
+    expect(screen.getByText(A.untilIncidentEnd)).toBeTruthy()
+    expect(screen.getByText('1 h 00')).toBeTruthy()
+  })
+
+  it('still runs while there is no Einsatzende', () => {
+    mount({ startedAt, attendance: { p1: { status: 'present', intervals: [{ from: startedAt }] } } as unknown as AttendanceState })
+    fireEvent.click(screen.getByRole('button', { name: fillTemplate(A.openBlocks, { name: 'Meier Anna' }) }))
+    expect(screen.getByText(A.running)).toBeTruthy()
+  })
+})
+
+// Owner pick UX journeys B3·24, 25.11.2026: in a closed Einsatz a tap on a row did nothing, without a
+// word. The Rapport's closed strip stands above the search, with the same «Wieder öffnen».
+describe('a closed Einsatz says so before the first tap', () => {
+  const C = appConfig.copy.archived
+  it('shows the Rapport’s strip and reopens from it', () => {
+    const onReopen = vi.fn(() => Promise.resolve('ok' as const))
+    mount({ closed: true, canEdit: false, onReopen })
+    expect(screen.getByText(C.rapportClosedHint)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: C.reactivate }))
+    expect(onReopen).toHaveBeenCalledTimes(1)
+  })
+  it('says «nur ansehen» without a button for a session that cannot reopen, and nothing while open', () => {
+    mount({ closed: true, canEdit: false })
+    expect(screen.getByText(C.rapportClosedViewOnly)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: C.reactivate })).toBeNull()
+    cleanup()
+    mount()
+    expect(screen.queryByText(C.rapportClosedHint)).toBeNull()
   })
 })

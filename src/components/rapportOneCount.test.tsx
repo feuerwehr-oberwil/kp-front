@@ -11,7 +11,7 @@ import type { ReportMeta } from '../lib/workspace'
 import type { AttendanceEntry, PlanDocument, TimelineEvent } from '../types'
 
 // ONE number for «what is still open in the Rapport» (owner, staging 26.09.2026: «why is there 3
-// in the bottom when 6 are open?»). The phone's «Einsatz» badge showed the HEAD COUNT, and the
+// in the bottom when 6 are open?»). The phone's «Rapport» badge (the tile read «Einsatz» then) showed the HEAD COUNT, and the
 // workspace's own count (useAbschluss) left the unsettled Anwesenheits-Abweichungen out while the
 // Rapport's chip counted them. Pinned end to end: the chip, the Abschluss's list, the badge and
 // the chooser's row say the same number from the same inputs (lib/abschluss · abschlussFacts).
@@ -24,7 +24,7 @@ vi.mock('../lib/printRelay', async (orig) => ({
 vi.mock('../lib/incidents', async (orig) => ({
   ...(await orig<typeof import('../lib/incidents')>()),
   verifyChain: vi.fn(async () => ({ intact: true, broken_at_seq: null, count: 0, head: null })),
-  getIncident: vi.fn(async () => ({ text: '' })),
+  getIncidentMeta: vi.fn(async () => ({ text: '' })),
 }))
 vi.mock('../lib/replay', async (orig) => ({
   ...(await orig<typeof import('../lib/replay')>()),
@@ -55,11 +55,6 @@ const reportMeta = { einsatzleiter: 'Muster Hans', summary: 'Kleinbrand gelösch
 const attendance = { p1: entry('present') }
 
 beforeEach(() => {
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia
   Element.prototype.scrollTo = vi.fn() as unknown as Element['scrollTo']
 })
 afterEach(cleanup)
@@ -68,8 +63,8 @@ describe('the Rapport\'s «noch offen» is ONE number', () => {
   it('the chip, the Abschluss, the phone badge and the chooser row agree', async () => {
     // 1 · the workspace's count — what the Abschluss confirm, the archive row and the badge read
     const r = renderHook(() => useAbschluss({
-      reportMeta, attendance, mittel: [], openConflictCount: openConflicts([conflict]).length, trupps: [],
-      incidentMeta: { is_archived: false, status: 'offen', closed_at: null }, replayActive: false,
+      reportMeta, attendance, mittel: [], openConflictCount: openConflicts([conflict]).length, trupps: [], openPendenzen: [], showVerlaufRow: vi.fn(), reportBeforeNachtrag: false,
+      incidentMeta: { is_archived: false, status: 'offen', closed_at: null },
       media: { pendingCount: 0, flush: vi.fn(async () => {}) } as never,
       onCompleteRapport: vi.fn(async () => true),
       setMode: vi.fn(), setPanel: vi.fn(), setOfflineReadyOpen: vi.fn(), requestReportStep: vi.fn(),
@@ -78,12 +73,12 @@ describe('the Rapport\'s «noch offen» is ONE number', () => {
     expect(r.abschlussMissing).toContain('abweichungen')
     expect(n).toBeGreaterThan(0)
 
-    // 2 · the phone's «Einsatz» tile: the badge is that number, not the head count beside it
+    // 2 · the phone's «Rapport» tile: the badge is that number, not the head count beside it
     render(<NavRail mode="rapport" onMode={vi.fn()} planDocs={docs} activePlanId="modul1" onSelectPlan={vi.fn()}
       fold openCount={n} presentCount={3} mittelCount={0} />)
-    const tile = screen.getByRole('button', { name: /^Einsatz/ })
+    const tile = screen.getByRole('button', { name: /^Rapport/ })
     expect(tile.querySelector('.nav-count')?.textContent).toBe(String(n))
-    expect(tile.getAttribute('aria-label')).toBe(`Einsatz · ${controlChipLabel(n, 0)}`)
+    expect(tile.getAttribute('aria-label')).toBe(`Rapport · ${controlChipLabel(n, 0)}`)
 
     // 3 · …and the chooser's Rapport row says it in the chip's own words; the head count is one
     // row further down, where it belongs
@@ -106,6 +101,6 @@ describe('the Rapport\'s «noch offen» is ONE number', () => {
 
   it('a Rapport with nothing open puts no badge on the tile', () => {
     render(<NavRail mode="map" onMode={vi.fn()} planDocs={docs} activePlanId="modul1" onSelectPlan={vi.fn()} fold openCount={0} presentCount={12} />)
-    expect(screen.getByRole('button', { name: /^Einsatz/ }).querySelector('.nav-count')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Rapport/ }).querySelector('.nav-count')).toBeNull()
   })
 })

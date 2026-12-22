@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { idbGet, idbRead, idbSet, idbDel, readThrough, __resetIdbForTests } from './idb'
+import { idbGet, idbRead, idbKeys, idbSet, idbDel, idbUpdate, readThrough, __resetIdbForTests } from './idb'
 import { ApiError } from './api'
 
 beforeEach(() => {
@@ -25,6 +25,15 @@ describe('idb key-value store (IndexedDB backend)', () => {
     await idbSet('k', 1)
     await idbSet('k', 2)
     expect(await idbGet('k')).toBe(2)
+  })
+
+  it('serializes concurrent recovery updates and only removes the acknowledged value', async () => {
+    const add = (id: string) => idbUpdate<string[]>('rescued', (rows) => [...(rows ?? []), id])
+    expect(await Promise.all([add('one'), add('two')])).toEqual([true, true])
+    await idbUpdate<string[]>('rescued', (rows) => rows?.length === 1 ? null : undefined)
+    expect(await idbGet('rescued')).toEqual(['one', 'two'])
+    await idbUpdate<string[]>('rescued', (rows) => rows?.length === 2 ? null : undefined)
+    expect(await idbGet('rescued')).toBeNull()
   })
 
   it('deletes a key', async () => {
@@ -65,6 +74,9 @@ describe('idbRead · a miss is not a failure', () => {
     try {
       expect(await idbRead('k')).toMatchObject({ ok: false })
       expect(await idbGet('k')).toBeNull()
+      const transform = vi.fn(() => 'replacement')
+      expect(await idbUpdate('k', transform)).toBe(false)
+      expect(transform).not.toHaveBeenCalled()
     } finally { spy.mockRestore() }
     expect(await idbRead('k')).toEqual({ ok: true, value: { x: 1 } })
   })
@@ -161,6 +173,91 @@ describe('idb · a failed reopen mid-session', () => {
   })
 })
 
+// State audit 22.12.2026, S4: the same loss through the FIRST open of a page load. The 5 s bound
+// latched the fallback for the whole page life, although the last visit left unsent work in
+// IndexedDB: read as «nothing stored», and what was written instead outranked it on the next load.
+describe('idb · the first open of a later page load stays silent', () => {
+  let opens = 0
+  let mode: 'ok' | 'silent' = 'ok'
+  beforeEach(() => {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, String(v)),
+      removeItem: (k: string) => void store.delete(k),
+      key: (i: number) => [...store.keys()][i] ?? null,
+      get length() { return store.size },
+    })
+    opens = 0; mode = 'ok'
+    const real = globalThis.indexedDB
+    const realOpen = real.open.bind(real)
+    vi.spyOn(real, 'open').mockImplementation((...args: Parameters<IDBFactory['open']>) => {
+      opens++
+      if (mode === 'ok') return realOpen(...args)
+      return {} as IDBOpenDBRequest // never answers
+    })
+  })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+  /** leave unsent work behind, then load the page again with a silent database */
+  const reloaded = async () => {
+    expect(await idbSet('ws', { dirty: true })).toBe(true)
+    __resetIdbForTests()
+    mode = 'silent'
+    opens = 0
+    vi.useFakeTimers()
+    const read = idbRead('ws')
+    await vi.advanceTimersByTimeAsync(5_000)
+    return read
+  }
+
+  it('reports a failed read, never «nothing stored», and leaves the stored work alone', async () => {
+    expect(await reloaded()).toMatchObject({ ok: false })
+    expect(await idbKeys('ws')).toMatchObject({ ok: false })
+    const change = vi.fn(() => ({ dirty: false }))
+    expect(await idbUpdate('ws', change)).toBe(false)
+    expect(change).not.toHaveBeenCalled()
+    expect(localStorage.getItem('kp-idb-fb:ws')).toBeNull()
+
+    // the next page load finds the database well, and the work in it
+    vi.useRealTimers()
+    __resetIdbForTests()
+    mode = 'ok'
+    expect(await idbRead('ws')).toEqual({ ok: true, value: { dirty: true } })
+  })
+
+  it('…also on a device last used with a build that did not note that it opened', async () => {
+    expect(await idbSet('ws', { dirty: true })).toBe(true)
+    localStorage.removeItem('kp-idb-opened')
+    __resetIdbForTests()
+    mode = 'silent'
+    vi.useFakeTimers()
+    const read = idbRead('ws')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await read).toMatchObject({ ok: false })
+  })
+
+  it('fails the next calls at once, then opens again after the pause', async () => {
+    await reloaded()
+    expect(await idbRead('ws')).toMatchObject({ ok: false }) // no second 5 s behind the splash
+    expect(opens).toBe(1)
+    mode = 'ok'
+    await vi.advanceTimersByTimeAsync(10_000)
+    vi.useRealTimers()
+    expect(await idbRead('ws')).toEqual({ ok: true, value: { dirty: true } })
+    expect(opens).toBe(2)
+  })
+
+  it('keeps what is written meanwhile, and it is the newest copy on the next page load', async () => {
+    await reloaded()
+    expect(await idbSet('ws', { dirty: true, edit: 2 })).toBe(true)
+    vi.useRealTimers()
+    __resetIdbForTests()
+    mode = 'ok'
+    expect(await idbRead('ws')).toEqual({ ok: true, value: { dirty: true, edit: 2 } })
+  })
+})
+
 describe('idb localStorage fallback when IndexedDB is unavailable', () => {
   beforeEach(() => {
     // Shim localStorage for the node env, then make indexedDB.open throw so every call has to
@@ -191,6 +288,37 @@ describe('idb localStorage fallback when IndexedDB is unavailable', () => {
     globalThis.indexedDB = new IDBFactory()
     __resetIdbForTests()
     expect(await idbGet('k')).toEqual({ x: 1 })
+  })
+
+  it('hides an acknowledged fallback deletion even while its old native key still exists', async () => {
+    globalThis.indexedDB = new IDBFactory()
+    __resetIdbForTests()
+    await idbSet('recovery', ['old draft'])
+    const blocked = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => {
+      throw new DOMException('native delete unavailable', 'AbortError')
+    })
+    try {
+      expect(await idbUpdate<string[]>('recovery', () => null)).toBe(true)
+    } finally { blocked.mockRestore() }
+    expect(await idbGet('recovery')).toBeNull()
+    expect(await idbKeys('recovery')).toEqual({ ok: true, value: [] })
+    await idbSet('recovery', ['new draft'])
+    expect(await idbKeys('recovery')).toEqual({ ok: true, value: ['recovery'] })
+  })
+
+  it('updates the canonical JSON fallback and keeps its deletion on a later native open', async () => {
+    await idbSet('recovery', ['one'])
+    expect(await idbUpdate<string[]>('recovery', (rows) => [...(rows ?? []), 'two'])).toBe(true)
+    expect(await idbGet('recovery')).toEqual(['one', 'two'])
+    expect(await idbUpdate<string[]>('recovery', () => null)).toBe(true)
+    // The foreign-work banner only enumerates keys. A fallback deletion must disappear there too.
+    expect(await idbKeys('recovery')).toEqual({ ok: true, value: [] })
+    globalThis.indexedDB = new IDBFactory()
+    __resetIdbForTests()
+    expect(await idbGet('recovery')).toBeNull()
+    expect(await idbKeys('recovery')).toEqual({ ok: true, value: [] })
+    await idbSet('recovery', ['new edit'])
+    expect(await idbKeys('recovery')).toEqual({ ok: true, value: ['recovery'] })
   })
 
   it('round-trips delete via the fallback', async () => {

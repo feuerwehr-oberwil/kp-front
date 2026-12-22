@@ -1,12 +1,16 @@
 import { LoadingStatus } from './ShellLoader'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { prefersReducedMotion } from '../lib/reducedMotion'
 import { Icon } from '../lib/icons'
 import { Combo } from './Combo'
+import { ClearableInput } from './ClearableInput'
 import { CtxShell, SheetGrip, useSheetDrag } from './SheetGrip'
 import { appConfig } from '../config/appConfig'
 import { fillTemplate } from '../lib/format'
 import { HATCH_CHIP_VB, HatchDefs, LineStylePicker, hatchPatternId } from '../lib/draw'
+import { colorName, fillName, lineStrokeName } from '../lib/drawNames'
+import { endingName, endingOf } from '../lib/drawingEdit'
+import { softHyphenate } from '../lib/symbolWrap'
 import { DEFAULT_INK, markerGlyph } from '../lib/lineStyle'
 import { fmtDistance, fmtArea, hoseSplit } from '../lib/geo'
 import { CONTENT_LABELS } from '../lib/lineDecor'
@@ -22,7 +26,7 @@ import { MenuPick } from './MenuPick'
 import { Menu } from '../lib/overlays'
 import { OnOff, Segmented } from './Segmented'
 import { AddRelayButton, WaterRelay } from './WaterRelay'
-import { HOSE_SIZES, HOSES, hoseDefaults, lineHose, relayAddPatch } from '../lib/hydraulics'
+import { HOSE_SIZES, hoseDefaults, hoseLines, lineHose, relayAddPatch } from '../lib/hydraulics'
 import { useLineMeasureAsk, usePublishRelay, useRelay, type RelayValue } from '../lib/useRelay'
 import type { HoseSize, LineAttachment, LineContent, LineEndpoint, LngLat, LineRoutingMode, RelaySettings } from '../types'
 
@@ -87,6 +91,8 @@ export interface DrawStyle {
   abschnittAuftrag?: string
   /** the Atemschutz link anchor (Drawing/BoardAnno · truppId) */
   truppId?: string
+  /** a plain person on this Leitung (Drawing/BoardAnno · person) */
+  person?: string
   /** a line drawn as a Wand (BoardAnno · role, Drawing · role): the head says «Wand» */
   role?: 'wand'
   /** the Leitung's hose and Wassertransport assumptions (Drawing/BoardAnno · hose, relay) */
@@ -135,8 +141,9 @@ interface Props {
   onReverse?: () => void
   /** FKS device letter at the end (S/W/H/P) or undefined for plain Wasser */
   onContent?: (content: LineContent | undefined) => void
-  /** the «Schlauch» row: the Leitung's Ø (Lage and Plan alike). Omitted ⇒ the row is hidden. */
-  onHose?: (hose: HoseSize) => void
+  /** the «Schlauch» row: the Leitung's Ø (Lage and Plan alike); undefined = «Kein», the picked Ø
+   *  cleared. Omitted ⇒ the row is hidden. */
+  onHose?: (hose: HoseSize | undefined) => void
   /** the Wassertransport section inside «Messung» — Lage only: it needs real ground and the
    *  Höhenprofil (`profileCoords`). `onChange` absent ⇒ shown read-only. `lineId`: the Leitung's
    *  id, so its resting pumps on the map step aside while this section shows the live ones
@@ -150,7 +157,10 @@ interface Props {
   onAbschnittLeiter?: (name: string | undefined) => void
   /** …and the Abschnitt's Auftrag, committed on blur/Enter (one undo step, one record row) */
   onAbschnittAuftrag?: (auftrag: string | undefined) => void
-  /** roster names for the Leiter picker (present people first is the caller's ordering) */
+  /** a plain person on this Leitung, no Trupp needed (undefined clears) – the «Person» row,
+   *  on every surface the line is drawn on. Omitted ⇒ the row is hidden (a Wand). */
+  onPerson?: (name: string | undefined) => void
+  /** roster names for the Leiter and Person pickers (present people first is the caller's ordering) */
   people?: string[]
   /** how many Flächen already carry Leiter or Auftrag, THIS one included — drives the quiet
    *  FKS hint above 4 (Richtwert 3–4 Abschnitte; a hint, never a block) */
@@ -185,6 +195,9 @@ interface Props {
    *  lock chip). Absent → the lock control is hidden (e.g. surfaces without locking). */
   onToggleLock?: () => void
   locked?: boolean
+  /** «Zentrieren»: the map frames the drawing's whole extent, the Plan centres its board on it
+   *  (button sweep SHEETS.9, 17.11.2026). Offered on a locked panel too. */
+  onCenter?: () => void
   onDelete: () => void
   onClose: () => void
   attachmentLabels?: Partial<Record<LineEndpoint, string>>
@@ -197,13 +210,71 @@ interface Props {
    *  GPS block at the head of the panel. `since` exists only when the line kept its on-site state
    *  (`gps.before`), and that is also what offers «Zurück auf Stand am Einsatzort». */
   gpsInfo?: Partial<Record<LineEndpoint, { line: string; vehicle: string; since?: string; distance?: string; stopped?: boolean; onSite?: boolean }>>
-  /** «Zurück auf Stand am Einsatzort (hh:mm)» */
+  /** «Zurück auf Stand am Einsatzort (hh:mm Uhr)» */
   onRevertGps?: (endpoint: LineEndpoint) => void
   /** «Hier lösen (Spur behalten)»: let go where the end stands now, the drive kept as the hose */
   onDetachHere?: (endpoint: LineEndpoint) => void
+  /** metres from a FREE end to the nearest hydrant of the Hydranten Ebene, when one is that close
+   *  (lib/karte/places · hydrantAt): the «Enden» row reads «✓ Hydrant 2 m». Lage only. */
+  endHydrantM?: Partial<Record<LineEndpoint, number>>
 }
 
 const FILL_OPACITIES = appConfig.drawing.fillOpacities
+
+/** «Enden ✓ Hydrant 2 m → 🔗 TLF [Lösen]» – what the line's two ends hold, in words, at the head
+ *  of the line editor (owner pick UX journeys, 25.11.2026 · B2·49: on a fresh short Zubringleitung
+ *  the grips hid both ends, and nothing said whether the TLF end had docked). An end holds a
+ *  docked object, line or Ebene point (🔗 its name – «Hydrant 1234», lib/layerPoints), a free end
+ *  that sits at a layer hydrant (✓ «Hydrant 2 m» – drawn there, not docked), or nothing. A tap on the row scrolls
+ *  the panel to «Verbindungen» (owner note, 25.11.). «Lösen» stands in the row when exactly ONE
+ *  end is docked and not on GPS – on a short line it replaces the map's ✕ chip (MapView ·
+ *  editShort); two docked ends are released under «Verbindungen», one button each. Shown only
+ *  when an end holds something. The label stands in the sheet's label column and the ends'
+ *  words in the control column, where every other row's control starts (owner, Üben feedback
+ *  27.11.2026). When both ends do not fit beside «Lösen» they stand on two lines, the → with
+ *  the second; a long docked name ellipsizes before «Lösen», its full name in the title. */
+function EndsRow({ drawing, labels, hydrantM, onDetach, gpsEnds, onGo }: {
+  drawing: DrawStyle
+  labels?: Partial<Record<LineEndpoint, string>>
+  hydrantM?: Partial<Record<LineEndpoint, number>>
+  onDetach?: (endpoint: LineEndpoint) => void
+  gpsEnds?: Props['gpsInfo']
+  onGo: () => void
+}) {
+  const C = appConfig.copy.drawingEditor
+  const attached = { start: drawing.startAttachment, end: drawing.endAttachment }
+  const ends = (['start', 'end'] as const).map((ep) => {
+    const a = attached[ep]
+    if (a) return { ep, kind: 'docked' as const, name: labels?.[ep] ?? a.target.id }
+    const m = hydrantM?.[ep]
+    // `dist` null: the end stands ON the hydrant (it would read «0 m») – «beim Hydrant»
+    return m != null ? { ep, kind: 'hydrant' as const, dist: m < 0.5 ? null : fmtDistance(m) } : { ep, kind: 'none' as const }
+  })
+  if (ends.every((e) => e.kind === 'none')) return null
+  const docked = ends.filter((e) => e.kind === 'docked')
+  const releasable = docked.length === 1 && !gpsEnds?.[docked[0].ep] ? docked[0] : null
+  const hasConnections = docked.length > 0
+  return (
+    <div className="de-group de-ends">
+      <button type="button" className="de-ends-go" onClick={hasConnections ? onGo : undefined} disabled={!hasConnections}
+        title={hasConnections ? C.endsGo : undefined}>
+        <span className="de-ends-k">{C.ends}</span>
+        <span className="de-ends-v">
+          {ends.map((e, i) => {
+            // the → goes with the end it points at, so the two ends wrap as units
+            const to = i > 0 && <span className="de-ends-to" aria-hidden>→</span>
+            return e.kind === 'docked' ? <span key={e.ep} className="de-end">{to}<Icon id="link" className="de-end-ok" /><span title={e.name}>{e.name}</span></span>
+              : e.kind === 'hydrant' ? <span key={e.ep} className="de-end de-end--hyd"><span className="de-end-w">{to}<Icon id="check" className="de-end-ok" /><span>{e.dist ? C.endHydrant : C.endAtHydrant}</span></span>{e.dist && <span className="de-end-m">{e.dist}</span>}</span>
+              : <span key={e.ep} className="de-end de-end--none">{to}{C.endNone}</span>
+          })}
+        </span>
+      </button>
+      {releasable && releasable.kind === 'docked' && onDetach && (
+        <Button className="de-ends-detach" onClick={() => onDetach(releasable.ep)} aria-label={fillTemplate(C.endsDetachLabel, { name: releasable.name })}>{C.endsDetach}</Button>
+      )}
+    </div>
+  )
+}
 
 /** The Messung's «Schläuche» value: «34 + 3 Reserve × 20 m», or «1 × 20 m» when the reserve
  *  rounds into the run's own last hose (lib/geo · hoseSplit). */
@@ -213,8 +284,37 @@ function hosesText(lengthM: number, lines: number): string {
   return reserve ? fillTemplate(appConfig.copy.drawingEditor.hoseSplit, { n: need, r: reserve, m }) : `${need} × ${m} m`
 }
 
-export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM, perimeterM, supportsDistance = false, lengthM, profileCoords, onColor, onDashed, onLabel, onLabelCommit, onMarker, onArrow, onEnding, onReverse, onContent, onHose, waterRelay, onLineNo, onFloorTag, onAbschnittLeiter, onAbschnittAuftrag, people = [], abschnittCount = 0, onTrupp, trupps = [], truppOnLine, truppOnLineOut = false, onShowTrupp, onWand, wandBlocked, usedLineNos = [], onShowDistance, onRadius, onHatch, onToggleLock, locked, onDelete, onClose, attachmentLabels, onRouting, onDetach, onFocusAttachment, attachmentHidden, onRevealAttachment, gpsInfo, onRevertGps, onDetachHere }: Props) {
-  // The Auftrag input is uncontrolled (see its comment), so the unmount commit reads the DOM
+/** An Abschnitt's «Auftrag»: its own draft, committed when the field is left (or its ✕ empties it
+ *  unfocused). Keyed by the synced value, so another device's edit replaces the draft. */
+/** A Linien-Editor Menu trigger as THE pick field (06-contextpanel · `.combo-pick`): once `clear`
+ *  is given (a value that can go back to none is set), THE field ✕ (`.ci-clear`) stands in the
+ *  trigger's end slot where its ▾ was – the Combo's rule; the menu's «Kein…» row stays too. */
+function PickMenu({ clear, ...menu }: ComponentProps<typeof Menu> & { clear?: () => void }) {
+  return (
+    <div className="combo">
+      <Menu {...menu} />
+      {clear && (
+        <button type="button" className="ci-clear" aria-label={appConfig.copy.clear} title={appConfig.copy.clear}
+          onClick={clear}><Icon id="close" /></button>
+      )}
+    </div>
+  )
+}
+
+function AuftragField({ saved, inputRef, onCommit }: {
+  saved: string
+  inputRef: (el: HTMLInputElement | null) => void
+  onCommit: (v: string) => void
+}) {
+  const [draft, setDraft] = useState(saved)
+  return (
+    <ClearableInput ref={inputRef} className="de-input" value={draft} onChange={setDraft} onCommit={onCommit}
+      placeholder={appConfig.copy.drawingEditor.abschnittAuftragPlaceholder} />
+  )
+}
+
+export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM, perimeterM, supportsDistance = false, lengthM, profileCoords, onColor, onDashed, onLabel, onLabelCommit, onMarker, onArrow, onEnding, onReverse, onContent, onHose, waterRelay, onLineNo, onFloorTag, onAbschnittLeiter, onAbschnittAuftrag, onPerson, people = [], abschnittCount = 0, onTrupp, trupps = [], truppOnLine, truppOnLineOut = false, onShowTrupp, onWand, wandBlocked, usedLineNos = [], onShowDistance, onRadius, onHatch, onToggleLock, locked, onCenter, onDelete, onClose, attachmentLabels, onRouting, onDetach, onFocusAttachment, attachmentHidden, onRevealAttachment, gpsInfo, onRevertGps, onDetachHere, endHydrantM }: Props) {
+  // The Auftrag field keeps its own draft (AuftragField), so the unmount commit reads the DOM
   // node — kept, never nulled, because React detaches element refs before passive cleanups run.
   // Same idempotence guard as ContextPanel's Notizen: blur first, unmount second, one write.
   const auftragEl = useRef<HTMLInputElement | null>(null)
@@ -274,34 +374,61 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
     onChange: !readOnly ? waterRelay?.onChange : undefined,
   })
   usePublishRelay(relayCtrl, relayShown && measureOpen, waterRelay?.lineId)
+  // the «Enden» row's tap lands here (B2·49)
+  const connectionsRef = useRef<HTMLDivElement>(null)
   // Opening «Messung» brings it to the top of the sheet's scroller: it is the LAST group, so on a
   // phone sheet the fold opened entirely below the edge and the tap seemed to do nothing
   // (20.09.2026). Again when the Höhenprofil arrives – it is most of the section's height.
   const measureRef = useRef<HTMLDivElement>(null)
   const profileReady = !!profile
+  // …save when it was opened from a pump on the map and a pump warns (RelayPump · low – what
+  // pumpWarnings words): then the warning is what the tap was about, and it stands under the chart,
+  // below the sheet's edge (Manuel 30.11.2026, «Pumpe 2: kein Druck» needed scrolling). The
+  // warnings come into view instead – 'nearest' keeps as much of the chart above them as fits.
+  const pumpWarnRef = useRef<HTMLParagraphElement>(null)
+  const revealPumpWarning = measureAsk.asked && relayShown && !!relayCtrl.plan?.pumps.some((p) => p.low)
+  // a warning that clears while a pump is dragged moves nothing: the group-top scroll would pull
+  // the chart away under the finger
+  const revealedBefore = useRef(false)
   useEffect(() => {
-    if (measureOpen) measureRef.current?.scrollIntoView?.({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
-  }, [measureOpen, profileReady])
+    const cleared = revealedBefore.current && !revealPumpWarning
+    revealedBefore.current = revealPumpWarning
+    if (!measureOpen || cleared) return
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth'
+    const warning = revealPumpWarning ? pumpWarnRef.current : null
+    if (warning) warning.scrollIntoView?.({ block: 'nearest', behavior })
+    else measureRef.current?.scrollIntoView?.({ block: 'start', behavior })
+  }, [measureOpen, profileReady, revealPumpWarning])
   // rendered twice: pinned at the sheet bottom on desktop/tablet, and again inside the
   // scrolling body for phones (.ctx-footer-inline) — CSS shows exactly one copy
-  const actions = readOnly ? null : (
+  // ONE map-card foot, [Zentrieren · its toggle · delete] (owner, button sweep SHEETS.9, 17.11.2026):
+  // «where is this Linie» had no button while every symbol and Form had one. A locked panel keeps
+  // «Zentrieren» – the one act that changes nothing – as the symbol's and the Form's do.
+  const actions = readOnly && !onCenter ? null : (
     <div className="ctx-actions">
-      {onToggleLock && (
-        <button className="btn" onClick={onToggleLock} title={appConfig.copy.drawingEditor.lockHint} aria-pressed={!!locked}>
-          <Icon id="lock" />{appConfig.copy.drawingEditor.lock}
-        </button>
+      {onCenter && <Button icon={<Icon id="cross" />} onClick={onCenter}>{appConfig.copy.contextPanel.center}</Button>}
+      {!readOnly && onToggleLock && (
+        // what a lock is for is the HOLD's (audit A4, 17.11.2026): it was a `title`, and said «die Form» on a Linie
+        <Button className="de-lock" icon={<Icon id="lock" />} onClick={onToggleLock} data-holdexplain aria-label={appConfig.copy.drawingEditor.lockHint} aria-pressed={!!locked}>
+          {appConfig.copy.drawingEditor.lock}
+        </Button>
       )}
-      <button className="btn warn" onClick={onDelete}><Icon id="trash" />{appConfig.copy.remove}</button>
+      {!readOnly && <Button variant="danger" icon={<Icon id="trash" />} onClick={onDelete}>{appConfig.copy.remove}</Button>}
     </div>
   )
   // the header shares the grip's drag (tap stays a tap there — see useSheetDrag)
   const sheetDrag = useSheetDrag({ onClose, tapToggles: false })
   /** a picked Ø – through the relay where there is one: a new Ø sends its pumps moved by hand back
    *  to automatic, in the same edit (lib/useRelay · set) */
-  const setHose = (h: HoseSize) => {
+  const setHose = (h: HoseSize | undefined) => {
     if (h === lineHose(drawing) || !onHose) return
-    if (relayCtrl.readOnly) onHose(h); else relayCtrl.set({ hose: h })
+    if (relayCtrl.readOnly || !h) onHose(h); else relayCtrl.set({ hose: h })
   }
+  // the Ø shown – absent on a plain Leitung nobody picked one for (owner 14.11.2026, hydraulics ·
+  // lineHose). «Kein» clears a picked one, offered only where clearing CAN read as none: a Leitung
+  // with a Wassertransport (or a station Linie default) would fall straight back to a Ø.
+  const hose = lineHose(drawing)
+  const hoseClearable = !lineHose({ relay: drawing.relay })
   /** one «Typ» menu entry: the letter as a small badge, the word, the tick on the current one */
   const contentItem = (c: LineContent) => ({
     label: <MenuPick badge={c} label={CONTENT_LABELS[c]} on={(drawing.content ?? 'W') === c} />,
@@ -348,14 +475,17 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                     : <Button onClick={() => onRouting(endpoint, 'trace')}>{C.gpsContinue}</Button>)}
                   {/* «Am Einsatzort» only where that point is known — a trace without a kept
                       on-site line would let go at the vehicle, and the word would lie */}
-                  {onDetach && info.onSite && <Button onClick={() => onDetach(endpoint)}>{C.gpsDetachOnSite}</Button>}
+                  {onDetach && info.onSite && <Button icon={<Icon id="unlink" />} onClick={() => onDetach(endpoint)}>{C.gpsDetachOnSite}</Button>}
                   {/* a traced hose may be KEPT (24.09.2026): let go where it stands, drive and all */}
-                  {(onDetachHere ?? onDetach) && <Button onClick={() => (onDetachHere ?? onDetach)!(endpoint)}>{C.gpsDetachHere}</Button>}
+                  {(onDetachHere ?? onDetach) && <Button icon={<Icon id="unlink" />} onClick={() => (onDetachHere ?? onDetach)!(endpoint)}>{C.gpsDetachHere}</Button>}
                 </div>
               )}
             </div>
           )
         })}
+        {isLine && <EndsRow drawing={drawing} labels={attachmentLabels} hydrantM={endHydrantM}
+          onDetach={readOnly ? undefined : onDetach} gpsEnds={gpsInfo}
+          onGo={() => connectionsRef.current?.scrollIntoView?.({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })} />}
         {/* shape group — the circle's radius. ⚠️ Füllung is NOT here any more (01.09.): it sat in
             its own group directly above Farbe, so a hairline was drawn between the two rows that
             answer the same question — what colour is this thing and how solid. They belong to one
@@ -376,10 +506,13 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
         {!readOnly && isLine && (
           <div className="de-group">
             {onEnding ? (
-              <div className="de-row"><span>{appConfig.copy.drawingEditor.ending}</span>
+              // the label NAMES the pick under the row's word (button sweep audit A2, 17.11.2026):
+              // four pictures, and the hold that names them is taught nowhere – a tap to find out is
+              // safe, a pick undoes
+              <div className="de-row"><span>{appConfig.copy.drawingEditor.ending}<b className="de-pick">{softHyphenate(endingName(endingOf(drawing)))}</b></span>
                 <Segmented
                   ariaLabel={appConfig.copy.drawingEditor.ending}
-                  value={drawing.teilstueck ? 'teilstueck' : drawing.arrow ? (drawing.arrowStop ? 'arrowStop' : 'arrow') : 'none'}
+                  value={endingOf(drawing)}
                   onChange={onEnding}
                   // ⚠️ `explain` (lib/holdTooltip · data-holdexplain): four pictures whose
                   // NAMES were all a hold ever gave, and the names are the least of it — «Pfeil mit
@@ -405,13 +538,13 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                 stays where it is, only its direction of travel turns around (lib/lineAttachments ·
                 flipLine), and everything hooked to either end stays hooked where it physically is. */}
             {/* ⚠️ An ACTION, not a state — so it is not one of this panel's Segmented pairs and
-                no longer wears their chrome (01.09.). It used to sit as a label plus a lone icon
-                chip in the `.de-toggle` box, which reads as «umkehren: on/off» while nothing here
-                is ever on: the row is one press that does one thing. */}
+                no longer wears their chrome (01.09.): one press that does one thing. THE button,
+                glyph + verb, at the control edge (owner, button sweep SHEETS.6, 17.11.2026 – it
+                was an unframed 12.5px row that read as a label). */}
             {onReverse && (
-              <button type="button" className="de-action" onClick={onReverse}>
-                <Icon id="swap" />{appConfig.copy.drawingEditor.reverse}
-              </button>
+              <div className="de-act">
+                <Button icon={<Icon id="swap" />} onClick={onReverse}>{appConfig.copy.drawingEditor.reverse}</Button>
+              </div>
             )}
           </div>
         )}
@@ -422,20 +555,21 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
             starts from DRAW_DEFAULTS; only the control is gone. */}
         {!readOnly && <div className="de-group">
           {isLine && (
-            <div className="de-row"><span>{appConfig.copy.drawingEditor.lineStyle}</span>
-              <span className="dh-widths">
-                {/* the chains belong to the STROKE, so they sit here with solid and dashed — the
-                    letter field below stays the letter field (lib/draw · LineStylePicker) */}
-                <LineStylePicker dashed={dashed} onChange={onDashed} marker={drawing.marker} onMarker={onMarker} />
-              </span>
+            // «Linienart», naming the picked stroke under it (audit A3 / B1)
+            <div className="de-row"><span>{appConfig.copy.drawingEditor.lineStyle}<b className="de-pick">{softHyphenate(lineStrokeName(dashed, drawing.marker))}</b></span>
+              {/* the chains belong to the STROKE, so they sit here with solid and dashed — the
+                  letter field below stays the letter field (lib/draw · LineStylePicker) */}
+              <LineStylePicker dashed={dashed} onChange={onDashed} marker={drawing.marker} onMarker={onMarker} />
             </div>
           )}
           {(isCircle || isArea) && (
             <div className="de-row"><span>{appConfig.copy.drawingEditor.fill}</span>
               <span className="dh-swatches">
                 {FILL_OPACITIES.map((o) => (
+                  // named «Füllung 35 %» / «Ohne Füllung» (audit A9): the ∅ shows text, so it asks
+                  // for its hold explicitly (`data-holdexplain`)
                   <button key={o} className={`dh-color de-fill ${!drawing.hatch && Math.abs(fillOpacity - o) < 0.001 ? 'on' : ''}`}
-                    title={`${Math.round(o * 100)} %`} aria-label={`${Math.round(o * 100)} %`}
+                    aria-label={fillName(o)} data-holdexplain={o === 0 || undefined}
                     style={{ background: o === 0 ? 'transparent' : color, opacity: o === 0 ? 1 : Math.max(0.25, o + 0.2) }}
                     onClick={() => onHatch?.(false, o)}>{o === 0 ? '∅' : ''}</button>
                 ))}
@@ -466,8 +600,9 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
             <span className="dh-swatches">
               {/* named like the Form editor's identical rows (ShapeEditor · the Farbe/Strichstärke
                   swatches): a chip whose whole content is a colour or a bar has no text to read
-                  out, so without this the row announces «Farbe» and then four blank buttons. */}
-              {COLORS.map((c) => <button key={c} className={`dh-color ${color === c ? 'on' : ''}`} style={{ background: c }} aria-label={c} onClick={() => onColor(c)} />)}
+                  out, so without this the row announces «Farbe» and then four blank buttons. By
+                  its NAME, «Rot» – the hold read a hex code (audit B15, lib/draw · colorName). */}
+              {COLORS.map((c) => <button key={c} className={`dh-color ${color === c ? 'on' : ''}`} style={{ background: c }} aria-label={colorName(c)} onClick={() => onColor(c)} />)}
             </span>
           </div>
         </div>}
@@ -476,7 +611,7 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
             thing («Sektor A»), and on a small marker the map label can be hard to read. The
             Abschnitt fields ride along: who leads it is exactly what a Führungsansicht asks.
             …and a Leitung's FKS facts, each only where it is set (RBAC audit 22.10.2026): what
-            it carries, on which storey, its number and the Trupp on it — the jump to that
+            it carries, on which storey, its number and the Trupp or person on it — the jump to that
             Trupp's card stays, it changes nothing. */}
         {readOnly && ((drawing.label ?? '').trim() || drawing.abschnittLeiter || drawing.abschnittAuftrag) && (
           <div className="de-group">
@@ -498,7 +633,7 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
           </div>
         )}
 
-        {readOnly && isLine && (drawing.content || drawing.hose || drawing.floorTag != null || drawing.lineNo != null || truppOnLine) && (
+        {readOnly && isLine && (drawing.content || drawing.hose || drawing.floorTag != null || drawing.lineNo != null || truppOnLine || drawing.person) && (
           <div className="de-group">
             {drawing.content && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.content}</span>
@@ -527,11 +662,16 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                   {truppOnLineOut && <em className="de-trupp-outnote">{appConfig.copy.drawingEditor.truppOut}</em>}
                   {onShowTrupp && (
                     <IconButton onClick={onShowTrupp}
-                      label={fillTemplate(appConfig.copy.drawingEditor.truppShow, { name: truppOnLine })}>
-                      <span className="ctx-conn-go" aria-hidden>›</span>
+                      label={appConfig.copy.drawingEditor.truppShow}>
+                      <Icon id="chevron" className="ctx-conn-go" />
                     </IconButton>
                   )}
                 </span>
+              </div>
+            )}
+            {drawing.person && (
+              <div className="de-row"><span>{appConfig.copy.drawingEditor.person}</span>
+                <b className="de-measure-v">{drawing.person}</b>
               </div>
             )}
           </div>
@@ -541,19 +681,18 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
         {!readOnly && (isLine || isArea) && (
           <div className="de-group">
             <div className="de-row"><span>{appConfig.copy.drawingEditor.label}</span>
-              <input className="de-input" value={drawing.label ?? ''}
+              <ClearableInput className="de-input" value={drawing.label ?? ''}
                 placeholder={isArea ? appConfig.copy.drawingEditor.areaLabelPlaceholder : appConfig.copy.drawingEditor.labelPlaceholder}
-                onChange={(e) => onLabel(e.target.value)}
+                onChange={onLabel}
                 // ⚠️ the Verlauf row is written HERE, not on every keystroke: naming a Fläche
                 // «Sicherung» used to leave eleven rows, one per letter (see useMapDrawing).
-                onBlur={(e) => onLabelCommit?.(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+                onCommit={onLabelCommit} />
             </div>
             {isLine && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.marker}</span>
                 {/* a chain style lives in the same field, so it would otherwise show up here as a
                     stray «▲» in a box the operator is meant to type a letter into */}
-                <input className="de-input" value={markerGlyph(drawing.marker) ? '' : (drawing.marker ?? '')} placeholder={appConfig.copy.drawingEditor.markerPlaceholder} maxLength={3} onChange={(e) => onMarker(e.target.value)} />
+                <ClearableInput className="de-input" value={markerGlyph(drawing.marker) ? '' : (drawing.marker ?? '')} placeholder={appConfig.copy.drawingEditor.markerPlaceholder} maxLength={3} onChange={onMarker} />
               </div>
             )}
           </div>
@@ -581,14 +720,12 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
             )}
             {onAbschnittAuftrag && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.abschnittAuftrag}</span>
-                {/* uncontrolled + keyed: committed ONCE on blur/Enter (one undo step, one record
-                    row — the same reason the label splits live/commit), and a synced value
-                    arriving from another device re-keys the field rather than fighting a draft */}
-                <input className="de-input" key={drawing.abschnittAuftrag ?? ''} defaultValue={drawing.abschnittAuftrag ?? ''}
-                  ref={(el) => { if (el) auftragEl.current = el }}
-                  placeholder={appConfig.copy.drawingEditor.abschnittAuftragPlaceholder}
-                  onBlur={(e) => commitAuftrag(e.target.value.trim())}
-                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+                {/* a draft committed ONCE on blur/Enter (one undo step, one record row — the same
+                    reason the label splits live/commit), and a synced value arriving from another
+                    device re-keys the field rather than fighting a draft */}
+                <AuftragField key={drawing.abschnittAuftrag ?? ''} saved={drawing.abschnittAuftrag ?? ''}
+                  inputRef={(el) => { if (el) auftragEl.current = el }}
+                  onCommit={(v) => commitAuftrag(v.trim())} />
               </div>
             )}
             {/* the FKS Richtwert, as a hint and never a gate — counted over Flächen that carry
@@ -614,14 +751,12 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
               <div className="de-row"><span>{appConfig.copy.drawingEditor.content}</span>
                 <Menu
                   trigger={
-                    <button className="de-menu-trigger" aria-label={`${appConfig.copy.drawingEditor.content}: ${CONTENT_LABELS[drawing.content ?? 'W']}`}>
+                    <button className="combo-pick de-menu-trigger" aria-label={`${appConfig.copy.drawingEditor.content}: ${CONTENT_LABELS[drawing.content ?? 'W']}`}>
                       <span className="de-menu-badge" aria-hidden>{drawing.content ?? 'W'}</span>
                       <span>{CONTENT_LABELS[drawing.content ?? 'W']}</span>
-                      <Icon id="chevron-down" className="chev" />
+                      <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>
                     </button>
                   }
-                  popupClassName="de-menu-pop"
-                  itemClassName={() => 'de-menu-item'}
                   items={[
                     ...(['W', 'WW', 'S', 'H', 'P'] as const).map((c) => contentItem(c)),
                     { kind: 'sep' as const },
@@ -632,25 +767,28 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
             )}
             {/* «Schlauch»: the Leitung's Ø, right under what it carries. It is what the Messung's
                 Wassertransport computes with (lib/hydraulics · HOSES); absent reads as the
-                station's relay default on a Leitung with a Wassertransport, else its Linie default
-                (hydraulics · lineHose). The «Typ» row's menu, every Ø with its unit, the current
-                one ticked (owner 05.11.2026: as five chips «110» wrapped onto a row of its own on
-                the iPhone – and in the tablet's 360px sheet just the same). */}
+                station's relay default on a Leitung with a Wassertransport, else as none – «–»,
+                like the Stockwerk row below (hydraulics · lineHose, owner 14.11.2026). The «Typ»
+                row's menu, every Ø with its unit, the current one ticked, and «Kein» first where
+                a picked Ø can be cleared – there the field ✕ in the trigger clears it too (PickMenu)
+                (owner 05.11.2026: as five chips «110» wrapped onto a row of its own on the iPhone –
+                and in the tablet's 360px sheet just the same). */}
             {onHose && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.hose}</span>
-                <Menu
+                <PickMenu clear={hoseClearable && hose ? () => setHose(undefined) : undefined}
                   trigger={
-                    <button className="de-menu-trigger" aria-label={`${appConfig.copy.drawingEditor.hose}: ${appConfig.copy.relay.hoseLabels[lineHose(drawing)]}`}>
-                      <span>{appConfig.copy.relay.hoseLabels[lineHose(drawing)]}</span>
-                      <Icon id="chevron-down" className="chev" />
+                    <button className="combo-pick de-menu-trigger" aria-label={`${appConfig.copy.drawingEditor.hose}: ${hose ? appConfig.copy.relay.hoseLabels[hose] : appConfig.copy.drawingEditor.hoseNone}`}>
+                      <span>{hose ? appConfig.copy.relay.hoseLabels[hose] : '–'}</span>
+                      {!(hoseClearable && hose) && <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>}
                     </button>
                   }
-                  popupClassName="de-menu-pop"
-                  itemClassName={() => 'de-menu-item'}
-                  items={HOSE_SIZES.map((h) => ({
-                    label: <MenuPick label={appConfig.copy.relay.hoseLabels[h]} on={lineHose(drawing) === h} />,
-                    onClick: () => setHose(h),
-                  }))}
+                  items={[
+                    ...(hoseClearable ? [{ label: <MenuPick label={appConfig.copy.drawingEditor.hoseNone} on={!hose} />, onClick: () => setHose(undefined) }] : []),
+                    ...HOSE_SIZES.map((h) => ({
+                      label: <MenuPick label={appConfig.copy.relay.hoseLabels[h]} on={hose === h} />,
+                      onClick: () => setHose(h),
+                    })),
+                  ]}
                 />
               </div>
             )}
@@ -681,25 +819,25 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                 is drawn AFTER the Trupp was registered. Picking one stamps the Leitung number too
                 (see useTruppActions · linkTruppLine), so the two sides always agree. Picker AND
                 jump in one row: as two rows it printed the same name twice under a hairline.
-                Order of the three: Stockwerk (where), Leitung (which), Trupp (who). */}
-            {onTrupp && trupps.length > 0 && (
+                Order of the three: Stockwerk (where), Leitung (which), Trupp (who). A linked Trupp
+                wears the field ✕ in the trigger (PickMenu); «Kein Trupp» stays in the menu. */}
+            {/* a linked Trupp keeps the row (and its ✕) when no active Trupp is left to pick */}
+            {onTrupp && (trupps.length > 0 || truppOnLine) && (
               <div className="de-row"><span>{appConfig.copy.drawingEditor.trupp}</span>
                 <span className="de-trupp">
                   {/* the app's own menu, not a native <select>: a system dropdown lands with macOS
                       chrome in the middle of a panel that is otherwise all ours, and on a tablet it
                       opens the OS picker sheet. Base UI gives us the keyboard nav + flip-up for free. */}
-                  <Menu
+                  <PickMenu clear={truppOnLine ? () => onTrupp(undefined) : undefined}
                     trigger={
-                      <button className="de-menu-trigger" aria-label={appConfig.copy.drawingEditor.trupp}>
+                      <button className="combo-pick de-menu-trigger" aria-label={appConfig.copy.drawingEditor.trupp}>
                         {/* an out Trupp keeps its name here (it is who worked this Leitung) but is
                             struck through + labelled, the same read as its dimmed marker on the map */}
                         <span className={truppOnLineOut ? 'de-trupp-out' : undefined}>{truppOnLine ?? appConfig.copy.drawingEditor.truppNone}</span>
                         {truppOnLine && truppOnLineOut && <em className="de-trupp-outnote">{appConfig.copy.drawingEditor.truppOut}</em>}
-                        <Icon id="chevron-down" className="chev" />
+                        {!truppOnLine && <span className="combo-chev" aria-hidden><Icon id="chevron-down" className="chev" /></span>}
                       </button>
                     }
-                    popupClassName="de-menu-pop"
-                    itemClassName={() => 'de-menu-item'}
                     items={[
                       { label: <MenuPick label={appConfig.copy.drawingEditor.truppNone} on={!truppOnLine} />, onClick: () => onTrupp(undefined) },
                       ...trupps.map((t) => ({
@@ -710,11 +848,26 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                   />
                   {onShowTrupp && truppOnLine && (
                     <IconButton onClick={onShowTrupp}
-                      label={fillTemplate(appConfig.copy.drawingEditor.truppShow, { name: truppOnLine })}>
-                      <span className="ctx-conn-go" aria-hidden>›</span>
+                      label={appConfig.copy.drawingEditor.truppShow}>
+                      <Icon id="chevron" className="ctx-conn-go" />
                     </IconButton>
                   )}
                 </span>
+              </div>
+            )}
+            {/* «Person» – somebody on this Leitung without a Trupp (16.11.2026, owner: «just add a
+                normal person … without necessarily needing a Trupp»). The roster picker every
+                name field uses, free typing open for a guest; committed once from the Combo, so
+                one undo step and one Verlauf row. No Atemschutz record: nothing times it. */}
+            {onPerson && (
+              <div className="de-row"><span>{appConfig.copy.drawingEditor.person}</span>
+                <Combo
+                  value={drawing.person ?? ''}
+                  options={people}
+                  placeholder={appConfig.copy.drawingEditor.personPlaceholder}
+                  allowCustom
+                  onChange={(v) => onPerson(v.trim() || undefined)}
+                />
               </div>
             )}
             {/* «Art» – a Linie or a Wand (round 3, owner: «detail sidebar but not the first row …
@@ -727,8 +880,10 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                     onChange={(wand) => { if (wand !== (drawing.role === 'wand')) onWand(wand) }}
                     options={[
                       { value: false, label: appConfig.copy.drawingEditor.kindLine },
-                      { value: true, label: appConfig.copy.drawingEditor.kindWand, disabled: !!wandBlocked && drawing.role !== 'wand', title: wandBlocked },
-                    ]} />
+                      { value: true, label: appConfig.copy.drawingEditor.kindWand, disabled: !!wandBlocked && drawing.role !== 'wand', title: appConfig.copy.drawingEditor.kindWandWhat },
+                    ]}
+                    // what a Wand CHANGES is the hold's (audit A8, 17.11.2026)
+                    explain />
                 </div>
                 {wandBlocked && drawing.role !== 'wand' && <p className="de-hint">{wandBlocked}</p>}
               </>
@@ -753,7 +908,7 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                     «m» (owner 05.11.2026: the Messung's labels looked different from the rows above).
                     The reserve is named apart («34 + 3 Reserve × 20 m», Manuel 09.11.2026) */}
                 <div className="de-row"><span>{appConfig.copy.measure.hoses}</span>
-                  <b className="de-measure-v">{hosesText(lengthM, HOSES[lineHose(drawing)].lines)}</b>
+                  <b className="de-measure-v">{hosesText(lengthM, hoseLines(drawing))}</b>
                 </div>
               </>
             )}
@@ -786,15 +941,17 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                 moment the panel closed. An Absperrkreis or Sektor whose area is the whole point
                 gets the same switch a hose line has. */}
             {measureOpen && (isLine ? supportsDistance : areaM2 != null) && !readOnly && (
-              <div className="de-row"><span>{appConfig.copy.drawingEditor.showOnMap}</span>
-                <OnOff ariaLabel={appConfig.copy.drawingEditor.showOnMap} value={!!drawing.showDistance} onChange={onShowDistance} />
+              // the switch puts the NUMBER on the map – «Länge / Fläche auf Karte» (audit B17): under
+              // «Vermessung», «Auf Karte» read as «show the line on the map»
+              <div className="de-row"><span>{isLine ? appConfig.copy.drawingEditor.showLengthOnMap : appConfig.copy.drawingEditor.showAreaOnMap}</span>
+                <OnOff ariaLabel={isLine ? appConfig.copy.drawingEditor.showLengthOnMap : appConfig.copy.drawingEditor.showAreaOnMap} value={!!drawing.showDistance} onChange={onShowDistance} />
               </div>
             )}
             {/* a Leitung's Wassertransport chart carries the terrain itself – it stands in for the
                 Höhenprofil, in ONE column: inputs, chart and tapped pump, result and «Pumpen auf
                 Karte» (mock M4b, round 3 mock F-A, 04.11.2026; the switch 05.11.) */}
             {measureOpen && relayShown && (
-              <WaterRelay ctrl={relayCtrl} onClose={() => setRelayAdded(false)} mapPumps />
+              <WaterRelay ctrl={relayCtrl} onClose={() => setRelayAdded(false)} mapPumps warningRef={pumpWarnRef} />
             )}
             {measureOpen && hasProfileCoords && !relayShown && (
               <>
@@ -820,7 +977,7 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
           </div>
         )}
         {isLine && (drawing.startAttachment || drawing.endAttachment) && (
-          <div className="de-group de-connections">
+          <div className="de-group de-connections" ref={connectionsRef}>
             <div className="de-conn-title">{appConfig.copy.drawingEditor.connections}</div>
             {(['start', 'end'] as const).map((endpoint) => {
               const a = endpoint === 'start' ? drawing.startAttachment : drawing.endAttachment
@@ -837,7 +994,7 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                 {/* endpoint → target: same de-row as the FKS rows above; the value taps to fly there */}
                 <div className="de-row"><span>{endpoint === 'start' ? appConfig.copy.drawingEditor.connectedStart : appConfig.copy.drawingEditor.connectedEnd}</span>
                   <button type="button" className="de-conn-name" onClick={onFocusAttachment ? () => onFocusAttachment(endpoint) : undefined} disabled={!onFocusAttachment}>
-                    <span>{name}</span>{onFocusAttachment && <span className="de-conn-go" aria-hidden>›</span>}
+                    <span>{name}</span>{onFocusAttachment && <Icon id="chevron" className="de-conn-go" />}
                   </button>
                 </div>
                 {note && <div className={`de-conn-note${gps === 'paused' ? ' warn' : ''}`}>
@@ -861,7 +1018,13 @@ export function DrawEditor({ drawing, pointCount, readOnly = false, areaM2, boxM
                     </span>
                   </div>
                 )}
-                {!readOnly && onDetach && !inGpsBlock && <button type="button" className="de-conn-detach" onClick={() => onDetach(endpoint)}>{a.gps ? (onSiteKnown(a.gps) ? appConfig.copy.drawingEditor.gpsDetachOnSite : appConfig.copy.drawingEditor.gpsDetachHere) : appConfig.copy.drawingEditor.detachConnection}</button>}
+                {/* «Lösen» is the neutral framed unlink button at the control edge (button sweep
+                    SHEETS.3, 17.11.2026): a detach can be taken back, so it is no red word */}
+                {!readOnly && onDetach && !inGpsBlock && (
+                  <div className="de-act">
+                    <Button icon={<Icon id="unlink" />} onClick={() => onDetach(endpoint)}>{a.gps ? (onSiteKnown(a.gps) ? appConfig.copy.drawingEditor.gpsDetachOnSite : appConfig.copy.drawingEditor.gpsDetachHere) : appConfig.copy.drawingEditor.detachConnection}</Button>
+                  </div>
+                )}
               </Fragment>
             })}
           </div>

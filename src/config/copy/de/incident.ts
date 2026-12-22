@@ -6,47 +6,51 @@ export const incidentCopy = {
   // TopBar incident switcher dropdown
   incidentSwitcher: {
     noIncident: 'Kein Einsatz',
-    savedAt: 'Gespeichert um {t}',
+    savedAt: 'Synchronisiert um {t}',
     // the card's clock pill (27.09.2026, slim sweep · mockup 10): the glyph is the label, the
     // full sentence is its title (startedFull)
     startedRow: '{t} · {d}',
-    startedFull: 'Einsatzbeginn {t} · {d}',
-    saved: 'Gespeichert',
-    badgePending: 'Nicht synchronisiert – wird gespeichert',
-    badgeOffline: 'Offline – lokal gespeichert, wird synchronisiert sobald wieder verbunden',
-    badgeError: 'Synchronisierung fehlgeschlagen – lokal gespeichert, wird erneut versucht',
-    // Storage full: the other states promise «lokal gespeichert» – and that is exactly what does
+    startedFull: 'Zeit Alarmierung {t} · {d}',
+    saved: 'Synchronisiert',
+    badgePending: 'Wird gespeichert und synchronisiert',
+    badgeOffline: 'Offline – auf diesem Gerät gespeichert',
+    badgeError: 'Nicht synchronisiert – auf diesem Gerät gespeichert',
+    // Storage full: the other states promise «auf diesem Gerät gespeichert» – and that is exactly what does
     // NOT hold here, the changes only live for this app session.
-    badgeStorage: 'Speicher voll – Änderungen sind NICHT lokal gesichert und gehen beim Schliessen verloren',
+    badgeStorage: 'Speicher voll – Änderungen sind NICHT auf diesem Gerät gespeichert und gehen beim Schliessen der App verloren',
     offlineShort: 'Offline',
-    errorShort: 'Sync-Fehler',
+    errorShort: 'Nicht synchronisiert',
     storageShort: 'Speicher voll',
     // …and its Meldeleiste row (S1, 20.10.2026): the state that loses work says so where messages stand
-    storageMeldung: 'Speicher voll – Änderungen nicht lokal gesichert',
-    storageMeldungSub: 'App offen lassen und Einträge sichern – beim Schliessen gehen sie sonst verloren.',
+    storageMeldung: 'Speicher voll – Änderungen nicht auf diesem Gerät gespeichert',
+    storageMeldungSub: 'App offen lassen und Einträge herunterladen – beim Schliessen gehen sie sonst verloren.',
     // one-shot warning toasts (useIncidentSync) — once per episode
-    syncErrorToast: 'Synchronisierung fehlgeschlagen – Änderungen sind lokal gespeichert.',
-    syncOfflineToast: 'Immer noch offline – Änderungen werden lokal gespeichert.',
+    syncErrorToast: 'Nicht synchronisiert – Änderungen sind auf diesem Gerät gespeichert.',
+    syncOfflineToast: 'Immer noch offline – Änderungen sind auf diesem Gerät gespeichert.',
     // clock skew (useIncidentSync · X-Server-Time): device-local timestamps feed the legal
     // record, so a clock minutes off is said once per episode — same wording as the capture
     // surface's skew line (capture.clockSkew)
     clockSkewToast: 'Die Uhr dieses Geräts weicht um {n} Minuten ab – erfasste Zeiten prüfen.',
     // Boot: the incident list came out of the offline cache
     bootOffline: 'Offline – gespeicherte Daten werden angezeigt.',
+    // …with the time of the stored copy on screen (lib/bootWait · offlineLine): «14:05», «26.11. 23:50» on another day
+    bootOfflineAt: 'Offline – gespeicherte Daten von {time} werden angezeigt.',
+    // …and how old the station's data and the login are (lib/offlineFacts, Astra hunt kp-front-15)
+    bootOfflineStation: 'Stationsdaten vom {time}.',
+    bootOfflineRelogin: 'Für den Abgleich voraussichtlich neu anmelden.',
     // Boot: the server REFUSED the list (not silence — that takes the cached list above); the
     // launcher then shows no Einsätze and this says why
-    bootListFailed: 'Einsatzliste konnte nicht geladen werden',
+    bootListFailed: 'Einsatzliste nicht geladen',
     // A human's open (launch card / switcher / banner / Verlauf) failed and the server gave no
     // usable reason of its own (App · openIncident)
-    openFailed: 'Einsatz konnte nicht geöffnet werden',
+    openFailed: 'Einsatz nicht geöffnet – nichts verloren, erneut antippen',
     // …because the server could not be asked and no workspace is cached on this device
-    openFailedNoCache: 'Dieser Einsatz ist auf diesem Gerät nicht gespeichert – Verbindung nötig',
+    openFailedNoCache: 'Dieser Einsatz ist auf diesem Gerät nicht gespeichert – braucht Netz',
     syncNow: 'Jetzt synchronisieren',
     // The button used to run silently: on an already-synced Einsatz — the normal case — a tap
     // looked exactly like no tap at all. Now the icon spins while it runs and a message says
     // what came of it.
     syncDone: 'Alles synchronisiert',
-    syncFailedToast: 'Synchronisieren fehlgeschlagen – Änderungen bleiben lokal gespeichert.',
     // group titles in the menu: this Einsatz first (its card), then WHICH Einsatz, then the app.
     incidents: 'Einsätze',
     app: 'App',
@@ -61,10 +65,10 @@ export const incidentCopy = {
     // Kurzformen für die Aktionen IN der Karte des aktiven Einsatzes: die Karte nennt den
     // Einsatz schon in der Titelzeile, das Wort davor wäre dreimal dasselbe. Die vollen
     // Beschriftungen bleiben als title/aria-label an den Knöpfen.
-    editMetaShort: 'Bearbeiten',
+    editMetaShort: 'Ändern',
     archiveShort: 'Abschliessen',
     // der Zähler schon im Menü, damit die Prüfung sichtbar ist, bevor jemand drückt
-    archiveOpen: '{n} offen',
+    archiveOpen: 'Rapport: {n} offen',
     // «Teilen» in der Karte des aktiven Einsatzes — die zweite Tür zum Einsatz-Link, der bis
     // 01.09. nur im Rapport stand. Mitten im Einsatz will ihn jemand einer Nachbarwehr
     // hinhalten und nicht dafür die Abschluss-Fläche öffnen. Gleiche Fläche wie dort.
@@ -78,11 +82,21 @@ export const incidentCopy = {
     logoutTitle: 'Abmelden?',
     logoutMsg: 'Danach öffnet dieses Gerät Einsätze erst wieder nach einer Anmeldung mit PIN.',
     logoutOffline: 'Eine neue Anmeldung ist erst wieder mit Netz möglich – bis dahin öffnet dieses Gerät keinen Einsatz.',
-    logoutUnsyncedOne: '1 Eintrag ist noch nicht übertragen. Er bleibt auf diesem Gerät und wird gesendet, sobald du dich wieder anmeldest.',
-    logoutUnsyncedMany: '{n} Einträge sind noch nicht übertragen. Sie bleiben auf diesem Gerät und werden gesendet, sobald du dich wieder anmeldest.',
+    logoutUnsyncedOne: '1 Eintrag ist noch nicht synchronisiert. Er bleibt auf diesem Gerät und wird synchronisiert, sobald du dich wieder anmeldest.',
+    logoutUnsyncedMany: '{n} Einträge sind noch nicht synchronisiert. Sie bleiben auf diesem Gerät und werden synchronisiert, sobald du dich wieder anmeldest.',
     // …where only the Einsatz itself (Karte, Pläne, lists) is still unsent, no countable entry
-    logoutUnsyncedChanges: 'Änderungen sind noch nicht übertragen. Sie bleiben auf diesem Gerät und werden gesendet, sobald du dich wieder anmeldest.',
+    logoutUnsyncedChanges: 'Änderungen sind noch nicht synchronisiert. Sie bleiben auf diesem Gerät und werden synchronisiert, sobald du dich wieder anmeldest.',
     appVersion: 'App-Version (Build)',
+    // «Nur ansehen» in the pill's status slot (M6 A, 13.11.2026), the reason in the opened card
+    viewOnly: 'Nur ansehen',
+    viewOnlyWhy: { viewer: 'Betrachter', el: 'Einsatzleitung', link: 'Einsatz-Link' },
+    // the closed pill's red dot (M11 B): another Einsatz has a Trupp at the alarm tier
+    foreignAlarmDot: 'Atemschutz-Alarm in einem anderen Einsatz',
+    // C8 (17.11.2026): a view-link guest whose browser holds no login – the identity row says
+    // «Einsatz-Link · Betrachter» and offers the way to the bare site’s sign-in
+    login: 'Anmelden',
+    // …or (C10, 17.11.2026) simply another REAL Einsatz running – an Übung alone never lights it
+    otherEinsatzDot: 'Weiterer Einsatz läuft',
   },
   // Persistentes Band, solange ein abgeschlossener Einsatz nur-lesend offen ist (ArchivedBanner).
   // ⚠️ EIN WORTPAAR für den ganzen Lebenslauf: abschliessen / wieder öffnen. «Archiviert» und
@@ -91,44 +105,43 @@ export const incidentCopy = {
   // was es beschreibt: die Liste.
   archived: {
     title: 'Einsatz abgeschlossen',
-    // r3, F10: der Rapport bleibt nach dem Abschluss korrigierbar (Nachträge) – alles andere nicht
-    hint: 'Der Rapport bleibt korrigierbar (Nachträge) – für alles andere wieder öffnen.',
+    // 12.11.2026: abgeschlossen ist abgeschlossen, der Rapport inklusive – bearbeiten heisst wieder öffnen
+    hint: 'Zum Bearbeiten wieder öffnen.',
     // …und wer gar nichts wieder öffnen kann (Link-Sitzungen)
     hintViewOnly: 'Nur ansehen.',
-    // …and who corrects the Rapport but reopens nothing (the el, a Führungsansicht)
-    hintRapport: 'Der Rapport bleibt korrigierbar (Nachträge).',
     back: 'Zurück',
     reactivate: 'Wieder öffnen',
     // offline (05.10.2026): «Wieder öffnen» is the server's call (it writes the reopen boundary
     // the Atemschutz clocks restart from), so it is said up front, not discovered by a failure
-    reactivateOffline: 'Braucht Verbindung zum Server',
+    reactivateOffline: 'Braucht Netz',
     // the Einsatz card's closed pill (27.10.2026, sweep #5 B): the CURRENT close time, a tap opens the exits
     closedAt: 'Abgeschlossen {t}',
     // …and «Wieder öffnen» while it runs (#6): the reopen is three server round trips
     reopening: 'Wird geöffnet …',
-    reactivateNeedsServer: 'Wieder öffnen braucht Verbindung zum Server – der Einsatz bleibt abgeschlossen. Online nochmals versuchen.',
+    reactivateNeedsServer: 'Wieder öffnen nicht bestätigt – Netz und Einsatzstatus prüfen.',
     // N3 (25.09.2026): das Einsatz wurde auf einem ANDEREN Gerät abgeschlossen, während es hier
     // offen war — die Meldeleiste sagt, warum der Bildschirm eben nur-lesend geworden ist.
-    closedElsewhere: 'Einsatz wurde auf einem anderen Gerät abgeschlossen ({t})',
-    closedElsewhereSub: 'Der Rapport bleibt korrigierbar (Nachträge) – für alles andere wieder öffnen.',
+    closedElsewhere: 'Einsatz wurde auf einem anderen Gerät abgeschlossen ({t} Uhr)',
+    closedElsewhereSub: 'Zum Bearbeiten wieder öffnen.',
     // …und was dieses Gerät danach noch schicken wollte (ein Kontakt, eine Tafel-Änderung von
     // offline): nicht übernommen, aber nicht verloren.
     closedRefusedOne: '1 Eintrag dieses Geräts kam nach dem Abschluss und wurde nicht mehr übernommen. Er bleibt auf diesem Gerät gespeichert.',
     closedRefused: '{n} Einträge dieses Geräts kamen nach dem Abschluss und wurden nicht mehr übernommen. Sie bleiben auf diesem Gerät gespeichert.',
-    closedExport: 'Einträge sichern',
+    closedExport: 'Einträge herunterladen',
     closedDismiss: 'Ausblenden',
     // …und der Weg zurück: auf einem anderen Gerät «Wieder öffnen» — der Bildschirm ist wieder live
-    reopenedElsewhere: 'Einsatz wurde auf einem anderen Gerät wieder geöffnet ({t})',
-    // r3, F10: der Rapport eines abgeschlossenen Einsatzes bleibt korrigierbar – und sagt es
-    rapportClosedHint: 'Einsatz abgeschlossen – Änderungen am Rapport erscheinen als Nachträge.',
+    reopenedElsewhere: 'Einsatz wurde auf einem anderen Gerät wieder geöffnet ({t} Uhr)',
+    // …und der Rapport eines abgeschlossenen Einsatzes sagt es, mit «Wieder öffnen» daneben
+    rapportClosedHint: 'Einsatz abgeschlossen – zum Bearbeiten wieder öffnen.',
+    rapportClosedViewOnly: 'Einsatz abgeschlossen – nur ansehen.',
     // …und die Atemschutz-Link-Tafel, deren Halter nichts wieder öffnen kann
-    linkClosedTitle: 'Einsatz abgeschlossen – diese Tafel zeigt nur noch an',
+    linkClosedTitle: 'Einsatz abgeschlossen – nur noch ansehen',
     // D1: der Link wurde für seinen eigenen Einsatz abgelehnt (widerrufen) – nichts mehr annehmen
-    linkRefusedTitle: 'Dieser Link gilt nicht mehr – diese Tafel zeigt nur noch an',
+    linkRefusedTitle: 'Dieser Link gilt nicht mehr – nur noch ansehen',
     reopenedElsewhereSub: 'Wieder bearbeitbar – spätere Einträge erscheinen als Nachträge.',
     // was beim Abschluss zurückgestellt wurde, geht jetzt raus – als Nachtrag
-    reopenedParkedOne: 'Wieder bearbeitbar. 1 Eintrag dieses Geräts, der nach dem Abschluss nicht übernommen wurde, wird jetzt nachgesendet – als Nachtrag.',
-    reopenedParked: 'Wieder bearbeitbar. {n} Einträge dieses Geräts, die nach dem Abschluss nicht übernommen wurden, werden jetzt nachgesendet – als Nachträge.',
+    reopenedParkedOne: 'Wieder bearbeitbar. 1 Eintrag dieses Geräts, der nach dem Abschluss nicht übernommen wurde, wird jetzt synchronisiert – als Nachtrag.',
+    reopenedParked: 'Wieder bearbeitbar. {n} Einträge dieses Geräts, die nach dem Abschluss nicht übernommen wurden, werden jetzt synchronisiert – als Nachträge.',
   },
   // Einsätze history list
   history: {
@@ -142,11 +155,19 @@ export const incidentCopy = {
     windowNoteRunning: 'Hier stehen nur die laufenden Einsätze.',
     emptyWindow: 'Keine Einsätze.',
     noLocation: 'ohne Ort',
+    // a KP Rück hand-over's own number, bold before the place (mock pick kpf-05 A, 13.12.2026)
+    kpRueckNumber: 'KP Rück · Einsatz {n}',
+    // …a number that names itself («Einsatz 14», «E-142») gets no second «Einsatz»
+    kpRueckRef: 'KP Rück · {n}',
+    // the no-hit line names what it searched (mock pick kpf-06 B): the list is the whole history
+    noHitsAll: 'Keine Treffer für «{q}» – gesucht in allen {n} Einsätzen.',
+    noHitsAllOne: 'Keine Treffer für «{q}» – gesucht in 1 Einsatz.',
+    noHitsIn: 'Keine Treffer für «{q}» – gesucht in {n} Einsätzen.',
     searchPlaceholder: 'Einsatz suchen …',
     groupOpen: 'Offen',
     groupToday: 'Heute',
     groupWeek: 'Letzte 7 Tage',
-    offlineNote: 'Offline: Ansehen geht, Abschliessen und Wieder öffnen brauchen Verbindung zum Server.',
+    offlineNote: 'Offline: Ansehen geht, Abschliessen und Wieder öffnen brauchen Netz.',
     // a running Einsatz's span in its row: «seit 14:00» (no end yet)
     since: 'seit {t}',
     reactivate: 'Wieder öffnen',
@@ -155,7 +176,7 @@ export const incidentCopy = {
     reactivateConfirmBtn: 'Wieder öffnen',
     statusArchived: 'Abgeschlossen',
     archiveConfirmTitle: 'Einsatz abschliessen',
-    archiveConfirmMsg: 'Der Einsatz wird abgeschlossen und das Einsatzende festgehalten. Spätere Ergänzungen erscheinen im Verlauf und Rapport als Nachträge.',
+    archiveConfirmMsg: 'Der Einsatz wird abgeschlossen und das Einsatzende festgehalten. Danach nur noch lesen und unterschreiben – für Korrekturen wieder öffnen.',
     archiveConfirmBtn: 'Abschliessen',
     // hard delete — Übungen only (the backend rejects everything else); deliberately NOT
     // undoable, hence the danger confirm instead of confirm-with-undo
@@ -163,7 +184,6 @@ export const incidentCopy = {
     deleteConfirmTitle: 'Übung löschen',
     deleteConfirmMsg: 'Die Übung wird mit allen Daten (Verlauf, Fotos, Rapport) endgültig gelöscht. Das kann nicht rückgängig gemacht werden.',
     deleteConfirmBtn: 'Endgültig löschen',
-    deleted: 'Übung gelöscht',
     // quick filters over the list (27.10.2026): Ernstfall | Übung, one Einsatzart, Rapport offen
     filterAria: 'Einsätze filtern',
     filterKindHead: 'Ernstfall / Übung',
@@ -172,8 +192,21 @@ export const incidentCopy = {
     filterExercise: 'Übung',
     filterType: 'Einsatzart',
     filterRapportOpen: 'Rapport offen',
-    filterNoHits: 'Kein Einsatz passt zu diesen Filtern.',
-    deleteFailed: 'Löschen fehlgeschlagen',
+    deleteFailed: 'Nicht gelöscht – bleibt in der Liste',
+    // the list's own states, never folded into «Noch keine Einsätze» (LISTS.1, 17.11.2026)
+    loading: 'Einsätze werden geladen …',
+    loadFailed: 'Die Einsätze konnten nicht geladen werden.',
+    offlineCached: 'Ohne Netz – hier stehen die laufenden Einsätze dieses Geräts. Abgeschlossene braucht den Server.',
+    offlineNothing: 'Ohne Netz – die Liste braucht den Server. Auf diesem Gerät ist keine gespeichert.',
+    retry: 'Erneut versuchen',
+    // the line that names the Einsatz above a lifecycle confirm's buttons (lib/einsatzSubject)
+    confirmSubject: 'Zeit Alarmierung {t}',
+    confirmSubjectExercise: '{name} · Übung',
+    // the filter tile's WORD, its facet (button sweep HEADS.2/.6, 17.11.2026 – it was a bare funnel):
+    // «Ernstfall / Übung» and «Einsatzart» are both what KIND of Einsatz
+    filterWord: 'Art',
+    // the Einsatz closed (or closed again) last, on top (owner pick UX journeys B3·26, 25.11.2026)
+    groupLastClosed: 'Zuletzt abgeschlossen',
   },
   // Abschluss-Assistent — the guided closing ritual over the EXISTING views. Every small
   // incident is a training run on the big-incident tool (practice rationale, 2026-07-08).
@@ -203,7 +236,7 @@ export const incidentCopy = {
     completeShort: 'Abschliessen',
     backToRapport: 'Zurück zum Rapport',
     confirmTitle: 'Einsatz abschliessen',
-    confirmMsg: 'Der Rapport wird als abgeschlossen markiert und der Einsatz abgeschlossen. Spätere Korrekturen bleiben möglich und erscheinen als Nachträge.',
+    confirmMsg: 'Der Einsatz wird abgeschlossen und das Einsatzende festgehalten. Danach nur noch lesen und unterschreiben – für Korrekturen wieder öffnen.',
     confirmBtn: 'Abschliessen',
     // …und wenn noch etwas offen ist, sagt es der Knopf. Abschliessen ist erlaubt – das ist der
     // Ort, an dem das ausgesprochen wird, statt hinter einem gleich beschrifteten Knopf.
@@ -215,101 +248,79 @@ export const incidentCopy = {
     registeredOne: '1 Trupp noch angemeldet ({list}).',
     registeredMany: '{n} Trupps noch angemeldet ({list}).',
     registeredSafety: '{name}, Sicherungstrupp',
-    registeredToBoard: 'Zur Tafel',
+    registeredToBoard: 'Zu den Trupps',
     registeredTitle: 'Noch angemeldet',
-    registeredStandDown: 'Als «nicht eingesetzt» schliessen',
+    // the button names the Trupp and says the close comes after (owner pick UX journeys B2·15,
+    // 25.11.2026 – «Als «nicht eingesetzt» schliessen» read as closing the Einsatz)
+    registeredStandDown: '{who} nicht eingesetzt – weiter',
     // Trupps, die beim Abschluss noch DRIN sind: eine eigene, erste Frage
     insideOne: '1 Trupp ist noch drin:',
     insideMany: '{n} Trupps sind noch drin:',
     insideTrupp: 'Trupp {no}',
     insideClose: 'Trotzdem abschliessen',
+    crewStatusUnknown: 'Truppstatus unbekannt',
+    crewStatusUnknownBody: 'Die Atemschutztafel konnte nicht gelesen werden. Es können noch Trupps drin sein. Mit dem Abschluss endet ihre Überwachung auf allen Geräten.',
+    checkCrewsAgain: 'Truppstatus erneut prüfen',
     insideTitle: 'Trupps noch drin',
+    // …für wen die Trupps nicht schreibbar sind (Rolle el): kein «Zu den Trupps», dafür wer raus meldet
+    boardNotYours: 'Raus melden kann nur, wer die Trupps führt.',
+    watchEnds: 'Mit dem Abschluss endet die Überwachung dieser Trupps auf allen Geräten.',
     // die sichere, fokussierte Antwort auf der Liste der offenen Punkte
     confirmBack: 'Zurück',
-    // The rows' own answers, as buttons (3am sweep, 23.10.2026; lib/abschlussOpen · fixes), on the
-    // Abschluss and – since 31.10.2026 – the print's «Angaben fehlen noch». «Jetzt setzen» stands
-    // mostly on the print's list: the Abschluss pre-fills an empty Einsatzende with «jetzt».
-    fix: {
-      zeiten: 'Jetzt setzen',
-      mittel: 'Nichts verwendet',
-      einsatzleiter: 'Wählen',
-      kontaktperson: 'Entfällt',
-      kurzbericht: 'Schreiben',
-      rueckmeldung: 'Entfällt',
-    },
-    // the pre-filled Einsatzende row: «Einsatzende · jetzt 23:41», written with the close
-    endeNow: 'jetzt {t}',
-    endeChange: 'Ändern',
-    done: 'Rapport abgeschlossen',
-    // «Wieder öffnen» on the success toast, 10 s (3am sweep, 23.10.2026): the same reopen as
-    // «Alle Einsätze», without its confirm – the toast IS the confirm-with-undo
-    reopen: 'Wieder öffnen',
+    // the pre-filled Einsatzende row: «Einsatzende · jetzt 23:41 Uhr», written with the close (a
+    // time of day says «Uhr», owner pick UX journeys B2·43, 25.11.2026)
+    endeNow: 'jetzt {t} Uhr',
     // what an Abschluss left in the media queue stands in the Meldeleiste while it is there — it
     // was the closing toast's second half (S3, 20.10.2026; components/MediaPendingMeldung)
-    mediaPendingTitle: '{n} Foto/Audio von «{title}» noch nicht hochgeladen',
-    mediaPendingSub: 'Bleiben auf diesem Gerät gespeichert und gehen beim nächsten Öffnen raus.',
+    mediaPendingTitle: '{n} Foto/Audio von «{title}» noch nicht synchronisiert',
+    mediaPendingSub: 'Bleiben auf diesem Gerät gespeichert und werden beim nächsten Öffnen synchronisiert.',
     mediaPendingDismiss: 'Ausblenden',
-    failed: 'Abschluss fehlgeschlagen',
+    failed: 'Abschluss nicht bestätigt – Status prüfen',
     corrected: 'Stunden korrigiert: {name}',
     attendanceRemoved: '{name} Anwesenheit entfernt',
-  },
-  // Datenquellen panel (reference datasets + objects)
-  datenquellen: {
-    title: 'Datenquellen',
-    uploaded: 'Hochgeladen',
-    uploadFailed: 'Upload fehlgeschlagen',
-    invalidFilename: 'Dateiname ergibt keine gültige Kennung',
-    layerAdded: 'Ebene «{name}» hinzugefügt – beim nächsten Laden sichtbar',
-    addLayerFailed: 'Konnte Ebene nicht hinzufügen',
-    // ⚠️ Die Konfiguration wurde zwischen Lesen und Schreiben anderswo geändert (CLI, Verwaltung,
-    // zweites Tablet). Nochmals drücken liest neu und legt die Ebene sauber obendrauf – blind
-    // überschreiben würde genau das kaputtmachen, wogegen der Schutz eingebaut wurde.
-    layerConflict: 'Die Kartenebenen wurden gerade an anderer Stelle geändert. Bitte nochmals «Hinzufügen» drücken.',
-    // ⚠️ Etwas anderes als ein Konflikt: die Konfiguration liess sich gar nicht erst lesen (die
-    // Antwort war nicht das Dokument – Portal-Seite, Proxy-Fehler, Offline-Hülle). Nochmals
-    // drücken hilft hier nie, deshalb steht hier auch nicht «nochmals versuchen».
-    layerNoVersion: 'Die Konfiguration konnte nicht gelesen werden – die Ebene wurde nicht gespeichert. Bitte die Verbindung prüfen und die Seite neu laden.',
-    globalDatasets: 'Globale Datensätze',
-    objectsCount: 'Objekte',
-    replace: 'Ersetzen',
-    adminOnlyNote: 'Datensätze ersetzen oder eine neue Ebene hinzufügen kann nur, wer /admin in diesem Browser entsperrt hat (ADMIN_SECRET).',
-    newGeoLayer: 'Neue Geo-Ebene …',
-    chooseGeojson: 'GeoJSON wählen …',
-    labelPlaceholder: 'Bezeichnung (z. B. Hydranten)',
-    groupPlaceholder: 'Gruppe (z. B. Wasser)',
-    defaultGroup: 'Referenz',
-    kindLines: 'Linien',
-    kindPoints: 'Punkte',
-    color: 'Farbe',
-    adding: 'Wird geladen …',
-    add: 'Hinzufügen',
-    geojsonNoteBefore: 'GeoJSON in WGS84 [lng, lat]. Wird als globaler Datensatz ',
-    geojsonNoteAfter: ' gespeichert.',
-    incidentObjects: 'Einsatzobjekte',
-    plansWord: 'Pläne',
-    nearby: 'In der Nähe ({n})',
-    allOther: 'Alle übrigen Objekte',
-    allObjects: 'Alle Objekte',
+    // the close sheet's first open point while neither a PDF nor a finished print exists (M5 · A,
+    // 17.11.2026); an edit after the paper makes it «noch nicht erstellt» again
+    reportMissing: 'Rapport noch nicht erstellt',
+    // open Pendenzen in the close's «Noch offen» (owner pick UX journeys B2·9, 25.11.2026)
+    pendenzOpenOne: '1 Pendenz offen',
+    pendenzOpenMany: '{n} Pendenzen offen',
+    // …and a paper made before the Nachtrag of a reopened Einsatz (owner pick UX journeys B3·18,
+    // 25.11.2026, lib/reportNachtrag)
+    reportBeforeNachtrag: 'Rapport von {t} – vor dem Nachtrag',
+    // the close over an Einsatzende the Rapport already holds: it stays (owner pick UX journeys B3·20,
+    // 25.11.2026) – «wieder» on a re-close
+    confirmMsgKeep: 'Der Einsatz wird abgeschlossen. Das Einsatzende bleibt {t} – wie im Rapport. Danach nur noch lesen und unterschreiben – für Korrekturen wieder öffnen.',
+    confirmMsgKeepAgain: 'Der Einsatz wird wieder abgeschlossen. Das Einsatzende bleibt {t} – wie im Rapport. Danach nur noch lesen und unterschreiben – für Korrekturen wieder öffnen.',
+    // the receipt of a close on the launcher, until «Ausblenden» (owner pick UX journeys B2·13,
+    // 25.11.2026; components/ClosedReceiptMeldung)
+    closedTitle: 'Einsatz abgeschlossen',
+    closedEnde: 'Einsatzende {t}',
+    closedReport: 'Einsatzrapport erstellt {t}',
+    closedOpenRapport: 'Rapport öffnen',
+    // «Noch angemeldet» with several Trupps: the button counts them (B2·15)
+    registeredStandDownMany: '{n} Trupps nicht eingesetzt – weiter',
+    // …and the line over the buttons that says where the Einsatz really closes (B2·15)
+    registeredNext: 'Danach folgt «Einsatz abschliessen» – erst dort schliesst der Einsatz.',
   },
   // sync the roster with the configured personnel source
   personnelSync: {
-    title: 'Personal mit {provider} synchronisieren',
+    title: 'Personal mit {provider} abgleichen',
     unknownError: 'Unbekannter Fehler',
-    syncFailed: 'Synchronisierung fehlgeschlagen',
+    syncFailed: 'Personalabgleich fehlgeschlagen – erneut versuchen',
     countNew: 'neu',
     countUpdated: 'aktualisiert',
     countUnchanged: 'unverändert',
     countStale: 'nicht mehr bei {provider}',
     querying: '{provider} wird abgefragt …',
-    done: 'Synchronisierung abgeschlossen.',
+    done: 'Personalabgleich abgeschlossen.',
     resultCreated: '{n} neu angelegt',
     resultUpdated: '{n} aktualisiert',
     resultReactivated: ' (davon {n} reaktiviert)',
     resultUnchanged: '{n} unverändert',
     resultDeactivated: '{n} deaktiviert',
     staleHide: '{n} nicht mehr bei {provider} vorhandene Personen ausblenden (bleiben für alte Einsätze erhalten, werden nicht gelöscht)',
-    syncing: 'Synchronisiere …',
-    sync: 'Synchronisieren',
+    syncing: 'Wird abgeglichen …',
+    sync: 'Abgleichen',
   },
   // PlanPicker (manually pick an Einsatzobjekt)
   planPicker: {
@@ -330,7 +341,8 @@ export const incidentCopy = {
     region: 'Verlauf-Wiedergabe',
     banner: 'VERLAUF · WIEDERGABE',
     subtitle: 'Schreibgeschützte Ansicht der Vergangenheit',
-    // a GPS vehicle of the past that carries no name of its own ({id}: its device id)
+    // a GPS vehicle of the past whose tracker name was never recorded – the last fallback; the
+    // replay names it like the live feed did (lib/replay · vehiclesAt) ({id}: its device id)
     vehicle: 'Fahrzeug {id}',
     backToLive: 'Zurück zu Live',
     loadFailed: 'Verlauf konnte nicht geladen werden.',

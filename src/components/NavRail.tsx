@@ -7,15 +7,15 @@ import type { PlanDocument } from '../types'
 import { RAIL_COMPACT, RAIL_LABELLED, RAIL_WIDE, foldPlanTiles, railMonoMax } from '../lib/navRail'
 import { RAPPORT_PAGES, type RapportPage } from '../lib/rapportPages'
 import { useRail } from '../lib/useRail'
-import { useKeyHints } from '../lib/useDevicePrefs'
-import { useLongPress } from '../lib/useLongPress'
+import { LONG_PRESS_MS, useLongPress } from '../lib/useLongPress'
+import { HoldChargeRing } from './HoldTargets'
 import { markChooserOffered, offerChooser } from '../lib/chooserOffer'
-import { buzz } from '../lib/haptics'
 import { PlanChooser } from './PlanChooser'
 import { PlanGlyph } from './PlanGlyph'
 import { GroupChooser, type GroupRow } from './GroupChooser'
 import { SURFACE_KEY } from '../lib/hotkeys'
 import { controlChipLabel } from '../lib/abschlussOpen'
+import { prefetchSurface } from '../workspace/lazySurfaces'
 
 
 interface Props {
@@ -101,9 +101,10 @@ export function NavRail(p: Props) {
   // the phone bar's one plan tile — `null` with no plan documents at all, which is the rail's
   // existing empty state (no tile, and the separator above it is already conditional)
   const folded = p.fold ? foldPlanTiles(p.planDocs, p.activePlanId) : null
-  // folded, the tile is the door to Rapport · Anwesenheit · Material, so it wears the word for
-  // the whole record («Einsatz», owner 18.09.2026); on the rail it is the Rapport alone
-  const rapportWord = p.fold ? nav.rapportGroup : appConfig.copy.modes.rapport
+  // folded, the tile is the door to Rapport · Anwesenheit · Material, and still says «Rapport»:
+  // its badge counts the Rapport's open points (it read «Einsatz» from 18.09. to 10.11.2026,
+  // EL phone sweep B2)
+  const rapportWord = appConfig.copy.modes.rapport
   // what is still open in the Rapport, on the tile that leads there — only on a folded bar (see
   // `openCount`), and only while something is
   const rapportCount = p.fold ? (p.openCount ?? 0) : 0
@@ -147,12 +148,14 @@ export function NavRail(p: Props) {
    *  release. Cleared at the START of every press, so a hold whose click never lands (a finger
    *  that slid off) cannot swallow the next tap. */
   const held = useRef(false)
-  const holdProps = hold.press(() => { held.current = true; buzz(); setChooser(true) })
+  const holdProps = hold.press(() => { held.current = true; setChooser(true) }, 'plans')
   /** …and its twin for the «Rapport» tile. One `useLongPress` instance serves both handles (only
    *  one press is ever live), but the «already fired» flags are per tile: a hold on one must not
    *  swallow the next tap on the other. */
   const heldR = useRef(false)
-  const holdRapport = hold.press(() => { heldR.current = true; buzz(); setPageChooser(true) })
+  const holdRapport = hold.press(() => { heldR.current = true; setPageChooser(true) }, 'rapport')
+  /** the charge ring of whichever tile is being held (ui-conventions › One hold ring) */
+  const ringOn = (key: string) => hold.held?.key === key ? <HoldChargeRing since={hold.held.since} ms={LONG_PRESS_MS} /> : null
 
   const rail = useRail({
     varName: '--rail-w',
@@ -175,11 +178,9 @@ export function NavRail(p: Props) {
   // keeps its height and hugs its text, so «RWA» in a fixed 26px column painted through its own
   // border (22.09.2026). CSS cannot count letters, so the rail says how many its longest has —
   // and with a digit or none the column stays the 26px an icon needs.
-  // the shortcut letter on each surface tile: there while the device pref «Tastenkürzel anzeigen»
-  // is on (lib/prefs · keyHints), and CSS shows it only with a mouse and keyboard to use it
-  // (04b-rail.css · .rail-key). The same badge the ToolRail wears.
-  const [keyHints] = useKeyHints()
-  const keyHint = (k: string) => (keyHints ? <span className="rail-key" aria-hidden>{k}</span> : null)
+  // the shortcut letter on each surface tile: always there, and CSS shows it only with a mouse and
+  // keyboard to use it (04b-rail.css · .rail-key). The same badge the ToolRail wears.
+  const keyHint = (k: string) => <span className="rail-key" aria-hidden>{k}</span>
   const monoMax = railMonoMax(p.planDocs)
 
   return (
@@ -231,6 +232,7 @@ export function NavRail(p: Props) {
             aria-label={`${nav.plansGroup} · ${folded.target.code}`}
             aria-haspopup={folded.many ? 'dialog' : undefined}
             {...(folded.many ? { 'data-holdaction': true as const } : null)}
+            {...prefetchSurface('plans')}
             onPointerDown={(e) => { held.current = false; if (folded.many) holdProps.onPointerDown(e) }}
             onClick={() => {
               if (held.current) { held.current = false; return } // the hold already answered
@@ -247,7 +249,7 @@ export function NavRail(p: Props) {
               if (folded.many) setChooser(true)
             }}
           >
-            <PlanGlyph doc={folded.target} />
+            <PlanGlyph doc={folded.target} ring={ringOn('plans')} />
             <span className="nav-label">{nav.plansGroup}</span>
           </button>
         )}
@@ -258,7 +260,7 @@ export function NavRail(p: Props) {
           // a bordered chip (.nav-mono-chip) so they read as document tabs, not bare tool glyphs
           // («1», «2/3», «W1», «PV»); the Gebäude/Umgebung/Tafel wear an icon, un-chipped (planGlyph).
           return (
-            <button key={doc.id} className={`nav-item${on ? ' on' : ''}`} aria-pressed={on} aria-label={doc.code} onClick={() => p.onSelectPlan(doc.id)}>
+            <button key={doc.id} className={`nav-item${on ? ' on' : ''}`} aria-pressed={on} aria-label={doc.code} {...prefetchSurface('plans')} onClick={() => p.onSelectPlan(doc.id)}>
               <PlanGlyph doc={doc} />
               <span className="nav-label">{doc.code}</span>
             </button>
@@ -266,7 +268,7 @@ export function NavRail(p: Props) {
         })}
 
         {!p.fold && <div className="nav-sep rail-sep" />}
-        <button className={`nav-item${p.mode === 'checklists' ? ' on' : ''}`} aria-pressed={p.mode === 'checklists'} aria-label={appConfig.copy.modes.checklists} onClick={() => p.onMode('checklists')}>
+        <button className={`nav-item${p.mode === 'checklists' ? ' on' : ''}`} aria-pressed={p.mode === 'checklists'} aria-label={appConfig.copy.modes.checklists} {...prefetchSurface('checklists')} onClick={() => p.onMode('checklists')}>
           <span className="nav-glyph"><Icon id="checklist" /></span>
           <span className="nav-label">{appConfig.copy.modes.checklists}</span>
           {keyHint(SURFACE_KEY.checklists)}
@@ -285,14 +287,14 @@ export function NavRail(p: Props) {
             full pages there; a second tap or a hold on that tile chooses between them. Everywhere
             else they keep the tiles they have always had. */}
         {!p.fold && (
-          <button className={`nav-item${p.mode === 'anwesenheit' ? ' on' : ''}`} aria-pressed={p.mode === 'anwesenheit'} aria-label={appConfig.copy.modes.anwesenheit} onClick={() => p.onMode('anwesenheit')}>
+          <button className={`nav-item${p.mode === 'anwesenheit' ? ' on' : ''}`} aria-pressed={p.mode === 'anwesenheit'} aria-label={appConfig.copy.modes.anwesenheit} {...prefetchSurface('anwesenheit')} onClick={() => p.onMode('anwesenheit')}>
             <span className="nav-glyph"><Icon id="people" /></span>
             <span className="nav-label">{appConfig.copy.modes.anwesenheit}</span>
             {keyHint(SURFACE_KEY.anwesenheit)}
           </button>
         )}
         {!p.fold && (
-          <button className={`nav-item${p.mode === 'mittel' ? ' on' : ''}`} aria-pressed={p.mode === 'mittel'} aria-label={appConfig.copy.modes.mittel} onClick={() => p.onMode('mittel')}>
+          <button className={`nav-item${p.mode === 'mittel' ? ' on' : ''}`} aria-pressed={p.mode === 'mittel'} aria-label={appConfig.copy.modes.mittel} {...prefetchSurface('mittel')} onClick={() => p.onMode('mittel')}>
             <span className="nav-glyph"><Icon id="box" /></span>
             <span className="nav-label">{appConfig.copy.modes.mittel}</span>
             {keyHint(SURFACE_KEY.mittel)}
@@ -317,6 +319,7 @@ export function NavRail(p: Props) {
           aria-label={rapportCount ? `${rapportWord} · ${openWords(rapportCount)}` : rapportWord}
           aria-haspopup={p.fold ? 'dialog' : undefined}
           {...(p.fold ? { 'data-holdaction': true as const } : null)}
+          {...prefetchSurface(rapportGo)}
           onPointerDown={(e) => { heldR.current = false; if (p.fold) holdRapport.onPointerDown(e) }}
           onClick={() => {
             if (heldR.current) { heldR.current = false; return } // the hold already answered
@@ -329,6 +332,7 @@ export function NavRail(p: Props) {
         >
           <span className="nav-glyph">
             <Icon id="doc" />
+            {ringOn('rapport')}
             {/* PHONE only, and only while something is open — see `openCount`. Same family as
                 the Trupps alarm dot (.nav-live), one size up because it carries a figure: same
                 corner, same white ring, so the bar has ONE badge idiom — in the chip's AMBER

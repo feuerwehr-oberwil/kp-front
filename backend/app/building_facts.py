@@ -41,7 +41,7 @@ from typing import Any
 import httpx
 
 from . import geocode
-from .geo_util import haversine_m
+from .geo_util import M_PER_DEG_EQUATOR, haversine_m
 
 logger = logging.getLogger(__name__)
 
@@ -86,9 +86,6 @@ ENERGY: dict[int, str] = {
     7598: "unknown",
     7599: "other",
 }
-
-#: Energy keys that put fuel ON SITE worth an immediate measure: the gas main valve, the oil tank.
-HAZARD_ENERGY = frozenset({"gas", "oil"})
 
 #: gbaup — the construction period when the exact year is unknown.
 PERIOD: dict[int, tuple[int | None, int | None]] = {
@@ -392,9 +389,10 @@ def pick_building(features: list[dict[str, Any]], lat: float, lng: float, addres
     identify answers in no particular order (on 08.10.2026 «Hauptstrasse 10» came third of four
     for a point on its own door). So: among the entries within MAX_DISTANCE_M, one whose street +
     number equals the incident's wins; otherwise the nearest. An entry without a usable point is
-    never picked — «somewhere» is not «here».
+    never picked — «somewhere» is not «here». Any comma part of the address may be the street:
+    Divera sends «Oberwil (BL), Mühlemattstrasse 22, Mühlematt-Zentrum» (12.11.2026).
     """
-    street = _street_of(address)
+    parts = {_norm_addr(p) for p in (address or "").split(",")} - {""}
     best: tuple[float, dict] | None = None
     for f in features:
         attrs = f.get("properties") or f.get("attributes") or {}
@@ -406,7 +404,7 @@ def pick_building(features: list[dict[str, Any]], lat: float, lng: float, addres
         dist = haversine_m(lat, lng, float(coords[1]), float(coords[0]))
         if dist > MAX_DISTANCE_M:
             continue
-        if street and _norm_addr(attrs.get("strname_deinr")) == street:
+        if _norm_addr(attrs.get("strname_deinr")) in parts:
             return attrs
         if best is None or dist < best[0]:
             best = (dist, attrs)
@@ -460,7 +458,7 @@ _IDENTIFY_LIMIT = 200
 
 def identify_tolerance_px(lat: float) -> int:
     """Pixels that cover MAX_DISTANCE_M east–west at this latitude (+10 % margin)."""
-    m_per_px = (2 * _IDENTIFY_HALF_DEG / _IDENTIFY_PX) * 111_320.0 * math.cos(math.radians(lat))
+    m_per_px = (2 * _IDENTIFY_HALF_DEG / _IDENTIFY_PX) * M_PER_DEG_EQUATOR * math.cos(math.radians(lat))
     return math.ceil(MAX_DISTANCE_M * 1.1 / m_per_px)
 
 

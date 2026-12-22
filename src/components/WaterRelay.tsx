@@ -1,8 +1,8 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type Ref } from 'react'
 import { appConfig } from '../config/appConfig'
 import { useChartReadout } from '../lib/chartCursor'
 import { cx } from '../lib/cx'
-import { fillTemplate } from '../lib/format'
+import { fillTemplate, fmtWhen } from '../lib/format'
 import { fmtDistance } from '../lib/geo'
 import { HOSES, RELAY, RELAY_HOSE_SIZES, type RelayPlan } from '../lib/hydraulics'
 import { pumpWarnings } from '../lib/linePumps'
@@ -48,14 +48,16 @@ const SOURCES: RelaySource[] = ['hydrant', 'weier', 'pumpe']
  *  panel off a phone. `onClose`: the heading's ×. `onAdoptLine`: Messen's «Als Leitung auf die
  *  Karte» (the host's adopt, which carries the relay onto the new line). `mapPumps`: a Leitung's
  *  section – it offers «Pumpen auf Karte» (RelayController · setShowPumps; Messen has no line to
- *  draw them on). Each action is hidden while its prop is absent. */
-export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAdoptLine, mapPumps = false }: {
+ *  draw them on). Each action is hidden while its prop is absent. `warningRef`: the LAST pump
+ *  warning, for a host that brings the warnings into view (DrawEditor, opened from a pump). */
+export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAdoptLine, mapPumps = false, warningRef }: {
   ctrl: RelayController
   showHose?: boolean
   wide?: boolean
   onClose?: () => void
   onAdoptLine?: () => void
   mapPumps?: boolean
+  warningRef?: Ref<HTMLParagraphElement>
 }) {
   const R = appConfig.copy.relay
   const { input, plan, readOnly } = ctrl
@@ -72,7 +74,9 @@ export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAd
         <div className={s.headActions}>
           {/* a line drawn from the fire back to the hydrant: turn the water round, not the drawing */}
           {!readOnly && (
-            <IconButton label={R.reverse} aria-pressed={ctrl.reversed} onClick={ctrl.toggleReverse}>
+            // a one-press ACTION («Richtung umkehren» turns it round, the drawing shows which way),
+            // not a pressed toggle beside the panel's OnOff (duck sweep ELEM.5)
+            <IconButton label={R.reverse} onClick={ctrl.toggleReverse}>
               <Icon id="swap" />
             </IconButton>
           )}
@@ -80,6 +84,9 @@ export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAd
           <Popover side="bottom" align="end" zIndex={60} popupClassName={s.sourcesPop} ariaLabel={R.sourcesLabel}
             trigger={<IconButton label={R.sourcesLabel}><Icon id="info" /></IconButton>}>
             <p className={s.sources}>{fillTemplate(R.sourcesNote, { bar: RELAY.minInletBar })}</p>
+            {ctrl.calculatedAt != null && <p className={s.sources}>
+              {fillTemplate(R.calculatedAt, { time: fmtWhen(new Date(ctrl.calculatedAt).toISOString()) })}
+            </p>}
           </Popover>
           {onClose && <IconButton label={appConfig.copy.closeDialog} onClick={onClose}><Icon id="close" /></IconButton>}
         </div>
@@ -87,7 +94,7 @@ export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAd
       <div className={s.fields}>
         {showHose && (
           <div className="field"><span>{R.hoseDiameter}</span>
-            {readOnly ? <b>{R.hoseLabels[input.hose]}</b> : (
+            {readOnly ? <b className="kv-figure">{R.hoseLabels[input.hose]}</b> : (
               <Segmented ariaLabel={R.hoseDiameter} value={input.hose} onChange={(hose) => ctrl.set({ hose })}
                 options={RELAY_HOSE_SIZES.map((h) => ({ value: h, label: hoseLabels[h] }))} />
             )}
@@ -95,7 +102,7 @@ export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAd
         )}
         {/* the presets, and the menu's own row to type any other amount (Combo · allowCustom) */}
         <div className="field"><span>{R.flow}</span>
-          {readOnly ? <b>{flowText(input.flow)}</b> : (
+          {readOnly ? <b className="kv-figure">{flowText(input.flow)}</b> : (
             <Combo value={flowText(input.flow)} options={RELAY.flows.map(flowText)} placeholder={R.flowUnit}
               searchPlaceholder={R.flowSearch} allowCustom clearable={false}
               onChange={(v) => { const flow = parseFlow(v); if (flow != null) ctrl.set({ flow }) }} />
@@ -129,7 +136,7 @@ export function WaterRelay({ ctrl, showHose = false, wide = false, onClose, onAd
             <div className="field"><span>{R.endBar}</span>
               <b className={cx(s.endBar, plan.endBar > RELAY.okBar ? s.ok : plan.endBar >= RELAY.minInletBar ? s.warn : s.bad)}>{fmtBar(plan.endBar)}</b>
             </div>
-            <RelayMessages ctrl={ctrl} plan={plan} />
+            <RelayMessages ctrl={ctrl} plan={plan} warningRef={warningRef} />
             <RelayActions ctrl={ctrl} plan={plan} onAdoptLine={onAdoptLine} mapPumps={mapPumps} />
           </div>
         </>
@@ -146,7 +153,7 @@ export function AddRelayButton({ onClick, className }: { onClick: () => void; cl
 }
 
 /** The warnings, in the order they matter: a pump that gets no water first, then the estimate. */
-function RelayMessages({ ctrl, plan }: { ctrl: RelayController; plan: RelayPlan }) {
+function RelayMessages({ ctrl, plan, warningRef }: { ctrl: RelayController; plan: RelayPlan; warningRef?: Ref<HTMLParagraphElement> }) {
   const R = appConfig.copy.relay
   const { input } = ctrl
   const n = plan.pumps.length
@@ -161,8 +168,8 @@ function RelayMessages({ ctrl, plan }: { ctrl: RelayController; plan: RelayPlan 
   return (
     <>
       {/* the same words the Verlauf's rows are made from (lib/linePumps · pumpWarnings) */}
-      {pumpWarnings(plan.pumps).map((w) => (
-        <p key={w} className={cx(s.msg, s.msgBad)}><Icon id="warn" /><span>{w}</span></p>
+      {pumpWarnings(plan.pumps).map((w, i, all) => (
+        <p key={w} ref={i === all.length - 1 ? warningRef : undefined} className={cx(s.msg, s.msgBad)}><Icon id="warn" /><span>{w}</span></p>
       ))}
       {!plan.terrain && <p className={cx(s.msg, s.msgWarn)}><Icon id="warn" /><span>{R.noTerrain}</span></p>}
       {plan.loss.above && (
@@ -355,9 +362,10 @@ export function RelayChart({ ctrl, plan }: { ctrl: RelayController; plan: RelayP
             )
           })}
         </svg>
-        {/* the read-out, over the top of the plot at the spot, kept inside the chart's edges */}
+        {/* the read-out, over the top of the plot at the spot, slid inside the chart's edges by its
+            own width (MeasurePanel.module · .mp-readout) */}
         {cur != null && (
-          <div className={m['mp-readout']} style={{ left: `${Math.min(80, Math.max(20, (X(cur) / W) * 100))}%` }} role="status">
+          <div className={m['mp-readout']} style={{ '--at': X(cur) / W } as CSSProperties} role="status">
             <b>{fmtDistance(cur)}</b>
             {plan.terrain && <span>{fillTemplate(appConfig.copy.measure.altitude, { m: Math.round(altAt(plan, cur)) })}</span>}
             <span>{fmtBar(barAt(plan, cur))}</span>

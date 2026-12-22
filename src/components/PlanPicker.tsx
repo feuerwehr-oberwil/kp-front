@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import Map, { Marker, type MapRef } from 'react-map-gl/maplibre'
 import { QuietAttributionControl } from './MapAttribution'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -9,9 +9,12 @@ import { Icon } from '../lib/icons'
 import { Button } from './Button'
 import { SearchField } from './SearchField'
 import { LoadingStatus } from './ShellLoader'
+import { ListCard, ListRow } from './ListRow'
+import { cx } from '../lib/cx'
+import { defuseAutofill, typingFieldProps } from '../lib/typingField'
+import { objectPicklistSub, sortObjects } from '../lib/karte/places'
 import { matchesAnyQuery, searchQuery } from '../lib/search'
 import { appConfig } from '../config/appConfig'
-import { confirmDialog } from '../lib/ui'
 import { fillTemplate } from '../lib/format'
 import { fmtDistance } from '../lib/geo'
 import { listObjects, type ObjectWithPlans } from '../lib/incidents'
@@ -60,6 +63,12 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [hoverId, setHoverId] = useState<string | null>(null)
+  // the row ↔ pin link is the MOUSE's (design pass A5, as KartePanel's Nearby): a finger's
+  // pointerenter would leave the row and its pin lit after the tap, until the next tap elsewhere
+  const hoverProps = (id: string) => ({
+    onPointerEnter: (e: PointerEvent) => { if (e.pointerType === 'mouse') setHoverId(id) },
+    onPointerLeave: (e: PointerEvent) => { if (e.pointerType === 'mouse') setHoverId((h) => (h === id ? null : h)) },
+  })
   // the mini-map is shown by default (helps disambiguate objects by location); it can be
   // collapsed via the toggle below to give the list the full width on a narrow screen.
   const [mapOpen, setMapOpen] = useState(true)
@@ -103,26 +112,18 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
   const filtered = useMemo(() => {
     // the same tolerance as the roster pickers (lib/search): «Schlossgasse» still finds
     // Schlossgasse with a letter out of place, and umlauts match either spelling
+    // …in THE object order (lib/karte/places · sortObjects, LISTS.7): a name hit first, then nearest
     const needle = searchQuery(q)
-    if (!needle) return objects
-    return objects.filter((o) => matchesAnyQuery(needle, o.name, o.address))
+    return sortObjects(needle ? objects.filter((o) => matchesAnyQuery(needle, o.name, o.address)) : objects, needle)
   }, [objects, q])
 
   const withCoords = useMemo(() => filtered.filter((o) => o.lat != null && o.lng != null), [filtered])
 
-  // Selecting an object swaps the plans of EVERY module at once. A stray tap (easy on a
-  // crowded list or a map pin) would silently replace the active object's plans, so the
-  // switch is confirmed first. Re-picking the already-active object is a no-op → no prompt.
-  const choose = async (o: ObjectWithPlans) => {
-    if (o.id !== activeObjectId) {
-      const ok = await confirmDialog({
-        title: appConfig.copy.whiteboard.objectSwitchConfirmTitle,
-        message: fillTemplate(appConfig.copy.whiteboard.objectSwitchConfirm, { name: o.name }),
-        confirmLabel: appConfig.copy.whiteboard.objectSwitchConfirmCta,
-        cancelLabel: appConfig.copy.cancel,
-      })
-      if (!ok) return
-    }
+  // Selecting an object swaps the plans of EVERY module at once – and acts at once: the switch is
+  // one ↶ step (useObjectPlans · switchObject), so a stray tap on a crowded list or a map pin is
+  // taken back there, the way «Gebäude ersetzt» is (UX sweep 29.11.2026). Re-picking the
+  // already-active object changes nothing and writes no step.
+  const choose = (o: ObjectWithPlans) => {
     onSelect(o)
     onClose()
   }
@@ -134,44 +135,48 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
           <button className="ip-x" onClick={onClose} aria-label={appConfig.copy.closeDialog}><Icon id="close" /></button>
         </div>
 
-        <SearchField ref={searchRef} className="pp-search" value={q} onChange={(v) => { setQ(v); if (v) setListFirst(true) }}
-          placeholder={pp.searchPlaceholder} aria-label={pp.searchPlaceholder} />
+        {/* «Adresse» in the placeholder made Safari offer contact AutoFill (lib/typingField) */}
+        <SearchField {...typingFieldProps('search', 'planpicker')}
+          ref={searchRef} className="pp-search" value={q} onChange={(v) => { setQ(v); if (v) setListFirst(true) }}
+          placeholder={defuseAutofill(pp.searchPlaceholder)} aria-label={defuseAutofill(pp.searchPlaceholder)} />
 
         <div className="pp-body">
           {/* primary, reliable path: the searchable list */}
           <div className="pp-list" role="listbox" onScroll={(e) => { if (e.currentTarget.scrollTop > 0 && !listFirst) setListFirst(true) }}>
             {/* revert to the auto-surfaced object — only when an object was manually picked */}
             {onReset && activeObjectId && (
-              <button className="pp-row pp-row-reset" onClick={() => { onReset(); onClose() }}>
-                <span className="pp-row-main"><b>{appConfig.copy.whiteboard.objectReset}</b><span className="pp-row-addr">{pp.autoNextObject}</span></span>
-                <span className="pp-row-meta"><Icon id="undo" /></span>
-              </button>
+              <ListRow className="pp-reset" chevron={false} lead={<Icon id="undo" />} title={appConfig.copy.whiteboard.objectReset}
+                sub={pp.autoNextObject} onClick={() => { onReset(); onClose() }} />
             )}
             {loading && <div className="pp-empty"><LoadingStatus size="surface">{pp.loading}</LoadingStatus></div>}
-            {!loading && error && <div className="pp-empty">{pp.loadFailed}</div>}
-            {!loading && !error && filtered.length === 0 && <div className="pp-empty">{pp.noObject}</div>}
-            {!loading && !error && filtered.map((o) => {
+            {!loading && error && <div className="form-warn form-warn-compact"><Icon id="warn" /><span className="form-warn-text">{pp.loadFailed}</span></div>}
+            {!loading && !error && filtered.length === 0 && (
+              <p className="no-hits">{q.trim() ? fillTemplate(appConfig.copy.noHits, { q: q.trim() }) : pp.noObject}</p>
+            )}
+            {/* THE object row (LISTS.7/8, the Karte search's): footprint · name · address with the
+                plan count (picking here depends on it) · distance. No › – a pick swaps the plans,
+                it opens nothing. The object on the Plan now is the pick's current row: wash + the
+                trailing ✓, the cue that is not a colour (LISTS.9). */}
+            {!loading && !error && filtered.length > 0 && <ListCard>{filtered.map((o) => {
               const n = pdfCount(o)
+              const current = o.id === activeObjectId
               return (
-                <button
+                <ListRow
                   key={o.id}
-                  className={`pp-row ${o.id === activeObjectId ? 'on' : ''} ${o.id === hoverId ? 'hover' : ''}`}
-                  aria-current={o.id === activeObjectId || undefined}
-                  onClick={() => void choose(o)}
-                  onMouseEnter={() => setHoverId(o.id)}
-                  onMouseLeave={() => setHoverId((h) => (h === o.id ? null : h))}
-                >
-                  <span className="pp-row-main">
-                    <b>{o.name}</b>
-                    {o.address && <span className="pp-row-addr">{o.address}</span>}
-                  </span>
-                  <span className="pp-row-meta">
-                    {o.distance_m != null && <span className="pp-dist">{fmtDistance(o.distance_m)}</span>}
-                    <span className={`pp-mods ${n ? '' : 'pp-mods-none'}`}>{n} {n === 1 ? pp.planOne : pp.planMany}</span>
-                  </span>
-                </button>
+                  className={cx(o.id === hoverId && 'pp-hover', current && 'pp-current')}
+                  aria-current={current || undefined}
+                  chevron={false}
+                  lead={<Icon id="footprint" />}
+                  title={o.name}
+                  sub={objectPicklistSub(o, `${n} ${n === 1 ? pp.planOne : pp.planMany}`)}
+                  end={current || o.distance_m != null
+                    ? <>{o.distance_m != null && fmtDistance(o.distance_m)}{current && <Icon id="check" className="pp-row-tick" />}</>
+                    : undefined}
+                  onClick={() => choose(o)}
+                  {...hoverProps(o.id)}
+                />
               )
-            })}
+            })}</ListCard>}
           </div>
 
           {/* supporting aid: a mini-map with a pin per object that has coords */}
@@ -210,9 +215,8 @@ export function PlanPicker({ center, activeObjectId, onSelect, onReset, onClose 
                     <button
                       className={`pp-pin ${o.id === activeObjectId ? 'on' : ''} ${o.id === hoverId ? 'hover' : ''}`}
                       title={o.name}
-                      onClick={() => void choose(o)}
-                      onMouseEnter={() => setHoverId(o.id)}
-                      onMouseLeave={() => setHoverId((h) => (h === o.id ? null : h))}
+                      onClick={() => choose(o)}
+                      {...hoverProps(o.id)}
                     >
                       <Icon id="flag" />
                     </button>

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
 import { ConfirmCard } from './ConfirmCard'
+import { Sheet } from './Sheet'
 
 afterEach(cleanup)
 
@@ -17,6 +18,25 @@ describe('ConfirmCard · initial focus', () => {
   it('focuses the confirm on an ordinary ask — the operator came here to do it', async () => {
     render(<ConfirmCard open {...ask} onResolve={vi.fn()} />)
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Abmelden' })))
+  })
+})
+
+// button sweep SHEETS.1 (17.11.2026): a remove carries the bin – in a confirm too, but only where
+// the danger answer IS a removal («Abmelden» is a danger and no bin)
+describe('ConfirmCard · the bin', () => {
+  it('leads a removing danger answer with the bin, and leaves a plain danger answer bare', () => {
+    render(<ConfirmCard open title="Übung löschen?" message="" confirmLabel="Endgültig löschen" cancelLabel="Abbrechen" danger bin onResolve={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Endgültig löschen' }).querySelector('svg')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Abbrechen' }).querySelector('svg')).toBeNull()
+    cleanup()
+    render(<ConfirmCard open {...ask} danger onResolve={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Abmelden' }).querySelector('svg')).toBeNull()
+  })
+
+  it('puts it on a removing alternative («Verwerfen»), not on the confirm beside it', () => {
+    render(<ConfirmCard open message="" confirmLabel="Speichern" cancelLabel="Weiterzeichnen" altLabel="Verwerfen" altDanger bin onResolve={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Verwerfen' }).querySelector('svg')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Speichern' }).querySelector('svg')).toBeNull()
   })
 })
 
@@ -68,33 +88,45 @@ describe('ConfirmCard · safeAnswer on the alternative', () => {
     expect(lines.map((l) => l.textContent)).toEqual(['Trupp 4 – Weber Fabian / Moser Simon', 'Frei Nora'])
     expect(lines[0].querySelector('b')?.textContent).toBe('Trupp 4')
   })
+
+  // UI sweep 29.11.2026: on a phone the card is taller than the screen. Only `.confirm-body`
+  // scrolls (08-toasts), so the question and the focused safe answer must both stand outside it.
+  it('keeps the title and the answers out of the scrolling body', async () => {
+    render(<ConfirmCard open title="Trupps noch drin" message="2 Trupps sind noch drin:" confirmLabel="Trotzdem abschliessen"
+      cancelLabel="Abbrechen" altLabel="Zur Tafel" safeAnswer="alt" onResolve={vi.fn()} items={[{ text: 'Frei Nora' }]}
+      subject={{ head: 'Zimmerbrand', text: 'Zeit Alarmierung 23:58' }} />)
+    const body = document.querySelector('.confirm-body')!
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Zur Tafel' })))
+    expect(body.contains(screen.getByText('Frei Nora'))).toBe(true)
+    expect(body.contains(screen.getByRole('heading', { name: 'Trupps noch drin' }))).toBe(false)
+    expect(body.contains(document.activeElement)).toBe(false)
+    // …and WHICH Einsatz it closes stands beside the answers, never scrolled away from them
+    expect(body.contains(screen.getByText('Zimmerbrand'))).toBe(false)
+  })
 })
 
-/* A row's own BUTTON (3am sweep, 23.10.2026): settles the point in the sheet, which stays open
-   and re-reads itself — or (`leaves`) goes to the field like the row does. */
-describe('ConfirmCard · row actions', () => {
-  it('an in-place action runs, asks for a refresh, and does NOT resolve the ask', () => {
-    const onResolve = vi.fn(); const onRefresh = vi.fn(); const fix = vi.fn()
-    render(<ConfirmCard open {...ask} items={[{ label: 'Material', onClick: vi.fn(), action: { label: 'Nichts verwendet', onClick: fix } }]}
-      onResolve={onResolve} onRefresh={onRefresh} />)
-    screen.getByRole('button', { name: 'Nichts verwendet' }).click()
-    expect(fix).toHaveBeenCalledTimes(1)
-    expect(onRefresh).toHaveBeenCalledTimes(1)
-    expect(onResolve).not.toHaveBeenCalled()
-  })
-
-  it('a leaving action resolves false first, like the row itself', () => {
-    const onResolve = vi.fn(); const go = vi.fn()
-    render(<ConfirmCard open {...ask} items={[{ label: 'Kurzbericht', onClick: vi.fn(), action: { label: 'Schreiben', onClick: go, leaves: true } }]} onResolve={onResolve} />)
-    screen.getByRole('button', { name: 'Schreiben' }).click()
-    expect(onResolve).toHaveBeenCalledWith(false)
-    expect(go).toHaveBeenCalledTimes(1)
-  })
-
+describe('ConfirmCard · open-point rows', () => {
   it('a done row shows its read-out and a check, no chevron', () => {
-    render(<ConfirmCard open {...ask} items={[{ label: 'Einsatzende', end: 'jetzt 23:41', done: true, onClick: vi.fn() }]} onResolve={vi.fn()} />)
-    expect(screen.getByText('jetzt 23:41')).toBeTruthy()
+    render(<ConfirmCard open {...ask} items={[{ label: 'Einsatzende', end: 'jetzt 23:41 Uhr', done: true, onClick: vi.fn() }]} onResolve={vi.fn()} />)
+    expect(screen.getByText('jetzt 23:41 Uhr')).toBeTruthy()
     expect(document.querySelector('.confirm-list-done')).toBeTruthy()
     expect(document.querySelector('.confirm-list-chev')).toBeNull()
+  })
+})
+
+// a confirm asked FROM a sheet («Eingangsdruck tief – bestätigen?» on the Trupp form) is mounted
+// outside that sheet's tree: one Esc answers the confirm alone, the sheet stands (CONT.2)
+describe('ConfirmCard · over a sheet', () => {
+  it('takes its own Escape – the sheet under it stays open', async () => {
+    const closeSheet = vi.fn()
+    const onResolve = vi.fn()
+    render(<>
+      <Sheet open onClose={closeSheet} title="Trupp"><input aria-label="Druck" /></Sheet>
+      <ConfirmCard open {...ask} onResolve={onResolve} />
+    </>)
+    await waitFor(() => expect(document.activeElement?.closest('.confirm-card')).toBeTruthy())
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(onResolve).toHaveBeenCalledWith(false))
+    expect(closeSheet).not.toHaveBeenCalled()
   })
 })

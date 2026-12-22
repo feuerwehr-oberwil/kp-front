@@ -22,10 +22,10 @@ export const panelsCopy = {
     whereN: 'Aufnahmeort Foto {n}',
     distance: '{d} vom Einsatzort',
     facing: 'Blick nach {dir}',
-    takenAt: 'aufgenommen {t}',
+    takenAt: 'aufgenommen {t} Uhr',
     tooFar: 'Zu weit weg für die Karte',
     marker: 'Foto vom Verlauf',
-    markerTaken: 'Foto vom Verlauf · aufgenommen {t}',
+    markerTaken: 'Foto vom Verlauf · aufgenommen {t} Uhr',
     planMark: 'Foto – auf der Karte verschieben oder entfernen',
     // the device position stands in for a photo without EXIF position (lib/devicePosition)
     sourceExif: 'Ort aus dem Foto',
@@ -42,11 +42,10 @@ export const panelsCopy = {
   },
   // running incident clock in the TopBar
   einsatzuhr: {
-    title: 'Einsatzdauer – Beginn {t}',
-    /** aria/labels for the tap-to-cycle clock modes */
-    modeElapsed: 'Einsatzdauer',
-    modeNow: 'Uhrzeit',
-    modeStart: 'Einsatzbeginn',
+    /** the read-out's accessible name: «Einsatzdauer: 1:54» */
+    label: 'Einsatzdauer',
+    // what a tap on the head's clock says (round 2b: the clock wears no label, the tap names it)
+    tap: 'Einsatzdauer · seit {t}',
   },
   // self-contained location picker for the intake wizard (MapPicker)
   mapPicker: {
@@ -123,18 +122,17 @@ export const panelsCopy = {
     // einfach «geht nicht» meldet. Zuordnung: lib/pdfDiagnosis.ts.
     reason: {
       stale: 'Die App läuft auf einer alten Version – App schliessen und neu öffnen.',
-      offline: 'Keine Verbindung – das PDF ist auf diesem Gerät nicht gespeichert.',
-      missing: 'Das PDF ist auf dem Server nicht mehr vorhanden.',
+      offline: 'Ohne Netz – das PDF ist auf diesem Gerät nicht gespeichert.',
+      missing: 'Das PDF ist nicht mehr verfügbar.',
       denied: 'Die Anmeldung gilt nicht mehr – neu anmelden.',
-      timeout: 'Der Server hat nicht geantwortet.',
+      timeout: 'Keine Antwort – erneut versuchen',
       unsupported: 'Dieser Browser ist zu alt für die PDF-Anzeige.',
       unknown: 'Grund unbekannt.',
     },
+    openInWord: 'Öffnen',
   },
-  // Einstellungen sheet (device prefs + synced per-incident settings)
+  // «Einstellungen» sheet (SettingsSheet: the device prefs, «Dieses Gerät» folded, the utilities)
   settings: {
-    title: 'Einstellungen',
-    deviceGroup: 'Gerät',
     colorScheme: 'Farbschema',
     // the line under «Farbschema»: what the selected option does («Automatisch» vs «Gerät»)
     colorSchemeHint: {
@@ -150,26 +148,22 @@ export const panelsCopy = {
     symbolSizeBoard: 'Symbolgrösse in Modulen',
     symbolSizeBoardSub: 'Taktische Zeichen auf nicht verknüpften Modulplänen',
     symbolCaptions: 'Beschriftungen',
-    symbolCaptionsSub: 'Kennwert unter dem Symbol',
+    symbolCaptionsSub: 'Angaben unter dem Symbol – Kurz: die wichtigste, Alle: jede',
     railLabels: 'Beschriftung der Werkzeugleisten',
     railLabelsSub: 'Wort unter jedem Zeichen in allen Leisten',
-    // Gerätepräferenz, Standard AN (lib/prefs · keyHints): der Buchstabe auf jedem Feld beider Leisten
-    keyHints: 'Tastenkürzel anzeigen',
-    keyHintsSub: 'Buchstaben an den Werkzeugleisten – nur auf Geräten mit Tastatur und Maus.',
     captionsOff: 'Aus',
-    captionsAuto: 'Auto',
+    captionsAuto: 'Kurz',
     captionsAll: 'Alle',
-    offlineRadius: 'Offline-Umkreis',
-    offlineRadiusSub: 'Karte & Leitungen um den Einsatz',
-    // Offline-Vorbereitung: automatic self-warm shortly after opening an Einsatz (installed app
-    // only). Two states — see lib/prefs · offlineAuto for why there is no «nur WLAN» tier.
-    offlineAuto: 'Offline-Vorbereitung',
-    offlineAutoSub: 'Lädt Karte und Pläne kurz nach dem Öffnen des Einsatzes automatisch herunter',
     keepScreenOn: 'Bildschirm eingeschaltet lassen',
     keepScreenOnSub: 'Verhindert das Abdunkeln während des Einsatzes',
     // No «Führungsansicht» row any more (05.10.2026): it is the login's, set in the admin's
     // Benutzer (admin · members · elViewDefault), not a per-device switch.
-    deviceFoot: 'Gilt nur auf diesem Gerät. Kleinerer Umkreis = schnellerer, kleinerer Offline-Download.',
+    deviceFoot: 'Gilt nur auf diesem Gerät.',
+    // «Gerät auf Standard zurücksetzen» (lib/useDevicePrefs · resetDevicePrefs) – the sub names what resets
+    resetDevice: 'Gerät auf Standard zurücksetzen',
+    resetDeviceSub: 'Farbschema, Symbolgrössen, Beschriftungen, Werkzeugleisten, Bildschirm und Reihenfolge der Trupps. Alarm, Anmeldung und Offline-Daten bleiben.',
+    resetDeviceBtn: 'Zurücksetzen',
+    resetDeviceDone: 'Gerät auf Standard zurückgesetzt',
     contactInterval: 'Atemschutz-Funkkontakt',
     grace: 'Nachfrist',
     funkkanal: 'Funkkanal',
@@ -179,10 +173,30 @@ export const panelsCopy = {
     blankSheet: 'Leeres Erfassungsblatt (PDF)',
     blankSheetSub: 'Papierblatt zum Handausfüllen',
     blankSheetDownload: 'Herunterladen',
-    blankSheetFailed: 'PDF fehlgeschlagen – nochmals versuchen',
+    blankSheetFailed: 'PDF nicht erstellt – erneut versuchen',
     feedbackRow: 'Rückmeldung geben',
     feedbackRowSub: 'Was umständlich war oder gefehlt hat',
     feedbackOpen: 'Schreiben',
+    // «Einstellungen» (M9, 13.11.2026 – «Dieses Gerät» until round 2b, owner's pick): the one device
+    // sheet, its menu row and its groups
+    sheetTitle: 'Einstellungen',
+    handGroup: 'Bedienung',
+    // the folded readiness section (round 2b, owner 13.11.2026: «the settings should be the
+    // settings and not just some info»): its title and the parts of its one summary row
+    deviceGroup: 'Dieses Gerät',
+    deviceSumAlarm: 'Alarm',
+    deviceSumOffline: 'Offline',
+    deviceSumApp: 'App installiert',
+    deviceSumNoApp: 'Nicht installiert',
+    // «Name dieses Geräts» (owner pick UX journeys B3·47, 25.11.2026, lib/deviceName): every Verlauf row
+    // this device writes says it – the row's detail and the printed Einsatzjournal show it. Asked once,
+    // at the first login on the device (DeviceNameAsk), and set here.
+    deviceName: 'Name dieses Geräts',
+    deviceNameSub: 'Steht bei jedem Eintrag im Verlauf, z. B. «Tablet 2».',
+    deviceNamePlaceholder: 'z. B. Tablet 2',
+    deviceNameAskBody: 'Jeder Eintrag im Verlauf merkt sich, auf welchem Gerät er erfasst wurde – so lässt sich eine Übergabe nachvollziehen. Der Name gilt nur auf diesem Gerät und lässt sich in den Einstellungen ändern.',
+    deviceNameSave: 'Speichern',
+    deviceNameLater: 'Später',
   },
   // Rückmeldung — the feedback composer + the prompt after something went wrong. Nothing here
   // is sent automatically: the app writes the text, the operator sends it (see lib/feedbackReport).
@@ -206,7 +220,7 @@ export const panelsCopy = {
       crash: 'Absturz der Oberfläche',
       renderStorm: 'Dauerlast der Oberfläche',
       storageFull: 'Gerätespeicher voll',
-      syncConflict: 'Sync-Konflikt beim Zusammenführen',
+      syncConflict: 'Konflikt beim Zusammenführen',
     },
     subject: 'Rückmeldung',
     intro: 'Was ist passiert, und was hättest du erwartet? Ein, zwei Sätze genügen.',
@@ -227,14 +241,14 @@ export const panelsCopy = {
     // The Diagnose-Datei. `{n}` is the number of recorded errors, `{name}` the filename that
     // landed in Downloads – naming it is the difference between «hänge die Datei an» and a
     // person hunting through a folder.
-    diagNote: 'Beide Wege: die Diagnose-Datei ({n}) wird beim Weiterklicken gesichert – im '
-      + 'Issue bzw. in der Mail anhängen. Ohne sie fehlt die eigentliche Fehlermeldung.',
+    diagNote: 'Beide Wege: die Diagnose-Datei ({n}) wird beim Weiterklicken heruntergeladen – im Issue '
+      + 'bzw. in der Mail anhängen. Ohne sie fehlt die eigentliche Fehlermeldung.',
     diagNoteEmpty: 'Beide Wege: es sind zurzeit keine Fehlerprotokolle aufgezeichnet. '
       + 'Beschreib einfach, was passiert ist.',
     diagCount: '{n} Fehlerprotokolle',
     diagCountOne: '1 Fehlerprotokoll',
     diagLine: 'Fehler: ',
-    diagSaved: 'Diagnose-Datei «{name}» gesichert – bitte anhängen.',
+    diagSaved: 'Diagnose-Datei «{name}» heruntergeladen – bitte anhängen.',
     diagFailed: 'Diagnose-Datei liess sich nicht erstellen – die Meldung geht trotzdem.',
     privacy: 'Nichts wird automatisch gesendet. Du entscheidest, ob, wie und an wen.',
     // the foot's cancel: nothing was sent, the words stay a draft (lib/feedbackDraft) – the same
@@ -252,9 +266,8 @@ export const panelsCopy = {
       noDescription: '(keine Beschreibung)',
     },
   },
-  // Offline-Bereitschaft readiness diagnostics
+  // Offline-Bereitschaft readiness diagnostics – the Offline part of «Dieses Gerät» in an Einsatz
   offline: {
-    title: 'Offline-Bereitschaft',
     // Shown in a browser tab instead of the readiness list: a tab is no reliable offline state
     // (iOS clears caches after days without use, and the tab then has to still be open at all).
     // Rather than claim a Bereitschaft that won't hold at 3am, the card says what is missing and
@@ -265,13 +278,13 @@ export const panelsCopy = {
     // install here, instead of pointing at instructions that don't exist.
     browserNoInstall: 'Dieses Gerät bietet keine Installation an. Für den Einsatz offline KP Front auf dem Tablet oder Handy installieren.',
     syncedAgo: 'Einsatzdaten {ago} synchronisiert',
-    offline: 'Offline – lokal gespeichert',
-    pending: 'Wird gespeichert …',
-    error: 'Sync-Fehler – lokal gespeichert',
+    offline: 'Offline – auf diesem Gerät gespeichert',
+    pending: 'Wird synchronisiert …',
+    error: 'Nicht synchronisiert – auf diesem Gerät gespeichert',
     agoNever: 'noch nicht',
     agoJustNow: 'gerade eben',
-    agoMin: 'vor {n} Min',
-    agoHour: 'vor {n} Std',
+    agoMin: 'vor {n} min',
+    agoHour: 'vor {n} h',
     checking: 'wird geprüft …',
     ready: 'bereit',
     notLoaded: 'nicht geladen',
@@ -282,12 +295,14 @@ export const panelsCopy = {
     noLayer: 'keine Ebene',
     rowPlans: 'Pläne',
     noObject: 'kein Objekt',
+    /** a plan PDF that answered 404: no retry fixes it, the station's Verwaltung must */
+    planGone: 'nicht auf dem Server – Verwaltung melden',
     rowLeitung: 'Referenzebenen',
     geoAllReady: 'alle {n} bereit',
     geoSome: '{cached}/{total} geladen',
     rowWeather: 'Wetter',
     weatherUnreachable: 'nicht erreichbar',
-    onlineOnly: 'nur online',
+    onlineOnly: 'nur mit Netz',
     rowPersonnel: 'Personal',
     personnelCount: '{n} Personen',
     rowObjectSearch: 'Objektsuche',
@@ -296,8 +311,8 @@ export const panelsCopy = {
     rowStorage: 'Gerätespeicher',
     storageFree: '{size} frei',
     storageUnknown: 'Gerät meldet keinen Speicherstand',
-    storageFullShort: 'Voll – nichts wird lokal gesichert',
-    storageFull: 'Speicher voll – Änderungen sind nicht lokal gesichert',
+    storageFullShort: 'Voll – nichts wird gespeichert',
+    storageFull: 'Speicher voll – Änderungen sind nicht auf diesem Gerät gespeichert',
     // Pre-flight check for «Alles für offline laden»: the offline stock and the Einsatzrapport
     // share the same storage, so a map download must not crowd the Rapport out.
     dlTightTitle: 'Wenig Speicher auf diesem Gerät',
@@ -308,7 +323,7 @@ export const panelsCopy = {
     // aborts the running download; the tiles already stored stay stored
     cancel: 'Abbrechen',
     loadAll: 'Alles für offline laden',
-    foot: 'Lädt Karte, Pläne, Symbole und Leitungen für diesen Einsatz auf dieses Gerät. Wetter und Objektsuche brauchen eine Verbindung und sind offline nicht verfügbar.',
+    foot: 'Lädt Karte, Pläne, Symbole und Leitungen für diesen Einsatz auf dieses Gerät. Wetter und Objektsuche brauchen Netz.',
     // workspace load gate (lib/workspace sanitizeWorkspace): honest reporting, never silent
     wsDropped: '{n} beschädigte Einträge beim Laden übersprungen',
     // a blob from a newer build: this build fetches it and reloads by itself; the row stands only
@@ -322,19 +337,17 @@ export const panelsCopy = {
     // Drei Ergebnisse, drei Nachrichten – nicht eine Nachricht mit unterschiedlichen Zahlen.
     // «Karte offline verfügbar (0 Kacheln)» war grün, mit Haken, für einen Download, der nichts
     // geladen hatte; die Zahl in der Klammer, die alles widerlegte, liest um 03:10 niemand.
-    dlDone: 'Karte offline bereit – {n} Kacheln',
-    dlDoneCapped: 'Karte offline bereit – Ausschnitt begrenzt, {n} Kacheln',
-    dlPartial: 'Teilweise geladen – {n} von {total}. Am Rand des Ausschnitts fehlt die Karte.',
+    dlPartial: 'Teilweise geladen – {n} von {total}. Karte, Pläne oder Ebenen fehlen noch.',
     // begrenzt UND unvollständig: ohne den Zusatz versprach «Weiterladen» Kacheln, die der
     // Speicher-Deckel gleich wieder ausschliesst
-    dlPartialCapped: 'Teilweise geladen – {n} von {total}, Ausschnitt begrenzt. Am Rand fehlt die Karte.',
+    dlPartialCapped: 'Teilweise geladen – {n} von {total}, Ausschnitt begrenzt. Karte, Pläne oder Ebenen fehlen noch.',
     dlNone: 'Nichts geladen – kein Netz. Die Karte ist am Einsatzort nicht verfügbar.',
     // alles 404, nichts angekommen: die Quelle HAT geantwortet – «kein Netz» wäre die falsche
     // Diagnose. Bewusst ohne «Nochmals»: dieselben 404 kämen wieder.
     dlNoCoverage: 'Nichts geladen – die Kartenquelle kennt dieses Gebiet nicht. Kartenebene bzw. Kachel-URL prüfen.',
     dlContinue: 'Weiterladen',
     dlRetry: 'Erneut versuchen',
-    dlFailed: 'Offline-Download fehlgeschlagen',
+    dlFailed: 'Karte nicht für offline geladen – erneut versuchen',
   },
   // App empty state — shown when no incident is open (viewer vs. editor variants)
   emptyApp: {

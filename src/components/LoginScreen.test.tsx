@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
 // The remembered-length auto-login (07.09.): a device that has signed an account in once
 // submits by itself the moment the typed PIN reaches that account's proven length — no ✓.
@@ -133,10 +133,23 @@ describe('LoginScreen — auto-login at the remembered PIN length', () => {
     expect(JSON.parse(localStorage.getItem('kp.pinlen')!)).toEqual({ u1: 8 }) // re-learned
   })
 
+  // hunt 11.12.2026, kp-front-3: a PIN typed once, months ago — the pad says who resets one
+  it('after a wrong PIN says who resets one, and keeps saying it while the next try is typed', async () => {
+    login.mockRejectedValueOnce(await pinWrong())
+    await openPad()
+    expect(screen.queryByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeNull()
+    typePin('123457')
+    fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }))
+    await act(async () => {})
+    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeTruthy()
+    typePin('1')
+    expect(screen.getByText('PIN vergessen? Die Verwaltung setzt sie neu.')).toBeTruthy()
+  })
+
   it('ends the pad with ⌫ on the left and ✓ on the right of the 0', async () => {
     await openPad()
     const lastRow = [...document.querySelectorAll('.pin-grid > *')].slice(-3)
-    expect(lastRow.map((k) => k.getAttribute('aria-label') ?? k.textContent)).toEqual(['Löschen', '0', 'Anmelden'])
+    expect(lastRow.map((k) => k.getAttribute('aria-label') ?? k.textContent)).toEqual(['Letzte Ziffer entfernen', '0', 'Anmelden'])
   })
 })
 
@@ -201,7 +214,7 @@ describe('LoginScreen — the demo\'s «Deutsch | Français»', () => {
   })
 })
 
-describe('LoginScreen — «Ungesendete Änderungen von …»', () => {
+describe('LoginScreen — «Nicht synchronisierte Änderungen von …»', () => {
   const person = (id: string, display_name: string) => ({ id, display_name, color: null, role: 'editor' as const })
   const banner = () => document.querySelector('[role="status"].form-warn')
   const lineTitles = () => [...(banner()?.querySelectorAll('p > span') ?? [])].map((n) => n.textContent)
@@ -218,7 +231,7 @@ describe('LoginScreen — «Ungesendete Änderungen von …»', () => {
     device.unsent = [{ id: 'u2', at: 5 }]
     render(<LoginScreen />)
     await act(async () => {})
-    expect(lineTitles()).toEqual(['Ungesendete Änderungen von Graf Jonas'])
+    expect(lineTitles()).toEqual(['Nicht synchronisierte Änderungen von Graf Jonas'])
     expect(signIns()).toEqual(['Als Graf Jonas anmelden'])
     expect(document.querySelectorAll('.roster-tile')).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'Als Graf Jonas anmelden' }))
@@ -240,7 +253,7 @@ describe('LoginScreen — «Ungesendete Änderungen von …»', () => {
     device.unsent = [{ id: 'gone', at: 5 }]
     render(<LoginScreen />)
     await act(async () => {})
-    expect(lineTitles()).toEqual(['Ungesendete Änderungen von einem früheren Konto'])
+    expect(lineTitles()).toEqual(['Nicht synchronisierte Änderungen von einem früheren Konto'])
     expect(signIns()).toEqual([])
   })
 
@@ -250,7 +263,58 @@ describe('LoginScreen — «Ungesendete Änderungen von …»', () => {
     device.cachedRoster = [person('u2', 'Graf Jonas')]
     render(<LoginScreen />)
     await act(async () => {})
-    expect(lineTitles()).toEqual(['Ungesendete Änderungen von Graf Jonas'])
+    expect(lineTitles()).toEqual(['Nicht synchronisierte Änderungen von Graf Jonas'])
     expect(signIns()).toEqual([])
+  })
+})
+
+// A roster that does not load is THE form warning (style sweep T3, 15.11.2026): one alert with the
+// failure, the advice and the status in its sentence, and «Erneut versuchen» as its one action.
+describe('LoginScreen — a roster that failed to load', () => {
+  it('says so in one warning whose action loads the roster again', async () => {
+    vi.mocked(apiGet).mockRejectedValueOnce(new ApiError(503, 'Server nicht erreichbar'))
+    render(<LoginScreen />)
+    await act(async () => {})
+    const warn = screen.getByRole('alert')
+    expect(warn.classList.contains('form-warn')).toBe(true)
+    expect(warn.textContent).toContain('Server nicht erreichbar')
+    expect(warn.textContent).toContain('503')
+    fireEvent.click(within(warn).getByRole('button', { name: 'Erneut versuchen' }))
+    await act(async () => {})
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Keller Anna')).toBeTruthy()
+  })
+})
+
+// main.tsx starts the field app's chunk on it: earlier, the request for the accounts waited behind it.
+describe('LoginScreen — onRosterAnswered', () => {
+  it.each([
+    ['the accounts are in', () => []],
+    ['they could not be loaded', () => { throw new ApiError(503, 'weg') }],
+  ])('says so once %s, not before', async (_, answer) => {
+    let arrive = () => {}
+    vi.mocked(apiGet).mockReturnValueOnce(new Promise<void>((resolve) => { arrive = resolve }).then(answer))
+    const onRosterAnswered = vi.fn()
+    render(<LoginScreen onRosterAnswered={onRosterAnswered} />)
+    await act(async () => {})
+    expect(onRosterAnswered).not.toHaveBeenCalled()
+    await act(async () => arrive())
+    expect(onRosterAnswered).toHaveBeenCalledOnce()
+  })
+})
+
+// A role account named after its role would read its name twice (sweep 03.12.2026): its tile drops
+// the role tag; every other tile keeps it.
+describe('LoginScreen — roster role tag', () => {
+  it('is left out where it says the account name again, in any case or with a soft hyphen', async () => {
+    vi.mocked(apiGet).mockResolvedValueOnce([
+      { id: 'u1', display_name: 'einsatzleiter ', color: null, role: 'el' },
+      { id: 'u2', display_name: 'Einsatz\u00ADleiter', color: null, role: 'el' },
+      { id: 'u3', display_name: 'Keller Anna', color: null, role: 'el' },
+    ])
+    render(<LoginScreen />)
+    await act(async () => {})
+    const tags = [...document.querySelectorAll('.roster-tile')].map((t) => t.querySelector('.roster-role')?.textContent ?? null)
+    expect(tags).toEqual([null, null, 'Einsatzleiter'])
   })
 })

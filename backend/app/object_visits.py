@@ -22,6 +22,7 @@ unrelated. The domain here is ``object_visits`` / ``ov``.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -36,11 +37,12 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 
-from . import storage
+from . import image_safety, storage
 from .checklist_templates import visit_items
 from .config import settings
+from .deployment_config import read_config
 from .models import (
     DeploymentConfig,
     ObjectRef,
@@ -53,8 +55,9 @@ from .models import (
     ReferenceDataset,
     VisitList,
 )
+from .plans import lock_object_rows
 from .push import notify_object_visit
-from .schemas import ObjectVisitDestination, ObjectVisitsConfig, load_stored_config
+from .schemas import ObjectVisitDestination, ObjectVisitsConfig
 
 logger = logging.getLogger("kpfront.objectvisits")
 
@@ -131,16 +134,15 @@ class Actor:
 
 async def ov_config(db: AsyncSession) -> ObjectVisitsConfig:
     """The module's section of the stored config document. A broken document reads as «off»."""
-    row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
-    raw = row.config_json if (row and row.config_json) else {}
-    try:
-        return load_stored_config(raw).objectVisits
-    except Exception:  # noqa: BLE001 — a bad stored row must not 500 the module
-        logger.warning("deployment config failed validation — Objektbesuche read as off", exc_info=True)
-        return ObjectVisitsConfig()
+    return (await read_config(db)).objectVisits
 
 
 async def station_name(db: AsyncSession) -> str:
+    """`identity.appName`, or the build's project name when the station has none.
+
+    ⚠️ Reads the raw document on purpose, not `deployment_config.read_config`: the name goes into
+    the PDF the unattended delivery uploads, and the fallback on a document broken elsewhere
+    would overwrite the station's PDF with the build's name."""
     row = (await db.execute(select(DeploymentConfig).where(DeploymentConfig.id == 1))).scalar_one_or_none()
     identity = ((row.config_json if row else None) or {}).get("identity") or {}
     name = identity.get("appName") if isinstance(identity, dict) else None
@@ -498,6 +500,14 @@ async def validate_doc(db: AsyncSession, visit_id: str, doc: Any, current: Objec
     proposals = doc.get("proposals") or []
     if not isinstance(proposals, list) or len(proposals) > MAX_PROPOSALS:
         raise invalid(f"Höchstens {MAX_PROPOSALS} Korrekturvorschläge pro Besuch")
+    # a proposal label copies its configured field's, which a stored config may hold past 120 –
+    # and one already saved keeps its length when the station later shortens the field
+    label_caps = {f.id: len(f.label) for f in (await ov_config(db)).proposalFields} if proposals else {}
+    saved = {
+        (q.get("field"), q.get("label"))
+        for q in ((current.doc or {}).get("proposals") or [] if current is not None else [])
+        if isinstance(q, dict)
+    }
     seen = set()
     for p in proposals:
         if not isinstance(p, dict) or not isinstance(p.get("id"), str) or not ID_RE.match(p["id"]):
@@ -506,7 +516,9 @@ async def validate_doc(db: AsyncSession, visit_id: str, doc: Any, current: Objec
             raise invalid(f"Korrekturvorschlag {p['id']} kommt doppelt vor")
         seen.add(p["id"])
         _text(p.get("field"), 64, "Korrekturvorschlag: Feld", required=True)
-        _text(p.get("label"), 120, "Korrekturvorschlag: Bezeichnung")
+        label = p.get("label")
+        kept = len(label) if isinstance(label, str) and (p["field"], label) in saved else 0
+        _text(label, max(120, label_caps.get(p["field"], 0), kept), "Korrekturvorschlag: Bezeichnung")
         for key in ("current", "proposed", "reason"):
             _text(p.get(key), MAX_TEXT, f"Korrekturvorschlag: {key}")
         if p.get("base") is not None and not isinstance(p["base"], dict):
@@ -1040,20 +1052,24 @@ async def store_attachment(
             hasher.update(chunk)
             yield chunk
 
+    # ⚠️ From the publish to `created_in_transaction` nothing else owns the file: every way out –
+    # a refusal, and a cancelled request too (BaseException) – deletes it.
     try:
-        size = await storage.put_astream(key, _hashed(), max_bytes=MAX_ATTACHMENT_BYTES)
-    except storage.TooLargeError:
-        raise invalid(f"Foto ist zu gross (höchstens {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB)") from None
-    refusal: ObjectVisitError | None = None
-    if size == 0:
-        refusal = invalid("Leerer Inhalt")
-    elif hasher.hexdigest() != digest_claim:
-        refusal = invalid("Inhalt passt nicht zu X-Content-SHA256")
-    elif not _matches_type(ctype, bytes(head)):
-        refusal = invalid(f"Dateiinhalt entspricht nicht dem Typ {ctype}")
-    if refusal is not None:
+        try:
+            size = await storage.put_astream(key, _hashed(), max_bytes=MAX_ATTACHMENT_BYTES)
+        except storage.TooLargeError:
+            raise invalid(f"Foto ist zu gross (höchstens {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB)") from None
+        if size == 0:
+            raise invalid("Leerer Inhalt")
+        if hasher.hexdigest() != digest_claim:
+            raise invalid("Inhalt passt nicht zu X-Content-SHA256")
+        if not _matches_type(ctype, bytes(head)):
+            raise invalid(f"Dateiinhalt entspricht nicht dem Typ {ctype}")
+        if not await asyncio.to_thread(image_safety.within_limits, storage.local_path(key)):
+            raise ObjectVisitError(413, "too_many_pixels", "Foto hat zu viele Pixel")
+    except BaseException:
         storage.delete(key)
-        raise refusal
+        raise
     storage.created_in_transaction(db, key)
 
     visit = await lock_visit(db, visit_id)
@@ -1292,7 +1308,9 @@ async def catalogue(db: AsyncSession, *, can_capture: bool) -> dict[str, Any]:
         ],
         "templates": await visit_templates(db),
         "lists": await visit_lists(db),
-        "proposalFields": [f.model_dump() for f in cfg.proposalFields],
+        # the validated fields themselves, not a dump: a stored label past its cap is served as it
+        # lies (schemas · LengthCap), and a dict would be checked against the cap again on the way out
+        "proposalFields": list(cfg.proposalFields),
     }
 
 
@@ -1413,6 +1431,16 @@ async def upsert_integration_object(
     return {"objectId": str(obj.id), "created": created}
 
 
+def _calendar_day(value: Any, where: str) -> date:
+    """A ``YYYY-MM-DD`` calendar day (no time, no timezone) or a 422 naming ``where``."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise invalid(f"{where} muss ein Datum JJJJ-MM-TT sein")
+    try:
+        return date.fromisoformat(value)
+    except ValueError as e:
+        raise invalid(f"{where} ist kein gültiges Datum") from e
+
+
 def _prior_completion(value: Any, external_id: str) -> dict[str, str]:
     """A completion the organizer already holds for this stop (e.g. a tour done in SchlüHü).
 
@@ -1423,14 +1451,7 @@ def _prior_completion(value: Any, external_id: str) -> dict[str, str]:
     unknown = set(value) - {"at", "by", "source", "note"}
     if unknown:
         raise invalid(f"{where}: unbekannte Felder {sorted(unknown)}")
-    at = value.get("at")
-    if not isinstance(at, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", at):
-        raise invalid(f"{where}.at muss ein Datum JJJJ-MM-TT sein")
-    try:
-        date.fromisoformat(at)
-    except ValueError as e:
-        raise invalid(f"{where}.at ist kein gültiges Datum") from e
-    out = {"at": at}
+    out = {"at": _calendar_day(value.get("at"), f"{where}.at").isoformat()}
     for key, limit in (("by", 120), ("source", 60), ("note", 500)):
         text = _text(value.get(key), limit, f"{where}.{key}")
         if text is not None and text.strip():
@@ -1448,6 +1469,9 @@ async def put_visit_list(db: AsyncSession, ref: str, body: dict[str, Any]) -> di
     closes_at = _parse_time(closes) if closes is not None else None
     if closes is not None and closes_at is None:
         raise invalid("closesAt muss ein Zeitpunkt (ISO 8601) sein")
+    # the round's calendar day (no timezone): the field app files it under Heute / Noch offen / …
+    scheduled = body.get("scheduledOn")
+    scheduled_on = _calendar_day(scheduled, "scheduledOn") if scheduled is not None else None
     items = body.get("objects")
     if not isinstance(items, list) or len(items) > 500:
         raise invalid("objects: eine Liste von höchstens 500 {source, id}")
@@ -1473,6 +1497,7 @@ async def put_visit_list(db: AsyncSession, ref: str, body: dict[str, Any]) -> di
     row.title = title.strip()
     row.note = note
     row.closes_at = closes_at
+    row.scheduled_on = scheduled_on
     row.items = clean
     row.updated_at = datetime.now(UTC)
     await db.flush()
@@ -1487,10 +1512,6 @@ async def delete_visit_list(db: AsyncSession, ref: str) -> dict[str, Any]:
         await db.delete(row)
         await db.flush()
     return {"ref": ref, "deleted": row is not None}
-
-
-async def visit_count(db: AsyncSession) -> int:
-    return int((await db.execute(select(func.count()).select_from(ObjectVisit))).scalar_one())
 
 
 async def mark_deliveries(db: AsyncSession, *, destination: str, visit_id: str | None, now: datetime) -> int:
@@ -1650,26 +1671,77 @@ async def delete_integration_object(db: AsyncSession, source: str, external_id: 
     refuse_unstorable(source, external_id)
     if not SOURCE_RE.match(source):
         raise invalid("source: Kleinbuchstaben, Ziffern, '.', '_' oder '-'")
-    ref = (
-        await db.execute(select(ObjectRef).where(ObjectRef.source == source, ObjectRef.external_id == external_id))
-    ).scalar_one_or_none()
-    if ref is None:
+
+    # The object row first, then its ref (`plans` › the lock order): a merge holds the object row
+    # while it moves the refs. FOR NO KEY UPDATE first – that excludes a merge or a re-key of the
+    # object (FOR UPDATE), not a run's foreign-key share, so removing a ref never waits for a pull.
+    # Only when the object goes along with its last ref is that lock given back and FOR UPDATE taken
+    # instead: upgrading in place deadlocked with a position save, which holds its history row's
+    # key share and waits to update the object.
+    ref, held = await _ref_with_its_owner(db, source, external_id, deleting=False)
+    if ref is None or held is None:
         return {"removed": "none"}
-    object_id = ref.object_id
+    obj = await db.get(ObjectSite, ref.object_id, populate_existing=True)
+    goes = obj is not None and await _left_with_nothing(db, obj, ref)
+    if goes:
+        await held.rollback()
+        ref, held = await _ref_with_its_owner(db, source, external_id, deleting=True)
+        if ref is None or held is None:
+            return {"removed": "none"}
+        obj = await db.get(ObjectSite, ref.object_id, populate_existing=True)
+        goes = obj is not None and await _left_with_nothing(db, obj, ref)
+    await held.commit()  # the lock now belongs to the transaction
     await db.delete(ref)
     await db.flush()
-    obj = await db.get(ObjectSite, object_id)
-    if obj is None or not (obj.source_note or "").startswith("Integration:"):
-        return {"removed": "ref"}
-    plans = (await db.execute(select(ReferenceDataset.id).where(ReferenceDataset.object_id == obj.id).limit(1))).first()
-    visits = (await db.execute(select(ObjectVisit.id).where(ObjectVisit.object_id == obj.id).limit(1))).first()
-    others = (await db.execute(select(ObjectRef.id).where(ObjectRef.object_id == obj.id).limit(1))).first()
-    if plans or visits or others:
+    if not goes or obj is None:
         return {"removed": "ref"}
     await db.delete(obj)
     await db.flush()
     logger.info("organizer %s removed object %s (%s) with its last ref", source, obj.id, obj.name)
     return {"removed": "object"}
+
+
+async def _ref_with_its_owner(
+    db: AsyncSession, source: str, external_id: str, *, deleting: bool
+) -> tuple[ObjectRef | None, AsyncSessionTransaction | None]:
+    """The ref, with its owner's row locked inside a savepoint that is returned still open – FOR
+    UPDATE when ``deleting``, else FOR NO KEY UPDATE. The ref is re-read under the lock until its
+    owner is the row this holds: a merge or an upsert that moved it meanwhile rolls that savepoint
+    back, and its lock with it, so this never holds one object while it waits for the next."""
+
+    def read_ref():
+        return db.execute(
+            select(ObjectRef)
+            .where(ObjectRef.source == source, ObjectRef.external_id == external_id)
+            .execution_options(populate_existing=True)
+        )
+
+    while True:
+        ref = (await read_ref()).scalar_one_or_none()
+        if ref is None:
+            return None, None
+        owner = ref.object_id
+        held = await db.begin_nested()
+        if deleting:
+            await lock_object_rows(db, owner)  # 3b
+        else:
+            await db.execute(select(ObjectSite.id).where(ObjectSite.id == owner).with_for_update(key_share=True))
+        ref = (await read_ref()).scalar_one_or_none()
+        if ref is not None and ref.object_id == owner:
+            return ref, held
+        await held.rollback()
+
+
+async def _left_with_nothing(db: AsyncSession, obj: ObjectSite, ref: ObjectRef) -> bool:
+    """The organizer made ``obj`` and nothing but ``ref`` stands on it: no plan, no visit, no other ref."""
+    if not (obj.source_note or "").startswith("Integration:"):
+        return False
+    plans = (await db.execute(select(ReferenceDataset.id).where(ReferenceDataset.object_id == obj.id).limit(1))).first()
+    visits = (await db.execute(select(ObjectVisit.id).where(ObjectVisit.object_id == obj.id).limit(1))).first()
+    others = (
+        await db.execute(select(ObjectRef.id).where(ObjectRef.object_id == obj.id, ObjectRef.id != ref.id).limit(1))
+    ).first()
+    return not (plans or visits or others)
 
 
 async def object_by_ref(db: AsyncSession, source: str, external_id: str) -> ObjectSite:

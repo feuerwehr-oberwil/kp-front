@@ -7,12 +7,14 @@ import { useRail } from '../lib/useRail'
 import { useIsPhone } from '../lib/useIsPhone'
 import { addFace, barTools } from '../lib/toolFold'
 import { railToolKey } from '../lib/hotkeys'
-import { useKeyHints } from '../lib/useDevicePrefs'
 
 export interface ToolDef {
   id: string
   icon: string
   label: string
+  /** the tile's word where `label` does not fit a tile (the phone's «+» tile, a translation on the
+   *  tablet's column; round 15.11.2026 r2) – `label` stays the title and accessible name */
+  short?: string
   /** render a group divider instead of a button */
   sep?: boolean
   /** render the `primary` (Symbol) button at this position instead of pinning it to the top */
@@ -45,7 +47,7 @@ interface Props {
   labels?: RailLabels
   /** the letter a tile wears – the key the surface's keyboard layer binds to that tool. Default
    *  lib/hotkeys · railToolKey (the Einsatz's Karte and Plan); the Karte & Objekte viewer passes
-   *  its own table (lib/karte/hotkeys · karteToolKey: P · D · G), so a badge never names a letter
+   *  its own table (lib/karte/hotkeys · karteToolKey: P · D · U), so a badge never names a letter
    *  that does nothing on the surface it is shown on. */
   toolKey?: (id: string) => string | undefined
   /** the surface's VIEW controls – the Karte's Ebenen · Ansichten · − +, the Plan's Einpassen ·
@@ -131,7 +133,7 @@ export function ToolRail({ primary, tools, active, open = false, onPick, toolRef
         aria-pressed={on}
         onClick={() => onPick(target)}
       >
-        <span className="vrail-glyph"><Icon id={shown.icon} /></span><span className="vrail-label">{shown.label}</span>
+        <span className="vrail-glyph"><Icon id={shown.icon} /></span><span className="vrail-label">{alt?.label ?? t.short ?? t.label}</span>
         {keyHint(shown.id)}
       </button>
     )
@@ -179,7 +181,7 @@ export function ToolRail({ primary, tools, active, open = false, onPick, toolRef
                 aria-haspopup={phone ? 'dialog' : undefined}
                 onClick={() => onPick(primary.id)}
               >
-                <span className="vrail-glyph"><Icon id={face?.icon ?? primary.icon} /></span><span className="vrail-label">{label}</span>
+                <span className="vrail-glyph"><Icon id={face?.icon ?? primary.icon} /></span><span className="vrail-label">{face?.short ?? label}</span>
                 {keyHint(primary.id)}
               </button>
             )
@@ -206,27 +208,28 @@ export function ToolRail({ primary, tools, active, open = false, onPick, toolRef
   return phone || controls == null ? aside : <>{aside}<ViewBar label={nav.viewBar} labelled={labels === 'short'}>{controls}</ViewBar></>
 }
 
-/** A tile's shortcut letter (lib/hotkeys) – the same badge as the left rail, shown by the device
- *  pref «Tastenkürzel anzeigen» (lib/prefs · keyHints) and, in CSS (04b-rail · .rail-key), only
- *  with a mouse and keyboard, in the tile's top-left corner. Never on a phone: its folded bar's
+/** A tile's shortcut letter (lib/hotkeys) – the same badge as the left rail, shown in CSS
+ *  (04b-rail · .rail-key) only with a mouse and keyboard, in the tile's top-left corner. Never on a phone: its folded bar's
  *  tiles are doors to many tools. The rail puts it on its tools; a surface puts it on a view-bar
  *  button whose key its keyboard layer binds (MapToolDocks and KarteApp · Ebenen B, Whiteboard ·
  *  Einpassen 0). The tile must be `position: relative`. */
 export function RailKey({ k }: { k: string | undefined }) {
-  const [keyHints] = useKeyHints()
   const phone = useIsPhone()
-  return k && keyHints && !phone ? <span className="rail-key" aria-hidden>{k}</span> : null
+  return k && !phone ? <span className="rail-key" aria-hidden>{k}</span> : null
 }
 
 /** The tablet/laptop home of a ToolRail's view controls: one small bar in the bottom corner on
  *  the rail's side (07-toolrail · .view-bar), its buttons in a row – with their words under the
  *  glyphs when the rails wear theirs (`labelled`, the device pref «Beschriftung»), glyphs only
- *  when they do not: one rule for every bar (owner, 07.11.2026). ⚠️ Rendered as the rail's NEXT SIBLING, never inside it: the rail's backdrop-filter
+ *  when they do not: one rule for every bar (owner, 07.11.2026). A surface with NO rail (the
+ *  Wiedergabe, a viewer-only plan) renders it by itself, so its view controls stand in the same
+ *  corner as everywhere else (MapControls, Whiteboard; owner, Üben feedback 27.11.2026).
+ *  ⚠️ Rendered as the rail's NEXT SIBLING, never inside it: the rail's backdrop-filter
  *  makes it the containing block of anything positioned within, and the stylesheet keys off the
  *  pair (`:has(+ .view-bar)` lifts the rail's foot above the bar; a rule that hides the rail
  *  hides `+ .view-bar` with it). Its measured width goes out as `--view-bar-w` – the map's ⓘ
  *  stands just left of it (03-map) – and is released on unmount, like the rail's `--vrail-w`. */
-function ViewBar({ label, labelled, children }: { label: string; labelled: boolean; children: React.ReactNode }) {
+export function ViewBar({ label, labelled, children }: { label: string; labelled: boolean; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = ref.current

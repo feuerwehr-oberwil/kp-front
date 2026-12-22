@@ -1,5 +1,6 @@
 """Einsatzobjekte + per-object module plans; proximity auto-surface on incidents."""
 
+import contextlib
 import hashlib
 import re
 import unicodedata
@@ -10,6 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from .. import geocode
 from ..auth.dependencies import (
@@ -27,7 +29,7 @@ from ..geo_util import haversine_m
 from ..incident_service import get_incident_or_404
 from ..models import Incident, ObjectPositionEvent, ObjectSite, ReferenceDataset
 from ..object_visits import attach_refs, is_integration_only, object_ids_with_plans
-from ..plans import plans_pull_enabled, store_plan
+from ..plans import brief_lock_wait, plans_pull_enabled, store_plan
 from ..schemas import (
     ObjectIn,
     ObjectOut,
@@ -431,30 +433,31 @@ async def upload_plan(
     ),
     db: AsyncSession = Depends(get_db),
 ) -> ReferenceDataset:
-    o = (await db.execute(select(ObjectSite).where(ObjectSite.id == object_id))).scalar_one_or_none()
-    if o is None:
-        raise HTTPException(status_code=404, detail="Objekt nicht gefunden")
+    async with brief_lock_wait(db):
+        o = (await db.execute(select(ObjectSite).where(ObjectSite.id == object_id))).scalar_one_or_none()
+        if o is None:
+            raise HTTPException(status_code=404, detail="Objekt nicht gefunden")
 
-    content_type = file.content_type or "application/octet-stream"
-    if content_type not in _ALLOWED_PLAN_TYPES:
-        raise HTTPException(status_code=415, detail=f"Plan muss ein PDF sein (erhalten: {content_type!r})")
+        content_type = file.content_type or "application/octet-stream"
+        if content_type not in _ALLOWED_PLAN_TYPES:
+            raise HTTPException(status_code=415, detail=f"Plan muss ein PDF sein (erhalten: {content_type!r})")
 
-    data = await file.read()
-    _check_plan_digest(object_id, module, data, sha256, machine=actor is None)
+        data = await file.read()
+        _check_plan_digest(object_id, module, data, sha256, machine=actor is None)
 
-    # The plan write itself lives in app/plans.py, because it is not only this endpoint's:
-    # the snapshot pull writes the same datasets, and the id rule, storage key and version
-    # bump have to be decided once for both doors (see that module's docstring).
-    return await store_plan(
-        db,
-        o,
-        module,
-        data,
-        content_type=content_type,
-        title=title,
-        source_note=source_note,
-        actor_id=actor.id if actor else None,
-    )
+        # The plan write itself lives in app/plans.py, because it is not only this endpoint's:
+        # the snapshot pull writes the same datasets, and the id rule, storage key and version
+        # bump have to be decided once for both doors (see that module's docstring).
+        return await store_plan(
+            db,
+            o,
+            module,
+            data,
+            content_type=content_type,
+            title=title,
+            source_note=source_note,
+            actor_id=actor.id if actor else None,
+        )
 
 
 # Auto-surface the nearest object's plans on an incident.
@@ -465,6 +468,11 @@ incidents_objects_router = APIRouter(prefix="/incidents", tags=["objects"])
 # this, a single seeded object surfaces on every incident regardless of distance.
 OBJECT_SURFACE_RADIUS_M = 400.0
 
+# …and an address match only counts this close. Street + number alone also fits «Hauptstrasse 10»
+# in the next village (the catalogue holds objects of the neighbouring municipalities); a geocoded
+# alarm point is off by a few hundred metres at most, a namesake street kilometres.
+ADDRESS_MATCH_MAX_M = 1000.0
+
 
 def _norm_addr(s: str | None) -> str:
     """Normalise an address for matching: fold diacritics (ü→u, NFC vs NFD from macOS
@@ -473,6 +481,39 @@ def _norm_addr(s: str | None) -> str:
     folded = unicodedata.normalize("NFKD", (s or "").lower())
     folded = "".join(c for c in folded if not unicodedata.combining(c))
     return re.sub(r"[^a-z0-9]", "", folded)
+
+
+def address_matches(incident_address: str | None, object_address: str | None) -> bool:
+    """Whether an incident's address names this Einsatzobjekt's street + number.
+
+    Dispatch sends more than the street: Divera's «Oberwil (BL), Mühlemattstrasse 22,
+    Mühlematt-Zentrum» never equalled the object's «Mühlemattstrasse 22» as one string, so the
+    object's own plans came up as «Nächstes Objekt, nicht die Einsatzadresse» (12.11.2026). So
+    each comma part of the incident is compared with the object's street (its first part); a
+    house-number letter on either side still matches (12 ↔ 12b), another digit never (3 ↔ 30).
+    """
+    street = _norm_addr((object_address or "").split(",")[0])
+    if not street:
+        return False
+
+    def same(part: str) -> bool:
+        short, long = sorted((part, street), key=len)
+        return long == short or (len(long) == len(short) + 1 and long.startswith(short) and long[-1].isalpha())
+
+    return any(same(_norm_addr(part)) for part in (incident_address or "").split(",") if _norm_addr(part))
+
+
+def object_match(inc: Incident, o: ObjectSite) -> tuple[float | None, bool]:
+    """``(distance_m, address_match)`` of one object for one incident – the pair the plan rail and
+    the Gebäude card both rank by. A matching address further than ``ADDRESS_MATCH_MAX_M`` is a
+    namesake street elsewhere, not this object; without coordinates the address decides alone."""
+    dist = (
+        haversine_m(float(inc.lat), float(inc.lng), float(o.lat), float(o.lng))
+        if inc.lat is not None and inc.lng is not None and o.lat is not None and o.lng is not None
+        else None
+    )
+    matched = address_matches(inc.address, o.address) and (dist is None or dist <= ADDRESS_MATCH_MAX_M)
+    return dist, matched
 
 
 async def ranked_objects_near(db: AsyncSession, inc: Incident) -> list[tuple[ObjectSite, float | None, bool]]:
@@ -490,22 +531,52 @@ async def ranked_objects_near(db: AsyncSession, inc: Incident) -> list[tuple[Obj
     # is imprecise and many objects sit within 400 m of each other, so the nearest-by-coords
     # object can be a neighbour. When the incident's address matches an Einsatzobjekt's
     # address, surface THAT object first regardless of distance.
-    ia = _norm_addr(inc.address)
     candidates: list[tuple[ObjectSite, float | None, bool]] = []
     for o in objs:
-        oa = _norm_addr(o.address)
-        matched = bool(ia) and bool(oa) and (ia == oa or oa.startswith(ia) or ia.startswith(oa))
-        dist = (
-            haversine_m(float(inc.lat), float(inc.lng), float(o.lat), float(o.lng))
-            if inc.lat is not None and inc.lng is not None and o.lat is not None and o.lng is not None
-            else None
-        )
+        dist, matched = object_match(inc, o)
         if matched or (dist is not None and dist <= OBJECT_SURFACE_RADIUS_M):
             candidates.append((o, dist, matched))
 
     # address match first, then by distance (None distance last)
     candidates.sort(key=lambda c: (not c[2], c[1] is None, c[1] or 0))
     return candidates
+
+
+async def object_surfaced(db: AsyncSession, incident_id: uuid.UUID, object_id: uuid.UUID) -> bool:
+    """Does this Einsatz point at this ONE object? The plan rail's rule (`ranked_objects_near`:
+    address match or within 400 m, organizer-only objects excluded) for one object, plus the
+    object an editor picked by hand (`pickedObjectId` in the workspace) – without loading the
+    whole register or the workspace blob. Asked by the link guard on every plan tile (hunt
+    24.11.2026, performance F5: each uncached tile re-read every station object and the incident's
+    whole workspace)."""
+    inc = (
+        await db.execute(
+            select(Incident)
+            .options(load_only(Incident.id, Incident.address, Incident.lat, Incident.lng))
+            .where(Incident.id == incident_id)
+        )
+    ).scalar_one_or_none()
+    if inc is None:
+        return False
+    picked = (
+        await db.execute(
+            select(Incident.map_workspace_json["pickedObjectId"].as_string()).where(Incident.id == incident_id)
+        )
+    ).scalar_one_or_none()
+    # parsed, not compared as text: an older workspace may hold it upper-case or without hyphens
+    with contextlib.suppress(ValueError, TypeError, AttributeError):
+        if picked is not None and uuid.UUID(str(picked)) == object_id:
+            return True
+    o = await db.get(ObjectSite, object_id)
+    if o is None:
+        return False
+    has_plan = (
+        await db.execute(select(ReferenceDataset.id).where(ReferenceDataset.object_id == object_id).limit(1))
+    ).first() is not None
+    if is_integration_only(o, {o.id} if has_plan else set()):
+        return False
+    dist, matched = object_match(inc, o)
+    return matched or (dist is not None and dist <= OBJECT_SURFACE_RADIUS_M)
 
 
 @incidents_objects_router.get("/{incident_id}/objects", response_model=list[ObjectWithPlans])

@@ -77,6 +77,33 @@ export async function login(page: Page) {
     await expect(demoWelcome).toBeVisible()
     await demoWelcome.locator('.dw-cta').click()
   }
+
+  // «Name dieses Geräts» asks once at the first login on a device (components/DeviceName, on home
+  // only). A spec is a fresh device every time, so answer it as «Später» would: mark it asked in the
+  // prefs cookie and tell the open holders (lib/deviceName · skipDeviceNameAsk). ⚠️ A spec that
+  // writes the cookie after this merges into it (`rememberIncident`) – written whole, it drops the
+  // mark and the sheet covers home again.
+  await page.evaluate(() => {
+    const raw = document.cookie.split('; ').find((c) => c.startsWith('kp-front-prefs='))?.slice('kp-front-prefs='.length)
+    let prefs: Record<string, unknown> = {}
+    try { prefs = raw ? JSON.parse(decodeURIComponent(raw)) as Record<string, unknown> : {} } catch { /* a fresh device */ }
+    document.cookie = `kp-front-prefs=${encodeURIComponent(JSON.stringify({ ...prefs, deviceNameAsked: true }))}; path=/; samesite=lax`
+    window.dispatchEvent(new Event('kp:device-name'))
+  })
+}
+
+/** Make this device open `incidentId` next, as the Einsatz it picked by hand (lib/prefs ·
+ *  incidentChosenAt). Call it after `login()`: it MERGES into the prefs cookie, so login's
+ *  «Name dieses Geräts» mark stays (the Einsatz menu spec on home, CI 25.11.2026). */
+export async function rememberIncident(page: Page, incidentId: string) {
+  const url = new URL(page.url()).origin
+  const raw = (await page.context().cookies(url)).find((c) => c.name === 'kp-front-prefs')?.value
+  let prefs: Record<string, unknown> = {}
+  try { prefs = raw ? JSON.parse(decodeURIComponent(raw)) as Record<string, unknown> : {} } catch { /* none yet */ }
+  await page.context().addCookies([{
+    name: 'kp-front-prefs', url,
+    value: encodeURIComponent(JSON.stringify({ ...prefs, incidentId, incidentChosenAt: Date.now() })),
+  }])
 }
 
 // After login the app shows either home (no open incident: «Karte & Objekte») or, if one is
@@ -86,6 +113,24 @@ export async function login(page: Page) {
  *  on screen whenever no Einsatz is open (its left rail always shows since the «Checkliste»
  *  surface, 19.10.2026). Wait on this to know an Einsatz is open. */
 export const EINSATZ_RAIL = 'nav.navrail:not([data-karte] nav)'
+
+/** Put away the Gebäude card a device opens by itself on its first view of an Einsatz with a
+ *  building. It is a layer (owner, 17.11.2026, duck sweep CONT.1 – lib/overlays/layer): the first
+ *  tap beside it only closes it, so a spec whose first tap must ACT calls this first. Esc closes it
+ *  alone. A no-op where the Einsatz has no building. */
+export async function dismissFirstViewGebaeude(page: Page) {
+  const card = page.getByRole('dialog', { name: 'Gebäude' })
+  // it opens with the building answer, which brings the «Gebäude» button (chip on a tablet, the
+  // (i) tile on a phone) – wait for that first, so an Einsatz without a building costs no wait
+  const opener = page.getByRole('button', { name: /^Gebäude/ }).first()
+  await opener.waitFor({ state: 'visible', timeout: 12_000 }).catch(() => {})
+  // a fresh device opens it once the device's «read» list is in
+  if (await opener.isVisible()) await card.waitFor({ state: 'visible', timeout: 12_000 }).catch(() => {})
+  if (await card.isVisible()) {
+    await page.keyboard.press('Escape')
+    await expect(card).toHaveCount(0)
+  }
+}
 
 export async function ensureIncidentOpen(page: Page) {
   const navrail = page.locator(EINSATZ_RAIL)

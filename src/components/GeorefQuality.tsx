@@ -39,7 +39,7 @@ function warningText(w: GeorefWarning, fit: GeorefFit): string {
  * nothing but the reading and the actions that follow from it — set another point, check the
  * coverage, copy it, or throw the reference away.
  */
-export function GeorefQuality({ fit, auto = false, approved = false, realPoints = 0, embedded = false, readOnly = false, className, onClose, onAddPoint, onCheck, onTransfer, onReset }: {
+export function GeorefQuality({ fit, auto = false, approved = false, realPoints = 0, embedded = false, readOnly = false, className, onClose, onAddPoint, onCheck, onTransfer, onReset, undoable = false }: {
   fit: GeorefFit
   /** the reference still leans on the automatic scaffolding (georef · hasAutoPairs) — the
    *  summary then names the provenance instead of counting pairs nobody set, and no ⌀ is
@@ -62,8 +62,11 @@ export function GeorefQuality({ fit, auto = false, approved = false, realPoints 
   onCheck: () => void
   /** Copies this fit to one of the object's other Modul sheets. Hidden when none exist. */
   onTransfer?: () => void
-  /** «Referenz zurücksetzen», already confirmed */
+  /** «Referenz zurücksetzen» — confirmed here unless `undoable` */
   onReset: () => void
+  /** the reset is a ↶ step (an Einsatz's own binding), so it acts at once and ↶ takes it back
+   *  (the delete rule, lib/removal); a station sheet's reset is not, and asks */
+  undoable?: boolean
   /** the dock's own ✕ — this panel is not dismissed by pressing outside it (that press belongs
    *  to the board underneath), so it needs a visible way out */
   onClose: () => void
@@ -83,12 +86,14 @@ export function GeorefQuality({ fit, auto = false, approved = false, realPoints 
   const linked = auto && approved && realPoints === 0
 
   const reset = async () => {
+    if (undoable) { onReset(); return }
     const ok = await confirmDialog({
       title: C.resetTitle,
       message: C.resetBody,
       confirmLabel: C.reset,
       cancelLabel: C.cancel,
       danger: true,
+      bin: true,
     })
     if (ok) onReset()
   }
@@ -112,11 +117,11 @@ export function GeorefQuality({ fit, auto = false, approved = false, realPoints 
           <strong>{auto ? (realPoints > 0 ? C.autoOnePoint : C.chipAuto) : claim == null ? C.chipTwoPoints : fillTemplate(C.qualityDeviation, { m: m(claim) })}</strong>
         )}
       </div>
-      {linked
-        ? <div className={s.qNote}>{C.lampApprovedBody}</div>
-        : auto
+      {/* an approved fit is its one head line – a note under it only said it again (owner
+          18.11.2026, «duplicate») */}
+      {!linked && (auto
         ? <div className={cx('form-warn form-warn-amber form-warn-compact', s.qWarn)}><Icon id="warn" /><span className="form-warn-text">{realPoints > 0 ? C.autoOneBody : C.warnAuto}</span></div>
-        : warning && <div className={cx('form-warn form-warn-amber form-warn-compact', s.qWarn)}><Icon id="warn" /><span className="form-warn-text">{warningText(warning, fit)}</span></div>}
+        : warning && <div className={cx('form-warn form-warn-amber form-warn-compact', s.qWarn)}><Icon id="warn" /><span className="form-warn-text">{warningText(warning, fit)}</span></div>)}
       {!readOnly && <div className={`${s.qActions} ${onTransfer ? s.qActionsFour : ''}`}>
         {/* ⚠️ This action always ADDS a point; it does not pick up the pair with the largest
             residual. Calling it «Punkt 2 korrigieren» made the result depend on a calculation the

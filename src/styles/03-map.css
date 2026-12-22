@@ -38,11 +38,26 @@
    column – or the labelled one's 92px (a per-device setting). The bottom stays the chip's 16px. */
 .app:has(.tool-rail) > .maplibregl-map .maplibregl-ctrl-bottom-right { right: calc(max(16px, env(safe-area-inset-right)) + (60px - 24px) / 2); }
 .app:has(.tool-rail.labelled:not(.expanded)) > .maplibregl-map .maplibregl-ctrl-bottom-right { right: calc(max(16px, env(safe-area-inset-right)) + (var(--vrail-w-labelled, 92px) - 24px) / 2); }
-.app:has(.tool-rail) > .maplibregl-map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl-attrib.maplibregl-compact { margin-right: 0; }
+/* (…and the Wiedergabe's, whose ⓘ the view-bar rule below places by `right` alone, too) */
+.app:is(:has(.tool-rail), .map-util) > .maplibregl-map .maplibregl-ctrl-bottom-right > .maplibregl-ctrl-attrib.maplibregl-compact { margin-right: 0; }
 /* the ⓘ is 24px: a finger gets a pad out to --tap around it (it sits in the corner, so the
    pad reaches over the map, never over another control) */
 @media (pointer: coarse) {
   .maplibregl-ctrl-attrib-button::after { content: ''; position: absolute; inset: calc((var(--tap) - 24px) / -2); }
+  /* MapLibre's stock zoom ± and compass (NavigationControl – only the /admin maps use it; the
+     field maps draw their own) are 29px squares stacked edge to edge, so no pad can grow without
+     lying over its neighbour: under a finger the buttons themselves are --tap. The glyph is the
+     icon span's centred background and keeps its size. They stand in ONE ROW, 4px in from the
+     corner: a short phone gives the plan editor's map pane 140px, and a column of three --tap
+     buttons ran into the attribution ⓘ in the bottom corner. (A pane shorter still steps its row
+     left: planAlignment.css · .adm-pairing-map.) */
+  .maplibregl-ctrl-group { display: flex; }
+  .maplibregl-ctrl-group button { width: var(--tap); height: var(--tap); }
+  .maplibregl-ctrl-group button + button { border-top: 0; border-left: 1px solid #ddd; }
+  .maplibregl-ctrl-top-right > .maplibregl-ctrl-group { margin: var(--sp-1) var(--sp-1) 0 0; }
+  /* …and the attribution ⓘ of a map that carries them stays in its corner: the phone's lift of
+     that corner over the field rail and FAB (15-mobile) put it 148px up, onto the zoom buttons. */
+  .maplibregl-map:has(.maplibregl-ctrl-group) .maplibregl-ctrl-bottom-right { margin-bottom: 0; }
 }
 /* …and on a tablet or laptop it steps LEFT of the view bar that holds that corner (07-toolrail ·
    .view-bar, staging review 06.11.2026 S2): the bar's own inset, its width (`--view-bar-w`,
@@ -52,9 +67,10 @@
    and with them on it the ⓘ stood 8px INSIDE the bar's left edge (owner, 07.11.2026). ⚠️ And
    this rule must OUT-RANK the rail-axis ones – the labelled rail's is six classes deep, and with
    «Beschriftung» on it won and parked the ⓘ under the bar. `:has(.tool-rail + .view-bar)` makes
-   it seven and says what it is for: the map rail's own bar. */
+   it seven and says what it is for: the map rail's own bar – or the Wiedergabe's (`.map-util`),
+   which stands in the same corner with no rail (MapControls · ViewBar, 27.11.2026). */
 @media (--not-phone) {
-  :root:has(.view-bar) .app:has(.tool-rail + .view-bar) > .maplibregl-map .maplibregl-ctrl-bottom-right {
+  :root:has(.view-bar) .app:is(:has(.tool-rail + .view-bar), .map-util) > .maplibregl-map .maplibregl-ctrl-bottom-right {
     right: calc(max(16px, env(safe-area-inset-right)) + var(--view-bar-w, 0px) + var(--float-gap));
     bottom: calc((var(--view-bar-h) - 24px) / 2); }
 }
@@ -79,9 +95,18 @@
    whatever sat under it. The WRAPPER, not `.marker`: `.maplibregl-marker` is what swallows the
    click for the map (MapMarkers · onClick stopPropagation). The class leaves with the tool, so
    the markers are live again the moment the placement is done. Same rule on the plan
-   (09-whiteboard.css · .wb-canvas.placing .wb-anno). ⚠️ The LINE tools are deliberately not in
-   this list: a stroke begun on a symbol is AIMED at it (the line-START magnet). */
-.placing .maplibregl-marker, .maptool-team .maplibregl-marker { pointer-events: none; }
+   (09-whiteboard.css · .wb-canvas.placing .wb-anno). Every tap-to-place tool, not only those
+   (duck sweep GESTURES.5, 17.11.2026): a Notiz, a Kreis, a Fläche's or a Linie's next point tapped
+   onto a symbol used to SELECT the symbol (no card – the tool is not Auswahl) and place nothing,
+   so a Sektor-Fläche drawn around the Brandobjekt lost a corner without a word. A Linie aimed at a
+   symbol still couples to it: the magnet is the canvas tap's (useMapMagnet), not the marker's.
+   ⚠️ Messen is the one named exception – its tap on a symbol measures from the symbol's CENTRE
+   (MapStage · onSelect), so its markers stay live. ⚠️ The drawing's OWN grips stay live: the
+   node pads and «+» / «Verlängern» of the Fläche or Linie being drawn or edited are markers too,
+   and a tap on one is the pad's, never a next point (e2e/node-pad-tap.spec.ts). */
+.placing .maplibregl-marker,
+:is(.maptool-team, .maptool-note, .maptool-circle, .maptool-area, .maptool-line)
+  .maplibregl-marker:not(:has(.measure-handle, .draw-handle, .measure-insert, .draw-grow)) { pointer-events: none; }
 
 /* markers — bare tactical symbol, real-world scaled. White fill only for outline-with-text.
    --gpx = the glyph's on-screen size; --badge-out = how far the corner badges (.sym-floor,
@@ -114,6 +139,17 @@
   content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 0;
   width: max(calc(var(--gpx) + 20px), 44px); height: max(calc(var(--gpx) + 20px), 44px);
 }
+/* A Form zoomed out past seeing (EntityMarker · shapeDot, hunt 24.11.2026 karte F2, owner pick
+   «labelled dot»): ground-true it would be a speck. A dot in its colour sits ON the coordinate,
+   its name and size hang to the right, and a 44px pad keeps it tappable like any symbol. */
+.shape-dot { position: relative; display: block; width: 12px; height: 12px; }
+.shape-dot i { position: absolute; inset: 0; border-radius: 50%; background: var(--shape-c);
+  box-shadow: 0 0 0 2px var(--surface), var(--e1); }
+.shape-dot b { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); white-space: nowrap;
+  padding: 2px 8px; border-radius: var(--r-xs); background: var(--surface); color: var(--ink);
+  font: var(--fw-bold) var(--fs-1)/1.3 var(--body); box-shadow: var(--e1); pointer-events: none; }
+.shape-dot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px;
+  transform: translate(-50%, -50%); }
 /* Touch edit handles. The anchor box --hbox is the glyph's pixel size but never smaller
    than 56px, so on a tiny symbol the handles still push out to a comfortable, well-spaced
    ring instead of piling up on top of the icon. Handles are a fixed ~34px on screen with
@@ -121,12 +157,24 @@
 .marker.sel { --hbox: max(var(--gpx), 56px); }
 /* selection halo — the "this is selected" cue. Sized to reliably clear a FINGERTIP (~45px): a
    mobile user's finger covers the symbol, so the ring's edge peeking out around the finger is the
-   only thing they can see. Min ~104px diameter, a bold accent ring + soft glow. */
+   only thing they can see. Min ~104px diameter, a bold accent ring + soft glow.
+   It FADES in, it never grows (design pass C1, 18.11.2026): a tap or `[`/`]` selects many times
+   an hour, and a ring that scales up under the finger is motion on press. */
 .sel-halo { position: absolute; left: 50%; top: 50%; z-index: 0;
   width: max(calc(var(--hbox) + 40px), 104px); height: max(calc(var(--hbox) + 40px), 104px); transform: translate(-50%, -50%);
   border-radius: 50%; background: var(--blue-16); border: 3px solid color-mix(in srgb, var(--blue) 85%, transparent);
-  box-shadow: 0 0 0 2px var(--blue-28), var(--e2); animation: haloIn .18s var(--ease); }
-@keyframes haloIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.8); } }
+  box-shadow: 0 0 0 2px var(--blue-28), var(--e2); animation: haloIn .12s var(--ease); }
+@keyframes haloIn { from { opacity: 0; } }
+/* «this one came back» – the ring a ↶ / ↷ puts on the object it named (lib/undoFlash ·
+   ringStepObject, owner pick UX journeys M·11, 25.11.2026): the shared two-beat ink ring
+   (02-base · ui-flash-ring), round around the glyph, on the pseudo-element the touch pad leaves
+   free. Ink, not the selection's blue: it points, it does not select. */
+.marker.step-flash::after { content: ''; position: absolute; left: 50%; top: 50%; z-index: 0; pointer-events: none;
+  width: max(calc(var(--gpx) + 16px), 56px); height: max(calc(var(--gpx) + 16px), 56px);
+  transform: translate(-50%, -50%); border-radius: 50%; animation: ui-flash-ring 1.9s ease-out 1; }
+@media (prefers-reduced-motion: reduce) {
+  .marker.step-flash::after { animation: none; box-shadow: 0 0 0 4px var(--ink-62); }
+}
 .marker.sel .ts, .marker.sel .shape-glyph, .marker.sel .note-pill { position: relative; z-index: 1; }
 /* ⚠️ The separating ring is `--surface`, not a frozen #fff: in day it is the white rim that lifts
    a handle off bright imagery, at night it is the dark rim that does the same over a dark basemap
@@ -168,18 +216,6 @@
 .sym-count { position: absolute; bottom: calc(var(--badge-out, 8px) * -1); right: -10px; z-index: 6; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box;
   border-radius: var(--r-xs); background: var(--ink-fill); color: var(--on-accent-ink); line-height: 18px; text-align: center; font-size: var(--fs-1); font-weight: var(--fw-heavy);
   font-variant-numeric: tabular-nums; box-shadow: 0 0 0 1.5px var(--label-bg), var(--e0); pointer-events: none; }
-/* «angedockt», von der Seite des HOSTS aus (lib/docking, 15.09.2026): the same `link` glyph the
-   Trupp marker wears, so the bond reads from either end. Top-LEFT — the only corner left: the
-   storey badge owns top-right, the count bottom-right, and the docked Trupp markers themselves
-   stack down from bottom-left. Same chip chrome as .sym-floor, so the three read as one family. */
-/* …BOTTOM-left since 15.09. («not very smartly placed»): the docked strip hangs under the tile's
-   left edge, so the chip sits right above it and reads as the joint between the two – on a
-   round glyph the old top-left corner floated off in empty space. */
-.sym-dock { position: absolute; bottom: calc(var(--badge-out, 8px) * -1); left: -10px; z-index: 6;
-  display: grid; place-items: center; width: 18px; height: 18px; box-sizing: border-box;
-  border-radius: var(--r-xs); background: var(--surface); color: var(--ink-dim);
-  box-shadow: var(--label-plate), 0 0 0 1.5px var(--label-bg); pointer-events: none; }
-.sym-dock .i { width: 12px; height: 12px; }
 /* «Gelöscht / erledigt» (lib/objectDone, 24.09.2026): the glyph, its composite part and its FKS
    arrows go grey — the chip behind an outline glyph with them, so the whole mark recedes — while
    every badge and the caption keep full ink. Same rule on both surfaces (TacticalSymbol). The
@@ -192,7 +228,7 @@
    the same, kroki · _symbol_badges) */
 .ts:has(> .sym-floor) > .sym-done { right: calc(100% + 3px); }
 .sym-done { position: absolute; top: calc(var(--badge-out, 8px) * -1); right: calc(100% - 7px); z-index: 6; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box;
-  border-radius: var(--r-sm); background: var(--surface); color: var(--ink-dim); line-height: 18px; text-align: center; font-size: var(--fs-micro); font-weight: var(--fw-heavy); letter-spacing: -.2px;
+  border-radius: var(--r-xs); background: var(--surface); color: var(--ink-dim); line-height: 18px; text-align: center; font-size: var(--fs-micro); font-weight: var(--fw-heavy); letter-spacing: -.2px;
   font-variant-numeric: tabular-nums; white-space: nowrap;
   box-shadow: var(--label-plate), 0 0 0 1.5px var(--label-bg); pointer-events: none; }
 /* metadata caption — a symbol's discriminating value(s) printed just under its glyph (e.g.
@@ -240,14 +276,20 @@
    danger must neither vanish nor look fresh (pick C) */
 .sym-pill.stale { background: var(--label-bg); color: var(--ink-dim); box-shadow: inset 0 0 0 1.5px var(--ink-faint), var(--e0); }
 .sym-pill.stale.a1 { color: var(--amber-strong); box-shadow: inset 0 0 0 1.5px var(--amber), var(--e0); }
-.sym-pill.stale.a2 { color: var(--red); box-shadow: inset 0 0 0 1.5px var(--red), var(--e0); }
+.sym-pill.stale.a2 { color: var(--red-strong); box-shadow: inset 0 0 0 1.5px var(--red), var(--e0); }
 .sym-pill-age { font-weight: var(--fw-medium); opacity: .85; }
+/* «erledigt» (ENT.3, 17.11.2026, owner: «recedes like every symbol»): the room is cleared, so the
+   pill steps back to the done look a glyph gets (.ts-done) – neutral plate, dim ink, THE done
+   opacity – whatever its level or age. The value stays legible; nothing about it is amber or red.
+   Last in the cascade of pill states, so it wins over .a1/.a2/.stale. */
+.sym-pill.done, .sym-pill.done.stale { background: var(--label-bg); color: var(--ink-dim); box-shadow: inset 0 0 0 1.5px var(--ink-faint), var(--e0); }
+.sym-pill.done > :not(.sym-floor) { opacity: var(--done-opacity); }
 /* placed but not yet measured: the dashed pill with the icon alone */
 .sym-pill.empty { background: var(--label-bg); color: var(--ink-dim); box-shadow: var(--e0); outline: 1.5px dashed var(--ink-faint); outline-offset: -1.5px; }
 .sym-pill .sym-floor { right: -12px; }
 /* …the same pill in a list row (the Gebäude's Messungen, ReadingParts) */
 .sym-pill.inline { position: static; transform: none; flex: none; }
-/* …and the icon alone, the «Messungen» chip's button (ReadingsChip · bare, pick 9A): a little wider
+/* …and the icon alone, the «Messungen» chip's glyph (ReadingsChip · bare, pick 9A): a little wider
    than tall so the colour reads as a pill, not a dot */
 .sym-pill.bare { padding: 0 var(--sp-2); height: 24px; }
 .sym-pill.bare .i { width: 15px; height: 15px; }
@@ -276,11 +318,11 @@
    transform makes it a stacking context of its own, so a z-index on `.marker` orders it against
    nothing. Both the hover and the selected z-index that used to stand here were inert. The one
    place the order is decided is the marker CONTAINER — lib/labelPass · markerZ. */
-/* a brief bounce confirms the tap, then settles a touch LARGER (and stays there) so the
-   selection reads at a glance — kept modest so the footprint stays roughly honest and the
-   glyph still fits inside its halo (sized to the true glyph px, with ~10px of slack each side) */
-.marker.sel .ts { transform: scale(1.22); animation: selpop .24s var(--ease); }
-@keyframes selpop { 0% { transform: scale(1); } 55% { transform: scale(1.36); } 100% { transform: scale(1.22); } }
+/* a selected symbol stands a touch LARGER so the selection reads at a glance — kept modest so the
+   footprint stays roughly honest and the glyph still fits inside its halo (sized to the true glyph
+   px, with ~10px of slack each side). At once, no bounce (design pass C1, 18.11.2026: «nothing
+   moves on press», docs/ui-conventions.md – the 1 → 1.36 → 1.22 pop played on every tap and `[`/`]`). */
+.marker.sel .ts { transform: scale(1.22); }
 
 /* ── the pile, fanned ──
    A tap that lands inside more than one hit pad does not guess. The candidates slide onto short
@@ -293,6 +335,16 @@
   pointer-events: none; z-index: 0; }
 .fan-spoke line { stroke: var(--ink-faint); stroke-width: 1; }
 .fan-spoke circle { fill: var(--ink-faint); }
+/* a docked Trupp's tether (EntityMarker · DockTether, M2 C 18.11.2026): from the dot (the svg's
+   origin, on the marker's dot) to a ring round its host tile, in the Trupp's colour. Under the dot
+   and the plate; an out Trupp's recedes with its dot (.team-dot.raus): the done opacity, and grey
+   ink in place of the dot's grayscale `filter`. ⚠️ A 1px box, not 0: Chromium paints nothing of an
+   <svg> with a zero size, overflow or not. */
+.dock-tether { position: absolute; top: 50%; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: -1; }
+.dock-tether line { stroke: var(--team); stroke-width: 2.5; stroke-linecap: round; }
+.dock-tether circle { fill: none; stroke: var(--team); stroke-width: 2; }
+.dock-tether.raus { opacity: var(--done-opacity); }
+.dock-tether.raus :is(line, circle) { stroke: var(--ink-dim); }
 .ts.photo { width: 58px; height: 44px; }
 
 /* editable shapes (arrow / cloud / square) — sized in metres, rotated in place.
@@ -317,11 +369,8 @@
   width: max(calc(100% + 20px), 44px); height: max(calc(100% + 20px), 44px); }
 .shape-glyph .shape-svg { width: 100%; height: 100%; display: block;
   filter: drop-shadow(0 1px 1px rgba(15, 22, 34, .4)) drop-shadow(0 3px 6px rgba(30, 45, 70, .25)); }
-/* shapes show their rotate/resize handles when selected; a quick one-shot bounce on the
-   inner glyph (which carries no rotation) confirms it's the targeted object, then settles
-   back to 1× so the real-world footprint stays accurate. */
-.marker.sel .shape-svg { animation: shapebounce .26s var(--ease); transform-origin: 50% 50%; }
-@keyframes shapebounce { 0% { transform: scale(.9); } 55% { transform: scale(1.14); } 100% { transform: scale(1); } }
+/* shapes show their rotate/resize handles when selected – they ARE the cue; the glyph stays 1× so
+   the real-world footprint stays accurate (its one-shot bounce went with design pass C1, 18.11.2026) */
 
 /* Transform handles live in a rotor that rotates WITH the shape, so they stay
    visually attached.
@@ -400,12 +449,12 @@
   .cage-handle .shape-cage:hover { background: var(--amber-strong); }
 }
 
-/* panel + context entrance motion — subtle & quick */
-@keyframes panelIn { from { opacity: 0; transform: translateY(-50%) translateX(-12px); } }
+/* context entrance motion — subtle & quick */
 @keyframes ctxIn { from { opacity: 0; transform: translateX(14px); } }
-/* bottom sheets rise from below — phone .ctx, journal composer, and every ip-sheet that is
-   bottom-anchored on phones (panelIn/ctxIn slide sideways/half-screen there: "appears
-   strangely", field feedback 2026-07-09) */
+/* the full-screen map picker rises from below (14-intake · .mp-sheet). ⚠️ Not a phone bottom
+   sheet's entrance any more: those can be pulled, and a keyframe cannot be caught mid-flight —
+   they rise by a transition from `[data-starting-style]` / `@starting-style` (15-mobile.css,
+   design pass 18.11.2026 B5) */
 @keyframes sheetUp { from { opacity: 0; transform: translateY(26px); } }
 @keyframes popIn { from { opacity: 0; transform: translateY(6px) scale(.97); } }
 .layers-card { animation: popIn .15s var(--ease); }  /* dock chrome → dock entrance */
@@ -413,8 +462,9 @@
 /* delay zeroed too: with only durations cut, the boot splash sat at opacity 0 for its full
    400ms delay before snapping in — reduced motion should shorten the wait, not add one.
    iteration-count 1 as well (sweep 09.11.2026, UI.7): with only the duration cut an `infinite`
-   pulse (the alarm dot, the recording buttons, «Linie offen») looped every microsecond – frozen
-   on one frame or flickering, by browser. One pass lands every animation on its end state. */
+   loop (then the alarm dot, the recording buttons, «Linie offen»; since design pass C3–C6 only the
+   top bar's Überfällig pill and the marching dashes) looped every microsecond – frozen on one
+   frame or flickering, by browser. One pass lands every animation on its end state. */
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; } }
 .ts.photo img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-xs); display: block; }
 /* a Verlauf photo's view cone (lib/photoGeo): under the thumbnail, its tip ON the spot the photo
@@ -424,8 +474,12 @@
   transform-origin: 50% 50%; overflow: visible; }
 .ts.photo .photo-cone path { fill: var(--blue-22); stroke: var(--blue-62); stroke-width: 1.5; stroke-linejoin: round; }
 
-/* «Linie offen» – the open drawing's pulsing pill at its last point (27.10.2026), the Karte twin of
-   the Plan's .wb-open-pill (09-whiteboard.css) */
+/* «Linie offen» – the open drawing's pill at its last point (27.10.2026), the Karte twin of the
+   Plan's .wb-open-pill (09-whiteboard.css). Still: the line's own marching dashes already say «open»
+   (design pass C5, 18.11.2026 – the pill pulsed on top of them). */
 .map-open-pill { display: block; white-space: nowrap; padding: 2px var(--sp-2); border-radius: var(--r-pill);
-  background: var(--open); color: var(--on-amber); font-size: var(--fs-1); font-weight: var(--fw-bold);
-  animation: wb-pulse 1.2s ease-in-out infinite; }
+  background: var(--open); color: var(--on-amber); font-size: var(--fs-1); font-weight: var(--fw-bold); }
+/* …and to the point's LEFT where the right one would lie under the tool dock (components/OpenPill,
+   round 2b): its own width plus the 14px it stood off the point on each side. `translate` composes
+   with the Plan pill's inline `transform`. */
+:is(.map-open-pill, .wb-open-pill)[data-flip] { translate: calc(-100% - 28px) 0; }

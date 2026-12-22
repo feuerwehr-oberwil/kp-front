@@ -22,6 +22,7 @@ of those requests carry a location:
 | Service | What leaves | Who it goes to | Turn it off |
 |---|---|---|---|
 | Basemap tiles | the map tiles you are looking at, i.e. roughly where you are working | the configured tile provider, **from the browser** (so it can cache them) | choose a different `map.bases` entry, or self-host tiles |
+| Street names on the map | the vector tiles for the area you are looking at | CARTO (`tiles-a…d.basemaps.cartocdn.com`), **from the browser**, for a base marked `labels` (the built-in «Carto» base is) | a base without `labels`, e.g. swisstopo or OSM in `map.bases` |
 | Basemap tiles for printed PDFs | the tiles around the incident, to draw the map on the Rapport and the Tafel print | the same provider (Carto, OpenStreetMap or swisstopo, or a host listed in `REPORT_TILE_HOSTS`), **from the server**; cached on disk | a basemap whose host is in neither list prints a grey background instead – self-host tiles and list that host to keep the map |
 | Building outlines («Umrisse») | a bounding box around the incident | public [Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API) mirrors, **from the server** | `OVERPASS_MIRRORS=` (empty disables the surface) or point it at your own Overpass |
 | A station object's buildings («Karte & Objekte») | the coordinate of a station object (never an incident's), once per object, and a box around its parcel | swisstopo's vector tiles (vectortiles.geo.admin.ch), the geocoder host (parcel) and geodienste.ch's open cadastral-survey WFS, **from the server** (scheduler) | `FOOTPRINT_AREA_TILES=` or `FOOTPRINT_BUILDINGS_WFS=` (either empty switches it off; the map then draws the OSM building the object's point lies in) |
@@ -74,10 +75,11 @@ noted.
 
 | Integration | What leaves | Who it goes to | Turn it off |
 |---|---|---|---|
-| Incident webhooks | when an Einsatz opens: its title, type, priority, address, coordinates, alarm source and id, start time and – if `PUBLIC_URL` is set – its `/e/<token>` capture link, which opens that Einsatz's capture page for whoever holds it; when an alarm is attached to an Einsatz: the Einsatz id and title and the alarm's source and id | every URL in `alarms.webhooks`, without an auth header | leave `alarms.webhooks` empty |
+| Incident webhooks | when an Einsatz opens: its title, type, priority, address, coordinates, alarm source and id, start time and – if `PUBLIC_URL` is set and the Erfassungs-Poster is active – the station's Erfassungs-Poster link `/e/<token>`, the same for every Einsatz: without a login, whoever holds it reaches attendance, material, journal, Einsatzende and photos of every unarchived Einsatz that lacks a completed Rapport or started inside `alarms.captureWindowHours`, until the poster token is rotated or deleted under System › Links & Zugänge; when an alarm is attached to an Einsatz: the Einsatz id and title and the alarm's source and id | every URL in `alarms.webhooks`, without an auth header | leave `alarms.webhooks` empty |
 | Web Push | the notification's title and text – e.g. «Neuer Einsatz» with title and address, an Atemschutz alert naming the Trupp, a Wiedervorlage's text, an Objektbesuch summary with names – encrypted to the subscribed browser's own keys | the push service of each subscribed browser's vendor (e.g. Google, Mozilla, Apple), which relays it without being able to read it, but sees when and to which subscription | leave the `VAPID_*` keys unset |
 | Speech-to-text | the audio of one recording, when an editor taps «Transkribieren» | the server at `STT_BASE_URL` (OpenAI, Groq, or self-hosted) | leave `STT_BASE_URL` empty |
 | Objektbesuche filing | each visit's full record (object, who visited, checklist answers, Bemerkungen, Korrekturvorschläge) as PDF and JSON, plus its photos – one way, nothing deleted remotely | the station's own SharePoint folder via Microsoft Graph, under a separate app registration | disable the destination in `objectVisits`, or leave `SHAREPOINT_EXPORT_*` unset |
+| Einsatz-Ablage | a closed Einsatz's photos, Sprachnotizen and Beilagen as stored, and its newest Rapport-PDF (names, Anwesenheit, Verlauf – everything the Rapport prints) – one way, nothing deleted remotely; while it is on, the server keeps that one PDF per Einsatz | the station's own SharePoint folders via Microsoft Graph, under the same separate app registration as the Objektbesuche | leave `incidentArchive.enabled` off (the default), or leave `SHAREPOINT_EXPORT_*` unset |
 | SharePoint pull | only the requests for the configured folders – read-only, nothing is written | the station's own Microsoft 365 tenant via Graph | empty `sharepoint.sources`, or clear the `SHAREPOINT_*` credentials |
 | «Mit Microsoft anmelden» | the person signing in is sent to Microsoft by their browser; the server redeems the one-time code with the app's client credentials and fetches Microsoft's signing keys | the station's Entra ID tenant | leave the `ENTRA_LOGIN_*` credentials unset |
 | Divera 24/7 | the station's access key with each read of alarms, answers and roster; nothing is written back | Divera | leave `DIVERA_ACCESS_KEY` empty |
@@ -192,7 +194,10 @@ the technical block and the number of crash entries the file holds, before you d
 
 **Nowhere on its own.** A crash is written to your server's log and held in a small in-memory
 buffer on your server (`backend/app/telemetry/recent.py`, the last 50, cleared on restart).
-Both copies are yours, and neither moves on its own. Nothing about it is stored in the database.
+Both copies are yours, and neither moves on its own. The database keeps one line: the sanitised
+first line of the latest crash, at most once a minute, in the connector-status table, so the
+Verwaltung's «Braucht Aufmerksamkeit» card can show it for 24 hours (`backend/app/attention.py`).
+The next crash overwrites it. It never goes into the heartbeat's alert.
 
 ## Getting a bug report to the maintainer
 
@@ -218,9 +223,10 @@ visible to you before you press send, which is the point of doing it this way.
 ## The project website
 
 `kp-front.ch` is the project's landing page. It is **not** part of the software and has nothing
-to do with your installation: it is a handful of static files on GitHub Pages. It makes exactly
-two requests to anything of ours — a visit count (below) and, if you submit it, the contact form
-— and it never talks to a station's server.
+to do with your installation: it is a handful of static files on GitHub Pages. Beyond those files it
+sends a visit count to the demo host (below), the demo wake page's repeated question whether the
+demo is awake (below), and – only if you submit it – the contact form, which goes to a third
+party (below). It never talks to a station's server.
 
 The appearance control stores only your explicit light/dark choice in localStorage under
 `kp-landing-theme`. It stays in your browser, applies across the site's language pages, and
@@ -276,6 +282,10 @@ browser.
 code, but the counters need `VISIT_STATS=true`, which is set on the public demo and nowhere
 else — unset means nothing is counted at all, not that counting happens locally. The landing
 page's request goes to the demo host, so a station's server is not involved in it either.
+
+**The demo's wake page.** The public demo sleeps when nobody uses it. The «Demo» links open a
+page on `kp-front.ch` that asks the demo host every second or two whether it is ready, then opens
+it. That question carries nothing — no cookie, no identifier, no payload — and it is not counted.
 
 The mechanism is [`backend/app/visits.py`](backend/app/visits.py) and the browser's half is the
 short block at the bottom of [`site/index.template.html`](site/index.template.html) — read those

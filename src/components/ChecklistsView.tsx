@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../lib/icons'
 import type { ChecklistState, ChecklistTemplate, Item, TemplateState } from '../lib/checklists'
 import type { FormTrend } from '../lib/boardForm'
-import { allEntries, warmTemplates, matchEntries, searchEntries, templateProgress } from '../lib/checklists'
+import { allEntries, warmTemplates, warmTemplatesNow, matchEntries, searchEntries, templateProgress } from '../lib/checklists'
 import { chapterOf, isTickable, manualGroups } from '../lib/checklists'
 import { ChecklistRunner } from './ChecklistRunner'
 import { useRememberedScroll } from '../lib/rememberedScroll'
@@ -14,6 +14,7 @@ import { DevicePage } from './DeviceManuals'
 import { BackRow, ListGroup } from './ListRow'
 import { DeviceList, EntryRow, TemplateRow } from './ChecklistRail'
 import { cx } from '../lib/cx'
+import { matchesQuery, searchQuery } from '../lib/search'
 import { EmptyState } from './EmptyState'
 import { SearchField } from './SearchField'
 import { appConfig } from '../config/appConfig'
@@ -21,6 +22,7 @@ import { fillTemplate } from '../lib/format'
 import { useMediaQuery } from '../lib/useIsPhone'
 import { onChecklistShow, readPicked, writePicked, type ChecklistSel } from '../lib/checklistPick'
 import s from './Checklists.module.css'
+import { readsStrip } from '../lib/laneVars'
 
 const EMPTY_STATE: TemplateState = { ticks: {}, activeBranch: {} }
 
@@ -54,8 +56,10 @@ export function ChecklistsView({
   const CL = appConfig.copy.checklists
   // Templates are fetched from the reference registry (offline-cached, bundled fallback) — async,
   // so start empty and fill on resolve. loadTemplates never throws, so no error branch is needed.
-  const [templates, setTemplates] = useState<ChecklistTemplate[]>([])
-  const [ready, setReady] = useState(false)
+  // the warmed list, when it has landed, is in the FIRST render (lib/checklists · warmTemplatesNow):
+  // no empty surface and a second render of it a moment later
+  const [templates, setTemplates] = useState<ChecklistTemplate[]>(() => warmTemplatesNow() ?? [])
+  const [ready, setReady] = useState(() => warmTemplatesNow() !== undefined)
   useEffect(() => {
     let alive = true
     const apply = (t: ChecklistTemplate[]) => {
@@ -157,8 +161,8 @@ export function ChecklistsView({
   const matchResults = useMemo(() => searchEntries(autoMatches, query), [autoMatches, query])
   // the search at the top of the rail filters every group uniformly — action lists by title,
   // reference entries by title/keyword — so Aufgaben, Taktik and Grundlagen are peer groups.
-  const q = query.trim().toLowerCase()
-  const actionResults = q ? actionTemplates.filter((t) => t.title.toLowerCase().includes(q)) : actionTemplates
+  const q = searchQuery(query)
+  const actionResults = q ? actionTemplates.filter((t) => matchesQuery(q, t.title)) : actionTemplates
   // Anleitungen (kind: manual): the same search, over title, device and keywords
   const manualResults = useMemo(() => manualGroups(templates, query), [templates, query])
   const noMatches = ready && !actionResults.length && !results.length && !manualResults.length
@@ -179,7 +183,7 @@ export function ChecklistsView({
 
   if (ready && !templates.length) {
     return (
-      <div className={s['cl-surface']}>
+      <div className={s['cl-surface']} ref={readsStrip}>
         <EmptyState className="empty-fill" icon="check" title={CL.none} />
       </div>
     )
@@ -189,7 +193,7 @@ export function ChecklistsView({
   const activeProgress = activeTemplate ? templateProgress(activeTemplate, checklists[activeTemplate.id] ?? EMPTY_STATE) : null
 
   return (
-    <div className={s['cl-surface']}>
+    <div className={s['cl-surface']} ref={readsStrip}>
       {railNarrow && !railOpen ? (
         <button className={s['cl-rail-toggle']} onClick={() => setRailOpen(true)} aria-expanded={false} aria-label={CL.showList}>
           {/* what is open, in the rail's own glyph — not a 🔍 (05.10.2026, owner: «remove the search
@@ -220,7 +224,11 @@ export function ChecklistsView({
         </button>
       ) : (
       <nav ref={railRef} className={cx(s['cl-rail'], railNarrow && railOpen && s['cl-rail-full'])} aria-label={CL.railLabel}>
-        <SearchField className={s['cl-rail-search']} value={query} onChange={setQuery} placeholder={CL.searchPlaceholder} aria-label={CL.searchAria} />
+        {/* the search stays pinned while the list scrolls (owner 16.11.2026: «keep the searchbar
+            sticky») – a band on the rail's own ground, so rows slide under it, not past it */}
+        <div className={s['cl-rail-search']}>
+          <SearchField value={query} onChange={setQuery} placeholder={CL.searchPlaceholder} aria-label={CL.searchAria} />
+        </div>
         {/* every group is a peer below the search: the checkable Aufgaben, then each reference
             template (Taktik-Stichworte, Grundlagen-Infos). One scroll region. */}
         <div className={s['cl-rail-groups']}>

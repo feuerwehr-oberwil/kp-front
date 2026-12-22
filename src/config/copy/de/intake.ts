@@ -13,37 +13,25 @@ export const intakeCopy = {
     titleNewExercise: 'Übung eröffnen',
     // --- Standort section ---
     addressLabel: 'Adresse',
-    addressPlaceholder: 'Strasse Nr, PLZ Ort',
+    addressPlaceholder: 'Strasse oder Objekt',
     addressSearching: 'Wird gesucht …',
-    addressNoHits: 'Keine Adresse gefunden',
-    // «Aus Plänen» · «Auf Karte» (27.09.2026, slim sweep · mockup 4a): the app's last two-line
-    // buttons. The verb «setzen» is where the buttons sit (under the address); «Feuerwehrpläne»
-    // is the only source of objects the app has, and the list that folds open says so.
-    objectButton: 'Aus Plänen',
-    objectSearchPlaceholder: 'Objekt oder Adresse suchen …',
-    objectNear: 'In der Nähe',
-    objectNoHits: 'Keine Objekte gefunden',
+    // «Auf Karte» · «Hier» – icon buttons on the address field (owner pick 1A, 15.11.2026), the
+    // words are their aria-label and title. «Aus Plänen» went (15.11.): typing finds the station's
+    // objects in the field's one list, so the placeholder names both.
     objectPlans: (n: number) => (n === 1 ? '1 Plan' : `${n} Pläne`),
     objectNoPlans: 'keine Pläne',
     mapPickButton: 'Auf Karte',
     hereButton: 'Hier',
     hereFailed: 'Standort nicht verfügbar',
-    coordSet: 'Koordinate gesetzt',
-    coordNone: 'Kein Standort – wird ohne Koordinate eröffnet',
-    // the edit form: the Einsatz is already open, so nothing «wird eröffnet» any more
-    coordNoneEdit: 'Kein Standort – Einsatz ohne Koordinate',
-    coordClear: 'Standort entfernen',
-    // The fold over the literal coordinate (owner, 18.09.2026) — see EinsatzWizard.
-    coordFold: 'Koordinaten',
     // --- Stichwort section ---
     titleLabel: 'Stichwort / Titel',
     titlePlaceholder: 'z. B. Gebäudebrand Schulhaus',
     categoryLabel: 'Kategorie',
+    categorySearch: 'Kategorie suchen …',
     // Übungen stay fully operable, but do not feed the statistics and are the only ones
     // that can be deleted (Alle Einsätze)
-    // an OnOff row since 28.09.2026: the name on the row, the consequence under it
+    // the right half of the form's first control since 17.11.2026, the consequence under it
     exerciseLabel: 'Übung',
-    exerciseSub: 'Zählt nicht zur Einsatzstatistik',
     // «Hier» moves the Einsatzort to the device's location. On a running Einsatz it always asks
     // first – the form is usually opened in the Magazin to correct an address, and a mis-tap
     // takes the map, the Kroki, the tile stock and the Objektpläne along with it.
@@ -58,23 +46,19 @@ export const intakeCopy = {
     opening: 'Wird eröffnet …',
     demoBlocked: 'In der Demo deaktiviert – hier lässt sich kein neuer Einsatz eröffnen.',
     cancel: 'Abbrechen',
-    errorCreate: 'Erstellen fehlgeschlagen',
-    errorTake: 'Übernahme fehlgeschlagen',
-    errorUpdate: 'Aktualisierung fehlgeschlagen',
+    errorCreate: 'Einsatz nicht eröffnet – erneut versuchen',
+    errorTake: 'Alarm nicht übernommen – erneut «Öffnen», es entsteht kein zweiter Einsatz',
+    errorUpdate: 'Einsatzdaten nicht geändert – erneut versuchen',
     // --- edit mode + result toasts ---
     editTitle: 'Einsatzdaten bearbeiten',
     save: 'Speichern',
     saving: 'Speichert …',
-    created: 'Einsatz erstellt',
-    taken: 'Alarm übernommen',
-    updated: 'Einsatz aktualisiert',
-    alarmTime: 'Alarmzeit',
+    alarmTime: 'Zeit Alarmierung',
     alarmMessage: 'Alarmmeldung',
     // --- Divera pool + incoming banner + in-map review ---
     addressUnknown: 'Adresse unbekannt',
     alarmOpen: 'Öffnen',
     alarmOpening: 'Öffne …',
-    dismiss: 'Verwerfen',
     manualIncident: 'Manueller Einsatz',
     // --- attach: split/Nachalarm dispatch joins an existing incident instead of a duplicate ---
     attach: 'Zu bestehendem Einsatz hinzufügen',
@@ -82,17 +66,40 @@ export const intakeCopy = {
     attachConfirmTitle: '«{alarm}» zu diesem Einsatz hinzufügen?',
     attachHint: 'Die Meldung landet im Verlauf, GPS-Zeiten folgen automatisch. Stichwort und Standort des Einsatzes bleiben unverändert.',
     attachConfirm: 'Hinzufügen',
-    attachDone: 'Alarm zum Einsatz hinzugefügt',
-    attachError: 'Hinzufügen fehlgeschlagen',
+    // …onto an Übung: a real alarm needs its own Einsatz (Astra hunt kp-front-3)
+    attachExerciseTitle: '«{alarm}» zur Übung «{incident}» hinzufügen?',
+    attachExerciseHint: 'Nur für einen Übungsalarm. Ein echter Alarm braucht einen eigenen Einsatz – dann «Öffnen».',
+    attachExerciseConfirm: 'Zur Übung hinzufügen',
+    attachError: 'Alarm nicht angehängt – er bleibt in der Liste, erneut «Zu Einsatz»',
     newDiveraAlarm: 'Neuer Alarm',
     hide: 'Ausblenden',
-    fromDivera: 'Aus der Alarmquelle übernommen',
+    fromDivera: 'Aus dem Alarm übernommen',
     // Zeilentitel in der Meldeleiste; fromDivera darunter ist der Untertitel. Die Zeile
     // ERSETZT die 700px-Karte mit Meldung und Kategorie-Combo — geprüft wird beim
     // Bearbeiten, bestätigt wird mit «Passt».
     reviewTitle: 'Einsatzdaten prüfen',
     noLocationOnMap: 'Kein Standort – auf Karte setzen',
+    // kein Punkt, weil die Alarmquelle keinen passenden Geocoder-Treffer fand (anderes Haus,
+    // andere Gemeinde; Incident.address_pin «no_fit»): die Zeile nennt den Grund, darunter die Adresse
+    noFittingPin: 'Adresse nicht eindeutig – kein Kartenpunkt',
+    addressOnMap: '{address} – auf Karte setzen',
     ok: 'Passt',
+    // «Alarm aktualisiert» (15.11.2026, Mock Variante A): die Leitstelle meldet für ein offenes
+    // Einsatz nach. Nichts wird automatisch überschrieben – die Zeile zeigt alt → neu, die Mannschaft
+    // übernimmt, bearbeitet oder blendet aus (für alle Geräte). Banners · AlarmUpdateBanner.
+    alarmUpdate: {
+      title: 'Alarm aktualisiert',
+      take: 'Übernehmen',
+      // wenn ein Feld von Hand geändert wurde: der Knopf nennt, was er nimmt («Meldung übernehmen»)
+      takeSome: '{fields} übernehmen',
+      fields: { address: 'Adresse', title: 'Stichwort', text: 'Meldung' } as Record<string, string>,
+      // «Adresse bleibt Musterweg 14 (von euch) · Alarm neu: Musterweg 21»
+      keeps: '{field} bleibt',
+      byHand: '(von euch)',
+      alarmNew: 'Alarm neu:',
+      taken: 'Einsatz aktualisiert',
+      failed: 'Nicht gespeichert – braucht Verbindung, erneut versuchen',
+    },
     // The VKF Schadenkategorien are the SERVER's (`categoryLabels` on GET /api/config, from
     // backend app/divera.py CATEGORY_LABELS) – read through `incidentCategories()`.
     // DISPLAY labels for the category picker, keyed by the German category VALUE (the server's
@@ -113,5 +120,25 @@ export const intakeCopy = {
       'Dienstleistungen': 'Dienstleistungen',
       'Diverse Einsätze': 'Diverse Einsätze',
     } as Record<string, string>,
+    // The one line under the address field when the form has no coordinate yet (owner pick
+    // 1A, 15.11.2026) – on create and edit alike; set, the form says nothing about it.
+    coordMissing: 'Noch kein Standort',
+    // The two group heads of the one list under the address field (round 2, 15.11.2026):
+    // the objects first, then the geocoder's addresses; «Weitere» = the rest A–Z under «In der Nähe».
+    objectsGroup: 'Objekte',
+    addressGroup: 'Adressen',
+    // the address search's own states (LISTS.1) – the Karte search's words
+    addressOffline: 'Adresssuche braucht Netz. Objekte werden trotzdem gefunden.',
+    addressFailed: 'Adresssuche gerade nicht erreichbar.',
+    undoTakeFailed: 'Alarm nicht zurückgenommen – der Einsatz bleibt offen',
+    // a row another device saved arrived just before «Rückgängig» (App · undoTake)
+    undoTakeWorked: 'Nicht zurückgenommen – inzwischen wurde eingetragen, der Einsatz bleibt offen',
+    // «Ernstfall | Übung» – the form's FIRST question (owner pick C7, 17.11.2026); «Übung» is
+    // `exerciseLabel`. The list filter's words.
+    kindLabel: 'Ernstfall / Übung',
+    kindReal: 'Ernstfall',
+    // «Zeigen» on a hidden alarm's (or «Alarm aktualisiert»'s) row in the «Einsätze» lists – the way
+    // back after ✕ (rare-user round M3 / F7, 17.11.2026; panels/AppMenuRows · FoldedRow)
+    showAlarm: 'Zeigen',
   },
 } as const

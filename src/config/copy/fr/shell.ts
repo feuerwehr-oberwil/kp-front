@@ -4,7 +4,7 @@
 import type { Copy, Localizable } from '../index'
 
 type Keys =
-  | 'loading' | 'loadingSubtitle' | 'modes' | 'navRail' | 'truppFinder' | 'panels' | 'layerPanel'
+  | 'loading' | 'loadingSubtitle' | 'modes' | 'navRail' | 'truppFinder' | 'help' | 'panels' | 'layerPanel'
 
 export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   loading: 'Chargement …',
@@ -14,8 +14,13 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
   modes: { map: 'Carte', plans: 'Plan', checklists: 'Checklist', atemschutz: 'Binômes', anwesenheit: 'Présence', rapport: 'Rapport',
     mittel: 'Matériel',
   },
-  navRail: { map: 'Carte', plansGroup: 'Plans', plansChoose: 'Choisir le plan', rapportGroup: 'Intervention', pageGroup: 'Choisir la page', assign: 'Attribuer le plan', expand: 'Déplier', collapse: 'Replier', resize: 'Ajuster la barre',
+  navRail: { map: 'Carte', plansGroup: 'Plans', plansChoose: 'Choisir le plan', pageGroup: 'Choisir la page', assign: 'Attribuer le plan', expand: 'Déplier', collapse: 'Replier', resize: 'Ajuster la barre',
     scrollMore: 'Afficher plus', viewBar: 'Affichage',
+  },
+  help: {
+    menu: 'Fonctions et aide',
+    videos: 'Tutoriels vidéo (en allemand)',
+    introFallback: 'PC Front est la conduite d’intervention numérique de votre corps de sapeurs-pompiers : carte de situation tactique, plans d’objet, surveillance de la protection respiratoire et un journal partagé – le tout en direct sur plusieurs appareils à la fois.',
   },
   panels: { layers: 'Couches', history: 'Journal' },
   layerPanel: {
@@ -30,14 +35,15 @@ export const shellCopy: Localizable<Pick<Copy, Keys>> = {
     loadingOf: 'Chargement … {done} sur {total}',
     loadEmpty: 'Aucune donnée dans cette couche',
     loadFailed: 'Non chargé – désactiver puis réactiver',
+    standardFor: 'Par défaut pour {kategorie}',
   },
 
   truppFinder: {
     title: 'Trouver un binôme',
     placeholder: 'Binôme ou nom …',
-    noMatches: 'Aucun binôme trouvé',
-    empty: 'Aucun binôme placé.',
-    emptyHint: 'Les binômes se placent sur la situation ou sur un plan – depuis la fiche du binôme sous «Binômes» ou avec l\'outil binôme.',
+    empty: 'Aucun binôme sur la carte ou un plan.',
+    emptyHint: 'Placer un binôme sur la carte ou un plan sous «Binômes» ou avec l’outil binôme.',
     raus: 'sorti',
+    titleShort: 'Trouver',
   },
 }

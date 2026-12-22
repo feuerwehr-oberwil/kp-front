@@ -10,6 +10,7 @@ blobs. The delivery worker has its own file (test_object_visit_delivery.py).
 
 from __future__ import annotations
 
+import io
 import json
 import pathlib
 import uuid
@@ -109,6 +110,30 @@ async def test_create_read_and_revise(client, editor, on, obj):
     assert listed[0]["checklist"] == {"id": TEMPLATE["id"], "title": TEMPLATE["title"]}
     assert (await client.get("/api/object-visits", params={"lifecycle": "completed"})).json() == []
     assert len((await client.get("/api/object-visits", params={"mine": 1})).json()) == 1
+
+
+async def test_a_visit_read_answers_every_key(client, editor, on, obj):
+    """The response models (app/object_visit_schemas.py) drop every key they do not name, without
+    an error: a list row keeps all its keys, and a visit passes its document's keys through."""
+    await login(client, editor)
+    vid = new_id("ov")
+    assert (await put(client, vid, visit_doc(vid, obj), None)).status_code == 200
+    visit = (await client.get(f"/api/object-visits/{vid}")).json()
+    assert sorted(visit) == sorted(
+        [
+            *visit_doc(vid, obj),
+            *("revision", "ready", "missing", "createdBy", "createdAt", "updatedAt", "updatedBy", "findings"),
+            *("url", "deliveries", "target_kind", "location", "completedAt", "lockedAt"),
+        ]
+    )
+    assert sorted(visit["location"]) == ["address", "label", "lat", "lng"]
+    row = (await client.get("/api/object-visits")).json()[0]
+    assert sorted(row) == sorted(
+        [
+            *("id", "objectId", "objectName", "target_kind", "location", "workRef", "lifecycle", "revision"),
+            *("ready", "visitedAt", "updatedAt", "by", "with", "findings", "checklist"),
+        ]
+    )
 
 
 async def test_same_op_id_twice_replays_the_first_answer(client, editor, on, obj):
@@ -331,6 +356,187 @@ async def test_photo_refusals(client, editor, on, obj):
     assert files == []
 
 
+async def test_a_crafted_huge_png_is_refused_at_photo_upload(client, editor, on, obj):
+    """A 13000 × 13000 px PNG is 160 kB: the byte cap never sees it (app/image_safety)."""
+    from tests.image_fixtures import blank_png
+
+    await login(client, editor)
+    vid = new_id("ov")
+    await put(client, vid, visit_doc(vid, obj), None)
+    r = await upload(client, vid, new_id("ova"), blank_png(13000, 13000), ctype="image/png")
+    assert r.status_code == 413 and r.json()["code"] == "too_many_pixels"
+    files = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*") if p.is_file() and ".kp-backup" not in p.parts]
+    assert files == []
+
+
+async def test_a_photo_upload_cancelled_after_its_bytes_landed_leaves_no_file(
+    client, editor, on, obj, db_session, monkeypatch
+):
+    """The bytes are published at their key before any row or rollback hook owns them, and the
+    checks after that await: a request cancelled there (a shutdown) must take its file along."""
+    import asyncio
+    import threading
+
+    from app import image_safety
+
+    await login(client, editor)
+    vid = new_id("ov")
+    await put(client, vid, visit_doc(vid, obj), None)
+    checking, release = threading.Event(), threading.Event()
+
+    def stalled_check(_path: object) -> bool:
+        checking.set()
+        release.wait(5)
+        return True
+
+    monkeypatch.setattr(image_safety, "within_limits", stalled_check)
+    data = jpeg()
+
+    async def body():
+        yield data
+
+    upload_task = asyncio.ensure_future(
+        ov.store_attachment(
+            db_session,
+            vid,
+            new_id("ova"),
+            content_type="image/jpeg",
+            declared_sha256=sha(data),
+            chunks=body(),
+            actor=ov.Actor(id=editor.id, name=None),
+        )
+    )
+    try:
+        assert await asyncio.to_thread(checking.wait, 5), "the upload never reached its pixel check"
+        upload_task.cancel()
+    finally:
+        release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await upload_task
+    files = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*") if p.is_file() and ".kp-backup" not in p.parts]
+    assert files == []
+
+
+async def test_a_stored_photo_over_the_limit_gets_no_thumbnail_never_the_original(client, editor, on, obj):
+    """A photo stored before the limit: the thumbnail route answers like the Verlauf's (api/media),
+    and never sends the full picture to the phone."""
+    from tests.image_fixtures import blank_png
+
+    await login(client, editor)
+    vid, att = new_id("ov"), new_id("ova")
+    await put(client, vid, visit_doc(vid, obj), None)
+    assert (await upload(client, vid, att, jpeg())).status_code == 201
+    [stored] = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*.jpg") if ".kp-backup" not in p.parts]
+    stored.write_bytes(blank_png(13000, 13000))  # what an upload before the limit could leave
+    thumb = await client.get(f"/api/object-visits/{vid}/attachments/{att}", params={"thumb": 1})
+    assert thumb.status_code == 404
+
+
+# --- the Foto sheet's view: the Tafel page rendition, never the original --------------------------
+
+
+async def test_the_sheet_view_is_the_tafel_page_rendition_upright_and_stored_once(client, editor, on, obj):
+    """A device without the photo opens the Foto sheet from the server: a copy at most 2200 px,
+    turned upright, stored once next to the original – the Tafel page's own rendition."""
+    from PIL import Image
+
+    from app.api import media as media_mod
+    from tests.image_fixtures import camera_jpeg
+
+    await login(client, editor)
+    vid, att = new_id("ov"), new_id("ova")
+    await put(client, vid, visit_doc(vid, obj), None)
+    # stored 3000 × 2000 with EXIF 6: upright it is portrait, the red block top-RIGHT
+    assert (await upload(client, vid, att, camera_jpeg(3000, 2000, 6))).status_code == 201
+    view = await client.get(f"/api/object-visits/{vid}/attachments/{att}/view")
+    assert view.status_code == 200 and view.headers["content-type"] == "image/jpeg"
+    with Image.open(io.BytesIO(view.content)) as im:
+        assert im.size == (1467, media_mod.PAGE_EDGE)
+        assert im.getpixel((im.width - 20, 20))[0] > 180
+    [stored] = [
+        p
+        for p in pathlib.Path(storage_mod._ROOT).rglob("*.jpg")
+        if ".page" not in p.name and ".kp-backup" not in p.parts
+    ]
+    key = str(stored.relative_to(storage_mod._ROOT))
+    assert storage_mod.get_bytes(media_mod.page_key(key)) == view.content
+    # one renderer: the same picture as a Tafel photo page is the same bytes
+    inc = (await client.post("/api/incidents", json={"title": "Brand"})).json()["id"]
+    photo = {"file": ("foto.jpg", camera_jpeg(3000, 2000, 6), "image/jpeg")}
+    media = await client.post(f"/api/incidents/{inc}/media", files=photo, data={"kind": "photo"})
+    assert (await client.get(f"/api/media/{media.json()['id']}/page")).content == view.content
+
+
+async def test_a_stored_photo_over_the_limit_gets_no_view_never_the_original(client, editor, on, obj):
+    from tests.image_fixtures import blank_png
+
+    await login(client, editor)
+    vid, att = new_id("ov"), new_id("ova")
+    await put(client, vid, visit_doc(vid, obj), None)
+    assert (await upload(client, vid, att, jpeg())).status_code == 201
+    [stored] = [p for p in pathlib.Path(storage_mod._ROOT).rglob("*.jpg") if ".kp-backup" not in p.parts]
+    stored.write_bytes(blank_png(13000, 13000))  # what an upload before the limit could leave
+    view = await client.get(f"/api/object-visits/{vid}/attachments/{att}/view")
+    assert view.status_code == 404 and view.json()["detail"] == "Kein Vorschaubild"
+    assert [p.name for p in stored.parent.iterdir()] == [stored.name]  # no copy written
+
+
+async def test_the_sheet_view_answers_exactly_who_reads_the_original(
+    client, editor, viewer, el, on, obj, db_session, admin_login
+):
+    """Every session that reaches the original reaches the view, every refusal refuses both."""
+    from app.auth.incident_link import create_terminal_session_token
+
+    await login(client, editor)
+    vid, att = new_id("ov"), new_id("ova")
+    await put(client, vid, visit_doc(vid, obj), None)
+    assert (await upload(client, vid, att, jpeg())).status_code == 201
+    await client.post("/api/auth/logout")
+    await set_key(db_session)
+    inc = await _incident_with_link(db_session)
+    path = f"/api/object-visits/{vid}/attachments/{att}"
+
+    async def answers(headers: dict[str, str] | None = None) -> tuple[int, int]:
+        original = await client.get(path, headers=headers)
+        view = await client.get(f"{path}/view", headers=headers)
+        return original.status_code, view.status_code
+
+    seen: dict[str, tuple[int, int]] = {"no session": await answers(), "organizer key": await answers(bearer())}
+    seen["capture token"] = await answers({"X-Capture-Token": "poster-secret"})
+    for user in (editor, el, viewer):
+        await login(client, user)
+        seen[user.role] = await answers()
+        await client.post("/api/auth/logout")
+    for kind, token in (
+        ("alarm link", create_link_session_token(str(inc.id), "mint-key-0123456789-0123456789-0123")),
+        ("terminal", create_terminal_session_token(str(inc.id), "terminal-key-0123456789-0123456789-01")),
+    ):
+        client.cookies.set(LINK_COOKIE, token)
+        seen[kind] = await answers({"X-Incident-Link": "use"})
+        client.cookies.delete(LINK_COOKIE)
+    await admin_login(client)
+    seen["admin"] = await answers()
+    await set_config(db_session, {"enabled": False})
+    seen["admin, module off"] = await answers()
+    client.cookies.clear()
+    await login(client, editor)
+    seen["editor, module off"] = await answers()
+
+    assert seen == {
+        "no session": (401, 401),
+        "organizer key": (401, 401),
+        "capture token": (403, 403),
+        "editor": (200, 200),
+        "el": (200, 200),
+        "viewer": (200, 200),
+        "alarm link": (403, 403),
+        "terminal": (403, 403),
+        "admin": (200, 200),
+        "admin, module off": (200, 200),
+        "editor, module off": (404, 404),
+    }
+
+
 async def test_photo_over_the_cap_is_refused(client, editor, on, obj, monkeypatch):
     from app import object_visits
 
@@ -529,6 +735,47 @@ async def test_organizer_key_gate(client, editor, on, db_session):
     assert r.status_code == 404 and r.json()["code"] == "object_visits_disabled"
 
 
+async def test_the_change_feed_answers_every_key(client, editor, on, obj, db_session):
+    """The response models (app/organizer_schemas.py) drop every key they do not name, without an
+    error: a feed item keeps all its keys, its delivery its own."""
+    await set_key(db_session)
+    await set_config(db_session, {"destinations": [DEST]})
+    await login(client, editor)
+    vid = new_id("ov")
+    assert (await put(client, vid, visit_doc(vid, obj), None)).status_code == 200
+    feed = (await client.get("/api/integrations/object-visits/changes", headers=bearer())).json()
+    assert sorted(feed) == ["items", "nextAfter"]
+    (item,) = feed["items"]
+    assert sorted(item) == sorted(
+        [
+            *("seq", "id", "objectId", "objectRefs", "objectName", "workRef", "revision", "lifecycle", "ready"),
+            *("visitedAt", "updatedAt", "by", "with", "findings", "proposals", "deliveries", "url"),
+            *("target_kind", "location"),
+        ]
+    )
+    assert sorted(item["by"]) == ["id", "name"]
+    assert sorted(item["location"]) == ["address", "label", "lat", "lng"]
+    assert [sorted(d) for d in item["deliveries"]] == [["at", "destination", "revision", "state"]]
+
+
+async def test_the_feed_passes_a_gone_objects_ref_snapshot_as_written(client, editor, on, db_session):
+    """Once its object is deleted, a feed item's ``objectRefs`` is the document's unchecked
+    snapshot: whatever it holds is sent as it is, and the feed still answers."""
+    await set_key(db_session)
+    gone = await make_object(db_session, name="Abgerissen", address="Weg 9")
+    await login(client, editor)
+    vid = new_id("ov")
+    doc = visit_doc(vid, gone)
+    doc["object"]["refs"] = ["legacy-id", {"source": "fwo", "id": "a", "note": "alt"}]
+    assert (await put(client, vid, doc, None)).status_code == 200
+    await db_session.delete(await db_session.get(ObjectSite, gone.id))
+    await db_session.commit()
+    assert (await put(client, vid, {**doc, "notes": "nachgetragen"}, 1)).status_code == 200
+    r = await client.get("/api/integrations/object-visits/changes", headers=bearer())
+    assert r.status_code == 200, r.text
+    assert r.json()["items"][0]["objectRefs"] == doc["object"]["refs"]
+
+
 async def test_organizer_object_upsert_resolution(client, on, db_session):
     await set_key(db_session)
     plans = await make_object(
@@ -663,6 +910,33 @@ async def test_organizer_lists_and_change_feed(client, editor, on, obj, db_sessi
     assert (await client.get("/api/object-visits/catalogue")).json()["lists"] == []
 
 
+async def test_organizer_list_round_trips_its_day_and_deadline(client, editor, on, db_session):
+    """A Fahrschule evening: ``scheduledOn`` is a calendar day, ``closesAt`` the end of it."""
+    await set_key(db_session)
+    ref = "fwo-admin:fahrschule/2026-11-03/4280"
+    body = {
+        "title": "Fahrschule Di 03.11.",
+        "scheduledOn": "2026-11-03",
+        "closesAt": "2026-11-03T23:59:59+01:00",
+        "objects": [],
+    }
+    for bad in ("03.11.2026", "2026-02-30", 20261103):
+        r = await client.put(
+            f"/api/integrations/visit-lists/{ref}", json={**body, "scheduledOn": bad}, headers=bearer()
+        )
+        assert r.status_code == 422 and "scheduledOn" in r.text
+    assert (await client.put(f"/api/integrations/visit-lists/{ref}", json=body, headers=bearer())).status_code == 200
+
+    await login(client, editor)
+    [row] = (await client.get("/api/object-visits/catalogue")).json()["lists"]
+    assert row["scheduledOn"] == "2026-11-03" and row["closesAt"] == "2026-11-03T22:59:59+00:00"
+
+    # a PUT replaces the list: without the day it is undated again
+    await client.put(f"/api/integrations/visit-lists/{ref}", json={"title": "t", "objects": []}, headers=bearer())
+    [row] = (await client.get("/api/object-visits/catalogue")).json()["lists"]
+    assert row["scheduledOn"] is None and row["closesAt"] is None
+
+
 # --- the report -------------------------------------------------------------------------------
 
 
@@ -721,6 +995,58 @@ def test_report_text_says_nicht_geprüft_and_stamps():
     text = "".join(page.get_textpage().get_text_range() for page in pdfium.PdfDocument(pdf))
     for needle in ("ENTWURF", "Revision 3", "nicht geprüft", "Foto ausstehend", "ov1234567-abcd", "Frei Nina"):
         assert needle in text, needle
+
+
+def _photo_report(n: int, photo: bytes) -> bytes:
+    from app.object_visit_report import render_visit_pdf
+
+    ids = [f"ova{i:07d}" for i in range(n)]
+    doc = visit_doc(
+        "ov1234567-abcd",
+        ObjectSite(id=uuid.uuid4(), name="Objekt", address="Weg 1"),
+        photos=[{"id": i, "caption": "Bild"} for i in ids],
+    )
+    return render_visit_pdf(
+        doc, revision=1, stand=None, station="S", url="u", created_by="C", photos=dict.fromkeys(ids, photo)
+    )
+
+
+def test_a_visit_report_holds_one_decoded_photo_at_a_time():
+    """ReportLab decodes every placed photo to name it in the PDF and kept each raster until the
+    whole report was built (app/report/styles · _Picture): six photos held seven rasters."""
+    import tracemalloc
+
+    raster = 1400 * 1050 * 3  # a photo as the report prints it (_PHOTO_EDGE)
+    photo = jpeg(size=(1400, 1050))
+    _photo_report(1, photo)  # fonts and styles load once, outside the measurement
+    tracemalloc.start()
+    try:
+        _photo_report(6, photo)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 3 * raster, f"peak {peak / 2**20:.0f} MB for six photos of {raster / 2**20:.0f} MB each"
+
+
+def test_a_released_visit_photo_prints_the_same_pdf(monkeypatch):
+    """The hard rule of the memory fix: the report is byte-for-byte the one ReportLab's own Image
+    flowable gives."""
+    import io
+
+    from reportlab import rl_config
+    from reportlab.platypus import Image as RLImage
+
+    from app import object_visit_report
+
+    monkeypatch.setattr(rl_config, "invariant", 1)  # no creation date or random document id
+    photo = jpeg(size=(1200, 900))
+    ours = _photo_report(3, photo)
+    monkeypatch.setattr(
+        object_visit_report,
+        "_Picture",
+        lambda data, width, height: RLImage(io.BytesIO(data), width=width, height=height),
+    )
+    assert ours == _photo_report(3, photo)
 
 
 # --- the template validator ------------------------------------------------------------------
@@ -908,6 +1234,7 @@ async def test_the_sharepoint_pull_records_the_folder(db_session, monkeypatch):
     obj = await sharepoint_sync._object_for(db_session, folder_identity(folder), folder)
     assert obj.filing_folder == folder and obj.name == "Gemeindeverwaltung"
     obj.filing_folder = None
+    await db_session.flush()  # an object whose folder is empty in the database
     again = await sharepoint_sync._object_for(db_session, folder_identity(folder), folder)
     assert again.filing_folder == folder  # filled in where empty, nothing else touched
 
@@ -1056,7 +1383,7 @@ async def test_a_merge_moves_visits_and_refs_to_the_survivor(
     survivor_id = survivor.id
     await put(client, vid, first, None)
 
-    assert await admin_objects_repair._merge_duplicates(apply=True) == 0
+    assert await admin_objects_repair._merge_into(loser.id, survivor_id, apply=True) == 0
     db_session.expire_all()
     assert (await db_session.get(ObjectVisit, vid)).object_id == survivor_id
     ref = (await db_session.execute(select(ObjectRef).where(ObjectRef.external_id == "kg"))).scalar_one()
@@ -1067,26 +1394,6 @@ async def test_a_merge_moves_visits_and_refs_to_the_survivor(
     assert r.status_code == 200, r.text
     db_session.expire_all()
     assert (await db_session.get(ObjectVisit, vid)).object_id == survivor_id
-
-
-async def test_removing_an_object_keeps_the_visit_and_drops_the_refs(
-    client, editor, on, db_session, session_factory, monkeypatch
-):
-    from app import admin_objects_repair
-    from app.models import ObjectVisit
-
-    monkeypatch.setattr(admin_objects_repair, "async_session_maker", session_factory)
-    leer = await make_object(db_session, name="Grosspläne", address=None)
-    db_session.add(ObjectRef(object_id=leer.id, source="fwo", external_id="gp"))
-    await db_session.commit()
-    await login(client, editor)
-    vid = new_id("ov")
-    await put(client, vid, visit_doc(vid, leer), None)
-    await admin_objects_repair._remove_empty(apply=True, names=["Grosspläne"])
-    db_session.expire_all()
-    visit = await db_session.get(ObjectVisit, vid)
-    assert visit is not None and visit.object_id is None
-    assert (await db_session.execute(select(ObjectRef).where(ObjectRef.external_id == "gp"))).first() is None
 
 
 @pytest.mark.parametrize("bad", ["a\x00b", "\ud800"])
