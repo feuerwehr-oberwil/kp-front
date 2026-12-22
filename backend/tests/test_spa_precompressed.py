@@ -9,6 +9,7 @@ pass-through of an encoded answer lives inside Starlette's GZipMiddleware.
 
 import gzip
 import mimetypes
+import os
 from pathlib import Path
 
 import httpx
@@ -34,6 +35,8 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> httpx.AsyncClient
         (directory / "App.js").write_bytes(SCRIPT)
         (directory / "App.js.br").write_bytes(BR)
         (directory / "App.js.gz").write_bytes(GZ)
+    (tmp_path / "sw.js").write_bytes(SCRIPT)
+    (tmp_path / "sw.js.br").write_bytes(BR)
     (tmp_path / "assets" / "only-gz.js").write_bytes(SCRIPT)
     (tmp_path / "assets" / "only-gz.js.gz").write_bytes(GZ)
     (tmp_path / "assets" / "font.woff2").write_bytes(SCRIPT)
@@ -119,6 +122,32 @@ async def test_the_copys_date_never_confirms_another_coding(client: httpx.AsyncC
     later = "Fri, 01 Jan 2100 00:00:00 GMT"
     br = await client.get("/assets/App.js", headers={"Accept-Encoding": "br", "If-Modified-Since": later})
     assert br.status_code == 200
+
+
+@pytest.mark.parametrize("accept_encoding", ["br", "identity"])
+async def test_an_update_check_gets_a_304_until_the_bytes_change(
+    client: httpx.AsyncClient, tmp_path: Path, accept_encoding: str
+):
+    """Every device asks for the worker files every 5 minutes. A new build's file has other bytes, but
+    may have the same length and date – it must never be confirmed as the old one."""
+    take = {"Accept-Encoding": accept_encoding}
+    first, _ = await _wire(client, "/sw.js", take)
+    known = {**take, "If-None-Match": first.headers["etag"]}
+    same, body = await _wire(client, "/sw.js", known)
+    assert (same.status_code, body, same.headers["cache-control"]) == (304, b"", "no-cache")
+    assert (same.headers["etag"], same.headers["vary"]) == (first.headers["etag"], "Accept-Encoding")
+
+    for name in ("sw.js", "sw.js.br"):
+        file = tmp_path / name
+        old = file.stat()
+        file.write_bytes(file.read_bytes()[::-1])
+        os.utime(file, ns=(old.st_atime_ns, old.st_mtime_ns))
+    changed, body = await _wire(client, "/sw.js", known)
+    assert (changed.status_code, body) == (200, (BR if accept_encoding == "br" else SCRIPT)[::-1])
+    # a date alone confirms nothing
+    later = {**take, "If-Modified-Since": "Fri, 01 Jan 2100 00:00:00 GMT"}
+    assert "last-modified" not in changed.headers
+    assert (await _wire(client, "/sw.js", later))[0].status_code == 200
 
 
 async def test_accept_encoding_on_two_header_lines_is_read_as_one(client: httpx.AsyncClient):
