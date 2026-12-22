@@ -238,7 +238,7 @@ def parse_alarms_response(data: dict) -> list[DiveraWebhookPayload]:
                     ts_update=item.get("ts_update"),
                 )
             )
-        except (ValueError, TypeError) as e:
+        except (ValueError, TypeError, OverflowError) as e:  # an id of 1e309 is «infinity» in JSON
             logger.warning("Failed to parse alarm: %s", e)
     out.sort(key=lambda a: a.ts_create or 0, reverse=True)
     return out

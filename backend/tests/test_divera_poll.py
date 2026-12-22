@@ -74,8 +74,11 @@ async def test_one_faulty_alarm_does_not_stop_the_others(session_factory, divera
 
 
 def test_an_item_that_is_no_alarm_is_skipped():
-    items = {"1": {"id": 1, "title": "Brand"}, "2": None, "3": {"id": 3, "title": "Ölspur"}}
-    assert [a.id for a in divera_mod.parse_alarms_response({"success": True, "data": {"items": items}})] == [1, 3]
+    junk = {"2": None, "4": {"id": float("inf"), "title": "Brand"}}
+    items = {"1": {"id": 1, "title": "Brand"}, **junk, "3": {"id": 3, "title": "Ölspur"}}
+    data = {"success": True, "data": {"items": items}}
+    assert [a.id for a in divera_mod.parse_alarms_response(data)] == [1, 3]
+    assert divera_responses.parse_responses_by_alarm(data) == {}
 
 
 async def test_an_attach_during_a_poll_goes_through_and_so_does_the_poll(
