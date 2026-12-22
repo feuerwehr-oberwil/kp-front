@@ -93,7 +93,8 @@
    item never shrinks below its content, and a long title ran off the screen's edge instead of
    ending in «…» (owner, 22.10.2026) */
 .runningStrip { position: absolute; top: calc(88px + env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
-  z-index: var(--z-topbar); display: flex; }
+  /* the Meldeleiste stands in the same place: an alarm goes first */
+  z-index: calc(var(--z-messages) - 1); display: flex; }
 .runningStrip .running { max-width: none; min-width: 0; flex: 1; }
 /* …and on the phone's Karte it is IN the bar (owner's pick 6, 23.10.2026: «move phone one into
    the top bar too»), between the menu button and the search: it takes what the two leave, the
@@ -372,7 +373,10 @@ button.hydRow.lit:global(.list-row):not(:disabled) { background-color: var(--sel
 .keySheet .keyBody { overscroll-behavior: none; touch-action: pan-y; }
 /* the search: its full height from the first frame — a result list that grows or shrinks under the
    typing never lifts or drops the field (Ebenen's cap; on the keys, the room above them) */
-.keySheet.fill { height: min(72dvh, calc(100dvh - 84px - env(safe-area-inset-top))); }
+.keySheet.fill { height: min(72dvh, calc(100dvh - 84px - env(safe-area-inset-top)));
+  /* the top bar opens it, so it stands over the Meldeleiste (lib/meldeleisteHost): on the keys it
+     reaches up to where the strip stands, and an alarm lay over the field being typed in */
+  z-index: var(--z-fab); }
 .keySheet.fill[data-kb] { height: min(72dvh, var(--ks-max, 72dvh)); }
 .resultsIn { display: flex; flex-direction: column; gap: var(--sp-1); }
 .keySheet[data-kb] { bottom: var(--ks-bottom, 0px); max-height: min(72dvh, var(--ks-max, 72dvh));
