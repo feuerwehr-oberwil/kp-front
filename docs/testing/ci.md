@@ -219,7 +219,7 @@ No such cases were suppressed to improve the score.
 touches the backup path, `docker-compose.yml` or a migration, and by hand from Actions. It fills a
 deployment with the example data, one Einsatz and a photo, takes a backup with `scripts/backup.sh`,
 puts it back into a second, freshly installed deployment with `scripts/restore.sh`, and compares
-every table's row count and every file's checksum (`.github/scripts/drill-inventory.sh`). Then the
+every row of every table and every file's checksum (`.github/scripts/drill-inventory.sh`). Then the
 copy starts, takes the PIN and shows the photo. It gates no merge; a red scheduled run opens the
 `restore-drill` issue, the next green one closes it.
 

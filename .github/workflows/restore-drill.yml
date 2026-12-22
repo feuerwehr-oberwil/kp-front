@@ -2,7 +2,7 @@ name: Restore drill (weekly)
 
 # Proves that a backup can be RESTORED, with its photos and plans – not only taken. It walks the
 # way a station walks (docs/DEPLOYMENT.md §6): scripts/backup.sh on a filled deployment, then
-# scripts/restore.sh into an empty one, then every row count and every file compared.
+# scripts/restore.sh into an empty one, then every row and every file compared.
 #
 # Weekly, and on a PR that touches the backup path or a migration: nothing in an ordinary change
 # can break it. It never gates a merge. It covers the scripts and the image on a clean machine, not
@@ -26,10 +26,9 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
-  group: restore-drill-${{ github.ref }}
+  group: restore-drill-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -92,7 +91,7 @@ jobs:
           docker compose --env-file .env.copy up -d --wait --wait-timeout 180
           ./scripts/restore.sh --env-file .env.copy --no-start --yes "$BACKUPS"/db-*.sql.gz
 
-      - name: Compare every row count and every file
+      - name: Compare every row and every file
         env:
           COMPOSE_PROJECT_NAME: kp-front-copy
           COMPOSE_ENV_FILES: .env.copy
@@ -120,27 +119,34 @@ jobs:
           docker compose logs --no-color --tail 80
           COMPOSE_PROJECT_NAME=kp-front-copy docker compose --env-file .env.copy logs --no-color --tail 80 || true
 
-      - name: Open or update the issue
-        if: failure() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          open=$(gh issue list --label restore-drill --state open --json number --jq '.[0].number')
-          if [ -n "$open" ]; then
-            gh issue comment "$open" --body "Still red: $RUN_URL"
+  # Its own job: the write token never meets the code of a PR, and a drill that ran into its time
+  # limit is reported too.
+  report:
+    name: Open or close the issue
+    needs: drill
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.drill.result }}
+      TITLE: Restore drill is failing
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          set -euo pipefail
+          # only the issue this job opened itself, never another one with the label
+          open=$(gh issue list --app github-actions --label restore-drill --state open --json number,title \
+            --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [ "$RESULT" = success ]; then
+            [ -z "$open" ] || gh issue close "$open" --comment "Green again: $RUN_URL"
+          elif [ -n "$open" ]; then
+            gh issue comment "$open" --body "Still red ($RESULT): $RUN_URL"
           else
-            gh label create restore-drill --color d93f0b --description "Weekly restore of a backup" 2>/dev/null || true
-            gh issue create --title "Restore drill is failing" --label restore-drill \
-              --body "A backup of the example data could not be restored completely ([run]($RUN_URL)). Until this is green, do not count on a backup of the current version."
+            gh label create restore-drill --color d93f0b --description "Weekly restore of a backup" --force
+            gh issue create --title "$TITLE" --label restore-drill \
+              --body "A backup of the example data could not be restored completely ([run]($RUN_URL), $RESULT). Until this is green, do not count on a backup of the current version."
           fi
-
-      - name: Close the issue when green
-        if: success() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          for n in $(gh issue list --label restore-drill --state open --json number --jq '.[].number'); do
-            gh issue close "$n" --comment "Green again: $RUN_URL"
-          done
