@@ -38,6 +38,7 @@ final class AppUITests: XCTestCase {
         if tap("Los geht", 40) { sleep(2); tree("setup"); tap("Fertig", 5) }
         sleep(6)
         shot("home"); tree("home")
+        tap("Schliessen", 2)
         XCTAssert(tap("Trupps", 20))
         sleep(3)
         shot("trupps"); tree("trupps")
@@ -67,8 +68,10 @@ final class AppUITests: XCTestCase {
     func testStationChange() {
         app.launch()
         sleep(8)
-        tree("menu-before")
-        XCTAssert(tap("Menü", 5) || tap("Einsatz", 5) || tap("Feuerwehr Musterdorf", 5))
+        tap("Schliessen", 2)
+        let menu = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS 'Einsatzdauer'")).firstMatch
+        XCTAssert(menu.waitForExistence(timeout: 10))
+        menu.tap()
         sleep(1)
         shot("menu"); tree("menu")
         XCTAssert(tap("Station wechseln", 5))
@@ -79,10 +82,11 @@ final class AppUITests: XCTestCase {
         shot("changed")
     }
 
-    /// Taps the first button whose label begins with `label`.
+    /// Taps the first control whose label begins with `label`. (A web button with `aria-pressed` is a
+    /// switch for iOS, so the kind is not asked; plain text is left out.)
     @discardableResult private func tap(_ label: String, _ wait: TimeInterval = 10) -> Bool {
-        let found = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND (elementType == %d OR elementType == %d OR elementType == %d OR elementType == %d)",
-            label, XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.link.rawValue, XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.radioButton.rawValue)).firstMatch
+        let found = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND elementType != %d AND elementType != %d",
+            label, XCUIElement.ElementType.staticText.rawValue, XCUIElement.ElementType.other.rawValue)).firstMatch
         guard found.waitForExistence(timeout: wait) else { return false }
         if found.isHittable { found.tap() } else { found.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         return true
