@@ -42,7 +42,17 @@ test('Trupps teilen – only an explicit tap confirms the QR on the open KP tabl
     await contact.click()
     await saved
     expect((await (await station.get(path)).json()).confirmed_at).toBeFalsy()
-    await board.getByRole('button', { name: 'Übernahme bestätigen' }).click()
+    const confirm = board.getByRole('button', { name: 'Übernahme bestätigen' })
+    await phone.setOffline(true)
+    await confirm.click()
+    await expect(board.getByText('Bestätigung unklar – nochmals versuchen')).toBeVisible()
+    await phone.setOffline(false)
+    // Only the phone operator can repeat the tap. Reconnection cannot accept a handover.
+    await board.reload()
+    await expect(confirm).toBeVisible()
+    await expect(page.getByText('Bestätigung ausstehend')).toBeVisible()
+    expect((await (await station.get(path)).json()).confirmed_at).toBeFalsy()
+    await confirm.click()
     const receipt = board.getByText(/Übernahme bestätigt · \d\d:\d\d/)
     await expect(receipt).toBeVisible()
     const stamp = await receipt.innerText()
