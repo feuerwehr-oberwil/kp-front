@@ -16,6 +16,11 @@
   justify-items: center; align-items: safe center;
   background: var(--app-bg);
   color: var(--ink); overflow: auto; padding: 24px; }
+/* The gate itself (LoginScreen): one card for three heights – loading, roster, PIN pad. Centred, it
+   re-centred on every step and carried the brand, the message and the keys up or down with it, so
+   its TOP is what stands still: where the tallest step, the PIN pad (~680px), is centred. The
+   number only places the card; a taller one scrolls from the 24px padding as before. */
+.login-gate { --pin-step: 680px; align-items: start; padding-top: max(var(--sp-5), calc((100dvh - var(--pin-step)) / 2)); }
 .login-card { width: min(408px, 100%); display: flex; flex-direction: column; gap: 24px;
   background: var(--glass); border: 1px solid var(--glass-line);
   border-radius: var(--r-hero); padding: var(--sp-6) var(--sp-5);
@@ -60,6 +65,11 @@
 .login-hint { margin-bottom: calc(-1 * var(--sp-2)); }
 .login-state { display: flex; align-items: center; justify-content: center; gap: 8px;
   padding: var(--sp-6) 0; font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--ink-faint); text-align: center; }
+/* «Personal wird geladen …» over the space the roster is about to take: what this device last showed
+   here lies unseen in the same grid cell, so nothing below it moves when the roster arrives. */
+.login-state.expecting { display: grid; place-items: center; padding: 0; }
+.login-state.expecting > * { grid-area: 1 / 1; }
+.login-expected { visibility: hidden; justify-self: stretch; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-5); text-align: left; }
 /* the roster-failed state is THE form warning (`.form-warn`, red: nothing to sign in to) with its
    retry as `.form-warn-act` (LoginScreen · Roster, style sweep T3, 15.11.2026). Inside its
    sentence: the instruction in the `.ip-hint` voice (advice, not alarm), the raw status in small
@@ -140,8 +150,11 @@
 /* The line above the keys. Red is the default because on the login gate it is always a refusal;
    the admin PIN sheet also uses it to say what to do next (hint) and that the second entry
    matched (ok), so the tone is a modifier rather than a second element. */
-/* min-height = one line, so the keys do not move when a message appears */
-.pin-msg { min-height: calc(var(--fs-2) * 1.3); font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--red-strong); text-align: center; line-height: 1.3; }
+/* Dots over message, in a box that keeps its height: a message that wraps on a phone («Zu viele
+   Fehlversuche. Bitte 30s warten.») takes its second line from the gap above it, never from the
+   keys below. 56px = the dots row (20), the gap (16) and one line. */
+.pin-status { display: flex; flex-direction: column; justify-content: space-between; min-height: 56px; }
+.pin-msg { font-size: var(--fs-2); font-weight: var(--fw-medium); color: var(--red-strong); text-align: center; line-height: 1.3; }
 .pin-msg.hint { color: var(--ink-faint); }
 .pin-msg.ok { color: var(--green-strong); }
 /* the quiet line under the keys after a wrong PIN: who resets one (PinPad · note) */
