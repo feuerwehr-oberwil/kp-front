@@ -31,6 +31,7 @@ import { floorLabel } from '../lib/whiteboard'
 import type { useBoardDoc } from './useBoardDoc'
 import type { useWbChipDrag } from './useWbChipDrag'
 import type { useWbRotor } from './useWbRotor'
+import { truppOut } from '../lib/truppPhase'
 
 // a composite symbol (Grosslüfter vehicle+fan, Drehleiter/Hubretter body+ladder/boom): a two-handle
 // rotor + two-layer render, like the map. Returns the spec (base/part/scale/label) or undefined.
@@ -302,7 +303,7 @@ export const PlanAnno = memo(function PlanAnno({ a, selected, grouped, networked
       {a.kind === 'resource' && (() => {
         // a chip linked to a Trupp that's been marked «raus» (Atemschutz board)
         // dims + strikes through, so the plan reflects that the team is out.
-        const isRaus = !!a.truppId && trupps.some((t) => t.id === a.truppId && t.status === 'raus')
+        const isRaus = !!a.truppId && trupps.some((t) => t.id === a.truppId && truppOut(t))
         const teamCol = shownTeamColor(a.color)
         // the Trupp's alarm tier on its own chip, as on the Karte's marker (ENT.1)
         const tone = truppMarkerTone(a.truppId, trupps, truppSeverities)

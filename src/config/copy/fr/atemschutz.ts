@@ -349,6 +349,7 @@ export const atemschutzCopy: Localizable<Pick<Copy, 'atemschutz' | 'lineDecor'>>
     },
     removeInsideTitle: 'Le binôme {name} est engagé – l’annoncer sorti d’abord ?',
     removeInsideMsg: 'Retirer enlève le binôme de la surveillance et de toute alarme. En général, on veut dire : le binôme est sorti.',
+    wentInMeanwhile: '{name} est engagé entre-temps – rien n’a été modifié',
     actEnterFirst: 'Engager',
     contactDone: 'Confirmé',
     pressureLockedLabelPlain: 'Pression d’entrée',

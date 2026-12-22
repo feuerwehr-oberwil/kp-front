@@ -39,6 +39,7 @@ import { askJoinedLines, removedText, withLinesText } from '../lib/removal'
 import { recordKey, type RecordKey } from '../lib/undoKeys'
 import type { Dropper, UndoDomain } from '../lib/undoTimeline'
 import { useCoordPicker } from '../lib/useCoordPicker'
+import { useLatest } from '../lib/useLatest'
 import { useMeasure } from '../lib/useMeasure'
 import { useNotePanelClosing } from '../lib/useNotePanelClosing'
 import { useShareMyPosition } from '../lib/useShareMyPosition'
@@ -731,8 +732,10 @@ export function useMapActions({
    * the targets and every Leitung hanging on them. Taken before the «Leitungen» card opens and
    * again after it is answered – the card may have stood open while a ↶ or another device's merge
    * changed them, and a removal computed before it would then write a false row, delete events
-   * for what is gone, and line ends from the old state (UX sweep 29.11.2026). Unequal = no write.
+   * for what is gone, and line ends from the old state (UX sweep 29.11.2026). Unequal = no write –
+   * and none on a Karte that was locked meanwhile (`lockedNow`: a Wiedergabe, a closed Einsatz).
    */
+  const lockedNow = useLatest(tacticalLocked)
   const removalReads = (ents: string[], ids: string[]) => {
     const now = viewsOf(liveObjects())
     return JSON.stringify([now.entities.filter((e) => ents.includes(e.id)), now.drawings.filter((d) => ids.includes(d.id)), linesOnObjects(now.drawings, ents, ids)])
@@ -758,7 +761,7 @@ export function useMapActions({
       const lone = gone === 1 ? entities.find((e) => e.id === ents[0]) : undefined
       const asked = removalReads(ents, ids)
       const answer = await askJoinedLines(lone ? entityRemovalName(lone) : C.group, joined.length, !lone)
-      if (!answer || removalReads(ents, ids) !== asked) return
+      if (!answer || lockedNow.current || removalReads(ents, ids) !== asked) return
       if (answer === 'with') {
         row = withLinesText(lone ? entityRemovalName(lone) : fillTemplate(C.groupN, { n: gone }), joined.length)
         ids = [...ids, ...joined.map((d) => d.id)]
@@ -1063,7 +1066,7 @@ export function useMapActions({
       const name = ent.kind === 'note' ? appConfig.copy.removedToast.noteWhat : entityRemovalName(ent)
       const asked = removalReads([id], [])
       const answer = await askJoinedLines(name, connected.length)
-      if (!answer || removalReads([id], []) !== asked) return false
+      if (!answer || lockedNow.current || removalReads([id], []) !== asked) return false
       if (answer === 'with') {
         removeObjects(connected.map((d) => d.id), [id], withLinesText(name, connected.length))
         if (selectedId === id) setSelectedId(null)

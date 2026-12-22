@@ -291,3 +291,8 @@ details[open] > summary .chev { transform: rotate(180deg); }
 .eyebrow-alarm, .ip-menu-kicker, .ip-card-alarm-head, .einsatz-row-alarm, .ip-launch-kicker {
   color: var(--red-strong);
 }
+
+/* A word that swaps for a shorter one in place («Alarmton» → «Stumm», «Wird gespeichert …» →
+   «Gespeichert») keeps the room of the longest: `data-holds` names that word. The invisible copy
+   has its width and no height, so nothing beside the word moves. For a block or a flex/grid item. */
+[data-holds]::after { content: attr(data-holds); display: block; height: 0; overflow: hidden; visibility: hidden; }

@@ -1279,6 +1279,7 @@ div.stepVal:focus-within { border-color: var(--focus-edge); box-shadow: var(--fo
 /* «Rückzug» (31.10.2026, owner: a filled pill in the head, just with an icon): a filled amber
    circle after the name. `flex: none` — the name ellipsises first, the badge is never squeezed out. */
 .rueckzugBadge { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 26px; height: 26px;
+  margin-block: -4px; /* it overhangs the 19px name line: at its full height it pushed every tile of the card down under the finger that had just pressed «Rückzug» */
   border-radius: var(--r-pill); background: var(--amber); color: var(--on-amber); }
 .rueckzugBadge :global(.i) { width: 15px; height: 15px; }
 
@@ -2186,7 +2187,7 @@ button.fact:active { background-image: linear-gradient(var(--press), var(--press
    − Ltg 2 +» fits one 390px phone line. */
 .lineTypedOn { display: inline-flex; align-items: center; min-height: var(--tap); border-radius: var(--r-sm);
   background: var(--sel); color: var(--on-sel); box-shadow: var(--sel-shadow); }
-.lineTypedOn :global(.step) { gap: 0; }
+.lineTypedOn :global(.step) { --step-gap: 0px; }
 .lineTypedOn :global(.step-btn) { border-color: transparent; background: transparent; color: inherit; }
 .lineTypedOn :global(.step-val) { min-width: 44px; color: inherit; font: var(--fw-bold) var(--fs-1)/var(--lh-1) var(--body); }
 .miniChips > .miniChipTaken { color: var(--ink-dim); outline: 1px dashed var(--ink-faint); outline-offset: -1px; }

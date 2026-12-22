@@ -10,6 +10,7 @@ import { KartePanel, type RegisterState } from './KartePanel'
 import type { StationObject } from '../../lib/api/stationReference'
 import type { BuildingInfo } from '../../lib/api/building'
 import type { ViewerPlanDoc } from '../../lib/karte/plans'
+import { NEARBY_MAX } from '../../lib/karte/places'
 
 afterEach(cleanup)
 
@@ -349,6 +350,18 @@ describe('KartePanel · order and actions (R2)', () => {
     fireEvent.pointerLeave(row, { pointerType: 'mouse' })
     fireEvent.click(row)
     expect(onHydrant.mock.calls).toEqual([['h1', 'enter'], ['h1', 'leave'], ['h1', 'tap']])
+  })
+
+  it('while the register and the hydrants are asked, their sections are as tall as the usual answer and claim nothing', () => {
+    const { container } = panel({ register: { state: 'loading', info: null, cached: false }, nearby: null, visits: { state: 'loading', list: [] } })
+    expect(screen.getByTestId('register-loading').children).toHaveLength(5)
+    expect(screen.getByTestId('nearby-loading').children).toHaveLength(NEARBY_MAX)
+    expect(screen.queryByText('Keine Objekte in der Nähe.')).toBeNull()
+    // never visited, says the catalogue: a line's room, not a row's
+    expect(container.querySelector('[data-section="visits"] .list-row')).toBeNull()
+    cleanup()
+    const seen = panel({ sel: { kind: 'object', obj: { ...SCHLOSS, lastVisit: { id: 'v1', date: '2026-11-02', checklist: null, defects: 0 } } }, visits: { state: 'loading', list: [] } })
+    expect(seen.container.querySelectorAll('[data-section="visits"] .list-row')).toHaveLength(1)
   })
 
   // owner, 27.10.2026: no plan count in the switch – the tiles under it show the plans

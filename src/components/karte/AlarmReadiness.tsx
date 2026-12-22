@@ -67,8 +67,8 @@ function useFixes(refresh: () => void) {
   }
   // ⚠️ Says so, with the way back (sweep 09.11.2026, UX.8): on the card it sits beside «Später»,
   // and a slip turned alarm push off while the card went away exactly as it does for «Später».
-  // `disablePush` turns the device record off at once; the unsubscribe behind it is a round trip
-  // and never answers where no service worker runs — the toast does not wait for it.
+  // `disablePush` turns the device record off at once; the unsubscribe behind it is a round trip,
+  // and the toast does not wait for it.
   const optOut = () => {
     void disablePush().finally(refresh)
     refresh()

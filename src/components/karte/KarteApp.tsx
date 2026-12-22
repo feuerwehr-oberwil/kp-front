@@ -307,13 +307,13 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
   const hitStreet = useHitStreet(hitAt, lang)
   const { pinHit, pinNearHit } = usePinAddress(sel, online)
   const visitsState = useObjectVisits(selObj?.id ?? null, ov.enabled)
-  const { hydrantLayer, hydrants } = useHydrants(layers, !!sel)
+  const { hydrantLayer, hydrants, pending: hydrantsPending } = useHydrants(layers, !!sel)
   // a house never lists its own object
   const exceptId = selObj?.id ?? (sel?.kind === 'building' ? sel.of ?? null : null)
   // measured from the house that was tapped when there is one (owner, Karte Haus round 1: a row of 21
   // houses is not stood at its catalogue point), else from the selection's point
   const nearAt = hitAt ?? point
-  const nearby = useNearby(objects, hydrants, nearAt, exceptId)
+  const nearby = useNearby(objects, hydrantsPending ? null : hydrants, nearAt, exceptId)
   const { shownHyd, onHydrant, hydPoint } = useHydrantShown(sel, hydrants, () => {
     const layerId = hydrantLayer && !hydrantLayer.visible ? hydrantLayer.id : null
     if (layerId) updateLayers((ls) => ls.map((l) => (l.id === layerId ? { ...l, visible: true } : l)))
@@ -744,7 +744,11 @@ export default function KarteApp({ einsaetze, announceReturn = false, onOpenVisi
             <button type="button" className={cx('ip-offline-chip', s.offChip)} onClick={() => openDevice('offline')} title={C.offlineChipTitle} aria-label={C.offlineChipTitle}>
               <Icon id="cloud-off" className={s.offCloud} />{!phone && C.offlineChip}
             </button>
-          ) : !phone && liveWeather.data?.wind_dir_deg != null && <WeatherBadge weather={liveWeather.data} camera={camera} />}
+          ) : !phone && (
+            // …held empty until it answers, and after a read that failed (the next one follows by
+            // itself): «Alarmabruf aktiv» and the running Einsatz stand after it
+            <WeatherBadge weather={liveWeather.data} camera={camera} />
+          )}
           {/* «Alarmabruf aktiv» after the weather (owner pick UX journeys B3·6, 25.11.2026): green
               while the alarm polls answer, red when they fail; a phone shows the lamp alone */}
           {(!phone || !onLibrary) && <AlarmReadyPill phone={phone} />}

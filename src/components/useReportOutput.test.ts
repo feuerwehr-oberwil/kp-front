@@ -20,7 +20,7 @@ vi.mock('../lib/printRelay', async (orig) => ({
   fetchJobStatus: vi.fn(async () => ({ status: 'queued' })),
   enqueuePrint: vi.fn(async () => 'j1'),
 }))
-vi.mock('../lib/printJobToast', () => ({ trackPrintJob: vi.fn() }))
+vi.mock('../lib/printJobToast', async (orig) => ({ ...(await orig<typeof import('../lib/printJobToast')>()), trackPrintJob: vi.fn() }))
 vi.mock('../lib/reportPdfDirect', async (orig) => ({
   ...(await orig<typeof import('../lib/reportPdfDirect')>()),
   readyDirectReportPayload: vi.fn(async () => ({})),
@@ -105,7 +105,7 @@ describe('useReportOutput · the station printer', () => {
   })
 
   it('says a failed job, clears it without a stamp and frees «Prüfen»', async () => {
-    const { result, onSaveMeta } = setup({ printJob: { id: 'j1', at: '2026-11-26T08:00:00.000Z' } })
+    const { result, onSaveMeta } = setup({ printJob: { id: 'jam', at: '2026-11-26T08:00:00.000Z' } })
     await flush()
     onSaveMeta.mockClear()
     vi.mocked(fetchJobStatus).mockResolvedValueOnce({ status: 'failed', error: 'paper jam' })
@@ -114,6 +114,16 @@ describe('useReportOutput · the station printer', () => {
     expect(onSaveMeta).toHaveBeenCalledTimes(1)
     expect(onSaveMeta.mock.calls[0][0]).toEqual({ printJob: undefined })
     expect(result.current.jobBusy).toBe(false)
+  })
+
+  it('says a job that failed long after its toast is gone, once', async () => {
+    const { onSaveMeta, next } = setup()
+    await flush()
+    vi.mocked(fetchJobStatus).mockResolvedValueOnce({ status: 'failed', error: 'agent gone' })
+    next({ printJob: { id: 'dead', at: new Date().toISOString() } })
+    await flush()
+    expect(toast).toHaveBeenCalledExactlyOnceWith(R.printFailed, expect.objectContaining({ tone: 'fail' }))
+    expect(onSaveMeta).toHaveBeenCalledExactlyOnceWith({ printJob: undefined })
   })
 
   it('frees «Ausdrucken» and says so when the job cannot be queued', async () => {

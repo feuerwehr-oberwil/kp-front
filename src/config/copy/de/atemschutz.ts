@@ -903,6 +903,8 @@ export const atemschutzCopy = {
     // «Entfernen» auf einem Trupp, der DRIN ist: zuerst fragen, «Raus melden» ist die sichere Antwort
     removeInsideTitle: 'Trupp {name} ist drin – erst rausmelden?',
     removeInsideMsg: 'Entfernen nimmt den Trupp aus der Überwachung und aus jedem Alarm. Meist ist gemeint: Der Trupp ist draussen.',
+    // «war nicht im Einsatz» beantwortet, während ein anderes Gerät den Trupp in den Einsatz gab
+    wentInMeanwhile: '{name} ist inzwischen im Einsatz – nichts geändert',
     // der Weg hinein für einen Trupp, der nie drin war («Wieder» wäre falsch)
     actEnterFirst: 'In den Einsatz',
     contactDone: 'Bestätigt',

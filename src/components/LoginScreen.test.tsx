@@ -39,6 +39,7 @@ vi.mock(import('../lib/deploymentConfig'), async (importOriginal) => ({
 
 const { LoginScreen } = await import('./LoginScreen')
 const { apiGet, ApiError } = await import('../lib/api')
+const { FIRST_READS_MAX_MS } = await import('../lib/firstReads')
 
 const typePin = (digits: string) => {
   for (const d of digits) fireEvent.click(screen.getByRole('button', { name: d }))
@@ -148,6 +149,42 @@ describe('LoginScreen — auto-login at the remembered PIN length', () => {
     await openPad()
     const lastRow = [...document.querySelectorAll('.pin-grid > *')].slice(-3)
     expect(lastRow.map((k) => k.getAttribute('aria-label') ?? k.textContent)).toEqual(['Letzte Ziffer entfernen', '0', 'Anmelden'])
+  })
+})
+
+// Layout shifts 22.12.2026: the card grew under the finger when the roster landed
+describe('LoginScreen — while the roster is on its way', () => {
+  const pending = () => vi.mocked(apiGet).mockReturnValueOnce(new Promise(() => {}))
+  const microsoft = () => screen.queryByRole('link', { name: 'Mit Microsoft anmelden' })
+
+  it('holds the room of the roster this device showed last, out of reach', async () => {
+    cfg.microsoft = true
+    pending()
+    device.cachedRoster = [
+      { id: 'u1', display_name: 'Keller Anna', color: null, role: 'editor' },
+      { id: 'u2', display_name: 'Meier Beat', color: null, role: 'editor' },
+    ]
+    render(<LoginScreen />)
+    await act(async () => {})
+    expect(screen.getByRole('status').textContent).toContain('geladen')
+    const ghost = screen.getByText('Meier Beat').closest('[inert]')
+    expect(ghost?.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.queryByRole('button', { name: /Meier Beat/ })).toBeNull()
+    expect(microsoft()).not.toBeNull() // under a held height it stands where it will stay
+  })
+
+  it('without one, nothing is offered under the loading line – until the roster is late: Microsoft is a way in of its own', async () => {
+    cfg.microsoft = true
+    pending()
+    vi.useFakeTimers()
+    try {
+      render(<LoginScreen />)
+      await act(async () => {})
+      expect(document.querySelector('.login-expected')).toBeNull()
+      expect(microsoft()).toBeNull()
+      act(() => { vi.advanceTimersByTime(FIRST_READS_MAX_MS) })
+      expect(microsoft()).not.toBeNull()
+    } finally { vi.useRealTimers() }
   })
 })
 

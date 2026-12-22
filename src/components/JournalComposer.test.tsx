@@ -633,6 +633,190 @@ describe('JournalComposer · the one row under the field', () => {
     }
   })
 
+  // State audit 22.12.2026, D5: a recording that ran while the sheet was filed or closed was lost
+  // without a word, and a permission prompt answered after the close left the microphone on.
+  describe('a recording that still runs', () => {
+    /** a microphone whose recorder hands its clip over only when the test says so, as a real one
+     *  does a moment after `stop()` */
+    const slowMic = () => {
+      const tracks: { stop: ReturnType<typeof vi.fn> }[] = []
+      let grants: (() => void)[] = []
+      let ends: (() => void)[] = []
+      vi.stubGlobal('navigator', { ...navigator, onLine: true, mediaDevices: { getUserMedia: () => new Promise((resolve) => {
+        const track = { stop: vi.fn() }
+        tracks.push(track)
+        grants.push(() => resolve({ getTracks: () => [track] }))
+      }) } })
+      vi.stubGlobal('MediaRecorder', class {
+        mimeType = 'audio/webm'
+        onstop: (() => void) | null = null
+        start() {}
+        stop() { ends.push(() => this.onstop?.()) }
+      })
+      let n = 0
+      URL.createObjectURL = vi.fn(() => `blob:clip-${++n}`)
+      URL.revokeObjectURL = vi.fn()
+      return {
+        tracks,
+        /** answer the permission prompt */
+        grant: () => act(async () => { grants.forEach((g) => g()); grants = [] }),
+        /** the stopped recorder's data is there */
+        handOver: () => act(async () => { ends.forEach((e) => e()); ends = [] }),
+      }
+    }
+    const { createObjectURL, revokeObjectURL } = URL
+    afterEach(() => { URL.createObjectURL = createObjectURL; URL.revokeObjectURL = revokeObjectURL })
+    const tapRecord = async () => {
+      fireEvent.click(screen.getByRole('button', { name: C.attachMenu }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: C.record }))
+    }
+    const clipShown = () => screen.queryByRole('button', { name: C.discardAudio }) != null
+
+    it('is ended by «Erfassen», and the row takes the clip along – once', async () => {
+      const mic = slowMic()
+      const { onSubmit } = setup()
+      type('Rauch im Treppenhaus')
+      await tapRecord(); await mic.grant()
+      send()
+      expect(onSubmit).not.toHaveBeenCalled() // the recorder has not handed its data over yet
+      send() // a second tap meanwhile files nothing twice
+      await mic.handOver()
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({
+        text: 'Rauch im Treppenhaus', audioUrl: 'blob:clip-1', audioMeta: { source: 'recorded' },
+      })
+      expect(mic.tracks[0].stop).toHaveBeenCalled()
+      cleanup(); setup() // filed: the next sheet starts empty
+      expect(clipShown()).toBe(false)
+    })
+
+    it('is an entry on its own: «Erfassen» without a sentence files the clip', async () => {
+      const mic = slowMic()
+      const { onSubmit } = setup()
+      await tapRecord(); await mic.grant()
+      send(); await mic.handOver()
+      expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ audioUrl: 'blob:clip-1' })
+    })
+
+    it('goes along with a Beilage too', async () => {
+      const mic = slowMic()
+      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
+      type('Plan vom Eigentümer')
+      fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
+      await tapRecord(); await mic.grant()
+      send(); await mic.handOver()
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ audioUrl: 'blob:clip-1', files: [{ url: '/media/plan.pdf' }] })
+    })
+
+    it('stays with the draft when the sheet is closed', async () => {
+      const mic = slowMic()
+      setup()
+      type('Rauch')
+      await tapRecord(); await mic.grant()
+      cleanup()
+      await mic.handOver()
+      expect(mic.tracks[0].stop).toHaveBeenCalled()
+      setup()
+      expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Rauch')
+      expect(clipShown()).toBe(true)
+    })
+
+    it('comes to the sheet that is open again before the recorder is done, and stays with its draft', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      cleanup(); setup()
+      expect(clipShown()).toBe(false)
+      await mic.handOver()
+      expect(clipShown()).toBe(true)
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+      cleanup(); setup()
+      expect(clipShown()).toBe(true)
+    })
+
+    it.each([[false], [true]])('goes into the row of the sheet opened again, also when that is filed first (Beilage: %s)', async (beilage) => {
+      const mic = slowMic()
+      setup()
+      type('Rauch')
+      await tapRecord(); await mic.grant()
+      cleanup()
+      const { onSubmit } = setup({ uploadFile: async () => ({ url: '/media/plan.pdf' }) })
+      if (beilage) fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
+      send()
+      expect(onSubmit).not.toHaveBeenCalled()
+      await mic.handOver()
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({ text: 'Rauch', audioUrl: 'blob:clip-1' })
+      cleanup(); setup() // filed: the next sheet starts empty
+      expect(clipShown()).toBe(false)
+    })
+
+    it('gives way to a memo picked on the sheet opened again', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      cleanup(); setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [new File(['x'], 'memo.m4a', { type: 'audio/mp4' })] } })
+      await mic.handOver()
+      expect(await screen.findByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+      expect(clipShown()).toBe(false)
+    })
+
+    it('is in the draft before the sheet shows it, so closing in that moment loses nothing', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      fireEvent.click(screen.getByRole('button', { name: C.recordStop }))
+      // one `act`: React has not rendered the clip yet when the sheet goes
+      await act(async () => { void mic.handOver(); for (let i = 0; i < 5; i++) await Promise.resolve(); cleanup() })
+      setup()
+      expect(clipShown()).toBe(true)
+    })
+
+    it('never lands in the draft of the Einsatz switched to', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await mic.grant()
+      cleanup()
+      clearAllDrafts('other') // IncidentWorkspace, on the switch – before the recorder is done
+      setup()
+      await mic.handOver()
+      cleanup(); setup()
+      expect(clipShown()).toBe(false)
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:clip-1')
+    })
+
+    it('gives the microphone back when the sheet closed before the prompt was answered', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord()
+      cleanup()
+      await mic.grant()
+      expect(mic.tracks[0].stop).toHaveBeenCalledTimes(1)
+    })
+
+    it('starts once, however often it is asked while the prompt is open', async () => {
+      const mic = slowMic()
+      setup()
+      await tapRecord(); await tapRecord()
+      await mic.grant()
+      expect(mic.tracks).toHaveLength(1)
+    })
+
+    it('goes when a memo is pasted in its place – one recording per entry', async () => {
+      const mic = slowMic()
+      setup({ uploadAudio: async () => ({ url: '/media/memo.m4a' }) })
+      await tapRecord(); await mic.grant()
+      const memo = new File(['x'], 'memo.m4a', { type: 'audio/mp4' })
+      fireEvent.paste(document.querySelector('.journal-composer')!, { clipboardData: { files: [memo] } })
+      await mic.handOver()
+      expect(await screen.findByRole('button', { name: C.audioDiscardImport })).toBeTruthy()
+      expect(clipShown()).toBe(false)
+      expect(screen.queryByRole('button', { name: C.recordStop })).toBeNull()
+    })
+  })
+
   // Sol review, PR #704: «Anhang» and the stop control replace each other, and the focus went with
   // the one that left – to the field (WebKit) when started from the menu, to the page when stopped
   // with Enter. Focus ON the leaving control moves to the one in its place; a caret elsewhere stays.

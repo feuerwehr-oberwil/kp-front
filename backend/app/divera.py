@@ -259,8 +259,10 @@ async def upsert_emergency(db: AsyncSession, payload: DiveraWebhookPayload) -> D
     Returns the row if a *new* alarm was created, None for a known one (an update to a
     known alarm refreshes fields but is never a second alarm — dedupe by divera_id).
     """
-    from .alarms import lock_alarm_identity  # lazy — alarms imports this module's classifiers
+    from .alarms import lock_alarm_identity, lock_alarm_opening  # lazy — alarms imports this module's classifiers
 
+    # both callers go on to `maybe_auto_open` in this transaction, so its lock comes first
+    await lock_alarm_opening(db)
     await lock_alarm_identity(db, "divera", str(payload.id))
     values = {
         "divera_id": payload.id,
@@ -446,7 +448,8 @@ async def maybe_auto_open(db: AsyncSession, em: DiveraEmergency) -> Incident | N
     # operational picture in two and misroute the re-dispatch's GPS milestones (which follow
     # `taken_incident_id`) into a duplicate nobody has open. Hold it in the pool instead — the
     # incoming-alarm banner offers both open AND attach, and attach is what keeps the
-    # milestones together. What counts as running: `running_real_incident`.
+    # milestones together. What counts as running: `running_real_incident`. No other alarm opens
+    # an Einsatz between this read and ours: `upsert_emergency` holds `alarms.lock_alarm_opening`.
     running = await running_real_incident(db)
     if running is not None:
         logger.info(

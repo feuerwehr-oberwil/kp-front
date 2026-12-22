@@ -192,8 +192,10 @@
 /* ⚠️ `flex: none` + `nowrap` on the chip: without them the row's shrink squeezes each chip
    until its own text wraps, and the second line is then cut off by the band. */
 .jc-phrase { flex: none; white-space: nowrap; }
-/* nothing to suggest: no row, no gap. The phone reserves it instead — see 15-mobile.css */
-.jc-phrases.is-empty { display: none; }
+/* nothing to suggest: the row keeps its place. Matches come and go on nearly every keystroke, and a
+   row that left with them moved the field (the phone's sheet stands on its bottom edge) or the Art
+   tiles and «Erfassen» (the desktop) under the hand, 52px each time. */
+.jc-phrases.is-empty { min-height: 44px; }
 /* ⚠️ NO BORDER. These are words to drop into a sentence, not controls — and framed like
    controls they were indistinguishable from the ART chips one row below, which are a decision
    that stays. Two identical-looking chip rows doing opposite things is most of what made this
