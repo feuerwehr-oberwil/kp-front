@@ -9,10 +9,10 @@ export const PHONE_APP = import.meta.env.MODE === 'app' || import.meta.env.MODE 
 export function setAppOrigin(origin: string) { station = origin }
 
 /** For an address somebody else opens: a shared link, a QR code, a file's note of its origin. */
-export const appOrigin = () => station ?? window.location.origin
+export const appOrigin = () => station ?? location.origin
 
 /** Whether `url` is on this page's own server. `URL.origin` is «null» for the app's own scheme. */
-export const isOwnAddress = (url: URL) => url.protocol === location.protocol && url.host === location.host
+export const isOwnAddress = (url: URL) => `${url.protocol}//${url.host}` === location.origin
 
 /** A map tile for an `<img>`: the app loads it through its proxy, which also keeps it. */
 export const tileSrc = (url: string) =>

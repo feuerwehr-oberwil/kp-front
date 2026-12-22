@@ -11,28 +11,26 @@ a newer web build saved opens read-only in an older app («Neuere App-Version n�
 
 ## How the web code differs in the app
 
-`vite build --mode app` writes `dist-app/` for the iPhone, `--mode android` writes `dist-android/`.
-`scripts/native-build.ts` makes three changes: the app starts at `src/native/main.tsx`, a few
-modules have a twin, and the page brings the backend's Content-Security-Policy as a meta tag. The
-browser's build has none of them.
+`scripts/native-build.ts` makes three changes in `vite build --mode app` (iPhone, `dist-app/`) and
+`--mode android` (`dist-android/`): the app starts at `src/native/main.tsx`, a few modules have a
+twin, and the page brings the backend's Content-Security-Policy as a meta tag. Code for the apps only
+stands behind `PHONE_APP` (`lib/appOrigin.ts`) or `has(…)` (`lib/native/features.ts`); a browser build
+drops the first and never runs the second. A permission is asked at the first use of its function.
 
-- **iPhone.** WebKit gives an app page no service worker. The page runs at the app's own address and
-  `ios/App/App/Station` sends its `/api` requests on to the station.
-- **Android.** The page runs at the station's own HTTPS address, and `Station.kt` answers every
-  request for a file from the app's assets. Only `/api` goes to the network. Cookies, the origin
-  check, live updates, uploads, the service worker and the database are therefore the browser's own.
-  No code comes from the server: a path without a file answers with the bundled page or 404, and an
-  `/api` answer is never shown as a document. Without a station the page runs at `https://localhost`
-  and `/api` is refused. A station needs HTTPS with a certificate the phone trusts.
+## Android: how the app talks to its station
 
-«Station wechseln» (login screen and app menu) signs out and deletes what the app holds of the
-station: databases, cookies, caches, alarms and shared files that nobody took yet. Copied plan PDFs
-stay in the folder that the person chose.
+The page runs at the station's own HTTPS address, and `Station.kt` answers every request for a file
+from the app's assets. Only `/api` goes to the network. Cookies, the origin check, live updates,
+uploads, the service worker and the database are therefore the browser's own.
 
-## What the phone adds
+No code comes from the server: a path without a file answers with the bundled page or 404, and an
+`/api` answer is never shown as a document. Without a station the page runs at `https://localhost`
+and `/api` is refused. A station needs HTTPS with a certificate the phone trusts.
 
-`src/lib/native/features.ts` is the one interface for both platforms. A screen asks `has('…')`
-before it draws a control, so a phone without the part shows none.
+«Station wechseln» signs out and deletes what the app holds of the station: databases, cookies,
+caches, alarms and shared files that nobody took yet.
+
+### What Android adds
 
 | Part | Android |
 | --- | --- |
@@ -47,7 +45,7 @@ before it draws a control, so a phone without the part shows none.
 
 ### Permissions
 
-Each is asked when somebody uses the part. A new permission belongs here, in
+A new permission belongs here, in
 `scripts/check-android-release.py` and in the store's declarations.
 
 | Permission | Why |
@@ -62,6 +60,52 @@ Each is asked when somebody uses the part. A new permission belongs here, in
 There is no location in the background, no foreground service, no full-screen alarm and no access to
 the photo library: files come through the system's picker.
 
+## iPhone: how the app talks to its station
+
+The page is `capacitor://localhost`. `ios/App/App/Station` answers two kinds of addresses, all
+others come out of the app:
+
+- `/api/*` goes to the chosen station over `URLSession` (`KpProxy`). HTTPS only, that one origin
+  only, no redirects followed.
+- `/__kp/*` is the app itself: the station, the kept copies, map tiles from the known map servers.
+
+**Login.** The station's sign-in and its origin gate (`enforce_request_origin`) are unchanged. The
+session cookies live in the app's own cookie storage: `Set-Cookie` never reaches the page, and
+`Cookie`, `Origin`, `Referer` and `Sec-*` from the page never reach the station, which therefore
+sees one more client that is not a browser. There is no CORS entry and no token in the page.
+«Station wechseln» (login screen, app menu) signs out, then deletes cookies, copies and the page's
+own data.
+
+**Copies.** WebKit gives an app's page no service worker and no Cache Storage. `KpRules` keeps the
+same answers under the same rules as `public/sw-media-cache.js`, in one SQLite file outside the
+backup. `src/native/browserParts.ts` gives the page stand-ins for `fetch`, `caches` and
+`navigator.serviceWorker`, so the web code is the same in both places. ⚠️ A new cache rule in the
+service worker needs its twin in `KpRules.swift`.
+
+**The build.** `pnpm ios:web` builds `dist-app/` (`scripts/native-build.ts`: entry
+`src/native/main.tsx`, four module twins, a Content-Security-Policy tag). Then `cap sync ios`.
+Code for the phone apps only stands behind `PHONE_APP` (`lib/appOrigin.ts`) or `has(…)`
+(`lib/native/features.ts`); a browser build drops the first and never runs the second.
+
+**Tests.** `ios/App/ProxyCheck` runs the same proxy without a phone: `swift run ProxyCheck <port>
+<dist-app> <data folder>`, on Linux too. `VITE_API_PROXY=http://localhost:<port> pnpm dev --mode app`
+puts the dev server in front of it. The `AppUITests` scheme walks through the demo on a simulator.
+
+### What the iPhone adds
+
+| Function | Where | Without the app |
+| --- | --- | --- |
+| Overdue alarm that rings locked and silent, clock on the lock screen | bell on the Trupps board, one device per Einsatz (`useTruppWatch`) | tone in the open app |
+| Photo with place and direction | «Foto» in a new entry | the browser's camera, no direction |
+| Paper as PDF | «Anhang» → «Dokument scannen» | photo |
+| Dictation on the device | microphone in the text field | the keyboard's own |
+| Files from other apps | share sheet → KP Front, filed in the open Einsatz (`useSharedIn`) | «Anhang» |
+| Running Einsatz on the home screen and in Control Center | widget, control | – |
+| Plans in «Dateien» | copied on their own (below) | – |
+
+A permission is asked at the first use of its function. After a refusal the message leads to the
+settings page.
+
 ## Build and install
 
 Install the frontend dependencies with `pnpm install --frozen-lockfile`. Android needs JDK 21 and
@@ -70,7 +114,8 @@ the Android SDK Platform 36 with `ANDROID_HOME` set; iOS needs macOS with Xcode 
 - `just native-apk` builds the web code and a debug APK:
   `android/app/build/outputs/apk/debug/app-debug.apk`.
 - `just native-sync` builds the web code for both apps and runs Capacitor sync.
-- `just native-open-ios` does the same for iOS and opens the Xcode project.
+- `just native-open-ios` does the same for iOS and opens the Xcode project. Debug builds are
+  «KP Vorschau» (`ch.kpfront.vorschau`) and can stand beside the store app (`ch.kpfront.app`).
 - The **Native tablet builds** workflow builds an unsigned iOS simulator target and uploads the
   Android debug build as **kp-front-debug.apk**. Each hosted runner signs with its own temporary
   key, so such a build does not install over another one.
@@ -78,7 +123,7 @@ the Android SDK Platform 36 with `ANDROID_HOME` set; iOS needs macOS with Xcode 
 The apps use PIN sign-in. Microsoft sign-in needs a hand-over from the system browser and is not
 built.
 
-## Release
+## Release (Android)
 
 `just native-release` runs the unit tests and Android's lint, builds the bundle for Google Play and
 the same build as an APK, and ends with `scripts/check-android-release.py`. That script reads the
@@ -116,8 +161,8 @@ For iOS, register the future iOS client in the same project and provision APNs s
 ## Offline and shared files
 
 The app starts without a network from its first launch. An Einsatz, the map and the registers are
-there offline once the app loaded them online. Cold launch with the network off is a
-physical-device acceptance check.
+there offline once the app loaded them online (Android: the service worker; iPhone and iPad: the
+proxy's copies, above). Cold launch with the network off is a physical-device acceptance check.
 
 The native app copies the manifest's PDFs into **Files → On My iPad → KP Front → Einsatzpläne**.
 On Samsung, tap **Ordner wählen** and choose or create **Documents → Einsatzpläne** under internal
@@ -174,3 +219,9 @@ feature starts using it.
 - [ ] Check the store's data and permission answers against this page and
   [`PRIVACY.md`](../PRIVACY.md).
 - [ ] Give the reviewer the public demo: it needs no account.
+- [ ] **Owner, iPad** – enrol in the Apple Developer Program, register `ch.kpfront.app`,
+  configure signing in Xcode and create the App Store Connect record. Increment the build
+  number, archive for a physical device and upload. Complete the privacy disclosures and
+  submit for review. State the unlisted distribution intent in the review notes and
+  submit Apple's unlisted-app request. Share the direct link after approval.
+  [Apple unlisted distribution](https://developer.apple.com/support/unlisted-app-distribution/)
